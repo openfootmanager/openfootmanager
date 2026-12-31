@@ -407,8 +407,6 @@
       "emptyTitle": "Noch kein Verein gewählt",
       "emptyHint": "Wähle einen Verein aus der Liste, um Kader, Budgets und die Erwartung des Vorstands zu sehen.",
       "boardExpects": "Vorstand erwartet",
-      "boardExpectsDetail": "Top {{position}} oder {{points}} Ligapunkte",
-      "boardExpectsPointsDetail": "{{points}} Ligapunkte",
       "transferBudget": "Transferbudget",
       "wageBudget": "Gehaltsbudget",
       "balance": "Kontostand",

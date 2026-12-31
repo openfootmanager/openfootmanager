@@ -407,8 +407,6 @@
       "emptyTitle": "Клуб пока не выбран",
       "emptyHint": "Выберите клуб в списке, чтобы увидеть его состав, бюджеты и ожидания совета директоров.",
       "boardExpects": "Совет директоров ожидает",
-      "boardExpectsDetail": "Топ-{{position}} или {{points}} очков в лиге",
-      "boardExpectsPointsDetail": "{{points}} очков в лиге",
       "transferBudget": "Трансферный бюджет",
       "wageBudget": "Бюджет зарплат",
       "balance": "Баланс",

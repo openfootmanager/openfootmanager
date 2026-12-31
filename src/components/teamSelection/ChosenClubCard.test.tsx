@@ -16,8 +16,6 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, params?: Record<string, unknown>) => {
       if (params?.amount !== undefined) return `${key}:${params.amount}`;
-      if (params?.position !== undefined) return `${key}:${params.position}:${params.points}`;
-      if (params?.points !== undefined) return `${key}:${params.points}`;
       return key;
     },
     i18n: { language: "en" },
@@ -144,7 +142,7 @@ describe("ChosenClubCard", () => {
   /**
    * Given a club chosen and the backend's facts for it
    * When the card is drawn
-   * Then it shows the reputation word and the board's opening expectation the backend names, its
+   * Then it shows the reputation word the backend names, its
    *      budgets (the wage budget already weekly, its unit stated once), balance and stadium, its
    *      key players and the competitions it contests, all the backend's.
    */
@@ -164,10 +162,7 @@ describe("ChosenClubCard", () => {
     expect(screen.getAllByTitle(/common\.overallRating/).length).toBeGreaterThan(0);
     expect(screen.getByText("teamSelect.card.founded")).toBeInTheDocument();
     expect(screen.getByText("North Road · 18,400")).toBeInTheDocument();
-    // The word and the expectation are the keys the backend names, translated here and judged nowhere.
-    expect(screen.getByText("teamSelect.card.boardExpects").nextSibling).toHaveTextContent(
-      "teamSelect.expectations.continental",
-    );
+    // The word is the key the backend names, translated here and judged nowhere.
     expect(screen.getByText("teamSelect.reputation").nextSibling).toHaveTextContent(
       "teamSelect.repStrong",
     );
@@ -183,73 +178,32 @@ describe("ChosenClubCard", () => {
   });
 
   /**
-   * Given a club the board asks for the top 3 or 66 league points
+   * Given what the club's board would ask (the page's own part), with a club and with none
    * When the card is drawn
-   * Then it says both, the place and the points, under the board's word for the place.
+   * Then it stands between the club's budgets and its key players, and the empty card has none
    */
-  it("says the place and the points the board asks for", () => {
-    render(
-      <ChosenClubCard
-        team={TEAM}
-        average={74}
-        facts={FACTS}
-        competitions={[]}
-        ageOf={(id) => AGES[id] ?? null}
-      />,
-    );
+  it("holds what the club's board would ask, and the empty card does not", () => {
+    const draw = (team: typeof TEAM | null) =>
+      render(
+        <ChosenClubCard
+          team={team}
+          average={74}
+          facts={FACTS}
+          competitions={[]}
+          ageOf={() => null}
+          boardPreview={<p>5th or better</p>}
+        />,
+      );
+    const { unmount } = draw(TEAM);
+    const asked = screen.getByText("5th or better");
 
-    expect(screen.getByText("teamSelect.card.boardExpects").nextSibling).toHaveTextContent(
-      "teamSelect.card.boardExpectsDetail:3:66",
-    );
-  });
-
-  /**
-   * Given a club the board asks for 44 league points and no place (a lone rated club)
-   * When the card is drawn
-   * Then it says the points alone, under the words for a points target, and names no place.
-   */
-  it("says the points alone when the board asks for no place", () => {
-    render(
-      <ChosenClubCard
-        team={TEAM}
-        average={74}
-        facts={{
-          ...FACTS,
-          opening_expectation: {
-            target_position: null,
-            points_floor: 44,
-            label_key: "teamSelect.expectations.points",
-          },
-        }}
-        competitions={[]}
-        ageOf={(id) => AGES[id] ?? null}
-      />,
-    );
-
-    const expects = screen.getByText("teamSelect.card.boardExpects").nextSibling;
-    expect(expects).toHaveTextContent("teamSelect.card.boardExpectsPointsDetail:44");
-    expect(expects).not.toHaveTextContent("boardExpectsDetail:");
-  });
-
-  /**
-   * Given a club the board has set no mandate for (one that cannot field a side)
-   * When the card is drawn
-   * Then the board's expectation reads as unknown, and no place or points are invented.
-   */
-  it("reads a dash for a club the board expects nothing of", () => {
-    render(
-      <ChosenClubCard
-        team={TEAM}
-        average={74}
-        facts={{ ...FACTS, opening_expectation: null }}
-        competitions={[]}
-        ageOf={(id) => AGES[id] ?? null}
-      />,
-    );
-
-    const expects = screen.getByText("teamSelect.card.boardExpects").nextSibling;
-    expect(expects).toHaveTextContent("—");
-    expect(expects).not.toHaveTextContent("boardExpectsDetail");
+    const budgets = screen.getByText("teamSelect.card.wageBudget");
+    expect(budgets.compareDocumentPosition(asked)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const keyPlayers = screen.getByRole("heading", { name: "teamSelect.keyPlayers" });
+    expect(asked.compareDocumentPosition(keyPlayers)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    unmount();
+    draw(null);
+    expect(screen.queryByText("5th or better")).toBeNull();
   });
 
   /**
@@ -317,7 +271,6 @@ describe("ChosenClubCard", () => {
     );
 
     expect(screen.queryByTitle(/common\.overallRating/)).toBeNull();
-    expect(screen.getByText("teamSelect.card.boardExpects").nextSibling).toHaveTextContent("—");
     expect(screen.getByText("teamSelect.reputation").nextSibling).toHaveTextContent("—");
     expect(screen.getByText("teamSelect.card.transferBudget").nextSibling).toHaveTextContent("—");
     expect(screen.getByText("teamSelect.card.stadium").nextSibling).toHaveTextContent("—");

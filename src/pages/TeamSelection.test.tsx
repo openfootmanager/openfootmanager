@@ -6,6 +6,7 @@ import { showError } from "../lib/errorDialog";
 import type { GameStateData, LeagueData } from "../store/gameStore";
 import { useGameStore } from "../store/gameStore";
 import type { MissedDaysProgress } from "../store/generated/MissedDaysProgress";
+import { boardPreview } from "../test-utils/boardPreview";
 import { createPlayer, createTeam } from "../test-utils/factories";
 import type { FakeChannel } from "../test-utils/tauriChannel";
 import { i18nReady } from "../i18n";
@@ -445,7 +446,7 @@ describe("TeamSelection", () => {
    * Given a club chosen
    * When the keyboard's tab stops are listed in the order the page offers them
    * Then the card's Manage is the first stop after the clubs table's last (nothing sits between the
-   *      table and it), and the header's Manage, which is the other way to the same career, is
+   *      table and it while the board has given no reasons), and the header's Manage, which is the other way to the same career, is
    *      before the table.
    */
   it("reaches the card's Manage right after the clubs table in tab order", () => {
@@ -472,6 +473,77 @@ describe("TeamSelection", () => {
     );
   });
 
+  /** The backend's answers of what each club's board would ask, and nothing for the rest. */
+  function answerBoardPreviews(answers: Record<string, () => Promise<unknown>>) {
+    vi.mocked(invoke).mockImplementation(async (command, args) =>
+      command === "get_career_start_board_preview"
+        ? answers[(args as { teamId: string }).teamId]()
+        : null,
+    );
+  }
+
+  const boardAsks = () => screen.queryByRole("region", { name: "home.board.previewTitle" });
+
+  /**
+   * Given two clubs in the table
+   * When one is chosen
+   * Then its card shows what its board would ask of a career begun there, asked of the backend for
+   *      that club and no other
+   */
+  it("shows what the chosen club's board would ask, asked for that club alone", async () => {
+    answerBoardPreviews({ "team-1": async () => boardPreview() });
+    renderPage();
+    expect(boardAsks()).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Alpha FC" }));
+
+    const card = screen.getByRole("complementary", { name: "teamSelect.card.label" });
+    const asked = await within(card).findByRole("region", { name: "home.board.previewTitle" });
+    expect(
+      within(asked).getByRole("heading", { level: 4, name: "home.board.cards.league" }),
+    ).toBeInTheDocument();
+    expect(within(asked).getByText("home.board.targetPlace")).toBeInTheDocument();
+    expect(
+      vi.mocked(invoke).mock.calls.filter(([c]) => c === "get_career_start_board_preview"),
+    ).toEqual([["get_career_start_board_preview", { teamId: "team-1" }]]);
+  });
+
+  /**
+   * Given a club whose board has answered, and another whose board has not yet
+   * When the player moves from the first to the second
+   * Then the first club's target is gone, not shown as the second's
+   */
+  it("never shows one club's target on another's card", async () => {
+    answerBoardPreviews({
+      "team-1": async () => boardPreview(),
+      "team-2": () => new Promise(() => {}),
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole("button", { name: "Alpha FC" }));
+    await waitFor(() => expect(boardAsks()).not.toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: "Bravo Town" }));
+
+    expect(boardAsks()).toBeNull();
+  });
+
+  /**
+   * Given a club whose board would set no target
+   * When it is chosen
+   * Then its card has no part for the board, and Manage is enabled
+   */
+  it("leaves the board out when it would set no target", async () => {
+    answerBoardPreviews({ "team-1": async () => null });
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "Alpha FC" }));
+    await act(async () => {});
+
+    expect(invoke).toHaveBeenCalledWith("get_career_start_board_preview", { teamId: "team-1" });
+    expect(boardAsks()).toBeNull();
+    expect(within(pageHeader()).getByRole("button", { name: "teamSelect.manage" })).toBeEnabled();
+  });
+
   /**
    * Given a club chosen, and the backend has not yet named its facts (its own competitions and
    *       regions)
@@ -485,7 +557,9 @@ describe("TeamSelection", () => {
     fireEvent.click(screen.getByRole("button", { name: "Alpha FC" }));
     expect(screen.getByRole("button", { name: "teamSelect.simulation" })).toBeDisabled();
 
-    vi.mocked(invoke).mockResolvedValue({ clubs: [CLUB_FACTS] });
+    vi.mocked(invoke).mockImplementation(async (command) =>
+      command === "get_team_selection_ratings" ? { clubs: [CLUB_FACTS] } : null,
+    );
     cleanup();
     renderPage();
     fireEvent.click(screen.getByRole("button", { name: "Alpha FC" }));

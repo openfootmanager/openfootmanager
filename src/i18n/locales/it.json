@@ -426,8 +426,6 @@
       "emptyTitle": "Nessun club scelto",
       "emptyHint": "Scegli un club dalla lista per vederne la rosa, i budget e ciò che si aspetta la dirigenza.",
       "boardExpects": "La dirigenza si aspetta",
-      "boardExpectsDetail": "Top {{position}} o {{points}} punti in campionato",
-      "boardExpectsPointsDetail": "{{points}} punti in campionato",
       "transferBudget": "Budget trasferimenti",
       "wageBudget": "Budget stipendi",
       "balance": "Saldo",

@@ -20,3 +20,11 @@ export async function getBoardExpectation(): Promise<BoardExpectationView | null
 export async function getJobBoardPreview(teamId: string): Promise<BoardPreview | null> {
   return invoke<BoardPreview | null>("get_job_board_preview", { teamId });
 }
+
+/**
+ * The same of the board of `teamId` if the career began there: null when it can't begin there or
+ * that board would set no target.
+ */
+export async function getCareerStartBoardPreview(teamId: string): Promise<BoardPreview | null> {
+  return invoke<BoardPreview | null>("get_career_start_board_preview", { teamId });
+}

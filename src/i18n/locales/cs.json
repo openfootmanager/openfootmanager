@@ -407,8 +407,6 @@
       "emptyTitle": "Zatím nebyl vybrán žádný klub",
       "emptyHint": "Vyberte klub ze seznamu a uvidíte jeho kádr, rozpočty a očekávání vedení.",
       "boardExpects": "Vedení očekává",
-      "boardExpectsDetail": "Do {{position}}. místa, nebo {{points}} ligových bodů",
-      "boardExpectsPointsDetail": "{{points}} ligových bodů",
       "transferBudget": "Přestupový rozpočet",
       "wageBudget": "Mzdový rozpočet",
       "balance": "Zůstatek",

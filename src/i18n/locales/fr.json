@@ -407,8 +407,6 @@
       "emptyTitle": "Aucun club choisi pour l'instant",
       "emptyHint": "Choisissez un club dans la liste pour voir son effectif, ses budgets et ce qu'attend la direction.",
       "boardExpects": "La direction attend",
-      "boardExpectsDetail": "Top {{position}} ou {{points}} points en championnat",
-      "boardExpectsPointsDetail": "{{points}} points en championnat",
       "transferBudget": "Budget transferts",
       "wageBudget": "Budget salaires",
       "balance": "Solde",

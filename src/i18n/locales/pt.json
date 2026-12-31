@@ -407,8 +407,6 @@
       "emptyTitle": "Ainda não escolheste um clube",
       "emptyHint": "Escolhe um clube da lista para veres o plantel, os orçamentos e o que a direção espera.",
       "boardExpects": "A direção espera",
-      "boardExpectsDetail": "Top {{position}} ou {{points}} pontos no campeonato",
-      "boardExpectsPointsDetail": "{{points}} pontos no campeonato",
       "transferBudget": "Orçamento de transferências",
       "wageBudget": "Orçamento salarial",
       "balance": "Saldo",

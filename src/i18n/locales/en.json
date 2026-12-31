@@ -407,8 +407,6 @@
       "emptyTitle": "No club chosen yet",
       "emptyHint": "Pick a club from the list to see its squad, budgets and what the board expects.",
       "boardExpects": "Board expects",
-      "boardExpectsDetail": "Top {{position}}, or {{points}} league points",
-      "boardExpectsPointsDetail": "{{points}} league points",
       "transferBudget": "Transfer budget",
       "wageBudget": "Wage budget",
       "balance": "Balance",

@@ -407,8 +407,6 @@
       "emptyTitle": "Belum ada klub terpilih",
       "emptyHint": "Pilih klub dari daftar untuk melihat skuad, anggaran, dan target manajemen.",
       "boardExpects": "Target manajemen",
-      "boardExpectsDetail": "{{position}} teratas, atau {{points}} poin liga",
-      "boardExpectsPointsDetail": "{{points}} poin liga",
       "transferBudget": "Anggaran transfer",
       "wageBudget": "Anggaran gaji",
       "balance": "Saldo",

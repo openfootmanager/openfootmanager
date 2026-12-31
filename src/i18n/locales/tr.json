@@ -407,8 +407,6 @@
       "emptyTitle": "Henüz kulüp seçilmedi",
       "emptyHint": "Kadrosunu, bütçelerini ve yönetimin beklentisini görmek için listeden bir kulüp seçin.",
       "boardExpects": "Yönetim bekliyor",
-      "boardExpectsDetail": "İlk {{position}} ya da {{points}} lig puanı",
-      "boardExpectsPointsDetail": "{{points}} lig puanı",
       "transferBudget": "Transfer bütçesi",
       "wageBudget": "Maaş bütçesi",
       "balance": "Bakiye",

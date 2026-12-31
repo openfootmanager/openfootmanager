@@ -38,6 +38,8 @@ interface ChosenClubCardProps {
   competitions: readonly LeagueData[];
   /** A player's age on the game's date; null for one the game state does not hold. */
   ageOf: (playerId: string) => number | null;
+  /** What the club's board would ask of the user (`ChosenClubBoardPreview`); not drawn with no club. */
+  boardPreview?: ReactNode;
   /** The page's action for the chosen club (Manage), at the card's foot; not drawn with no club. */
   action?: ReactNode;
 }
@@ -52,10 +54,10 @@ function Fact({ label, value }: { label: string; value: string }) {
 }
 
 /**
- * The club the player has chosen, as a card: its kit, name and squad rating, then what the board
- * expects, its reputation, its budgets and stadium, its five key players and its competitions. Every
- * fact is the backend's (`get_team_selection_ratings`): the reputation word and the expectation are
- * translation keys it names, and the card judges no number. Until it answers they read as a dash.
+ * The club the player has chosen, as a card: its kit, name and squad rating, then its reputation,
+ * its budgets and stadium, what its board would ask, its five key players and its competitions. Every
+ * fact is the backend's (`get_team_selection_ratings`): the reputation word is a translation key it
+ * names, and the card judges no number. Until it answers they read as a dash.
  */
 export default function ChosenClubCard({
   team,
@@ -63,6 +65,7 @@ export default function ChosenClubCard({
   facts,
   competitions,
   ageOf,
+  boardPreview,
   action,
 }: ChosenClubCardProps) {
   const { t, i18n } = useTranslation();
@@ -110,29 +113,7 @@ export default function ChosenClubCard({
       }
       status={
         <div className="flex flex-col gap-3">
-          <dl className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-0.5">
-              <dt className="text-caption text-fg-muted">{t("teamSelect.card.boardExpects")}</dt>
-              <dd className="font-semibold">
-                {facts?.opening_expectation ? (
-                  <>
-                    {resolveBackendText(facts.opening_expectation.label_key, NOT_YET)}
-                    <span className="block text-caption font-normal text-fg-muted">
-                      {facts.opening_expectation.target_position === null
-                        ? t("teamSelect.card.boardExpectsPointsDetail", {
-                            points: facts.opening_expectation.points_floor,
-                          })
-                        : t("teamSelect.card.boardExpectsDetail", {
-                            position: facts.opening_expectation.target_position,
-                            points: facts.opening_expectation.points_floor,
-                          })}
-                    </span>
-                  </>
-                ) : (
-                  <NotYet unknownLabel={t("common.unknown")} />
-                )}
-              </dd>
-            </div>
+          <dl>
             <div className="flex flex-col gap-0.5">
               <dt className="text-caption text-fg-muted">{t("teamSelect.reputation")}</dt>
               <dd className="font-semibold">
@@ -166,6 +147,7 @@ export default function ChosenClubCard({
               }
             />
           </dl>
+          {boardPreview}
           <section aria-labelledby={keyPlayersId}>
             <h3
               id={keyPlayersId}
