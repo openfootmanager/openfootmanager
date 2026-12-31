@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -10,6 +10,7 @@ use ofm_core::game::Game;
 
 use crate::game_database::GameDatabase;
 use crate::game_persistence::GamePersistenceReader;
+use crate::migrations::MIGRATION_COUNT;
 use crate::repositories::meta_repo;
 
 /// A single entry in the save index, representing one save session.
@@ -52,7 +53,7 @@ impl SaveEntry {
 }
 
 /// The save index file that tracks all save sessions.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SaveIndex {
     pub version: u32,
     pub saves: Vec<SaveEntry>,
@@ -63,6 +64,47 @@ pub struct SaveIndex {
     /// disk (#1640). An older build ignores the field, and drops it if it writes the index.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unread_files: Vec<String>,
+    /// Losing these checks costs another examination. Unread files never qualify.
+    #[serde(
+        default,
+        deserialize_with = "checks_or_none",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    pub(crate) checked_files: BTreeMap<String, (FileStamp, Verdict)>,
+}
+
+// The SQLite change counter catches a second save within one filesystem clock tick.
+type FileStamp = (u64, Duration, Option<u32>);
+type CheckedCopies = HashMap<String, (SaveEntry, FileStamp, bool)>;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Verdict {
+    NotASave,
+    Unsupported {
+        #[serde(default)]
+        schema: usize,
+    },
+    OtherCopy {
+        #[serde(default)]
+        id: String,
+        #[serde(default)]
+        listed: String,
+        #[serde(default)]
+        listed_stamp: FileStamp,
+        #[serde(default)]
+        schema: usize,
+    },
+    // The player deleted the listed career. Leave their own unchanged backups alone.
+    DeletedCopy,
+}
+
+/// A later build may keep checks this one has no word for. They only save time, so they are dropped
+/// rather than leave the player without a list of careers.
+fn checks_or_none<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<String, (FileStamp, Verdict)>, D::Error> {
+    let checks = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(checks).unwrap_or_default())
 }
 
 fn save_index_checksum_error() -> String {
@@ -88,13 +130,175 @@ impl SaveIndex {
             version: 1,
             saves: Vec::new(),
             unread_files: Vec::new(),
+            checked_files: BTreeMap::new(),
         }
     }
 
     /// Add a save entry to the index. Its file is no longer named as unread: it has been read.
     pub fn add(&mut self, entry: SaveEntry) {
+        self.checked_files.remove(&entry.db_filename);
         self.unread_files.retain(|name| *name != entry.db_filename);
         self.saves.push(entry);
+    }
+
+    pub(crate) fn has_other_copies(&self) -> bool {
+        self.checked_files
+            .values()
+            .any(|(_, verdict)| matches!(verdict, Verdict::OtherCopy { .. }))
+    }
+
+    pub(crate) fn forget_deleted_career(&mut self, id: &str) -> bool {
+        if !self.remove(id) {
+            return false;
+        }
+        for (_, verdict) in self.checked_files.values_mut() {
+            if matches!(verdict, Verdict::OtherCopy { id: career, .. } if career.as_str() == id) {
+                *verdict = Verdict::DeletedCopy;
+            }
+        }
+        true
+    }
+
+    fn still_checked(&self, folder: &Path, name: &str) -> bool {
+        let Some((stamp, verdict)) = self.checked_files.get(name) else {
+            return false;
+        };
+        if file_in(folder, name).as_deref().and_then(file_stamp) != Some(*stamp) {
+            return false;
+        }
+        match verdict {
+            Verdict::NotASave | Verdict::DeletedCopy => true,
+            Verdict::Unsupported { schema } => *schema == MIGRATION_COUNT,
+            Verdict::OtherCopy {
+                id,
+                listed,
+                listed_stamp,
+                schema,
+            } => {
+                *schema == MIGRATION_COUNT
+                    && self
+                        .find(id)
+                        .is_some_and(|entry| entry.db_filename == *listed)
+                    && file_in(folder, listed).is_some_and(|path| {
+                        file_stamp(&path) == Some(*listed_stamp)
+                            && !crate::save_copy::uses_write_ahead_log(&path)
+                            && still_readable(&path, id).unwrap_or(false)
+                    })
+            }
+        }
+    }
+
+    /// An import may still be publishing a new file. Never examine it here.
+    pub(crate) fn files_to_check(&self, folder: &Path) -> Vec<String> {
+        let known: HashSet<_> = self.saves.iter().map(|e| e.db_filename.as_str()).collect();
+        let mut names = Vec::new();
+        let entries = match fs::read_dir(folder) {
+            Ok(entries) => entries,
+            Err(error) => {
+                log::warn!("[save_index] cannot look for unlisted saves in {folder:?} ({error})");
+                return names;
+            }
+        };
+        for result in entries {
+            match result {
+                Ok(entry) => {
+                    let Ok(name) = entry.file_name().into_string() else {
+                        continue;
+                    };
+                    if name.ends_with(".db") {
+                        names.push(name);
+                    }
+                }
+                Err(error) => log::warn!("[save_index] cannot read a directory entry ({error})"),
+            }
+        }
+        if self.unread_files.is_empty()
+            && names
+                .iter()
+                .all(|name| known.contains(name.as_str()) || self.still_checked(folder, name))
+        {
+            return Vec::new();
+        }
+        // A fresh index could have lost even a name still listed in this window.
+        names.sort();
+        names
+    }
+
+    /// Under the import lock, the fresh index may already name a file we just saw.
+    pub(crate) fn queue_unlisted(&mut self, folder: &Path, names: Vec<String>) -> bool {
+        let before = self.unread_files.len();
+        let listed: HashSet<_> = self.saves.iter().map(|e| e.db_filename.as_str()).collect();
+        for name in names {
+            if listed.contains(name.as_str()) || self.unread_files.contains(&name) {
+                continue;
+            }
+            if file_in(folder, &name).is_none() || self.still_checked(folder, &name) {
+                continue;
+            }
+            self.unread_files.push(name);
+        }
+        self.unread_files.len() != before
+    }
+
+    fn examine(
+        &mut self,
+        path: &Path,
+        name: &str,
+        scratch: ScratchFolder,
+        copies: &mut CheckedCopies,
+    ) -> Checked {
+        let before = file_stamp(path);
+        if let Some((entry, stamp, loads)) = copies.get(name)
+            && before == Some(*stamp)
+        {
+            return Checked::Listed(entry.clone(), *loads);
+        }
+        copies.remove(name);
+        let checked = check_without_writing(path, name, scratch);
+        // A concurrent replacement must not inherit a verdict on the previous file.
+        if let Some(stamp) = before
+            && file_stamp(path) == Some(stamp)
+        {
+            match &checked {
+                Checked::NotASave(_) => {
+                    self.checked_files
+                        .insert(name.to_owned(), (stamp, Verdict::NotASave));
+                }
+                Checked::Unsupported(_) => {
+                    let verdict = Verdict::Unsupported {
+                        schema: MIGRATION_COUNT,
+                    };
+                    self.checked_files.insert(name.to_owned(), (stamp, verdict));
+                }
+                Checked::Listed(entry, loads) => {
+                    copies.insert(name.to_owned(), (entry.clone(), stamp, *loads));
+                }
+                Checked::Unread(_) => {}
+            }
+        }
+        checked
+    }
+
+    /// Wait for the final winner. A third copy can beat both earlier ones.
+    fn remember_other_copies(&mut self, copies: &CheckedCopies) {
+        for (name, (copy, stamp, _)) in copies {
+            let Some(entry) = self.find(&copy.id) else {
+                continue;
+            };
+            let listed = &entry.db_filename;
+            let Some((winner, listed_stamp, true)) = copies.get(listed) else {
+                continue;
+            };
+            if listed != name && winner.id == copy.id {
+                let verdict = Verdict::OtherCopy {
+                    id: copy.id.clone(),
+                    listed: listed.clone(),
+                    listed_stamp: *listed_stamp,
+                    schema: MIGRATION_COUNT,
+                };
+                self.checked_files.insert(name.clone(), (*stamp, verdict));
+            }
+        }
     }
 
     /// Update an existing entry by id. Returns false if not found.
@@ -176,6 +380,39 @@ pub fn compute_checksum(path: &Path) -> Result<String, String> {
     }
     let result = hasher.finalize();
     Ok(result.iter().map(|byte| format!("{:02x}", byte)).collect())
+}
+
+fn file_stamp(path: &Path) -> Option<FileStamp> {
+    let metadata = fs::symlink_metadata(path).ok()?;
+    if !metadata.is_file()
+        || !crate::save_copy::is_absent(&crate::save_copy::sidecar(path, "-wal"))
+        || !matches!(
+            crate::save_copy::is_hot_journal(&crate::save_copy::sidecar(path, "-journal")),
+            Ok(false)
+        )
+    {
+        return None;
+    }
+    Some((
+        metadata.len(),
+        metadata
+            .modified()
+            .ok()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?,
+        crate::save_copy::change_counter_of(path),
+    ))
+}
+
+/// A lock or permission change need not change the stamp. Read only the identity,
+/// leaving any wait for the full check under the import lock.
+fn still_readable(path: &Path, id: &str) -> rusqlite::Result<bool> {
+    let conn =
+        rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    conn.busy_timeout(Duration::ZERO)?;
+    conn.query_row("SELECT save_id FROM game_meta", [], |row| {
+        Ok(row.get::<_, String>(0)? == id)
+    })
 }
 
 /// The path `db_filename` names in `dir`, or `None` when it is no name of a save there: it reaches
@@ -380,8 +617,17 @@ pub(crate) fn rebuild_index_using(
     saves_dir: &Path,
     scratch: ScratchFolder,
 ) -> Result<(SaveIndex, Vec<DbValidation>), String> {
+    rebuild_matching(saves_dir, scratch, |_| true)
+}
+
+pub(crate) fn rebuild_matching(
+    saves_dir: &Path,
+    scratch: ScratchFolder,
+    include: impl Fn(&str) -> bool,
+) -> Result<(SaveIndex, Vec<DbValidation>), String> {
     let mut index = SaveIndex::new();
     let mut validations = Vec::new();
+    let mut copies = CheckedCopies::new();
 
     if !saves_dir.exists() {
         return Ok((index, validations));
@@ -399,7 +645,7 @@ pub(crate) fn rebuild_index_using(
     let mut loadable = HashMap::new();
     for path in paths {
         let filename = match path.file_name().and_then(|n| n.to_str()) {
-            Some(name) if name.ends_with(".db") => name.to_string(),
+            Some(name) if name.ends_with(".db") && include(name) => name.to_string(),
             _ => continue,
         };
         // Only the files the folder holds. A link, which the game never makes, is not listed and
@@ -407,7 +653,7 @@ pub(crate) fn rebuild_index_using(
         // migrated by a listing, and become unreadable to that build (#1617, item 8). A file whose
         // metadata could not be read just now is named, like one that could not be read (#1640).
         let checked = match presence(fs::symlink_metadata(&path)) {
-            Presence::RegularFile => check_without_writing(&path, &filename, scratch),
+            Presence::RegularFile => index.examine(&path, &filename, scratch, &mut copies),
             Presence::Gone => continue,
             Presence::Unknown => Checked::Unread("its metadata could not be read".to_string()),
         };
@@ -418,7 +664,7 @@ pub(crate) fn rebuild_index_using(
                 list_most_recent_copy(&mut index, &loadable, &save_entry, &path, saves_dir);
                 validations.push(DbValidation::Valid(save_entry));
             }
-            Checked::NotASave(reason) => {
+            Checked::NotASave(reason) | Checked::Unsupported(reason) => {
                 validations.push(DbValidation::Invalid {
                     filename: filename.clone(),
                     reason,
@@ -433,6 +679,7 @@ pub(crate) fn rebuild_index_using(
         }
     }
 
+    index.remember_other_copies(&copies);
     Ok((index, validations))
 }
 
@@ -446,6 +693,7 @@ pub(crate) fn check_unread_files_again(
     loadable: &mut HashMap<String, bool>,
 ) -> bool {
     let mut changed = false;
+    let mut copies = CheckedCopies::new();
     for file_name in std::mem::take(&mut index.unread_files) {
         let Some(path) = file_in(saves_dir, &file_name) else {
             log::warn!("[save_index] {file_name} is no file of the saves folder; no longer named");
@@ -472,15 +720,26 @@ pub(crate) fn check_unread_files_again(
             changed = true;
             continue;
         }
-        match check_without_writing(&path, &file_name, scratch) {
+        let previous = index.checked_files.remove(&file_name);
+        match index.examine(&path, &file_name, scratch, &mut copies) {
             Checked::Unread(_) => index.unread_files.push(file_name),
-            Checked::NotASave(reason) => {
+            Checked::NotASave(reason) | Checked::Unsupported(reason) => {
                 log::warn!("[save_index] {file_name} is no save ({reason}); no longer named");
                 changed = true;
             }
             Checked::Listed(entry, loads_here) => {
                 loadable.insert(file_name.clone(), loads_here);
-                if list_beside_the_listed_copy(index, &entry, loadable, &path, saves_dir, scratch) {
+                let known_backup = loads_here
+                    && matches!(previous, Some((_, Verdict::OtherCopy { id, .. })) if id == entry.id);
+                if list_beside_the_listed_copy(
+                    index,
+                    &entry,
+                    loadable,
+                    &mut copies,
+                    saves_dir,
+                    scratch,
+                    known_backup,
+                ) {
                     changed = true;
                 } else {
                     index.unread_files.push(file_name);
@@ -488,6 +747,7 @@ pub(crate) fn check_unread_files_again(
             }
         }
     }
+    index.remember_other_copies(&copies);
     changed
 }
 
@@ -522,47 +782,60 @@ fn presence(metadata: std::io::Result<fs::Metadata>) -> Presence {
     }
 }
 
-/// List `entry`, just read again, weighing it against a copy of the same career already listed
-/// as a rebuild would weigh the two: the rebuild that named `entry` never checked that copy
-/// against it. False, listing nothing, when that copy cannot be read just now either, so the two
-/// cannot be weighed yet.
+/// A first comparison must wait for both files. A previously checked backup can
+/// stand in for a winner that has since become unreadable, until it recovers.
 fn list_beside_the_listed_copy(
     index: &mut SaveIndex,
     entry: &SaveEntry,
     loadable: &mut HashMap<String, bool>,
-    path: &Path,
+    copies: &mut CheckedCopies,
     saves_dir: &Path,
     scratch: ScratchFolder,
+    known_backup: bool,
 ) -> bool {
-    // When the listed copy's file was saved later than its entry says (a save that reached the
-    // file but not the index), the file's own time is what the read-again copy is weighed against.
     let mut listed_file_played_at = None;
-    if let Some(listed) = index.saves.iter().find(|listed| listed.id == entry.id) {
-        let listed_path = file_in(saves_dir, &listed.db_filename);
-        let stands_there = listed_path
-            .as_ref()
-            .map_or(Presence::Gone, |path| presence(fs::symlink_metadata(path)));
-        let listed_loads = match (stands_there, &listed_path) {
-            (Presence::RegularFile, Some(listed_path)) => {
-                match check_without_writing(listed_path, &listed.db_filename, scratch) {
-                    Checked::Listed(as_held, loads) => {
-                        listed_file_played_at = Some(as_held.last_played_at);
-                        loads
-                    }
-                    Checked::NotASave(_) => false,
-                    Checked::Unread(_) => return false,
-                }
+    if let Some(listed) = index.find(&entry.id).map(|e| e.db_filename.clone()) {
+        let checked = file_in(saves_dir, &listed).and_then(|path| {
+            match presence(fs::symlink_metadata(&path)) {
+                Presence::RegularFile => Some(index.examine(&path, &listed, scratch, copies)),
+                Presence::Unknown => Some(Checked::Unread(save_index_load_error())),
+                Presence::Gone => None,
             }
-            (Presence::Unknown, _) => return false,
-            _ => false,
+        });
+        let listed_loads = match checked {
+            Some(Checked::Listed(as_held, loads)) if as_held.id != entry.id => {
+                // The old name now holds another career. Never save it under a stale ID.
+                index.replace(entry);
+                if index.find(&as_held.id).is_none() {
+                    loadable.insert(listed, loads);
+                    index.add(as_held);
+                } else {
+                    index.unread_files.push(listed);
+                }
+                return true;
+            }
+            Some(Checked::Listed(as_held, loads)) => {
+                listed_file_played_at = Some(as_held.last_played_at);
+                loads
+            }
+            Some(Checked::Unread(_)) if known_backup => {
+                index.unread_files.push(listed);
+                index.replace(entry);
+                return true;
+            }
+            Some(Checked::Unread(_)) => return false,
+            Some(Checked::NotASave(_) | Checked::Unsupported(_)) | None => {
+                index.replace(entry);
+                return true;
+            }
         };
-        loadable.insert(listed.db_filename.clone(), listed_loads);
+        loadable.insert(listed, listed_loads);
     }
     list_most_recent_copy_weighing(
         index,
         loadable,
         entry,
-        path,
+        &saves_dir.join(&entry.db_filename),
         saves_dir,
         listed_file_played_at.as_deref(),
     );
@@ -582,7 +855,7 @@ pub(crate) fn names_read_without_writing(
     }
     match check_without_writing(&path, file_name, tempfile::tempdir) {
         Checked::Listed(entry, _) => Some((entry.manager_name, entry.team_name)),
-        Checked::NotASave(_) | Checked::Unread(_) => None,
+        Checked::NotASave(_) | Checked::Unsupported(_) | Checked::Unread(_) => None,
     }
 }
 
@@ -615,20 +888,45 @@ pub(crate) fn keep_writes_made_since(
             written.remove(&as_read.id);
         }
     }
-    written.unread_files = now
+    // A delete can finish while discovery is checking a backup. Respect it only
+    // for those exact bytes, never for progress saved since the comparison.
+    for (name, check) in &now.checked_files {
+        if let (stamp, Verdict::DeletedCopy) = check
+            && read.checked_files.get(name) != Some(check)
+            && file_in(saves_dir, name).as_deref().and_then(file_stamp) == Some(*stamp)
+        {
+            written.saves.retain(|entry| entry.db_filename != *name);
+            written.unread_files.retain(|unread| unread != name);
+            written.checked_files.insert(name.clone(), check.clone());
+        }
+    }
+    // Discovery can add names that neither copy of the index knew about.
+    written
         .unread_files
-        .iter()
-        .filter(|name| !read.unread_files.contains(name) || written.unread_files.contains(name))
-        .filter(|name| !written.saves.iter().any(|save| save.db_filename == **name))
-        .cloned()
-        .collect();
+        .retain(|name| !read.unread_files.contains(name) || now.unread_files.contains(name));
+    for name in &now.unread_files {
+        if !read.unread_files.contains(name) && !written.unread_files.contains(name) {
+            written.unread_files.push(name.clone());
+        }
+    }
+    for save in &written.saves {
+        written
+            .unread_files
+            .retain(|name| *name != save.db_filename);
+        written.checked_files.remove(&save.db_filename);
+    }
+    for name in &written.unread_files {
+        written.checked_files.remove(name);
+    }
 }
 
 /// What a rebuild found in one file.
 enum Checked {
     /// A save, and whether this build can load it (`save_manager::loadability`).
     Listed(SaveEntry, bool),
-    /// Not a save this build lists, and why: a verdict on the file.
+    /// A career a later build may support even if its file never changes.
+    Unsupported(String),
+    /// No database or no career.
     NotASave(String),
     /// Not read just now, and why: no verdict on the file, which is named and tried again.
     Unread(String),
@@ -693,11 +991,13 @@ fn check_without_writing(path: &Path, file_name: &str, scratch: ScratchFolder) -
             Checked::Listed(entry, loads_here)
         }
         // A schema this build's migrations do not reach (`validate_schema`) is a verdict.
-        Err(key) if key == save_index_load_error() => Checked::NotASave(key),
+        Err(key) if key == save_index_load_error() => Checked::Unsupported(key),
         // So is a schema newer than this build's, which no migration ever runs on: left out, as
         // it always was. Any other refused save whose plain migration fails is named, since that
         // migration writes, and a write can fail for want of disk (#1640).
-        Err(key) if !loads_here && schema_is_ahead_of_this_build(&copy) => Checked::NotASave(key),
+        Err(key) if !loads_here && schema_is_ahead_of_this_build(&copy) => {
+            Checked::Unsupported(key)
+        }
         Err(key) => not_read(path, &key),
     }
 }
@@ -738,7 +1038,7 @@ fn schema_is_ahead_of_this_build(copy: &Path) -> bool {
                 conn.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
             });
     version.is_ok_and(|version| {
-        usize::try_from(version).is_ok_and(|version| version > crate::migrations::MIGRATION_COUNT)
+        usize::try_from(version).is_ok_and(|version| version > MIGRATION_COUNT)
     })
 }
 

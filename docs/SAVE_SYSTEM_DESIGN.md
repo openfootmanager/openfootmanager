@@ -610,8 +610,30 @@ is skipped on the IPC payload because it only grows.
   list the file it just wrote again. A metadata or stats update cannot recreate a missing entry.
   A failed creation leaves the list and unread names as they were because the caller may remove
   the file. An unreadable index raises an error and is never replaced from the window's cache.
-- **On listing**, the usual path reads only the index. A name read from a copy is written back
-  only if the entry still matches the one that needed it.
+- **On listing** (#1617, item 11), compare the names directly in `saves/` with the listed
+  filenames. A complete list costs one directory read, with no extra lock or file checks.
+  A name read from a copy is written back only if the entry still matches the one that needed it.
+  Only regular files with text names ending in `.db` qualify. This skips links, everything
+  under `before-upgrade/`, snapshots, staged copies, SQLite sidecars and their leftovers.
+- **An older writer can drop unread names.** Check unlisted names against the fresh index under
+  the import lock. A published second career belongs to the importer until it releases that
+  lock. If it stops first, listing can recover the file without guessing its copy origin.
+  If the index is missing and an import holds the lock, show an in-memory rebuild. Skip
+  second-career filenames (version 8 UUIDs), publish nothing and try again next visit.
+  Newly found files use the same checks, retry list and comparison as a rebuild.
+- **The optional `checked_files` map** saves repeated copies of large files. A stamp includes
+  size, modification time and the SQLite change counter when available. A changed or uncertain
+  stamp calls for a fresh check. Remember files with no career and remember an unsupported
+  schema only for this build's migration count. Losing the map costs another check.
+- **Other copies of a career** can skip the full check only beside the same playable winner.
+  Check the index entry, both stamps and the build's schema number. A short read-only query
+  verifies that the winner still opens under the same career ID. A missing or unreadable
+  winner lets a playable backup take its place. Retry a temporarily unreadable winner on
+  the next visit. A listed file this build refuses cannot stand in for a playable one.
+- **Deleting a career from the menu** removes its listed file and kept upgrade copies.
+  Leave the player's own backups on disk. Keep previously compared, unchanged backups out
+  of the list after a deliberate deletion. New play makes a backup eligible again. A rebuild
+  or an older writer that drops the record can also bring it back.
 - **If index missing**: scan `saves/` directory and rebuild the index from each `.db` that is a
   regular file. A link is skipped: the game never makes one, and a player's link to the other
   build's save must not be upgraded by a listing (#1617). Each save is validated on a copy in a
@@ -646,8 +668,6 @@ is skipped on the IPC payload because it only grows.
   write-ahead-log mode, which the game never writes, is named the same way. A listed save with no
   team name, as every refused save is, has its names filled in from a copy too: the listing never
   opens a save itself.
-  Limit: an older build ignores `unread_files` and drops it when it writes the index; the files it
-  named are then neither listed nor retried until the index is rebuilt.
 - **If DB invalid**: mark as corrupted in UI, do not crash.
 
 ### 3a. Query Safety and Atomicity
