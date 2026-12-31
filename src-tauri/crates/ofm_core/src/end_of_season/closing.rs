@@ -162,7 +162,7 @@ fn closing_after_the_day(game: &Game) -> HashSet<String> {
 /// The rollover's own steps, for the clubs of the `closing` leagues only.
 fn close(game: &mut Game, closing: &HashSet<String>) {
     let today = game.clock.today();
-    crate::finances::gate::settle_gate_income(game, today);
+    crate::finances::gate::settle_gates_of(game, today, closing);
     // Read before the tables are replaced.
     let clubs = clubs_that_finish(game, closing);
 
@@ -644,6 +644,33 @@ mod tests {
             .map(|post| post.club_id.clone())
             .collect();
         assert_eq!(paid, hosts);
+    }
+
+    /// Given a match of the manager's league played on the Tuesday England closes, not paid for yet
+    /// When that day ends
+    /// Then its gate waits for Monday's payday, like any other of that week.
+    #[test]
+    fn a_closing_country_leaves_the_gates_of_other_leagues_to_payday() {
+        let mut game = england_after_a_rollover_abroad();
+        game.gate_settled_from = Some("2028-03-14".into());
+        let fixtures = &mut game.competitions[2].fixtures;
+        let at_home = fixtures
+            .iter_mut()
+            .find(|fixture| fixture.home_team_id == "user");
+        at_home.unwrap().date = "2028-03-14".into();
+        let users_gates = |game: &Game| {
+            game.cash_journal
+                .iter()
+                .filter(|post| post.kind == CashKind::Matchday && post.club_id == "user")
+                .count()
+        };
+
+        end_the_day(&mut game, march(14));
+
+        assert_eq!(seasons(&game), [2028, 2028]);
+        assert_eq!(users_gates(&game), 0);
+        crate::finances::gate::settle_gate_income(&mut game, march(20));
+        assert_eq!(users_gates(&game), 1);
     }
 
     /// Given a finished continental cup fed by England
