@@ -596,11 +596,17 @@ mod tests {
         mark_every_value(&mut game);
         play_out(&mut game.competitions[1]);
         on(&mut game, day(2028, 2, 23));
+        // The season end also signs players nobody marked.
+        let marked = game.players.len();
 
         process_end_of_season(&mut game);
 
         assert_eq!(last_rollover_on(&game), Some("2028-02-23"));
-        assert!(game.players.iter().all(|player| player.market_value == 1));
+        let still_marked = game
+            .players
+            .iter()
+            .filter(|player| player.market_value == 1);
+        assert_eq!(still_marked.count(), marked);
     }
 
     /// Given the yearly work has just run on its anniversary
