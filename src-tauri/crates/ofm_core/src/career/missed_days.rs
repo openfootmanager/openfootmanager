@@ -11,6 +11,7 @@ use domain::stats::StatsState;
 use crate::catchup::is_national_team_competition;
 use crate::game::Game;
 use crate::matchday::is_stranded;
+use crate::schedule::has_drawn_its_final;
 use crate::slices::teams::league_member_ids;
 use crate::turn::missed_days::{self, Mode, Progress, missed_on};
 
@@ -124,10 +125,11 @@ fn a_draw_may_move_a_league_match(game: &Game, club_id: &str, days: &Range<Day>)
         })
 }
 
-/// Whether `competition` has rounds that wait for the results of the one before.
+/// Whether `competition` has rounds still to draw, which wait for the results of the one before.
 fn draws_rounds(competition: &League) -> bool {
-    competition.rules.format != CompetitionFormat::LeagueTable
-        || !competition.knockout_rounds.is_empty()
+    let has_a_bracket = competition.rules.format != CompetitionFormat::LeagueTable
+        || !competition.knockout_rounds.is_empty();
+    has_a_bracket && !has_drawn_its_final(competition)
 }
 
 /// The day of the earliest club match still to be played that is dated before `opening`. A match

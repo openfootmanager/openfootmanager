@@ -607,6 +607,37 @@ mod tests {
         assert_the_board_asks_what_the_start_showed(&preview, &game);
     }
 
+    /// A cup of the English clubs up to `clubs`, whose first round was due a month before the
+    /// opening.
+    fn add_a_missed_cup_round(game: &mut Game, clubs: usize) {
+        let clubs: Vec<String> = (1..=clubs).map(|number| format!("eng-{number}")).collect();
+        let first_round = game.clock.now().add_days(-30);
+        game.competitions
+            .push(crate::schedule::generate_knockout_cup(
+                "Cup",
+                2032,
+                &clubs,
+                first_round,
+                CompetitionType::Cup,
+                CompetitionScope::Domestic,
+            ));
+    }
+
+    /// Given a world opened on 14 September with England's league under way, and a cup of two
+    ///       English clubs whose only round, the final, is over before the opening
+    /// When the player reads what the board of a finalist would ask, then begins there
+    /// Then there is a preview, since a final draws no other round, and the board asks exactly that
+    #[test]
+    fn a_cup_final_among_the_missed_matches_hides_nothing() {
+        let mut game = leagues_opened_after(75);
+        add_a_missed_cup_round(&mut game, 2);
+
+        let preview = career_start_board_preview(game.clone(), "eng-1").expect("matches are left");
+
+        begin(&mut game, "eng-1", CareerScope::default());
+        assert_the_board_asks_what_the_start_showed(&preview, &game);
+    }
+
     /// Given a world opened on 14 September, with England's league and Brazil's both under way, and
     ///       then a cup of four English clubs whose first round is over before the opening, so its
     ///       next one is drawn on the missed days
@@ -624,17 +655,7 @@ mod tests {
                 "{club}"
             );
         }
-        let clubs: Vec<String> = (1..=4).map(|number| format!("eng-{number}")).collect();
-        let first_round = game.clock.now().add_days(-30);
-        game.competitions
-            .push(crate::schedule::generate_knockout_cup(
-                "Cup",
-                2032,
-                &clubs,
-                first_round,
-                CompetitionType::Cup,
-                CompetitionScope::Domestic,
-            ));
+        add_a_missed_cup_round(&mut game, 4);
 
         for club in ["eng-1", "eng-5"] {
             assert_eq!(
