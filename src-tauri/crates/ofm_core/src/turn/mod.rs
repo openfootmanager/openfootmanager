@@ -193,8 +193,6 @@ fn train_clubs(game: &mut Game, scope: TrainingScope<'_>) {
 /// everything it skipped was skipped permanently. Sharing the tail means a step can no longer be in
 /// one ending and not the other.
 fn process_day_common(game: &mut Game, today: &str) {
-    // Before anything below that reads a value: the clubs' offers above all.
-    crate::contracts::refresh_market_values_on_update_day(game);
     // AI clubs decide on their running-down contracts first, so a renewal made
     // on the day a contract ends lands before the expiry that would release him.
     let weekday_num = game.clock.current_date.weekday().num_days_from_monday();
@@ -229,7 +227,7 @@ fn process_day_common(game: &mut Game, today: &str) {
     transfers::generate_incoming_transfer_offers(game);
     // After every step above that can take a player away from a club — expiry,
     // registrations and the AI market — and the loan returns that opened the day.
-    crate::ai_contracts::apply_ai_squad_planning(game, weekday_num);
+    crate::squad_planning::apply_ai_squad_planning(game, weekday_num);
     crate::squad_floor::keep_squads_at_the_floor(game);
     // Before the market's upkeep, which refills a role the clubs have hired down.
     crate::ai_staff_hiring::apply_ai_staff_hiring(game, weekday_num);
@@ -302,6 +300,14 @@ where
     calendar_sweep::reconcile_calendar(game, today, &shown_fixtures);
 }
 
+/// Moves the clock to the next day. Players are valued anew as an update day begins, so nobody can
+/// bid or buy on it at the old price: not the user or an agent before the day is played, and not
+/// the loans that end that morning.
+fn enter_next_day(game: &mut Game) {
+    game.clock.advance_days(1);
+    crate::contracts::refresh_market_values_on_update_day(game);
+}
+
 /// Process a single day advance.
 pub fn process_day(game: &mut Game) {
     process_day_with_capture(game, &mut |_| {});
@@ -326,7 +332,7 @@ where
     process_day_common(game, &today);
 
     debug!("[turn] process_day {}: complete, advancing clock", today);
-    game.clock.advance_days(1);
+    enter_next_day(game);
     crate::season_context::refresh_game_context(game);
 }
 
@@ -360,7 +366,7 @@ where
 
     process_day_common(game, &today);
 
-    game.clock.advance_days(1);
+    enter_next_day(game);
     game.sync_legacy_league();
     crate::season_context::refresh_game_context(game);
 }
@@ -618,16 +624,18 @@ mod tests {
         assert_eq!(forecast_clubs, clubs);
     }
 
-    /// A player at the user's club, stored at a value of 1, after `finish` ends the day on `date`;
-    /// and what he is worth that day.
-    fn value_and_worth_after(date: Day, finish: impl Fn(&mut Game)) -> (u64, u64) {
+    /// A player at the user's club, stored at a value of 1, after `finish` ends the day before
+    /// `date`; and what he is worth on `date`.
+    fn value_and_worth_on_entering(date: Day, finish: impl Fn(&mut Game)) -> (u64, u64) {
         use crate::test_support::{club_in_442, game_with_user_at_user, rated_player};
         let mut player = rated_player("p", "user", Position::Striker, 80);
         player.market_value = 1;
         let mut game = game_with_user_at_user(vec![club_in_442("user")], vec![player]);
-        game.clock.current_date = date.noon().into();
+        game.clock.current_date = date.previous_day().unwrap().noon().into();
 
         finish(&mut game);
+
+        assert_eq!(game.clock.today(), date);
 
         let player = game.players.iter().find(|player| player.id == "p").unwrap();
         (
@@ -640,39 +648,39 @@ mod tests {
         Day::from_ymd(year, month, day).unwrap()
     }
 
-    /// Given a player stored at a value of 1 on 1 July
+    /// Given a player stored at a value of 1 on 30 June
     /// When the day is simulated
-    /// Then he is valued at what he is worth
+    /// Then 1 July begins with him valued at what he is worth
     #[test]
-    fn values_are_updated_on_1_july() {
-        let (value, worth) = value_and_worth_after(day(2026, 7, 1), super::process_day);
+    fn values_are_updated_as_1_july_begins() {
+        let (value, worth) = value_and_worth_on_entering(day(2026, 7, 1), super::process_day);
 
         assert_eq!(value, worth);
     }
 
-    /// Given a player stored at a value of 1 on 1 January
+    /// Given a player stored at a value of 1 on 31 December
     /// When the day is simulated
-    /// Then he is valued at what he is worth
+    /// Then 1 January begins with him valued at what he is worth
     #[test]
-    fn values_are_updated_on_1_january() {
-        let (value, worth) = value_and_worth_after(day(2027, 1, 1), super::process_day);
+    fn values_are_updated_as_1_january_begins() {
+        let (value, worth) = value_and_worth_on_entering(day(2027, 1, 1), super::process_day);
 
         assert_eq!(value, worth);
     }
 
-    /// Given a player stored at a value of 1 on 1 January
+    /// Given a player stored at a value of 1 on 31 December
     /// When the day ends with the user's live match instead of being simulated
-    /// Then he is valued at what he is worth all the same
+    /// Then 1 January begins with him valued at what he is worth all the same
     #[test]
-    fn values_are_updated_on_a_day_that_ends_with_a_live_match() {
-        let (value, worth) = value_and_worth_after(day(2027, 1, 1), finish_live_match_day);
+    fn values_are_updated_after_a_day_that_ends_with_a_live_match() {
+        let (value, worth) = value_and_worth_on_entering(day(2027, 1, 1), finish_live_match_day);
 
         assert_eq!(value, worth);
     }
 
     /// Given a player stored at a value of 1 on the days beside each update day and on the first of
     ///       another month
-    /// When each day is simulated
+    /// When each day begins
     /// Then his value is left alone: he is valued on 1 January and 1 July, not as he trains
     #[test]
     fn values_are_left_alone_on_any_other_day() {
@@ -684,7 +692,7 @@ mod tests {
             day(2027, 1, 2),
         ];
 
-        let values = others.map(|date| value_and_worth_after(date, super::process_day).0);
+        let values = others.map(|date| value_and_worth_on_entering(date, super::process_day).0);
 
         assert_eq!(values, [1; 5]);
     }

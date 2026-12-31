@@ -552,6 +552,51 @@ fn a_brazilian_club_shows_its_board_mandate_before_and_after_the_career_opens() 
     assert_eq!(place, preview.target_position);
 }
 
+// ── Scenario: values on the opening day ─────────────────────────────────────
+
+/// A world that opens on 1 July 2032, whose first player is rated 60 and stored at 3,840,000: what
+/// the formula gives someone rated 80.
+fn world_with_a_stale_value() -> Game {
+    let mut game = world_awaiting_a_manager();
+    game.players[0].ovr = 60;
+    game.players[0].market_value = 3_840_000;
+    game
+}
+
+/// Given a world that opens on 1 July, with a player whose value is not what he is worth that day
+/// When a career begins in it
+/// Then he is valued at what he is worth: nobody can bid the old price before the first Continue
+#[test]
+fn a_career_that_begins_on_an_update_day_begins_with_new_values() {
+    let mut game = world_with_a_stale_value();
+    let id = game.players[0].id.clone();
+
+    begin(&mut game, "eng-a").expect("the career begins");
+
+    let player = game.players.iter().find(|player| player.id == id).unwrap();
+    let worth = crate::contracts::worth_on(player, game.clock.today());
+    assert_ne!(worth, 3_840_000);
+    assert_eq!(player.market_value, worth);
+}
+
+/// Given an exported world of 1 July, with a player whose value is not what he is worth that day
+/// When the career goes on in it
+/// Then he is valued at what he is worth
+#[test]
+fn a_career_that_goes_on_on_an_update_day_does_so_with_new_values() {
+    let mut game = world_with_a_stale_value();
+    game.manager.hire(game.teams[0].id.clone());
+    game.teams[0].manager_id = Some(game.manager.id.clone());
+    let id = game.players[0].id.clone();
+
+    resume_career(&mut game, StatsState::default());
+
+    let player = game.players.iter().find(|player| player.id == id).unwrap();
+    let worth = crate::contracts::worth_on(player, game.clock.today());
+    assert_ne!(worth, 3_840_000);
+    assert_eq!(player.market_value, worth);
+}
+
 // ── Scenario: an author's prices ────────────────────────────────────────────
 
 /// Given a player an author priced, 24 on the day the world was built and still 23 on the day the

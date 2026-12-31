@@ -8,8 +8,8 @@ use std::collections::HashSet;
 
 use chrono::NaiveDate;
 use domain::age::age_on_or_unknown;
-use domain::player::{Player, PlayerMovementKind};
-use ofm_core::contracts::player_worth;
+use domain::player::{AuthoredValue, Player, PlayerMovementKind};
+use ofm_core::contracts::{remember_authored_values, worth_on};
 use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::game::Game;
 use ofm_core::player_tier::{PlayerTier, player_tier};
@@ -35,6 +35,8 @@ pub struct Deal {
     pub age: i32,
     /// The borrower used the buy option of a loan. A harness run begins no loans, so a run has none.
     pub from_loan: bool,
+    /// He was in the world the career opened with, so in the `authored` world an author priced him.
+    pub opening_player: bool,
 }
 
 impl Deal {
@@ -60,14 +62,12 @@ pub struct ValueSeason {
 impl ValueSeason {
     /// The fee over the worth of each deal that had a fee, in ascending order.
     pub fn fee_ratios(&self) -> Vec<f64> {
-        let mut ratios: Vec<f64> = self
-            .deals
-            .iter()
-            .filter(|deal| deal.fee > 0)
-            .map(Deal::fee_to_worth)
-            .collect();
-        ratios.sort_by(f64::total_cmp);
-        ratios
+        fee_ratios(&self.deals)
+    }
+
+    /// [`Self::fee_ratios`], for the players the career opened with alone.
+    pub fn opening_players_fee_ratios(&self) -> Vec<f64> {
+        fee_ratios(self.deals.iter().filter(|deal| deal.opening_player))
     }
 
     pub fn veterans_bought(&self) -> usize {
@@ -82,15 +82,31 @@ impl ValueSeason {
     }
 }
 
-fn worth_on(player: &Player, on: NaiveDate) -> u64 {
-    player_worth(
-        u32::from(player.ovr),
-        age_on_or_unknown(on, &player.date_of_birth),
-    )
+fn fee_ratios<'a>(deals: impl IntoIterator<Item = &'a Deal>) -> Vec<f64> {
+    let mut ratios: Vec<f64> = deals
+        .into_iter()
+        .filter(|deal| deal.fee > 0)
+        .map(Deal::fee_to_worth)
+        .collect();
+    ratios.sort_by(f64::total_cmp);
+    ratios
+}
+
+/// Gives every player of an opening world an author's price: `factor` times what he is worth today.
+pub fn author_every_player(game: &mut Game, factor: u64) {
+    let today = game.clock.today();
+    for player in &mut game.players {
+        player.market_value = worth_on(player, today) * factor;
+        player.authored_value = Some(AuthoredValue {
+            value: player.market_value,
+            worth_at_start: 0,
+        });
+    }
+    remember_authored_values(game);
 }
 
 /// The deals the players' ledgers date `on`.
-fn deals_on(game: &Game, on: NaiveDate) -> Vec<Deal> {
+fn deals_on(game: &Game, on: NaiveDate, opening_players: &HashSet<String>) -> Vec<Deal> {
     let day = on.to_string();
     let mut deals = Vec::new();
     for player in &game.players {
@@ -101,9 +117,10 @@ fn deals_on(game: &Game, on: NaiveDate) -> Vec<Deal> {
             }
             deals.push(Deal {
                 fee: entry.fee.unwrap_or(0),
-                worth: worth_on(player, on),
+                worth: worth_on(player, on.into()),
                 age: age_on_or_unknown(on, &player.date_of_birth),
                 from_loan,
+                opening_player: opening_players.contains(&player.id),
             });
         }
     }
@@ -165,12 +182,13 @@ impl SeasonObserver for ValueLog {
     fn on_day_end(&mut self, game: &Game, _season: u32, _day: u32) {
         // The clock already stands on the next day.
         if let Some(played) = game.clock.today().previous_day() {
-            self.deals.extend(deals_on(game, played.into()));
+            self.deals
+                .extend(deals_on(game, played.into(), &self.opening_players));
         }
     }
 
     fn on_season_end(&mut self, game: &Game, _summary: &EndOfSeasonSummary, _season: u32) {
-        let today = game.clock.current_date.date_naive();
+        let today = game.clock.today();
         let playing = || game.players.iter().filter(|player| !player.retired);
         let opening: Vec<u64> = playing()
             .filter(|player| self.opening_players.contains(&player.id))
@@ -296,10 +314,56 @@ mod tests {
                 fee: 1_920_000,
                 worth: 3_840_000,
                 age: 26,
-                from_loan: false
+                from_loan: false,
+                opening_player: true,
             }]
         );
         assert_eq!(season.fee_ratios(), [0.5]);
+    }
+
+    /// Given a player of 26 rated 80 the career opened with, sold for 15,360,000, and one like him who
+    ///       joined later, sold for 3,840,000: four times their worth, and just their worth
+    /// When the day has been played
+    /// Then the opening player's fee is reported apart, and both are in the fees of everyone
+    #[test]
+    fn the_opening_players_fees_are_reported_apart() {
+        let sold = |id: &str, fee: u64| {
+            bought(
+                player(id, "2000-01-01", 80, 0),
+                PlayerMovementKind::PermanentTransfer,
+                "2026-09-05",
+                fee,
+            )
+        };
+        let opening = game(vec![sold("opening", 15_360_000)]);
+        let mut log = ValueLog::starting_from(&opening);
+        let mut later = opening.clone();
+        later.players.push(sold("later", 3_840_000));
+
+        let season = season_of(&later, &mut log);
+
+        assert_eq!(season.opening_players_fee_ratios(), [4.0]);
+        assert_eq!(season.fee_ratios(), [1.0, 4.0]);
+    }
+
+    /// Given a player of 23 rated 80, worth 4,800,000, whom the generator valued at 3,840,000 by the
+    ///       year he was born in
+    /// When every player gets an author's price of four times his worth
+    /// Then it is 19,200,000, measured from the 4,800,000
+    #[test]
+    fn an_authors_price_is_four_times_what_the_player_is_worth_that_day() {
+        let mut game = game(vec![player("p", "2002-12-01", 80, 3_840_000)]);
+
+        author_every_player(&mut game, 4);
+
+        assert_eq!(game.players[0].market_value, 19_200_000);
+        assert_eq!(
+            game.players[0].authored_value,
+            Some(AuthoredValue {
+                value: 19_200_000,
+                worth_at_start: 4_800_000,
+            })
+        );
     }
 
     /// Given a borrowed player whose club used its option to buy him, and a player lent the same day

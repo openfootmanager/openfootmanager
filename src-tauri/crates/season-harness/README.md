@@ -36,9 +36,12 @@ and fees, the players' values and the deals, and where the best players play.
 OFM_MEASURE_WORLD=shipped OFM_MEASURE_SEED=1 OFM_MEASURE_SEASONS=20 cargo test --release --locked --manifest-path src-tauri/Cargo.toml -p season-harness --test measure_market_values -- --ignored --nocapture
 ```
 
-`OFM_MEASURE_WORLD=authored` puts an author's price, four times the formula's
-figure, on every opening player. Worth is what a player's rating and age give on
-the day of the deal. Harness runs begin no loans, so the loan options used stay
+`OFM_MEASURE_WORLD=authored` puts an author's price, four times what he is worth
+on the opening day, on every opening player. Worth is what a player's rating and
+age give on the day of the deal. The fees over worth are printed twice: for every
+deal, and for the opening players alone. Later in a run most deals can be for
+players no author priced, so only the second set tells whether fees follow the
+author's prices. Harness runs begin no loans, so the loan options used stay
 at 0. Compare builds seed by seed.
 
 ## Timing

@@ -147,11 +147,9 @@ fn apply_load_upgrades(
     needs_resave |= backfill_derived_player_facts(game, save_id);
     needs_resave |= repair_academies_and_calendar(game, save_id, save_format_version);
     if save_format_version < 12 {
-        // After the ratings are backfilled, which the values are worked from.
         // apply_save_format_upgrades flags the write that saves them with the new format, so a save
         // is updated here once; from then on the season's end, 1 January and 1 July do it.
-        ofm_core::contracts::remember_authored_values(game);
-        ofm_core::contracts::refresh_market_values(game);
+        update_values_of_an_old_save(game);
     }
     announce_set_aside_cells(db, game);
     if league_repo::needs_cleanup(
@@ -161,6 +159,14 @@ fn apply_load_upgrades(
         needs_resave = true;
     }
     Ok(needs_resave)
+}
+
+/// Values the players of a save from before values followed the player, keeping a price only an
+/// author can have given. After [`backfill_derived_player_facts`]: the ratings are what the values
+/// are worked from.
+pub(crate) fn update_values_of_an_old_save(game: &mut Game) {
+    ofm_core::contracts::remember_authored_values(game);
+    ofm_core::contracts::refresh_market_values(game);
 }
 
 /// Seed what a save written under an older format needs, and flag the resave that restamps it.
@@ -321,7 +327,7 @@ fn upgrade_identities_and_finances(
 }
 
 /// Backfill OVR/potential and re-judge the wonderkid tag on the game clock's date.
-fn backfill_derived_player_facts(game: &mut Game, save_id: &str) -> bool {
+pub(crate) fn backfill_derived_player_facts(game: &mut Game, save_id: &str) -> bool {
     let mut needs_resave = false;
 
     // Backfill OVR/potential for players from older saves that don't have them yet.
@@ -6231,6 +6237,21 @@ mod tests {
                 value: 9_000_000,
                 worth_at_start: worth_at_26(&player),
             })
+        );
+    }
+
+    /// Given a format-11 save whose player is valued at 7,500,000, just above the 7,350,750 that is
+    ///       the most the formula gives
+    /// When it is loaded
+    /// Then that is kept as his author's price
+    #[test]
+    fn an_old_saves_price_just_above_the_formulas_highest_is_kept_on_load() {
+        let player = player_on_disk_after_a_load(7_500_000, 11);
+
+        assert_eq!(player.market_value, 7_500_000);
+        assert_eq!(
+            player.authored_value.map(|authored| authored.value),
+            Some(7_500_000)
         );
     }
 

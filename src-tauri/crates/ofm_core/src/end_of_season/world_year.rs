@@ -137,7 +137,7 @@ pub fn run_the_worlds_year(game: &mut Game, date: Day, season: u32, at: RunAt) {
     crate::staff_retirement::apply_staff_retirement(game, date);
     crate::ai_staff_hiring::hire_for_every_ai_club(game);
     game.last_season_rollover_on = Some(date.to_iso());
-    crate::ai_contracts::plan_every_ai_squad(game);
+    crate::squad_planning::plan_every_ai_squad(game);
     crate::youth_intake::apply_youth_intake(game, date.into(), season);
     crate::contracts::refresh_market_values(game);
     game.world_year.season = Some(season);

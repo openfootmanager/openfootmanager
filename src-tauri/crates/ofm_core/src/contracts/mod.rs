@@ -35,8 +35,7 @@ pub(crate) use self::dates::{contract_end_after, extends_contract, minimum_renew
 pub(crate) use self::helpers::*;
 pub(crate) use self::ledger::*;
 // `pub`: the season harness prices a squad by its worth, to tell a bill that follows ability from one that does not.
-pub(crate) use self::worth::worth_on;
-pub use self::worth::{player_worth, weekly_wage_for_worth};
+pub use self::worth::{player_worth, weekly_wage_for_worth, worth_on};
 // `pub` so the public entry points stay resolvable as `ofm_core::contracts::*`.
 pub use self::expiry::*;
 pub use self::free_agent::*;
