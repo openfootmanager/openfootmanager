@@ -306,37 +306,58 @@ it.each([
   for (const classes of choices) expect(classes).toContain("text-on-brand");
 });
 
-/** These colours reach only icons beside words. Home's schedule colour also paints the word. */
-function paleGreenText(path: string, source: string): string[] {
-  if (!source.includes("text-primary-500")) return [];
-  const iconColours: Record<string, RegExp> = {
-    "./components/inbox/inboxHelpers.tsx": /Welcome: "text-primary-500"/,
-    "./components/staff/StaffTab.tsx": /Coach: "text-primary-500"/,
-    "./components/training/TrainingTab.tsx": /Balanced: "text-primary-500"/,
-    "./components/home/HomeOnboardingChecklistCard.tsx":
-      /flex-shrink-0 \$\{step\.done \? "text-primary-500"/g,
-  };
-  const code = iconColours[path] ? source.replace(iconColours[path], "") : source;
+const RAW_TEXT =
+  /(?<![\w:-])(?:(?!dark:)[\w-]+:)*text-(?:(?:primary|green|emerald|success|teal|lime)-\d+|indigo-[345]00)\b/g;
+
+// Only these fragments are exempt. A new label elsewhere in the same file still fails.
+const ICON_OR_CHROME: Record<string, RegExp> = {
+  // Always navy, including in light mode. The scout link and manager details stay bright.
+  "./components/ScoutPlayerCard.tsx": /hover:text-primary-400 transition-colors flex items-center/,
+  "./components/manager/ManagerTab.tsx":
+    /text-3xl text-primary-400 border-2|text-primary-400 text-sm font-semibold mt-0\.5(?: hover:text-primary-300)?/g,
+  // Icon maps and wrappers beside a label.
+  "./components/inbox/inboxHelpers.tsx": /(?:Welcome|Training|Finance|Contract): "text-\w+-500"/g,
+  "./components/staff/StaffTab.tsx": /Coach: "text-primary-500"/,
+  "./components/training/TrainingTab.tsx": /Balanced: "text-primary-500"/,
+  "./components/match/TeamTalkIcons.tsx": /color: "text-green-400"/,
+  "./components/home/HomeOnboardingChecklistCard.tsx":
+    /flex-shrink-0 \$\{step\.done \? "text-primary-500"/g,
+  "./components/diagnostics/PreviewRow.tsx": /text-primary-600 dark:text-primary-400 shrink-0/,
+  "./components/diagnostics/ReportDialogHeader.tsx":
+    /text-primary-600 dark:text-primary-400 shrink-0/,
+  "./components/dashboard/DashboardExitSavingModal.tsx":
+    /rounded-full bg-primary-100 text-primary-600/,
+  "./components/dashboard/DashboardSimulatingModal.tsx":
+    /rounded-full bg-primary-100 text-primary-600/g,
+};
+
+/** Skip decorative icons, including the three world cards' icon boxes, and native checkboxes. */
+function rawTextColours(path: string, source: string): string[] {
+  if (path.startsWith("./dev/") || path === "./pages/SimLab.tsx") return [];
+  if (source.search(RAW_TEXT) === -1) return [];
+  const exception = ICON_OR_CHROME[path];
+  const code = exception ? source.replace(exception, "") : source;
   const text = code
     .replace(
-      /<(Briefcase|CalendarClock|CheckCircle2|Clock|GraduationCap|Package|Play|ScanSearch|Shield|Trophy) className="[^"]*" \/>/g,
+      /<(Briefcase|CalendarClock|CheckCircle2|Clock|GraduationCap|Package|Play|Save|ScanSearch|Shield|Swords|Trophy|User|Users) className="[^"]*" \/>/g,
       "",
     )
+    .replace(/text-primary-700(?=[^"]*">\s*<(?:Medal|TrendingUp|UserRound) )/g, "")
     .replace(/<span className="text-primary-500">\{icon\}<\/span>/g, "")
     .replace(/<input\s+type="checkbox"[^<]*?\/>/g, (tag) => tag.replace("text-primary-500", ""));
-  return linesMatching(text, /(?<![\w:-])(?:(?!dark:)[\w-]+:)*text-primary-500\b/g);
+  return linesMatching(text, RAW_TEXT);
 }
 
-/** Given all screens, when light theme text is drawn or hovered, then none uses the pale brand green. */
-it("keeps pale green off light theme text across src", () => {
+/** Given a shipped screen, when its text is shown or hovered, then green and indigo use roles. */
+it("keeps raw greens and pale indigo off light theme text across src", () => {
   const failures = Object.entries(SOURCES).flatMap(([path, source]) =>
-    paleGreenText(path, source).map((hit) => `${path}:${hit}`),
+    rawTextColours(path, source).map((hit) => `${path}:${hit}`),
   );
   expect(failures).toEqual([]);
 });
 
 const ROLE_TEXT =
-  /^(?:fg(?:-muted|-subtle)?|on-brand|chrome-fg(?:-muted)?|selected|positive|warning|danger|info|tone-(?:top|good|fair|low|bad))$/;
+  /^(?:fg(?:-muted|-subtle)?|match-home|match-away|on-brand|chrome-fg(?:-muted)?|selected|positive|warning|danger|info|tone-(?:top|good|fair|low|bad))$/;
 
 const NON_COLOUR_TEXT =
   /^(?:caption|body|lead|heading|title|display|xs|sm|base|lg|[2-9]?xl|\[[\d.]+(?:px|rem|em)\]|left|center|right|justify|start|end|ellipsis|clip|wrap|nowrap|balance|pretty)$/;
@@ -479,6 +500,7 @@ describe("the rule checks themselves", () => {
     ["dark:hover:text-white hover:text-fg", "dark:hover:text-white"],
     ["text-selected dark:text-current", "dark:text-current"],
     ["text-fg dark:text-panel", "dark:text-panel"],
+    ["text-match-away dark:text-indigo-400", "dark:text-indigo-400"],
     ["text-tone-good hover:text-selected hover:dark:text-gray-200", "hover:dark:text-gray-200"],
   ])("finds the dark override in %s", (classes, override) => {
     expect(darkTextOverrides(classes)).toEqual([override]);
@@ -494,6 +516,27 @@ describe("the rule checks themselves", () => {
     expect(darkTextOverrides("text-gray-700 dark:text-gray-200 hover:text-selected")).toEqual([]);
   });
 
+  /** Given a light colour, when it appears in a state or map, then the guard reports it. */
+  it.each([
+    "text-green-600",
+    "hover:text-emerald-400",
+    "group-hover:text-primary-600",
+    "text-indigo-400",
+    "text-success-500",
+  ])("finds %s on light text", (colour) => {
+    expect(rawTextColours("card.tsx", `<p className="${colour}">Club</p>`)).toEqual([
+      `1: ${colour}`,
+    ]);
+  });
+
+  /** Given a navy header, when a new label appears below it, then only the header is exempt. */
+  it("still checks the light part of the manager profile", () => {
+    const source = '"text-primary-400 text-sm font-semibold mt-0.5"\n"text-primary-400"';
+    expect(rawTextColours("./components/manager/ManagerTab.tsx", source)).toEqual([
+      "2: text-primary-400",
+    ]);
+  });
+
   /** Given a label or a colour map, when the rule runs, then it catches light variants only. */
   it("distinguishes light text and hover colours from dark overrides and icons", () => {
     const source = [
@@ -503,7 +546,7 @@ describe("the rule checks themselves", () => {
       '<Clock className="text-primary-500" />',
       '<button className="hover:text-selected dark:hover:text-primary-500">Back</button>',
     ];
-    expect(paleGreenText("card.tsx", source.join("\n"))).toEqual([
+    expect(rawTextColours("card.tsx", source.join("\n"))).toEqual([
       "1: text-primary-500",
       "2: hover:text-primary-500",
     ]);
