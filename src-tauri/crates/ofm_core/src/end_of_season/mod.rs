@@ -113,10 +113,14 @@ pub(crate) fn is_cup_edition_finished(cup: &League) -> bool {
         .all(|fixture| fixture.status == FixtureStatus::Completed)
 }
 
-/// The user's own league tables: every league-table competition his club plays in (two for a
-/// split season, the Apertura and the Clausura).
+/// Both halves of a split season count, even when the screens still show the opening half.
 fn user_league_tables(game: &Game) -> Vec<&League> {
-    let user_id = game.manager.team_id.as_deref().unwrap_or_default();
+    let Some(user_id) = game.manager.team_id.as_deref() else {
+        return followed_club(game)
+            .into_iter()
+            .flat_map(|club| club_league_tables(&game.competitions, club))
+            .collect();
+    };
     game.competitions
         .iter()
         .filter(|c| {
@@ -127,8 +131,8 @@ fn user_league_tables(game: &Game) -> Vec<&League> {
 }
 
 /// The league tables whose fixtures decide whether the user's season is over, as
-/// [`is_season_complete`] reads them: his own league tables; every league table for a manager with
-/// none (out of work, or international-only); the legacy single league when the game holds no
+/// [`is_season_complete`] reads them: the current or last club's tables, or every table if
+/// the manager has no division. The legacy single league applies when the game holds no
 /// competitions. A status that counts what is left of the season counts these, so it never
 /// disagrees with the rule that lets the season roll over.
 pub fn season_tables(game: &Game) -> Vec<&League> {

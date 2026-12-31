@@ -1128,6 +1128,164 @@ fn a_two_season_qualifying_campaign_survives_the_rollover_and_feeds_the_cup() {
     );
 }
 
+#[cfg(test)]
+mod between_jobs {
+    use super::*;
+    use ofm_core::end_of_season::season_tables;
+    use ofm_core::season_context::derive_season_context;
+    use ofm_core::world_cup::{
+        is_world_cup_qualifying, process_world_cup_fixtures_due, schedule_world_cup_qualifying,
+    };
+
+    fn add_qualifying(game: &mut Game) {
+        game.seed = 17;
+        game.clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 2, 12, 0, 0).unwrap());
+        let windows = ofm_core::national_team::international_window_dates(
+            Utc.with_ymd_and_hms(2024, 8, 1, 0, 0, 0).unwrap(),
+        );
+        schedule_world_cup_qualifying(game, 2026, &windows);
+        for date in ofm_core::national_team::international_window_span_dates(&windows) {
+            if date.as_str() < "2025-06-01" {
+                process_world_cup_fixtures_due(game, &date);
+            }
+        }
+        let campaign = game
+            .competitions
+            .iter()
+            .find(|c| is_world_cup_qualifying(c))
+            .unwrap();
+        assert_eq!(campaign.rules.format, CompetitionFormat::LeagueTable);
+        assert!(
+            campaign
+                .fixtures
+                .iter()
+                .any(|f| f.status == FixtureStatus::Completed)
+        );
+        assert!(
+            campaign
+                .fixtures
+                .iter()
+                .any(|f| f.status == FixtureStatus::Scheduled)
+        );
+        assert!(
+            campaign
+                .fixtures
+                .iter()
+                .all(|f| !f.counts_for_league_standings())
+        );
+    }
+
+    fn add_return_match(division: &mut League) {
+        division.fixtures.push(Fixture {
+            id: "return".into(),
+            competition_id: division.id.clone(),
+            home_team_id: "team4".into(),
+            away_team_id: "team3".into(),
+            matchday: 2,
+            date: "2026-12-05".into(),
+            status: FixtureStatus::Scheduled,
+            ..Default::default()
+        });
+    }
+
+    fn move_second_division_to_brazil(game: &mut Game) {
+        let division = &mut game.competitions[1];
+        division.id = "br-1".into();
+        division.name = "Brazil First Division".into();
+        division.country_id = Some("BR".into());
+        division.season_start_month = 1;
+        division.fixtures[0].competition_id = division.id.clone();
+        division.fixtures[0].date = "2026-01-10".into();
+        add_return_match(division);
+    }
+
+    /// Given a manager sacked during the second division season and World Cup qualifying under way,
+    /// when his last club finishes its single round robin, then he can start the next season.
+    #[test]
+    fn a_sacked_manager_starts_the_next_season_during_world_cup_qualifying() {
+        let mut game = sacked_from("team4");
+        game.competitions[1].calendar = Some(CalendarMetadata {
+            league_legs: Some(1),
+            ..Default::default()
+        });
+        add_qualifying(&mut game);
+        assert_eq!(season_tables(&game)[0].id, "eng-2");
+
+        assert!(is_season_complete(&game));
+        assert!(derive_season_context(&game).season_complete);
+        let summary = advance_to_next_season(&mut game).unwrap();
+        assert_eq!(summary.competition_id, "eng-2");
+        let renewed = game.competition_by_id("eng-2").unwrap();
+        assert!(renewed.season > summary.season);
+        assert!(
+            renewed
+                .fixtures
+                .iter()
+                .any(|f| f.counts_for_league_standings()
+                    && f.status == FixtureStatus::Scheduled
+                    && f.date.as_str() > "2025-06-02")
+        );
+        assert!(game.competitions.iter().any(is_world_cup_qualifying));
+        assert!(!game.season_context.season_complete);
+        assert!(game.manager.team_id.is_none());
+    }
+
+    /// Given a manager sacked from the first division, when the second still has a match,
+    /// then he waits for it even though his own fixture count has reached zero.
+    #[test]
+    fn a_sacked_manager_waits_for_the_other_division_of_his_last_country() {
+        let mut game = sacked_from("team1");
+        add_return_match(&mut game.competitions[1]);
+
+        assert!(!is_season_complete(&game));
+        assert!(!derive_season_context(&game).season_complete);
+        let tables = season_tables(&game);
+        assert_eq!(tables.len(), 1);
+        assert_eq!(tables[0].id, "eng-1");
+        game.competitions[1].fixtures[1] = make_completed_fixture("return", "team4", "team3", 1, 0);
+        assert!(is_season_complete(&game));
+    }
+
+    /// Given a sacked manager whose English season is over, when he takes a job in Brazil,
+    /// then his new league decides the season as soon as he signs.
+    #[test]
+    fn a_new_job_changes_the_season_at_once() {
+        let mut game = sacked_from("team1");
+        move_second_division_to_brazil(&mut game);
+        assert!(is_season_complete(&game));
+
+        ofm_core::job_offers::hire_manager(&mut game, "team4", "2026-05-20").unwrap();
+
+        assert!(!game.season_context.season_complete);
+        assert!(!is_season_complete(&game));
+        assert_eq!(season_tables(&game)[0].id, "br-1");
+        game.competitions[1].fixtures[1] = make_completed_fixture("return", "team4", "team3", 1, 0);
+        assert!(is_season_complete(&game));
+    }
+
+    /// Given a Brazilian league halfway through its season, when a sacked manager ends
+    /// the English season, then Brazil keeps its edition, results, fixtures and table.
+    #[test]
+    fn ending_the_season_between_jobs_preserves_a_foreign_league_in_play() {
+        let mut game = sacked_from("team1");
+        move_second_division_to_brazil(&mut game);
+        let before = game.competition_by_id("br-1").unwrap().clone();
+
+        advance_to_next_season(&mut game).unwrap();
+
+        let after = game.competition_by_id("br-1").unwrap();
+        assert_eq!(after.season, before.season);
+        assert_eq!(
+            serde_json::json!(after.fixtures),
+            serde_json::json!(before.fixtures)
+        );
+        assert_eq!(
+            serde_json::json!(after.standings),
+            serde_json::json!(before.standings)
+        );
+    }
+}
+
 /// A manager with no club of their own — between jobs, or managing only a
 /// national side — has no division to gate on, so every league table must
 /// finish before the season can roll over. This is the path the test below
