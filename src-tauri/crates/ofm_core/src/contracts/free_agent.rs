@@ -32,8 +32,11 @@ pub fn free_agent_expected_wage(
     Ok(visible_expected_wage(game, player, team))
 }
 
-/// The offer opens at the visible request or the middle of its range. A player who improved
-/// since the report can ask for more when the manager sends it.
+/// The terms the manager's first offer to a free agent starts from: the wage he expects as far as
+/// the club can tell, or the middle of that range, for the years a player his age expects. A player
+/// who improved since the report can ask for more. It still isn't the wage that would insult him
+/// (the maintainer's ruling, 29 Oct 2026): that is under 65% of his ask, and he would have to have
+/// improved by almost a quarter in the season the report lasts. The ranges are narrow enough too.
 pub fn free_agent_opening_offer(game: &Game, player_id: &str) -> Result<RenewalOffer, String> {
     let player = free_agent(game, player_id)?;
     let today = game.clock.today();
@@ -322,23 +325,29 @@ mod tests {
     };
     use domain::player::Position;
 
-    /// Given a free agent rated 74 when scouted and 76 today, when the manager sends the opener,
-    /// then the player counters the reported request with his own.
-    #[test]
-    fn an_improved_free_agent_counters_the_opening_offer_at_his_own_rating() {
+    fn free_agent_scouted_at(reported: u8, now: u8) -> Game {
         let mut club = club_in_442("user");
         club.reputation = 50;
-        let mut target = rated_player("target", "former", Position::Striker, 76);
+        let mut target = rated_player("target", "former", Position::Striker, now);
         target.team_id = None;
         target.date_of_birth = "2000-01-01".into();
         let mut game = game_with_user_at_user(vec![club], vec![target]);
         game.scouted_players.push(crate::game::ScoutedPlayer {
             player_id: "target".into(),
             scouted_on: "2026-08-01".into(),
-            attributes: uniform_attributes(74),
+            attributes: uniform_attributes(reported),
             potential: None,
             scout_name: None,
         });
+        game
+    }
+
+    /// Given a free agent rated 74 when scouted and 76 today
+    /// When the manager sends the opening offer
+    /// Then he counters the request in the report with his own
+    #[test]
+    fn an_improved_free_agent_counters_the_opening_offer_at_his_own_rating() {
+        let mut game = free_agent_scouted_at(74, 76);
 
         let offer = free_agent_opening_offer(&game, "target").unwrap();
         assert_eq!(offer.weekly_wage, 17_000);
@@ -346,5 +355,20 @@ mod tests {
 
         assert_eq!(reply.decision, RenewalDecision::CounterOffer);
         assert_eq!(reply.suggested_wage, Some(18_000));
+    }
+
+    /// Given a free agent who improved from 60 to 70 since the report, more than a season brings
+    /// When the manager sends the opening offer
+    /// Then he may turn it down, but he is not insulted: the manager can offer again at once
+    #[test]
+    fn a_free_agent_who_improved_by_ten_is_not_insulted_by_the_opening_offer() {
+        let mut game = free_agent_scouted_at(60, 70);
+
+        let offer = free_agent_opening_offer(&game, "target").unwrap();
+        let reply = offer_free_agent_contract(&mut game, "target", offer).unwrap();
+
+        assert_ne!(reply.session_status, RenewalSessionStatus::Blocked);
+        let talks = game.players[0].morale_core.renewal_state.as_ref();
+        assert!(talks.is_none_or(|talks| talks.manager_blocked_until.is_none()));
     }
 }
