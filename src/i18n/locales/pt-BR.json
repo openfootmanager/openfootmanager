@@ -3438,6 +3438,18 @@
         },
         "actionStandings": "Ver Classificação"
       },
+      "matchForfeited": {
+        "subject": {
+          "us": "Derrota por W.O.: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "opponent": "Vitória por W.O.: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "neither": "Partida não realizada: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
+        },
+        "body": {
+          "us": "Chefe, não tínhamos ninguém disponível para entrar em campo contra {{opponent}} e perdemos a partida por W.O. O placar fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Chefe, {{opponent}} não tinha ninguém disponível para entrar em campo e perdeu a partida por W.O. A vitória é nossa: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Chefe, nem nós nem {{opponent}} tínhamos alguém disponível para entrar em campo, então a partida não aconteceu. O placar fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
       "staffAdvice": {
         "subject": "Relatório da Comissão — Vagas de Treinadores",
         "body": "Chefe, dei uma olhada na situação da comissão técnica no {{team}} e queria apontar algumas coisas:\n\n• Um bom Treinador vai melhorar significativamente a eficácia dos treinos — seus jogadores vão se desenvolver mais rápido.\n• Um Fisioterapeuta qualificado ajuda na prevenção de lesões e acelera a recuperação entre jogos.\n• Nossos Olheiros podem ajudar a identificar alvos de transferência e avaliar adversários.\n\nRecomendo fortemente que preencha as vagas antes do início da temporada. Você pode encontrar profissionais disponíveis na seção de Staff.\n\nDá uma olhada quando puder.",

@@ -47,9 +47,10 @@ On match days, `simulate_matchday()`:
    gate, builds both sides with `turn::squad::build_team_with_bench` (an eleven and a bench, fit
    players first), and each manager makes substitutions and tactical changes as the match goes.
    Knockout ties play extra time and, if still level, a penalty shootout. A side with nobody at all
-   forfeits 3-0 (`turn/forfeit.rs`), and it is logged. The player's own fixture, when delegated,
-   goes through the same function, except that a match in which either side has nobody is refused
-   (`be.error.liveMatch.emptySquad`) and the day does not move on.
+   forfeits 3-0 (`turn/forfeit.rs`), and it is logged; when neither side has anybody it is 0-0. The
+   player's own fixture follows the same rule whether it is played live, watched, delegated or
+   simulated with the day: it is forfeited, the day moves on, and one inbox message says which side
+   could not field anyone and the score. The board does not judge it and the fans do not react.
 3. Takes the finished match's `MatchReport`
 4. Updates fixture status to `Completed` with the `MatchResult`
 5. Updates `StandingEntry` for both teams (points: 3/1/0 for win/draw/loss)

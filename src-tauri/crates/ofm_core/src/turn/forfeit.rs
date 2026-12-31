@@ -6,7 +6,8 @@
 //! The season harness fails such a run, by its rule that a completed club match has a report.
 
 use crate::game::Game;
-use domain::league::{MatchResult, UnplayedReason};
+use domain::league::{FixtureStatus, MatchResult, UnplayedReason};
+use domain::message::ContextMatchResult;
 
 /// The goals awarded to a side whose opponent has nobody to field.
 const FORFEIT_GOALS: u8 = 3;
@@ -16,26 +17,30 @@ const FORFEIT_GOALS: u8 = 3;
 /// through, as `MatchResult::advancing_is_home` has it for any level tie with no shootout.
 ///
 /// No board judges it: a side with nobody has no Club OVR to set an expectation from (#1509). A
-/// match both sides could play is left as it is, since then something else kept it from starting.
-pub(super) fn settle_by_forfeit(game: &mut Game, idx: usize) {
+/// match of the player's own club is told in their inbox, whichever way the day was played.
+///
+/// Returns whether the match was settled. One already settled, and one both sides could play, are
+/// left as they are: something else kept such a match from starting.
+pub(crate) fn settle_by_forfeit(game: &mut Game, idx: usize) -> bool {
     let Some((home, away)) = game
         .league
         .as_ref()
         .and_then(|league| league.fixtures.get(idx))
+        .filter(|fixture| fixture.status == FixtureStatus::Scheduled)
         .map(|fixture| (fixture.home_team_id.clone(), fixture.away_team_id.clone()))
     else {
-        log::error!("[turn] fixture {idx} is not in the competition being played");
-        return;
+        log::error!("[turn] the competition being played has no fixture {idx} still to play");
+        return false;
     };
     let (home_goals, away_goals) = match (can_be_fielded(game, &home), can_be_fielded(game, &away))
     {
-        (true, true) => return,
+        (true, true) => return false,
         (true, false) => (FORFEIT_GOALS, 0),
         (false, true) => (0, FORFEIT_GOALS),
         (false, false) => (0, 0),
     };
     let Some(league) = game.league.as_mut() else {
-        return;
+        return false;
     };
     let result = MatchResult {
         home_goals,
@@ -45,6 +50,42 @@ pub(super) fn settle_by_forfeit(game: &mut Game, idx: usize) {
     };
     // No expectation is on the result, so no board moves.
     let _ = crate::settlement::settle_fixture(league, idx, (&home, &away), result);
+    tell_the_player(game, idx);
+    true
+}
+
+/// Writes to the player's inbox when the forfeited fixture `idx` is a match of their own club. The
+/// message is known by the fixture, so it is sent once.
+fn tell_the_player(game: &mut Game, idx: usize) {
+    let Some(club_id) = game.manager.team_id.clone() else {
+        return;
+    };
+    let Some(fixture) = game
+        .league
+        .as_ref()
+        .and_then(|league| league.fixtures.get(idx))
+        .filter(|fixture| fixture.home_team_id == club_id || fixture.away_team_id == club_id)
+    else {
+        return;
+    };
+    let Some(result) = &fixture.result else {
+        return;
+    };
+    let awarded = ContextMatchResult {
+        home_team_id: fixture.home_team_id.clone(),
+        away_team_id: fixture.away_team_id.clone(),
+        home_team_name: game.team_name_or_id(&fixture.home_team_id),
+        away_team_name: game.team_name_or_id(&fixture.away_team_id),
+        home_goals: result.home_goals,
+        away_goals: result.away_goals,
+    };
+    let message = crate::messages::match_forfeited_message(
+        &fixture.id,
+        awarded,
+        &club_id,
+        &game.clock.current_date.to_rfc3339(),
+    );
+    crate::inbox::emit(game, message);
 }
 
 /// Whether `club_id` has anybody to line up, by the pick kick-off makes.
@@ -130,6 +171,24 @@ mod tests {
         assert_eq!(proof.champion_id.as_deref(), Some("a"));
     }
 
+    /// Given a tie already settled as a forfeit
+    /// When it is asked to be settled again, now that both sides are short
+    /// Then nothing is settled and the first result stands
+    #[test]
+    fn a_match_already_settled_is_not_forfeited_again() {
+        let mut game = game_in_a_cup(&["b"]);
+        assert!(settle_by_forfeit(&mut game, 0), "the first call settles it");
+        game.players.clear();
+
+        assert!(!settle_by_forfeit(&mut game, 0), "the second does not");
+
+        let result = cup(&game).fixtures[0].result.as_ref();
+        assert_eq!(
+            result.map(|result| (result.home_goals, result.away_goals)),
+            Some((3, 0))
+        );
+    }
+
     /// Given a tie both sides have an eleven for
     /// When it is asked to be settled by forfeit
     /// Then it is left to be played: a match that can be played is never forfeited
@@ -137,7 +196,7 @@ mod tests {
     fn a_match_both_sides_can_play_is_not_forfeited() {
         let mut game = game_in_a_cup(&[]);
 
-        settle_by_forfeit(&mut game, 0);
+        assert!(!settle_by_forfeit(&mut game, 0), "nothing was settled");
 
         let tie = &cup(&game).fixtures[0];
         assert_eq!(tie.status, FixtureStatus::Scheduled);

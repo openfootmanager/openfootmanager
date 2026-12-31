@@ -19,11 +19,12 @@ use engine::report::MatchReport;
 
 /// What a played matchday hands back to the caller.
 pub struct UserMatchdayOutcome {
-    /// The user's own match, for callers that persist or display it.
-    pub report: MatchReport,
+    /// The user's own match, for callers that persist or display it. `None` when it was forfeited,
+    /// because a side had nobody to field.
+    pub report: Option<MatchReport>,
     /// The user's league table and round number as they stood *before* the day, for the round
-    /// digest. Captured at session creation, because by the time the day is finished the round has
-    /// been played and every delta would read as zero.
+    /// digest. Captured before the match is settled, because by the time the day is finished the
+    /// round has been played and every delta would read as zero.
     pub league_round_context: Option<LeagueRoundContext>,
 }
 
@@ -110,6 +111,9 @@ pub fn fixture_allows_extra_time(game: &Game, fixture_index: usize) -> bool {
 /// engine — benches, both managers, a full report — but not a steppable session, because nobody
 /// makes an in-match decision. A harness mode named for this should say so, or it claims coverage of
 /// the `Live` lifecycle it does not have.
+///
+/// A match a side has nobody to field for is forfeited, and the day goes on around it all the same
+/// ([`finish_forfeited_matchday_with_capture`]).
 pub fn play_user_matchday_with_capture<F>(
     game: &mut Game,
     competition_index: Option<usize>,
@@ -123,11 +127,10 @@ where
     crate::turn::begin_day(game);
 
     // The mirror is swapped in before the session is built, because the kick-off gate and
-    // `create_live_match` both read the fixture out of it. So a failure to kick off has to put it
-    // back: an empty squad nobody can fill is a handled `Err`, `update_game` mutates the live game
-    // in place, and an early return would leave the player's game pointing at another competition
-    // entirely — with no match played to explain why their fixture list changed. Players the gate
-    // brought in before the refusal stay: the club needed them either way.
+    // `create_live_match` both read the fixture out of it. So a kick-off that is refused has to put
+    // it back: `update_game` mutates the live game in place, and an early return would leave the
+    // player's game pointing at another competition entirely, with no match played to explain why
+    // their fixture list changed.
     let mirror_before_the_swap = game.league.clone();
     if let Some(competition_index) = competition_index {
         // `None` means "the mirror already holds the fixture" — a save written before `competitions`
@@ -144,6 +147,18 @@ where
     let played = match live_match_manager::play_unwatched_fixture(game, fixture_index) {
         Ok(played) => played,
         Err(error) => {
+            let league_round_context = user_league_round_context(game);
+            if finish_forfeited_matchday_with_capture(
+                game,
+                competition_index,
+                fixture_index,
+                on_capture,
+            ) {
+                return Ok(UserMatchdayOutcome {
+                    report: None,
+                    league_round_context,
+                });
+            }
             game.league = mirror_before_the_swap;
             return Err(error);
         }
@@ -167,19 +182,50 @@ where
         on_capture,
     );
 
+    put_the_competition_back(game, competition_index);
+    crate::turn::finish_live_match_day_with_capture(game, on_capture);
+
+    Ok(UserMatchdayOutcome {
+        report: Some(report),
+        league_round_context,
+    })
+}
+
+/// Finishes the user's match day when their match could not kick off because a side has nobody to
+/// field: the match is forfeited by the rule every match is, and the day goes on around it.
+///
+/// For whoever kicked the match off, delegated or to be watched, once [`crate::turn::begin_day`] has
+/// run and with the competition in the legacy slot, as kick-off left it. `false`, with nothing
+/// changed, when the match was kept from starting by something else: the day is not played, and the
+/// caller puts the mirror back.
+pub fn finish_forfeited_matchday_with_capture<F>(
+    game: &mut Game,
+    competition_index: Option<usize>,
+    fixture_index: usize,
+    on_capture: &mut F,
+) -> bool
+where
+    F: FnMut(StatsState),
+{
+    if !crate::turn::settle_by_forfeit(game, fixture_index) {
+        return false;
+    }
+    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    crate::turn::simulate_other_matches_with_capture(game, &today, Some(fixture_index), on_capture);
+    put_the_competition_back(game, competition_index);
+    crate::turn::finish_live_match_day_with_capture(game, on_capture);
+    true
+}
+
+/// Moves the competition in the legacy slot back to its place among the competitions. A save with no
+/// competition to name keeps it where it is.
+fn put_the_competition_back(game: &mut Game, competition_index: Option<usize>) {
     if let Some(competition_index) = competition_index
         && let Some(updated_competition) = game.league.take()
     {
         game.competitions[competition_index] = updated_competition;
         game.sync_legacy_league();
     }
-
-    crate::turn::finish_live_match_day_with_capture(game, on_capture);
-
-    Ok(UserMatchdayOutcome {
-        report,
-        league_round_context,
-    })
 }
 
 /// Whether `fixture` is still `Scheduled` although its day is `on_or_before` or earlier — a

@@ -65,17 +65,17 @@ pub fn advance_time_with_mode(
 
 use ofm_core::matchday::LeagueRoundContext;
 
+/// What a day answers, and the live match it opened, if it did.
+type AdvancedDay = (
+    AdvanceTimeWithModeResponse,
+    Option<live_match_manager::LiveMatchSession>,
+);
+
 fn advance_day_in_mode(
     game: &mut Game,
     mode: &str,
     captures: &mut Vec<domain::stats::StatsState>,
-) -> Result<
-    (
-        AdvanceTimeWithModeResponse,
-        Option<live_match_manager::LiveMatchSession>,
-    ),
-    String,
-> {
+) -> Result<AdvancedDay, String> {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
     // Before anything is played, so a round drawn by today's results is known to be new.
     ofm_core::turn::begin_day(game);
@@ -88,7 +88,6 @@ fn advance_day_in_mode(
     match (mode, user_fixture) {
         ("live" | "spectator", Some(fixture)) => {
             advance_live_matchday(game, mode, fixture, &today, round_context, captures)
-                .map(|(response, session)| (response, Some(session)))
         }
         ("delegate", Some(fixture)) => {
             advance_delegated_matchday(game, fixture, &today, round_context, captures)
@@ -101,6 +100,8 @@ fn advance_day_in_mode(
     }
 }
 
+/// Opens the user's match to be played or watched. A match that a side has nobody to field for is
+/// forfeited instead and the day is finished, so the answer is that of a day already advanced.
 fn advance_live_matchday(
     game: &mut Game,
     mode: &str,
@@ -108,17 +109,10 @@ fn advance_live_matchday(
     today: &str,
     round_context: Option<LeagueRoundContext>,
     captures: &mut Vec<domain::stats::StatsState>,
-) -> Result<
-    (
-        AdvanceTimeWithModeResponse,
-        live_match_manager::LiveMatchSession,
-    ),
-    String,
-> {
+) -> Result<AdvancedDay, String> {
     let (competition_index, index) = fixture;
     // Same hazard as the delegate path: the mirror is swapped before the session is
-    // built, and the kick-off can refuse — an empty squad nobody can fill is a
-    // handled `Err`.
+    // built, and the kick-off can refuse.
     // Called inside `update_game`, which mutates the live game in place,
     // so returning without putting the mirror back leaves the player looking at
     // another competition with no match to explain it.
@@ -139,6 +133,16 @@ fn advance_live_matchday(
         match live_match_manager::kick_off_live_match(game, index, match_mode, allows_extra_time) {
             Ok(session) => session,
             Err(error) => {
+                if ofm_core::matchday::finish_forfeited_matchday_with_capture(
+                    game,
+                    competition_index,
+                    index,
+                    &mut |capture| captures.push(capture),
+                ) {
+                    let round_summary =
+                        round_context.and_then(|context| build_round_summary_dto(game, &context));
+                    return Ok((advanced_day_response(game, today, round_summary), None));
+                }
                 game.league = mirror_before_the_swap;
                 return Err(error);
             }
@@ -181,7 +185,7 @@ fn advance_live_matchday(
             results: Vec::new(),
             auto_save_error: None,
         },
-        session,
+        Some(session),
     ))
 }
 
@@ -561,20 +565,119 @@ mod tests {
         );
     }
 
-    /// **Given** the user's fixture sits in a competition whose clubs have nobody available,
-    /// **when** a live match is started for it,
+    /// The user's match of 1 May, "eng-00" at home to "eng-01", with nobody left at the `short` club
+    /// and no free agent to sign, and another competition staged in the legacy slot.
+    fn state_on_a_match_day_with_nobody_at(short: &str) -> StateManager {
+        let ours = league(
+            "eng-d1",
+            vec![scheduled("f1", "2036-05-01", "eng-00", "eng-01")],
+        );
+        let staged = league("staged-elsewhere", Vec::new());
+        let mut game = game_with(vec![ours], Some(staged));
+        clubs_for_a_keeperless_user(&mut game);
+        game.players.push(senior(
+            "eng-00-keeper",
+            Some("eng-00"),
+            domain::player::Position::Goalkeeper,
+        ));
+        game.players
+            .retain(|player| player.team_id.as_deref() != Some(short));
+        let state = StateManager::new();
+        state.set_game(game);
+        state
+    }
+
+    /// The date, the score of the user's match and the mail about its forfeit.
+    fn after_the_day(state: &StateManager) -> (String, Option<(u8, u8)>, Vec<String>) {
+        state
+            .get_game(|game| {
+                let result = game.competitions[0].fixtures[0].result.as_ref();
+                let mail = game
+                    .messages
+                    .iter()
+                    .filter(|message| message.id == "forfeit_f1")
+                    .filter_map(|message| message.subject_key.clone())
+                    .collect();
+                (
+                    game.clock.current_date.date_naive().to_string(),
+                    result.map(|result| (result.home_goals, result.away_goals)),
+                    mail,
+                )
+            })
+            .expect("a game")
+    }
+
+    /// Advances the user's match day in `mode`, once with nobody at their club and once with nobody
+    /// at the opponent. Each time the match is forfeited, the user is told once, the next day comes,
+    /// and the answer is that of a day already advanced, with no match left open.
+    fn assert_forfeited_when_advanced(mode: &str) {
+        for (short, score, subject_key) in [
+            ("eng-00", (0, 3), "be.msg.matchForfeited.subject.us"),
+            ("eng-01", (3, 0), "be.msg.matchForfeited.subject.opponent"),
+        ] {
+            let state = state_on_a_match_day_with_nobody_at(short);
+
+            let response = advance_time_with_mode(&state, ofm_core::state::Career::Active, mode)
+                .expect("the day goes on");
+
+            assert_eq!(response.action, "advanced", "{short} is short");
+            assert!(response.game.is_some() && response.snapshot.is_none());
+            assert!(state.with_live_match(|_| ()).is_none());
+            assert_eq!(
+                after_the_day(&state),
+                (
+                    "2036-05-02".to_string(),
+                    Some(score),
+                    vec![subject_key.to_string()]
+                ),
+                "{short} is short"
+            );
+        }
+    }
+
+    /// **Given** the user's match today and a side with nobody to field,
+    /// **when** the day is advanced to play it live,
+    /// **then** the match is forfeited and the next day comes.
+    #[test]
+    fn a_live_match_a_side_has_nobody_for_is_forfeited() {
+        assert_forfeited_when_advanced("live");
+    }
+
+    /// **Given** the user's match today and a side with nobody to field,
+    /// **when** the day is advanced to watch it,
+    /// **then** the match is forfeited and the next day comes.
+    #[test]
+    fn a_watched_match_a_side_has_nobody_for_is_forfeited() {
+        assert_forfeited_when_advanced("spectator");
+    }
+
+    /// **Given** the user's match today and a side with nobody to field,
+    /// **when** the day is advanced to delegate it,
+    /// **then** the match is forfeited and the next day comes.
+    #[test]
+    fn a_delegated_match_a_side_has_nobody_for_is_forfeited() {
+        assert_forfeited_when_advanced("delegate");
+    }
+
+    /// **Given** the user's match today and a side with nobody to field,
+    /// **when** the day is advanced to have it played instantly,
+    /// **then** the match is forfeited and the next day comes.
+    #[test]
+    fn an_instant_match_a_side_has_nobody_for_is_forfeited() {
+        assert_forfeited_when_advanced("instant");
+    }
+
+    /// **Given** another competition staged in the legacy slot,
+    /// **when** a live match is started for a fixture the competition does not have,
     /// **then** the call fails and `game.league` still holds what it held before.
     ///
     /// This branch swaps the competition into the legacy slot before building the session, because
-    /// that is where `create_live_match` reads the fixture from — and it can refuse, a side with
-    /// nobody available being a handled `Err` rather than a panic. The closure runs inside
-    /// `update_game`, which hands out `&mut Game` and keeps every mutation whether the closure
-    /// returns `Ok` or `Err`. So an early return without restoring leaves the player's own game
-    /// pointing at another competition, with no match played to explain why.
+    /// that is where `create_live_match` reads the fixture from. The day runs inside `update_game`,
+    /// which hands out `&mut Game` and keeps every mutation whether the closure returns `Ok` or
+    /// `Err`. So an early return without restoring leaves the player's own game pointing at another
+    /// competition, with no match played to explain why.
     ///
-    /// The delegate path has the same shape and its own test in `ofm_core`; this pins the one the
-    /// reviewer's probe did not reach. Dropping the restore here left all twenty-five app-crate
-    /// tests green.
+    /// The delegate path has the same shape and its own test in `ofm_core`.
     #[test]
     fn a_live_match_that_cannot_start_leaves_the_mirror_as_it_found_it() {
         let ours = league(
@@ -583,23 +686,23 @@ mod tests {
         );
         // What the day-start code happened to leave staged in the legacy slot.
         let staged = league("staged-elsewhere", Vec::new());
-        // No players anywhere in the world, so `create_live_match` refuses.
-        let game = game_with(vec![ours], Some(staged));
+        let mut game = game_with(vec![ours], Some(staged));
 
-        let state = StateManager::new();
-        state.set_game(game);
-
-        let outcome = advance_time_with_mode(&state, ofm_core::state::Career::Active, "live");
-
-        assert!(
-            outcome.is_err(),
-            "a side with nobody available cannot play, and that is an Err rather than a panic"
+        let outcome = super::advance_live_matchday(
+            &mut game,
+            "live",
+            (Some(0), 9),
+            "2036-05-01",
+            None,
+            &mut Vec::new(),
         );
-        let mirror = state
-            .get_game(|game| game.league.as_ref().map(|league| league.id.clone()))
-            .flatten();
+
         assert_eq!(
-            mirror.as_deref(),
+            outcome.err().as_deref(),
+            Some("be.error.liveMatch.fixtureNotFound")
+        );
+        assert_eq!(
+            game.league.as_ref().map(|league| league.id.as_str()),
             Some("staged-elsewhere"),
             "the mirror is restored, so the game the player returns to is the one they left"
         );
