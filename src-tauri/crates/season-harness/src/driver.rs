@@ -144,7 +144,7 @@ pub struct RunOptions {
     /// the turn, so a run long enough will eventually sack a mid-table club's
     /// manager; and a manager with no club turns every later rollover into a
     /// silent no-op, so the harness would keep running and test nothing. This is
-    /// a deliberate deviation from the game, and the only one besides `moves`: a scaffold of
+    /// a deliberate deviation from the game, like `moves` and `without_a_club`: a scaffold of
     /// the harness (its manager makes no decisions), not a hidden bug, so no issue
     /// is filed for it. `a_manager_the_board_would_sack_is_reported_when_nothing_holds_them_on`
     /// in `tests/gate.rs` covers a run without it.
@@ -153,6 +153,9 @@ pub struct RunOptions {
     /// complete is made after its rollover. The new club never turns them down, and its own
     /// manager is sacked to make room. Empty for a career at one club.
     pub moves: Vec<ClubMove>,
+    /// The manager is out of work for the whole run: they leave their club before the first day,
+    /// answer no offer, and the run does not stop for want of a club.
+    pub without_a_club: bool,
 }
 
 impl RunOptions {
@@ -163,6 +166,7 @@ impl RunOptions {
             day_path: DayPath::Batch,
             keep_manager_employed: true,
             moves: Vec::new(),
+            without_a_club: false,
         }
     }
 }
@@ -263,6 +267,11 @@ pub fn run_seasons(
     let mut moves = options.moves;
     moves.sort_by_key(|planned| planned.on);
     let mut moves = moves.into_iter().peekable();
+    if options.without_a_club {
+        let today = game.clock.today().to_iso();
+        game.manager.fire(&today);
+        game.sync_user_manager_record();
+    }
     for season in 1..=options.seasons {
         let mut day = 0;
         while !end_of_season::is_season_complete(game) {
@@ -292,7 +301,9 @@ pub fn run_seasons(
             for stats in &captured {
                 observer.on_stats_captured(stats);
             }
-            require_employed(game, season, Some(day))?;
+            if !options.without_a_club {
+                require_employed(game, season, Some(day))?;
+            }
             observer.on_day_end(game, season, day);
         }
 
@@ -302,7 +313,9 @@ pub fn run_seasons(
         }
         let rollover = end_of_season::advance_to_next_season(game)
             .map_err(|reason| HarnessError::Rollover { season, reason })?;
-        require_employed(game, season, None)?;
+        if !options.without_a_club {
+            require_employed(game, season, None)?;
+        }
         observer.on_season_end(game, &rollover, season);
         observer.check_season(season).map_err(HarnessError::Bound)?;
     }
@@ -465,6 +478,31 @@ mod tests {
         run_seasons(&mut game, options, &mut whereabouts).expect_err("three days are not a season");
 
         assert_eq!(whereabouts.nations, ["ENG", "AR", "PT"]);
+    }
+
+    struct Nobody;
+
+    impl SeasonObserver for Nobody {}
+
+    /// Given a run without a club
+    /// When three days are played
+    /// Then the manager has no club on any of them, and the run goes on
+    #[test]
+    fn a_manager_out_of_work_plays_on_without_a_club() {
+        let mut game = WorldSpec::gate(1).build().expect("the world builds");
+        let options = RunOptions {
+            max_days_per_season: 3,
+            without_a_club: true,
+            ..RunOptions::seasons(1)
+        };
+
+        let error = run_seasons(&mut game, options, &mut Nobody).expect_err("not a season");
+
+        assert!(
+            matches!(error, HarnessError::Stalled { days: 3, .. }),
+            "{error}"
+        );
+        assert_eq!(game.manager.team_id, None);
     }
 
     /// Given a move to a country the world has no club of

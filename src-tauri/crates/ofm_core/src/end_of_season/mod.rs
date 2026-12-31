@@ -15,6 +15,7 @@ mod world_year;
 use crate::game::Game;
 pub(crate) use career_history::OpenSeason;
 pub(crate) use closing::close_finished_countries;
+pub use closing::closing_at_rollover;
 pub(crate) use club_league::club_league_tables;
 pub use club_league::{club_league_table, club_league_table_in, followed_club, user_division};
 use domain::league::{CompetitionFormat, FixtureStatus, League};

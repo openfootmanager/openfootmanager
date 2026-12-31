@@ -3,9 +3,10 @@
 //! The rollover follows the season of the manager's country but does a year's work for everyone:
 //! every player develops and every club takes a youth intake. Two rollovers less than a year apart
 //! do that work twice. A league still in play at one rollover is not renewed until the next, and
-//! stands idle once it has ended. This log counts both.
+//! stands idle once it has ended. This log counts both, and lists each day the yearly work was done:
+//! at a rollover, or on its anniversary for a manager who has moved.
 //!
-//! Measurement only, and only at rollovers: yearly work done on any other day would not be seen.
+//! Measurement only.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
@@ -14,7 +15,9 @@ use chrono::NaiveDate;
 use domain::age::age_on_or_unknown;
 use domain::league::{FixtureStatus, League};
 use domain::player::{PlayerAttributes, SquadRole};
-use ofm_core::end_of_season::{EndOfSeasonSummary, is_regenerated_at_rollover, season_tables};
+use ofm_core::end_of_season::{
+    EndOfSeasonSummary, closing_at_rollover, is_regenerated_at_rollover, season_tables,
+};
 use ofm_core::game::Game;
 use ofm_core::world::ladder::domestic_tables_by_country;
 use ofm_core::world_cup::{
@@ -27,13 +30,16 @@ use crate::driver::SeasonObserver;
 /// one year to the next, so a full year would count ordinary seasons.
 const SHORT_YEAR_DAYS: i64 = 335;
 
+/// No anniversary comes sooner after the last run than this.
+const YEAR_DAYS: i64 = 365;
+
 /// The break the game leaves between two editions. A country at rest for longer is standing idle.
 const REST_DAYS: i64 = 28;
 
 /// Players retire from this age (`FIRST_RETIREMENT_AGE` in `ofm_core::aging`, which is private).
 const FIRST_AGE_REPORTED: i32 = 33;
 
-/// A competition the rollover leaves as it is, because its edition has not ended.
+/// A competition the rollover leaves as it is: its edition, or its country's season, has not ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HeldCompetition {
     pub id: String,
@@ -57,6 +63,66 @@ pub struct AgeRetirements {
     pub players: usize,
 }
 
+/// One day on which the yearly work was done, by the game's own record of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct YearlyRun {
+    pub on: NaiveDate,
+    pub days_since_last: Option<i64>,
+    pub at_a_rollover: bool,
+    pub work: YearlyWork,
+}
+
+/// The yearly work seen between two looks at the world. On a day of its own the day's training is
+/// in it too, so a few more players have changed than developed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct YearlyWork {
+    /// Players in the game on both sides.
+    pub players: usize,
+    /// Those whose attributes changed. One who develops without a change is not told apart, so
+    /// this and `developed_early` are lower bounds.
+    pub developed: usize,
+    /// Those of them changed by an earlier run less than a year before.
+    pub developed_early: usize,
+    /// Clubs that took at least one new youngster.
+    pub intakes: usize,
+    /// Those of them that had taken one less than a year before.
+    pub intakes_early: usize,
+    /// By age, from the first at which players retire.
+    pub retirements: BTreeMap<i32, AgeRetirements>,
+}
+
+impl fmt::Display for YearlyWork {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "players={} developed={} developed_early={} intakes={} intakes_early={} retired_of={}",
+            self.players,
+            self.developed,
+            self.developed_early,
+            self.intakes,
+            self.intakes_early,
+            listed(
+                self.retirements
+                    .iter()
+                    .map(|(age, of_age)| format!("{age}:{}/{}", of_age.retired, of_age.players))
+            ),
+        )
+    }
+}
+
+impl fmt::Display for YearlyRun {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let since = self
+            .days_since_last
+            .map_or("-".to_string(), |days| days.to_string());
+        write!(
+            f,
+            "on={} days_since_last={since} at_a_rollover={} {}",
+            self.on, self.at_a_rollover, self.work
+        )
+    }
+}
+
 /// One rollover, and what it did to the world.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rollover {
@@ -66,20 +132,8 @@ pub struct Rollover {
     pub deciding: Vec<String>,
     pub held: Vec<HeldCompetition>,
     pub idle: Vec<IdleCountry>,
-    /// Players in the game on both sides of the rollover.
-    pub players: usize,
-    /// Those whose attributes it changed. One who develops without a change is not told apart, so
-    /// this and `developed_early` are lower bounds.
-    pub developed: usize,
-    /// Those of them an earlier rollover had changed less than a year before.
-    pub developed_early: usize,
     pub clubs: usize,
-    /// Clubs that took at least one new youngster.
-    pub intakes: usize,
-    /// Those of them that had taken one less than a year before.
-    pub intakes_early: usize,
-    /// By age, from the first at which players retire.
-    pub retirements: BTreeMap<i32, AgeRetirements>,
+    pub work: YearlyWork,
 }
 
 fn listed(items: impl Iterator<Item = String>) -> String {
@@ -93,21 +147,11 @@ impl fmt::Display for Rollover {
             .map_or("-".to_string(), |days| days.to_string());
         write!(
             f,
-            "on={} days_since_last={since} deciding={} players={} developed={} developed_early={} \
-             clubs={} intakes={} intakes_early={} retired_of={} idle={} held={} {}",
+            "on={} days_since_last={since} deciding={} clubs={} {} idle={} held={} {}",
             self.on,
             listed(self.deciding.iter().cloned()),
-            self.players,
-            self.developed,
-            self.developed_early,
             self.clubs,
-            self.intakes,
-            self.intakes_early,
-            listed(
-                self.retirements
-                    .iter()
-                    .map(|(age, of_age)| format!("{age}:{}/{}", of_age.retired, of_age.players))
-            ),
+            self.work,
             listed(
                 self.idle
                     .iter()
@@ -131,21 +175,43 @@ pub struct WorldCupDates {
     pub fixtures: usize,
 }
 
+/// Each player's attributes and age, by id.
+type Players = HashMap<String, (PlayerAttributes, i32)>;
+
 struct BeforeRollover {
     deciding: Vec<String>,
     held: Vec<HeldCompetition>,
     idle: Vec<IdleCountry>,
-    /// Each player's attributes and age.
-    players: HashMap<String, (PlayerAttributes, i32)>,
+    players: Players,
 }
 
-/// Every rollover of a run in order, and every World Cup by its year.
+fn players_now(game: &Game) -> Players {
+    let today = game.clock.current_date.date_naive();
+    game.players
+        .iter()
+        .map(|player| {
+            let age = age_on_or_unknown(today, &player.date_of_birth);
+            (player.id.clone(), (player.attributes.clone(), age))
+        })
+        .collect()
+}
+
+fn last_run(game: &Game) -> Option<NaiveDate> {
+    let day = game.last_season_rollover_on.as_deref()?;
+    NaiveDate::parse_from_str(day, "%Y-%m-%d").ok()
+}
+
+/// Every rollover and every yearly run in order, and every World Cup by its year.
 #[derive(Default)]
 pub struct WorldYearLog {
     before: Option<BeforeRollover>,
+    /// The players at the end of yesterday, from a year after the last run on: copying them every
+    /// day of a career would take longer than playing it.
+    before_the_day: Option<Players>,
     developed_on: HashMap<String, NaiveDate>,
     intake_on: HashMap<String, NaiveDate>,
     pub rollovers: Vec<Rollover>,
+    pub yearly_runs: Vec<YearlyRun>,
     pub world_cups: BTreeMap<u32, WorldCupDates>,
 }
 
@@ -158,9 +224,10 @@ fn played(competition: &League) -> usize {
 }
 
 fn held_competitions(game: &Game) -> Vec<HeldCompetition> {
+    let closing = closing_at_rollover(game);
     game.competitions
         .iter()
-        .filter(|competition| !is_regenerated_at_rollover(competition))
+        .filter(|competition| !closing.contains(&competition.id))
         .map(|competition| HeldCompetition {
             id: competition.id.clone(),
             season: competition.season,
@@ -231,16 +298,62 @@ impl WorldYearLog {
         }
     }
 
-    /// The players on both sides of the rollover, those it changed, and those changed too soon.
+    fn work_since(&mut self, before: &Players, game: &Game, today: NaiveDate) -> YearlyWork {
+        let (players, developed, developed_early) = self.count_development(before, game, today);
+        let (intakes, intakes_early) = self.count_intakes(before, game, today);
+        YearlyWork {
+            players,
+            developed,
+            developed_early,
+            intakes,
+            intakes_early,
+            retirements: retirements_by_age(before, game),
+        }
+    }
+
+    /// Notes a run if the game's record of the last one has moved on.
+    fn note_yearly_run(&mut self, game: &Game, at_a_rollover: bool, work: YearlyWork) {
+        let previous = self.yearly_runs.last().map(|run| run.on);
+        if let Some(on) = last_run(game)
+            && previous != Some(on)
+        {
+            self.yearly_runs.push(YearlyRun {
+                on,
+                days_since_last: previous.map(|previous| (on - previous).num_days()),
+                at_a_rollover,
+                work,
+            });
+        }
+    }
+
+    /// Tells a run on a day of its own from the players of the evening before.
+    fn watch_for_an_anniversary(&mut self, game: &Game) {
+        let last = last_run(game);
+        if let Some(before) = self.before_the_day.take()
+            && let Some(on) = last
+            && self.yearly_runs.last().map(|run| run.on) != Some(on)
+        {
+            let work = self.work_since(&before, game, on);
+            self.note_yearly_run(game, false, work);
+        }
+        // The clock is on the next day by now, so this is how far apart a run then would be.
+        let since = last.unwrap_or_else(|| game.clock.start_date.date_naive());
+        let next = game.clock.current_date.date_naive();
+        if (next - since).num_days() >= YEAR_DAYS {
+            self.before_the_day = Some(players_now(game));
+        }
+    }
+
+    /// The players on both sides, those changed, and those changed too soon.
     fn count_development(
         &mut self,
-        before: &BeforeRollover,
+        before: &Players,
         game: &Game,
         today: NaiveDate,
     ) -> (usize, usize, usize) {
         let (mut players, mut developed, mut early) = (0, 0, 0);
         for player in &game.players {
-            let Some((attributes, _)) = before.players.get(&player.id) else {
+            let Some((attributes, _)) = before.get(&player.id) else {
                 continue;
             };
             players += 1;
@@ -257,17 +370,12 @@ impl WorldYearLog {
     }
 
     /// The clubs with a new youngster, and those that had one too soon before.
-    fn count_intakes(
-        &mut self,
-        before: &BeforeRollover,
-        game: &Game,
-        today: NaiveDate,
-    ) -> (usize, usize) {
+    fn count_intakes(&mut self, before: &Players, game: &Game, today: NaiveDate) -> (usize, usize) {
         let clubs: HashSet<&str> = game
             .players
             .iter()
             .filter(|player| player.squad_role == SquadRole::Youth)
-            .filter(|player| !before.players.contains_key(&player.id))
+            .filter(|player| !before.contains_key(&player.id))
             .filter_map(|player| player.contract_club_id())
             .collect();
         let early = clubs
@@ -278,15 +386,15 @@ impl WorldYearLog {
     }
 }
 
-fn retirements_by_age(before: &BeforeRollover, game: &Game) -> BTreeMap<i32, AgeRetirements> {
+fn retirements_by_age(before: &Players, game: &Game) -> BTreeMap<i32, AgeRetirements> {
     let mut by_age: BTreeMap<i32, AgeRetirements> = BTreeMap::new();
-    for (_, age) in before.players.values() {
+    for (_, age) in before.values() {
         if *age >= FIRST_AGE_REPORTED {
             by_age.entry(*age).or_default().players += 1;
         }
     }
     for retired in &game.retired_players {
-        if let Some((_, age)) = before.players.get(&retired.id)
+        if let Some((_, age)) = before.get(&retired.id)
             && let Some(of_age) = by_age.get_mut(age)
         {
             of_age.retired += 1;
@@ -298,6 +406,7 @@ fn retirements_by_age(before: &BeforeRollover, game: &Game) -> BTreeMap<i32, Age
 impl SeasonObserver for WorldYearLog {
     fn on_day_end(&mut self, game: &Game, _season: u32, _day: u32) {
         self.note_world_cups(game);
+        self.watch_for_an_anniversary(game);
     }
 
     fn on_before_rollover(&mut self, game: &Game, _season: u32) {
@@ -309,14 +418,7 @@ impl SeasonObserver for WorldYearLog {
                 .collect(),
             held: held_competitions(game),
             idle: idle_countries(game, today),
-            players: game
-                .players
-                .iter()
-                .map(|player| {
-                    let age = age_on_or_unknown(today, &player.date_of_birth);
-                    (player.id.clone(), (player.attributes.clone(), age))
-                })
-                .collect(),
+            players: players_now(game),
         });
     }
 
@@ -326,9 +428,9 @@ impl SeasonObserver for WorldYearLog {
             return;
         };
         let today = game.clock.current_date.date_naive();
-        let (players, developed, developed_early) = self.count_development(&before, game, today);
-        let (intakes, intakes_early) = self.count_intakes(&before, game, today);
-        let retirements = retirements_by_age(&before, game);
+        let work = self.work_since(&before.players, game, today);
+        self.before_the_day = None;
+        self.note_yearly_run(game, true, work.clone());
         let days_since_last = self
             .rollovers
             .last()
@@ -339,13 +441,8 @@ impl SeasonObserver for WorldYearLog {
             deciding: before.deciding,
             held: before.held,
             idle: before.idle,
-            players,
-            developed,
-            developed_early,
             clubs: game.teams.len(),
-            intakes,
-            intakes_early,
-            retirements,
+            work,
         });
     }
 }
@@ -467,7 +564,38 @@ mod tests {
         });
 
         assert_eq!(second.days_since_last, Some(days));
-        (second.developed_early, second.intakes_early)
+        (second.work.developed_early, second.work.intakes_early)
+    }
+
+    /// Given a rollover that did the yearly work, and one ten months later that did not
+    /// When the work is done on a day of its own a year after the first
+    /// Then the log has two runs, the second 365 days after the first and with what it changed
+    #[test]
+    fn a_yearly_run_on_a_day_of_its_own_is_logged() {
+        let mut game = game_with(vec![player("grows", "2005-01-01")], vec![]);
+        let mut log = WorldYearLog::default();
+        roll_over(&mut log, &mut game, |game| {
+            game.last_season_rollover_on = Some(TODAY.to_string());
+            game.players[0].attributes.passing += 1;
+        });
+        game.clock.advance_days(304);
+        roll_over(&mut log, &mut game, |_| {});
+        // The evening before: the clock already shows the day the work is done on.
+        game.clock.advance_days(61);
+        log.on_day_end(&game, 2, 61);
+
+        game.players[0].attributes.passing += 1;
+        game.last_season_rollover_on = Some("2028-04-17".to_string());
+        game.clock.advance_days(1);
+        log.on_day_end(&game, 2, 62);
+        log.on_day_end(&game, 2, 63);
+
+        let [first, second] = log.yearly_runs.as_slice() else {
+            panic!("{:?}", log.yearly_runs);
+        };
+        assert!(first.at_a_rollover && !second.at_a_rollover);
+        assert_eq!(second.days_since_last, Some(365));
+        assert_eq!((second.work.developed, second.work.developed_early), (1, 0));
     }
 
     /// Given two players
@@ -483,7 +611,7 @@ mod tests {
             game.players[0].attributes.passing += 1;
         });
 
-        assert_eq!((rollover.players, rollover.developed), (2, 1));
+        assert_eq!((rollover.work.players, rollover.work.developed), (2, 1));
     }
 
     /// Given a player who develops and a club that takes a youngster at a rollover
@@ -518,7 +646,7 @@ mod tests {
             game.players.push(youngster("two", "b"));
         });
 
-        assert_eq!(rollover.intakes, 1);
+        assert_eq!(rollover.work.intakes, 1);
     }
 
     /// Given two players of 34 and one of 25, and one who retired years ago
@@ -547,7 +675,10 @@ mod tests {
             retired: 1,
             players: 2,
         };
-        assert_eq!(rollover.retirements, BTreeMap::from([(34, one_in_two)]));
+        assert_eq!(
+            rollover.work.retirements,
+            BTreeMap::from([(34, one_in_two)])
+        );
     }
 
     /// Given a league that ended today, one with a match to come and one that ended in November

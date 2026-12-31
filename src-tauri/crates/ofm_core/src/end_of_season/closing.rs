@@ -20,7 +20,7 @@ use crate::world::ladder::is_ladder_table;
 
 /// The competitions a rollover now settles and renews. Every step of the rollover asks this one
 /// question, so a competition it leaves running keeps its table, its awards race and its figures.
-pub(super) fn closing_at_rollover(game: &Game) -> HashSet<String> {
+pub fn closing_at_rollover(game: &Game) -> HashSet<String> {
     let countries = Countries::of(game);
     game.competitions_in_play()
         .iter()
