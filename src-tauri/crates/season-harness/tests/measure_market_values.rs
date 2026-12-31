@@ -7,18 +7,16 @@
 //! `OFM_MEASURE_WORLD=shipped OFM_MEASURE_SEED=1 OFM_MEASURE_SEASONS=20 cargo test --release --locked --manifest-path src-tauri/Cargo.toml -p season-harness --test measure_market_values -- --ignored --nocapture`
 
 use domain::finance::CashKind;
-use domain::player::AuthoredValue;
-use ofm_core::contracts::remember_authored_values;
 use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::game::Game;
 use season_harness::distribution::distribution_report;
 use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
 use season_harness::economy::{ClubSeason, EconomyLog};
-use season_harness::market_values::{ORDINARY_FEE, ValueLog, ValueSeason};
+use season_harness::market_values::{ORDINARY_FEE, ValueLog, ValueSeason, author_every_player};
 use season_harness::worlds::WorldSpec;
 
-/// How many times the formula's figure an author asks for each player in the `authored` world: far
-/// enough from it that keeping the price and dropping it give different money.
+/// How many times his worth on the opening day an author asks for each player in the `authored`
+/// world: far enough from it that keeping the price and dropping it give different money.
 const AUTHORED_FACTOR: u64 = 4;
 
 /// Nearest rank, as `measure_economy` reads its percentiles.
@@ -29,18 +27,6 @@ fn percentile(values: &[f64], share: f64) -> f64 {
     let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
     sorted[((sorted.len() - 1) as f64 * share).round() as usize]
-}
-
-/// Gives every player of the opening world a price an author would have set.
-fn author_every_player(game: &mut Game) {
-    for player in &mut game.players {
-        player.market_value *= AUTHORED_FACTOR;
-        player.authored_value = Some(AuthoredValue {
-            value: player.market_value,
-            worth_at_start: 0,
-        });
-    }
-    remember_authored_values(game);
 }
 
 fn print_money(label: &str, clubs: &[ClubSeason]) {
@@ -66,23 +52,30 @@ fn print_money(label: &str, clubs: &[ClubSeason]) {
     );
 }
 
-fn print_values(label: &str, season: &ValueSeason) {
-    let ratios = season.fee_ratios();
+fn fees_to_worth(ratios: &[f64]) -> String {
     let outside = ratios
         .iter()
         .filter(|ratio| !ORDINARY_FEE.contains(*ratio))
         .count();
-    eprintln!(
-        "{label} VALUES off the formula {} | opening players {} mean value {:.0} | fee/worth p10 {:.2} p50 {:.2} p90 {:.2}, outside {:.2}-{:.2}: {outside} of {} | bought at 33 or older {} | loan options used {} (runs begin no loans)",
-        season.off_formula,
-        season.opening_players,
-        season.opening_players_mean_value,
-        percentile(&ratios, 0.1),
-        percentile(&ratios, 0.5),
-        percentile(&ratios, 0.9),
+    format!(
+        "fee/worth p10 {:.2} p50 {:.2} p90 {:.2}, outside {:.2}-{:.2}: {outside} of {}",
+        percentile(ratios, 0.1),
+        percentile(ratios, 0.5),
+        percentile(ratios, 0.9),
         ORDINARY_FEE.start(),
         ORDINARY_FEE.end(),
         ratios.len(),
+    )
+}
+
+fn print_values(label: &str, season: &ValueSeason) {
+    eprintln!(
+        "{label} VALUES off the formula {} | opening players {} mean value {:.0} | {} | opening players' {} | bought at 33 or older {} | loan options used {} (runs begin no loans)",
+        season.off_formula,
+        season.opening_players,
+        season.opening_players_mean_value,
+        fees_to_worth(&season.fee_ratios()),
+        fees_to_worth(&season.opening_players_fee_ratios()),
         season.veterans_bought(),
         season.loan_options_used(),
     );
@@ -134,8 +127,9 @@ impl SeasonObserver for Printing {
 ///       with an author's price on every opening player
 /// When the seasons named by `OFM_MEASURE_SEASONS` (twenty by default) are played
 /// Then each season prints the clubs' cash, wages and fees; the players whose value is not the
-///      formula's, the opening players' mean value, the fees against worth, the veterans and loan
-///      options bought; and the shares of the best players, with how many play for the richest clubs
+///      formula's, the opening players' mean value, the fees against worth (theirs apart too), the
+///      veterans and loan options bought; and the shares of the best players, with how many play
+///      for the richest clubs
 #[test]
 #[ignore = "measurement, run by hand in release mode"]
 fn what_players_are_valued_at_and_what_clubs_pay_for_them() {
@@ -151,7 +145,7 @@ fn what_players_are_valued_at_and_what_clubs_pay_for_them() {
     };
     let mut game = spec.build().expect("the world builds");
     if world == "authored" {
-        author_every_player(&mut game);
+        author_every_player(&mut game, AUTHORED_FACTOR);
     }
     let mut printing = Printing {
         run: format!("{world} seed {seed}"),

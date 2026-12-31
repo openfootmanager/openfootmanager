@@ -30,7 +30,7 @@ pub fn player_worth(ovr: u32, age: i32) -> u64 {
 }
 
 /// What `player` is worth on `date`: from his rating now and his age that day.
-pub(crate) fn worth_on(player: &Player, date: Day) -> u64 {
+pub fn worth_on(player: &Player, date: Day) -> u64 {
     worth_rated(player, player.ovr, date)
 }
 
