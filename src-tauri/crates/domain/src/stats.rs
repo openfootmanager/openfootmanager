@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct StatsState {
-    pub player_matches: Vec<PlayerMatchStatsRecord>,
-    pub team_matches: Vec<TeamMatchStatsRecord>,
+    player_matches: Vec<PlayerMatchStatsRecord>,
+    team_matches: Vec<TeamMatchStatsRecord>,
 }
 
 impl StatsState {
@@ -27,6 +27,14 @@ impl StatsState {
 
     pub fn team_matches(&self) -> impl ExactSizeIterator<Item = TeamMatchStatsRecord<&str>> {
         self.team_matches.iter().map(|r| r.map_text(String::as_str))
+    }
+
+    pub fn push_player(&mut self, record: PlayerMatchStatsRecord<&str>) {
+        self.player_matches.push(record.into_owned());
+    }
+
+    pub fn push_team(&mut self, record: TeamMatchStatsRecord<&str>) {
+        self.team_matches.push(record.into_owned());
     }
 
     pub fn append(&mut self, other: StatsState) {
@@ -102,6 +110,22 @@ impl PlayerMatchStatsRecord<&str> {
     }
 }
 
+impl<Id: Copy> PlayerMatchStatsRecord<Id> {
+    pub fn facts(&self) -> MatchFacts<Id> {
+        MatchFacts {
+            fixture_id: self.fixture_id,
+            season: self.season,
+            matchday: self.matchday,
+            date: self.date,
+            competition: self.competition.clone(),
+            home_team_id: self.home_team_id,
+            away_team_id: self.away_team_id,
+            home_goals: self.home_goals,
+            away_goals: self.away_goals,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TeamMatchStatsRecord<Text = String> {
     pub fixture_id: Text,
@@ -159,6 +183,41 @@ impl TeamMatchStatsRecord<&str> {
     pub fn into_owned(self) -> TeamMatchStatsRecord {
         self.map_text(|text| (*text).to_owned())
     }
+}
+
+impl<Id: Copy + Eq> TeamMatchStatsRecord<Id> {
+    pub fn facts(&self) -> MatchFacts<Id> {
+        let (home_goals, away_goals) = if self.team_id == self.away_team_id {
+            (self.goals_against, self.goals_for)
+        } else {
+            (self.goals_for, self.goals_against)
+        };
+        MatchFacts {
+            fixture_id: self.fixture_id,
+            season: self.season,
+            matchday: self.matchday,
+            date: self.date,
+            competition: self.competition.clone(),
+            home_team_id: self.home_team_id,
+            away_team_id: self.away_team_id,
+            home_goals,
+            away_goals,
+        }
+    }
+}
+
+/// One fixture can have several accounts in an old save. Each distinct account must survive.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct MatchFacts<Id> {
+    pub fixture_id: Id,
+    pub season: u32,
+    pub matchday: u32,
+    pub date: Id,
+    pub competition: FixtureCompetition,
+    pub home_team_id: Id,
+    pub away_team_id: Id,
+    pub home_goals: u8,
+    pub away_goals: u8,
 }
 
 #[cfg(test)]
