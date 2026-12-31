@@ -19,10 +19,17 @@ fn stranger_rated(ovr: u8) -> Game {
 }
 
 fn scout_the_target(game: &mut Game) {
+    let player = &game.players[0];
+    let mut attributes = player.attributes.clone();
+    ofm_core::player_rating::move_attributes_to(
+        &mut attributes,
+        &player.natural_position,
+        player.ovr,
+    );
     game.scouted_players.push(ScoutedPlayer {
         player_id: "target".to_string(),
         scouted_on: "2026-07-20".to_string(),
-        attributes: default_attrs(),
+        attributes,
         potential: None,
         scout_name: None,
     });
