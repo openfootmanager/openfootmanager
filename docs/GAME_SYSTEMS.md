@@ -737,10 +737,9 @@ the country that decided the last yearly run, so nothing changes in a career tha
 the manager has moved, such a country closes on the day of its last match too if waiting would make
 its next season start late: England, left in March for a Brazilian season that ends in December,
 still starts in August. Two countries that exchange clubs do so only when both close on one day;
-otherwise both keep the clubs they have. In careers begun before the
-halves of a split season stopped overlapping, each half closes by itself. A club gets its yearly
-board and budget settlement when its own league closes, and not again at a season end that comes
-before the next one kicks off.
+otherwise both keep the clubs they have. In careers begun before the halves of a split season
+stopped overlapping, each half closes by itself. A club gets its yearly board and budget settlement
+when its own league closes, and not again at a season end that comes before the next one kicks off.
 
 The continental cup takes its clubs from the final tables of several countries. It is renewed at the
 manager's season end when all of them have finished. Otherwise it waits until four weeks before it
@@ -759,8 +758,9 @@ A player whose league is still running keeps playing. His retirement is reviewed
 league closes. In a split season both halves of the oldest started year must finish. This also
 covers older saves where the next Apertura has already started by then.
 Loans follow the borrowing club. Free agents and players outside a league keep the usual review.
-A player picked for a World Cup that is still to be played is not reviewed between season ends
-before it is over.
+A player picked for a World Cup that is on the calendar and not over yet is not reviewed before it
+is. The finals a season's end puts on the calendar itself are drawn after its reviews, from the
+players who are left.
 
 A review is judged on a full year's matches, on both sides of a season's end that fell within it. It
 can wait only for one yearly run. If a move, a change of manager's club or a delayed schedule

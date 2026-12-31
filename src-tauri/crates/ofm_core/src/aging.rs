@@ -223,11 +223,9 @@ fn clubs_waiting_for_league_end(game: &Game) -> HashSet<String> {
 pub fn apply_seasonal_aging(game: &mut Game, current_date: NaiveDate, season: u32, at: RunAt) {
     let open_season = (at == RunAt::MidSeason).then(|| OpenSeason::of(game));
     let waiting = clubs_waiting_for_league_end(game);
-    // A season end stages its World Cup after this, from the players who are left.
-    let at_a_world_cup = match at {
-        RunAt::SeasonEnd => HashSet::new(),
-        RunAt::MidSeason => players_at_a_world_cup(game),
-    };
+    // The finals this season end stages come after this, from the players who are left. Those an
+    // earlier one staged, in another country, have their squads already.
+    let at_a_world_cup = players_at_a_world_cup(game);
     let earlier = rows_since_the_last_run(game);
     let world_seed = game.seed;
     // Each retiree and the club he was under contract to, for the agreements his career ends.
@@ -826,15 +824,11 @@ mod tests {
         assert!(game.managers.iter().any(|m| m.id == "mgr_retired_waiting"));
     }
 
-    /// Given a player whose league has ended, picked for a World Cup that is still to be played
-    /// When the put-off reviews are held
-    /// Then he is still in the game, and his review is still owed.
-    #[test]
-    fn a_player_picked_for_a_world_cup_is_not_reviewed_before_it() {
-        let mut game = game_since(waiting_veteran("star"), "2027-02-23");
+    /// Has `player` picked for a World Cup that opens on 12 June 2027.
+    fn pick_for_a_world_cup(game: &mut Game, player: &str) {
         let mut nation =
             domain::national_team::NationalTeam::new("nt".into(), "nt".into(), "NT".into(), None);
-        nation.squad_player_ids.push("star".to_string());
+        nation.squad_player_ids.push(player.to_string());
         game.national_teams.push(nation);
         let mut cup = crate::schedule::generate_league(
             "World Cup",
@@ -846,8 +840,37 @@ mod tests {
         cup.kind = domain::league::CompetitionType::InternationalNation;
         cup.scope = domain::league::CompetitionScope::International;
         game.competitions.push(cup);
+    }
+
+    /// Given a player whose league has ended, picked for a World Cup that is still to be played
+    /// When the put-off reviews are held
+    /// Then he is still in the game, and his review is still owed.
+    #[test]
+    fn a_player_picked_for_a_world_cup_is_not_reviewed_before_it() {
+        let mut game = game_since(waiting_veteran("star"), "2027-02-23");
+        pick_for_a_world_cup(&mut game, "star");
 
         hold_reviews_in_april(&mut game);
+
+        assert_eq!(ids(&game), ["star"]);
+        assert!(game.players[0].season_stints.retirement_deferred);
+    }
+
+    /// Given two players of 39 whose leagues have ended, one of them in the squad for a World Cup
+    ///       that a season end abroad put on the calendar
+    /// When a season end runs the yearly work before the finals
+    /// Then only the other has retired: the review of the one picked is owed.
+    #[test]
+    fn a_season_end_retires_nobody_picked_for_a_world_cup_already_staged() {
+        let mut star = waiting_veteran("star");
+        star.season_stints.retirement_deferred = false;
+        let mut game = game_since(star.clone(), "2027-02-23");
+        star.id = "other".into();
+        game.players.push(star);
+        pick_for_a_world_cup(&mut game, "star");
+
+        let in_april = NaiveDate::from_ymd_opt(2027, 4, 20).unwrap();
+        apply_seasonal_aging(&mut game, in_april, 2026);
 
         assert_eq!(ids(&game), ["star"]);
         assert!(game.players[0].season_stints.retirement_deferred);
