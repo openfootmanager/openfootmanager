@@ -71,13 +71,14 @@ fn synthesize_player_season(
     let passes_attempted = passes_completed.saturating_add(appearances.saturating_mul(4));
     let fouls_committed = draw("fouls", appearances.max(1));
 
+    // The draws are made for a season of ordinary length. The bounds only matter in a very short one.
     PlayerSeasonStats {
         appearances,
-        goals,
+        goals: goals.min(shots_on_target),
         assists,
-        clean_sheets,
-        yellow_cards: draw("yellow", 5),
-        red_cards: draw("red", 2),
+        clean_sheets: clean_sheets.min(appearances),
+        yellow_cards: draw("yellow", 5).min(appearances),
+        red_cards: draw("red", 2).min(appearances),
         // Historical counts are synthesized, but no match ratings were recorded.
         avg_rating: 0.0,
         rated_appearances: 0,
@@ -310,6 +311,29 @@ mod tests {
             let stats = super::synthesize_player_season(&player, 6, 2031);
 
             assert_eq!(stats.appearances, 6, "{}", player.id);
+        }
+    }
+
+    /// Given a league of two clubs, who meet twice a season
+    /// When a past season of its keepers and strikers is generated
+    /// Then no keeper has more clean sheets than matches, and no striker more goals than shots on target
+    #[test]
+    fn a_season_of_two_matches_has_no_impossible_figures() {
+        for index in 0..20 {
+            let keeper = make_player("team-1", index, Position::Goalkeeper, 70);
+            let striker = make_player("team-1", index, Position::Striker, 70);
+
+            let sheets = super::synthesize_player_season(&keeper, 2, 2031).clean_sheets;
+            let season = super::synthesize_player_season(&striker, 2, 2031);
+
+            assert!(sheets <= 2, "{}: {sheets} clean sheets", keeper.id);
+            assert!(
+                season.goals <= season.shots_on_target,
+                "{}: {} goals from {}",
+                striker.id,
+                season.goals,
+                season.shots_on_target
+            );
         }
     }
 
