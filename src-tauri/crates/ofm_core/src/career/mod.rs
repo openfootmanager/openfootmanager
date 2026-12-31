@@ -9,8 +9,10 @@ mod missed_days;
 #[cfg(test)]
 mod tests;
 
+use domain::league::FixtureStatus;
 use domain::stats::StatsState;
 
+use crate::catchup::is_national_team_competition;
 use crate::contracts::{club_season_anchors, record_opening_contracts};
 use crate::game::Game;
 use crate::player_identity::upgrade_game_player_identities;
@@ -58,12 +60,26 @@ pub fn start_phase_for_game(game: &Game) -> StartPhase {
     }
 }
 
+/// Whether a club match has already been played in this world, as in one exported from a career.
+/// The worlds the game builds, and those of a package, hold only a calendar.
+fn holds_results(game: &Game) -> bool {
+    game.competitions_in_play()
+        .iter()
+        .filter(|competition| !is_national_team_competition(competition))
+        .flat_map(|competition| &competition.fixtures)
+        .any(|fixture| fixture.status == FixtureStatus::Completed)
+}
+
 /// When the player picks `SeasonStart` for a southern-hemisphere (or other
 /// non-August-start) club, align the game clock to that club's actual season-start
 /// date and rebuild competitions from that anchor, so the player arrives at the
 /// beginning of their season, not in July.
+///
+/// A world that holds results stays on its own date: going back would play its matches again, and
+/// count them twice in the statistics it came with.
 fn align_clock_to_club_season(game: &mut Game, team_id: &str) {
-    if start_phase_for_game(game) == StartPhase::SeasonStart
+    if !holds_results(game)
+        && start_phase_for_game(game) == StartPhase::SeasonStart
         && let Some(actual_start) = team_season_anchor(game, team_id)
         && actual_start < game.clock.now()
     {

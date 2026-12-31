@@ -82,7 +82,9 @@ mod tests {
     use crate::world::test_fixtures::unemployed_manager;
     use domain::board::MandateKind;
     use domain::date::{Day, Moment};
-    use domain::league::{CompetitionScope, CompetitionType, Fixture, League};
+    use domain::league::{
+        CompetitionScope, CompetitionType, Fixture, FixtureStatus, League, MatchResult,
+    };
     use domain::player::Position;
     use domain::stats::StatsState;
 
@@ -93,6 +95,7 @@ mod tests {
     /// The clubs of a league that begins after it.
     const NOT_BEGUN: [&str; 2] = ["x", "y"];
     const OPENING: &str = "2026-09-01";
+    const SNAPSHOT: &str = "2027-07-01";
 
     fn date(text: &str) -> Day {
         Day::parse_strict(text).unwrap()
@@ -110,14 +113,38 @@ mod tests {
     /// A world made for 1 July whose career opens in mid-season, on 1 September, with nobody in
     /// charge of any club.
     fn world(competitions: Vec<League>) -> Game {
+        world_opening(OPENING, competitions)
+    }
+
+    /// The same clubs in a world made for 1 July of the year of `opening`.
+    fn world_opening(opening: &str, competitions: Vec<League>) -> Game {
         let clubs = || UNDER_WAY.iter().chain(&OVER).chain(&NOT_BEGUN);
-        let mut clock = GameClock::new(noon("2026-07-01").into());
-        clock.current_date = noon(OPENING).into();
+        let first_of_july = Day::from_ymd(date(opening).year(), 7, 1).unwrap();
+        let mut clock = GameClock::new(first_of_july.noon().into());
+        clock.current_date = noon(opening).into();
         let teams = clubs().map(|id| club_in_442(id)).collect();
         let players = clubs().flat_map(|id| squad_of_fifteen(id)).collect();
         let mut game = Game::new(clock, unemployed_manager(), teams, players, vec![], vec![]);
         game.seed = 807;
         game.competitions = competitions;
+        game.sync_legacy_league();
+        game
+    }
+
+    /// A world exported from a career on 1 July, the day its season is dated from: a spring league
+    /// with ten matches played, and the two of 10 April never played.
+    fn snapshot() -> Game {
+        let spring = league("Spring League", &UNDER_WAY, "2027-03-06");
+        let mut game = world_opening(SNAPSHOT, vec![spring]);
+        for fixture in &mut game.competitions[0].fixtures {
+            if fixture.date.as_str() < "2027-04-10" {
+                fixture.status = FixtureStatus::Completed;
+                fixture.result = Some(MatchResult {
+                    home_goals: 1,
+                    ..MatchResult::default()
+                });
+            }
+        }
         game.sync_legacy_league();
         game
     }
@@ -359,6 +386,25 @@ mod tests {
                 .flat_map(|competition| &competition.fixtures)
                 .all(|fixture| fixture.postponement.is_none())
         );
+    }
+
+    /// Given a world exported on 1 July, with ten of its spring league's twelve matches played
+    /// When a career begins at a club of that league, whose season would open in February
+    /// Then it opens on 1 July, the ten results stand, and only the last two matches are played
+    #[test]
+    fn a_world_that_holds_results_keeps_its_date_and_its_results() {
+        let mut game = snapshot();
+
+        let (rows, _) = begin_at(&mut game, "a");
+
+        assert_eq!(game.clock.now(), noon(SNAPSHOT));
+        let (played_now, as_they_came): (Vec<&Fixture>, Vec<&Fixture>) =
+            game.competitions[0].fixtures.iter().partition(|fixture| {
+                let result = fixture.result.as_ref().expect("a result");
+                result.report.is_some()
+            });
+        assert_eq!((played_now.len(), as_they_came.len()), (2, 10));
+        assert_eq!(rows.team_matches().len(), 2 * 2);
     }
 
     /// Given a world whose only league begins after the career opens
