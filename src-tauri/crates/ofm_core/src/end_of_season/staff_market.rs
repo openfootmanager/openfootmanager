@@ -1,5 +1,6 @@
 use crate::game::Game;
 use domain::manager::Manager;
+use domain::retired_player::RetiredPlayer;
 use domain::staff::{Staff, StaffAttributes, StaffRole};
 
 /// The start of the id of a scout made from a retired player (the player's id follows), so a
@@ -28,8 +29,8 @@ struct RetiredSnapshot {
 }
 
 // Keep the players in archive order without borrowing the archive while adding staff.
-fn eligible_retirees(game: &Game, season: u32) -> Vec<RetiredSnapshot> {
-    game.retired_players
+fn eligible_retirees(archive: &[RetiredPlayer], season: u32) -> Vec<RetiredSnapshot> {
+    archive
         .iter()
         .filter(|p| p.retired_season == season && !p.career.is_empty())
         .map(|p| {
@@ -61,7 +62,7 @@ fn eligible_retirees(game: &Game, season: u32) -> Vec<RetiredSnapshot> {
 ///
 /// Both checks are idempotent. If the ID already exists the entry is not duplicated.
 fn convert_retired_players_to_candidates(game: &mut Game, season: u32) {
-    let retirees = eligible_retirees(game, season);
+    let retirees = eligible_retirees(&game.retired_players, season);
 
     if retirees.is_empty() {
         return;
