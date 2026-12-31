@@ -106,26 +106,40 @@ fn a_scouted_targets_bid_preview_is_exact() {
     );
 }
 
-/// Given a club with no wage bill, whose board stops at 110% of the budget, and a stranger who would
-///       ask between 10,500 and 15,500
-/// When a bid for him is previewed on budgets of 9,000, 12,000 and 20,000
-/// Then the refusal is certain on the first, where even the foot is too much, only possible on the
-///      second, where the top is, and ruled out on the third
-#[test]
-fn the_boards_refusal_of_a_stranger_is_certain_only_from_the_foot_of_his_range() {
-    let verdict_on = |budget| {
-        let mut game = stranger_rated(65);
-        game.teams[0].wage_budget = budget;
-        let shown = preview(&game);
-        assert_eq!(shown.current_weekly_wage_spend, 0);
-        (
-            shown.blocked_by_wage_policy,
-            shown.may_be_blocked_by_wage_policy,
-        )
-    };
+/// Whether the board of a club with no wage bill and this wage budget would refuse the stranger, who
+/// asks between 10,500 and 15,500, for certain, and whether it only might. It stops at 110% of the
+/// budget.
+fn refusal_on_a_budget_of(wage_budget: i64) -> (bool, bool) {
+    let mut game = stranger_rated(65);
+    game.teams[0].wage_budget = wage_budget;
+    let shown = preview(&game);
+    assert_eq!(shown.current_weekly_wage_spend, 0);
+    (
+        shown.blocked_by_wage_policy,
+        shown.may_be_blocked_by_wage_policy,
+    )
+}
 
-    assert_eq!(
-        [verdict_on(9_000), verdict_on(12_000), verdict_on(20_000)],
-        [(true, false), (false, true), (false, false)]
-    );
+/// Given a board that stops at 9,900, under the foot of a stranger's range
+/// When a bid for him is previewed
+/// Then the refusal is certain
+#[test]
+fn a_board_that_cannot_pay_the_foot_of_the_range_is_sure_to_refuse() {
+    assert_eq!(refusal_on_a_budget_of(9_000), (true, false));
+}
+
+/// Given a board that stops at 13,200, inside a stranger's range
+/// When a bid for him is previewed
+/// Then the refusal is possible and not certain
+#[test]
+fn a_board_that_cannot_pay_the_top_of_the_range_might_refuse() {
+    assert_eq!(refusal_on_a_budget_of(12_000), (false, true));
+}
+
+/// Given a board that stops at 22,000, over the top of a stranger's range
+/// When a bid for him is previewed
+/// Then no refusal is possible
+#[test]
+fn a_board_that_can_pay_the_top_of_the_range_does_not_refuse() {
+    assert_eq!(refusal_on_a_budget_of(20_000), (false, false));
 }

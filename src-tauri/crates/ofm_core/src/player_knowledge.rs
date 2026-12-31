@@ -1219,28 +1219,55 @@ mod tests {
         );
     }
 
-    /// Given values at, just under and far from a step of the ladder
-    /// When a club that does not know the player reads them
-    /// Then each is the two steps around it, and a value on a step opens the range above it
+    /// The ranges a club that does not know the players reads for their `values`.
+    fn strangers_ranges<const N: usize>(values: [u64; N]) -> [(u64, Option<u64>); N] {
+        values.map(|value| {
+            let shown = VisibleValue::of(&PlayerKnowledge::Unknown, value);
+            (shown.from, shown.to)
+        })
+    }
+
+    /// Given values exactly on a step of the ladder
+    /// When a club that does not know the players reads them
+    /// Then each opens the range above it
     #[test]
-    fn a_strangers_value_is_the_two_steps_around_it() {
-        for (value, from, to) in [
-            (700, 700, 1_000),
-            (699_999, 500_000, 700_000),
-            (999_999, 700_000, 1_000_000),
-            (1_000_000, 1_000_000, 1_500_000),
-            (1_500_000, 1_500_000, 2_000_000),
-            (2_999_999, 2_000_000, 3_000_000),
-            (3_000_000, 3_000_000, 5_000_000),
-            (7_350_750, 7_000_000, 10_000_000),
-            (100_000_000, 100_000_000, 150_000_000),
-        ] {
-            assert_eq!(
-                VisibleValue::of(&PlayerKnowledge::Unknown, value),
-                VisibleValue { from, to: Some(to) },
-                "{value}"
-            );
-        }
+    fn a_value_on_a_step_opens_the_range_above_it() {
+        assert_eq!(
+            strangers_ranges([700, 1_000_000, 1_500_000, 3_000_000, 100_000_000]),
+            [
+                (700, Some(1_000)),
+                (1_000_000, Some(1_500_000)),
+                (1_500_000, Some(2_000_000)),
+                (3_000_000, Some(5_000_000)),
+                (100_000_000, Some(150_000_000)),
+            ]
+        );
+    }
+
+    /// Given values one short of a step of the ladder
+    /// When a club that does not know the players reads them
+    /// Then each closes the range below that step
+    #[test]
+    fn a_value_just_under_a_step_stays_in_the_range_below_it() {
+        assert_eq!(
+            strangers_ranges([699_999, 999_999, 2_999_999]),
+            [
+                (500_000, Some(700_000)),
+                (700_000, Some(1_000_000)),
+                (2_000_000, Some(3_000_000)),
+            ]
+        );
+    }
+
+    /// Given a value of 7,350,750, between two steps of the ladder
+    /// When a club that does not know the player reads it
+    /// Then it is the two steps around it, 7,000,000 and 10,000,000
+    #[test]
+    fn a_value_between_two_steps_is_the_range_they_make() {
+        assert_eq!(
+            strangers_ranges([7_350_750]),
+            [(7_000_000, Some(10_000_000))]
+        );
     }
 
     /// Given a player whose value is 0
@@ -1257,21 +1284,30 @@ mod tests {
         );
     }
 
-    /// Given a wage of exactly 6,500, and one somewhere between 5,500 and 8,000
-    /// When the wage an offer opens at is asked of each
-    /// Then it is the 6,500 itself, and 6,750, half way up the range
+    /// Given a player who asks exactly 6,500
+    /// When the wage an offer to him opens at is asked
+    /// Then it is the 6,500
     #[test]
-    fn an_offer_opens_at_the_middle_of_an_expected_range() {
-        let exact = VisibleExpectedWage {
+    fn an_offer_opens_at_the_wage_the_club_knows_he_asks() {
+        let expected = VisibleExpectedWage {
             from: 6_500,
             to: None,
         };
-        let range = VisibleExpectedWage {
+
+        assert_eq!(expected.middle(), 6_500);
+    }
+
+    /// Given a player who asks somewhere between 5,500 and 8,000
+    /// When the wage an offer to him opens at is asked
+    /// Then it is 6,750, half way up the range
+    #[test]
+    fn an_offer_opens_at_the_middle_of_an_expected_range() {
+        let expected = VisibleExpectedWage {
             from: 5_500,
             to: Some(8_000),
         };
 
-        assert_eq!((exact.middle(), range.middle()), (6_500, 6_750));
+        assert_eq!(expected.middle(), 6_750);
     }
 
     /// A youth report naming `prospects`, in a world where the manager runs his club.

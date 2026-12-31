@@ -1140,9 +1140,9 @@ mod tests {
             .is_empty());
     }
 
-    /// Given a youth report on two prospects worth 2,380,517, and an id that names no message
-    /// When the youth prospect values adapter reads each
-    /// Then each prospect's value is the range it falls in, and the unknown id gives nothing
+    /// Given a youth report on two prospects worth 2,380,517
+    /// When the youth prospect values adapter reads it
+    /// Then each prospect's value is the range it falls in
     #[test]
     fn the_youth_prospect_values_adapter_sends_each_range_by_prospect() {
         let state = StateManager::new();
@@ -1158,6 +1158,16 @@ mod tests {
             values,
             serde_json::json!({ "judged": range, "unjudged": range })
         );
+    }
+
+    /// Given an id that names no message
+    /// When the youth prospect values adapter reads it
+    /// Then it gives nothing
+    #[test]
+    fn the_youth_prospect_values_adapter_gives_nothing_for_an_unknown_message() {
+        let state = StateManager::new();
+        state.set_game(game_with_a_youth_report());
+
         assert!(get_youth_prospect_values_internal(&state, "nothing")
             .unwrap()
             .is_empty());

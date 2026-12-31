@@ -1686,66 +1686,127 @@ fn a_division_rivals_value_is_exact() {
 }
 
 /// Given two strangers close in value
-/// When a value bound falls between their true values
+/// When a least value falls between their true values
 /// Then the list answers the same for both
 #[test]
-fn a_value_bound_answers_the_same_for_two_strangers_in_one_range() {
-    let game = two_strangers(0);
-    let mut at_least = baseline_query();
-    at_least.value_min = Some(2_200_000);
-    let mut at_most = baseline_query();
-    at_most.value_max = Some(2_200_000);
-
-    assert_ne!(ids(&game, &at_least).len(), 1);
-    assert_ne!(ids(&game, &at_most).len(), 1);
-}
-
-/// Given two strangers whose range is 2 to 3 million
-/// When a value bound, or the club's means, reaches into that range or stops short of it
-/// Then both are listed in the first case and neither in the second: a range counts for as long as
-///      a value inside it could
-#[test]
-fn a_stranger_is_listed_while_his_range_reaches_the_bound() {
-    let both = ["higher", "lower"];
-    let none: [&str; 0] = [];
-    let listed = |min: Option<u64>, max: Option<u64>| {
-        let mut query = baseline_query();
-        query.value_min = min;
-        query.value_max = max;
-        ids(&two_strangers(0), &query)
-    };
-    assert_eq!(listed(Some(2_999_999), None), both);
-    assert_eq!(listed(Some(3_000_000), None), none);
-    assert_eq!(listed(None, Some(2_000_000)), both);
-    assert_eq!(listed(None, Some(1_999_999)), none);
-
-    let affordable = |means: i64| {
-        let mut query = baseline_query();
-        query.in_budget = true;
-        ids(&two_strangers(means), &query)
-    };
-    assert_eq!(affordable(2_000_000), both);
-    assert_eq!(affordable(1_999_999), none);
+fn a_least_value_answers_the_same_for_two_strangers_in_one_range() {
+    assert_ne!(ids(&two_strangers(0), &worth_at_least(2_200_000)).len(), 1);
 }
 
 /// Given two strangers close in value
-/// When the list is sorted by value, either way
-/// Then their names order them, not their true values
+/// When a greatest value falls between their true values
+/// Then the list answers the same for both
 #[test]
-fn sorting_by_value_does_not_order_two_strangers_in_one_range() {
-    let game = two_strangers(0);
+fn a_greatest_value_answers_the_same_for_two_strangers_in_one_range() {
+    assert_ne!(ids(&two_strangers(0), &worth_at_most(2_200_000)).len(), 1);
+}
+
+fn worth_at_least(bound: u64) -> PlayersPageQuery {
+    let mut query = baseline_query();
+    query.value_min = Some(bound);
+    query
+}
+
+fn worth_at_most(bound: u64) -> PlayersPageQuery {
+    let mut query = baseline_query();
+    query.value_max = Some(bound);
+    query
+}
+
+fn within_the_clubs_means() -> PlayersPageQuery {
+    let mut query = baseline_query();
+    query.in_budget = true;
+    query
+}
+
+const NOBODY: [&str; 0] = [];
+
+/// Given two strangers whose range is 2 to 3 million
+/// When a least value is just under the top of that range
+/// Then both are listed: a value inside it could reach the bound
+#[test]
+fn a_stranger_is_listed_while_his_range_reaches_a_least_value() {
+    let listed = ids(&two_strangers(0), &worth_at_least(2_999_999));
+
+    assert_eq!(listed, ["higher", "lower"]);
+}
+
+/// Given two strangers whose range is 2 to 3 million
+/// When a least value is the top of that range
+/// Then neither is listed: a value on that step opens the next range
+#[test]
+fn a_stranger_is_not_listed_once_a_least_value_leaves_his_range() {
+    let listed = ids(&two_strangers(0), &worth_at_least(3_000_000));
+
+    assert_eq!(listed, NOBODY);
+}
+
+/// Given two strangers whose range is 2 to 3 million
+/// When a greatest value is the foot of that range
+/// Then both are listed: a value inside it could be as low
+#[test]
+fn a_stranger_is_listed_while_his_range_reaches_a_greatest_value() {
+    let listed = ids(&two_strangers(0), &worth_at_most(2_000_000));
+
+    assert_eq!(listed, ["higher", "lower"]);
+}
+
+/// Given two strangers whose range is 2 to 3 million
+/// When a greatest value is just under the foot of that range
+/// Then neither is listed
+#[test]
+fn a_stranger_is_not_listed_once_a_greatest_value_leaves_his_range() {
+    let listed = ids(&two_strangers(0), &worth_at_most(1_999_999));
+
+    assert_eq!(listed, NOBODY);
+}
+
+/// Given two strangers whose range is 2 to 3 million and a club that can pay 2,000,000
+/// When "in budget" is on
+/// Then both are listed: the foot of the range is within its means
+#[test]
+fn a_stranger_is_in_budget_while_the_club_can_pay_the_foot_of_his_range() {
+    let listed = ids(&two_strangers(2_000_000), &within_the_clubs_means());
+
+    assert_eq!(listed, ["higher", "lower"]);
+}
+
+/// Given two strangers whose range is 2 to 3 million and a club that can pay 1,999,999
+/// When "in budget" is on
+/// Then neither is listed
+#[test]
+fn a_stranger_is_not_in_budget_below_the_foot_of_his_range() {
+    let listed = ids(&two_strangers(1_999_999), &within_the_clubs_means());
+
+    assert_eq!(listed, NOBODY);
+}
+
+/// The two strangers in the order a sort by value puts them.
+fn strangers_sorted_by_value(ascending: bool) -> Vec<String> {
     let mut query = baseline_query();
     query.sort_key = PlayerSortKey::Value;
+    query.sort_asc = ascending;
+    query_page(&two_strangers(0), &query)
+        .items
+        .into_iter()
+        .map(|item| item.id)
+        .collect()
+}
 
-    for ascending in [true, false] {
-        query.sort_asc = ascending;
-        let order: Vec<String> = query_page(&game, &query)
-            .items
-            .into_iter()
-            .map(|item| item.id)
-            .collect();
-        assert_eq!(order, ["higher", "lower"], "ascending: {ascending}");
-    }
+/// Given two strangers close in value
+/// When the list is sorted by value, cheapest first
+/// Then their names order them, not their true values
+#[test]
+fn sorting_by_value_upwards_does_not_order_two_strangers_in_one_range() {
+    assert_eq!(strangers_sorted_by_value(true), ["higher", "lower"]);
+}
+
+/// Given two strangers close in value
+/// When the list is sorted by value, dearest first
+/// Then their names order them, not their true values
+#[test]
+fn sorting_by_value_downwards_does_not_order_two_strangers_in_one_range() {
+    assert_eq!(strangers_sorted_by_value(false), ["higher", "lower"]);
 }
 
 /// Given a club that can pay 2,200,000 and two strangers worth a little less and a little more
@@ -1754,10 +1815,8 @@ fn sorting_by_value_does_not_order_two_strangers_in_one_range() {
 #[test]
 fn in_budget_answers_the_same_for_two_strangers_in_one_range() {
     let game = two_strangers(2_200_000);
-    let mut query = baseline_query();
-    query.in_budget = true;
 
-    assert_ne!(ids(&game, &query).len(), 1);
+    assert_ne!(ids(&game, &within_the_clubs_means()).len(), 1);
 }
 
 /// A report on `player_id`, written on `scouted_on`.
@@ -1794,28 +1853,48 @@ fn an_out_of_date_report_shows_a_range() {
     assert_eq!(shown_value(&game, "higher"), shown_value(&game, "lower"));
 }
 
+/// Bounds stepping across the two strangers' range, and to either side of its ends and of each true
+/// value.
+fn bounds_around_their_range() -> impl Iterator<Item = u64> {
+    let beside = [
+        1_999_999, 2_099_999, 2_100_001, 2_380_516, 2_380_517, 2_380_518, 3_000_001,
+    ];
+    (1_900_000..=3_100_000).step_by(10_000).chain(beside)
+}
+
 /// Given two strangers in one range
-/// When a value bound, or the club's means, is moved step by step across that range and to either
-///      side of each true value
+/// When a least value is moved step by step across that range
 /// Then at no step does the list answer differently for the two: filtering again and again cannot
 ///      narrow a range
 #[test]
-fn no_run_of_value_bounds_narrows_a_strangers_range() {
-    let mut bounds: Vec<u64> = (1_900_000..=3_100_000).step_by(10_000).collect();
-    bounds.extend([
-        1_999_999, 2_099_999, 2_100_001, 2_380_516, 2_380_517, 2_380_518, 3_000_001,
-    ]);
-    for bound in bounds {
-        let game = two_strangers(i64::try_from(bound).unwrap());
-        let mut at_least = baseline_query();
-        at_least.value_min = Some(bound);
-        let mut at_most = baseline_query();
-        at_most.value_max = Some(bound);
-        let mut in_budget = baseline_query();
-        in_budget.in_budget = true;
+fn no_run_of_least_values_narrows_a_strangers_range() {
+    let game = two_strangers(0);
+    for bound in bounds_around_their_range() {
+        assert_ne!(ids(&game, &worth_at_least(bound)).len(), 1, "bound {bound}");
+    }
+}
 
-        for query in [at_least, at_most, in_budget] {
-            assert_ne!(ids(&game, &query).len(), 1, "bound {bound}");
-        }
+/// Given two strangers in one range
+/// When a greatest value is moved step by step across that range
+/// Then at no step does the list answer differently for the two
+#[test]
+fn no_run_of_greatest_values_narrows_a_strangers_range() {
+    let game = two_strangers(0);
+    for bound in bounds_around_their_range() {
+        assert_ne!(ids(&game, &worth_at_most(bound)).len(), 1, "bound {bound}");
+    }
+}
+
+/// Given two strangers in one range
+/// When the club's means move step by step across that range, with "in budget" on
+/// Then at no step does the list answer differently for the two
+#[test]
+fn no_run_of_budgets_narrows_a_strangers_range() {
+    for means in bounds_around_their_range() {
+        let game = two_strangers(i64::try_from(means).unwrap());
+
+        let listed = ids(&game, &within_the_clubs_means());
+
+        assert_ne!(listed.len(), 1, "means {means}");
     }
 }

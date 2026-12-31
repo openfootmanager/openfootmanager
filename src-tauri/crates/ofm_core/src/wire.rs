@@ -1002,32 +1002,54 @@ mod tests {
         assert_eq!(loaded.players[1].movement_history, original);
     }
 
-    /// Given a world where every player is worth 2,380,517
-    /// When the game is serialized for a reader
-    /// Then the club's own player and the one its scout just reported on keep the figure, and
-    ///      the stranger's is a range: value is computed from the rating, so it would tell it
-    #[test]
-    fn a_reader_never_receives_a_strangers_exact_value() {
+    /// What a reader receives of the value of `id`, and the top of its range, in a world where every
+    /// player is worth 2,380,517.
+    fn value_read_of(id: &str) -> (serde_json::Value, serde_json::Value) {
         let mut game = world();
         for player in &mut game.players {
             player.market_value = 2_380_517;
         }
+        let read = serde_json::to_value(&game).unwrap();
+        let player = read["players"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|player| player["id"] == id)
+            .expect("the player is in the world");
+        (
+            player["market_value"].clone(),
+            player["market_value_to"].clone(),
+        )
+    }
 
-        let value = serde_json::to_value(&game).unwrap();
+    /// Given the club's own player, worth 2,380,517
+    /// When the game is serialized for a reader
+    /// Then he keeps the figure, with no top
+    #[test]
+    fn a_reader_receives_his_own_players_exact_value() {
+        assert_eq!(
+            value_read_of("own"),
+            (2_380_517.into(), serde_json::Value::Null)
+        );
+    }
 
-        let of = |id: &str| {
-            value["players"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .find(|player| player["id"] == id)
-                .unwrap()
-                .clone()
-        };
-        assert_eq!(of("own")["market_value"], 2_380_517);
-        assert_eq!(of("far")["market_value"], 2_380_517);
-        assert_eq!(of("rival")["market_value"], 2_000_000);
-        assert_eq!(of("rival")["market_value_to"], 3_000_000);
+    /// Given a player the club's scout just reported on, worth 2,380,517
+    /// When the game is serialized for a reader
+    /// Then he keeps the figure, with no top
+    #[test]
+    fn a_reader_receives_a_scouted_players_exact_value() {
+        assert_eq!(
+            value_read_of("far"),
+            (2_380_517.into(), serde_json::Value::Null)
+        );
+    }
+
+    /// Given a stranger worth 2,380,517
+    /// When the game is serialized for a reader
+    /// Then his value is a range: it is computed from the rating, so the figure would tell it
+    #[test]
+    fn a_reader_never_receives_a_strangers_exact_value() {
+        assert_eq!(value_read_of("rival"), (2_000_000.into(), 3_000_000.into()));
     }
 
     /// Given a report written before the last season rollover

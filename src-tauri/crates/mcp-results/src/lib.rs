@@ -504,7 +504,7 @@ mod tests {
     /// Given a bid preview for a player the club does not know
     /// When it is rendered
     /// Then what he would ask and the figures it moves are ranges, the board's refusal is only
-    ///      possible, his current wage keeps its "~", and it survives a round trip.
+    ///      possible, and his current wage keeps its "~".
     #[test]
     fn a_strangers_bid_preview_renders_ranges() {
         let preview = strangers_bid_preview();
@@ -520,7 +520,14 @@ mod tests {
         ] {
             assert!(text.contains(row), "{row} in {text}");
         }
-        round_trips(preview);
+    }
+
+    /// Given a bid preview for a player the club does not know
+    /// When it is sent and read back
+    /// Then nothing in it is lost.
+    #[test]
+    fn a_strangers_bid_preview_survives_a_round_trip() {
+        round_trips(strangers_bid_preview());
     }
 
     /// Given a bid preview for a player the club knows, whose current wage it may not see

@@ -434,39 +434,60 @@ mod tests {
         )
     }
 
-    /// Given unscouted players of every rating from 1 to 99 at 16 to 40, content and unhappy
-    /// When the manager's club asks what each expects
-    /// Then the range always holds what he does ask, and players whose worth falls in one range and who
-    ///      share an age and a mood show one wage range: it tells their ratings apart no further
-    #[test]
-    fn a_strangers_expected_range_holds_his_ask_and_tells_no_more_than_his_worth() {
-        let mut shown = HashMap::new();
-        for age in 16..=40 {
-            for morale in [40, 75] {
-                for ovr in 1..=99 {
-                    let born = format!("{}-01-01", 2026 - age);
-                    let mut stranger = rated_and_paid(&born, ovr, 0);
+    /// Unscouted players of every rating from 1 to 99 at 16 to 40, unhappy and content, each with his
+    /// age.
+    fn strangers_of_every_kind() -> impl Iterator<Item = (Player, i32)> {
+        (16..=40).flat_map(|age| {
+            [40, 75].into_iter().flat_map(move |morale| {
+                (1..=99).map(move |ovr| {
+                    let mut stranger = rated_and_paid(&format!("{}-01-01", 2026 - age), ovr, 0);
                     stranger.morale = morale;
                     stranger.team_id = None;
-                    let ask = expected_wage(&stranger, &club_of_standing(), first_of_august());
-                    let worth = player_worth(u32::from(ovr), age);
-                    let game = a_manager_and(stranger);
+                    (stranger, age)
+                })
+            })
+        })
+    }
 
-                    let range = visible_expected_wage(&game, &game.players[0], &club_of_standing());
+    fn range_shown_for(stranger: Player) -> VisibleExpectedWage {
+        let game = a_manager_and(stranger);
+        visible_expected_wage(&game, &game.players[0], &club_of_standing())
+    }
 
-                    let top = range.to.expect("a stranger's ask is a range");
-                    assert!(
-                        (range.from..=top).contains(&ask),
-                        "rated {ovr} at {age}: {ask} outside {range:?}"
-                    );
-                    let worth_range =
-                        VisibleValue::of(&crate::player_knowledge::PlayerKnowledge::Unknown, worth);
-                    let first = *shown
-                        .entry((age, morale, worth_range.from))
-                        .or_insert(range);
-                    assert_eq!(range, first, "rated {ovr} at {age}");
-                }
-            }
+    /// Given an unscouted player of any rating, age and mood
+    /// When the manager's club asks what he expects
+    /// Then the range holds what he does ask
+    #[test]
+    fn a_strangers_expected_range_holds_his_ask() {
+        for (stranger, age) in strangers_of_every_kind() {
+            let ask = expected_wage(&stranger, &club_of_standing(), first_of_august());
+            let ovr = stranger.ovr;
+
+            let range = range_shown_for(stranger);
+
+            let top = range.to.expect("a stranger's ask is a range");
+            assert!(
+                (range.from..=top).contains(&ask),
+                "rated {ovr} at {age}: {ask} outside {range:?}"
+            );
+        }
+    }
+
+    /// Given unscouted players of one age and mood whose worth falls in one range
+    /// When the manager's club asks what each expects
+    /// Then all show one wage range: it tells their ratings apart no further than their worth does
+    #[test]
+    fn a_strangers_expected_range_tells_no_more_than_the_range_of_his_worth() {
+        let unknown = crate::player_knowledge::PlayerKnowledge::Unknown;
+        let mut shown = HashMap::new();
+        for (stranger, age) in strangers_of_every_kind() {
+            let (ovr, morale) = (stranger.ovr, stranger.morale);
+            let worth = VisibleValue::of(&unknown, player_worth(u32::from(ovr), age));
+
+            let range = range_shown_for(stranger);
+
+            let first = *shown.entry((age, morale, worth.from)).or_insert(range);
+            assert_eq!(range, first, "rated {ovr} at {age}");
         }
     }
 
