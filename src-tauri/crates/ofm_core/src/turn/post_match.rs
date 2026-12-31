@@ -142,6 +142,10 @@ pub(super) fn apply_match_report_in<F>(
         })
         .collect();
 
+    let frozen_home_lead = expected_points
+        .as_ref()
+        .map(|expected| expected.home - expected.away);
+
     let result = MatchResult {
         home_goals: report.home_goals,
         away_goals: report.away_goals,
@@ -189,6 +193,15 @@ pub(super) fn apply_match_report_in<F>(
     };
     let (home_club, away_club) = (club_of(home_team_id), club_of(away_team_id));
     let both_clubs = merged_ascending(&home_club, &away_club);
+    // Before the match's injuries land, so both sides are rated as they lined up.
+    let expected_home_lead = frozen_home_lead.unwrap_or_else(|| {
+        let squad = |club: &[usize]| club.iter().map(|&i| &game.players[i]).collect::<Vec<_>>();
+        crate::board_judgement::expected_home_lead(
+            game,
+            (home_team_id, &squad(&home_club)),
+            (away_team_id, &squad(&away_club)),
+        )
+    });
 
     on_capture(build_stats_state_capture(
         game,
@@ -220,7 +233,13 @@ pub(super) fn apply_match_report_in<F>(
     super::match_injuries::apply_match_injuries(game, &fixture_id, report);
 
     // Update morale based on result and individual performance
-    update_post_match_morale(game, report, &both_clubs, home_team_id, away_team_id);
+    update_post_match_morale(
+        game,
+        report,
+        &both_clubs,
+        (home_team_id, away_team_id),
+        expected_home_lead,
+    );
 
     // Update team form (last 5 results)
     if counts_for_standings {
@@ -597,34 +616,61 @@ fn capped_positive_recovery(delta: i16, player: &domain::player::Player) -> i16 
     delta
 }
 
-/// Update player morale based on match result and individual performance.
+/// How much morale a league point is worth when a result is set against what was expected. A win
+/// and a defeat are three points and about nine of morale apart, so at this rate a club that takes
+/// what it was expected to take ends up about where it began, whether it is strong or weak.
+const MORALE_PER_LEAGUE_POINT: f64 = 3.0;
+
+/// What a side's result does to its players' morale beyond the result itself, when it was expected
+/// to take `expected_lead` more points from the match than its opponent: less than nothing for a
+/// favourite, more for an outsider, and nothing between level sides.
+fn morale_against_expectation(expected_lead: f64) -> i16 {
+    (-MORALE_PER_LEAGUE_POINT * expected_lead / 2.0).round() as i16
+}
+
+/// Update player morale based on the match result, how far it was expected, and individual
+/// performance. The result of a win always lifts and that of a defeat always hurts, however
+/// expected it was.
 fn update_post_match_morale(
     game: &mut Game,
     report: &engine::MatchReport,
     both_clubs: &[usize],
-    home_team_id: &str,
-    away_team_id: &str,
+    (home_team_id, away_team_id): (&str, &str),
+    expected_home_lead: f64,
 ) {
     use rand::RngExt;
     let mut rng = game.rng_today(&format!("post-match/morale/{home_team_id}/{away_team_id}"));
 
-    let home_won = report.home_goals > report.away_goals;
-    let away_won = report.away_goals > report.home_goals;
-    let is_draw = report.home_goals == report.away_goals;
+    // A shootout has a winner and a loser too, whatever the goals say.
+    let (home_score, away_score) = domain::league::deciding_score(
+        (report.home_goals, report.away_goals),
+        (report.home_penalties, report.away_penalties),
+    );
+    let home_won = home_score > away_score;
+    let away_won = away_score > home_score;
+    let is_draw = home_score == away_score;
+    let home_surprise = morale_against_expectation(expected_home_lead);
+    let away_surprise = morale_against_expectation(-expected_home_lead);
 
     for &position in both_clubs {
         let player = &mut game.players[position];
         let is_home = player.team_id.as_deref() == Some(home_team_id);
 
+        let surprise = if is_home {
+            home_surprise
+        } else {
+            away_surprise
+        };
+
         // Team result effect — scale loss impact by goal difference
         let goal_diff = (report.home_goals as i16 - report.away_goals as i16).abs();
         let result_delta: i16 = if (is_home && home_won) || (!is_home && away_won) {
-            rng.random_range(3..=8) // Win boost
+            (rng.random_range(3..=8) + surprise).max(1) // Win boost
         } else if is_draw {
-            rng.random_range(-2..=3) // Draw: mild
+            rng.random_range(-2..=3) + surprise // Draw: mild between equals
         } else {
             // Base loss: -5 to -2, plus extra -3 per goal margin beyond 1
-            let base_loss = rng.random_range(-5..=-2);
+            let base_loss = (rng.random_range(-5..=-2) + surprise).min(-1);
             let margin_penalty = (goal_diff - 1).max(0) * -3;
             base_loss + margin_penalty // e.g. 3-0 loss → -5..-2 + -6 = -11..-8
         };
@@ -656,7 +702,8 @@ fn update_post_match_morale(
 }
 
 /// Update team form vectors after a match result. Keeps last 5 results.
-/// Also applies streak-based morale bonus/penalty to all players on teams with streaks.
+/// Also applies the morale bonus or penalty of a streak to all players of a team whose third win
+/// or defeat in a row this is. It counts once: later results of the same streak add nothing.
 fn update_team_form(
     game: &mut Game,
     report: &engine::MatchReport,
@@ -700,23 +747,18 @@ fn update_team_form(
             .map(|t| t.form.clone())
             .unwrap_or_default();
 
-        if form.len() >= 3 {
-            let last3: Vec<&str> = form.iter().rev().take(3).map(|s| s.as_str()).collect();
-            let streak_delta: i16 = if last3.iter().all(|r| *r == "W") {
-                rng.random_range(2..=5) // 3+ win streak: small global morale boost
-            } else if last3.iter().all(|r| *r == "L") {
-                rng.random_range(-10..=-5) // 3+ loss streak: significant morale drop
-            } else {
-                0
-            };
-
-            if streak_delta != 0 {
-                for &position in club {
-                    let player = &mut game.players[position];
-                    let adjusted_delta = capped_positive_recovery(streak_delta, player);
-                    player.morale = apply_morale_change(player.morale, adjusted_delta);
-                }
-            }
+        let in_a_row = |result: &str| form.iter().rev().take_while(|r| *r == result).count();
+        let streak_delta: i16 = if in_a_row("W") == 3 {
+            rng.random_range(2..=5) // Third win: small global morale boost
+        } else if in_a_row("L") == 3 {
+            rng.random_range(-10..=-5) // Third defeat: significant morale drop
+        } else {
+            continue;
+        };
+        for &position in club {
+            let player = &mut game.players[position];
+            let adjusted_delta = capped_positive_recovery(streak_delta, player);
+            player.morale = apply_morale_change(player.morale, adjusted_delta);
         }
     }
 }
@@ -839,8 +881,8 @@ mod tests {
             game,
             report,
             &merged_ascending(&home, &away),
-            "home",
-            "away",
+            ("home", "away"),
+            0.0,
         );
     }
 
