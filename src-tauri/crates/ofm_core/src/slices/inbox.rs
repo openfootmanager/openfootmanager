@@ -25,7 +25,7 @@ pub fn message_is_visible(date: &str, today: &str) -> bool {
 
 /// How many messages in the inbox are unread. A message dated ahead of the clock is not in it yet.
 pub fn unread_count(game: &Game) -> usize {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     game.messages
         .iter()
         .filter(|message| !message.read && message_is_visible(&message.date, &today))
@@ -33,7 +33,7 @@ pub fn unread_count(game: &Game) -> usize {
 }
 
 pub fn query_messages(game: &Game, _query: &MessagesQuery) -> Vec<InboxMessage> {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     game.messages
         .iter()
         .filter(|message| message_is_visible(&message.date, &today))
