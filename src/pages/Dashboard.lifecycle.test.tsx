@@ -107,10 +107,14 @@ async function openDashboard(initialTab = "Home") {
   return page;
 }
 
-async function refresh() {
+function startRefresh() {
   const handler = listeners.get("game-state-changed");
   if (!handler) throw new Error("Missing game change listener");
-  await act(handler);
+  return handler();
+}
+
+async function refresh() {
+  await act(startRefresh);
 }
 
 function button(name: string | RegExp) {
@@ -229,6 +233,112 @@ it("clears the career and returns to the menu when refresh fails", async () => {
   expect(useGameStore.getState().hasActiveGame).toBe(false);
   expect(useGameStore.getState().gameState).toBeNull();
   expect(navigate).toHaveBeenCalledWith("/");
+});
+
+/** Given a slow first load, when another career opens first, then visits use the new save id. */
+it("keeps the second career's save id when the first load finishes last", async () => {
+  const storage = installRecordingStorage();
+  try {
+    const firstId = pending<string>();
+    answers.get_active_save_id = () => firstId.promise;
+    await openDashboard();
+    expect(invoke).toHaveBeenCalledWith("get_active_save_id");
+    game = { ...game, career_token: 18 };
+    answers.get_active_save_id = () => "second";
+    await refresh();
+    expect(useGameStore.getState().gameState?.career_token).toBe(18);
+
+    await act(async () => firstId.resolve("first"));
+    fireEvent.click(button("Squad"));
+    const prefix = "ofm-onboarding-visited-tabs:save:";
+    expect(window.localStorage.getItem(`${prefix}second`)).toBe('["Squad"]');
+    expect(window.localStorage.getItem(`${prefix}first`)).toBeNull();
+  } finally {
+    storage.restore();
+  }
+});
+
+/** Given a pending retry, when a refresh wins, then the retry cannot replace package text or route. */
+it("ignores a late retry after a new career opens", async () => {
+  await openUnreadableCareer();
+  const retry = pending<typeof game>();
+  answers.get_active_game = () => retry.promise;
+  fireEvent.click(button("Try again"));
+  expect(screen.getByRole("status")).toHaveTextContent(i18n.t("dashboard.loading"));
+  const first = game;
+  game = {
+    ...game,
+    career_token: 18,
+    extra_translations: { en: { tournaments: { customCup: "Second Cup" } } },
+  };
+  answers.get_active_game = () => game;
+  await refresh();
+  expect(screen.getByRole("heading", { name: "Home" })).toBeVisible();
+  answers.get_career_stage = () => "awaitingClub";
+  await act(async () => retry.resolve(first));
+  expect(i18n.getResource("en", "pkgTranslations", "tournaments.customCup")).toBe("Second Cup");
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+/** Given two refreshes at the same revision, when the older one finishes last, then it changes nothing. */
+it("ignores an older refresh even when the store would accept its revision", async () => {
+  await openDashboard();
+  const old = pending<typeof game>();
+  answers.get_active_game = () => old.promise;
+  const earlier = startRefresh();
+  answers.get_active_game = () => game;
+  await refresh();
+  act(() => useGameStore.getState().markClean());
+  await act(async () => {
+    old.resolve({ ...game });
+    await earlier;
+  });
+  expect(useGameStore.getState().isDirty).toBe(false);
+});
+
+/** Given a slow refresh, when it fails after a newer success, then the new game stays open. */
+it("ignores a superseded refresh failure", async () => {
+  await openDashboard();
+  const old = pending<void>();
+  answers.get_active_game = async () => {
+    await old.promise;
+    throw new Error("offline");
+  };
+  const earlier = startRefresh();
+  game = { ...game, career_token: 18 };
+  answers.get_active_game = () => game;
+  await refresh();
+  await act(async () => {
+    old.resolve();
+    await earlier;
+  });
+  expect(useGameStore.getState().gameState?.career_token).toBe(18);
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+/** Given a pending stage check, when a newer load starts, then the old route cannot redirect it. */
+it("ignores a late team selection route", async () => {
+  const stage = pending<string>();
+  answers.get_career_stage = () => stage.promise;
+  await openDashboard();
+  expect(invoke).toHaveBeenCalledWith("get_career_stage");
+  game = { ...game, career_token: 18 };
+  answers.get_career_stage = () => "employed";
+  await refresh();
+  await act(async () => stage.resolve("awaitingClub"));
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+/** Given a pending read, when the page closes, then its answer cannot refill the store. */
+it("ignores the first load after unmount", async () => {
+  const first = pending<typeof game>();
+  answers.get_active_game = () => first.promise;
+  const page = await openDashboard();
+  page.unmount();
+  useGameStore.getState().clearGame();
+  await act(async () => first.resolve(game));
+  expect(useGameStore.getState().gameState).toBeNull();
+  expect(invoke).not.toHaveBeenCalledWith("get_career_stage");
 });
 
 /** Given an active subscription, when the page closes, then later changes cannot refresh it. */
