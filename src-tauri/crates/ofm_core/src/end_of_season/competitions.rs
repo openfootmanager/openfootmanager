@@ -1,5 +1,9 @@
+use super::{
+    berths, continental_qualified_entrants, is_regenerated_at_rollover, resolve_continental_fields,
+};
 use crate::game::Game;
 use chrono::{DateTime, Datelike, Duration, Utc};
+use domain::league::{CompetitionScope, CompetitionType};
 
 pub(super) struct WorldCupCycle {
     pub kickoff: DateTime<Utc>,
@@ -61,5 +65,50 @@ pub(super) fn finish_world_cup_cycle(game: &mut Game) -> WorldCupCycle {
         kickoff,
         world_cup_due,
         qualified_field,
+    }
+}
+
+pub(super) fn apply_promotion_relegation_and_qualification(game: &mut Game) {
+    // Continental qualification reflects the season just completed: capture each
+    // continental field from final domestic standings and cup winners before
+    // regeneration resets those standings.
+    let berth_fields = resolve_continental_fields(game);
+    let continental_entrants: std::collections::HashMap<String, Vec<String>> = game
+        .competitions
+        .iter()
+        .filter(|competition| {
+            competition.scope == CompetitionScope::Continental
+                && competition.kind == CompetitionType::ContinentalClub
+        })
+        .map(|competition| {
+            // Data-defined berths win when present (resolved together so the
+            // cascade and cross-target exclusivity hold); otherwise fall back to
+            // the inferred top-of-each-first-division + cup-winners field.
+            let entrants = berth_fields
+                .get(&competition.id)
+                .cloned()
+                .unwrap_or_else(|| continental_qualified_entrants(game, competition));
+            (competition.id.clone(), entrants)
+        })
+        .collect();
+
+    berths::move_clubs(&mut game.competitions);
+
+    // Re-seed continental competitions with this season's qualified entrants
+    // before regeneration resets their brackets. Done as a separate pass so
+    // cups that haven't started yet (no fixtures) still get new participants
+    // even when the completeness guard below would otherwise skip them.
+    //
+    // A competition that is mid-season is the one case that must be left
+    // alone: it keeps its own fixtures and standings, so handing it next
+    // season's field leaves a table scoring clubs that are no longer in it and
+    // fixtures between clubs it no longer lists.
+    for competition in game.competitions.iter_mut() {
+        if let Some(entrants) = continental_entrants.get(&competition.id)
+            && entrants.len() >= 2
+            && (competition.fixtures.is_empty() || is_regenerated_at_rollover(competition))
+        {
+            competition.participant_ids = entrants.clone();
+        }
     }
 }
