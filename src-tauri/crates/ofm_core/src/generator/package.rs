@@ -114,7 +114,9 @@ pub struct PlayerDef {
     /// Weekly wage, in the game's money. Sized from the player's value when omitted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wage: Option<u32>,
-    /// Market value, in the game's money. Sized from ability and age when omitted.
+    /// Market value, in the game's money, on the day the career opens. From then on it moves in
+    /// proportion to what the player's rating and age make him worth. Sized from ability and age
+    /// when omitted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<u64>,
     /// Weak-foot skill, 1 to 5. Only kept for a player with a specific `position`:

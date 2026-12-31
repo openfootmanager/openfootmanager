@@ -866,6 +866,57 @@ mod tests {
         );
     }
 
+    /// Given a career on 2 July 2032, a day after an update, with a player whose author priced him at
+    ///       9,000,000 when he was worth 1,000,000, and who is valued at 5,000,000 by now
+    /// When it is exported to a world file, and goes on in the world loaded from that file
+    /// Then his value and what his price is measured from are the same, and the next update still
+    ///      moves his price in proportion to that
+    #[test]
+    fn an_authors_price_outlives_an_export_and_the_career_that_goes_on() {
+        use crate::commands::game::testkit::make_bootstrap_test_game;
+        use domain::player::AuthoredValue;
+        use ofm_core::generator::ReputationBasis;
+        use ofm_core::world::build::{build_game_from_imported_world, PastHistory};
+
+        let dir = TempCommandDir::new();
+        let state = StateManager::new();
+        let mut game = make_bootstrap_test_game();
+        game.clock.advance_days(1);
+        game.manager.hire("team1".to_string());
+        game.teams[0].manager_id = Some(game.manager.id.clone());
+        let id = game.players[0].id.clone();
+        let anchor = AuthoredValue {
+            value: 9_000_000,
+            worth_at_start: 1_000_000,
+        };
+        game.players[0].market_value = 5_000_000;
+        game.players[0].authored_value = Some(anchor);
+        let (clock, manager) = (game.clock.clone(), game.manager.clone());
+        state.set_game(game);
+
+        let path = export_world_database_internal(&state, &dir.path().join("world.json")).unwrap();
+        let world = load_world_from_path(Path::new(&path)).unwrap();
+        let history = PastHistory {
+            start_year: 2032,
+            depth_years: 0,
+        };
+        let (mut resumed, stats) =
+            build_game_from_imported_world(clock, manager, history, world, ReputationBasis::Stored);
+        ofm_core::career::resume_career(&mut resumed, stats);
+
+        let index = resumed.players.iter().position(|p| p.id == id).unwrap();
+        assert_eq!(resumed.players[index].market_value, 5_000_000);
+        assert_eq!(resumed.players[index].authored_value, Some(anchor));
+
+        ofm_core::contracts::refresh_market_values(&mut resumed);
+
+        // Born on 1 January 1990, so 42.
+        let player = &resumed.players[index];
+        let worth = ofm_core::contracts::player_worth(u32::from(player.ovr), 42);
+        assert!(worth > 0 && worth != 1_000_000);
+        assert_eq!(player.market_value, 9 * worth);
+    }
+
     /// Given a game whose managers and retired players have been archived
     /// When the world is exported and loaded back
     /// Then both archives are in the exported world, not silently dropped.

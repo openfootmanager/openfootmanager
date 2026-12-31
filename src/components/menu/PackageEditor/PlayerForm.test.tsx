@@ -188,6 +188,19 @@ describe("PlayerForm age", () => {
   });
 });
 
+describe("PlayerForm market value help", () => {
+  /** Given the form for a player, when the help beside the market value is opened, then it says
+   * what happens to the value after the career opens. */
+  it("explains that the value moves with the player", () => {
+    renderForm();
+    const labelRow = screen.getByText("common.value (€)").parentElement as HTMLElement;
+
+    fireEvent.click(within(labelRow).getByRole("button", { name: "worldEditor.helpLabel" }));
+
+    expect(within(labelRow).getByText("worldEditor.playerValueHelp")).toBeInTheDocument();
+  });
+});
+
 // Each of these is a number the backend validator holds to a game range. The form
 // holds them only to what their type can store, so a typo cannot make the file
 // fail to load, and leaves the range to the validator, which says so in words.

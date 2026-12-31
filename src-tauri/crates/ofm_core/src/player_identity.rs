@@ -1,10 +1,23 @@
 use crate::game::Game;
-use crate::player_rating::{natural_ovr, team_slots};
+use crate::player_rating::{natural_ovr, refresh_player_derived, team_slots};
 use domain::player::{Footedness, Player, Position, default_weak_foot};
 use std::collections::HashMap;
 
 pub fn upgrade_game_player_identities(game: &mut Game) -> bool {
     upgrade_game_identities(game, false)
+}
+
+/// Rates every player who has no rating yet (a save from before ratings existed, a world file that
+/// leaves them out), and gives one without a ceiling his. After the positions are settled, since a
+/// rating is the one at his natural position. Returns how many it rated.
+pub fn rate_unrated_players(game: &mut Game) -> usize {
+    let today = game.clock.today();
+    let mut rated = 0;
+    for player in game.players.iter_mut().filter(|player| player.ovr == 0) {
+        refresh_player_derived(player, today);
+        rated += 1;
+    }
+    rated
 }
 
 /// Backfills weak foot for saves created before the field existed.
@@ -87,8 +100,8 @@ fn upgrade_identity(
     // refresh computes: a generated player was rated at his coarse slot position, and left so he
     // would jump (about 1.4 points on average) the first time the game refreshed him.
     //
-    // A player with no rating at all (a save from before ratings existed) is left to the loader's
-    // age-based backfill, which also draws his ceiling.
+    // A player with no rating at all is left to `rate_unrated_players`, which also draws his
+    // ceiling.
     let rated_changed = refresh_rating_to_natural_position(player);
 
     changed || rated_changed

@@ -361,6 +361,7 @@ fn a_v11_save_does_not_lift_the_limit_again() {
         .save_game_with_stats(&game, &StatsState::default(), &save_id)
         .unwrap();
     drop(writer);
+    stamp_old_format(dir.path(), &save_id, 11);
 
     let mut reader = SaveManager::init(dir.path()).unwrap();
     let loaded = reader.load_game(&save_id).unwrap();

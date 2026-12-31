@@ -295,6 +295,14 @@ where
     calendar_sweep::reconcile_calendar(game, today, &shown_fixtures);
 }
 
+/// Moves the clock to the next day. Players are valued anew as an update day begins, so nobody can
+/// bid or buy on it at the old price: not the user or an agent before the day is played, and not
+/// the loans that end that morning.
+fn enter_next_day(game: &mut Game) {
+    game.clock.advance_days(1);
+    crate::contracts::refresh_market_values_on_update_day(game);
+}
+
 /// Process a single day advance.
 pub fn process_day(game: &mut Game) {
     process_day_with_capture(game, &mut |_| {});
@@ -319,7 +327,7 @@ where
     process_day_common(game, &today);
 
     debug!("[turn] process_day {}: complete, advancing clock", today);
-    game.clock.advance_days(1);
+    enter_next_day(game);
     crate::season_context::refresh_game_context(game);
 }
 
@@ -353,7 +361,7 @@ where
 
     process_day_common(game, &today);
 
-    game.clock.advance_days(1);
+    enter_next_day(game);
     game.sync_legacy_league();
     crate::season_context::refresh_game_context(game);
 }
@@ -365,6 +373,7 @@ mod tests {
     use crate::clock::GameClock;
     use crate::game::Game;
     use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position};
     use domain::staff::{Staff, StaffAttributes, StaffRole};
@@ -608,6 +617,79 @@ mod tests {
             .collect();
         forecast_clubs.sort_unstable();
         assert_eq!(forecast_clubs, clubs);
+    }
+
+    /// A player at the user's club, stored at a value of 1, after `finish` ends the day before
+    /// `date`; and what he is worth on `date`.
+    fn value_and_worth_on_entering(date: Day, finish: impl Fn(&mut Game)) -> (u64, u64) {
+        use crate::test_support::{club_in_442, game_with_user_at_user, rated_player};
+        let mut player = rated_player("p", "user", Position::Striker, 80);
+        player.market_value = 1;
+        let mut game = game_with_user_at_user(vec![club_in_442("user")], vec![player]);
+        game.clock.current_date = date.previous_day().unwrap().noon().into();
+
+        finish(&mut game);
+
+        assert_eq!(game.clock.today(), date);
+
+        let player = game.players.iter().find(|player| player.id == "p").unwrap();
+        (
+            player.market_value,
+            crate::contracts::worth_on(player, date),
+        )
+    }
+
+    fn day(year: i32, month: u32, day: u32) -> Day {
+        Day::from_ymd(year, month, day).unwrap()
+    }
+
+    /// Given a player stored at a value of 1 on 30 June
+    /// When the day is simulated
+    /// Then 1 July begins with him valued at what he is worth
+    #[test]
+    fn values_are_updated_as_1_july_begins() {
+        let (value, worth) = value_and_worth_on_entering(day(2026, 7, 1), super::process_day);
+
+        assert_eq!(value, worth);
+    }
+
+    /// Given a player stored at a value of 1 on 31 December
+    /// When the day is simulated
+    /// Then 1 January begins with him valued at what he is worth
+    #[test]
+    fn values_are_updated_as_1_january_begins() {
+        let (value, worth) = value_and_worth_on_entering(day(2027, 1, 1), super::process_day);
+
+        assert_eq!(value, worth);
+    }
+
+    /// Given a player stored at a value of 1 on 31 December
+    /// When the day ends with the user's live match instead of being simulated
+    /// Then 1 January begins with him valued at what he is worth all the same
+    #[test]
+    fn values_are_updated_after_a_day_that_ends_with_a_live_match() {
+        let (value, worth) = value_and_worth_on_entering(day(2027, 1, 1), finish_live_match_day);
+
+        assert_eq!(value, worth);
+    }
+
+    /// Given a player stored at a value of 1 on the days beside each update day and on the first of
+    ///       another month
+    /// When each day begins
+    /// Then his value is left alone: he is valued on 1 January and 1 July, not as he trains
+    #[test]
+    fn values_are_left_alone_on_any_other_day() {
+        let others = [
+            day(2026, 6, 30),
+            day(2026, 7, 2),
+            day(2026, 8, 1),
+            day(2026, 12, 31),
+            day(2027, 1, 2),
+        ];
+
+        let values = others.map(|date| value_and_worth_on_entering(date, super::process_day).0);
+
+        assert_eq!(values, [1; 5]);
     }
 
     /// Given an injured player at each of two clubs and one without a club
