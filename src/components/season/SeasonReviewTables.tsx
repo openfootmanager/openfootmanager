@@ -48,7 +48,7 @@ export default function SeasonReviewTables({ gameState, league, standings, isCha
                       {entry.won}W {entry.drawn}D {entry.lost}L
                     </span>
                     <span
-                      className={`text-xs font-semibold tabular-nums w-8 text-center ${gd > 0 ? "text-primary-500" : gd < 0 ? "text-red-500" : "text-gray-500"}`}
+                      className={`text-xs font-semibold tabular-nums w-8 text-center ${gd > 0 ? "text-positive" : gd < 0 ? "text-red-500" : "text-gray-500"}`}
                     >
                       {gd > 0 ? `+${gd}` : gd}
                     </span>

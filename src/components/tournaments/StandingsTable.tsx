@@ -135,7 +135,7 @@ export default function StandingsTable({
                   </td>
                 ))}
                 <td
-                  className={`${pad} text-center text-sm font-semibold tabular-nums ${gd > 0 ? "text-primary-500 dark:text-primary-400" : gd < 0 ? "text-red-500 dark:text-red-400" : "text-gray-500 dark:text-gray-400"}`}
+                  className={`${pad} text-center text-sm font-semibold tabular-nums ${gd > 0 ? "text-positive" : gd < 0 ? "text-red-500 dark:text-red-400" : "text-gray-500 dark:text-gray-400"}`}
                 >
                   {gd > 0 ? `+${gd}` : gd}
                 </td>
