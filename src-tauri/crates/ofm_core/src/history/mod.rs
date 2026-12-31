@@ -1,6 +1,8 @@
 //! The seasons before a career starts: each league's past tables, and what they leave on the
 //! clubs, managers, players and rivalries.
 
+#[cfg(test)]
+mod career_tests;
 mod careers;
 mod managers;
 mod reopened;
