@@ -7,13 +7,16 @@ mod rivalries;
 mod tables;
 
 use crate::game::Game;
+use crate::season_awards::{SeasonAwards, compute_season_awards};
 use crate::stable_hash::stable_hash;
 use careers::{reset_player_stats, upsert_player_career};
 use domain::date::Day;
 use domain::league::{League, StandingEntry};
+use domain::world_history::WorldRivalry;
 use managers::{prepare_seeded_managers, upsert_manager_history};
 use rivalries::update_historical_rivalries;
-use tables::{simulate_past_tables, upsert_team_history};
+use std::collections::HashSet;
+use tables::{PastTable, simulate_past_tables, upsert_team_history};
 
 const DEFAULT_HISTORY_LEAGUE_ID: &str = "history-league";
 
@@ -34,6 +37,12 @@ fn season_start_string(season: u32) -> String {
     format!("{:04}-07-01", season)
 }
 
+/// Gives the world the `history_depth_years` seasons before `start_year`: a table for each of its
+/// leagues, the careers and awards that follow from them, and rivalries between clubs that finished
+/// first and second.
+///
+/// What the world arrived with is its author's and is left alone: a league season any of its clubs
+/// has a record of, a player's career, a season's awards, a rivalry.
 pub fn generate_past_world_history(game: &mut Game, start_year: i32, history_depth_years: u32) {
     if history_depth_years == 0 || game.teams.len() < 2 {
         return;
@@ -48,11 +57,24 @@ pub fn generate_past_world_history(game: &mut Game, start_year: i32, history_dep
 
     let original_date = game.clock.current_date;
     let original_league = game.league.clone();
+    let authored = AuthoredPast::of(game);
+    // A past season's statistics pass through the players on their way to its awards.
+    let season_so_far: Vec<_> = game
+        .players
+        .iter_mut()
+        .map(|player| {
+            (
+                std::mem::take(&mut player.stats),
+                std::mem::take(&mut player.season_stints),
+                std::mem::take(&mut player.league_stats_by_competition),
+            )
+        })
+        .collect();
 
     let past = simulate_past_tables(game, (start_year - first_season) as usize);
-    for (season_year, tables) in (first_season..start_year).zip(&past) {
+    for (season_year, mut tables) in (first_season..start_year).zip(past) {
         let season = season_year as u32;
-        // A world of clubs in no league has no season to remember.
+        tables.retain(|table| !has_a_record_of(game, table, season));
         if tables.is_empty() {
             continue;
         }
@@ -60,9 +82,9 @@ pub fn generate_past_world_history(game: &mut Game, start_year: i32, history_dep
             .iter()
             .flat_map(|table| table.standings.iter().cloned())
             .collect();
-        upsert_team_history(game, season, tables);
-        upsert_manager_history(game, tables, season);
-        upsert_player_career(game, season, &standings);
+        upsert_team_history(game, season, &tables);
+        upsert_manager_history(game, &tables, season);
+        upsert_player_career(game, season, &standings, &authored.careers);
 
         game.clock.current_date = Day::from_ymd(season_year + 1, 5, 31)
             .unwrap()
@@ -79,15 +101,86 @@ pub fn generate_past_world_history(game: &mut Game, start_year: i32, history_dep
             ..League::default()
         });
 
-        let awards = crate::season_awards::compute_season_awards(game);
-        game.world_history
-            .record_season_awards(awards.winners(season, None));
-        update_historical_rivalries(game, season, &standings);
+        if !authored.awarded_seasons.contains(&season) {
+            let awards = past_season_awards(game, &standings);
+            game.world_history
+                .record_season_awards(awards.winners(season, None));
+        }
+        update_historical_rivalries(game, season, &standings, &authored.rivalries);
         reset_player_stats(game);
     }
 
+    for (player, (stats, stints, by_competition)) in game.players.iter_mut().zip(season_so_far) {
+        player.stats = stats;
+        player.season_stints = stints;
+        player.league_stats_by_competition = by_competition;
+    }
     game.clock.current_date = original_date;
     game.league = original_league;
+}
+
+/// The past a world arrived with, noted before any is added to it.
+struct AuthoredPast {
+    /// The players with a career on record. A generated season beside it could contradict it.
+    careers: HashSet<String>,
+    awarded_seasons: HashSet<u32>,
+    rivalries: Vec<WorldRivalry>,
+}
+
+impl AuthoredPast {
+    fn of(game: &Game) -> Self {
+        Self {
+            careers: game
+                .players
+                .iter()
+                .filter(|player| !player.career.is_empty())
+                .map(|player| player.id.clone())
+                .collect(),
+            awarded_seasons: game
+                .world_history
+                .season_awards
+                .iter()
+                .map(|record| record.season)
+                .collect(),
+            rivalries: game.world_history.rivalries.clone(),
+        }
+    }
+}
+
+/// Whether a club of `table` already has a record of `season`. An invented table around one real
+/// row would not add up, so its whole league keeps to what it has.
+fn has_a_record_of(game: &Game, table: &PastTable, season: u32) -> bool {
+    game.teams.iter().any(|team| {
+        team.history.iter().any(|record| record.season == season)
+            && table
+                .standings
+                .iter()
+                .any(|standing| standing.team_id == team.id)
+    })
+}
+
+/// The awards of the season whose tables make up `standings`, held in `game.league`.
+fn past_season_awards(game: &mut Game, standings: &[StandingEntry]) -> SeasonAwards {
+    let clubs: HashSet<&str> = standings
+        .iter()
+        .map(|standing| standing.team_id.as_str())
+        .collect();
+    let everyone = std::mem::take(&mut game.managers);
+    // The awards rank the manager of a club outside the table by its latest record, which is of
+    // another season.
+    game.managers = everyone
+        .iter()
+        .filter(|manager| {
+            manager
+                .team_id
+                .as_deref()
+                .is_some_and(|club| clubs.contains(club))
+        })
+        .cloned()
+        .collect();
+    let awards = compute_season_awards(game);
+    game.managers = everyone;
+    awards
 }
 
 #[cfg(test)]
@@ -101,6 +194,7 @@ mod tests {
         player::{CareerEntry, Player, PlayerAttributes, Position},
         staff::{Staff, StaffAttributes, StaffRole},
         team::{Team, TeamSeasonRecord},
+        world_history::HistoricalSeasonAwardsRecord,
     };
 
     fn sample_player_attributes(position: &Position) -> PlayerAttributes {
@@ -403,6 +497,107 @@ mod tests {
             serialized_history_snapshot(&left),
             serialized_history_snapshot(&right)
         );
+    }
+
+    /// Given two leagues of two clubs, one of whose clubs a world file gives a row for 2030
+    /// When the seasons of 2029 to 2031 are generated
+    /// Then the row is as it was and its league has no other for 2030, while the other league has
+    ///      its own; and no one of the first league is named in the awards of that season
+    #[test]
+    fn a_league_season_with_an_authored_row_is_left_to_its_author() {
+        let mut game = make_game();
+        crate::ai_hiring::seed_ai_managers(&mut game);
+        let league = |id: &str, clubs: [&str; 2]| {
+            League::new(id.into(), id.into(), 2032, &clubs.map(String::from))
+        };
+        game.competitions = vec![
+            league("authored", ["team-1", "team-2"]),
+            league("other", ["team-3", "team-4"]),
+        ];
+        let authored = TeamSeasonRecord {
+            season: 2030,
+            league_position: 1,
+            played: 2,
+            won: 2,
+            drawn: 0,
+            lost: 0,
+            goals_for: 90,
+            goals_against: 0,
+            competition_id: "authored".to_string(),
+        };
+        game.teams[0].history.push(authored.clone());
+
+        generate_past_world_history(&mut game, 2032, 3);
+
+        let rows_of_2030: Vec<Vec<&TeamSeasonRecord>> = game
+            .teams
+            .iter()
+            .map(|team| {
+                team.history
+                    .iter()
+                    .filter(|row| row.season == 2030)
+                    .collect()
+            })
+            .collect();
+        assert_eq!(rows_of_2030[0], vec![&authored]);
+        let counts: Vec<usize> = rows_of_2030.iter().map(Vec::len).collect();
+        assert_eq!(counts, vec![1, 0, 1, 1]);
+        let awards = game
+            .world_history
+            .season_awards
+            .iter()
+            .find(|record| record.season == 2030)
+            .expect("the other league's awards");
+        for club in [
+            awards.golden_boot.as_ref().map(|winner| &winner.team_id),
+            awards
+                .manager_of_season
+                .as_ref()
+                .map(|winner| &winner.team_id),
+        ] {
+            let club = club.expect("a winner");
+            assert!(club == "team-3" || club == "team-4", "{club}");
+        }
+    }
+
+    /// Given a world file whose season of 2030 already has its awards
+    /// When the seasons of 2029 to 2031 are generated
+    /// Then those awards are as they were, and the other two seasons get theirs
+    #[test]
+    fn authored_awards_are_kept() {
+        let mut game = make_game();
+        let authored = HistoricalSeasonAwardsRecord {
+            season: 2030,
+            competition_id: None,
+            golden_boot: None,
+            assist_king: None,
+            player_of_year: None,
+            clean_sheet_king: None,
+            most_appearances: None,
+            young_player: None,
+            manager_of_season: None,
+        };
+        game.world_history.record_season_awards(authored.clone());
+
+        generate_past_world_history(&mut game, 2032, 3);
+
+        let awards = &game.world_history.season_awards;
+        let seasons: Vec<u32> = awards.iter().map(|record| record.season).collect();
+        assert_eq!(seasons, vec![2031, 2030, 2029]);
+        assert_eq!(awards[1], authored);
+    }
+
+    /// Given a player who arrives with statistics of the season he is in
+    /// When past seasons are generated
+    /// Then his statistics are the ones he arrived with
+    #[test]
+    fn the_past_leaves_this_seasons_statistics_alone() {
+        let mut game = make_game();
+        game.players[0].stats.goals = 7;
+
+        generate_past_world_history(&mut game, 2032, 3);
+
+        assert_eq!(game.players[0].stats.goals, 7);
     }
 
     /// Given backfilled adult and young careers, when history is generated,

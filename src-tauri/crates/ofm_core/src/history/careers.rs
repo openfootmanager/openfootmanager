@@ -2,7 +2,7 @@ use super::deterministic_u32;
 use crate::game::Game;
 use domain::league::StandingEntry;
 use domain::player::{CareerEntry, Player, PlayerSeasonStats, Position};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 fn synthesize_player_season(
     player: &Player,
@@ -92,7 +92,14 @@ fn synthesize_player_season(
 /// Youngest age at which a generated career season is recorded.
 const MIN_SENIOR_CAREER_AGE: i32 = 18;
 
-pub(super) fn upsert_player_career(game: &mut Game, season: u32, standings: &[StandingEntry]) {
+/// Adds the season to the career of every player but the `authored` ones, whose careers arrived with
+/// the world. They get no statistics either, so no award of the season is theirs.
+pub(super) fn upsert_player_career(
+    game: &mut Game,
+    season: u32,
+    standings: &[StandingEntry],
+    authored: &HashSet<String>,
+) {
     let played_by_team: HashMap<&str, u32> = standings
         .iter()
         .map(|standing| (standing.team_id.as_str(), standing.played))
@@ -104,6 +111,9 @@ pub(super) fn upsert_player_career(game: &mut Game, season: u32, standings: &[St
         .collect();
 
     for player in game.players.iter_mut() {
+        if authored.contains(&player.id) {
+            continue;
+        }
         let Some(team_id) = player.team_id.as_deref() else {
             continue;
         };
@@ -115,14 +125,12 @@ pub(super) fn upsert_player_career(game: &mut Game, season: u32, standings: &[St
         if crate::generator::opening_player_age(&player.date_of_birth, season as i32)
             .is_some_and(|age| age < MIN_SENIOR_CAREER_AGE)
         {
-            player.reset_season_totals();
-            player.league_stats_by_competition.clear();
             continue;
         }
 
         player.stats = synthesize_player_season(player, matches_played, season);
-        player.career.retain(|entry| entry.season != season);
-        let entry = CareerEntry {
+        // Seasons are generated oldest first, so each goes at the end.
+        player.career.push(CareerEntry {
             season,
             team_id: team_id.to_string(),
             team_name: team_names
@@ -139,18 +147,7 @@ pub(super) fn upsert_player_career(game: &mut Game, season: u32, standings: &[St
             minutes: Some(player.stats.minutes_played),
             average_rating: (player.stats.rated_appearances > 0).then_some(player.stats.avg_rating),
             ..Default::default()
-        };
-
-        if player
-            .career
-            .last()
-            .is_none_or(|existing| existing.season < season)
-        {
-            player.career.push(entry);
-        } else {
-            player.career.push(entry);
-            player.career.sort_by_key(|left| left.season);
-        }
+        });
     }
 }
 
@@ -244,6 +241,35 @@ mod tests {
         );
         assert_eq!(career_seasons(&game, "player-1"), vec![2031]);
         assert_eq!(game.players[0].career[0].goals, 999);
+    }
+
+    /// Given a player who arrives with a career, one season of it among those to come
+    /// When past seasons are generated
+    /// Then his career is as it was, and no award of a past season is his
+    #[test]
+    fn an_authored_career_is_kept_and_wins_no_past_award() {
+        let mut game = make_game();
+        let player = &mut game.players[0];
+        player.position = Position::Striker;
+        let id = player.id.clone();
+        let authored = vec![CareerEntry {
+            season: 2030,
+            team_id: "abroad".to_string(),
+            team_name: "Abroad".to_string(),
+            appearances: 38,
+            goals: 60,
+            ..Default::default()
+        }];
+        player.career = authored.clone();
+
+        generate_past_world_history(&mut game, 2032, 3);
+
+        assert_eq!(game.players[0].career, authored);
+        for awards in &game.world_history.season_awards {
+            for winner in [&awards.golden_boot, &awards.most_appearances] {
+                assert_ne!(winner.as_ref().expect("a winner").player_id, id);
+            }
+        }
     }
 
     #[test]

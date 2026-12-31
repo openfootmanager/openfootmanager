@@ -1,35 +1,46 @@
 use super::deterministic_u32;
 use crate::game::Game;
 use domain::league::StandingEntry;
+use domain::world_history::WorldRivalry;
 
+/// Makes rivals of the clubs that finished first and second, or renews their rivalry. One of the
+/// `authored` ones, which arrived with the world, stays as it is.
 pub(super) fn update_historical_rivalries(
     game: &mut Game,
     season: u32,
     standings: &[StandingEntry],
+    authored: &[WorldRivalry],
 ) {
-    let top_two = standings.iter().take(2).collect::<Vec<_>>();
-    if top_two.len() == 2 {
-        let team_a = &top_two[0].team_id;
-        let team_b = &top_two[1].team_id;
-        let existing = game.world_history.rivalries.iter().find(|rivalry| {
-            (rivalry.team_a_id == *team_a && rivalry.team_b_id == *team_b)
-                || (rivalry.team_a_id == *team_b && rivalry.team_b_id == *team_a)
-        });
-        let started_season = existing
-            .and_then(|rivalry| rivalry.started_season)
-            .map(|existing_start| existing_start.min(season))
-            .or(Some(season));
-        let intensity = existing
-            .map(|rivalry| rivalry.intensity)
-            .unwrap_or(55)
-            .max(55 + deterministic_u32(&format!("{team_a}/{team_b}/{season}/rivalry"), 36) as u8);
-        game.world_history.upsert_rivalry(
-            team_a.clone(),
-            team_b.clone(),
-            intensity,
-            started_season,
-        );
+    let [first, second, ..] = standings else {
+        return;
+    };
+    let (team_a, team_b) = (&first.team_id, &second.team_id);
+    if authored
+        .iter()
+        .any(|rivalry| is_between(rivalry, team_a, team_b))
+    {
+        return;
     }
+    let existing = game
+        .world_history
+        .rivalries
+        .iter()
+        .find(|rivalry| is_between(rivalry, team_a, team_b));
+    let started_season = existing
+        .and_then(|rivalry| rivalry.started_season)
+        .map(|existing_start| existing_start.min(season))
+        .or(Some(season));
+    let intensity = existing
+        .map(|rivalry| rivalry.intensity)
+        .unwrap_or(55)
+        .max(55 + deterministic_u32(&format!("{team_a}/{team_b}/{season}/rivalry"), 36) as u8);
+    game.world_history
+        .upsert_rivalry(team_a.clone(), team_b.clone(), intensity, started_season);
+}
+
+fn is_between(rivalry: &WorldRivalry, one: &str, other: &str) -> bool {
+    (rivalry.team_a_id == one && rivalry.team_b_id == other)
+        || (rivalry.team_a_id == other && rivalry.team_b_id == one)
 }
 
 #[cfg(test)]
@@ -74,7 +85,7 @@ mod tests {
     fn a_rivalry_renewed_in_the_same_order_keeps_its_first_season() {
         let mut game = with_rivalry("team-3", "team-4", 60, 2020);
 
-        super::update_historical_rivalries(&mut game, 2025, &top_two("team-3", "team-4"));
+        super::update_historical_rivalries(&mut game, 2025, &top_two("team-3", "team-4"), &[]);
 
         assert_eq!(
             rivalry(&game, "team-3", "team-4").started_season,
@@ -89,12 +100,33 @@ mod tests {
     fn a_rivalry_renewed_the_other_way_round_keeps_its_first_season() {
         let mut game = with_rivalry("team-3", "team-4", 60, 2020);
 
-        super::update_historical_rivalries(&mut game, 2025, &top_two("team-4", "team-3"));
+        super::update_historical_rivalries(&mut game, 2025, &top_two("team-4", "team-3"), &[]);
 
         assert_eq!(
             rivalry(&game, "team-3", "team-4").started_season,
             Some(2020)
         );
+    }
+
+    /// Given a world file that has every pair of its clubs as mild rivals since 1950
+    /// When past seasons are generated
+    /// Then each rivalry is as it was: winning ahead of a rival does not raise it
+    #[test]
+    fn an_authored_rivalry_is_left_alone() {
+        let mut game = make_game();
+        for (one, other) in [(1, 2), (1, 3), (1, 4), (2, 3), (2, 4), (3, 4)] {
+            game.world_history.upsert_rivalry(
+                format!("team-{one}"),
+                format!("team-{other}"),
+                10,
+                Some(1950),
+            );
+        }
+        let authored = game.world_history.rivalries.clone();
+
+        crate::history::generate_past_world_history(&mut game, 2032, 3);
+
+        assert_eq!(game.world_history.rivalries, authored);
     }
 
     /// Given team-1's rivalry with team-9, since 2010
@@ -104,7 +136,7 @@ mod tests {
     fn a_new_rivalry_does_not_borrow_another_pairs_history() {
         let mut game = with_rivalry("team-1", "team-9", 90, 2010);
 
-        super::update_historical_rivalries(&mut game, 2025, &top_two("team-1", "team-2"));
+        super::update_historical_rivalries(&mut game, 2025, &top_two("team-1", "team-2"), &[]);
 
         assert_eq!(
             rivalry(&game, "team-1", "team-2").started_season,
@@ -119,7 +151,7 @@ mod tests {
     fn a_new_rivalry_the_other_way_round_does_not_borrow_another_pairs_history() {
         let mut game = with_rivalry("team-1", "team-9", 90, 2010);
 
-        super::update_historical_rivalries(&mut game, 2025, &top_two("team-2", "team-1"));
+        super::update_historical_rivalries(&mut game, 2025, &top_two("team-2", "team-1"), &[]);
 
         assert_eq!(
             rivalry(&game, "team-1", "team-2").started_season,
@@ -135,7 +167,12 @@ mod tests {
     fn a_new_rivalrys_intensity_is_pinned_to_its_number() {
         let intensities = [2025, 2026, 2031].map(|season| {
             let mut game = make_game();
-            super::update_historical_rivalries(&mut game, season, &top_two("team-1", "team-2"));
+            super::update_historical_rivalries(
+                &mut game,
+                season,
+                &top_two("team-1", "team-2"),
+                &[],
+            );
             rivalry(&game, "team-1", "team-2").intensity
         });
 
@@ -151,7 +188,12 @@ mod tests {
         let intensities: Vec<u8> = (2000..2020)
             .map(|season| {
                 let mut game = make_game();
-                super::update_historical_rivalries(&mut game, season, &top_two("team-1", "team-2"));
+                super::update_historical_rivalries(
+                    &mut game,
+                    season,
+                    &top_two("team-1", "team-2"),
+                    &[],
+                );
                 rivalry(&game, "team-1", "team-2").intensity
             })
             .collect();

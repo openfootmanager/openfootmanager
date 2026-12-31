@@ -326,7 +326,6 @@ pub(super) fn upsert_team_history(game: &mut Game, season: u32, tables: &[PastTa
             continue;
         };
 
-        team.history.retain(|record| record.season != season);
         team.history.push(TeamSeasonRecord {
             season,
             league_position: *league_position,

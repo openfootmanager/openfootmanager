@@ -128,6 +128,9 @@ pub fn build_game_from_world_data(
         defined_competitions
     };
 
+    // Rivalries and awards an author wrote, or the ones an exported world lived.
+    game.world_history = world_history;
+
     let (mut game, stats) = match metadata.kind {
         WorldDataKind::HistoricalSnapshot => {
             game.managers.extend(
@@ -142,7 +145,6 @@ pub fn build_game_from_world_data(
             game.league = league;
             game.promote_legacy_league();
             game.news = news;
-            game.world_history = world_history;
             game.extra_translations = extra_translations;
             crate::world::foundations::ensure_snapshot_foundations(&mut game);
             crate::season_context::refresh_game_context(&mut game);
@@ -498,6 +500,57 @@ mod tests {
         assert!(game.players.len() >= players);
         assert!(!game.competitions.is_empty());
         assert!(game.teams.iter().all(|team| team.history.len() == 2));
+    }
+
+    /// Given a world file without results whose first club has a row for 2032 and an old, mild rival
+    /// When a game is built from it for 2033 with two past seasons
+    /// Then its league has that row alone for 2032, and the rivalry is as the file has it
+    #[test]
+    fn a_world_file_keeps_the_past_its_author_wrote() {
+        let sources = DefinitionSources::embedded_only();
+        let mut world = generate_world_data_seeded_with(5, &WorldGenConfig::compact(), &sources);
+        let (club, rival) = (world.teams[0].id.clone(), world.teams[1].id.clone());
+        let authored = domain::team::TeamSeasonRecord {
+            season: 2032,
+            league_position: 1,
+            played: 6,
+            won: 6,
+            drawn: 0,
+            lost: 0,
+            goals_for: 30,
+            goals_against: 0,
+            competition_id: String::new(),
+        };
+        world.teams[0].history.push(authored.clone());
+        world
+            .world_history
+            .upsert_rivalry(club.clone(), rival, 10, Some(1950));
+        let rivalry = world.world_history.rivalries[0].clone();
+        let clock = GameClock::new(start_date_for_year(2033).unwrap().into());
+        let history = PastHistory {
+            start_year: 2033,
+            depth_years: 2,
+        };
+
+        let (game, _) =
+            build_game_from_world_data(clock, manager(), history, world, ReputationBasis::Stored);
+
+        let league = game
+            .competitions
+            .iter()
+            .filter(|competition| crate::world::ladder::is_ladder_table(competition))
+            .map(crate::slices::teams::league_member_ids)
+            .find(|clubs| clubs.contains(&club.as_str()))
+            .expect("the club's league");
+        let rows_of_2032: Vec<_> = game
+            .teams
+            .iter()
+            .filter(|team| league.contains(&team.id.as_str()))
+            .flat_map(|team| &team.history)
+            .filter(|row| row.season == 2032)
+            .collect();
+        assert_eq!(rows_of_2032, vec![&authored]);
+        assert!(game.world_history.rivalries.contains(&rivalry));
     }
 
     /// Given a saved world (a historical snapshot) whose first club has had its manager since
