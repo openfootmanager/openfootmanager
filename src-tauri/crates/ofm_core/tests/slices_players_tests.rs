@@ -1642,9 +1642,14 @@ fn the_own_squad_includes_the_youth_academy() {
 /// Two players of a division the club does not watch, worth 2,100,000 and 2,380,517: close enough
 /// that a range shows them alike, and named so the name order is the reverse of the value order.
 fn two_strangers(mine_cash: i64) -> Game {
-    let mut lower = PlayerSpec::new("lower", "Zed Lower", Some("faraway"));
+    two_strangers_named("Zed Lower", "Abe Higher", mine_cash)
+}
+
+/// The two strangers with names of the test's choosing, for one that reads the order they come in.
+fn two_strangers_named(lower_name: &str, higher_name: &str, mine_cash: i64) -> Game {
+    let mut lower = PlayerSpec::new("lower", lower_name, Some("faraway"));
     lower.market_value = 2_100_000;
-    let mut higher = PlayerSpec::new("higher", "Abe Higher", Some("faraway"));
+    let mut higher = PlayerSpec::new("higher", higher_name, Some("faraway"));
     higher.market_value = 2_380_517;
     game_managing_mine(mine_cash, mine_cash, vec![lower.build(), higher.build()])
 }
@@ -1781,32 +1786,36 @@ fn a_stranger_is_not_in_budget_below_the_foot_of_his_range() {
     assert_eq!(listed, NOBODY);
 }
 
-/// The two strangers in the order a sort by value puts them.
-fn strangers_sorted_by_value(ascending: bool) -> Vec<String> {
+/// The players of `game` in the order a sort by value puts them.
+fn sorted_by_value(game: &Game, ascending: bool) -> Vec<String> {
     let mut query = baseline_query();
     query.sort_key = PlayerSortKey::Value;
     query.sort_asc = ascending;
-    query_page(&two_strangers(0), &query)
+    query_page(game, &query)
         .items
         .into_iter()
         .map(|item| item.id)
         .collect()
 }
 
-/// Given two strangers close in value
+/// Given two strangers close in value, the dearer one first by name
 /// When the list is sorted by value, cheapest first
 /// Then their names order them, not their true values
 #[test]
 fn sorting_by_value_upwards_does_not_order_two_strangers_in_one_range() {
-    assert_eq!(strangers_sorted_by_value(true), ["higher", "lower"]);
+    let game = two_strangers_named("Zed Lower", "Abe Higher", 0);
+
+    assert_eq!(sorted_by_value(&game, true), ["higher", "lower"]);
 }
 
-/// Given two strangers close in value
+/// Given two strangers close in value, the cheaper one first by name
 /// When the list is sorted by value, dearest first
 /// Then their names order them, not their true values
 #[test]
 fn sorting_by_value_downwards_does_not_order_two_strangers_in_one_range() {
-    assert_eq!(strangers_sorted_by_value(false), ["higher", "lower"]);
+    let game = two_strangers_named("Abe Lower", "Zed Higher", 0);
+
+    assert_eq!(sorted_by_value(&game, false), ["lower", "higher"]);
 }
 
 /// Given a club that can pay 2,200,000 and two strangers worth a little less and a little more
