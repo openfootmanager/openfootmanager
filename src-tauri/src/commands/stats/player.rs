@@ -10,8 +10,8 @@ use super::dto::{
     PlayerStatsOverviewDto, PlayerStatsOverviewMetricsDto,
 };
 use super::shared::{
-    calculate_pass_accuracy, calculate_per90, competition_label, opponent_name, percentile_rank,
-    AdvancedStat,
+    calculate_pass_accuracy, calculate_per90, competition_label, latest_matches, opponent_name,
+    percentile_rank, AdvancedStat,
 };
 
 const DEFAULT_MINIMUM_MINUTES: u32 = 180;
@@ -100,24 +100,17 @@ fn league_peers(game: &Game, player: &Player) -> (Option<PeerGroupDto>, HashSet<
     (Some(group), peer_ids)
 }
 
-fn aggregate_from_history(records: &[PlayerMatchStatsRecord]) -> Option<PlayerAggregate> {
-    if records.is_empty() {
-        return None;
+impl PlayerAggregate {
+    fn add_match(&mut self, record: &PlayerMatchStatsRecord<&str>) {
+        self.minutes_played += record.minutes_played as u32;
+        self.shots += record.shots as u32;
+        self.shots_on_target += record.shots_on_target as u32;
+        self.passes_completed += record.passes_completed as u32;
+        self.passes_attempted += record.passes_attempted as u32;
+        self.tackles_won += record.tackles_won as u32;
+        self.interceptions += record.interceptions as u32;
+        self.fouls_committed += record.fouls_committed as u32;
     }
-
-    let mut aggregate = PlayerAggregate::default();
-    for record in records {
-        aggregate.minutes_played += record.minutes_played as u32;
-        aggregate.shots += record.shots as u32;
-        aggregate.shots_on_target += record.shots_on_target as u32;
-        aggregate.passes_completed += record.passes_completed as u32;
-        aggregate.passes_attempted += record.passes_attempted as u32;
-        aggregate.tackles_won += record.tackles_won as u32;
-        aggregate.interceptions += record.interceptions as u32;
-        aggregate.fouls_committed += record.fouls_committed as u32;
-    }
-
-    Some(aggregate)
 }
 
 fn aggregate_from_season_stats(stats: &PlayerSeasonStats) -> PlayerAggregate {
@@ -244,28 +237,21 @@ fn build_history_overview(
     let (peer_group, peer_ids) = league_peers(&game, &player);
 
     let Some(history_aggregates) = state.get_stats_state(|stats| {
-        let mut records_by_player: HashMap<String, Vec<PlayerMatchStatsRecord>> = HashMap::new();
-
+        let mut totals: HashMap<&str, PlayerAggregate> = HashMap::new();
         // A friendly is not part of a player's season (`Fixture::is_competitive`), so its
         // records are kept for the match history and left out of the totals.
         for record in stats
-            .player_matches
-            .iter()
+            .player_matches_where(|id| peer_ids.contains(id))
             .filter(|record| record.competition.is_competitive())
         {
-            if peer_ids.contains(&record.player_id) {
-                records_by_player
-                    .entry(record.player_id.clone())
-                    .or_default()
-                    .push(record.clone());
-            }
+            totals
+                .entry(record.player_id)
+                .or_default()
+                .add_match(&record);
         }
-
-        records_by_player
+        totals
             .into_iter()
-            .filter_map(|(candidate_id, records)| {
-                aggregate_from_history(&records).map(|aggregate| (candidate_id, aggregate))
-            })
+            .map(|(id, totals)| (id.to_owned(), totals))
             .collect::<HashMap<_, _>>()
     }) else {
         return Ok(None);
@@ -357,29 +343,18 @@ pub fn get_player_match_history_internal(
     player_id: &str,
     limit: Option<usize>,
 ) -> Result<Vec<PlayerMatchHistoryEntryDto>, String> {
-    let Some(mut history) = state.get_stats_state(|stats| {
-        stats
-            .player_matches
-            .iter()
-            .filter(|record| record.player_id == player_id)
-            .cloned()
-            .collect::<Vec<_>>()
+    let Some(history) = state.get_stats_state(|stats| {
+        latest_matches(stats.matches_for_player(player_id), limit, |row| {
+            row.facts()
+        })
+        .map(|record| record.into_owned())
+        .collect::<Vec<_>>()
     }) else {
         return Ok(Vec::new());
     };
 
-    history.sort_by(|left, right| {
-        right
-            .date
-            .cmp(&left.date)
-            .then(right.matchday.cmp(&left.matchday))
-            .then(right.fixture_id.cmp(&left.fixture_id))
-    });
-
-    let limit = limit.unwrap_or(5);
     Ok(history
         .into_iter()
-        .take(limit)
         .map(|record| to_dto(state, &record))
         .collect())
 }

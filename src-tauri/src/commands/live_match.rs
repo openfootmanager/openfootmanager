@@ -4328,9 +4328,9 @@ mod live_session_tests {
     #[test]
     fn loading_another_career_during_a_match_allows_saving() {
         let state = state_at_minute_thirty();
-        let old_stats = domain::stats::StatsState {
-            player_matches: vec![],
-            team_matches: vec![domain::stats::TeamMatchStatsRecord {
+        let old_stats = domain::stats::StatsState::from_records(
+            vec![],
+            vec![domain::stats::TeamMatchStatsRecord {
                 fixture_id: "previous-a".to_string(),
                 season: 2025,
                 matchday: 0,
@@ -4353,10 +4353,11 @@ mod live_session_tests {
                 yellow_cards: 1,
                 red_cards: 0,
             }],
-        };
-        let mut other_stats = old_stats.clone();
-        other_stats.team_matches[0].fixture_id = "previous-b".to_string();
-        other_stats.team_matches[0].goals_for = 4;
+        );
+        let mut team = old_stats.team_matches().next().unwrap().into_owned();
+        team.fixture_id = "previous-b".to_string();
+        team.goals_for = 4;
+        let other_stats = domain::stats::StatsState::from_records(vec![], vec![team]);
         state.set_stats_state(old_stats);
         let directory = save_directory();
         let path = directory.path();
@@ -4391,8 +4392,12 @@ mod live_session_tests {
         let mut reader = db::save_manager::SaveManager::init(path).unwrap();
         let restored = reader.load_game(&id).unwrap();
         assert_eq!(
-            reader.load_stats_state(&id).unwrap().team_matches,
-            other_stats.team_matches
+            reader
+                .load_stats_state(&id)
+                .unwrap()
+                .team_matches()
+                .collect::<Vec<_>>(),
+            other_stats.team_matches().collect::<Vec<_>>()
         );
         assert_eq!(restored.manager.id, "career-b");
         assert_eq!(restored.teams[0].finance, other.teams[0].finance + 1234);
