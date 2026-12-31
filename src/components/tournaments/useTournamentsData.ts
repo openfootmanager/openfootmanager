@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { competitionsOnShow } from "../../lib/fixtures";
+import { clubCompetitionFromGame, competitionsOnShow } from "../../lib/fixtures";
 import type { GameStateData, LeagueData } from "../../store/gameStore";
 import type { SeasonContextData, WorldCupChampionData } from "../../store/types";
 import {
@@ -37,6 +37,8 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
   const [selectedCompetitionId, setSelectedCompetitionId] = useState<string | null>(null);
 
   const currentDate = gameState.clock?.current_date;
+  // An agent can take a job for the player while this page is open, on the same day.
+  const managedClubId = gameState.manager.team_id;
 
   useEffect(() => {
     let cancelled = false;
@@ -46,12 +48,15 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
       })
       // A failed slice fetch is not fatal: every field below falls back to
       // gameState, so the screen still renders from the world already in
-      // memory. Worth surfacing once the screen has somewhere to show it.
-      .catch(() => {});
+      // memory. The answer from before goes, since it may be for another club.
+      // Worth surfacing once the screen has somewhere to show it.
+      .catch(() => {
+        if (!cancelled) setCompetitionsView(null);
+      });
     return () => {
       cancelled = true;
     };
-  }, [currentDate]);
+  }, [currentDate, managedClubId]);
 
   // Fall back to name maps built from gameState while the slice loads. Each is
   // a separate binding, so its initializer runs on every render whether or not
@@ -73,7 +78,9 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
   // the world, and the component only needs it once a competition is on show.
   const playerNames = competitionsView?.player_names ?? {};
 
-  const userTeamId = competitionsView?.manager_team_id ?? gameState.manager.team_id;
+  const userTeamId = competitionsView
+    ? competitionsView.manager_team_id
+    : gameState.manager.team_id;
   const seasonContext = gameState.season_context;
   const isPreseason = seasonContext.phase === "Preseason";
 
@@ -84,12 +91,18 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     competitionsView?.active_competition_ids ?? gameState.active_competition_ids ?? [];
   const activeCompetitions = competitionsOnShow(allCompetitions, activeIds, userTeamId ?? null);
 
-  const userCompetitions = activeCompetitions.filter((competition) =>
-    competition.participant_ids?.includes(userTeamId ?? ""),
-  );
+  const selected = activeCompetitions.find((c) => c.id === selectedCompetitionId);
+  const clubCompetitionId = competitionsView
+    ? competitionsView.user_competition_id
+    : clubCompetitionFromGame(gameState, activeCompetitions)?.id;
+  const followedClubCompetition =
+    clubCompetitionId && (activeIds.length === 0 || activeIds.includes(clubCompetitionId))
+      ? activeCompetitions.find((c) => c.id === clubCompetitionId)
+      : undefined;
   const league =
-    activeCompetitions.find((competition) => competition.id === selectedCompetitionId) ??
-    userCompetitions[0] ??
+    selected ??
+    followedClubCompetition ??
+    activeCompetitions.find((c) => userTeamId && c.participant_ids?.includes(userTeamId)) ??
     activeCompetitions[0] ??
     gameState.league ??
     null;
@@ -101,31 +114,9 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     ? (worldCupChampions.find((c) => c.year === currentSeason) ?? null)
     : null;
 
-  const activeCompetitionIds = activeCompetitions.map((c) => c.id).join(",");
-  const userCompetitionIds = userCompetitions.map((c) => c.id).join(",");
-
   useEffect(() => {
-    if (activeCompetitions.length === 0) {
-      if (selectedCompetitionId !== null) {
-        setSelectedCompetitionId(null);
-      }
-      return;
-    }
-
-    const hasSelection = activeCompetitions.some(
-      (competition) => competition.id === selectedCompetitionId,
-    );
-    if (hasSelection) {
-      return;
-    }
-
-    setSelectedCompetitionId(userCompetitions[0]?.id ?? activeCompetitions[0].id);
-    // activeCompetitionIds / userCompetitionIds are stable string keys standing in
-    // for activeCompetitions and userCompetitions. Both are rebuilt by .filter()
-    // above on every render, so depending on the arrays themselves would refire
-    // this effect forever. The disable can go once they are memoized.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeCompetitionIds, selectedCompetitionId, userCompetitionIds]);
+    if (selectedCompetitionId !== null && !selected) setSelectedCompetitionId(null);
+  }, [selectedCompetitionId, selected]);
 
   return {
     teamNames,

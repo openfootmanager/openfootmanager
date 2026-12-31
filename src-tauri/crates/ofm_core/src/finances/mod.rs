@@ -77,6 +77,7 @@ pub struct TeamFinanceSnapshot {
     pub available_transfer_budget: i64,
     pub annual_wage_bill: i64,
     pub weekly_wage_spend: i64,
+    pub weekly_player_wages: Option<i64>,
     pub weekly_wage_budget: i64,
     pub weekly_recurring_income: i64,
     pub weekly_sponsor_income: i64,
@@ -273,20 +274,30 @@ pub(crate) fn action(
 
 /// Committed weekly wages for `team_id`, including the parent/loanee split.
 pub fn calc_wages(game: &Game, team_id: &str) -> i64 {
-    let player_wages: i64 = game
+    weekly_wages(game, team_id).total
+}
+
+struct WeeklyWages {
+    players: i64,
+    total: i64,
+}
+
+fn weekly_wages(game: &Game, team_id: &str) -> WeeklyWages {
+    let players: i64 = game
         .players
         .iter()
         .map(|player| player_weekly_wage_for_team(player, team_id))
         .sum();
-
-    let staff_wages: i64 = game
+    let staff: i64 = game
         .staff
         .iter()
         .filter(|staff_member| staff_member.team_id.as_deref() == Some(team_id))
         .map(|staff_member| i64::from(staff_member.wage))
         .sum();
-
-    player_wages + staff_wages
+    WeeklyWages {
+        players,
+        total: players + staff,
+    }
 }
 
 /// [`calc_wages`] for every club at once, in one pass over the players and staff. A club paying
@@ -473,6 +484,7 @@ fn finance_health(
 
 pub fn team_finance_snapshot(game: &Game, team_id: &str) -> Option<TeamFinanceSnapshot> {
     let team = game.teams.iter().find(|team| team.id == team_id)?;
+    let wages = weekly_wages(game, team_id);
     let FinanceHealth {
         weekly_wage_spend,
         weekly_sponsor_income,
@@ -485,7 +497,7 @@ pub fn team_finance_snapshot(game: &Game, team_id: &str) -> Option<TeamFinanceSn
         runway_status,
     } = finance_health(
         team,
-        calc_wages(game, team_id),
+        wages.total,
         gate::expected_gate_next_week(game, team_id, team.stadium_capacity),
         commercial::weekly_commercial_income(game, team_id),
         league_position(game, team_id),
@@ -497,6 +509,8 @@ pub fn team_finance_snapshot(game: &Game, team_id: &str) -> Option<TeamFinanceSn
         available_transfer_budget: crate::transfers::available_transfer_budget(game, team),
         annual_wage_bill,
         weekly_wage_spend,
+        weekly_player_wages: (game.manager.team_id.as_deref() == Some(team_id))
+            .then_some(wages.players),
         weekly_wage_budget: team.wage_budget,
         weekly_recurring_income,
         weekly_sponsor_income,
@@ -1423,6 +1437,115 @@ mod tests {
     use domain::league::League;
     use domain::manager::Manager;
     use domain::team::Team;
+
+    fn loan_player(
+        id: &str,
+        parent: &str,
+        borrower: &str,
+        wage: u32,
+        pct: u8,
+    ) -> domain::player::Player {
+        let mut player =
+            crate::test_support::rated_player(id, borrower, domain::player::Position::Forward, 60);
+        player.stage_wage(wage);
+        player.active_loan = Some(domain::player::ActiveLoan {
+            parent_team_id: parent.into(),
+            loan_team_id: borrower.into(),
+            start_date: "2026-01-01".into(),
+            end_date: "2026-06-01".into(),
+            wage_contribution_pct: pct,
+            buy_option_fee: None,
+            loan_start_minutes: 0,
+            loan_start_appearances: 0,
+            development_reported_minutes: 0,
+            development_reported_appearances: 0,
+        });
+        player
+    }
+
+    fn loan_game(wage: u32, pct: u8) -> Game {
+        let mut game = make_game();
+        game.players
+            .push(loan_player("p", "team1", "team2", wage, pct));
+        game
+    }
+
+    /// Given a permanent player and loans both ways, when the profile opens, then it counts each share once.
+    #[test]
+    fn the_profile_counts_owned_borrowed_and_lent_players_together() {
+        let mut game = loan_game(20_000, 60);
+        let mut owned = crate::test_support::rated_player(
+            "owned",
+            "team1",
+            domain::player::Position::Forward,
+            60,
+        );
+        owned.stage_wage(10_000);
+        game.players.push(owned);
+        game.players
+            .push(loan_player("incoming", "team2", "team1", 30_000, 50));
+        let snapshot = super::team_finance_snapshot(&game, "team1").unwrap();
+        assert_eq!(snapshot.weekly_player_wages, Some(33_000));
+    }
+
+    /// Given a 60 percent loan, when both bills are read, then each pays its agreed part.
+    #[test]
+    fn both_clubs_pay_the_agreed_loan_shares() {
+        let game = loan_game(520_000, 60);
+        assert_eq!(super::calc_wages(&game, "team1"), 208_000);
+        assert_eq!(super::calc_wages(&game, "team2"), 312_000);
+    }
+
+    /// Given a half share of an odd wage, when the parent opens its profile, then it pays the remainder.
+    #[test]
+    fn the_parents_player_bill_includes_the_odd_euro() {
+        let game = loan_game(101, 50);
+        let snapshot = super::team_finance_snapshot(&game, "team1").unwrap();
+        assert_eq!(snapshot.weekly_player_wages, Some(51));
+    }
+
+    /// Given an odd wage, when the borrower reads its bill, then its half rounds down.
+    #[test]
+    fn the_borrowers_player_bill_rounds_down() {
+        let mut game = loan_game(101, 50);
+        game.manager.team_id = Some("team2".into());
+        let snapshot = super::team_finance_snapshot(&game, "team2").unwrap();
+        assert_eq!(snapshot.weekly_player_wages, Some(50));
+    }
+
+    /// Given a loan to a rival, when its finances are queried, then its player bill stays private.
+    #[test]
+    fn a_rivals_player_bill_is_withheld() {
+        let game = loan_game(101, 50);
+        let snapshot = super::team_finance_snapshot(&game, "team2").unwrap();
+        assert_eq!(snapshot.weekly_player_wages, None);
+    }
+
+    /// Given a coach and a loan, when the profile reads the squad bill, then it excludes staff.
+    #[test]
+    fn the_profile_excludes_staff_pay_from_player_wages() {
+        use domain::staff::{Staff, StaffAttributes, StaffRole};
+        let mut game = loan_game(101, 50);
+        let mut coach = Staff::new(
+            "coach".into(),
+            "Alex".into(),
+            "Coach".into(),
+            "1980-01-01".into(),
+            StaffRole::Coach,
+            StaffAttributes {
+                coaching: 50,
+                judging_ability: 50,
+                judging_potential: 50,
+                physiotherapy: 50,
+            },
+        );
+        coach.team_id = Some("team1".into());
+        coach.wage = 300;
+        game.staff.push(coach);
+        let snapshot = super::team_finance_snapshot(&game, "team1").unwrap();
+        assert_eq!(snapshot.weekly_wage_spend, 351);
+        assert_eq!(snapshot.weekly_player_wages, Some(51));
+    }
 
     fn make_team(id: &str, name: &str) -> Team {
         let mut team = Team::new(
