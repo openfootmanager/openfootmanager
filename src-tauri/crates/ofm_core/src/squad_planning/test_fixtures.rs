@@ -52,6 +52,16 @@ pub(crate) fn free_agent(id: &str, position: Position, ovr: u8) -> Player {
     agent
 }
 
+/// `agent`, who lost his club `days` before today.
+pub(crate) fn waiting_for(days: i64, mut agent: Player) -> Player {
+    agent.free_since = Some(
+        (today() - Duration::days(days))
+            .format("%Y-%m-%d")
+            .to_string(),
+    );
+    agent
+}
+
 fn team(id: &str) -> Team {
     let mut team = Team::new(
         id.to_string(),

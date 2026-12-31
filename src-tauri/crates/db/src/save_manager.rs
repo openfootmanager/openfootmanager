@@ -4437,6 +4437,29 @@ mod tests {
         }
     }
 
+    /// Given a player made to fill a national squad, 100 days ago
+    /// When the career is saved and loaded
+    /// Then he has still been without a club for 100 days
+    #[test]
+    fn waiting_time_survives_a_save() {
+        use ofm_core::without_a_club::days_without_a_club;
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(&dir.path().join("saves")).unwrap();
+        let mut game = sample_game();
+        let mut rng = ofm_core::seed::rng_for_seed(597, "test", "-");
+        let mut agent = ofm_core::generator::generate_national_team_player("GB", 5, 2026, &mut rng);
+        agent.note_without_a_club(&game.clock.today().to_iso());
+        let id = agent.id.clone();
+        game.players.push(agent);
+        game.clock.advance_days(100);
+        let save = manager.create_save(&game, "Waiting").unwrap();
+
+        let loaded = manager.load_game(&save).unwrap();
+
+        let agent = loaded.players.iter().find(|p| p.id == id).unwrap();
+        assert_eq!(days_without_a_club(agent, loaded.clock.today()), 100);
+    }
+
     /// Given a save written by the build before the board existed: its game_meta has no
     /// board_json column and the database is at the previous migration, and its user is in
     /// charge of a club since 1 July 2026

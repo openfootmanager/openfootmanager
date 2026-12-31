@@ -68,8 +68,8 @@ pub(crate) fn backend_text_with_param(key: &str, param_name: &str, param_value: 
 
 /// What a player asks a week to be kept or signed: the wage his worth now implies (rating and age,
 /// never the wage he has, so asking again after a renewal gives the same ask) with what his
-/// situation adds or takes off: his age, his morale and the club's standing, rounded to the nearest
-/// 500. It can be lower than his wage today.
+/// situation adds or takes off: his age, his morale, the club's standing and how long he has waited
+/// for a club ([`share_still_asked`]), rounded to the nearest 500. It can be lower than his wage today.
 ///
 /// There is no premium for how important he is or for how little of his contract is left. The
 /// generator prices a player at his worth with neither, so a premium on each renewal re-priced every
@@ -98,6 +98,19 @@ pub(crate) fn visible_expected_wage(
     }
 }
 
+/// How long an A-tier free agent waits before he asks for no more than the least anyone is paid.
+const DAYS_TO_THE_LEAST_ASK: i64 = 365;
+
+/// The share of his ask a player holds to. An A-tier free agent, by rating or potential, comes down
+/// in a straight line from the day he lost his club; everyone else holds to all of it.
+fn share_still_asked(player: &Player, current_date: Day) -> f32 {
+    if !crate::player_tier::is_a_tier(player) {
+        return 1.0;
+    }
+    let waited = crate::without_a_club::days_without_a_club(player, current_date);
+    1.0 - waited.min(DAYS_TO_THE_LEAST_ASK) as f32 / DAYS_TO_THE_LEAST_ASK as f32
+}
+
 /// What `player` would ask if he were worth `worth`. A higher worth never asks less, so what he does
 /// ask always lies between the asks at two worths around his own.
 fn wage_asked_at_worth(worth: u64, player: &Player, team: &Team, current_date: Day) -> u32 {
@@ -118,7 +131,7 @@ fn wage_asked_at_worth(worth: u64, player: &Player, team: &Team, current_date: D
         wage *= 1.05;
     }
 
-    round_to_nearest_500(wage)
+    round_to_nearest_500(wage * share_still_asked(player, current_date))
 }
 
 /// `wage` to the nearest 500, a half rounding up, and never under the least anyone is paid.
@@ -403,6 +416,90 @@ mod tests {
         };
 
         assert_eq!([ask(65), ask(80), ask(50)], [13_500, 20_000, 8_000]);
+    }
+
+    /// A free agent of 27 rated `ovr`, who has been without a club for `days` on 1 August 2026.
+    fn free_for(days: i64, ovr: u8, potential: u8) -> Player {
+        let mut agent = rated_and_paid("1999-01-01", ovr, 0);
+        agent.potential = potential;
+        agent.team_id = None;
+        agent.free_since = Some(first_of_august().add_days(-days).to_iso());
+        agent
+    }
+
+    fn asks_after(waits: [i64; 5], ovr: u8, potential: u8) -> [u32; 5] {
+        waits.map(|days| {
+            expected_wage(
+                &free_for(days, ovr, potential),
+                &club_of_standing(),
+                first_of_august(),
+            )
+        })
+    }
+
+    /// Given a free agent rated 80 who asks 20,000 on the day he loses his club
+    /// When he has waited half a year, a year less a day, a year, and two
+    /// Then he asks 10,000, and from then on the 500 anyone is paid
+    #[test]
+    fn an_a_tier_free_agent_asks_half_after_half_a_year() {
+        assert_eq!(
+            asks_after([0, 182, 364, 365, 730], 80, 80),
+            [20_000, 10_000, 500, 500, 500]
+        );
+    }
+
+    /// Given a free agent rated 65 with a potential of 77, who asks 13,500 at first
+    /// When he waits as long
+    /// Then his ask falls just the same: a good potential counts like a good rating
+    #[test]
+    fn a_free_agent_with_a_tier_potential_asks_for_less_too() {
+        assert_eq!(
+            asks_after([0, 182, 364, 365, 730], 65, 77),
+            [13_500, 6_500, 500, 500, 500]
+        );
+    }
+
+    /// Given a free agent rated 74 with a potential of 74
+    /// When a year passes, and another
+    /// Then his ask is the one he began with
+    #[test]
+    fn a_free_agent_without_a_tier_potential_keeps_his_ask() {
+        let asks = asks_after([0, 182, 364, 365, 730], 74, 74);
+
+        assert!(asks[0] > 10_000);
+        assert_eq!(asks, [asks[0]; 5]);
+    }
+
+    /// Given a free agent rated 80 whom a package author made, asking 20,000 at first
+    /// When he has waited 182 days
+    /// Then he asks 10,000: only the rules that take a player out of the game pass him by
+    #[test]
+    fn a_package_player_still_asks_for_less() {
+        let mut authored = free_for(182, 80, 80);
+        authored.protected_from_leaving = true;
+
+        assert_eq!(
+            expected_wage(&authored, &club_of_standing(), first_of_august()),
+            10_000
+        );
+    }
+
+    /// Given an unscouted A-tier free agent who has waited half a year
+    /// When the manager's club asks what he expects
+    /// Then the range has come down with his ask and still holds it
+    #[test]
+    fn the_range_a_stranger_shows_comes_down_with_his_ask() {
+        let ask = expected_wage(
+            &free_for(182, 80, 80),
+            &club_of_standing(),
+            first_of_august(),
+        );
+
+        let range = range_shown_for(free_for(182, 80, 80));
+
+        let top = range.to.expect("a stranger's ask is a range");
+        assert!((range.from..=top).contains(&ask), "{ask} outside {range:?}");
+        assert!(top < 20_000, "{range:?}");
     }
 
     /// A manager at the club of standing on 1 August 2026, with `player` in the world and no table that

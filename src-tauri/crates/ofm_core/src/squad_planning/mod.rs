@@ -131,7 +131,7 @@ mod tests {
     use super::test_fixtures::{
         DAILY, WEEKLY, assert_each_club_signs_him_some_day, assert_list_order_changes_no_signing,
         assert_replaying_repeats_the_signings, contract_end, free_agent, player, review_day,
-        signings_on_20_days, today, two_clubs_with_keepers, world,
+        signings_on_20_days, today, two_clubs_with_keepers, waiting_for, world,
     };
     use super::*;
     use crate::clock::GameClock;
@@ -218,6 +218,34 @@ mod tests {
             domain::player::PlayerMovementKind::FreeAgentSigning
         );
         assert_eq!(entry.to_team_id.as_deref(), Some("ai"));
+    }
+
+    /// Given two equal clubs, one the user's, and a keeper of 80 free for 100 days, whom the user has
+    ///       had scouted
+    /// When the user asks for his terms, and the computer club with a gap signs him
+    /// Then both hear 14,500: his 20,160 less 100 parts in 365
+    #[test]
+    fn the_user_and_a_computer_club_hear_the_same_ask() {
+        let mut game = world();
+        game.players.retain(|p| p.id != "ai_Goalkeeper2");
+        let keeper = free_agent("free_keeper", Position::Goalkeeper, 80);
+        game.players.push(waiting_for(100, keeper));
+        game.scouted_players.push(crate::game::ScoutedPlayer {
+            player_id: "free_keeper".to_string(),
+            scouted_on: "2026-08-01".to_string(),
+            attributes: crate::test_support::uniform_attributes(80),
+            potential: None,
+            scout_name: None,
+        });
+        let asked_of_the_user =
+            crate::contracts::free_agent_opening_offer(&game, "free_keeper").unwrap();
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(asked_of_the_user.weekly_wage, 14_500);
+        assert_eq!(club_of(&game, "free_keeper"), Some("ai"));
+        let keeper = game.players.iter().find(|p| p.id == "free_keeper").unwrap();
+        assert_eq!(keeper.wage(), 14_500);
     }
 
     fn signed_by_ai(game: &Game, ids: &[&str]) -> usize {
