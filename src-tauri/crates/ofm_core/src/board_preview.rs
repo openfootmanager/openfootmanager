@@ -602,33 +602,33 @@ mod tests {
         game
     }
 
-    fn senior_keepers(game: &Game, club: &str) -> usize {
-        let keeper = crate::squad_floor::group_index(&Position::Goalkeeper);
-        crate::squad_floor::senior_counts(game, club)[keeper]
-    }
-
-    /// Given a world with June's matches unplayed in Brazil, where one of its clubs is a keeper
-    ///       short and one is free to sign
-    /// When the player reads what the board of another Brazilian club would ask, then begins there
-    /// Then there is nothing to show: the short club signs a keeper at a kick-off of June, and the
-    ///      board rates the league's squads after it
+    /// Given a world with June's matches unplayed in Brazil, whose clubs are all a keeper short, and
+    ///       one keeper free to sign
+    /// When the player reads what the board of a Brazilian club would ask, then begins there
+    /// Then there is nothing to show: a kick-off of June signs the keeper for one of the clubs its
+    ///      board rates
     #[test]
     fn a_rival_that_could_sign_at_a_missed_kick_off_hides_the_preview() {
         let mut game = world_with_june_unplayed();
         let keeper = game
             .players
-            .iter_mut()
-            .find(|player| {
+            .iter()
+            .position(|player| {
                 player.team_id.as_deref() == Some("br-2") && player.position == Position::Goalkeeper
             })
             .expect("a keeper");
-        keeper.team_id = None;
-        let short = senior_keepers(&game, "br-2");
+        game.players[keeper].team_id = None;
 
         assert_eq!(career_start_board_preview(game.clone(), "br-1"), None);
 
+        let keeper_id = game.players[keeper].id.clone();
         begin(&mut game, "br-1", CareerScope::default());
-        assert!(senior_keepers(&game, "br-2") > short);
+        let signed_him = game
+            .players
+            .iter()
+            .find(|player| player.id == keeper_id)
+            .and_then(|player| player.team_id.as_deref());
+        assert!(signed_him.is_some_and(|club| club.starts_with("br-")));
     }
 
     /// Given a world opened in mid-season, England's league half gone
