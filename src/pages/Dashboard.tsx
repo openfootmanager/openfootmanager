@@ -29,25 +29,19 @@ import { createDashboardTabContentModel } from "../components/dashboard/dashboar
 import { useSquadListState } from "../components/squad/SquadRosterView.state";
 import { useDashboardPageVisits } from "../components/dashboard/useDashboardPageVisits";
 import {
-  getDashboardAlerts,
+  dashboardPageAlerts,
   clubCompetitionLabel,
   getManagerTeamName,
   todayMatch,
   getUnreadMessagesCount,
 } from "../components/dashboard/dashboardHelpers";
-import { boardWarningAlert } from "../components/dashboard/boardWarningAlert";
-import { useSeasonTransition } from "../components/dashboard/useSeasonTransition";
-import { useWarningToAnnounce } from "../components/dashboard/useWarningToAnnounce";
-import { hasBoardCard } from "../components/home/boardCardId";
-import { useBoardExpectation } from "../components/home/useBoardExpectation";
-import { useManagerStanding } from "../components/manager/useManagerStanding";
+import { useDashboardBoard } from "../components/dashboard/useDashboardBoard";
 import { type MatchModeType, useAdvanceTime } from "../hooks/useAdvanceTime";
 import { formatDate, formatDateFull } from "../lib/helpers";
 import { useTranslation } from "react-i18next";
 import { useClubLeagueStanding } from "../components/teamProfile/useClubLeagueStanding";
 import { useSettingsStore } from "../store/settingsStore";
 import { useDashboardFinance } from "../components/dashboard/useDashboardFinance";
-import { isSeasonComplete } from "../lib/seasonContext";
 
 function useMatchDayLog(
   gameState: GameStateData | null,
@@ -96,7 +90,6 @@ export default function Dashboard({
   const { t } = useTranslation();
   // The club's slots as the backend has them, shared with every other screen that asks.
   const clubLineupAnswer = useClubLineup(gameState);
-  const clubLineup = clubLineupAnswer.lineup;
   // Asked for at mount, next to the position table, so the squad and tactics screens find it there.
   const familiarityRevision = useFamiliarityRevision();
   useEffect(() => prefetchFamiliarity(familiarityRevision), [familiarityRevision]);
@@ -113,14 +106,7 @@ export default function Dashboard({
   // The roster's sort and filters have this one owner, and a different career starts them afresh.
   const squadList = useSquadListState(gameState?.career_token ?? 0);
   const squadFitness = useSquadFitness(gameState);
-  // Asked once here for the alert and for the tab that shows them, so the two never disagree.
-  const standingAnswer = useManagerStanding(gameState);
-  const expectationAnswer = useBoardExpectation(gameState);
-  const managerStanding = standingAnswer.value;
-  const boardExpectation = expectationAnswer.value;
-  const warningToAnnounce = useWarningToAnnounce(gameState, managerStanding?.warning ?? null);
-  const { transition: seasonTransition, changeTransition: changeSeasonTransition } =
-    useSeasonTransition(gameState?.career_token ?? 0);
+  const board = useDashboardBoard(gameState);
   const currentFinanceVerdict = useDashboardFinance(gameState);
 
   const activeSaveId = useActiveCareer(hasActiveGame, setGameState, clearGame, navigate);
@@ -137,14 +123,6 @@ export default function Dashboard({
   );
 
   useClubTabRedirect(isUnemployed, profileNavigation.activeTab, setProfileNavigation);
-
-  // The backend decides this, because it is the same answer
-  // `advance_to_next_season` enforces before it will roll the season over.
-  // Deriving it here from `competitions[0]` asked whichever competition sorted
-  // first — a foreign league on another calendar — so an English career whose
-  // season ended in April waited on an Argentine Apertura running to October,
-  // the end-of-season screen never appeared, and the player could not continue.
-  const seasonComplete = gameState ? isSeasonComplete(gameState) : false;
 
   const advance = useAdvanceTime(
     setGameState,
@@ -198,35 +176,12 @@ export default function Dashboard({
     sessionState?.unread_messages_count ?? getUnreadMessagesCount(gameState);
   const myTeamName = getManagerTeamName(gameState);
   const myCompetitionName = clubCompetitionLabel(gameState, clubStanding.standing, t);
-  // The board's warning leads: it is the one that can cost the manager the job.
-  const homeShowsBoardCard =
-    gameState.manager.team_id !== null &&
-    !seasonComplete &&
-    seasonTransition === null &&
-    hasBoardCard(boardExpectation, gameState.board_objectives ?? []);
-  const boardAlert = boardWarningAlert(managerStanding, homeShowsBoardCard, t);
-  const dashboardAlerts = [
-    ...(boardAlert ? [boardAlert] : []),
-    ...getDashboardAlerts(
-      gameState,
-      hasMatchToday,
-      t,
-      currentFinanceVerdict,
-      squadFitness,
-      clubLineup,
-      clubLineupAnswer.failed,
-    ),
-  ];
   const hasProfileHistory = hasDashboardProfileHistory(profileNavigation);
   const headerTitle = dashboardTitle(profileNavigation, gameState, retiredPlayer, t);
   const dashboardTabContentModel = createDashboardTabContentModel({
     activeTab: profileNavigation.activeTab,
     gameState,
-    seasonComplete,
-    seasonTransition,
-    managerStanding,
-    boardExpectation,
-    boardSettled: standingAnswer.settled && expectationAnswer.settled,
+    ...board.home,
     visitedOnboardingTabs,
     squadListSortState: squadList.sort,
     squadListFilters: squadList.filters,
@@ -236,9 +191,18 @@ export default function Dashboard({
       onGameUpdate: setGameState,
       onSquadListSortChange: squadList.setSort,
       onSquadListFiltersChange: squadList.setFilters,
-      onSeasonTransitionChange: changeSeasonTransition,
+      onSeasonTransitionChange: board.changeSeasonTransition,
     },
   });
+
+  const dashboardAlerts = dashboardPageAlerts(
+    dashboardTabContentModel,
+    hasMatchToday,
+    t,
+    currentFinanceVerdict,
+    squadFitness,
+    clubLineupAnswer,
+  );
 
   return (
     <div className="flex min-h-screen bg-page">
@@ -285,8 +249,8 @@ export default function Dashboard({
         {/* Always here and apart from the alert, whose words also change with the board's concern:
             this says a warning only as it arrives or worsens, wherever the player's focus is. */}
         <p role="status" className="sr-only">
-          {warningToAnnounce === "warned" && t("manager.boardWarned")}
-          {warningToAnnounce === "final_warning" && t("manager.boardFinalWarning")}
+          {board.warningToAnnounce === "warned" && t("manager.boardWarned")}
+          {board.warningToAnnounce === "final_warning" && t("manager.boardFinalWarning")}
         </p>
         <DashboardHeader
           title={headerTitle}
@@ -298,7 +262,7 @@ export default function Dashboard({
           {...careerActions.saveButton}
           players={gameState.players}
           {...navigation.header}
-          seasonComplete={seasonComplete}
+          seasonComplete={board.home.seasonComplete}
           isUnemployed={isUnemployed ?? false}
           teams={gameState.teams}
         />

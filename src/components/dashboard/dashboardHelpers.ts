@@ -1,3 +1,7 @@
+import type { TacticsLineupAnswer } from "../../hooks/useTacticsLineupProjection";
+import { hasBoardCard } from "../home/boardCardId";
+import { boardWarningAlert } from "./boardWarningAlert";
+import type { DashboardTabContentModel } from "./dashboardTabContentModel";
 import type { TFunction } from "i18next";
 import type { SquadFitness } from "../../services/squadService";
 import { knownPlayers } from "../../lib/playerKnowledge";
@@ -267,4 +271,37 @@ export function todayMatch(gameState: GameStateData | null, t: TFunction) {
       : undefined;
   const hasMatchToday = todayMatchFixture !== null;
   return { todayMatchFixture, todayMatchCompetitionName, hasMatchToday };
+}
+
+export function dashboardPageAlerts(
+  home: Pick<
+    DashboardTabContentModel,
+    "gameState" | "seasonComplete" | "seasonTransition" | "managerStanding" | "boardExpectation"
+  >,
+  hasMatchToday: boolean,
+  t: DashboardAlertTranslator,
+  financeVerdict: DashboardFinanceVerdict | null,
+  squadFitness: SquadFitness | null,
+  lineup: TacticsLineupAnswer,
+): DashboardAlert[] {
+  const { gameState, seasonComplete, seasonTransition, managerStanding, boardExpectation } = home;
+  // The board's warning leads: it is the one that can cost the manager the job.
+  const homeShowsBoardCard =
+    gameState.manager.team_id !== null &&
+    !seasonComplete &&
+    seasonTransition === null &&
+    hasBoardCard(boardExpectation, gameState.board_objectives ?? []);
+  const boardAlert = boardWarningAlert(managerStanding, homeShowsBoardCard, t);
+  return [
+    ...(boardAlert ? [boardAlert] : []),
+    ...getDashboardAlerts(
+      gameState,
+      hasMatchToday,
+      t,
+      financeVerdict,
+      squadFitness,
+      lineup.lineup,
+      lineup.failed,
+    ),
+  ];
 }
