@@ -40,12 +40,15 @@ function squadSortValue(
       return getPlayerOvr(player);
     case "contract":
       return player.contract_end;
+    default:
+      return player.attributes[key];
   }
 }
 
 /**
  * The roster in the order its table (and its cards) show. Through `sortRows`, so a tie keeps the
- * roster's order and a player with no value sorts last in both directions.
+ * order of the column sorted by before it, or else the roster's, and a player with no value sorts
+ * last in both directions.
  */
 export function sortSquadRoster(
   players: readonly PlayerData[],
@@ -53,10 +56,11 @@ export function sortSquadRoster(
   context: SquadSortContext,
   locale: string,
 ): PlayerData[] {
-  return sortRows(
-    players,
-    (player) => squadSortValue(player, sort.sortKey, context),
-    sort.sortDir,
-    locale,
+  // The earliest first: every sort keeps, in its ties, the order the one before it gave.
+  const sorts = [sort, ...(sort.before ?? [])].reverse();
+  return sorts.reduce<PlayerData[]>(
+    (ordered, { sortKey, sortDir }) =>
+      sortRows(ordered, (player) => squadSortValue(player, sortKey, context), sortDir, locale),
+    [...players],
   );
 }

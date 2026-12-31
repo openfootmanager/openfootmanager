@@ -269,6 +269,34 @@ describe("DataTable", () => {
     expect(screen.getByRole("button", { name: "common.detailsFor:Anderson" })).toBeInTheDocument();
   });
 
+  /**
+   * Given a column that folds in a narrow window and one that always does
+   * When a row's details are open
+   * Then in a wide window the details are still there for the second, and leave out the first, which
+   *      the table shows.
+   */
+  it("keeps the details at any width for a column that always folds", () => {
+    renderTable({
+      columns: [
+        ...COLUMNS,
+        { key: "pace", header: "Pac", headerLabel: "Pace", cell: () => 91, drawer: "always" },
+      ],
+    });
+    const toggle = screen.getByRole("button", { name: "common.detailsFor:Anderson" });
+    fireEvent.click(toggle);
+
+    const details = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    expect(details).toHaveTextContent("Pace91");
+    for (const shown of [toggle, details]) expect(shown).not.toHaveClass("@3xl:hidden");
+    expect(within(details as HTMLElement).getByText("Pace").parentElement).not.toHaveClass(
+      "@3xl:hidden",
+    );
+    expect(within(details as HTMLElement).getByText("Morale").parentElement).toHaveClass(
+      "@3xl:hidden",
+    );
+    expect(document.querySelector('th[title="Pace"]')).toHaveClass("hidden");
+  });
+
   /** Given no folded columns, then rows have no details button. */
   it("offers no details without folded columns", () => {
     renderTable({ columns: COLUMNS.map((column) => ({ ...column, drawer: false })) });

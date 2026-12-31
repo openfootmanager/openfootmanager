@@ -43,29 +43,6 @@ export function normalizePlayStyle(value: string | null | undefined): string {
 // tactics pitch; re-exported here for the players list and the preview card.
 export { POSITION_COLOR } from "../../../lib/positionColors";
 
-// Player attribute groups shown both as editable sliders (PlayerForm) and as
-// read-only bars (PlayerPreviewCard). Single source so the form and its preview
-// render the same attributes in the same order.
-export const PLAYER_ATTR_GROUPS = [
-  { groupKey: "physical", keys: ["pace", "stamina", "strength", "agility"] },
-  { groupKey: "technical", keys: ["passing", "shooting", "tackling", "dribbling", "defending"] },
-  {
-    groupKey: "mental",
-    keys: [
-      "positioning",
-      "vision",
-      "decisions",
-      "composure",
-      "aggression",
-      "teamwork",
-      "leadership",
-    ],
-  },
-  { groupKey: "goalkeeper", keys: ["handling", "reflexes", "aerial"] },
-] as const;
-
-export type PlayerAttrKey = (typeof PLAYER_ATTR_GROUPS)[number]["keys"][number];
-
 export function emptyMeta(): WorldMetaDef {
   return {
     id: "",

@@ -765,6 +765,9 @@
     "developing": "Rozvíjející se"
   },
   "squad": {
+    "columns": "Sloupce",
+    "columnsTitle": "Sloupce soupisky",
+    "columnsHint": "Vyberte atributy, které chcete zobrazit. Kliknutím na záhlaví sloupce seřadíte hráče: při shodě zůstává pořadí podle předchozího sloupce.",
     "title": "Soupiska týmu {{team}}",
     "playerCount": "Počet hráčů: {{count}}",
     "noPlayers": "Ve vaší soupisce nebyli nalezeni žádní hráči.",

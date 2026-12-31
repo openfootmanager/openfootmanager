@@ -134,7 +134,11 @@ describe("SquadTab", () => {
       "ascending",
     );
     fireEvent.click(screen.getByRole("button", { name: "common.ovr" }));
-    expect(onSortStateChange).toHaveBeenCalledWith({ sortKey: "ovr", sortDir: "desc" });
+    expect(onSortStateChange).toHaveBeenCalledWith({
+      sortKey: "ovr",
+      sortDir: "desc",
+      before: [{ sortKey: "pos", sortDir: "asc" }],
+    });
   });
 
   /**
