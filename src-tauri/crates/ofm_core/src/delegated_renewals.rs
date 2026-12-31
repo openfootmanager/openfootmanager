@@ -4,6 +4,7 @@ use crate::contracts::{
     DelegatedRenewalResultStatus, ERR_RENEWAL_DOES_NOT_EXTEND, RENEWAL_MINIMUM_YEARS_KEY,
     contract_warning_stage, expected_renewal_years, has_active_manager_block,
     has_let_expire_intent, minimum_renewal_years, renewal_ask, round_up_to_nearest_thousand,
+    worth_on,
 };
 use crate::game::Game;
 use chrono::NaiveDate;
@@ -308,9 +309,10 @@ fn assistant_delegation_score(
         Some(ContractWarningStage::TwelveMonths) => 6,
         None => 2,
     };
-    let importance_penalty = if player.market_value >= 2_000_000 {
+    let worth = worth_on(player, current_date);
+    let importance_penalty = if worth >= 2_000_000 {
         22
-    } else if player.market_value >= 750_000 {
+    } else if worth >= 750_000 {
         10
     } else {
         0
@@ -397,7 +399,7 @@ mod tests {
     use domain::staff::{Staff, StaffAttributes};
 
     /// Given an assistant rated 82 coaching, 76 and 74 judging (quality 77), and a player with
-    ///       trust 60 (20), morale 70 (35), 75 days left (14) and a value of 1,000,000 (less 10)
+    ///       trust 60 (20), morale 70 (35), 75 days left (14) and a worth of 960,000 (less 10)
     /// When the assistant weighs taking the renewal on
     /// Then the score is 136: each part counted once, in its own weight
     #[test]
@@ -446,7 +448,7 @@ mod tests {
         );
         player.morale_core.manager_trust = 60;
         player.morale = 70;
-        player.market_value = 1_000_000;
+        player.ovr = 40;
         player.stage_contract_end(Some("2026-10-15".to_string()));
 
         let score = assistant_delegation_score(
