@@ -90,6 +90,14 @@ pub(crate) fn is_world_cup_finals(cup: &League) -> bool {
     is_world_cup_competition(cup) && !is_world_cup_qualifying(cup) && !is_world_cup_playoff(cup)
 }
 
+/// Whether `cup` is World Cup finals with a match still to come on `today` or later.
+pub(crate) fn finals_are_still_to_play(cup: &League, today: &str) -> bool {
+    is_world_cup_finals(cup)
+        && cup.fixtures.iter().any(|fixture| {
+            fixture.status == FixtureStatus::Scheduled && fixture.date.as_str() >= today
+        })
+}
+
 /// The finals' planned last day, including knockout rounds not yet drawn. Actual round dates
 /// take precedence as they appear, so postponements update the reservation.
 pub(crate) fn finals_period(cup: &League) -> Option<(Day, Day)> {
@@ -329,8 +337,8 @@ fn group_admits(group: &[String], code: &str, regions: &HashMap<String, String>)
 /// A team is only placed when the groups after it can still each take one of the teams left,
 /// so the search never backs out of a dead end it could have seen coming. That used to be
 /// unbounded: a pot the caps cannot place was searched through every order the earlier groups
-/// allow, up to g! for g groups (12! is about 4.8 × 10⁸ for a 48-team field), on each of the
-/// draw's 64 reshuffles. The check only prunes branches with no complete placement, so the
+/// allow, up to g! for g groups (12! is about 4.8 × 10⁸ for a 48-team field), per shuffle.
+/// The check only prunes branches with no complete placement, so the
 /// placement found is the one the full search found, and a seed draws the same groups.
 fn place_pot(
     pot: &[String],
@@ -370,24 +378,31 @@ fn can_fill_groups_from(
     groups: &[Vec<String>],
     regions: &HashMap<String, String>,
 ) -> bool {
-    let open_groups: Vec<usize> = (first_group..groups.len()).collect();
-    let free_teams: Vec<usize> = (0..pot.len()).filter(|&team| !used[team]).collect();
-    if free_teams.len() < open_groups.len() {
-        return false;
-    }
-    let fits: Vec<Vec<usize>> = open_groups
+    let open = &groups[first_group..];
+    match_pot(pot, used, open, regions).iter().flatten().count() == open.len()
+}
+
+/// Each team gets the index of its group, or None if it is already used or unmatched.
+fn match_pot(
+    pot: &[String],
+    used: &[bool],
+    groups: &[Vec<String>],
+    regions: &HashMap<String, String>,
+) -> Vec<Option<usize>> {
+    let fits: Vec<Vec<usize>> = groups
         .iter()
-        .map(|&group| {
-            (0..free_teams.len())
-                .filter(|&slot| group_admits(&groups[group], &pot[free_teams[slot]], regions))
+        .map(|group| {
+            (0..pot.len())
+                .filter(|&team| !used[team] && group_admits(group, &pot[team], regions))
                 .collect()
         })
         .collect();
-    let mut team_taken_by: Vec<Option<usize>> = vec![None; free_teams.len()];
-    (0..open_groups.len()).all(|group| {
-        let mut visited = vec![false; free_teams.len()];
-        claim_a_team(group, &fits, &mut team_taken_by, &mut visited)
-    })
+    let mut team_taken_by = vec![None; pot.len()];
+    for group in 0..groups.len() {
+        let mut visited = vec![false; pot.len()];
+        claim_a_team(group, &fits, &mut team_taken_by, &mut visited);
+    }
+    team_taken_by
 }
 
 /// Kuhn's augmenting step: give `group` a team that fits it, moving the team's current group
@@ -415,10 +430,59 @@ fn claim_a_team(
     false
 }
 
-/// Draw the field into groups of four following FIFA rules: pots seeded by world
-/// ranking (the host forced into Pot 1), then a random draw keeping at most one
-/// team per confederation in a group — except UEFA, where two may share one.
-/// Returns the groups as nation codes.
+/// A successful short draw used the first eligible group still missing a team
+/// from this pot. Keep that order unless a later team needs an earlier slot.
+fn short_pot_targets(
+    pot: &[String],
+    groups: &[Vec<String>],
+    regions: &HashMap<String, String>,
+) -> Option<Vec<usize>> {
+    let mut targets = Vec::with_capacity(pot.len());
+    for code in pot {
+        let group = (0..groups.len())
+            .find(|g| !targets.contains(g) && group_admits(&groups[*g], code, regions))?;
+        targets.push(group);
+    }
+    Some(targets)
+}
+
+/// Preserve the order of successful draws. Only the last attempt can relax the limits.
+fn try_draw_pot(
+    pot: &[String],
+    groups: &mut [Vec<String>],
+    regions: &HashMap<String, String>,
+    last_draw: bool,
+) -> bool {
+    let mut used = vec![false; pot.len()];
+    if pot.len() == groups.len() {
+        let placed = place_pot(pot, &mut used, 0, groups, regions);
+        if placed || !last_draw {
+            return placed;
+        }
+    } else if let Some(targets) = short_pot_targets(pot, groups, regions) {
+        for (code, group) in pot.iter().zip(targets) {
+            groups[group].push(code.clone());
+        }
+        return true;
+    }
+
+    // A maximum matching leaves the fewest teams over the limit. Each unmatched
+    // team still has a distinct place because no pot exceeds the group count.
+    let targets = match_pot(pot, &used, groups, regions);
+    if !last_draw && targets.contains(&None) {
+        return false;
+    }
+    let mut open = (0..groups.len()).filter(|group| !targets.contains(&Some(*group)));
+    for (code, &target) in pot.iter().zip(&targets) {
+        if let Some(group) = target.or_else(|| open.next()) {
+            groups[group].push(code.clone());
+        }
+    }
+    true
+}
+
+/// Draw one nation per pot into each group, with the host seeded in pot one.
+/// Only the last pot can be short. Keep the confederation limits whenever possible.
 fn draw_world_cup_groups(
     game: &Game,
     field_codes: &[String],
@@ -444,46 +508,20 @@ fn draw_world_cup_groups(
     // Round up so every team lands in a group: a field that is not a multiple of
     // four yields a few groups of three rather than silently dropping teams.
     let group_count = crate::group_stage::group_count(ranked.len(), GROUP_SIZE);
-    let mut groups: Vec<Vec<String>> = vec![Vec::new(); group_count];
-
-    for pot_index in 0..GROUP_SIZE {
-        let start = pot_index * group_count;
-        let end = ((pot_index + 1) * group_count).min(ranked.len());
-        if start >= end {
-            break;
-        }
-        let mut pot: Vec<String> = ranked[start..end].to_vec();
-        // A short final pot (degenerate field) can't fill one team per group, so
-        // skip the constraint search and distribute it directly.
-        let mut placed = pot.len() < group_count;
-        // Reshuffle a few times until the confederation constraint is satisfiable.
-        if !placed {
-            for _ in 0..64 {
-                pot.shuffle(rng);
-                let mut used = vec![false; pot.len()];
-                let mut trial = groups.clone();
-                if place_pot(&pot, &mut used, 0, &mut trial, &regions) {
-                    groups = trial;
-                    placed = true;
-                    break;
-                }
-            }
-        }
-        if !placed || pot.len() < group_count {
-            // Either the constraint was unsatisfiable for a full pot, or this is
-            // the short final pot. Still honour the confederation cap: drop each
-            // team into the smallest group that admits it, falling back to an
-            // even modulo spread only when no group can (an over-constrained
-            // degenerate field).
+    // A failed search rules out every order of this pot. Only a fresh draw of
+    // the earlier pots can change which groups are open to its teams.
+    const MAX_DRAWS: usize = 64;
+    let mut groups = vec![Vec::new(); group_count];
+    'draw: for attempt in 1..=MAX_DRAWS {
+        for entrants in ranked.chunks(group_count) {
+            let mut pot = entrants.to_vec();
             pot.shuffle(rng);
-            for (offset, code) in pot.iter().enumerate() {
-                let target = (0..group_count)
-                    .filter(|&g| group_admits(&groups[g], code, &regions))
-                    .min_by_key(|&g| groups[g].len())
-                    .unwrap_or(offset % group_count);
-                groups[target].push(code.clone());
+            if !try_draw_pot(&pot, &mut groups, &regions, attempt == MAX_DRAWS) {
+                groups.iter_mut().for_each(Vec::clear);
+                continue 'draw;
             }
         }
+        break;
     }
     groups
 }
@@ -2083,6 +2121,159 @@ mod tests {
         game.legacy_world_cup_draw = legacy;
         let mut rng = game.world_cup_rng(WorldCupStream::Draw, 2026);
         draw_world_cup_groups(&game, &field, None, &BTreeMap::new(), &mut rng)
+    }
+
+    fn ranked_nations(codes: &str) -> Vec<String> {
+        codes.split_whitespace().map(str::to_owned).collect()
+    }
+
+    fn draw_in_rank_order(field: &[String], seed: u64) -> (Vec<Vec<String>>, u32) {
+        let mut game = empty_game();
+        game.seed = seed;
+        for (rank, code) in field.iter().enumerate() {
+            game.world_history.seed_ranking(code, 2000.0 - rank as f64);
+        }
+        let mut rng = game.world_cup_rng(WorldCupStream::Draw, 2026);
+        let groups = draw_world_cup_groups(&game, field, None, &BTreeMap::new(), &mut rng);
+        (groups, rng.random())
+    }
+
+    fn field_with_nine_european_teams_in_pot_three() -> Vec<String> {
+        ranked_nations(
+            "FR ENG ES DE IT PT JP KR IR SA QA AE
+             NL BE HR CH DK AT MA SN EG NG CM GH
+             UA TR PL RS RU SE NO CZ GR BR AR UY
+             HU UZ CN IQ TH CI DZ TN ZA CO CL PE",
+        )
+    }
+
+    fn assert_pot_membership(field: &[String], groups: &[Vec<String>]) {
+        for (index, pot) in field.chunks(groups.len()).enumerate() {
+            let mut drawn: Vec<_> = groups.iter().filter_map(|group| group.get(index)).collect();
+            let mut expected: Vec<_> = pot.iter().collect();
+            drawn.sort();
+            expected.sort();
+            assert_eq!(drawn, expected, "pot {}", index + 1);
+        }
+    }
+
+    fn groups_over_the_limit(groups: &[Vec<String>]) -> usize {
+        groups
+            .iter()
+            .filter(|group| {
+                let mut counts = HashMap::new();
+                group.iter().any(|code| {
+                    let region = nations::region_for_code(code);
+                    let count = counts.entry(region).or_insert(0);
+                    *count += 1;
+                    *count > if region == "europe" { 2 } else { 1 }
+                })
+            })
+            .count()
+    }
+
+    /// Given nine European teams in pot three and a first draw with fewer than nine places
+    /// for them (seed 5), when the field is drawn, then every group gets one team per pot
+    /// and the new draw keeps the limits.
+    #[test]
+    fn a_blocked_pot_gets_a_fresh_draw_that_keeps_the_limits() {
+        let field = field_with_nine_european_teams_in_pot_three();
+        for seed in 0..16 {
+            let (groups, _) = draw_in_rank_order(&field, seed);
+            assert_eq!(groups.len(), 12);
+            assert!(
+                groups.iter().all(|group| group.len() == 4),
+                "seed {seed}: {groups:?}"
+            );
+            assert_pot_membership(&field, &groups);
+            assert_eq!(groups_over_the_limit(&groups), 0, "seed {seed}");
+        }
+    }
+
+    /// Given 25 European teams for 24 places, when all 48 teams are drawn, then the draw
+    /// finishes within five seconds and only one group of four exceeds the limit.
+    #[test]
+    fn an_impossible_draw_finishes_quickly_with_only_one_group_over_the_limit() {
+        let field = ranked_nations(
+            "FR ENG ES DE IT PT NL BE HR CH DK AT
+             UA TR PL RS RU SE NO CZ GR HU RO JP
+             MA SN EG NG CM GH BR AR UY CO CL PE
+             SCO WAL KR IR SA QA AE UZ CI DZ TN ZA",
+        );
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let entrants = field.clone();
+        std::thread::spawn(move || {
+            sender.send(draw_in_rank_order(&entrants, 1).0).unwrap();
+        });
+        let groups = receiver
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("the 48-team draw was still running after five seconds");
+
+        assert_eq!(groups.len(), 12);
+        assert!(groups.iter().all(|group| group.len() == 4));
+        assert_pot_membership(&field, &groups);
+        assert_eq!(groups_over_the_limit(&groups), 1);
+    }
+
+    /// Given a short pot where Italy can take the only group open to Saudi Arabia,
+    /// when the field is drawn, then the two go to separate groups of four
+    /// and the other two groups keep three teams.
+    #[test]
+    fn a_short_pot_leaves_groups_of_three_or_four_within_the_limits() {
+        let field = ranked_nations("FR ENG ES DE JP KR IR MA BR AR UY CO SA IT");
+        let (groups, _) = draw_in_rank_order(&field, 11);
+        let mut sizes: Vec<_> = groups.iter().map(Vec::len).collect();
+        sizes.sort_unstable();
+        assert_eq!(sizes, [3, 3, 4, 4]);
+        assert_pot_membership(&field, &groups);
+        assert_eq!(groups_over_the_limit(&groups), 0);
+    }
+
+    /// Given two European teams in a short last pot, which about one draw in five leaves with a
+    /// single group open to them, when the field is drawn, then it is drawn afresh until both fit.
+    #[test]
+    fn a_blocked_short_pot_gets_a_fresh_draw_that_keeps_the_limits() {
+        let field = ranked_nations("FR ENG JP BR ES DE MA US IT PT SN UY NL BE");
+        for seed in 0..32 {
+            let (groups, _) = draw_in_rank_order(&field, seed);
+            assert_pot_membership(&field, &groups);
+            assert_eq!(groups_over_the_limit(&groups), 0, "seed {seed}: {groups:?}");
+        }
+    }
+
+    /// Given a seed that already placed all four pots, when the same field is drawn,
+    /// then both the groups and the next number from the draw stay the same.
+    #[test]
+    fn a_successful_draw_keeps_its_groups_and_the_next_random_number() {
+        let field = field_with_nine_european_teams_in_pot_three();
+        let (groups, next) = draw_in_rank_order(&field, 0);
+        let expected = [
+            "IT BE AR CN",
+            "IR DK CZ ZA",
+            "JP CM UA PE",
+            "DE MA NO TH",
+            "ENG NG RS CL",
+            "FR NL BR TN",
+            "KR SN SE HU",
+            "ES CH UY UZ",
+            "QA EG RU CO",
+            "PT GH PL IQ",
+            "SA AT TR CI",
+            "AE HR GR DZ",
+        ];
+        assert_eq!(groups, expected.map(ranked_nations).to_vec());
+        assert_eq!(next, 1_572_227_636);
+    }
+
+    /// Given a short last pot that already fitted the limits, when the same field is drawn,
+    /// then both the groups and the next number from the draw stay the same.
+    #[test]
+    fn a_successful_short_pot_keeps_its_groups_and_the_next_random_number() {
+        let field = ranked_nations("FR ENG ES DE JP KR IR MA BR AR UY CO IT PT");
+        let (groups, next) = draw_in_rank_order(&field, 0);
+        let expected = ["ENG KR AR PT", "FR IR BR IT", "ES JP UY", "DE MA CO"];
+        assert_eq!(groups, expected.map(ranked_nations).to_vec());
+        assert_eq!(next, 1_572_227_636);
     }
 
     fn world_cup_staged_by(seed: u64) -> (Vec<Vec<String>>, Vec<String>) {

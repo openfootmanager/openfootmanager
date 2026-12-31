@@ -1,0 +1,215 @@
+//! The two clubs the renewal and planning tests play with.
+
+use chrono::{Duration, NaiveDate, TimeZone, Utc};
+use domain::manager::Manager;
+use domain::player::{Player, Position};
+use domain::team::Team;
+
+use crate::clock::GameClock;
+use crate::game::Game;
+use crate::test_support::uniform_attributes;
+
+pub(crate) const TODAY: (i32, u32, u32) = (2026, 8, 3);
+
+pub(crate) fn today() -> NaiveDate {
+    NaiveDate::from_ymd_opt(TODAY.0, TODAY.1, TODAY.2).unwrap()
+}
+
+pub(crate) fn player(
+    id: &str,
+    team_id: &str,
+    position: Position,
+    ovr: u8,
+    age: i32,
+    days_left: i64,
+) -> Player {
+    let born = format!("{}-01-01", TODAY.0 - age);
+    let mut player = Player::new(
+        id.to_string(),
+        id.to_string(),
+        id.to_string(),
+        born,
+        "England".to_string(),
+        position,
+        uniform_attributes(ovr),
+    );
+    player.team_id = Some(team_id.to_string());
+    player.ovr = ovr;
+    player.stage_wage(1_000);
+    player.stage_contract_end(Some(
+        (today() + Duration::days(days_left))
+            .format("%Y-%m-%d")
+            .to_string(),
+    ));
+    player
+}
+
+pub(crate) fn free_agent(id: &str, position: Position, ovr: u8) -> Player {
+    let mut agent = player(id, "ai", position, ovr, 27, 1_000);
+    agent.team_id = None;
+    agent.stage_contract_end(None);
+    agent.stage_wage(0);
+    agent
+}
+
+fn team(id: &str) -> Team {
+    let mut team = Team::new(
+        id.to_string(),
+        id.to_string(),
+        id.to_uppercase(),
+        "England".to_string(),
+        "London".to_string(),
+        "Ground".to_string(),
+        20_000,
+    );
+    team.wage_budget = 10_000_000;
+    team
+}
+
+/// Two clubs of nineteen — one over the planning target, and a senior over
+/// the planning margin in every group, so nobody is needed for depth unless
+/// a test says so — every contract long, rated 60, aged 26.
+pub(crate) fn world() -> Game {
+    let clock = GameClock::new(
+        Utc.with_ymd_and_hms(TODAY.0, TODAY.1, TODAY.2, 12, 0, 0)
+            .unwrap(),
+    );
+    let mut manager = Manager::new(
+        "mgr".to_string(),
+        "Test".to_string(),
+        "Manager".to_string(),
+        "1980-01-01".to_string(),
+        "England".to_string(),
+    );
+    manager.hire("user".to_string());
+    let players = ["user", "ai"].into_iter().flat_map(squad).collect();
+    Game::new(
+        clock,
+        manager,
+        vec![team("user"), team("ai")],
+        players,
+        vec![],
+        vec![],
+    )
+}
+
+/// Nineteen seniors of `club`, rated 60, aged 26, with long contracts.
+fn squad(club: &str) -> Vec<Player> {
+    let mut players = Vec::new();
+    for (group, count) in [
+        (Position::Goalkeeper, 3),
+        (Position::Defender, 6),
+        (Position::Midfielder, 6),
+        (Position::Forward, 4),
+    ] {
+        for i in 0..count {
+            players.push(player(
+                &format!("{club}_{group:?}{i}"),
+                club,
+                group.clone(),
+                60,
+                26,
+                1_000,
+            ));
+        }
+    }
+    players
+}
+
+pub(crate) fn review_day() -> u32 {
+    crate::ai_tactics::review_weekday("ai")
+}
+
+/// A second AI club, with the same squad as "ai", that reviews on the same day.
+pub(crate) fn add_club_reviewing_with_ai(game: &mut Game) -> String {
+    let id = (0..)
+        .map(|n| format!("ai{n}"))
+        .find(|id| crate::ai_tactics::review_weekday(id) == review_day())
+        .unwrap();
+    game.teams.push(team(&id));
+    game.players.extend(squad(&id));
+    id
+}
+
+/// "ai" and a second club that reviews on the same day, each with only `keepers` senior keepers, and
+/// one free keeper both can afford.
+pub(crate) fn two_clubs_with_keepers(keepers: usize) -> Game {
+    let mut game = world();
+    let other = add_club_reviewing_with_ai(&mut game);
+    for club in ["ai", other.as_str()] {
+        for surplus in keepers..3 {
+            let id = format!("{club}_Goalkeeper{surplus}");
+            game.players.retain(|player| player.id != id);
+        }
+    }
+    game.players
+        .push(free_agent("free_keeper", Position::Goalkeeper, 70));
+    game
+}
+
+/// How many days apart the days are on which clubs take their turns.
+pub(crate) const DAILY: i64 = 1;
+pub(crate) const WEEKLY: i64 = 7;
+
+/// The club that signs "free_keeper" if `step` is played today and on nineteen later days, each
+/// time from the same squads.
+pub(crate) fn signings_on_20_days(
+    game: &Game,
+    days_apart: i64,
+    step: fn(&mut Game),
+) -> Vec<String> {
+    (0..20)
+        .map(|turn| {
+            let mut day = game.clone();
+            day.clock.advance_days(turn * days_apart);
+            step(&mut day);
+            let keeper = day.players.iter().find(|p| p.id == "free_keeper").unwrap();
+            keeper.team_id.clone().expect("a club signs him")
+        })
+        .collect()
+}
+
+pub(crate) fn assert_list_order_changes_no_signing(
+    game: &Game,
+    days_apart: i64,
+    step: fn(&mut Game),
+) {
+    let mut reordered = game.clone();
+    reordered.teams.reverse();
+    assert_eq!(
+        signings_on_20_days(game, days_apart, step),
+        signings_on_20_days(&reordered, days_apart, step)
+    );
+}
+
+pub(crate) fn assert_replaying_repeats_the_signings(
+    game: &Game,
+    days_apart: i64,
+    step: fn(&mut Game),
+) {
+    assert_eq!(
+        signings_on_20_days(game, days_apart, step),
+        signings_on_20_days(game, days_apart, step)
+    );
+}
+
+pub(crate) fn assert_each_club_signs_him_some_day(
+    game: &Game,
+    days_apart: i64,
+    step: fn(&mut Game),
+) {
+    let signings = signings_on_20_days(game, days_apart, step);
+    for club in &game.teams[1..] {
+        assert!(signings.contains(&club.id), "{} never", club.id);
+    }
+}
+
+pub(crate) fn contract_end(game: &Game, id: &str) -> String {
+    game.players
+        .iter()
+        .find(|p| p.id == id)
+        .unwrap()
+        .contract_end()
+        .unwrap()
+        .to_string()
+}
