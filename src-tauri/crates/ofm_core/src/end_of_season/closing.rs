@@ -720,6 +720,48 @@ mod tests {
         assert!(renewed.fixtures.iter().all(|f| f.date > today.to_iso()));
     }
 
+    /// Given England's cup, played out in January, when its leagues end on an ordinary day,
+    /// then both divisions have their four weeks of friendlies in July.
+    #[test]
+    fn a_country_with_a_finished_cup_still_has_a_preseason() {
+        let mut game = england_after_a_rollover_abroad();
+        let clubs: Vec<String> = FIRST
+            .iter()
+            .chain(&SECOND)
+            .map(|id| id.to_string())
+            .collect();
+        let mut cup = crate::schedule::generate_knockout_cup(
+            "Cup",
+            2027,
+            &clubs,
+            Day::from_ymd(2028, 1, 8).unwrap().midnight(),
+            CompetitionType::Cup,
+            CompetitionScope::Domestic,
+        );
+        cup.country_id = Some("ENG".into());
+        for tie in &mut cup.fixtures {
+            tie.status = FixtureStatus::Completed;
+            tie.result = Some(MatchResult {
+                home_goals: 1,
+                ..Default::default()
+            });
+        }
+        game.competitions.push(cup);
+
+        end_the_day(&mut game, march(14));
+
+        for id in ["eng-1", "eng-2"] {
+            let friendlies: Vec<_> = table(&game, id)
+                .fixtures
+                .iter()
+                .filter(|f| f.competition == domain::league::FixtureCompetition::Friendly)
+                .map(|f| f.date.as_str())
+                .collect();
+            assert_eq!(friendlies.len(), 8, "{id}");
+            assert!(friendlies.iter().all(|date| date.starts_with("2028-07-")));
+        }
+    }
+
     /// Given a manager sacked in England, when the last match there ends,
     /// then England still waits for the end-of-season screen.
     #[test]

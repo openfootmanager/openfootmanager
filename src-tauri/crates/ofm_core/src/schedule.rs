@@ -612,9 +612,19 @@ pub fn generate_preseason_friendlies(
 /// rounds in South America and four elsewhere. Past dates are never created.
 /// A friendly that clashes with anything else is not handled here: the calendar
 /// sweep drops it, because a friendly always yields.
+///
+/// Only competitions still to begin say when the season opens: a cup already played, or a
+/// continental one under way, belongs to the season before. The break between the halves of a split
+/// season is no preseason, so clubs whose league has begun get none.
 pub fn append_preseason_friendlies(competitions: &mut [League], today: Day) {
+    let clubs_in_season: std::collections::HashSet<String> = competitions
+        .iter()
+        .filter(|competition| is_domestic_league(competition) && has_begun(competition))
+        .flat_map(|league| league.participant_ids.iter().cloned())
+        .collect();
     let competitive_dates: Vec<(String, Day)> = competitions
         .iter()
+        .filter(|competition| !has_begun(competition))
         .flat_map(|competition| competition.fixtures.iter())
         .filter(|fixture| fixture.competition != FixtureCompetition::Friendly)
         .filter_map(|fixture| {
@@ -628,15 +638,19 @@ pub fn append_preseason_friendlies(competitions: &mut [League], today: Day) {
         .flatten()
         .collect();
 
-    for competition in competitions.iter_mut().filter(|competition| {
-        competition.kind == CompetitionType::League
-            && competition.scope == CompetitionScope::Domestic
-    }) {
-        if competition
+    for competition in competitions
+        .iter_mut()
+        .filter(|competition| is_domestic_league(competition))
+    {
+        let has_friendlies = competition
             .fixtures
             .iter()
-            .any(|fixture| fixture.competition == FixtureCompetition::Friendly)
-        {
+            .any(|fixture| fixture.competition == FixtureCompetition::Friendly);
+        let is_in_season = competition
+            .participant_ids
+            .iter()
+            .any(|club| clubs_in_season.contains(club));
+        if has_friendlies || is_in_season {
             continue;
         }
         let Some(first_date) = competitive_dates
@@ -668,6 +682,17 @@ pub fn append_preseason_friendlies(competitions: &mut [League], today: Day) {
                 .collect::<Vec<_>>();
         append_fixtures(competition, friendlies);
     }
+}
+
+fn is_domestic_league(competition: &League) -> bool {
+    competition.kind == CompetitionType::League && competition.scope == CompetitionScope::Domestic
+}
+
+fn has_begun(competition: &League) -> bool {
+    competition.fixtures.iter().any(|fixture| {
+        fixture.competition != FixtureCompetition::Friendly
+            && fixture.status == FixtureStatus::Completed
+    })
 }
 
 pub fn append_fixtures(league: &mut League, mut additional_fixtures: Vec<Fixture>) {
@@ -887,6 +912,31 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Given a split season whose opening half has been played and whose closing half has not begun,
+    /// when friendlies are added in the break, then the closing half gets none.
+    #[test]
+    fn the_break_between_two_halves_brings_no_friendlies() {
+        let teams: Vec<String> = (0..4).map(|i| format!("team-{i}")).collect();
+        let mut halves = [("Opening", 2), ("Closing", 7)].map(|(name, month)| {
+            let start = Day::from_ymd(2035, month, 1).unwrap().midnight();
+            let mut half = generate_league(name, 2035, &teams, start);
+            half.scope = CompetitionScope::Domestic;
+            half
+        });
+        for fixture in &mut halves[0].fixtures {
+            fixture.status = FixtureStatus::Completed;
+        }
+
+        append_preseason_friendlies(&mut halves, Day::from_ymd(2035, 6, 1).unwrap());
+
+        assert!(
+            halves
+                .iter()
+                .flat_map(|half| &half.fixtures)
+                .all(|fixture| fixture.competition != FixtureCompetition::Friendly)
+        );
     }
 
     #[test]
