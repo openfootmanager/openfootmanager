@@ -9,11 +9,9 @@ use crate::mcp_server::context::McpContext;
 use crate::mcp_server::tools_impl::helpers::{
     age_from_dob, format_position, require_game, serde_label,
 };
-use ofm_core::contracts::RenewalFinancialProjection;
 use ofm_core::game::Game;
 use ofm_core::player_knowledge::{
-    passes_wage_filter, player_knowledge, KnowledgeView, PlayerKnowledge, VisibleExpectedWage,
-    VisibleWage,
+    passes_wage_filter, player_knowledge, KnowledgeView, PlayerKnowledge, VisibleWage,
 };
 use ofm_core::state::Career;
 use ofm_core::transfers::TransferBidFinancialProjection;
@@ -385,26 +383,21 @@ pub fn transfer_free_agent_preview(
     player_id: String,
     weekly_wage: u32,
 ) -> Result<FreeAgentPreview, String> {
-    let response = crate::commands::contracts::preview_free_agent_contract_impact_internal(
-        &ctx.state_manager,
-        &player_id,
-        weekly_wage,
-    )?;
-    let game = require_game(&ctx.state_manager)?;
-    let expected = ofm_core::contracts::free_agent_expected_wage(&game, &player_id)?;
-    Ok(free_agent_preview_of(
-        weekly_wage,
-        expected,
-        &response.projection,
-    ))
+    ctx.state_manager
+        .get_game(|game| free_agent_preview_in(game, &player_id, weekly_wage))
+        .ok_or_else(|| "be.error.noActiveGameSession".to_string())?
 }
 
-fn free_agent_preview_of(
+/// The projection and the wage he would ask, both of `game`: read one after the other from the live
+/// game, they could be of two different clubs.
+fn free_agent_preview_in(
+    game: &Game,
+    player_id: &str,
     weekly_wage: u32,
-    expected: VisibleExpectedWage,
-    p: &RenewalFinancialProjection,
-) -> FreeAgentPreview {
-    FreeAgentPreview {
+) -> Result<FreeAgentPreview, String> {
+    let p = ofm_core::contracts::project_free_agent_contract_impact(game, player_id, weekly_wage)?;
+    let expected = ofm_core::contracts::free_agent_expected_wage(game, player_id)?;
+    Ok(FreeAgentPreview {
         weekly_wage,
         expected_weekly_wage: expected.from,
         expected_weekly_wage_to: expected.to,
@@ -416,7 +409,7 @@ fn free_agent_preview_of(
         projected_cash_runway_weeks: p.projected_cash_runway_weeks,
         currently_over_budget: p.currently_over_budget,
         policy_allows: p.policy_allows,
-    }
+    })
 }
 
 // ─── info_player_stats ──────────────────────────────────────────────────────
@@ -432,7 +425,7 @@ mod market_tests {
     use ofm_core::clock::GameClock;
     use ofm_core::game::{Game, ScoutedPlayer};
 
-    const MY_CLUB: &str = "mine";
+    pub(super) const MY_CLUB: &str = "mine";
 
     fn attributes(value: u8) -> PlayerAttributes {
         PlayerAttributes {
@@ -458,7 +451,7 @@ mod market_tests {
         }
     }
 
-    fn player(id: &str, team_id: Option<&str>, ovr: u8, wage: u32) -> Player {
+    pub(super) fn player(id: &str, team_id: Option<&str>, ovr: u8, wage: u32) -> Player {
         let mut player = Player::new(
             id.to_string(),
             id.to_string(),
@@ -477,7 +470,7 @@ mod market_tests {
     /// My club and "rival" play in division one; "faraway" plays in division two. Besides my own
     /// player and one I loaned out, the market has a division rival (rating 71, wage 12 345), a
     /// player my scout reported on (wage 15 843), a stranger in division two and a free agent.
-    fn world(manager_club: Option<&str>) -> Game {
+    pub(super) fn world(manager_club: Option<&str>) -> Game {
         let mut manager = Manager::new(
             "m1".to_string(),
             "A".to_string(),
@@ -519,14 +512,19 @@ mod market_tests {
             division("division-one", &[MY_CLUB, "rival"]),
             division("division-two", &["faraway", "other"]),
         ];
+        scout(&mut game, "scouted");
+        game
+    }
+
+    /// Puts my scout's current report on `player_id` in `game`.
+    pub(super) fn scout(game: &mut Game, player_id: &str) {
         game.scouted_players.push(ScoutedPlayer {
-            player_id: "scouted".to_string(),
+            player_id: player_id.to_string(),
             scouted_on: "2026-09-01".to_string(),
             attributes: attributes(60),
             potential: None,
             scout_name: None,
         });
-        game
     }
 
     fn ids(market: &mcp_results::transfers::TransferMarket) -> Vec<&str> {
@@ -609,9 +607,8 @@ mod market_tests {
 
 #[cfg(test)]
 mod bid_answer_tests {
-    use super::{bid_preview_of, free_agent_preview_of, suggested_fee_the_club_may_see};
-    use ofm_core::contracts::RenewalFinancialProjection;
-    use ofm_core::player_knowledge::{PlayerKnowledge, VisibleExpectedWage, VisibleWage};
+    use super::{bid_preview_of, suggested_fee_the_club_may_see};
+    use ofm_core::player_knowledge::{PlayerKnowledge, VisibleWage};
     use ofm_core::transfers::TransferBidFinancialProjection;
 
     fn projection() -> TransferBidFinancialProjection {
@@ -780,32 +777,45 @@ mod bid_answer_tests {
         );
         assert!(preview.blocked_by_wage_policy);
     }
+}
 
-    /// Given a free agent who would ask between 5,500 and 8,000
-    /// When the agent previews an offer of 6,750
-    /// Then the preview gives the range beside the offer
+#[cfg(test)]
+mod free_agent_preview_tests {
+    use super::free_agent_preview_in;
+    use super::market_tests::{player, scout, world, MY_CLUB};
+    use domain::team::Team;
+    use ofm_core::game::Game;
+
+    /// The market's world, where my club pays its one player of its own 5,000 a week and "free" is a
+    /// free agent of 26 rated 45 who asks 6,500 of it.
+    fn world_with_a_free_agent() -> Game {
+        let mut game = world(Some(MY_CLUB));
+        let mut club = Team::new(
+            MY_CLUB.to_string(),
+            "My Club".to_string(),
+            "MIN".to_string(),
+            "GB".to_string(),
+            "Town".to_string(),
+            "Ground".to_string(),
+            20_000,
+        );
+        club.reputation = 50;
+        game.teams = vec![club];
+        game.players = vec![
+            player("own", Some(MY_CLUB), 75, 5_000),
+            player("free", None, 45, 0),
+        ];
+        game
+    }
+
+    /// Given a free agent nobody scouted, who asks 6,500, and a club that pays 5,000 a week
+    /// When the agent previews an offer of 6,750 to him
+    /// Then what he asks is 5,500 to 8,000, beside the bill of 11,750 the offer would make, both
+    ///      worked out from the one game the preview was given
     #[test]
-    fn a_free_agents_preview_gives_the_range_he_would_ask_in() {
-        let projection = RenewalFinancialProjection {
-            current_annual_wage_bill: 10_000,
-            projected_annual_wage_bill: 16_750,
-            annual_wage_budget: 50_000,
-            annual_soft_cap: 55_000,
-            current_weekly_wage_spend: 10_000,
-            projected_weekly_wage_spend: 16_750,
-            current_cash_runway_weeks: None,
-            projected_cash_runway_weeks: None,
-            currently_over_budget: false,
-            policy_allows: true,
-        };
-        let expected = VisibleExpectedWage {
-            from: 5_500,
-            to: Some(8_000),
-        };
+    fn a_strangers_preview_gives_the_range_he_would_ask_in() {
+        let preview = free_agent_preview_in(&world_with_a_free_agent(), "free", 6_750).unwrap();
 
-        let preview = free_agent_preview_of(6_750, expected, &projection);
-
-        assert_eq!(preview.weekly_wage, 6_750);
         assert_eq!(
             (
                 preview.expected_weekly_wage,
@@ -813,6 +823,32 @@ mod bid_answer_tests {
             ),
             (5_500, Some(8_000))
         );
-        assert_eq!(preview.projected_weekly_wage_spend, 16_750);
+        assert_eq!(
+            (
+                preview.weekly_wage,
+                preview.current_weekly_wage_spend,
+                preview.projected_weekly_wage_spend
+            ),
+            (6_750, 5_000, 11_750)
+        );
+    }
+
+    /// Given the same free agent with a current scout report
+    /// When the agent previews an offer to him
+    /// Then what he asks is exactly 6,500
+    #[test]
+    fn a_scouted_free_agents_preview_gives_exactly_what_he_asks() {
+        let mut game = world_with_a_free_agent();
+        scout(&mut game, "free");
+
+        let preview = free_agent_preview_in(&game, "free", 6_750).unwrap();
+
+        assert_eq!(
+            (
+                preview.expected_weekly_wage,
+                preview.expected_weekly_wage_to
+            ),
+            (6_500, None)
+        );
     }
 }
