@@ -6,11 +6,12 @@ use crate::career::settle_calendar_from;
 use crate::catchup::is_national_team_competition;
 use crate::clock::GameClock;
 use crate::game::Game;
+use crate::generator::opening_player_age;
 use crate::morale::NEUTRAL_MORALE;
 use crate::stable_hash::stable_hash;
 use crate::turn::missed_days::{next_unplayed_day, play_past_season};
 use domain::date::Day;
-use domain::player::{Player, PlayerMoraleCore};
+use domain::player::{Injury, Player, PlayerMoraleCore, SquadRole};
 
 /// How long after 1 July of its year a season can last. A calendar with a match later than that is
 /// one that never ends.
@@ -18,6 +19,11 @@ const LONGEST_SEASON_DAYS: i64 = 500;
 
 /// How many threads the matches of a day may use. The seasons are spread over threads already.
 const MATCH_THREADS: usize = 1;
+
+const ADULT_AGE: i32 = 18;
+
+/// Nobody younger on 1 July plays that season while his club has eleven others.
+const LEAST_PLAYING_AGE: i32 = 16;
 
 /// A copy of `world` that has played its season of `year`: every match of its leagues and cups. The
 /// cups have the clubs they open the career with.
@@ -52,7 +58,10 @@ fn set_back(copy: &mut Game, year: i32) {
 
     // A side is picked by its players' own positions, which a career settles as it begins.
     crate::player_identity::upgrade_game_player_identities(copy);
-    copy.players.iter_mut().for_each(make_ready);
+    for player in &mut copy.players {
+        make_ready(player);
+        hold_back_the_young(player, year);
+    }
     for team in &mut copy.teams {
         team.form.clear();
     }
@@ -69,6 +78,26 @@ fn make_ready(player: &mut Player) {
     player.injury = None;
 }
 
+/// Leaves `player` out of the matches he was too young for in `year`. Under eighteen he was in the
+/// academy, whose players make up a short squad.
+///
+/// Under sixteen he is also held to be hurt, because the match-day pool calls on the hurt in exactly
+/// the case such a boy may play: his club has no eleven without him.
+fn hold_back_the_young(player: &mut Player, year: i32) {
+    let Some(age) = opening_player_age(&player.date_of_birth, year) else {
+        return;
+    };
+    if age < ADULT_AGE {
+        player.squad_role = SquadRole::Youth;
+    }
+    if age < LEAST_PLAYING_AGE {
+        player.injury = Some(Injury {
+            name: "too young".to_string(),
+            days_remaining: 1,
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::play_on_a_copy;
@@ -79,7 +108,8 @@ mod tests {
     use crate::player_identity::upgrade_game_player_identities;
     use crate::schedule::league_table_legs;
     use domain::league::CompetitionType;
-    use domain::player::PlayerAttributes;
+    use domain::player::{PlayerAttributes, Position, SquadRole};
+    use std::collections::{BTreeSet, HashMap};
 
     const LAST_SEASON: i32 = START_YEAR - 1;
 
@@ -174,5 +204,95 @@ mod tests {
         let played = play_on_a_copy(&world, LAST_SEASON);
 
         assert!(facts_of(&played) == facts_of(&world));
+    }
+
+    const GROWN: &str = "2000-01-01";
+    /// Seventeen on 1 July 2032.
+    const SEVENTEEN: &str = "2015-01-01";
+    const FOURTEEN: &str = "2018-01-01";
+
+    /// A world in which every club has `grown` adults and `seventeen` players of that age when its last
+    /// season begins, and the rest of its squad is fourteen.
+    fn world_of_ages(grown: usize, seventeen: usize) -> Game {
+        let mut world = world();
+        upgrade_game_player_identities(&mut world);
+        // The keepers first, so that every club has a grown one.
+        world
+            .players
+            .sort_by_key(|player| player.natural_position != Position::Goalkeeper);
+        let mut counted: HashMap<String, usize> = HashMap::new();
+        for player in &mut world.players {
+            let Some(club) = player.team_id.clone() else {
+                continue;
+            };
+            let place = counted.entry(club).or_default();
+            let born = if *place < grown {
+                GROWN
+            } else if *place < grown + seventeen {
+                SEVENTEEN
+            } else {
+                FOURTEEN
+            };
+            *place += 1;
+            player.date_of_birth = born.to_string();
+            player.squad_role = SquadRole::Senior;
+        }
+        world
+    }
+
+    /// The clubs that had somebody `born` that day in a match.
+    fn clubs_that_fielded<'a>(played: &'a Game, born: &str) -> BTreeSet<&'a str> {
+        played
+            .players
+            .iter()
+            .filter(|player| player.date_of_birth == born && player.stats.appearances > 0)
+            .filter_map(|player| player.team_id.as_deref())
+            .collect()
+    }
+
+    /// Given a world whose clubs have eighteen adults each when their last season begins, a keeper
+    ///       among them, and otherwise players of seventeen
+    /// When that season is played
+    /// Then nobody of seventeen plays
+    #[test]
+    fn a_club_with_enough_adults_plays_nobody_under_eighteen() {
+        let world = world_of_ages(18, 100);
+        assert!(
+            world
+                .players
+                .iter()
+                .any(|player| player.date_of_birth == SEVENTEEN)
+        );
+
+        let played = play_on_a_copy(&world, LAST_SEASON);
+
+        assert_eq!(clubs_that_fielded(&played, SEVENTEEN), BTreeSet::new());
+    }
+
+    /// Given a world whose clubs have fourteen adults each, two players of seventeen, and otherwise
+    ///       boys of fourteen
+    /// When that season is played
+    /// Then the players of seventeen fill in, and no boy plays though the squads stay short
+    #[test]
+    fn a_short_club_plays_its_youth_but_nobody_under_sixteen() {
+        let world = world_of_ages(14, 2);
+
+        let played = play_on_a_copy(&world, LAST_SEASON);
+
+        assert_ne!(clubs_that_fielded(&played, SEVENTEEN), BTreeSet::new());
+        assert_eq!(clubs_that_fielded(&played, FOURTEEN), BTreeSet::new());
+    }
+
+    /// Given a world whose clubs have ten players each, and otherwise boys of fourteen
+    /// When that season is played
+    /// Then every club puts out its boys, because it has no eleven without them
+    #[test]
+    fn a_club_without_eleven_others_plays_its_boys() {
+        let world = world_of_ages(10, 0);
+
+        let played = play_on_a_copy(&world, LAST_SEASON);
+
+        let clubs: BTreeSet<&str> = world.teams.iter().map(|team| team.id.as_str()).collect();
+        assert_eq!(clubs_that_fielded(&played, FOURTEEN), clubs);
     }
 }
