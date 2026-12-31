@@ -2386,6 +2386,88 @@ mod tests {
         game
     }
 
+    /// The league of `make_round_summary_game` on 15 June: "fix2", between two other clubs, is
+    /// today, the user's own match is three days away, and a match of the week before has been
+    /// played. The user has reserves enough that no injury on the way leaves him short of eleven.
+    fn make_game_with_another_clubs_match_today() -> Game {
+        let mut game = make_round_summary_game();
+        let mut league = game.league.take().expect("the game has a league");
+        league.fixtures[0].date = "2025-06-18".to_string();
+        let mut last_week = league.fixtures[1].clone();
+        last_week.id = "fix0".to_string();
+        last_week.date = "2025-06-07".to_string();
+        last_week.status = FixtureStatus::Completed;
+        last_week.result = Some(domain::league::MatchResult {
+            home_goals: 9,
+            away_goals: 8,
+            ..Default::default()
+        });
+        league.fixtures.push(last_week);
+        game.league = Some(league.clone());
+        game.competitions = vec![league];
+        game.players.extend((0..19).map(|idx| {
+            let id = format!("reserve{idx}");
+            make_player(&id, &id, "team1", Position::Midfielder)
+        }));
+        game
+    }
+
+    /// Advances `make_game_with_another_clubs_match_today`, and checks that the reply's recap is
+    /// "fix2" alone, with the score the game in the same reply has for it.
+    fn assert_the_recap_is_the_other_clubs_match(advance: Advance) -> Value {
+        let state = StateManager::new();
+        state.set_game(make_game_with_another_clubs_match_today());
+
+        let reply = as_sent(advance(&state, ofm_core::state::Career::Active).unwrap());
+
+        let played = &reply["game"]["competitions"][0]["fixtures"][1];
+        assert_eq!(played["id"], "fix2");
+        assert_eq!(
+            reply["results"],
+            serde_json::json!([{
+                "date": "2025-06-15",
+                "competition": "Test League",
+                "international": false,
+                "home_team": "Third FC",
+                "away_team": "Fourth FC",
+                "home_goals": played["result"]["home_goals"],
+                "away_goals": played["result"]["away_goals"],
+                "home_penalties": null,
+                "away_penalties": null,
+                "involves_user": false,
+            }])
+        );
+        reply
+    }
+
+    /// Given a match of the user's league between two other clubs today, and one played last week
+    /// When the user continues by one day
+    /// Then the reply's recap is today's match alone, with its score
+    #[test]
+    fn a_continue_by_one_day_recaps_the_matches_of_that_day() {
+        assert_the_recap_is_the_other_clubs_match(super::advance_one_day_internal);
+    }
+
+    /// Given a match of the user's league between two other clubs today, one played last week, and
+    ///       the user's own match three days away
+    /// When the user skips to his match day
+    /// Then the skip passes three days, and its recap still has the match of the first
+    #[test]
+    fn a_skip_recaps_the_matches_from_its_first_day() {
+        let reply = assert_the_recap_is_the_other_clubs_match(super::skip_to_match_day_internal);
+
+        assert_eq!(reply["action"], "arrived");
+        assert_eq!(reply["days_skipped"], 3);
+    }
+
+    /// Given a match of the user's league between two other clubs today, and one played last week
+    /// When the user continues to the next event
+    /// Then wherever that is, the recap has the match of the first day
+    #[test]
+    fn a_continue_to_the_next_event_recaps_the_matches_from_its_first_day() {
+        assert_the_recap_is_the_other_clubs_match(super::advance_to_next_event_internal);
+    }
+
     /// Given a match today, when the advance mode is unknown, then the day stays unplayed.
     #[test]
     fn an_unknown_match_mode_cannot_advance_the_day() {
