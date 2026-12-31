@@ -4,9 +4,9 @@ mod league_awards;
 mod player_statistics;
 mod season_letter;
 mod season_preview;
+mod season_report;
 use crate::game::Game;
 use crate::promotion::Direction;
-use crate::season_awards::final_season_awards;
 use chrono::{DateTime, Datelike, Duration, Utc};
 pub(crate) use club_league::club_league_tables;
 pub use club_league::{club_league_table, club_league_table_in, followed_club, user_division};
@@ -960,97 +960,18 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     // now, while it is still in the calendar, and the Monday after the rollover pays nothing twice.
     crate::finances::gate::settle_gate_income(game, game.clock.current_date.date_naive());
 
-    // The summary, board review, and manager career must reflect the division
-    // the user's club actually contests — not whichever competition happens to
-    // be first in the list.
-    let user_team_id = game.manager.team_id.clone().unwrap_or_default();
-    // Whether the screens have a league of his to show; the rollover below runs either way.
-    let shows_a_league = user_division(game).is_some();
-    let league = match rollover_division(game) {
-        Some(l) => l,
-        None => return EndOfSeasonSummary::default(),
+    let Some((report, awards_article)) = season_report::prepare(game) else {
+        return EndOfSeasonSummary::default();
     };
-
-    let season = league.season;
-    let league_name = league.name.clone();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    // Messages should be dated on the last match day, not on the clock date
-    // (which may already be one day ahead due to process_day advancing the clock).
-    let last_fixture_date = league
-        .fixtures
-        .iter()
-        .filter(|f| f.counts_for_league_standings() && f.status == FixtureStatus::Completed)
-        .map(|f| f.date.as_str())
-        .max()
-        .unwrap_or(today.as_str())
-        .to_string();
-
-    // 1. Compute final standings
-    let final_standings = league.sorted_standings();
-
-    // 2. Compute the user's division's awards before resetting stats
-    let awards = final_season_awards(game, league);
-
-    // 3. Build summary
-    let user_position = final_standings
-        .iter()
-        .position(|s| s.team_id == user_team_id)
-        .map(|i| i + 1)
-        .unwrap_or(0) as u32;
-    let user_standing = final_standings
-        .iter()
-        .find(|s| s.team_id == user_team_id)
-        .cloned();
-
-    let champion_id = final_standings
-        .first()
-        .map(|s| s.team_id.clone())
-        .unwrap_or_default();
-    let champion_name = game
-        .teams
-        .iter()
-        .find(|t| t.id == champion_id)
-        .map(|t| t.name.clone())
-        .unwrap_or_default();
-
-    let summary = EndOfSeasonSummary {
-        season,
-        league_name: league_name.clone(),
-        competition_id: league.id.clone(),
-        champion_id: champion_id.clone(),
-        champion_name,
-        user_position,
-        user_points: user_standing.as_ref().map(|s| s.points).unwrap_or(0),
-        user_won: user_standing.as_ref().map(|s| s.won).unwrap_or(0),
-        user_drawn: user_standing.as_ref().map(|s| s.drawn).unwrap_or(0),
-        user_lost: user_standing.as_ref().map(|s| s.lost).unwrap_or(0),
-        user_goals_for: user_standing.as_ref().map(|s| s.goals_for).unwrap_or(0),
-        user_goals_against: user_standing.as_ref().map(|s| s.goals_against).unwrap_or(0),
-        golden_boot_player: awards
-            .golden_boot
-            .first()
-            .map(|e| e.player_name.clone())
-            .unwrap_or_default(),
-        golden_boot_goals: awards
-            .golden_boot
-            .first()
-            .map(|e| e.value as u32)
-            .unwrap_or(0),
-        poty_player: awards
-            .player_of_year
-            .first()
-            .map(|e| e.player_name.clone())
-            .unwrap_or_default(),
-        poty_rating: awards
-            .player_of_year
-            .first()
-            .map(|e| e.value)
-            .unwrap_or(0.0),
-        total_teams: final_standings.len() as u32,
-        season_awards: awards,
-    };
-    let awards_article =
-        crate::news::season_awards_article(&summary.season_awards, league, &last_fixture_date);
+    let season_report::SeasonReport {
+        summary,
+        user_team_id,
+        user_standing,
+        last_fixture_date,
+        shows_a_league,
+    } = report;
+    let season = summary.season;
+    let user_position = summary.user_position;
 
     // 3b. Keep every finished league's award winners while their stats are still there.
     league_awards::record_finished_leagues(game);
