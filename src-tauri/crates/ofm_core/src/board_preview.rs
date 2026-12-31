@@ -12,9 +12,9 @@
 //! One thing is left out at a career's start: the matches the career missed are counted as played,
 //! without the match engine and without a score, since playing half a season takes seconds. The
 //! board asks the same either way: it counts the matches left, and rates the squads by attributes,
-//! which a missed day never moves. A club short of players makes no difference: the world build has
-//! filled it already, as far as the free agents go. Where the results could still change what it asks, there is no
-//! preview (`career::begin_career_without_playing`).
+//! which a missed day never moves. A club that came short of players makes no difference: the world
+//! build has already filled it, as far as its academy and the free agents go. Where the results
+//! could still change what it asks, there is no preview (`career::begin_career_without_playing`).
 //!
 //! Each function takes the copy by value: the caller cannot hand over the game itself.
 
