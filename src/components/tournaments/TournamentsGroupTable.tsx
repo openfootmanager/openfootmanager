@@ -59,7 +59,7 @@ export default function TournamentsGroupTable({ group, teams }: TournamentsGroup
                   {idx + 1}
                 </td>
                 <td
-                  className={`py-1.5 px-3 font-semibold text-sm ${isUser ? "text-primary-600 dark:text-primary-400" : "text-gray-800 dark:text-gray-200"}`}
+                  className={`py-1.5 px-3 font-semibold text-sm ${isUser ? "text-selected" : "text-gray-800 dark:text-gray-200"}`}
                 >
                   {clickable ? (
                     <button
@@ -69,7 +69,7 @@ export default function TournamentsGroupTable({ group, teams }: TournamentsGroup
                         event.stopPropagation();
                         onSelectTeam(entry.team_id);
                       }}
-                      className="text-left hover:underline focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-800 rounded"
+                      className="text-left hover:underline focus:outline-hidden focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-800 rounded"
                     >
                       {resolveTeamName(entry.team_id)}
                     </button>

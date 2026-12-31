@@ -612,6 +612,29 @@ describe("TrainingTab", () => {
     expect(freshBar.firstElementChild).toHaveClass("bg-tone-good-solid");
   });
 
+  /**
+   * Given a player with a name too long for one line
+   * When Training lists the players
+   * Then the name may wrap and the bar sits outside its line, so nothing cuts the name off.
+   */
+  it("gives a long player name its own line and never cuts it off", async () => {
+    const state = createGameState(true);
+    const longName = "Bartholomew Featherstonehaugh-Montgomery";
+    state.players = [createPlayer({ id: "p-long", match_name: longName, condition: 80 })];
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "get_squad_fitness") return createSquadFitness();
+      return command === "get_squad" ? state.players : state;
+    });
+
+    render(<TrainingTab gameState={state} />);
+
+    const row = await screen.findByRole("listitem", { name: new RegExp(longName) });
+    const name = within(row).getByText(new RegExp(longName));
+    const bar = within(row).getByRole("progressbar", { name: "common.condition" });
+    expect(name).not.toHaveClass("truncate");
+    expect(name.parentElement).not.toContainElement(bar);
+  });
+
   /** Given a different roster mean, when Training opens, then it grades the average supplied by the club. */
   it("uses the supplied first-team morale and tone", async () => {
     const state = createGameState(true);

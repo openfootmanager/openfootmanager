@@ -11,6 +11,8 @@
     "noSaves": "No se encontraron partidas guardadas.",
     "loadingSaves": "Cargando partidas...",
     "deleteConfirm": "¿Eliminar <strong>{{name}}</strong>?",
+    "deleteKeptToo": "También se eliminan sus copias guardadas antes de una actualización ({{size}}).",
+    "deleteKeptTooUnknown": "Si hay copias guardadas antes de una actualización, también se eliminan.",
     "delete": "Eliminar",
     "cancel": "Cancelar",
     "manager": "Entrenador: {{name}}",
@@ -358,23 +360,23 @@
       "done": "completado"
     },
     "back": "Volver a la generación del mundo",
-    "simulation": "Simulación",
+    "simulation": "Seguimiento",
     "manageNone": "Dirigir",
     "scope": {
-      "title": "Qué simula el mundo",
-      "subtitle": "Elige qué regiones y competiciones simula el juego por completo. Cuantas más haya, más tarda cada día.",
+      "title": "Qué sigues",
+      "subtitle": "Elige qué regiones y competiciones sigues. Todos los partidos del mundo se juegan igualmente; verás los calendarios, las clasificaciones y las noticias de las que sigas.",
       "sectionStart": "1 · Dónde empiezas",
-      "sectionRegions": "2 · Regiones simuladas",
+      "sectionRegions": "2 · Regiones que sigues",
       "sectionCompetitions": "3 · Competiciones",
       "regionMeta": "{{countries}} · {{clubs}} clubes",
-      "simulate": "Simular {{name}}",
+      "simulate": "Seguir {{name}}",
       "needs": "Necesita {{regions}}",
       "add": "Añadir {{regions}}",
       "groupCount": "{{on}} de {{total}}",
-      "groupSimulated": "{{on}} de {{total}} simuladas",
+      "groupSimulated": "{{on}} de {{total}} en seguimiento",
       "needOne": "Activa al menos una competición.",
-      "summary": "{{regions}} regiones · {{competitions}} competiciones simuladas",
-      "clubs": "{{clubs}} clubes en las regiones simuladas",
+      "summary": "Regiones: {{regions}} · Competiciones en seguimiento: {{competitions}}",
+      "clubs": "{{clubs}} clubes en las regiones que sigues",
       "apply": "Aplicar"
     },
     "rail": {
@@ -432,7 +434,6 @@
     "competitions": "Competiciones",
     "keyPlayers": "Jugadores clave",
     "activeCompetitions": "Competiciones activas",
-    "clubCompetitionsAlwaysSimulated": "Las competiciones de tu club siempre se simulan, incluso si desactivas otras regiones o torneos.",
     "selectClubPrompt": "Selecciona un club para revisar su plantilla y sus competiciones.",
     "playersCount": "{{count}} jugadores",
     "regionLabels": {
@@ -1058,11 +1059,12 @@
     "todayIs": "Hoy es <strong>{{day}}</strong> — {{type}}.",
     "aTrainingDay": "día de entrenamiento",
     "aRestDay": "día de descanso",
-    "currentlyTraining": "Entrenando: <strong>{{attrs}}</strong> con intensidad <strong>{{intensity}}</strong>.",
+    "currentlyTraining": "Plan del equipo: <strong>{{attrs}}</strong> con intensidad <strong>{{intensity}}</strong>.",
     "goalkeepersLabel": "Porteros",
-    "recoveryNote": "Los jugadores se centrarán en descanso y recuperación todos los días.",
+    "recoveryNote": "Las sesiones de recuperación mejoran la condición sin desgastar a los jugadores.",
     "effectiveFocus": "Enfoque",
-    "trainingAppliedNote": "El entrenamiento se aplica los días programados al avanzar el tiempo. Los días de descanso proporcionan recuperación total.",
+    "reserveSessions": "Con intensidad Media o Alta, los jugadores fuera del once probable con más del 85 % de condición pueden entrenar a intensidad Alta, incluso la víspera de un partido. Mejoran más rápido, pero se cansan más. Con Baja, todos entrenan suave.",
+    "trainingAppliedNote": "Al avanzar el tiempo, el equipo sigue el programa salvo los días de partido. Los días de descanso ayudan a recuperar la condición.",
     "criticalCondition": "{{count}} jugador(es) en condición crítica (<25%)",
     "exhaustedPlayers": "{{count}} jugador(es) agotado(s) (<40%)",
     "staffAlert": "Alerta del Staff",
@@ -1104,7 +1106,7 @@
       },
       "Recovery": {
         "label": "Recuperación",
-        "desc": "Día de descanso — recuperación máxima"
+        "desc": "Recuperar condición sin mejorar atributos"
       }
     },
     "intensities": {
@@ -2163,10 +2165,18 @@
     "export": "Exportar",
     "exportedTo": "Exportado a: {{path}}",
     "clearSaves": "Borrar Todos los Guardados",
-    "clearSavesDesc": "Eliminar permanentemente todas las partidas guardadas",
-    "clearSavesDuringCareerDesc": "Eliminar permanentemente todas las partidas guardadas excepto la carrera abierta",
+    "clearSavesDesc": "Eliminar permanentemente todas las partidas guardadas, con sus copias guardadas antes de una actualización",
+    "clearSavesDuringCareerDesc": "Eliminar permanentemente todas las partidas guardadas, con sus copias guardadas antes de una actualización, excepto la carrera abierta",
     "clear": "Borrar",
     "savesCleared": "¡Guardados borrados!",
+    "clearFailedNames": "No se pudo eliminar {{names}}.",
+    "clearedListOutdated": "Se eliminaron las partidas. Pueden seguir apareciendo en «{{loadGame}}» hasta que vuelvas a eliminar todas las partidas.",
+    "deletedStillListed": "Las partidas eliminadas pueden aparecer en «{{loadGame}}» hasta que vuelvas a eliminar todas las partidas.",
+    "unreadFilesLeft": {
+      "one": "No se ha podido leer {{files}} archivo de guardado por ahora. Sigue en la carpeta de partidas guardadas. Abre «{{loadGame}}» para volver a intentarlo.",
+      "few": "No se han podido leer {{files}} archivos de guardado por ahora. Siguen en la carpeta de partidas guardadas. Abre «{{loadGame}}» para volver a intentarlo.",
+      "other": "No se han podido leer {{files}} archivos de guardado por ahora. Siguen en la carpeta de partidas guardadas. Abre «{{loadGame}}» para volver a intentarlo."
+    },
     "about": "Acerca de",
     "matchModes": {
       "live": "Ir al Campo",
@@ -3046,7 +3056,7 @@
       "unknownTacticsValue": "Ajuste táctico desconocido",
       "competitionNotFound": "Competición no encontrada",
       "liveMatch": {
-        "inProgress": "Hay un partido en curso. Termínalo antes de guardar, avanzar el tiempo o iniciar otro partido.",
+        "inProgress": "Termina el partido primero.",
         "noLeague": "No hay datos de liga disponibles para este partido.",
         "fixtureNotFound": "No se pudo encontrar el partido seleccionado.",
         "fixtureNotScheduled": "Este partido ya no está programado y no se puede disputar.",
@@ -3172,6 +3182,12 @@
         "incompatibleVersion": "Esta partida se creó con una versión más reciente del juego (guardado v{{saveVersion}}; esta versión admite hasta la v{{supported}}). Actualiza el juego para cargarla.",
         "incompatibleLayout": "Los datos de esta partida no coinciden con la versión que indica, así que no se puede cargar de forma segura. El archivo no se ha modificado.",
         "diskFull": "No hay suficiente espacio en disco para actualizar esta partida a esta versión del juego. La partida no se ha modificado. Libera espacio y vuelve a cargarla.",
+        "diskFullCopyKept": "No hay suficiente espacio en disco para actualizar esta partida a esta versión del juego. La partida no se ha modificado y se ha guardado una copia. Libera espacio y vuelve a cargarla.",
+        "upgradeFailedCopyKept": "No se pudo actualizar esta partida a esta versión del juego. La partida no se ha modificado y se ha guardado una copia. Puedes seguir jugándola en la versión que la creó.",
+        "notLoadedAfterUpgrade": "No se pudo cargar esta partida al actualizarla a esta versión del juego. Se ha guardado una copia de antes de la actualización. Si el disco está casi lleno, libera espacio y vuelve a cargarla.",
+        "noRoomForCopy": "No hay suficiente espacio en disco para guardar una copia de esta partida antes de actualizarla a esta versión del juego, así que no se ha actualizado ni modificado. Libera unos {{megabytes}} MB y vuelve a cargarla.",
+        "copyNotKept": "No se pudo hacer una copia de esta partida antes de actualizarla a esta versión del juego, así que no se ha actualizado ni modificado. Comprueba que el juego puede escribir en su carpeta de partidas y que el disco funciona, y vuelve a cargarla.",
+        "inUse": "Otra ventana o programa está usando esta partida, así que no se ha actualizado a esta versión del juego. Cierra el otro y vuelve a cargarla.",
         "missingData": "A esta partida le faltan datos necesarios y no se puede cargar.",
         "invalidWorld": "Los datos del mundo o del mod de esta partida no son válidos y no se puede cargar.",
         "unknown": "No se pudo cargar esta partida debido a un error inesperado."
@@ -3201,7 +3217,7 @@
         "unreadable": "Este archivo no es una partida que el juego pueda leer.",
         "developmentBuild": "La estructura de esta partida no coincide con ninguna versión que esta conozca, así que puede venir de una versión de desarrollo o estar dañada. No se puede copiar con seguridad, así que se ha quedado donde está.",
         "legacyFormat": "Esta partida usa un formato antiguo de prelanzamiento que esta versión no puede leer, así que no se puede copiar. Se ha quedado donde está.",
-        "busy": "Otra ventana de esta versión ya está copiando estas carreras. Deja que termine allí.",
+        "busy": "Otra ventana está usando estas partidas. Inténtalo de nuevo en un momento.",
         "answerNotRecorded": "No se pudo guardar tu respuesta. Inténtalo de nuevo."
       },
       "saveManagerUnavailable": "Los datos guardados no están disponibles temporalmente.",
@@ -4183,6 +4199,7 @@
       "package": {
         "countryWithoutRegion": "Este paquete define el país «{{name}}» ({{code}}) fuera de la lista de países del juego y no lo sitúa en ninguna confederación, así que sus clubes se archivan en Europa. Asígnale una confederación.",
         "blockedReturn": "El club «{{team}}» juega en «{{competition}}» y en «{{target}}». Si le corresponde volver de «{{target}}», ningún club ascenderá ni descenderá entre estas ligas esa temporada.",
+        "sharedClub": "El club «{{team}}» juega en «{{other}}» y en «{{competition}}», que otorgan plazas en divisiones distintas. Si se clasifica por ambas vías, ocupará la plaza en la división superior y seguirá inscrito en la otra liga.",
         "blankTeamField": "El campo «{{field}}» del club «{{id}}» está vacío.",
         "nonStandardTeamColor": "Usa el formato #RRGGBB en «{{field}}» del club «{{id}}» para que el selector muestre el color.",
         "ratingOutsideRange": "La valoración «{{field}}» de «{{id}}» está fuera del intervalo recomendado de {{min}} a {{max}}.",

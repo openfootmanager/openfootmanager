@@ -12,6 +12,7 @@ import type {
   SeasonManagerAwardEntryData,
 } from "../../store/gameStore";
 import { Badge, Card, CardBody } from "../ui";
+import { PANEL_FOCUS_RING } from "../ui/focusRing";
 
 interface AwardsCeremonyScreenProps {
   season: number;
@@ -56,6 +57,10 @@ export default function AwardsCeremonyScreen({
   onSelectTeam,
 }: AwardsCeremonyScreenProps) {
   const { t } = useTranslation();
+  // News already resolved the finished edition's name. Even the same id can have a new name today.
+  const league = article
+    ? leagueName
+    : localizeCompetitionName(leagueName, gameState.competitions, t, competitionId);
   const goldenBoot = resolvePlayerWinner(
     awards?.golden_boot[0] ?? null,
     article,
@@ -70,6 +75,9 @@ export default function AwardsCeremonyScreen({
     "poty",
     t,
   );
+  const hasGoldenBoot = awards
+    ? awards.golden_boot.length > 0
+    : goldenBoot.playerName !== "-" && goldenBoot.playerName !== "";
   const hasPlayerOfYear = awards
     ? awards.player_of_year.length > 0
     : playerOfYear.playerName !== "-" && playerOfYear.playerName !== "";
@@ -88,24 +96,20 @@ export default function AwardsCeremonyScreen({
               {t("awardsCeremony.title")}
             </p>
             <h2 className="text-2xl font-heading font-bold uppercase tracking-wide text-gray-900 dark:text-gray-100">
-              {t("awardsCeremony.subtitle", {
-                season,
-                league: localizeCompetitionName(
-                  leagueName,
-                  gameState.competitions,
-                  t,
-                  competitionId,
-                ),
-              })}
+              {league
+                ? t("awardsCeremony.subtitle", { season, league })
+                : t("common.season", { n: season })}
             </h2>
           </div>
           <div className="flex flex-wrap gap-2 text-xs">
             <Badge variant="accent" size="md">
               {t("awardsCeremony.managerOfSeason")}
             </Badge>
-            <Badge variant="primary" size="md">
-              {t("awardsCeremony.goldenBoot")}
-            </Badge>
+            {hasGoldenBoot && (
+              <Badge variant="primary" size="md">
+                {t("awardsCeremony.goldenBoot")}
+              </Badge>
+            )}
             {hasPlayerOfYear && (
               <Badge variant="neutral" size="md">
                 {t("awardsCeremony.playerOfYear")}
@@ -130,23 +134,25 @@ export default function AwardsCeremonyScreen({
               : undefined
           }
         />
-        <WinnerCard
-          icon={<Trophy className="h-6 w-6" />}
-          accent="primary"
-          title={t("awardsCeremony.goldenBoot")}
-          name={goldenBoot.playerName}
-          teamName={goldenBoot.teamName}
-          valueLabel={t("awardsCeremony.goals")}
-          value={goldenBoot.value}
-          onSelectName={
-            goldenBoot.playerId && onSelectPlayer
-              ? () => onSelectPlayer(goldenBoot.playerId!)
-              : undefined
-          }
-          onSelectTeam={
-            goldenBoot.teamId && onSelectTeam ? () => onSelectTeam(goldenBoot.teamId!) : undefined
-          }
-        />
+        {hasGoldenBoot && (
+          <WinnerCard
+            icon={<Trophy className="h-6 w-6" />}
+            accent="primary"
+            title={t("awardsCeremony.goldenBoot")}
+            name={goldenBoot.playerName}
+            teamName={goldenBoot.teamName}
+            valueLabel={t("awardsCeremony.goals")}
+            value={goldenBoot.value}
+            onSelectName={
+              goldenBoot.playerId && onSelectPlayer
+                ? () => onSelectPlayer(goldenBoot.playerId!)
+                : undefined
+            }
+            onSelectTeam={
+              goldenBoot.teamId && onSelectTeam ? () => onSelectTeam(goldenBoot.teamId!) : undefined
+            }
+          />
+        )}
         {hasPlayerOfYear && (
           <WinnerCard
             icon={<Star className="h-6 w-6" />}
@@ -185,7 +191,7 @@ export default function AwardsCeremonyScreen({
             <button
               type="button"
               onClick={onContinue}
-              className="rounded-xl bg-primary-500 px-4 py-2 font-heading font-bold uppercase tracking-wider text-white transition-colors hover:bg-primary-600"
+              className="rounded-xl bg-primary-700 px-4 py-2 font-heading font-bold uppercase tracking-wider text-on-brand transition-colors hover:bg-primary-800"
             >
               {t("awardsCeremony.continue")}
             </button>
@@ -306,7 +312,7 @@ function WinnerCard({
               <button
                 type="button"
                 onClick={onSelectName}
-                className="mt-1 text-left text-2xl font-heading font-bold uppercase tracking-wide text-gray-900 transition-colors hover:text-primary-500 dark:text-gray-100 dark:hover:text-primary-400"
+                className={`mt-1 text-left text-2xl font-heading font-bold uppercase tracking-wide text-gray-900 transition-colors hover:text-selected dark:text-gray-100 rounded-sm ${PANEL_FOCUS_RING}`}
               >
                 {name}
               </button>

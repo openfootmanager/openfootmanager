@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
@@ -239,7 +240,7 @@ describe("YouthAcademyTab", () => {
     mockedInvoke.mockReset();
   });
 
-  it("renders the empty state when the squad has no youth players", async () => {
+  function renderEligibleSenior() {
     const player = createPlayer({
       id: "player-young-senior",
       full_name: "Senior Prospect",
@@ -252,7 +253,30 @@ describe("YouthAcademyTab", () => {
       return state;
     });
 
-    render(<YouthAcademyTab gameState={state} onSelectPlayer={vi.fn()} />);
+    const onSelectPlayer = vi.fn();
+    render(<YouthAcademyTab gameState={state} onSelectPlayer={onSelectPlayer} />);
+    return onSelectPlayer;
+  }
+
+  /** Given an eligible senior, when Tab reaches his name, then focus is visible and Enter opens his profile. */
+  it("shows keyboard focus on an eligible senior and opens the player", async () => {
+    const user = userEvent.setup();
+    const onSelectPlayer = renderEligibleSenior();
+    const button = await screen.findByRole("button", { name: "Senior Prospect" });
+
+    await user.tab();
+    expect(button).toHaveFocus();
+    expect(button).toHaveClass(
+      "focus-visible:ring-2",
+      "focus-visible:ring-focus",
+      "focus-visible:ring-offset-sunken",
+    );
+    await user.keyboard("{Enter}");
+    expect(onSelectPlayer).toHaveBeenCalledWith("player-young-senior");
+  });
+
+  it("renders the empty state when the squad has no youth players", async () => {
+    renderEligibleSenior();
 
     await waitFor(() => {
       expect(screen.getByText("No youth players")).toBeInTheDocument();

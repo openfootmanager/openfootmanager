@@ -107,7 +107,7 @@ export function SubsPitch({
               }
             }}
             style={{ left: `${x}%`, top: `${y}%` }}
-            className="group absolute flex w-14 -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            className="group absolute flex w-14 -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 rounded-lg focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
           >
             <span
               className={`relative flex size-9 items-center justify-center rounded-full border-4 bg-chrome text-caption font-bold tabular-nums text-chrome-fg ${ring} ${

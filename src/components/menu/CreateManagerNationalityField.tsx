@@ -203,7 +203,7 @@ export default function CreateManagerNationalityField({
                     placeholder={t("createManager.searchNationalities")}
                     value={searchValue}
                     onChange={(event) => setSearchValue(event.target.value)}
-                    className="w-full rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-primary-500 dark:border-navy-600 dark:bg-navy-800 dark:text-white dark:placeholder:text-gray-500"
+                    className="w-full rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900 focus:outline-hidden transition-colors placeholder:text-gray-400 focus:border-primary-500 dark:border-navy-600 dark:bg-navy-800 dark:text-white dark:placeholder:text-gray-500"
                   />
                 </div>
 
@@ -227,7 +227,7 @@ export default function CreateManagerNationalityField({
                         }}
                         className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm transition-colors ${
                           nationality === entry.code
-                            ? "bg-primary-50 text-primary-600 dark:bg-primary-500/10 dark:text-primary-400"
+                            ? "bg-primary-50 text-selected dark:bg-primary-500/10"
                             : "text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-navy-600"
                         }`}
                       >
@@ -239,9 +239,7 @@ export default function CreateManagerNationalityField({
                           />
                           <span>{entry.name}</span>
                         </span>
-                        {nationality === entry.code ? (
-                          <Check className="h-4 w-4 text-primary-500" />
-                        ) : null}
+                        {nationality === entry.code ? <Check className="h-4 w-4" /> : null}
                       </button>
                     ))
                   )}

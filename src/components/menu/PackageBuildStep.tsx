@@ -37,9 +37,9 @@ interface PackageBuildStepProps {
 
 function StepIndicator({ current }: { current: 2 | 3 }) {
   const active =
-    "flex items-center justify-center w-6 h-6 rounded-full bg-primary-500 text-white text-xs font-bold";
+    "flex items-center justify-center w-6 h-6 rounded-full bg-selected-fill text-on-brand text-xs font-bold";
   const done =
-    "flex items-center justify-center w-6 h-6 rounded-full bg-primary-500/30 text-primary-400 text-xs font-bold";
+    "flex items-center justify-center w-6 h-6 rounded-full bg-positive-tint text-positive text-xs font-bold";
   const future =
     "flex items-center justify-center w-6 h-6 rounded-full bg-gray-200 dark:bg-navy-600 text-gray-400 dark:text-gray-500 text-xs font-bold";
   const filledLine = "h-0.5 flex-1 bg-primary-500";
@@ -251,7 +251,7 @@ export default function PackageBuildStep({
         <button
           type="button"
           onClick={onClose}
-          className="text-gray-400 hover:text-gray-700 dark:hover:text-white transition-colors p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-navy-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+          className="text-gray-400 hover:text-gray-700 dark:hover:text-white transition-colors p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-navy-600 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
           aria-label={t("common.close")}
         >
           <X className="w-5 h-5" aria-hidden="true" />
@@ -273,7 +273,7 @@ export default function PackageBuildStep({
               type="button"
               onClick={onInstallPackage}
               disabled={isInstallingPackage}
-              className="flex items-center gap-1 text-xs font-heading font-bold uppercase tracking-wider text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 disabled:opacity-50 transition-colors"
+              className="flex items-center gap-1 text-xs font-heading font-bold uppercase tracking-wider text-selected hover:text-fg disabled:cursor-wait disabled:text-fg-muted transition-colors"
             >
               {isInstallingPackage ? (
                 <Spinner decorative className="w-3.5 h-3.5 border-2 border-current" />

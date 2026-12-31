@@ -40,7 +40,7 @@ export function EventFeed({
           return (
             <div
               key={i}
-              className={`flex items-start gap-3 px-3 py-2 rounded-lg transition-colors ${display.important ? "bg-white dark:bg-navy-800/80 border border-gray-200 dark:border-navy-700 shadow-sm" : "opacity-60"}`}
+              className={`flex items-start gap-3 px-3 py-2 rounded-lg transition-colors ${display.important ? "bg-white dark:bg-navy-800/80 border border-gray-200 dark:border-navy-700 shadow-sm" : ""}`}
             >
               <span className="text-gray-600 dark:text-gray-500 tabular-nums font-heading text-sm w-8 text-right flex-shrink-0 pt-0.5">
                 {evt.minute}'
@@ -51,7 +51,7 @@ export function EventFeed({
                   <>
                     <div className="flex items-center gap-2">
                       <span
-                        className={`font-heading font-bold text-xs uppercase tracking-wider ${isHome ? "text-primary-400" : "text-indigo-400"}`}
+                        className={`font-heading font-bold text-xs uppercase tracking-wider ${isHome ? "text-match-home" : "text-match-away"}`}
                       >
                         {commentary.headline}
                       </span>
@@ -72,7 +72,7 @@ export function EventFeed({
                   <>
                     <div className="flex items-center gap-2">
                       <span
-                        className={`font-heading font-bold text-xs uppercase tracking-wider ${isHome ? "text-primary-400" : "text-indigo-400"}`}
+                        className={`font-heading font-bold text-xs uppercase tracking-wider ${isHome ? "text-match-home" : "text-match-away"}`}
                       >
                         {isHome ? snapshot.home_team.name : snapshot.away_team.name}
                       </span>
@@ -130,13 +130,13 @@ export function MatchStats({ snapshot }: { snapshot: MatchSnapshot }) {
         return (
           <div key={i}>
             <div className="flex justify-between text-xs mb-1">
-              <span className="font-heading font-bold text-primary-400 tabular-nums">
+              <span className="font-heading font-bold text-match-home tabular-nums">
                 {stat.home}
               </span>
               <span className="text-gray-500 dark:text-gray-400 font-heading uppercase tracking-wider text-[10px]">
                 {stat.label}
               </span>
-              <span className="font-heading font-bold text-indigo-400 tabular-nums">
+              <span className="font-heading font-bold text-match-away tabular-nums">
                 {stat.away}
               </span>
             </div>
@@ -144,11 +144,11 @@ export function MatchStats({ snapshot }: { snapshot: MatchSnapshot }) {
               {pct === null ? null : (
                 <>
                   <div
-                    className="h-full bg-primary-500 transition-all duration-500"
+                    className="h-full bg-primary-500 transition-all duration-500 motion-reduce:transition-none"
                     style={{ width: `${pct}%` }}
                   />
                   <div
-                    className="h-full bg-indigo-500 transition-all duration-500"
+                    className="h-full bg-indigo-500 transition-all duration-500 motion-reduce:transition-none"
                     style={{ width: `${100 - pct}%` }}
                   />
                 </>
@@ -190,7 +190,7 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
     return (
       <div className="flex-1">
         <h4
-          className={`font-heading font-bold text-sm uppercase tracking-wider mb-3 ${side === "Home" ? "text-primary-400" : "text-indigo-400"}`}
+          className={`font-heading font-bold text-sm uppercase tracking-wider mb-3 ${side === "Home" ? "text-match-home" : "text-match-away"}`}
         >
           {team.name}{" "}
           <span className="text-gray-600 dark:text-gray-500 font-normal text-xs">
@@ -212,7 +212,7 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
                 const isSubOn = subbedOnIds.has(p.id);
                 return (
                   <div key={p.id} className="flex items-center gap-2 py-1 px-2 rounded text-xs">
-                    {isSubOn && <span className="text-green-400 text-[10px]">▲</span>}
+                    {isSubOn && <span className="text-positive text-[10px]">▲</span>}
                     <span
                       className={`font-medium flex-1 truncate ${isOff ? "line-through text-fg-subtle" : "text-fg-muted"}`}
                     >
@@ -252,11 +252,8 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
             {bench.map((p) => {
               const wasSubbedOff = subbedOffIds.has(p.id);
               return (
-                <div
-                  key={p.id}
-                  className={`flex items-center gap-2 py-1 px-2 rounded text-xs ${wasSubbedOff ? "opacity-50" : ""}`}
-                >
-                  {wasSubbedOff && <span className="text-red-400 text-[10px]">▼</span>}
+                <div key={p.id} className="flex items-center gap-2 py-1 px-2 rounded text-xs">
+                  {wasSubbedOff && <span className="text-danger text-[10px]">▼</span>}
                   <span className="text-gray-600 dark:text-gray-400 font-medium flex-1 truncate">
                     {p.name}
                   </span>
@@ -285,11 +282,11 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
                   <span className="text-gray-600 dark:text-gray-500 tabular-nums w-5 text-right font-heading">
                     {sub.minute}'
                   </span>
-                  <span className="text-green-400">▲</span>
+                  <span className="text-positive">▲</span>
                   <span className="text-gray-700 dark:text-gray-300 truncate">
                     {getPlayerName(snapshot, sub.player_on_id)}
                   </span>
-                  <span className="text-red-400">▼</span>
+                  <span className="text-danger">▼</span>
                   <span className="text-gray-500 dark:text-gray-400 truncate">
                     {getPlayerName(snapshot, sub.player_off_id)}
                   </span>

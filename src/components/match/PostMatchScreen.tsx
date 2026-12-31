@@ -207,7 +207,7 @@ export default function PostMatchScreen({
               {resultType === "win" && (
                 <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-primary-100 dark:bg-primary-500/20 rounded-full transition-colors duration-300">
                   <Trophy className="w-4 h-4 text-accent-700 dark:text-accent-400" />
-                  <span className="font-heading font-bold text-sm uppercase tracking-widest text-primary-700 dark:text-primary-400">
+                  <span className="font-heading font-bold text-sm uppercase tracking-widest text-positive">
                     {t("match.victory")}
                   </span>
                 </div>
@@ -297,7 +297,7 @@ export default function PostMatchScreen({
             <button
               type="button"
               onClick={onFinish}
-              className="flex items-center gap-2 px-6 py-2 bg-linear-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 rounded-lg font-heading font-bold uppercase tracking-wider text-sm text-white shadow-md shadow-primary-500/20 transition-all"
+              className="flex items-center gap-2 px-6 py-2 bg-primary-700 hover:bg-primary-800 rounded-lg font-heading font-bold uppercase tracking-wider text-sm text-on-brand shadow-md shadow-primary-700/20 transition-all"
             >
               {t("match.continueDashboard")}
               <ChevronRight className="w-4 h-4" />
@@ -314,7 +314,7 @@ export default function PostMatchScreen({
               <button
                 type="button"
                 onClick={onContinue}
-                className="flex items-center gap-2 px-6 py-2 bg-linear-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 rounded-lg font-heading font-bold uppercase tracking-wider text-sm text-white shadow-md shadow-primary-500/20 transition-all"
+                className="flex items-center gap-2 px-6 py-2 bg-primary-700 hover:bg-primary-800 rounded-lg font-heading font-bold uppercase tracking-wider text-sm text-on-brand shadow-md shadow-primary-700/20 transition-all"
               >
                 {t("match.continue")}
                 <ChevronRight className="w-4 h-4" />
@@ -339,7 +339,7 @@ export default function PostMatchScreen({
                 onClick={() => setActiveTab(tab.id)}
                 className={`flex items-center gap-2 px-5 py-3 text-sm font-heading font-bold uppercase tracking-wider border-b-2 transition-colors ${
                   activeTab === tab.id
-                    ? "border-primary-500 text-primary-600 dark:text-primary-400"
+                    ? "border-primary-500 text-selected"
                     : "border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
                 }`}
               >
@@ -394,7 +394,7 @@ export default function PostMatchScreen({
                               <p
                                 className={`text-sm font-heading font-bold truncate ${
                                   selectedTalk === opt.id
-                                    ? "text-primary-400"
+                                    ? "text-selected"
                                     : "text-gray-800 dark:text-gray-200"
                                 }`}
                               >
@@ -418,7 +418,7 @@ export default function PostMatchScreen({
                       className={`w-full py-3 rounded-xl font-heading font-bold text-sm uppercase tracking-wider transition-colors ${
                         talkPending
                           ? "bg-gray-300 dark:bg-navy-600 text-gray-500 cursor-not-allowed"
-                          : "bg-primary-500/20 hover:bg-primary-500/30 text-primary-400"
+                          : "bg-primary-500/20 hover:bg-primary-500/30 text-selected hover:text-fg"
                       }`}
                     >
                       {talkPending ? t("match.delivering") : t("match.deliverTeamTalk")}
@@ -435,7 +435,7 @@ export default function PostMatchScreen({
                   <div className="flex items-center gap-3 mb-5">
                     <span className="text-2xl">{getTalkIcon(selectedTalk || "")}</span>
                     <div>
-                      <p className="text-sm font-heading font-bold text-primary-400">
+                      <p className="text-sm font-heading font-bold text-selected">
                         {teamTalkOptions.find((o) => o.id === selectedTalk)?.label}
                       </p>
                       <Badge variant="success" size="sm">
@@ -472,7 +472,7 @@ export default function PostMatchScreen({
                               <td
                                 className={`px-3 py-2 text-right font-heading font-bold tabular-nums ${
                                   r.delta > 0
-                                    ? "text-green-500"
+                                    ? "text-positive"
                                     : r.delta < 0
                                       ? "text-red-400"
                                       : "text-gray-400"
@@ -593,11 +593,11 @@ export default function PostMatchScreen({
                       <span className="text-gray-600 dark:text-gray-500 tabular-nums w-6 text-right font-heading">
                         {sub.minute}'
                       </span>
-                      <span className="text-green-400">↑</span>
+                      <span className="text-positive">↑</span>
                       <span className="text-gray-700 dark:text-gray-300 truncate flex-1">
                         {getPlayerName(snapshot, sub.player_on_id)}
                       </span>
-                      <span className="text-red-400">↓</span>
+                      <span className="text-danger">↓</span>
                       <span className="text-gray-500 dark:text-gray-400 truncate">
                         {getPlayerName(snapshot, sub.player_off_id)}
                       </span>
@@ -669,13 +669,13 @@ export default function PostMatchScreen({
                       return (
                         <div key={key} className="mb-1 last:mb-0">
                           <div className="flex justify-between text-xs mb-0.5">
-                            <span className="font-heading font-bold text-primary-400 tabular-nums">
+                            <span className="font-heading font-bold text-match-home tabular-nums">
                               {hv} <span className="font-normal text-gray-500">({homePct}%)</span>
                             </span>
                             <span className="text-gray-600 dark:text-gray-500 font-heading uppercase tracking-wider text-[10px]">
                               {label}
                             </span>
-                            <span className="font-heading font-bold text-indigo-400 tabular-nums">
+                            <span className="font-heading font-bold text-match-away tabular-nums">
                               <span className="font-normal text-gray-500">({awayPct}%)</span> {av}
                             </span>
                           </div>

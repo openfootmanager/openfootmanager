@@ -2,12 +2,12 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use crate::save_index::{
-    IndexWrite, NamedFile, SaveEntry, SaveIndex, ScratchFolder, check_unread_files_again,
-    keep_writes_made_since, load_index, load_or_rebuild_index_using, named_file,
-    rebuild_index_using, write_index,
+    IndexWrite, SaveEntry, SaveIndex, ScratchFolder, check_unread_files_again,
+    keep_writes_made_since, load_index, load_or_rebuild_index_using, rebuild_index_using,
+    write_index,
 };
 
-const SAVE_INDEX_WRITE_ERROR: &str = "be.error.saveIndex.writeFailed";
+pub const SAVE_INDEX_WRITE_ERROR: &str = "be.error.saveIndex.writeFailed";
 
 pub struct SaveIndexManager {
     saves_dir: PathBuf,
@@ -195,23 +195,32 @@ impl SaveIndexManager {
     }
 
     pub fn record_new_save(&mut self, entry: SaveEntry) -> Result<(), String> {
-        if self.record_if_absent(entry)? {
+        if self.record_if_absent(entry, false)? {
             Ok(())
         } else {
             Err(SAVE_INDEX_WRITE_ERROR.to_string())
         }
     }
 
-    pub(crate) fn record_if_absent(&mut self, entry: SaveEntry) -> Result<bool, String> {
+    /// Pass true only when a copy just filled an absent destination without
+    /// replacing a file and the old index still listed that destination.
+    pub(crate) fn record_if_absent(
+        &mut self,
+        entry: SaveEntry,
+        destination_was_listed: bool,
+    ) -> Result<bool, String> {
         let mut disk = self.read_for_write()?;
         if let Some(listed) = disk.index.find(&entry.id) {
             let same_file = listed.db_filename == entry.db_filename;
-            if !same_file || !disk.was_rebuilt() {
+            // A fresh copy can replace a missing file whose old entry survived a delete.
+            // Only replace that exact entry, never a save published since the copy began.
+            let stale = destination_was_listed && self.find(&entry.id) == Some(listed);
+            if !same_file || !(disk.was_rebuilt() || stale) {
                 self.index = disk.index;
                 self.index_needs_rebuild = false;
                 return Ok(same_file);
             }
-            // Our scan found the file just created. Only the caller knows its copy origin.
+            // Only the caller knows the new file's copy origin.
             disk.index.remove(&entry.id);
         }
         disk.index.add(entry);
@@ -264,7 +273,7 @@ impl SaveIndexManager {
                     disk.index.update(&entry);
                 }
             }
-            None if full_game && self.names_a_save(&entry) => {
+            None if full_game && entry.names_a_save_in(&self.saves_dir) => {
                 disk.index.add(entry);
             }
             None => return Err(SAVE_INDEX_WRITE_ERROR.to_string()),
@@ -304,18 +313,12 @@ impl SaveIndexManager {
             .find(save_id)
             .zip(disk.index.find(save_id))
             .is_some_and(|(old, now)| {
-                old.db_filename == now.db_filename && (old == now || !self.names_a_save(now))
+                old.db_filename == now.db_filename
+                    && (old == now || !now.names_a_save_in(&self.saves_dir))
             })
             && disk.index.remove(save_id);
         self.publish(disk)?;
         Ok(removed)
-    }
-
-    fn names_a_save(&self, entry: &SaveEntry) -> bool {
-        matches!(
-            named_file(&self.saves_dir, &entry.db_filename),
-            NamedFile::Save(_)
-        )
     }
 
     fn read_for_write(&self) -> Result<IndexWrite, String> {
@@ -555,6 +558,26 @@ mod tests {
         earlier.last_played_at = "2026-01-03T00:00:00Z".into();
 
         delayed.update_save(earlier).unwrap();
+
+        assert_eq!(index_on_disk(dir.path()).saves, [newer]);
+    }
+
+    /// Given a copy replacing a missing file, when another window saves first,
+    /// then the copy cannot replace the newer index entry.
+    #[test]
+    fn a_copy_replacing_a_missing_file_keeps_a_concurrent_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut writer = SaveIndexManager::init(dir.path()).unwrap();
+        writer.record_new_save(sample_entry()).unwrap();
+        let mut copying = SaveIndexManager::init(dir.path()).unwrap();
+        let mut newer = sample_entry();
+        newer.last_played_at = "2026-02-15T10:00:00Z".into();
+        newer.checksum = "new play".into();
+        writer.update_save(newer.clone()).unwrap();
+        let mut imported = sample_entry();
+        imported.copied_from_played_at = "2026-01-20T18:00:00Z".into();
+
+        assert!(copying.record_if_absent(imported, true).unwrap());
 
         assert_eq!(index_on_disk(dir.path()).saves, [newer]);
     }

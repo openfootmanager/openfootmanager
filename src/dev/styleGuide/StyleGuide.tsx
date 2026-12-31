@@ -107,6 +107,8 @@ const BRAND = [
   ["--color-success-400", "--color-success-500", "--color-success-600"],
 ].flat();
 const DATA_AND_PITCH = [
+  "--color-match-home",
+  "--color-match-away",
   "--color-series-1",
   "--color-series-2",
   "--color-kit-home-fallback",

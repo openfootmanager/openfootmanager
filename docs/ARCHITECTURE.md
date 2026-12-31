@@ -111,8 +111,8 @@ Self-contained simulation engine, deliberately **decoupled from `domain`**. Defi
 
 See [MATCH_SIMULATION.md](MATCH_SIMULATION.md) for full details.
 
-- **`engine.rs`** — Instant full-match simulation (`simulate_with_rng()`, which draws from the generator it is handed). Reached only by the tools now — `sim-bench` and the `sim_lab` command — since every fixture in an actively simulated competition goes through `live_match`
-- **`live_match.rs`** — Step-by-step `LiveMatchState` with phase management, commands, substitutions. The path every match in an active competition takes, watched or not. Dormant competitions and national-team fixtures use their own cheaper models
+- **`engine.rs`** — Instant full-match simulation (`simulate_with_rng()`, which draws from the generator it is handed). Reached only by the tools now — `sim-bench` and the `sim_lab` command — since every club fixture goes through `live_match`
+- **`live_match.rs`** — Step-by-step `LiveMatchState` with phase management, commands, substitutions. The path every club match takes, watched or not. Fixtures missed before the career, and national-team fixtures, use their own cheaper models
 - **`ai.rs`** — AI manager decisions (`AiProfile`, `ai_decide()`)
 - **`types.rs`** — Engine-specific data types and `MatchConfig`
 - **`event.rs`** — `MatchEvent` + `EventType` (22 variants)
@@ -215,12 +215,12 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_season_awards` | — | `SeasonAwards` | The season's award races within the followed division (`season_awards::user_division_season_awards`); empty for a manager who has never had a club |
 | `get_saves` | — | `Vec<SaveEntry>` | The save index, read from disk |
 | `get_active_save_id` | — | `Option<String>` | The id of the save the active career writes to, or null |
-| `delete_save` | save_id | `bool` | Delete a save; false when no save has that id. Deleting the active career's save also forgets it as the active save, so the career in memory no longer writes to it |
+| `delete_save` | save_id | `bool` | Delete a save and the copies kept from before it was upgraded; false when no save has that id. Deleting the active career's save also forgets it as the active save, so the career in memory no longer writes to it |
 | `get_session_state` | query (`{}`) | `SessionState` | The slim projection the Home screen and header read (`slices::session::project_session`): clock, manager, his club, season context, board objectives, scouting queues, unread counts and the user's competition with at most 5 fixtures. Unread news leaves out future-dated articles |
 | `list_world_databases` | — | `Vec<WorldDatabaseInfo>` | Scan for available world databases |
 | `start_new_game` | first_name, last_name, dob, nationality, startup_options?, world_source?, competition_definitions_json?, package_ids? | — | Create game, generate or load world |
 | `validate_manager_dob` | dob, start_year, start_phase | `Option<String>` | The translation key of what is wrong with a manager's date of birth on the day a generated-world career opens (1 June in a World Cup summer, else 1 July, plus 120 days mid-season), or null. The one age rule `start_new_game` applies; the create-manager form shows the answer. A historical package can set its own opening date, so `start_new_game` still has the last word |
-| `select_team` | team_id, active_region_ids?, active_competition_ids? | `Game` | Put the manager in charge of a club and open the career (`ofm_core::career::begin_career`): the chosen club's region and competitions are always simulated, plus the regions and competitions named here. Saves the career at once, into the loaded save or a new one, and installs it. Refused with `be.error.teamNotFound` for an id no club has; the active game is left as it was on a refusal |
+| `select_team` | team_id, active_region_ids?, active_competition_ids? | `Game` | Put the manager in charge of a club and open the career (`ofm_core::career::begin_career`): the chosen club's region and competitions are always followed, plus the regions and competitions named here. Saves the career at once, into the loaded save or a new one, and installs it. An unknown club gives `be.error.teamNotFound`. An open match gives `be.error.liveMatch.inProgress` before any save or change to the career |
 | `get_active_game` | — | `GameStateData` | Get current game state |
 | `get_career_stage` | — | `awaitingClub` \| `unemployed` \| `employed` | Decided in Rust (`career_stage`): a manager with no club who has never held one is awaiting a club, so the menu and dashboard send them to team selection; a sacked manager stays on the dashboard |
 | `advance_time` | career_token | `Game` | Advance one day |
@@ -230,6 +230,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `save_game` | career_token | — | Persist current game |
 | `load_game` | save_id | — | Load a saved game |
 | `get_unread_save_files` | — | `string[]` | The save files the last listing (`get_saves`) could not read just now, by file name, for the Load Game menu to name beside the careers it lists (#1640) |
+| `get_bytes_kept_from_before_upgrades` | save_id | `number` or null | How many bytes are kept of a career from before it was upgraded, or null when nothing is, or an error when nobody can tell. A delete takes those copies too, and its confirmation says so (#1704) |
 | `exit_to_menu` | — | — | Save and clear active game |
 
 ### Match Commands
@@ -357,8 +358,8 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `delete_message` | message_id, career_token | `Vec<InboxMessage>` | Delete one message |
 | `delete_messages` | message_ids, career_token | `Vec<InboxMessage>` | Delete several messages |
 | `clear_old_messages` | career_token | `Vec<InboxMessage>` | Delete read messages older than 14 days, keeping any with an action still to answer |
-| `resolve_message_action` | message_id, action_id, option_id?, career_token | `{game, effect, effect_i18n_key, effect_i18n_params}` | Answer a message's action. With an option, the player, random event, job offer or youth recruitment handler that owns it applies its effect. A message not yet visible or not there, or an unknown action, is `be.error.actionNotFound`; an answered one is `be.error.actionAlreadyResolved`; a choice answered without one of its own options is `be.error.actionOptionRequired` |
-| `get_news_feed` | query (`{}`) | `NewsFeed` | The news articles dated today or earlier, the names of the clubs they mention, and the user's league name |
+| `resolve_message_action` | message_id, action_id, option_id?, career_token | `{game, effect, effect_i18n_key, effect_i18n_params}` | Answer a message's action. During a match, accepting a job offer returns `be.error.liveMatch.inProgress` and leaves the offer open. Declines and other replies still work. With an option, the player, random event, job offer or youth recruitment handler that owns it applies its effect. A message not yet visible or not there, or an unknown action, is `be.error.actionNotFound`; an answered one is `be.error.actionAlreadyResolved`; a choice answered without one of its own options is `be.error.actionOptionRequired` |
+| `get_news_feed` | query (`{}`) | `NewsFeed` | The news articles dated today or earlier and the names of the clubs they mention |
 
 ### Club and Finance Commands
 
@@ -385,6 +386,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | `get_teams_directory` | query (`search`) | `TeamsDirectory` | Every club as a card, grouped by region and league, filtered by name or city |
 | `get_competitions_view` | query (`{}`) | `CompetitionsView` | Every competition, with the club, national team and scorer names its screens need, the World Cup champions, and the active competitions |
 | `get_schedule` | query (`competition_id`) | `ScheduleSlice` | One competition's fixtures grouped into past and upcoming matchdays, and the date of the user's next match. An unknown competition id is `be.error.competitionNotFound` |
+| `get_match_report` | career_token, competition_id, fixture_id | `CompactMatchReport` or null | One match's statistics and events. The game sent to the screens holds the reports of the user's own matches only (`ofm_core::wire`), so the round digest asks for each other match it lists. Null for a match with no report. An unknown competition is `be.error.competitionNotFound`, an unknown match `be.error.liveMatch.fixtureNotFound`, and a replaced career `be.error.careerChanged` |
 
 ### Manager Profile Commands
 
@@ -401,7 +403,7 @@ All frontend↔backend communication goes through Tauri's `invoke()` mechanism. 
 | Command | Parameters | Returns | Description |
 |---------|-----------|---------|-------------|
 | `get_available_jobs` | — | `Vec<JobOpportunity>` | Up to 4 clubs without a manager, best reputation first: for a manager out of work, those within his reputation's reach; for one in a job, only clubs that are a step up |
-| `apply_for_job` | team_id, career_token | `{result, game}` | Apply for a vacant club's job. `result` is `hired`, `rejected`, `invalid_team` (no such club, or it has a manager), `same_team` or `not_better_club`. The chance of being hired falls as the club's reputation rises above the manager's |
+| `apply_for_job` | team_id, career_token | `{result, game}` | Apply for a vacant club's job. An open match gives `be.error.liveMatch.inProgress` without recording an application. Otherwise `result` is `hired`, `rejected`, `invalid_team` (no such club, or it has a manager), `same_team` or `not_better_club`. The chance of being hired falls as the club's reputation rises above the manager's |
 
 ### Packages and World Commands
 
@@ -439,7 +441,7 @@ The `/sim-lab` page builds synthetic teams to tune the match engine without a lo
 |---------|-----------|---------|-------------|
 | `get_settings` | — | `AppSettings` | Load settings from disk |
 | `save_settings` | settings | — | Persist settings |
-| `clear_all_saves` | — | `Option<KeptCareer>` | Delete all saves except the open career. Return its save ID and name if its file was kept, otherwise null |
+| `clear_all_saves` | None | `ClearSavesReport` | Keep the open career and its copies. Try to delete every other listed career with its copies. Report the open save kept, names that remain, the unread file count and any index update failure |
 | `export_world_database` | export_path | `String` | Export world to JSON |
 | `collect_diagnostics` | — | `ReportPreview` | The report preview: app version, platform and webview, the logs and their redacted sizes. Packs the logs once and holds that snapshot, named by `snapshot_id`, for the export and the upload to send |
 | `export_report_bundle` | snapshot_id, output_path, report_text, include_save | `BundleSummary` | Write the previewed report bundle where the player chose; refuses a snapshot that is no longer held |
@@ -455,7 +457,7 @@ The `/sim-lab` page builds synthetic teams to tune the match engine without a lo
 | `channel_save_copy_plan` | — | `Option<ChannelSaveCopyOffer>` | Settings: the other build's saves this build can open and those it leaves behind, whatever the first-launch answer was (#1482). `None` on stable until a nightly has run here |
 | `copy_other_channel_saves` | — | `SaveCopyReport` | Settings: copy those saves under the import lock; never overwrites, records no answer |
 | `careers_played_on_there` | — | `Option<CareersPlayedOnThere>` | Settings: careers here whose save in the other build, by the copy's record, holds everything here and was saved there since; the file there whole (#583, E2-2). `None` when the other build has no saves folder |
-| `delete_career_played_on_there` | `save_id` | `DeleteHereOutcome` | Settings: delete one such career here after re-reading this build's index and checking it again under the save manager and import locks; the open career and one no longer behind stay |
+| `delete_career_played_on_there` | `save_id` | `DeleteHereOutcome` | Recheck the local career under the save manager and import locks before deleting it. An open career or one no longer behind stays. Return `missing` if its file or entry is already gone |
 | `answer_channel_save_copy_offer` | copy | `SaveCopyReport` | Copy those saves into this build's own folder (or decline) and record the answer; never writes to the other build's folder |
 | `check_for_update` | — | `Option<UpdateOffer>` | Main menu: this launch's update from this build's own feed, only with online features and auto-check on, no career open, and a build that can be updated. The feed is read once per launch, and the update is offered to every main menu until the player answers it. `None` otherwise, or when the feed has nothing newer for this channel (#583) |
 | `install_update` | version | — | Install the update offered (exactly that version), then relaunch. Refused offline, mid-career, or for a deb/rpm or dev build, and asked again before the install and before the restart, so a career opened during the download is never ended |

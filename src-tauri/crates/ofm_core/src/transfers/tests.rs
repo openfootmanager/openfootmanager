@@ -9,7 +9,7 @@ use domain::player::{
 use domain::season::TransferWindowStatus;
 use domain::team::Team;
 
-fn make_team(id: &str, name: &str, reputation: u32) -> Team {
+pub(super) fn make_team(id: &str, name: &str, reputation: u32) -> Team {
     let mut team = Team::new(
         id.to_string(),
         name.to_string(),
@@ -119,31 +119,32 @@ fn evaluate_transfer_market_targets_award_leaderboard_user_player() {
     );
 }
 
+/// Given two clubs able to buy the user's standout player, one in a league the player does not follow
+/// When the transfer market runs on two days
+/// Then both bid for him
 #[test]
-fn dormant_clubs_outside_the_active_scope_skip_the_market() {
+fn a_club_the_player_does_not_follow_shops_the_market_too() {
     use domain::league::{League, StandingEntry};
 
     let mut game = make_game();
-    // team3 plays in the actively-simulated competition; team2 is moved into
-    // a dormant competition the player isn't simulating in full.
     game.teams.push(make_team("team3", "Gamma FC", 700));
-
-    let active = League {
-        id: "active-league".to_string(),
-        standings: vec![
-            StandingEntry::new("team1".to_string()),
-            StandingEntry::new("team3".to_string()),
-        ],
+    let league = |id: &str, clubs: &[&str]| League {
+        id: id.to_string(),
+        standings: clubs
+            .iter()
+            .map(|club| StandingEntry::new((*club).to_string()))
+            .collect(),
         ..Default::default()
     };
-    let dormant = League {
-        id: "dormant-league".to_string(),
-        standings: vec![StandingEntry::new("team2".to_string())],
-        ..Default::default()
-    };
-    game.competitions = vec![active, dormant];
-    game.active_competition_ids = vec!["active-league".to_string()];
+    game.competitions = vec![
+        league("followed-league", &["team1", "team3"]),
+        league("unfollowed-league", &["team2"]),
+    ];
+    game.active_competition_ids = vec!["followed-league".to_string()];
 
+    evaluate_transfer_market(&mut game);
+    // One new bid a day for one player: the second club gets its turn on the next.
+    game.clock.current_date += chrono::Duration::days(1);
     evaluate_transfer_market(&mut game);
 
     let player = game
@@ -151,21 +152,15 @@ fn dormant_clubs_outside_the_active_scope_skip_the_market() {
         .iter()
         .find(|player| player.id == "player-award")
         .expect("award leaderboard player should exist");
-
-    assert!(
-        player
-            .transfer_offers
-            .iter()
-            .any(|offer| offer.from_team_id == "team3"),
-        "an active club should still bid on the user's standout player"
-    );
-    assert!(
-        !player
-            .transfer_offers
-            .iter()
-            .any(|offer| offer.from_team_id == "team2"),
-        "a dormant club outside the active simulation scope must not shop the market"
-    );
+    for club in ["team3", "team2"] {
+        assert!(
+            player
+                .transfer_offers
+                .iter()
+                .any(|offer| offer.from_team_id == club),
+            "{club} did not bid"
+        );
+    }
 }
 
 // Shared fixtures for the acceptance routes, with enough depth to permit a departure.
@@ -282,7 +277,7 @@ fn squad_player(id: &str, club: &str, position: Position, wage: u32) -> Player {
 
 /// A senior squad that can spare one forward: two keepers, five defenders, five midfielders and
 /// three forwards, each on a token wage.
-fn full_squad(club: &str) -> Vec<Player> {
+pub(super) fn full_squad(club: &str) -> Vec<Player> {
     [
         (Position::Goalkeeper, 2),
         (Position::Defender, 5),
@@ -298,7 +293,7 @@ fn full_squad(club: &str) -> Vec<Player> {
 }
 
 /// A forward on the transfer list with a contract about to end: the AI clubs go for him.
-fn bargain(id: &str, club: &str, wage: u32) -> Player {
+pub(super) fn bargain(id: &str, club: &str, wage: u32) -> Player {
     let mut player = squad_player(id, club, Position::Forward, wage);
     player.transfer_listed = true;
     player.stage_contract_end(Some("2026-02-20".to_string()));
@@ -313,6 +308,8 @@ fn bargain(id: &str, club: &str, wage: u32) -> Player {
 #[test]
 fn a_club_that_just_sold_is_held_to_the_wage_bill_it_has_after_the_sale() {
     let mut game = make_game();
+    // Beta must buy before Atlas checks its wage bill on 12 January.
+    game.seed = 7;
     game.players.clear();
     game.teams = vec![
         make_team("team1", "Alpha FC", 700),
@@ -428,6 +425,8 @@ fn a_buyer_moves_on_from_a_target_its_board_would_refuse() {
 /// day's market in which club "b" buys him.
 fn market_sale_with_open_talks_from(bidder: &str) -> Game {
     let mut game = make_game();
+    // Beta must buy before Cobra can win the player it may already be bidding for.
+    game.seed = 7;
     game.players.clear();
     game.teams = vec![
         make_team("team1", "Alpha FC", 700),

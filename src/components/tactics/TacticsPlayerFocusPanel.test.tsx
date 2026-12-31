@@ -21,6 +21,22 @@ vi.mock("react-i18next", () => ({
 }));
 
 describe("TacticsPlayerFocusPanel rating tiers", () => {
+  /** Given a player with a rated overall, when the inspector opens, then his OVR follows its tier. */
+  it.each([
+    [79, "A"],
+    [72, "B"],
+  ] as const)("shows OVR %s in its backend tier", (ovr, tier) => {
+    render(
+      <TacticsPlayerFocusPanel
+        canConfirmSwap={false}
+        comparePlayer={null}
+        onConfirmSwap={vi.fn()}
+        selectedPlayer={createPlayer({ ovr })}
+      />,
+    );
+    expect(screen.getByText(String(ovr))).toHaveClass(ratingTierClass(tier, "text"));
+  });
+
   /**
    * Given a player whose pace is 77 and stamina 76, either side of the A-tier cut-off, and every
    *       other attribute far below

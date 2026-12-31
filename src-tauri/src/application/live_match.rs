@@ -275,7 +275,7 @@ fn ensure_fixture_for_start(game: &Game, today: &str, copies: &[&Fixture]) -> Re
     if copies
         .iter()
         .any(|fixture| fixture.home_team_id != club && fixture.away_team_id != club)
-        && super::time_advancement::scheduled_user_fixture_index(game, today).is_some()
+        && game.user_has_scheduled_match_on(today)
     {
         return Err("be.error.liveMatch.notYourMatch".to_string());
     }

@@ -11,6 +11,8 @@
     "noSaves": "No saved games found.",
     "loadingSaves": "Loading saves...",
     "deleteConfirm": "Delete <strong>{{name}}</strong>?",
+    "deleteKeptToo": "Its copies from before an update are deleted too ({{size}}).",
+    "deleteKeptTooUnknown": "Any copies of it from before an update are deleted too.",
     "delete": "Delete",
     "cancel": "Cancel",
     "manager": "Manager: {{name}}",
@@ -358,23 +360,23 @@
       "done": "completed"
     },
     "back": "Back to world generation",
-    "simulation": "Simulation",
+    "simulation": "Following",
     "manageNone": "Manage",
     "scope": {
-      "title": "What the world simulates",
-      "subtitle": "Choose which regions and competitions the game simulates in full. More of them make each day take longer.",
+      "title": "What you follow",
+      "subtitle": "Choose which regions and competitions you follow. Every match in the world is played either way; you see the fixtures, tables and news of the ones you follow.",
       "sectionStart": "1 · Where you start",
-      "sectionRegions": "2 · Regions simulated",
+      "sectionRegions": "2 · Regions you follow",
       "sectionCompetitions": "3 · Competitions",
       "regionMeta": "{{countries}} · {{clubs}} clubs",
-      "simulate": "Simulate {{name}}",
+      "simulate": "Follow {{name}}",
       "needs": "Needs {{regions}}",
       "add": "Add {{regions}}",
       "groupCount": "{{on}} of {{total}}",
-      "groupSimulated": "{{on}} of {{total}} simulated",
+      "groupSimulated": "{{on}} of {{total}} followed",
       "needOne": "Switch on at least one competition.",
-      "summary": "{{regions}} regions · {{competitions}} competitions simulated",
-      "clubs": "{{clubs}} clubs in the simulated regions",
+      "summary": "Regions: {{regions}} · Competitions followed: {{competitions}}",
+      "clubs": "{{clubs}} clubs in the regions you follow",
       "apply": "Apply"
     },
     "rail": {
@@ -432,7 +434,6 @@
     "competitions": "Competitions",
     "keyPlayers": "Key Players",
     "activeCompetitions": "Active Competitions",
-    "clubCompetitionsAlwaysSimulated": "Your club's competitions are always simulated, even if you switch off other regions or tournaments.",
     "selectClubPrompt": "Select a club to inspect its squad and competitions.",
     "playersCount": "{{count}} players",
     "regionLabels": {
@@ -1058,11 +1059,12 @@
     "todayIs": "Today is <strong>{{day}}</strong> — {{type}}.",
     "aTrainingDay": "a training day",
     "aRestDay": "a rest day",
-    "currentlyTraining": "Currently training: <strong>{{attrs}}</strong> at <strong>{{intensity}}</strong> intensity.",
+    "currentlyTraining": "Team plan: <strong>{{attrs}}</strong> at <strong>{{intensity}}</strong> intensity.",
     "goalkeepersLabel": "Goalkeepers",
-    "recoveryNote": "Players will focus on rest and condition recovery on all days.",
+    "recoveryNote": "Recovery sessions restore condition without a training cost.",
     "effectiveFocus": "Focus",
-    "trainingAppliedNote": "Training is applied on scheduled training days when you advance time. Rest days provide full recovery.",
+    "reserveSessions": "On Medium or High, players outside your likely eleven with over 85% condition can train at High, even the day before a match. They grow faster but tire more. Low keeps everyone on light sessions.",
+    "trainingAppliedNote": "When you advance time, the squad follows the schedule except on match days. Rest days help players recover.",
     "criticalCondition": "{{count}} player(s) in critical condition (<25%)",
     "exhaustedPlayers": "{{count}} player(s) exhausted (<40%)",
     "staffAlert": "Staff Alert",
@@ -1104,7 +1106,7 @@
       },
       "Recovery": {
         "label": "Recovery",
-        "desc": "Rest day — max recovery"
+        "desc": "Restore condition without attribute gains"
       }
     },
     "intensities": {
@@ -2163,10 +2165,18 @@
     "export": "Export",
     "exportedTo": "Exported to: {{path}}",
     "clearSaves": "Clear All Saves",
-    "clearSavesDesc": "Permanently delete all saved games",
-    "clearSavesDuringCareerDesc": "Permanently delete all saved games except the open career",
+    "clearSavesDesc": "Permanently delete all saved games, with their copies from before an update",
+    "clearSavesDuringCareerDesc": "Permanently delete all saved games except the open career, with their copies from before an update",
     "clear": "Clear",
     "savesCleared": "Saves cleared!",
+    "clearFailedNames": "Couldn't delete {{names}}.",
+    "clearedListOutdated": "The saves were deleted. {{loadGame}} may still list them until you clear again.",
+    "deletedStillListed": "Deleted saves may still appear in {{loadGame}} until you clear again.",
+    "unreadFilesLeft": {
+      "one": "{{files}} save file couldn't be read and is still in the saves folder. Open {{loadGame}} to try again.",
+      "few": "{{files}} save files couldn't be read and are still in the saves folder. Open {{loadGame}} to try again.",
+      "other": "{{files}} save files couldn't be read and are still in the saves folder. Open {{loadGame}} to try again."
+    },
     "about": "About",
     "matchModes": {
       "live": "Go to the Field",
@@ -3081,7 +3091,7 @@
       "unknownTacticsValue": "Unknown tactics setting",
       "competitionNotFound": "Competition not found",
       "liveMatch": {
-        "inProgress": "A match is in progress. Finish it before saving, advancing time or starting another match.",
+        "inProgress": "Finish the match first.",
         "noLeague": "No league data is available for this match.",
         "fixtureNotFound": "The selected fixture could not be found.",
         "fixtureNotScheduled": "This fixture is no longer scheduled and cannot be played.",
@@ -3215,6 +3225,12 @@
         "incompatibleVersion": "This save was made by a newer version of the game (save v{{saveVersion}}; this build supports up to v{{supported}}). Update the game to load it.",
         "incompatibleLayout": "This save's data doesn't match the version it claims to be, so it can't be loaded safely. Nothing in the file was changed.",
         "diskFull": "There isn't enough disk space to update this save to this version of the game. The save wasn't changed. Free up some space and load it again.",
+        "diskFullCopyKept": "There isn't enough disk space to update this save to this version of the game. The save wasn't changed, and a copy of it was kept. Free up some space and load it again.",
+        "upgradeFailedCopyKept": "This save couldn't be updated to this version of the game. The save wasn't changed, and a copy of it was kept. You can go on playing it in the version that made it.",
+        "notLoadedAfterUpgrade": "This save couldn't be loaded while it was being updated to this version of the game. A copy of it from before the update was kept. If the disk is almost full, free up some space and load it again.",
+        "noRoomForCopy": "There isn't enough disk space to keep a copy of this save before updating it to this version of the game, so it wasn't updated or changed. Free up about {{megabytes}} MB and load it again.",
+        "copyNotKept": "A copy of this save couldn't be made before updating it to this version of the game, so it wasn't updated or changed. Check that the game can write to its saves folder and that the disk works, then load it again.",
+        "inUse": "Another window or program is using this save, so it wasn't updated to this version of the game. Close the other one and load it again.",
         "missingData": "This save is missing required data and can't be loaded.",
         "invalidWorld": "This save's world or mod data is invalid and can't be loaded.",
         "unknown": "This save couldn't be loaded due to an unexpected error."
@@ -3244,7 +3260,7 @@
         "unreadable": "This file is not a save the game can read.",
         "developmentBuild": "This save's layout doesn't match any version this build knows, so it may come from a development build or be damaged. It can't be copied safely, so it was left where it is.",
         "legacyFormat": "This save uses an old pre-release format this build can't read, so it can't be copied. It was left where it is.",
-        "busy": "Another window of this version is already copying these careers. Let it finish there.",
+        "busy": "Another window is using these saves. Try again shortly.",
         "answerNotRecorded": "Your answer could not be saved. Try again."
       },
       "finance": {
@@ -4183,6 +4199,7 @@
       "package": {
         "countryWithoutRegion": "This package defines the country \"{{name}}\" ({{code}}) outside the game's nation list and puts it in no confederation, so its clubs are filed under Europe. Give it a confederation to place it.",
         "blockedReturn": "Club “{{team}}” plays in both “{{competition}}” and “{{target}}”. If it is due to return from “{{target}}”, no club will go up or down between these leagues that season.",
+        "sharedClub": "Club “{{team}}” plays in “{{other}}” and “{{competition}}”, which offer places in different divisions. If it qualifies through both, it takes the place in the higher division and stays registered in the other league.",
         "blankTeamField": "Club \"{{id}}\" has a blank \"{{field}}\" field.",
         "nonStandardTeamColor": "Use #RRGGBB for \"{{field}}\" of club \"{{id}}\" so the colour picker can display it.",
         "ratingOutsideRange": "The rating \"{{field}}\" for \"{{id}}\" is outside the recommended range of {{min}}–{{max}}.",

@@ -299,8 +299,7 @@ pub enum TrainingSchedule {
 }
 
 impl TrainingSchedule {
-    /// Returns true if the given weekday (chrono::Weekday) is a training day.
-    /// Mon=0, Tue=1, Wed=2, Thu=3, Fri=4, Sat=5, Sun=6
+    /// Weekdays follow [`crate::date::Day::weekday_from_monday`], with Monday at zero.
     pub fn is_training_day(&self, weekday_num: u32) -> bool {
         match self {
             // Intense: rest only on Sunday (6)

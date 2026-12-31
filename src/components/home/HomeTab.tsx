@@ -53,7 +53,7 @@ const SCHEDULE_ICONS: Record<string, { icon: React.ReactNode; color: string }> =
   Intense: { icon: <Flame className="w-3.5 h-3.5" />, color: "text-red-500" },
   Balanced: {
     icon: <Scale className="w-3.5 h-3.5" />,
-    color: "text-primary-500",
+    color: "text-fg-muted",
   },
   Light: {
     icon: <Feather className="w-3.5 h-3.5" />,
@@ -207,6 +207,16 @@ export default function HomeTab({
   const hasMoraleHighlights =
     roster.length > 0 && (hotPlayers.length > 0 || coldPlayers.length > 0);
 
+  // The card moves after a first hire. A stable key keeps the club's answer on screen.
+  const jobs = onGameUpdate && (
+    <JobOpportunitiesCard
+      key="jobs"
+      gameState={gameState}
+      onGameUpdate={onGameUpdate}
+      hideWhenEmpty={!!myTeam}
+    />
+  );
+
   return (
     <div className="flex flex-col gap-5">
       {myTeam && isPreseason && (
@@ -282,9 +292,7 @@ export default function HomeTab({
             />
           </div>
 
-          {onGameUpdate && (
-            <JobOpportunitiesCard gameState={gameState} onGameUpdate={onGameUpdate} hideWhenEmpty />
-          )}
+          {jobs}
 
           <HomeBoardCard
             expectation={boardExpectation}
@@ -328,9 +336,7 @@ export default function HomeTab({
             teamForm={[]}
             onNavigate={onNavigate}
           />
-          {onGameUpdate && (
-            <JobOpportunitiesCard gameState={gameState} onGameUpdate={onGameUpdate} />
-          )}
+          {jobs}
         </>
       )}
 

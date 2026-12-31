@@ -132,7 +132,7 @@ export default function TransferCounterOfferModal({
           onChange={(event) => onCounterAmountChange(event.target.value)}
           aria-invalid={feeNotAboveOffer || undefined}
           aria-describedby={feeNotAboveOffer ? "counter-offer-fee-hint" : undefined}
-          className="w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-navy-700 border border-gray-200 dark:border-navy-600 text-sm text-gray-800 dark:text-gray-200 mb-3 focus:outline-none focus:ring-2 focus:ring-primary-500/50"
+          className="w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-navy-700 border border-gray-200 dark:border-navy-600 text-sm text-gray-800 dark:text-gray-200 mb-3 focus:outline-hidden focus:ring-2 focus:ring-primary-500/50"
         />
         {parsedCounterAmount !== null ? (
           <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
@@ -155,7 +155,7 @@ export default function TransferCounterOfferModal({
         <TransferNegotiationHistory offer={activeCounterOffer} mode="incoming" />
         {counterResult ? (
           <div
-            className={`text-xs font-heading font-bold uppercase tracking-wider mb-3 ${counterResult === "accepted" ? "text-green-500" : counterResult === "rejected" ? "text-red-500" : "text-amber-500"}`}
+            className={`text-xs font-heading font-bold uppercase tracking-wider mb-3 ${counterResult === "accepted" ? "text-positive" : counterResult === "rejected" ? "text-red-500" : "text-amber-500"}`}
           >
             {counterResult === "accepted"
               ? t("transfers.counterAccepted")

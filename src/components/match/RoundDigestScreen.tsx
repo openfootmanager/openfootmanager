@@ -2,11 +2,12 @@ import { useState } from "react";
 import { localizeCompetitionName } from "../../lib/competitionName";
 import { useTranslation } from "react-i18next";
 import type { FixtureData, GameStateData } from "../../store/gameStore";
-import type { CompactMatchEventData } from "../../store/types";
+import type { CompactMatchEventData, CompactMatchReportData } from "../../store/types";
 import type { CupRoundSummary, MatchSnapshot, MatchEvent, RoundSummary } from "./types";
 import CupRoundSection from "./CupRoundSection";
 import { getEventDisplay, makeTeamFallback } from "./helpers";
 import { QuickStat } from "./PostMatchHelpers";
+import { matchKey, type MatchReference, useMatchReports } from "./useMatchReports";
 import { Badge, Dialog, TeamLogo } from "../ui";
 import { Trophy, TrendingDown, Minus, ChevronRight, ArrowUp, ArrowDown, Flame } from "lucide-react";
 
@@ -21,6 +22,7 @@ interface RoundDigestScreenProps {
   onFinish: () => void;
 }
 interface OtherMatchEntry {
+  match: MatchReference;
   fixture: FixtureData;
   homeTeamName: string;
   awayTeamName: string;
@@ -37,7 +39,7 @@ export default function RoundDigestScreen({
   onFinish,
 }: RoundDigestScreenProps) {
   const { t } = useTranslation();
-  const [selectedOtherFixtureId, setSelectedOtherFixtureId] = useState<string | null>(null);
+  const [selectedMatchKey, setSelectedMatchKey] = useState<string | null>(null);
 
   const userTeamId = gameState.manager.team_id;
 
@@ -53,9 +55,6 @@ export default function RoundDigestScreen({
     return gameState.players.find((player) => player.id === playerId)?.match_name || playerId;
   };
 
-  const getFixtureReport = (fixture: FixtureData | null | undefined) =>
-    fixture?.result?.report || null;
-
   const formatOtherMatchScorers = (fixture: FixtureData) => {
     if (!fixture.result) return null;
     const scorers = [...fixture.result.home_scorers, ...fixture.result.away_scorers]
@@ -65,9 +64,7 @@ export default function RoundDigestScreen({
     return scorers.slice(0, 3).join(" • ");
   };
 
-  const formatOtherMatchStats = (fixture: FixtureData) => {
-    const report = getFixtureReport(fixture);
-    if (!report) return null;
+  const formatOtherMatchStats = (report: CompactMatchReportData) => {
     const totalYellow = report.home_stats.yellow_cards + report.away_stats.yellow_cards;
     return [
       `${report.home_stats.possession_pct}-${report.away_stats.possession_pct} ${t("match.possession")}`,
@@ -103,9 +100,17 @@ export default function RoundDigestScreen({
   const leagueRoundEntries: OtherMatchEntry[] = (roundSummary?.completed_results ?? [])
     .filter((r) => r.fixture_id !== currentFixture?.id)
     .flatMap((r) => {
-      const fixture = gameState.league?.fixtures.find((f) => f.id === r.fixture_id);
-      return fixture?.result
-        ? [{ fixture, homeTeamName: r.home_team_name, awayTeamName: r.away_team_name }]
+      const league = gameState.league;
+      const fixture = league?.fixtures.find((f) => f.id === r.fixture_id);
+      return league && fixture?.result
+        ? [
+            {
+              match: { competitionId: league.id, fixtureId: fixture.id },
+              fixture,
+              homeTeamName: r.home_team_name,
+              awayTeamName: r.away_team_name,
+            },
+          ]
         : [];
     });
 
@@ -117,35 +122,40 @@ export default function RoundDigestScreen({
 
   // Otherwise the day's other matches come from the competition that holds this one. The legacy
   // `league` mirror is only the manager's league, so a friendly cup is not in it.
-  const matchCompetitionFixtures =
-    gameState.competitions?.find((c) => c.fixtures.some((f) => f.id === currentFixture?.id))
-      ?.fixtures ??
-    gameState.league?.fixtures ??
-    [];
+  const matchCompetition =
+    gameState.competitions?.find((c) => c.fixtures.some((f) => f.id === currentFixture?.id)) ??
+    gameState.league;
 
-  const competitionEntries: OtherMatchEntry[] = userPlayedInLeagueRound
-    ? []
-    : matchCompetitionFixtures
-        .filter(
-          (f) =>
-            f.id !== currentFixture?.id &&
-            f.status === "Completed" &&
-            f.result &&
-            f.date === currentFixture?.date &&
-            f.competition === currentFixture?.competition,
-        )
-        .map((f) => ({
-          fixture: f,
-          homeTeamName: getTeamNameById(f.home_team_id),
-          awayTeamName: getTeamNameById(f.away_team_id),
-        }));
+  const competitionEntries: OtherMatchEntry[] =
+    userPlayedInLeagueRound || cupSummaryHasMatch || !matchCompetition
+      ? []
+      : matchCompetition.fixtures
+          .filter(
+            (f) =>
+              f.id !== currentFixture?.id &&
+              f.status === "Completed" &&
+              f.result &&
+              f.date === currentFixture?.date &&
+              f.competition === currentFixture?.competition,
+          )
+          .map((f) => ({
+            match: { competitionId: matchCompetition.id, fixtureId: f.id },
+            fixture: f,
+            homeTeamName: getTeamNameById(f.home_team_id),
+            awayTeamName: getTeamNameById(f.away_team_id),
+          }));
 
-  const selectedOtherFixture = selectedOtherFixtureId
-    ? [...leagueRoundEntries, ...competitionEntries].find(
-        (e) => e.fixture.id === selectedOtherFixtureId,
-      )?.fixture || null
-    : null;
-  const selectedOtherFixtureReport = getFixtureReport(selectedOtherFixture);
+  const otherEntries = [...leagueRoundEntries, ...competitionEntries];
+  const otherMatchReports = useMatchReports(
+    gameState.career_token ?? 0,
+    otherEntries.map(({ match }) => match),
+  );
+
+  const selectedOtherFixture = otherEntries.find(
+    ({ match }) => matchKey(match) === selectedMatchKey,
+  )?.fixture;
+  const selectedOtherFixtureReport =
+    selectedMatchKey === null ? null : otherMatchReports[selectedMatchKey];
 
   // User result
   const homeFullTeam = gameState.teams.find((t) => t.id === snapshot.home_team.id);
@@ -188,10 +198,12 @@ export default function RoundDigestScreen({
         <div className="grid grid-cols-2 gap-3">
           {entries.map((entry) => {
             const scorerSummary = formatOtherMatchScorers(entry.fixture);
-            const statSummary = formatOtherMatchStats(entry.fixture);
+            const key = matchKey(entry.match);
+            const report = otherMatchReports[key];
+            const statSummary = report && formatOtherMatchStats(report);
             return (
               <div
-                key={entry.fixture.id}
+                key={key}
                 className="bg-white dark:bg-navy-800 rounded-xl border border-gray-200 dark:border-navy-700 shadow-sm px-4 py-3 transition-colors duration-300"
               >
                 <div className="flex items-center justify-between gap-2 mb-1">
@@ -199,10 +211,10 @@ export default function RoundDigestScreen({
                     {entry.homeTeamName} {entry.fixture.result?.home_goals} –{" "}
                     {entry.fixture.result?.away_goals} {entry.awayTeamName}
                   </span>
-                  {entry.fixture.result?.report && (
+                  {report && (
                     <button
                       type="button"
-                      onClick={() => setSelectedOtherFixtureId(entry.fixture.id)}
+                      onClick={() => setSelectedMatchKey(key)}
                       className="shrink-0 text-[10px] font-heading font-bold uppercase tracking-widest text-accent-400 hover:text-accent-300 transition-colors"
                     >
                       {t("match.viewDetails")}
@@ -249,14 +261,14 @@ export default function RoundDigestScreen({
                   {entry.current_position}
                 </span>
                 {change > 0 ? (
-                  <ArrowUp className="w-3 h-3 text-green-500 shrink-0" />
+                  <ArrowUp className="w-3 h-3 text-positive shrink-0" />
                 ) : change < 0 ? (
-                  <ArrowDown className="w-3 h-3 text-red-400 shrink-0" />
+                  <ArrowDown className="w-3 h-3 text-danger shrink-0" />
                 ) : (
                   <span className="w-3 shrink-0" />
                 )}
                 <span
-                  className={`truncate flex-1 ${isUserTeam ? "text-primary-600 dark:text-primary-400" : "text-gray-700 dark:text-gray-300"}`}
+                  className={`truncate flex-1 ${isUserTeam ? "text-selected" : "text-gray-700 dark:text-gray-300"}`}
                 >
                   {entry.team_name}
                 </span>
@@ -284,7 +296,7 @@ export default function RoundDigestScreen({
                     {entry.current_rank}.
                   </span>
                   <span
-                    className={`truncate flex-1 ${isUserTeamScorer ? "font-bold text-primary-600 dark:text-primary-400" : "text-gray-700 dark:text-gray-300"}`}
+                    className={`truncate flex-1 ${isUserTeamScorer ? "font-bold text-selected" : "text-gray-700 dark:text-gray-300"}`}
                   >
                     {entry.player_name}
                   </span>
@@ -326,7 +338,7 @@ export default function RoundDigestScreen({
             <button
               type="button"
               onClick={onPressConference}
-              className="flex items-center gap-2 px-5 py-2 bg-linear-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 rounded-lg font-heading font-bold uppercase tracking-wider text-sm text-white shadow-md shadow-primary-500/20 transition-all"
+              className="flex items-center gap-2 px-5 py-2 bg-primary-700 hover:bg-primary-800 rounded-lg font-heading font-bold uppercase tracking-wider text-sm text-on-brand shadow-md shadow-primary-700/20 transition-all"
             >
               {t("match.pressConference")}
               <ChevronRight className="w-4 h-4" />
@@ -356,7 +368,7 @@ export default function RoundDigestScreen({
                 {resultType === "win" && (
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-primary-100 dark:bg-primary-500/20 rounded-full">
                     <Trophy className="w-3.5 h-3.5 text-accent-700 dark:text-accent-400" />
-                    <span className="font-heading font-bold text-xs uppercase tracking-widest text-primary-700 dark:text-primary-400">
+                    <span className="font-heading font-bold text-xs uppercase tracking-widest text-positive">
                       {t("match.victory")}
                     </span>
                   </div>
@@ -426,9 +438,9 @@ export default function RoundDigestScreen({
             {userPlayedInLeagueRound && userStanding && (
               <div className="mt-4 flex items-center justify-center gap-2">
                 {positionChange > 0 ? (
-                  <ArrowUp className="w-4 h-4 text-green-500" />
+                  <ArrowUp className="w-4 h-4 text-positive" />
                 ) : positionChange < 0 ? (
-                  <ArrowDown className="w-4 h-4 text-red-400" />
+                  <ArrowDown className="w-4 h-4 text-danger" />
                 ) : null}
                 <p className="text-sm font-heading font-bold text-gray-600 dark:text-gray-400">
                   #{userStanding.current_position} ·{" "}
@@ -512,7 +524,7 @@ export default function RoundDigestScreen({
       {selectedOtherFixture && selectedOtherFixtureReport && (
         <Dialog
           label={t("match.matchDetails")}
-          onClose={() => setSelectedOtherFixtureId(null)}
+          onClose={() => setSelectedMatchKey(null)}
           dismissOnBackdrop
           overlayClassName="bg-black/70 px-4"
           surfaceClassName="bg-white dark:bg-navy-900"
@@ -532,7 +544,7 @@ export default function RoundDigestScreen({
             </div>
             <button
               type="button"
-              onClick={() => setSelectedOtherFixtureId(null)}
+              onClick={() => setSelectedMatchKey(null)}
               className="rounded-lg px-3 py-2 text-sm font-heading font-bold uppercase tracking-wider text-gray-500 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-400 dark:hover:bg-navy-800 dark:hover:text-white transition-colors"
             >
               {t("common.close")}

@@ -360,6 +360,12 @@ pub struct WorldPackage {
 }
 
 impl WorldPackage {
+    pub(super) fn is_patch(&self) -> bool {
+        self.meta
+            .as_ref()
+            .is_some_and(|meta| meta.package_type == "patch")
+    }
+
     /// The file the manifest came from, falling back to the conventional name.
     ///
     /// The fallback covers packages assembled in memory with no file behind
@@ -1318,11 +1324,7 @@ pub fn validate_references(package: &WorldPackage) -> Vec<PackageError> {
     // database's clubs, and names them in career histories, without defining them. Alone it cannot
     // know them, so its club references are left to the merged stack, which is validated as a
     // whole (`merge_world_packages`), as its competition and region defaults are below (#1198).
-    let is_patch = package
-        .meta
-        .as_ref()
-        .map(|m| m.package_type == "patch")
-        .unwrap_or(false);
+    let is_patch = package.is_patch();
     let known_team = |id: &str| is_patch || team_ids.contains(id);
 
     for (index, country) in package.countries.iter().enumerate() {
@@ -1471,7 +1473,7 @@ pub fn validate_references(package: &WorldPackage) -> Vec<PackageError> {
                 .0
                 .into_iter()
                 // A patch's competitions name its base's clubs as its players do (`known_team`);
-                // the merged stack checks them. Every other competition rule still applies here.
+                // the merged stack checks them and any priorities that depend on them.
                 .filter(|error| !(is_patch && error.code == COMPETITION_UNKNOWN_TEAM)),
         );
     }
@@ -1565,6 +1567,7 @@ pub(super) fn competition_findings(
         &file,
         &field,
         super::ReputationBasis::Authored(&authored),
+        package.is_patch(),
     );
     (
         locate_findings(package, errors),

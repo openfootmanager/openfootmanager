@@ -5,9 +5,9 @@
 //!
 //! `cargo test --release -p season-harness --test measure_every_match -- --ignored --nocapture`
 //!
-//! The shipped world is 440 clubs. A season is measured twice, once as a new career plays it
-//! (only the player's competitions go through the engine; the rest are settled by scoreline) and
-//! once with every competition active, so the difference is the price of making every match real.
+//! The shipped world is 440 clubs. A season is measured twice, once following what a new career
+//! follows and once following everything. Every match is played in both (#806), so the difference is
+//! the price of the extra news. Before #806 it was the price of making every match real.
 
 use std::time::{Duration, Instant};
 
@@ -117,7 +117,7 @@ struct SeasonTimer {
     last: Option<Instant>,
     club_fixtures: usize,
     with_report: usize,
-    /// Settled by scoreline during the career, which is what a dormant competition does today.
+    /// Settled by scoreline during the career: none is, since every match is played (#806).
     without_report_during_career: usize,
     /// Dated before the career began: the world builder's catch-up, which the same way settles
     /// by scoreline.

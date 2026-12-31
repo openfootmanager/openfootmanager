@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
@@ -466,6 +466,26 @@ describe("ScheduleTab", () => {
     expect(screen.getByText("Relegation")).toBeInTheDocument();
   });
 
+  /** Given a completed fixture, when the calendar shows it, then the club stays at full opacity. */
+  it("sets past results apart without fading the club name", async () => {
+    const past = makeGroup({ key: "past", date: "2026-08-01" });
+    past.fixtures = past.fixtures.map((fixture) => ({
+      ...fixture,
+      id: "completed",
+      date: past.date,
+      status: "Completed",
+      result: { home_goals: 1, away_goals: 0 },
+    }));
+    mockedInvoke.mockResolvedValue(makeSlice({ past_groups: [past] }));
+    render(<ScheduleTab gameState={makeGameState(true)} onSelectTeam={vi.fn()} />);
+
+    const result = await screen.findByTestId("schedule-fixture-completed");
+    const club = within(result).getByText("Alpha FC");
+    expect(club.closest('[class*="opacity-"]')).toBeNull();
+    expect(club.closest(".bg-sunken")).not.toBeNull();
+    expect(screen.getByTestId("schedule-fixture-fix-1").closest(".bg-sunken")).toBeNull();
+  });
+
   it("calendar shows past groups with load-more when there are many", async () => {
     const pastGroups: MatchdayGroup[] = Array.from({ length: 7 }, (_, i) => ({
       key: `past-${i}`,
@@ -548,6 +568,44 @@ describe("ScheduleTab", () => {
         query: { competition_id: "bra-1" },
       });
     });
+  });
+
+  /**
+   * Given a career that follows only a Brazilian league, and a club in the English one
+   * When the schedule opens
+   * Then it opens on the club's own league, and offers the followed one beside it.
+   */
+  it("opens on the club's league though the career does not follow it", async () => {
+    const state = makeGameState(true);
+    state.competitions = [
+      {
+        id: "bra-1",
+        name: "Brazil First Division",
+        season: 1,
+        participant_ids: ["team-3", "team-4"],
+        fixtures: [],
+        standings: [],
+      },
+      {
+        id: "eng-1",
+        name: "England First Division",
+        season: 1,
+        participant_ids: ["team-1", "team-2"],
+        fixtures: [],
+        standings: [],
+      },
+    ];
+    state.active_competition_ids = ["bra-1"];
+
+    render(<ScheduleTab gameState={state} onSelectTeam={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(mockedInvoke).toHaveBeenCalledWith("get_schedule", {
+        query: { competition_id: "eng-1" },
+      });
+    });
+    fireEvent.click(screen.getByRole("combobox", { name: "Competition" }));
+    expect(screen.getByRole("option", { name: "Brazil First Division" })).toBeInTheDocument();
   });
 
   /**

@@ -2,10 +2,10 @@
 
 use mcp_results::info::{
     Attribute, DetailedFinancialSnapshot, FinanceFigures, FinancialOverview, FixtureRow, Fixtures,
-    GameState, GameStatus, GameSummary, LeagueSnapshot, MatchPreview, NewsItem, NextMatch,
-    PlayerAppearance, PlayerDetail, PlayerMatchHistory, PlayerProfile, PlayerStats, RecentNews,
-    SeasonContext, StandingRow, Standings, TeamFinances, TeamLeagueFigures, TeamMatchHistory,
-    TeamProfile, TeamResult, TeamStats, TransferNegotiation,
+    GameState, GameStatus, GameSummary, LeagueSnapshot, MatchPreview, MatchReport, NewsItem,
+    NextMatch, PlayerAppearance, PlayerDetail, PlayerMatchHistory, PlayerProfile, PlayerStats,
+    RecentNews, SeasonContext, StandingRow, Standings, TeamFinances, TeamLeagueFigures,
+    TeamMatchHistory, TeamProfile, TeamResult, TeamStats, TransferNegotiation,
 };
 
 use crate::mcp_server::backend_text;
@@ -13,7 +13,7 @@ use crate::mcp_server::context::McpContext;
 use crate::mcp_server::tools_impl::helpers::{
     age_from_dob, format_position, require_game, require_league, serde_label, user_team,
 };
-use domain::league::{CompetitionType, Fixture, FixtureCompetition, FixtureStatus, League};
+use domain::league::{Fixture, FixtureStatus, League};
 use domain::player::PlayerAttributes;
 use ofm_core::game::Game;
 use ofm_core::player_knowledge::{player_knowledge, PlayerKnowledge};
@@ -122,6 +122,32 @@ fn reader_game_state(state: &StateManager) -> Result<GameState, String> {
     let game = serde_json::to_value(&game)
         .map_err(|e| format!("Failed to serialize game state: {}", e))?;
     Ok(GameState { game })
+}
+
+/// One match's report. `info_game_state` sends other clubs' matches without theirs, as the screens
+/// receive them, so this is where an agent reads one.
+pub fn info_match_report(
+    ctx: Arc<McpContext>,
+    competition_id: String,
+    fixture_id: String,
+) -> Result<MatchReport, String> {
+    match_report_of(&ctx.state_manager, &competition_id, &fixture_id)
+}
+
+fn match_report_of(
+    state: &StateManager,
+    competition_id: &str,
+    fixture_id: &str,
+) -> Result<MatchReport, String> {
+    let report = crate::commands::slices::get_match_report_internal(
+        state,
+        ofm_core::state::Career::Active,
+        competition_id,
+        fixture_id,
+    )?;
+    Ok(MatchReport {
+        report: serde_json::to_value(report).map_err(|e| e.to_string())?,
+    })
 }
 
 /// The same dump for the end-to-end harness, which compares live state with the saved database and
@@ -292,6 +318,43 @@ mod potential_boundary_tests {
             })
             .expect("a game");
         assert_eq!((player, prospect), (88, Some(91)));
+    }
+
+    /// Given a match between two clubs that are not the agent's
+    /// When the game dump and then that match's report are asked for
+    /// Then the dump leaves the report out and the report's own tool gives it whole
+    #[test]
+    fn a_report_the_dump_leaves_out_is_read_on_its_own() {
+        use domain::league::{CompactMatchReport, Fixture, League, MatchResult};
+        let mut league = League::new("league".into(), "League".into(), 2033, &[]);
+        league.fixtures = vec![Fixture {
+            id: "f1".into(),
+            home_team_id: "a".into(),
+            away_team_id: "b".into(),
+            result: Some(MatchResult {
+                report: Some(CompactMatchReport {
+                    total_minutes: 94,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }];
+        let state = state_with_potentials();
+        state
+            .update_game(|game| game.competitions = vec![league])
+            .unwrap();
+
+        let dump = reader_game_state(&state).expect("a dump").game;
+        let result = &dump["competitions"][0]["fixtures"][0]["result"];
+        assert_eq!(result["report"], serde_json::Value::Null);
+
+        let read = match_report_of(&state, "league", "f1").expect("the report");
+        assert_eq!(read.report["total_minutes"], 94);
+        assert_eq!(
+            match_report_of(&state, "league", "f2").err().as_deref(),
+            Some("be.error.liveMatch.fixtureNotFound")
+        );
     }
 }
 
@@ -488,6 +551,7 @@ mod competition_mirror_tests {
         fixtures_from, game_summary_from, match_preview_from, season_context_from, team_profile_in,
     };
     use crate::mcp_server::tools_impl::helpers::require_league;
+    use crate::mcp_server::tools_impl::testkit::McpTestApp;
     use chrono::TimeZone;
     use domain::league::{
         CompetitionType, Fixture, FixtureCompetition, FixtureStatus, League, MatchResult,
@@ -977,6 +1041,136 @@ mod competition_mirror_tests {
         assert_eq!(cup_name(&game), "The Open Cup");
     }
 
+    fn package_league() -> Game {
+        let mut game = game_with_cup_tomorrow();
+        let league = &mut game.competitions[0];
+        league.name = "Division Two".into();
+        league.name_key = Some("emerald.second".into());
+        league.season = 2030;
+        game.extra_translations.insert(
+            "en".into(),
+            serde_json::json!({ "emerald": { "second": "Emerald League {{year}}" } }),
+        );
+        game
+    }
+
+    fn read_after_rollover(
+        mut game: Game,
+        article: domain::news::NewsArticle,
+    ) -> mcp_results::info::NewsItem {
+        game.competitions[0].season = 2031;
+        game.clock.current_date = chrono::Utc.with_ymd_and_hms(2031, 1, 1, 12, 0, 0).unwrap();
+        game.news = vec![article];
+        let app = McpTestApp::with_game(game);
+        let news = super::info_news(app.ctx.clone()).unwrap();
+        news.articles.into_iter().next().expect("a visible article")
+    }
+
+    /// Given a report that names its competition, when read the next season,
+    /// then both the headline and body use the package name for the match season.
+    #[test]
+    fn a_match_report_names_the_package_competition_for_the_saved_season() {
+        use ofm_core::news::{
+            match_report_article, MatchReportFacts, ReportCompetition, ReportSide,
+        };
+
+        let game = package_league();
+        let competition = &game.competitions[0];
+        let report = match_report_article(&MatchReportFacts {
+            fixture_id: "final",
+            competition: ReportCompetition {
+                kind: FixtureCompetition::Cup,
+                name: &competition.name,
+                name_key: competition.name_key.as_deref(),
+                country_id: None,
+                season: competition.season,
+            },
+            date: "2030-05-20",
+            matchday: 1,
+            home: ReportSide {
+                team_id: "alpha",
+                name: "Alpha",
+                goals: 0,
+                scorers: &[],
+            },
+            away: ReportSide {
+                team_id: "beta",
+                name: "Beta",
+                goals: 0,
+                scorers: &[],
+            },
+        });
+
+        let item = read_after_rollover(game, report);
+
+        assert_eq!(
+            item.headline,
+            "Alpha 0 - 0 Beta: Match report (Emerald League 2030)"
+        );
+        assert_eq!(
+            item.body,
+            "Emerald League 2030: the match ended Alpha 0 - 0 Beta."
+        );
+    }
+
+    /// Given a preview of a package league, when read after rollover,
+    /// then it names the edition that was about to start.
+    #[test]
+    fn a_preview_names_the_package_league_for_the_saved_season() {
+        let game = package_league();
+        let division = ofm_core::news::PreviewDivision::from(&game.competitions[0]);
+        let preview = ofm_core::news::season_preview_article(&division, &[], "2030-01-01");
+
+        let item = read_after_rollover(game, preview);
+
+        assert!(item
+            .body
+            .starts_with("Emerald League 2030 is set to kick off"));
+    }
+
+    /// Given a package with only German text, when its preview is read in English,
+    /// then the league keeps its stored name.
+    #[test]
+    fn a_preview_without_package_english_keeps_the_stored_name() {
+        let mut game = package_league();
+        game.extra_translations.clear();
+        game.extra_translations.insert(
+            "de".into(),
+            serde_json::json!({ "emerald": { "second": "Smaragdliga {{year}}" } }),
+        );
+        let division = ofm_core::news::PreviewDivision::from(&game.competitions[0]);
+        let preview = ofm_core::news::season_preview_article(&division, &[], "2030-01-01");
+
+        let item = read_after_rollover(game, preview);
+
+        assert!(item.body.starts_with("Division Two is set to kick off"));
+    }
+
+    /// Given awards in a package league, when read after rollover,
+    /// then the details name the edition in which the award was won.
+    #[test]
+    fn award_details_name_the_package_league_for_the_finished_season() {
+        use ofm_core::season_awards::{AwardEntry, SeasonAwards};
+
+        let game = package_league();
+        let awards = SeasonAwards {
+            golden_boot: vec![AwardEntry {
+                player_name: "Jo Doe".into(),
+                team_name: "Alpha".into(),
+                value: 18.0,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let article =
+            ofm_core::news::season_awards_article(&awards, &game.competitions[0], "2030-05-20")
+                .expect("a Golden Boot winner");
+
+        let item = read_after_rollover(game, article);
+
+        assert_eq!(item.details["competition"], "Emerald League 2030");
+    }
+
     /// Given a club that plays in a cup and in no league
     /// When an agent asks for its fixtures
     /// Then the cup tie is listed, as on the schedule screen, not refused for want of a table
@@ -1002,11 +1196,11 @@ mod competition_mirror_tests {
         assert_eq!(fixtures_from(&game).unwrap_err(), "be.error.noTeamAssigned");
     }
 
-    /// Given a career that follows only its league, and a competition outside that scope
+    /// Given a club with a cup tie tomorrow, in a cup the career does not follow
     /// When an agent asks for its fixtures
-    /// Then only the league's are listed, as on the schedule screen
+    /// Then the tie is listed with the league's match, as on the schedule screen: it is the club's
     #[test]
-    fn the_fixtures_leave_out_a_competition_the_screen_does_not_show() {
+    fn the_fixtures_name_a_cup_the_career_does_not_follow() {
         let mut game = game_with_cup_tomorrow();
         game.active_competition_ids = vec!["league1".to_string()];
 
@@ -1017,7 +1211,7 @@ mod competition_mirror_tests {
             .iter()
             .map(|row| row.competition.as_str())
             .collect();
-        assert_eq!(listed, ["First Division"]);
+        assert_eq!(listed, ["Cup", "First Division"]);
     }
 
     /// Given a cup tie between two other clubs
@@ -1035,30 +1229,17 @@ mod competition_mirror_tests {
     }
 
     /// Given a national side with the same ID as my club, when I list fixtures,
-    /// then only the club match has IDs for match_start.
+    /// then only the club match is listed.
     #[test]
-    fn a_national_team_match_gets_no_club_match_ids() {
-        for (kind, competition) in [
-            (
-                CompetitionType::InternationalNation,
-                FixtureCompetition::Cup,
-            ),
-            (
-                CompetitionType::Cup,
-                FixtureCompetition::InternationalNation,
-            ),
-        ] {
-            let mut game = game_with_cup_tomorrow();
-            game.competitions[1].kind = kind;
-            game.competitions[1].fixtures[0].competition = competition;
+    fn a_national_team_match_is_not_listed_as_the_clubs() {
+        let mut game = game_with_cup_tomorrow();
+        game.competitions[1].kind = CompetitionType::InternationalNation;
+        game.competitions[1].fixtures[0].competition = FixtureCompetition::InternationalNation;
 
-            let list = serde_json::to_value(fixtures_from(&game).unwrap()).unwrap();
+        let fixtures = fixtures_from(&game).expect("a club in a league");
 
-            for field in ["competition_id", "fixture_id"] {
-                assert!(list["upcoming"][0].get(field).is_none());
-                assert!(list["upcoming"][1][field].is_string());
-            }
-        }
+        assert_eq!(fixtures.upcoming.len(), 1);
+        assert_eq!(fixtures.upcoming[0].date, "2025-06-22");
     }
 
     /// Given a fixture marked InProgress, when I list fixtures, then it has no IDs for a new start.
@@ -1214,14 +1395,12 @@ fn fixtures_from(game: &Game) -> Result<Fixtures, String> {
 fn fixture_row(game: &Game, competition: &League, f: &Fixture) -> FixtureRow {
     // match_start resolves the holding competition first. A friendly can have a blank
     // competition_id of its own even though the league holds it.
-    let scheduled_club_match = f.status == FixtureStatus::Scheduled
-        && competition.kind != CompetitionType::InternationalNation
-        && f.competition != FixtureCompetition::InternationalNation;
+    let scheduled = f.status == FixtureStatus::Scheduled;
     FixtureRow {
         date: f.date.clone(),
         competition: backend_text::fixture_competition(game, competition, f),
-        competition_id: scheduled_club_match.then(|| competition.id.clone()),
-        fixture_id: scheduled_club_match.then(|| f.id.clone()),
+        competition_id: scheduled.then(|| competition.id.clone()),
+        fixture_id: scheduled.then(|| f.id.clone()),
         score: f
             .result
             .as_ref()
@@ -1457,23 +1636,27 @@ fn season_context_from(game: &Game) -> SeasonContext {
 
 // ─── info_news ──────────────────────────────────────────────────────────────
 
-pub fn info_news(ctx: Arc<McpContext>) -> Result<RecentNews, String> {
+pub fn info_news<R: tauri::Runtime>(ctx: Arc<McpContext<R>>) -> Result<RecentNews, String> {
     let game = require_game(&ctx.state_manager)?;
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    Ok(recent_news(&game.news, &today))
+    Ok(recent_news(&game.news, &today, &game.extra_translations))
 }
 
 /// The ten most recent articles, hiding future-dated ones (e.g. a World Cup
 /// kickoff dated at kickoff) so they don't show here every day before they
 /// happen — the same rule the feed applies.
-fn recent_news(news: &[domain::news::NewsArticle], today: &str) -> RecentNews {
+fn recent_news(
+    news: &[domain::news::NewsArticle],
+    today: &str,
+    translations: &backend_text::ExtraTranslations,
+) -> RecentNews {
     RecentNews {
         articles: news
             .iter()
             .filter(|n| ofm_core::slices::news::article_is_visible(&n.date, today))
             .take(10)
             .map(|n| {
-                let text = backend_text::resolve_article(n);
+                let text = backend_text::resolve_article(n, translations);
                 NewsItem {
                     headline: text.headline,
                     body: text.body,
@@ -1738,6 +1921,7 @@ fn finance_snapshot_in(
 #[cfg(test)]
 mod info_news_tests {
     use super::recent_news;
+    use crate::mcp_server::backend_text::ExtraTranslations;
     use domain::news::{NewsArticle, NewsCategory};
 
     fn article(id: &str, date: &str) -> NewsArticle {
@@ -1758,7 +1942,7 @@ mod info_news_tests {
             article("kickoff", "2026-06-03"),
         ];
 
-        let rendered = recent_news(&news, "2026-02-15").to_string();
+        let rendered = recent_news(&news, "2026-02-15", &ExtraTranslations::new()).to_string();
 
         assert!(rendered.contains("today headline"));
         assert!(
@@ -1771,7 +1955,7 @@ mod info_news_tests {
     fn recent_news_shows_same_day_rfc3339_articles() {
         let news = vec![article("digest", "2026-02-15T08:00:00+00:00")];
 
-        let rendered = recent_news(&news, "2026-02-15").to_string();
+        let rendered = recent_news(&news, "2026-02-15", &ExtraTranslations::new()).to_string();
 
         assert!(rendered.contains("digest headline"));
     }
@@ -1817,7 +2001,7 @@ mod info_news_tests {
             ),
         ];
 
-        let read = recent_news(&news, "2026-02-15");
+        let read = recent_news(&news, "2026-02-15", &ExtraTranslations::new());
 
         assert_eq!(read.articles[0].headline, "J. Doe Completes Move to South");
         assert_eq!(
@@ -1852,7 +2036,7 @@ mod info_news_tests {
             "2026-02-14",
         )];
 
-        let article = &recent_news(&news, "2026-02-15").articles[0];
+        let article = &recent_news(&news, "2026-02-15", &ExtraTranslations::new()).articles[0];
 
         assert!(
             article.details.contains_key("resultsData"),
@@ -1886,7 +2070,7 @@ mod info_news_tests {
             "2026-02-14",
         )];
 
-        let article = &recent_news(&news, "2026-02-15").articles[0];
+        let article = &recent_news(&news, "2026-02-15", &ExtraTranslations::new()).articles[0];
 
         assert!(
             article.body.contains("{{United}} FC"),

@@ -6,7 +6,7 @@ mod season_letter;
 mod season_preview;
 use crate::game::Game;
 use crate::promotion::Direction;
-use crate::season_awards::compute_division_season_awards;
+use crate::season_awards::final_season_awards;
 use chrono::{DateTime, Datelike, Duration, Utc};
 pub(crate) use club_league::club_league_tables;
 pub use club_league::{club_league_table, club_league_table_in, followed_club, user_division};
@@ -647,28 +647,13 @@ fn regenerate_competitions_for_new_season(
     game.sync_legacy_league();
 }
 
-/// Put the user's competitions back in scope after the ladder has moved their
-/// club between divisions.
+/// Has the career follow every competition the user's club now plays in: after the ladder has moved
+/// it between divisions, and when the user takes a job at another club. Otherwise the club's own
+/// matches would make no news, and the schedule screen would leave them out.
 ///
-/// `active_competition_ids` is the simulation scope chosen when the career
-/// started, and an empty list means no filter at all. Rollover already drops
-/// the ids of retired competitions, but nothing ever added the division a
-/// promoted or relegated club now plays in. The day loop skips competitions
-/// out of scope, so it could not see the user's own fixtures, fell through to
-/// the legacy `game.league` mirror, and ran their match against whichever
-/// competition happened to sort first — an English manager relegated to the
-/// second division was sent to an Argentine fixture.
-///
-/// `resolve_simulation_scope` applies this same rule when the career starts,
-/// and taking a new job calls this too — otherwise a manager appointed
-/// mid-career keeps a scope that never mentions their new club, and the day
-/// loop resolves their own matches through dormant simulation.
-///
-/// A competition is in scope only when its regions are too
-/// (`Game::competition_in_active_scope`), so each of the club's competitions
-/// brings the regions it needs, as at the career's start: a job in another
-/// region would otherwise leave the new league dormant (#1569). Either list,
-/// when empty, filters nothing and is left empty.
+/// A competition is followed only when its regions are too (`Game::competition_in_active_scope`), so
+/// each of the club's competitions brings the regions it needs, as `resolve_simulation_scope` has it
+/// at the career's start (#1569). An empty list follows everything and is left empty.
 pub fn refresh_user_competition_scope(game: &mut Game) {
     let Some(team_id) = game.manager.team_id.clone() else {
         return;
@@ -1004,7 +989,7 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     let final_standings = league.sorted_standings();
 
     // 2. Compute the user's division's awards before resetting stats
-    let awards = compute_division_season_awards(game, league);
+    let awards = final_season_awards(game, league);
 
     // 3. Build summary
     let user_position = final_standings
@@ -1062,8 +1047,10 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
             .map(|e| e.value)
             .unwrap_or(0.0),
         total_teams: final_standings.len() as u32,
-        season_awards: awards.clone(),
+        season_awards: awards,
     };
+    let awards_article =
+        crate::news::season_awards_article(&summary.season_awards, league, &last_fixture_date);
 
     // 3b. Keep every finished league's award winners while their stats are still there.
     league_awards::record_finished_leagues(game);
@@ -1230,11 +1217,8 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
 
     // 6d. Publish the season awards ceremony article (skipped when no marquee winners)
     // The ceremony is of the user's league, so a manager who follows none has none to read.
-    if shows_a_league
-        && let Some(article) =
-            crate::news::season_awards_article(&awards, season, &last_fixture_date)
-    {
-        game.news.push(article);
+    if shows_a_league {
+        game.news.extend(awards_article);
     }
 
     // 6e. Close the board's forecasts with the real tables, and drop the stints too old to keep.

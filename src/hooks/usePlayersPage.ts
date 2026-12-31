@@ -16,8 +16,15 @@ import { getErrorMessage, resolveTranslatedErrorMessage } from "../utils/errorMe
  * `revision` names the state of the game the page is asked about (see `knowledgeRevision`): the
  * hook asks again when it moves, and `answeredRevision` says which one the page it holds answers,
  * so a screen can refuse an answer about another club or career while the next is on its way.
+ *
+ * `onQueryChange` is told the query on screen, for an owner that hands it back as `initialQuery`
+ * when the list is opened again.
  */
-export function usePlayersPage(initialQuery: PlayersPageQuery, revision = "") {
+export function usePlayersPage(
+  initialQuery: PlayersPageQuery,
+  revision = "",
+  onQueryChange?: (query: PlayersPageQuery) => void,
+) {
   const [query, setQuery] = useState<PlayersPageQuery>(initialQuery);
   const [answer, setAnswer] = useState<{
     query: PlayersPageQuery;
@@ -32,6 +39,10 @@ export function usePlayersPage(initialQuery: PlayersPageQuery, revision = "") {
   }, []);
 
   const refetch = useCallback(() => setRefetchKey((key) => key + 1), []);
+
+  useEffect(() => {
+    onQueryChange?.(query);
+  }, [query, onQueryChange]);
 
   useEffect(() => {
     let cancelled = false;

@@ -24,38 +24,44 @@ pub(super) const NAME_POOL_INCOMPLETE: &str = "be.warning.package.namePoolIncomp
 
 /// Problems that leave the package usable.
 pub fn package_warnings(package: &WorldPackage) -> Vec<PackageError> {
+    let (errors, mut warnings) = super::package::competition_findings(package);
+    warnings.extend(patch_club_warnings(package, errors));
+    with_package_advice(package, warnings)
+}
+
+fn with_package_advice(
+    package: &WorldPackage,
+    club_warnings: Vec<PackageError>,
+) -> Vec<PackageError> {
     let mut warnings = country_warnings(package);
     warnings.extend(free_agent_warnings(package));
     warnings.extend(repeated_name_pool_warnings(package));
     warnings.extend(incomplete_name_pool_warnings(package));
-    let (errors, competition_warnings) = super::package::competition_findings(package);
-    warnings.extend(competition_warnings);
-    warnings.extend(patch_club_warnings(package, errors));
+    warnings.extend(club_warnings);
     warnings.extend(super::unknown_fields::unknown_field_warnings(package));
     warnings.extend(authoring::warnings(package));
     warnings
 }
 
-/// Keep the package's own advice. A newly reachable place can make a return
-/// unsafe even when both leagues named in the warning came from the base.
+/// A selector may pick different clubs on the base. Only the merged lists
+/// can tell us about shared clubs and blocked returns.
 pub(super) fn stack_checked_warnings(
     package: &WorldPackage,
     merged: &WorldPackage,
     prior: &[PackageError],
 ) -> Vec<PackageError> {
-    let mut warnings = package_warnings(package);
-    warnings.retain(|warning| warning.code != PATCH_CLUB_REFS_UNVERIFIED);
-    for warning in super::package::competition_findings(merged).1 {
+    let mut warnings = super::package::competition_findings(merged).1;
+    warnings.retain(|warning| {
         let touched = warning.params.iter().any(|(key, id)| match key.as_str() {
-            "competition" | "target" => package.competitions.iter().any(|league| league.id == *id),
+            "competition" | "target" | "other" => {
+                package.competitions.iter().any(|league| league.id == *id)
+            }
             "team" => package.teams.iter().any(|team| team.id == *id),
             _ => false,
         });
-        if (touched || !prior.contains(&warning)) && !warnings.contains(&warning) {
-            warnings.push(warning);
-        }
-    }
-    warnings
+        touched || !prior.contains(warning)
+    });
+    with_package_advice(package, warnings)
 }
 
 /// A patch naming clubs it does not define: in its players and staff, in the team ids of its
@@ -69,11 +75,7 @@ fn patch_club_warnings(
 ) -> Vec<PackageError> {
     use std::collections::{BTreeMap, BTreeSet};
 
-    let is_patch = package
-        .meta
-        .as_ref()
-        .is_some_and(|meta| meta.package_type == "patch");
-    if !is_patch {
+    if !package.is_patch() {
         return Vec::new();
     }
     let defined: std::collections::HashSet<&str> =

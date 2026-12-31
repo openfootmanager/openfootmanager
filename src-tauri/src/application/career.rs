@@ -1,5 +1,6 @@
 use domain::stats::StatsState;
 use ofm_core::{game::Game, state::StateManager};
+use std::sync::MutexGuard;
 
 /// Install a created or loaded career together with its stats and save identity.
 ///
@@ -11,11 +12,26 @@ use ofm_core::{game::Game, state::StateManager};
 /// to the screen straight away (a new game, a chosen club) hands it the stamped one.
 pub(crate) fn install_career(
     state: &StateManager,
-    mut game: Game,
+    game: Game,
     stats: StatsState,
     save_id: Option<String>,
 ) -> u64 {
-    let _operation = super::live_session::operation();
+    install_career_locked(
+        state,
+        game,
+        stats,
+        save_id,
+        super::live_session::operation(),
+    )
+}
+
+fn install_career_locked(
+    state: &StateManager,
+    mut game: Game,
+    stats: StatsState,
+    save_id: Option<String>,
+    _operation: MutexGuard<'static, ()>,
+) -> u64 {
     drop(state.take_live_match());
     let career_token = state.next_career_token();
     game.career_token = career_token;
@@ -39,20 +55,24 @@ pub(crate) fn install_career_for_screen(
     game: Game,
     stats: StatsState,
     save_id: Option<String>,
+    operation: MutexGuard<'static, ()>,
 ) -> Game {
     let mut shown = game.clone();
-    shown.career_token = install_career(state, game, stats, save_id);
+    shown.career_token = install_career_locked(state, game, stats, save_id, operation);
     shown.revision = 0;
     shown
 }
 
-/// The active game together with the save it belongs to, read under the career lock
-/// `install_career` holds. Both come from one career: a load or a new game installed meanwhile
-/// cannot hand back one career's game with another's save id.
-pub(crate) fn snapshot_career(state: &StateManager) -> Option<(Game, Option<String>)> {
-    let _operation = super::live_session::operation();
-    let game = state.get_game(|game| game.clone())?;
-    Some((game, state.get_save_id()))
+/// Keep the game and its save together while choosing a club. Pass the guard on to
+/// installation so a match cannot start between the idle check and the save or install.
+pub(crate) fn snapshot_career(
+    state: &StateManager,
+) -> Result<(Game, Option<String>, MutexGuard<'static, ()>), String> {
+    let operation = super::live_session::idle_operation(state)?;
+    let game = state
+        .get_game(Clone::clone)
+        .ok_or("be.error.noActiveGameSession")?;
+    Ok((game, state.get_save_id(), operation))
 }
 
 #[cfg(test)]
@@ -115,7 +135,13 @@ mod tests {
         let mut game = game_managed_by("Alice");
         game.revision = 5;
 
-        let shown = install_career_for_screen(&state, game, StatsState::default(), None);
+        let shown = install_career_for_screen(
+            &state,
+            game,
+            StatsState::default(),
+            None,
+            super::super::live_session::operation(),
+        );
 
         let installed = state.get_game(|game| game.revision).unwrap();
         assert_eq!(installed, 0);
@@ -140,7 +166,8 @@ mod tests {
         let (sender, receiver) = mpsc::channel();
         let snapshotting = std::sync::Arc::clone(&state);
         let reader = std::thread::spawn(move || {
-            sender.send(snapshot_career(&snapshotting)).unwrap();
+            let pair = snapshot_career(&snapshotting).map(|(game, id, _)| (game, id));
+            sender.send(pair).unwrap();
         });
         // Long enough for a snapshot that ignored the lock to have read career A.
         std::thread::sleep(Duration::from_millis(200));

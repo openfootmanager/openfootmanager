@@ -30,8 +30,8 @@ const STABLE_ANSWER_FILE: &str = "nightly-save-copy.json";
 /// Locked for the whole of an answer, so two windows of one build never import at once.
 const NIGHTLY_LOCK_FILE: &str = "stable-save-copy.lock";
 const STABLE_LOCK_FILE: &str = "nightly-save-copy.lock";
-/// Another nightly window is answering the offer right now.
-const BUSY_ERROR: &str = "be.error.saveCopy.busy";
+/// Another window is changing this build's saves.
+pub(super) const BUSY_ERROR: &str = "be.error.saveCopy.busy";
 /// The player's answer could not be written to the answer file.
 const ANSWER_NOT_RECORDED_ERROR: &str = "be.error.saveCopy.answerNotRecorded";
 
@@ -248,7 +248,9 @@ fn copy_offered_saves(
 
 /// An offer must leave both folders alone, even when the index needs a rebuild or names.
 fn careers_here(own_saves: &SaveManager) -> Result<Vec<db::save_index::SaveEntry>, String> {
-    own_saves.saves_on_disk()
+    let mut here = own_saves.saves_on_disk()?;
+    here.retain(|entry| !entry.file_is_missing(own_saves.saves_dir()));
+    Ok(here)
 }
 
 /// What Settings can offer to copy from the other build (#1482): its saves, sorted as the
@@ -1232,6 +1234,40 @@ mod tests {
         assert_eq!(names(&first.copied), vec!["Treble"]);
         play_on(&machine.nightly_saves_dir(), &id, LATER);
         (machine, own)
+    }
+
+    /// Given an index left behind by a failed write, when Settings plans the copy,
+    /// then it offers the original career again.
+    #[test]
+    fn a_deleted_file_still_in_the_index_is_offered_as_the_original() {
+        let (machine, mut own) = stable_with_a_career_played_on_in_the_nightly();
+        let path = own.save_db_path(&own.list_saves()[0].id).unwrap();
+        std::fs::remove_file(path).unwrap();
+
+        let offer = channel_save_copy_plan_internal(&machine.folders, &mut own)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(names(&offer.plan.copyable), vec!["Treble"]);
+        assert!(offer.plan.played_since.is_empty());
+    }
+
+    /// Given an index left behind by a failed write, when the player copies again,
+    /// then the save returns under its original id.
+    #[test]
+    fn copying_after_a_failed_index_write_restores_the_original_file() {
+        let (machine, mut own) = stable_with_a_career_played_on_in_the_nightly();
+        let path = own.save_db_path(&own.list_saves()[0].id).unwrap();
+        std::fs::remove_file(&path).unwrap();
+
+        let report = copy_other_channel_saves_internal(&machine.folders, &mut own).unwrap();
+
+        assert_eq!(names(&report.copied), vec!["Treble"]);
+        assert!(report.copied_as_new.is_empty());
+        assert!(path.is_file());
+        let fresh = own_saves(&machine.folders);
+        assert_eq!(fresh.list_saves().len(), 1);
+        assert_eq!(fresh.list_saves()[0].copied_from_played_at, LATER);
     }
 
     /// Given the stable build, and a nightly career it copied once that was played on since,

@@ -50,13 +50,13 @@ function NameChipList({ label, names, addPlaceholder, addLabel, onChange }: Name
           {names.map((name) => (
             <span
               key={name}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary-100 dark:bg-primary-500/20 text-primary-700 dark:text-primary-300 text-xs font-medium"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-primary-100 dark:bg-primary-500/20 text-fg text-xs font-medium"
             >
               {name}
               <button
                 type="button"
                 onClick={() => remove(name)}
-                className="text-primary-400 hover:text-primary-700 dark:hover:text-primary-200 transition-colors"
+                className="text-selected hover:text-fg transition-colors"
                 aria-label={`Remove ${name}`}
               >
                 <X className="w-3 h-3" />
@@ -78,7 +78,7 @@ function NameChipList({ label, names, addPlaceholder, addLabel, onChange }: Name
             }
           }}
           placeholder={addPlaceholder}
-          className="flex-1 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-400 transition"
+          className="flex-1 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-primary-400 transition"
         />
         <button
           type="button"

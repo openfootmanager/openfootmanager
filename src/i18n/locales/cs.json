@@ -11,6 +11,8 @@
     "noSaves": "Nebyly nalezeny žádné uložené hry.",
     "loadingSaves": "Načítání uložených her...",
     "deleteConfirm": "Smazat <strong>{{name}}</strong>?",
+    "deleteKeptToo": "Smažou se i její kopie uchované před aktualizací ({{size}}).",
+    "deleteKeptTooUnknown": "Smažou se i její případné kopie uchované před aktualizací.",
     "delete": "Smazat",
     "cancel": "Zrušit",
     "manager": "Manažer: {{name}}",
@@ -358,23 +360,23 @@
       "done": "dokončeno"
     },
     "back": "Zpět ke generování světa",
-    "simulation": "Simulace",
+    "simulation": "Sledované",
     "manageNone": "Trénovat",
     "scope": {
-      "title": "Co svět simuluje",
-      "subtitle": "Vyberte, které regiony a soutěže hra simuluje celé. Čím jich je víc, tím déle každý den trvá.",
+      "title": "Co sledujete",
+      "subtitle": "Vyberte, které regiony a soutěže chcete sledovat. Všechny zápasy na světě se hrají tak jako tak; uvidíte rozpisy, tabulky a zprávy těch, které sledujete.",
       "sectionStart": "1 · Kde začínáte",
-      "sectionRegions": "2 · Simulované regiony",
+      "sectionRegions": "2 · Sledované regiony",
       "sectionCompetitions": "3 · Soutěže",
       "regionMeta": "{{countries}} · klubů: {{clubs}}",
-      "simulate": "Simulovat: {{name}}",
+      "simulate": "Sledovat: {{name}}",
       "needs": "Potřebuje: {{regions}}",
       "add": "Přidat: {{regions}}",
       "groupCount": "{{on}} z {{total}}",
-      "groupSimulated": "Simulováno {{on}} z {{total}}",
+      "groupSimulated": "Sledováno {{on}} z {{total}}",
       "needOne": "Zapněte alespoň jednu soutěž.",
-      "summary": "Regionů: {{regions}} · simulovaných soutěží: {{competitions}}",
-      "clubs": "Klubů v simulovaných regionech: {{clubs}}",
+      "summary": "Regiony: {{regions}} · Sledované soutěže: {{competitions}}",
+      "clubs": "Klubů ve sledovaných regionech: {{clubs}}",
       "apply": "Použít"
     },
     "rail": {
@@ -432,7 +434,6 @@
     "competitions": "Soutěže",
     "keyPlayers": "Klíčoví hráči",
     "activeCompetitions": "Aktivní soutěže",
-    "clubCompetitionsAlwaysSimulated": "Soutěže vašeho klubu jsou simulovány vždy, i když vypnete ostatní regiony nebo turnaje.",
     "selectClubPrompt": "Vyberte klub pro zobrazení soupisky a soutěží.",
     "playersCount": "Počet hráčů: {{count}}",
     "regionLabels": {
@@ -664,7 +665,7 @@
       "pace": "Rychlost",
       "stamina": "Vytrvalost",
       "strength": "Síla",
-      "agility": "Abitita",
+      "agility": "Obratnost",
       "passing": "Přihrávky",
       "shooting": "Střelba",
       "tackling": "Odebírání míče",
@@ -1058,11 +1059,12 @@
     "todayIs": "Dnes je <strong>{{day}}</strong> — {{type}}.",
     "aTrainingDay": "tréninkový den",
     "aRestDay": "den volna",
-    "currentlyTraining": "Aktuální trénink: <strong>{{attrs}}</strong> s intenzitou <strong>{{intensity}}</strong>.",
+    "currentlyTraining": "Plán týmu: <strong>{{attrs}}</strong>, intenzita <strong>{{intensity}}</strong>.",
     "goalkeepersLabel": "Brankáři",
-    "recoveryNote": "V dny volna se hráči zaměří na odpočinek a obnovu kondice.",
+    "recoveryNote": "Regenerační trénink obnovuje kondici bez další zátěže.",
     "effectiveFocus": "Zaměření",
-    "trainingAppliedNote": "Trénink probíhá v naplánované tréninkové dny při postupu v čase. Dny volna poskytují plnou regeneraci.",
+    "reserveSessions": "Při střední nebo vysoké intenzitě mohou hráči mimo předpokládanou základní sestavu s kondicí nad 85 % trénovat s vysokou intenzitou, a to i den před zápasem. Zlepšují se rychleji, ale víc se unaví. Při nízké intenzitě trénují všichni zlehka.",
+    "trainingAppliedNote": "Při posunu času se tým řídí plánem kromě dnů, kdy hraje zápas. Volné dny pomáhají hráčům s regenerací.",
     "criticalCondition": "Počet hráčů v kritické kondici (<25 %): {{count}}",
     "exhaustedPlayers": "Počet vyčerpaných hráčů (<40 %): {{count}}",
     "staffAlert": "Upozornění personálu",
@@ -1104,7 +1106,7 @@
       },
       "Recovery": {
         "label": "Regenerace",
-        "desc": "Den volna — maximální odpočinek"
+        "desc": "Obnova kondice bez růstu atributů"
       }
     },
     "intensities": {
@@ -1808,7 +1810,7 @@
         "aerial": "VZD",
         "handling": "CHY",
         "reflexes": "REF",
-        "agility": "ABI",
+        "agility": "OBR",
         "stamina": "VYT"
       },
       "now": "Teď",
@@ -2163,10 +2165,18 @@
     "export": "Exportovat",
     "exportedTo": "Exportováno do: {{path}}",
     "clearSaves": "Smazat všechny uložené hry",
-    "clearSavesDesc": "Trvale odstranit všechny uložené hry",
-    "clearSavesDuringCareerDesc": "Trvale odstranit všechny uložené hry kromě otevřené kariéry",
+    "clearSavesDesc": "Trvale odstranit všechny uložené hry i s jejich kopiemi uchovanými před aktualizací",
+    "clearSavesDuringCareerDesc": "Trvale odstranit všechny uložené hry kromě otevřené kariéry, i s jejich kopiemi uchovanými před aktualizací",
     "clear": "Smazat",
     "savesCleared": "Uložené hry byly smazány!",
+    "clearFailedNames": "Nelze smazat {{names}}.",
+    "clearedListOutdated": "Uložené hry byly smazány. V nabídce „{{loadGame}}“ se mohou zobrazovat, dokud znovu nesmažete všechny uložené hry.",
+    "deletedStillListed": "Smazané hry se mohou zobrazovat v nabídce „{{loadGame}}“, dokud znovu nesmažete všechny uložené hry.",
+    "unreadFilesLeft": {
+      "one": "Ve složce uložených her zůstal {{files}} soubor, který se teď nepodařilo přečíst. Pro další pokus otevřete „{{loadGame}}“.",
+      "few": "Ve složce uložených her zůstaly {{files}} soubory, které se teď nepodařilo přečíst. Pro další pokus otevřete „{{loadGame}}“.",
+      "other": "Ve složce uložených her zůstalo {{files}} souborů, které se teď nepodařilo přečíst. Pro další pokus otevřete „{{loadGame}}“."
+    },
     "about": "O hře",
     "matchModes": {
       "live": "Vstoupit na hřiště",
@@ -3081,7 +3091,7 @@
       "unknownTacticsValue": "Neznámé taktické nastavení",
       "competitionNotFound": "Soutěž nebyla nalezena",
       "liveMatch": {
-        "inProgress": "Probíhá zápas. Před uložením, posunem času nebo zahájením dalšího zápasu jej dokončete.",
+        "inProgress": "Nejdřív dokončete zápas.",
         "noLeague": "Pro tento zápas nejsou k dispozici žádná data o lize.",
         "fixtureNotFound": "Vybrané utkání nebylo nalezeno.",
         "fixtureNotScheduled": "Tento zápas již není naplánován a nelze ho odehrát.",
@@ -3215,6 +3225,12 @@
         "incompatibleVersion": "Tato uložená pozice byla vytvořena v novější verzi hry (uložená pozice v{{saveVersion}}; tato sestava podporuje verzi maximálně do v{{supported}}). Chcete-li ji načíst, aktualizujte hru.",
         "incompatibleLayout": "Data této uložené pozice neodpovídají verzi, kterou udává, a nelze ji bezpečně načíst. Soubor nebyl nijak změněn.",
         "diskFull": "Na disku není dost místa pro převedení této uložené pozice na tuto verzi hry. Uložená pozice nebyla změněna. Uvolněte místo a načtěte ji znovu.",
+        "diskFullCopyKept": "Na disku není dost místa pro převedení této uložené pozice na tuto verzi hry. Uložená pozice nebyla změněna a její kopie byla uchována. Uvolněte místo a načtěte ji znovu.",
+        "upgradeFailedCopyKept": "Tuto uloženou pozici se nepodařilo převést na tuto verzi hry. Uložená pozice nebyla změněna a její kopie byla uchována. Můžete ji dál hrát ve verzi, která ji vytvořila.",
+        "notLoadedAfterUpgrade": "Tuto uloženou pozici se při převodu na tuto verzi hry nepodařilo načíst. Její kopie z doby před převedením byla uchována. Pokud je disk téměř plný, uvolněte místo a načtěte ji znovu.",
+        "noRoomForCopy": "Na disku není dost místa pro uchování kopie této uložené pozice před jejím převedením na tuto verzi hry, takže nebyla převedena ani změněna. Uvolněte přibližně {{megabytes}} MB a načtěte ji znovu.",
+        "copyNotKept": "Před převedením na tuto verzi hry se nepodařilo vytvořit kopii této uložené pozice, takže nebyla převedena ani změněna. Zkontrolujte, zda hra může zapisovat do složky s uloženými pozicemi a zda disk funguje, a načtěte ji znovu.",
+        "inUse": "Tuto uloženou pozici používá jiné okno nebo program, takže nebyla převedena na tuto verzi hry. Zavřete je a načtěte ji znovu.",
         "missingData": "V této uložené pozici chybí požadovaná data a nelze ji načíst.",
         "invalidWorld": "Data světa nebo modifikací v této uložené pozici jsou neplatná a nelze ji načíst.",
         "unknown": "Tuto uloženou pozici nebylo možné načíst kvůli neočekávané chybě."
@@ -3244,7 +3260,7 @@
         "unreadable": "Tento soubor není uložená hra, kterou hra dokáže přečíst.",
         "developmentBuild": "Rozvržení této uložené hry neodpovídá žádné verzi, kterou tato verze zná, takže může pocházet z vývojové verze nebo být poškozená. Nelze ji bezpečně zkopírovat, proto zůstala na místě.",
         "legacyFormat": "Tato uložená hra používá starý předběžný formát, který tato verze neumí přečíst, takže ji nelze zkopírovat. Zůstala na místě.",
-        "busy": "Tyto kariéry už kopíruje jiné okno této verze. Nechte ho kopírování dokončit.",
+        "busy": "Tyto uložené hry používá jiné okno. Zkuste to za chvíli znovu.",
         "answerNotRecorded": "Odpověď se nepodařilo uložit. Zkuste to znovu."
       },
       "finance": {
@@ -4183,6 +4199,7 @@
       "package": {
         "countryWithoutRegion": "Tento balíček definuje zemi „{{name}}“ ({{code}}), která není v seznamu zemí hry, a nezařazuje ji do žádné konfederace, takže její kluby jsou vedeny v Evropě. Přiřaďte jí konfederaci.",
         "blockedReturn": "Klub „{{team}}“ hraje v soutěžích „{{competition}}“ i „{{target}}“. Pokud se má tento klub vrátit ze soutěže „{{target}}“, v této sezóně mezi těmito ligami žádný klub nepostoupí ani nesestoupí.",
+        "sharedClub": "Klub „{{team}}“ hraje v ligách „{{other}}“ a „{{competition}}“, které nabízejí místa v různých soutěžích. Pokud se kvalifikuje z obou lig, přijme místo ve vyšší soutěži a zůstane přihlášen v té druhé lize.",
         "blankTeamField": "Klub „{{id}}“ má prázdné pole „{{field}}“.",
         "nonStandardTeamColor": "Pro pole „{{field}}“ klubu „{{id}}“ použijte formát #RRGGBB, aby se barva zobrazila ve výběru barev.",
         "ratingOutsideRange": "Hodnocení „{{field}}“ u „{{id}}“ je mimo doporučený rozsah {{min}}–{{max}}.",

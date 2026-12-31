@@ -11,6 +11,8 @@
     "noSaves": "Keine gespeicherten Spiele gefunden.",
     "loadingSaves": "Lade Spielstände...",
     "deleteConfirm": "<strong>{{name}}</strong> löschen?",
+    "deleteKeptToo": "Auch die vor einer Aktualisierung aufbewahrten Kopien davon werden gelöscht ({{size}}).",
+    "deleteKeptTooUnknown": "Falls es vor einer Aktualisierung aufbewahrte Kopien davon gibt, werden auch sie gelöscht.",
     "delete": "Löschen",
     "cancel": "Abbrechen",
     "manager": "Trainer: {{name}}",
@@ -358,23 +360,23 @@
       "done": "abgeschlossen"
     },
     "back": "Zurück zur Welterstellung",
-    "simulation": "Simulation",
+    "simulation": "Was du verfolgst",
     "manageNone": "Trainieren",
     "scope": {
-      "title": "Was die Welt simuliert",
-      "subtitle": "Wähle, welche Regionen und Wettbewerbe das Spiel vollständig simuliert. Je mehr es sind, desto länger dauert jeder Tag.",
+      "title": "Was du verfolgst",
+      "subtitle": "Wähle, welche Regionen und Wettbewerbe du verfolgst. Alle Spiele der Welt werden so oder so ausgetragen; du siehst Spielpläne, Tabellen und Nachrichten derer, die du verfolgst.",
       "sectionStart": "1 · Wo du startest",
-      "sectionRegions": "2 · Simulierte Regionen",
+      "sectionRegions": "2 · Verfolgte Regionen",
       "sectionCompetitions": "3 · Wettbewerbe",
       "regionMeta": "{{countries}} · {{clubs}} Vereine",
-      "simulate": "{{name}} simulieren",
+      "simulate": "{{name}} verfolgen",
       "needs": "Benötigt {{regions}}",
       "add": "{{regions}} hinzufügen",
       "groupCount": "{{on}} von {{total}}",
-      "groupSimulated": "{{on}} von {{total}} simuliert",
+      "groupSimulated": "{{on}} von {{total}} verfolgt",
       "needOne": "Schalte mindestens einen Wettbewerb ein.",
-      "summary": "{{regions}} Regionen · {{competitions}} Wettbewerbe simuliert",
-      "clubs": "{{clubs}} Vereine in den simulierten Regionen",
+      "summary": "Regionen: {{regions}} · Verfolgte Wettbewerbe: {{competitions}}",
+      "clubs": "{{clubs}} Vereine in den verfolgten Regionen",
       "apply": "Übernehmen"
     },
     "rail": {
@@ -432,7 +434,6 @@
     "competitions": "Wettbewerbe",
     "keyPlayers": "Schlüsselspieler",
     "activeCompetitions": "Aktive Wettbewerbe",
-    "clubCompetitionsAlwaysSimulated": "Die Wettbewerbe deines Vereins werden immer simuliert, selbst wenn du andere Regionen oder Turniere deaktivierst.",
     "selectClubPrompt": "Wähle einen Verein aus, um Kader und Wettbewerbe zu sehen.",
     "playersCount": "{{count}} Spieler",
     "regionLabels": {
@@ -1058,11 +1059,12 @@
     "todayIs": "Heute ist <strong>{{day}}</strong> — {{type}}.",
     "aTrainingDay": "ein Trainingstag",
     "aRestDay": "ein Ruhetag",
-    "currentlyTraining": "Aktuelles Training: <strong>{{attrs}}</strong> mit <strong>{{intensity}}</strong> Intensität.",
+    "currentlyTraining": "Mannschaftsplan: <strong>{{attrs}}</strong> mit der Intensität <strong>{{intensity}}</strong>.",
     "goalkeepersLabel": "Torhüter",
-    "recoveryNote": "Die Spieler konzentrieren sich an allen Tagen auf Ruhe und Erholung.",
+    "recoveryNote": "Erholungseinheiten verbessern die Kondition, ohne die Spieler zu belasten.",
     "effectiveFocus": "Fokus",
-    "trainingAppliedNote": "Training wird an geplanten Tagen angewendet, wenn du die Zeit vorrückst. Ruhetage bieten volle Erholung.",
+    "reserveSessions": "Bei Mittel oder Hoch können Spieler außerhalb der voraussichtlichen Startelf mit über 85 % Kondition auf Hoch trainieren, auch am Tag vor einem Spiel. Sie entwickeln sich schneller, ermüden aber stärker. Bei Niedrig trainieren alle locker.",
+    "trainingAppliedNote": "Wenn du die Zeit vorstellst, gilt außer an Spieltagen der Trainingsplan. Ruhetage helfen den Spielern, sich zu erholen.",
     "criticalCondition": "{{count}} Spieler in kritischem Zustand (<25%)",
     "exhaustedPlayers": "{{count}} Spieler erschöpft (<40%)",
     "staffAlert": "Staff-Alarm",
@@ -1104,7 +1106,7 @@
       },
       "Recovery": {
         "label": "Erholung",
-        "desc": "Ruhetag — maximale Erholung"
+        "desc": "Kondition zurückgewinnen, ohne Attribute zu steigern"
       }
     },
     "intensities": {
@@ -2163,10 +2165,18 @@
     "export": "Exportieren",
     "exportedTo": "Exportiert nach: {{path}}",
     "clearSaves": "Alle Speicherstände löschen",
-    "clearSavesDesc": "Alle gespeicherten Spiele dauerhaft löschen",
-    "clearSavesDuringCareerDesc": "Alle Spielstände außer der geöffneten Karriere dauerhaft löschen",
+    "clearSavesDesc": "Alle gespeicherten Spiele dauerhaft löschen, samt den vor einer Aktualisierung aufbewahrten Kopien",
+    "clearSavesDuringCareerDesc": "Alle Spielstände samt ihren vor einer Aktualisierung aufbewahrten Kopien dauerhaft löschen, außer der geöffneten Karriere",
     "clear": "Löschen",
     "savesCleared": "Speicherstände gelöscht!",
+    "clearFailedNames": "Das Löschen von {{names}} ist fehlgeschlagen.",
+    "clearedListOutdated": "Die Spielstände wurden gelöscht. Unter „{{loadGame}}“ können sie noch erscheinen, bis du erneut alle Spielstände löschst.",
+    "deletedStillListed": "Gelöschte Spielstände können unter „{{loadGame}}“ erscheinen, bis du erneut alle Spielstände löschst.",
+    "unreadFilesLeft": {
+      "one": "{{files}} Speicherdatei konnte gerade nicht gelesen werden und liegt noch im Speicherordner. Öffne „{{loadGame}}“ für einen neuen Versuch.",
+      "few": "{{files}} Speicherdateien konnten gerade nicht gelesen werden und liegen noch im Speicherordner. Öffne „{{loadGame}}“ für einen neuen Versuch.",
+      "other": "{{files}} Speicherdateien konnten gerade nicht gelesen werden und liegen noch im Speicherordner. Öffne „{{loadGame}}“ für einen neuen Versuch."
+    },
     "about": "Über",
     "matchModes": {
       "live": "Aufs Spielfeld",
@@ -3046,7 +3056,7 @@
       "unknownTacticsValue": "Unbekannte Taktikeinstellung",
       "competitionNotFound": "Wettbewerb nicht gefunden",
       "liveMatch": {
-        "inProgress": "Ein Spiel läuft. Beende es, bevor du speicherst, die Zeit vorspulst oder ein weiteres Spiel startest.",
+        "inProgress": "Beende zuerst die laufende Partie.",
         "noLeague": "Für dieses Spiel sind keine Ligadaten verfügbar.",
         "fixtureNotFound": "Das ausgewählte Spiel konnte nicht gefunden werden.",
         "fixtureNotScheduled": "Diese Partie ist nicht mehr angesetzt und kann nicht gespielt werden.",
@@ -3172,6 +3182,12 @@
         "incompatibleVersion": "Dieser Spielstand stammt aus einer neueren Spielversion (Stand v{{saveVersion}}; diese Version unterstützt bis v{{supported}}). Aktualisiere das Spiel, um ihn zu laden.",
         "incompatibleLayout": "Die Daten dieses Spielstands passen nicht zu der Version, die er angibt, und er lässt sich nicht sicher laden. Die Datei wurde nicht verändert.",
         "diskFull": "Es ist nicht genug Speicherplatz frei, um diesen Spielstand auf diese Spielversion zu aktualisieren. Der Spielstand wurde nicht verändert. Schaffe Platz und lade ihn erneut.",
+        "diskFullCopyKept": "Es ist nicht genug Speicherplatz frei, um diesen Spielstand auf diese Spielversion zu aktualisieren. Der Spielstand wurde nicht verändert, und eine Kopie davon wurde aufbewahrt. Schaffe Platz und lade ihn erneut.",
+        "upgradeFailedCopyKept": "Dieser Spielstand konnte nicht auf diese Spielversion aktualisiert werden. Der Spielstand wurde nicht verändert, und eine Kopie davon wurde aufbewahrt. Du kannst ihn in der Version weiterspielen, die ihn erstellt hat.",
+        "notLoadedAfterUpgrade": "Dieser Spielstand konnte bei der Aktualisierung auf diese Spielversion nicht geladen werden. Eine Kopie von vor der Aktualisierung wurde aufbewahrt. Falls der Speicherplatz fast voll ist, schaffe Platz und lade ihn erneut.",
+        "noRoomForCopy": "Es ist nicht genug Speicherplatz frei, um vor der Aktualisierung auf diese Spielversion eine Kopie dieses Spielstands aufzubewahren. Er wurde deshalb weder aktualisiert noch verändert. Schaffe etwa {{megabytes}} MB Platz und lade ihn erneut.",
+        "copyNotKept": "Vor der Aktualisierung auf diese Spielversion konnte keine Kopie dieses Spielstands angelegt werden. Er wurde deshalb weder aktualisiert noch verändert. Prüfe, ob das Spiel in seinen Speicherordner schreiben kann und ob der Datenträger funktioniert, und lade ihn dann erneut.",
+        "inUse": "Ein anderes Fenster oder Programm verwendet diesen Spielstand, deshalb wurde er nicht auf diese Spielversion aktualisiert. Schließe das andere und lade ihn erneut.",
         "missingData": "Diesem Spielstand fehlen erforderliche Daten und er kann nicht geladen werden.",
         "invalidWorld": "Die Welt- oder Mod-Daten dieses Spielstands sind ungültig und können nicht geladen werden.",
         "unknown": "Dieser Spielstand konnte aufgrund eines unerwarteten Fehlers nicht geladen werden."
@@ -3201,7 +3217,7 @@
         "unreadable": "Diese Datei ist kein Spielstand, den das Spiel lesen kann.",
         "developmentBuild": "Der Aufbau dieses Spielstands passt zu keiner Version, die diese Version kennt. Er stammt vielleicht aus einer Entwicklungsversion oder ist beschädigt. Deshalb kann er nicht sicher kopiert werden und bleibt, wo er ist.",
         "legacyFormat": "Dieser Spielstand nutzt ein altes Vorabformat, das diese Version nicht lesen kann. Deshalb kann er nicht kopiert werden und bleibt, wo er ist.",
-        "busy": "Ein anderes Fenster dieser Version kopiert diese Karrieren bereits. Lass es dort fertig werden.",
+        "busy": "Ein anderes Fenster verwendet diese Spielstände. Versuche es gleich noch einmal.",
         "answerNotRecorded": "Deine Antwort konnte nicht gespeichert werden. Versuch es noch einmal."
       },
       "saveManagerUnavailable": "Die Speicherdaten sind vorübergehend nicht verfügbar.",
@@ -4183,6 +4199,7 @@
       "package": {
         "countryWithoutRegion": "Dieses Paket definiert das Land „{{name}}“ ({{code}}) außerhalb der Länderliste des Spiels und ordnet es keinem Verband zu, daher werden seine Vereine unter Europa geführt. Weise ihm einen Verband zu.",
         "blockedReturn": "Der Verein „{{team}}“ spielt in „{{competition}}“ und „{{target}}“. Müsste der Verein aus „{{target}}“ zurückkehren, steigt in dieser Saison kein Verein zwischen diesen Ligen auf oder ab.",
+        "sharedClub": "Der Verein „{{team}}“ spielt in „{{other}}“ und „{{competition}}“. Diese Ligen vergeben Plätze in unterschiedlichen Spielklassen. Qualifiziert sich der Verein über beide Ligen, nimmt er den Platz in der höheren Spielklasse an und bleibt in der anderen Liga gemeldet.",
         "blankTeamField": "Beim Verein „{{id}}“ ist das Feld „{{field}}“ leer.",
         "nonStandardTeamColor": "Verwende für „{{field}}“ des Vereins „{{id}}“ das Format #RRGGBB, damit die Farbauswahl die Farbe anzeigen kann.",
         "ratingOutsideRange": "Der Wert „{{field}}“ für „{{id}}“ liegt außerhalb des empfohlenen Bereichs von {{min}} bis {{max}}.",

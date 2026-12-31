@@ -355,7 +355,7 @@ pub fn resolve_simulation_scope(
         })
         .collect();
 
-    // The club's own competitions are always simulated. Membership is `Game::club_takes_part_in`, the
+    // The club's own competitions are always followed. Membership is `Game::club_takes_part_in`, the
     // rule the team-selection screen's facts list them by: a club in a competition's standings but
     // not in its participants is the club's too, or the screen would show a competition the career
     // then left out.

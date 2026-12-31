@@ -236,7 +236,7 @@ function BoardReasons({
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((wasOpen) => !wasOpen)}
-        className="flex min-h-6 items-center gap-1 self-start rounded py-1 text-caption font-medium text-fg-muted hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-sunken"
+        className="flex min-h-6 items-center gap-1 self-start rounded py-1 text-caption font-medium text-fg-muted hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-sunken"
       >
         <ChevronDown
           aria-hidden="true"
@@ -443,7 +443,7 @@ export default function HomeBoardCard({
       id={BOARD_CARD_ID}
       tabIndex={-1}
       aria-label={t("home.boardObjectives")}
-      className="scroll-mt-6 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+      className="scroll-mt-6 rounded-xl focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
     >
       <Card>
         <CardHeader>{t("home.boardObjectives")}</CardHeader>

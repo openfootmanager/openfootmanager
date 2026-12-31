@@ -98,7 +98,7 @@ function getRoleMarkers(
     markers.push({
       key: "penalty_taker",
       shortLabel: "PK",
-      toneClassName: "border-primary-500 bg-primary-500 text-white",
+      toneClassName: "border-selected-fill bg-selected-fill text-on-brand",
     });
   }
 
@@ -106,7 +106,7 @@ function getRoleMarkers(
     markers.push({
       key: "free_kick_taker",
       shortLabel: "FK",
-      toneClassName: "border-success-600 bg-success-600 text-white",
+      toneClassName: "border-selected-fill bg-selected-fill text-on-brand",
     });
   }
 
@@ -199,7 +199,7 @@ export default function TacticsPitch({
               {outOfPositionCount} {t("squad.outOfPosition")}
             </Badge>
           )}
-          <span className="rounded-full bg-success-500/15 px-2.5 py-1 text-[10px] font-heading font-bold uppercase tracking-widest text-success-300">
+          <span className="rounded-full bg-success-500/15 px-2.5 py-1 text-[10px] font-heading font-bold uppercase tracking-widest text-on-brand">
             {t("tactics.naturalFit")}
           </span>
           <span className="rounded-full bg-accent-500/15 px-2.5 py-1 text-[10px] font-heading font-bold uppercase tracking-widest text-accent-300">

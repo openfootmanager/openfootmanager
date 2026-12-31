@@ -4,6 +4,7 @@ import { Spinner } from "../../ui/Spinner";
 import { Plus, Copy, Download, Edit2, Trash2, ArrowLeft, CheckCircle, X } from "lucide-react";
 import { useRootFontPx } from "../../../hooks/useRootFontPx";
 import { VirtualList } from "../../ui/VirtualList";
+import { PANEL_FOCUS_RING } from "../../ui/focusRing";
 
 // ---------------------------------------------------------------------------
 // EntityListShell
@@ -38,7 +39,7 @@ export function EntityListShell({
         type="button"
         ref={addButtonRef}
         onClick={onAdd}
-        className="flex items-center justify-center gap-2 w-full py-2.5 border border-dashed border-gray-300 dark:border-navy-500 rounded-xl text-sm text-gray-500 dark:text-gray-400 hover:text-primary-500 dark:hover:text-primary-400 hover:border-primary-400 dark:hover:border-primary-500 transition-colors"
+        className={`flex items-center justify-center gap-2 w-full py-2.5 border border-dashed border-gray-300 dark:border-navy-500 rounded-xl text-sm text-fg-muted hover:text-selected hover:border-primary-400 dark:hover:border-primary-500 transition-colors ${PANEL_FOCUS_RING}`}
       >
         <Plus className="w-4 h-4" />
         <span className="font-heading font-bold uppercase tracking-wider">{addLabel}</span>
@@ -179,7 +180,7 @@ export function ExportCsvButton({ onClick }: { onClick: () => void }) {
       onClick={onClick}
       title={t("worldEditor.exportCsv")}
       aria-label={t("worldEditor.exportCsv")}
-      className="flex items-center justify-center p-1.5 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 text-gray-400 dark:text-gray-500 hover:text-primary-500 dark:hover:text-primary-400 hover:border-primary-400 dark:hover:border-primary-500 transition-colors flex-shrink-0"
+      className={`flex items-center justify-center p-1.5 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 text-fg-subtle hover:text-selected hover:border-primary-400 dark:hover:border-primary-500 transition-colors flex-shrink-0 ${PANEL_FOCUS_RING}`}
     >
       <Download className="w-3.5 h-3.5" />
     </button>
@@ -216,7 +217,7 @@ export const FOCUS_PANEL =
 
 /** A row's icon button: 24px at least, in px because the smallest interface scale shrinks a rem. */
 const ROW_ACTION =
-  "inline-flex min-h-[24px] min-w-[24px] flex-shrink-0 items-center justify-center rounded-md p-1 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+  "inline-flex min-h-[24px] min-w-[24px] flex-shrink-0 items-center justify-center rounded-md p-1 transition-colors motion-reduce:transition-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-focus";
 
 interface EntityRowActionsProps
   extends Pick<
@@ -434,7 +435,7 @@ export function EntityFormShell({
         type="button"
         onClick={onSave}
         disabled={isBusy || saveDisabled}
-        className="w-full py-3 bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 text-white rounded-xl font-heading font-bold uppercase tracking-wide transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+        className="w-full py-3 bg-primary-700 hover:bg-primary-800 text-on-brand rounded-xl font-heading font-bold uppercase tracking-wide transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
       >
         {isBusy ? (
           <Spinner decorative className="w-4 h-4 border-2 border-current" />

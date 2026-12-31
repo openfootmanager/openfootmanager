@@ -86,7 +86,7 @@ export function TransfersMarketPagination({ state }: TransfersMarketPaginationPr
           onClick={() => setMarketPage(Math.max(1, safeMarketPage - 1))}
           disabled={safeMarketPage === 1}
           aria-label={t("scouting.previousPage")}
-          className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 dark:focus-visible:ring-primary-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-navy-800 motion-reduce:transition-none rounded-lg p-1.5 text-gray-500 dark:text-gray-300 transition-colors hover:bg-gray-100 hover:text-gray-700 disabled:pointer-events-none disabled:opacity-30 dark:hover:bg-navy-700 dark:hover:text-white"
+          className="focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600 dark:focus-visible:ring-primary-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-navy-800 motion-reduce:transition-none rounded-lg p-1.5 text-gray-500 dark:text-gray-300 transition-colors hover:bg-gray-100 hover:text-gray-700 disabled:pointer-events-none disabled:opacity-30 dark:hover:bg-navy-700 dark:hover:text-white"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
@@ -98,7 +98,7 @@ export function TransfersMarketPagination({ state }: TransfersMarketPaginationPr
           onClick={() => setMarketPage(Math.min(marketTotalPages, safeMarketPage + 1))}
           disabled={safeMarketPage === marketTotalPages}
           aria-label={t("scouting.nextPage")}
-          className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 dark:focus-visible:ring-primary-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-navy-800 motion-reduce:transition-none rounded-lg p-1.5 text-gray-500 dark:text-gray-300 transition-colors hover:bg-gray-100 hover:text-gray-700 disabled:pointer-events-none disabled:opacity-30 dark:hover:bg-navy-700 dark:hover:text-white"
+          className="focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600 dark:focus-visible:ring-primary-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-navy-800 motion-reduce:transition-none rounded-lg p-1.5 text-gray-500 dark:text-gray-300 transition-colors hover:bg-gray-100 hover:text-gray-700 disabled:pointer-events-none disabled:opacity-30 dark:hover:bg-navy-700 dark:hover:text-white"
         >
           <ChevronRight className="h-4 w-4" />
         </button>
@@ -172,7 +172,7 @@ export function TransfersMarketTable({ state }: TransfersMarketTableProps) {
                           : "none"
                     }
                     tabIndex={0}
-                    className={`py-3 px-4 font-heading font-bold uppercase tracking-wider cursor-pointer select-none hover:text-primary-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 transition-colors ${ovrSortDir !== "none" ? "text-primary-700 dark:text-primary-400" : "text-gray-500 dark:text-gray-400"}`}
+                    className={`py-3 px-4 font-heading font-bold uppercase tracking-wider cursor-pointer select-none hover:text-selected focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-400 transition-colors ${ovrSortDir !== "none" ? "text-selected" : "text-fg-muted"}`}
                     onClick={cycleOvrSort}
                     onKeyDown={(event) => {
                       if (event.key === "Enter" || event.key === " ") {

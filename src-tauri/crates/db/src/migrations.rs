@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 use rusqlite::Transaction;
-use rusqlite_migration::{HookResult, M, Migrations};
+use rusqlite_migration::{HookError, HookResult, M, MigrationHook, Migrations};
 
 /// Number of migrations defined.
 pub const MIGRATION_COUNT: usize = MIGRATIONS.len();
@@ -340,20 +340,35 @@ pub(crate) fn first_layout_difference(
 }
 
 pub fn all_migrations() -> Migrations<'static> {
+    migrations_ending_with(finish_upgrade)
+}
+
+/// [`all_migrations`], undone when another connection has written to the save since this one read
+/// `data_version`: the copy kept of it would lack that write (#1704).
+pub(crate) fn all_migrations_unless_written_since(data_version: i64) -> Migrations<'static> {
+    migrations_ending_with(move |upgrade: &Transaction| {
+        if data_version_of(upgrade)? != data_version {
+            return Err(HookError::Hook(WRITTEN_SINCE_ITS_COPY.to_string()));
+        }
+        finish_upgrade(upgrade)
+    })
+}
+
+pub(crate) const WRITTEN_SINCE_ITS_COPY: &str = "written since its copy was made";
+
+/// SQLite's own count of the writes other connections have made, as this one sees them.
+pub(crate) fn data_version_of(conn: &rusqlite::Connection) -> rusqlite::Result<i64> {
+    conn.pragma_query_value(None, "data_version", |row| row.get(0))
+}
+
+fn migrations_ending_with(last_step: impl MigrationHook + 'static) -> Migrations<'static> {
     let last = MIGRATIONS.len() - 1;
-    Migrations::new(
-        MIGRATIONS
-            .iter()
-            .enumerate()
-            .map(|(index, (_, sql))| {
-                if index == last {
-                    M::up_with_hook(sql, finish_upgrade)
-                } else {
-                    M::up(sql)
-                }
-            })
-            .collect(),
-    )
+    let mut migrations: Vec<M<'static>> = MIGRATIONS[..last]
+        .iter()
+        .map(|(_, sql)| M::up(sql))
+        .collect();
+    migrations.push(M::up_with_hook(MIGRATIONS[last].1, last_step));
+    Migrations::new(migrations)
 }
 
 /// The part of an upgrade that SQL alone cannot do. It runs in the migrations' own transaction, so

@@ -32,6 +32,7 @@ function getNormalizedPlayerPosition(player: PlayerData, positions: PositionTabl
 function PlayerSummary({ label, player }: { label: string; player: PlayerData }) {
   const { t } = useTranslation();
   const displayPosition = naturalPositionOf(player);
+  const tierOf = useRatingTiers();
   const overallRating = getPlayerOvr(player);
 
   return (
@@ -56,7 +57,9 @@ function PlayerSummary({ label, player }: { label: string; player: PlayerData })
           <div className="text-sm font-heading font-bold uppercase tracking-widest text-gray-500 dark:text-gray-400">
             {t("common.ovr")}
           </div>
-          <div className="text-3xl font-heading font-bold text-primary-500 dark:text-primary-400">
+          <div
+            className={`text-3xl font-heading font-bold ${ratingTierClass(tierOf(overallRating), "text")}`}
+          >
             {overallRating}
           </div>
         </div>
@@ -265,7 +268,7 @@ export default function TacticsPlayerFocusPanel({
               type="button"
               onClick={onClose}
               aria-label={t("common.close")}
-              className="rounded-lg p-1 text-white/60 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="rounded-lg p-1 text-white/60 transition-colors hover:bg-white/10 hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
             >
               <X className="h-4 w-4" />
             </button>

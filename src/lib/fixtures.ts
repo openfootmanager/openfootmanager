@@ -76,15 +76,25 @@ export function findNextFixture(fixtures: FixtureData[], teamId: string): Fixtur
   }, undefined);
 }
 
+/** Every competition of the world, or the one league of a save from before there was a list. */
+export function getAllCompetitions(
+  gameState: Pick<GameStateData, "competitions" | "league">,
+): LeagueData[] {
+  if (gameState.competitions && gameState.competitions.length > 0) {
+    return gameState.competitions;
+  }
+  return gameState.league ? [gameState.league] : [];
+}
+
+/**
+ * The competitions the career follows: whose matches make the news. Never ask it for the club's own
+ * matches, which are the player's whether he follows their competition or not: that is
+ * `getClubFixtures`.
+ */
 export function getActiveCompetitions(
   gameState: Pick<GameStateData, "competitions" | "league" | "active_competition_ids">,
 ): LeagueData[] {
-  const competitions =
-    gameState.competitions && gameState.competitions.length > 0
-      ? gameState.competitions
-      : gameState.league
-        ? [gameState.league]
-        : [];
+  const competitions = getAllCompetitions(gameState);
   const activeIds = gameState.active_competition_ids ?? [];
   if (activeIds.length === 0) {
     return competitions;
@@ -93,18 +103,38 @@ export function getActiveCompetitions(
   return competitions.filter((competition) => activeIds.includes(competition.id));
 }
 
-export function getAllFixturesAcrossCompetitions(
-  gameState: Pick<GameStateData, "competitions" | "league" | "active_competition_ids">,
+/**
+ * The matches of the manager's club, in every competition it plays in. A national team's match is
+ * never the club's, even when a package gives the club the id of a national side.
+ */
+export function getClubFixtures(
+  gameState: Pick<GameStateData, "competitions" | "league" | "manager">,
 ): FixtureData[] {
-  return getActiveCompetitions(gameState).flatMap((competition) => competition.fixtures);
+  const teamId = gameState.manager?.team_id ?? null;
+  if (!teamId) {
+    return [];
+  }
+
+  return getAllCompetitions(gameState)
+    .filter((competition) => competition.kind !== "InternationalNation")
+    .flatMap((competition) => competition.fixtures)
+    .filter(
+      (fixture) =>
+        fixture.competition !== "InternationalNation" &&
+        (fixture.home_team_id === teamId || fixture.away_team_id === teamId),
+    );
 }
 
-function competitionIncludesTeam(competition: LeagueData, teamId: string): boolean {
+/** National sides' tournaments hold no club, even one a package gave a national side's id. */
+function competitionIncludesClub(competition: LeagueData, clubId: string): boolean {
+  if (competition.kind === "InternationalNation") {
+    return false;
+  }
   return (
-    (competition.participant_ids?.includes(teamId) ?? false) ||
-    competition.standings.some((entry) => entry.team_id === teamId) ||
+    (competition.participant_ids?.includes(clubId) ?? false) ||
+    competition.standings.some((entry) => entry.team_id === clubId) ||
     competition.fixtures.some(
-      (fixture) => fixture.home_team_id === teamId || fixture.away_team_id === teamId,
+      (fixture) => fixture.home_team_id === clubId || fixture.away_team_id === clubId,
     )
   );
 }
@@ -138,14 +168,14 @@ export function getUserCompetition(
       (competition) =>
         competition.kind === "League" &&
         competition.scope === "Domestic" &&
-        competitionIncludesTeam(competition, teamId),
+        competitionIncludesClub(competition, teamId),
     );
     if (domestic) {
       return domestic;
     }
 
     const fallback = competitions.find((competition) =>
-      competitionIncludesTeam(competition, teamId),
+      competitionIncludesClub(competition, teamId),
     );
     if (fallback) {
       return fallback;
@@ -155,30 +185,43 @@ export function getUserCompetition(
   return gameState.league ?? null;
 }
 
-// Every active competition the manager's team takes part in (league, cups,
-// continental). Used to find the next fixture regardless of competition.
-export function getUserCompetitions(
+/**
+ * The competitions a screen lets the player browse: those the career follows and those the club
+ * `teamId` plays in, in the world's order.
+ */
+export function competitionsOnShow(
+  competitions: LeagueData[],
+  followedIds: string[],
+  teamId: string | null,
+): LeagueData[] {
+  if (followedIds.length === 0) {
+    return competitions;
+  }
+  return competitions.filter(
+    (competition) =>
+      followedIds.includes(competition.id) ||
+      (teamId !== null && competitionIncludesClub(competition, teamId)),
+  );
+}
+
+/** `competitionsOnShow` for the career in `gameState`. */
+export function getCompetitionsOnShow(
   gameState: Pick<GameStateData, "competitions" | "league" | "active_competition_ids" | "manager">,
 ): LeagueData[] {
-  const teamId = gameState.manager?.team_id ?? null;
-  const active = getActiveCompetitions(gameState);
-
-  if (!teamId) {
-    return active;
-  }
-
-  const mine = active.filter((competition) => competitionIncludesTeam(competition, teamId));
-  return mine.length > 0 ? mine : active;
+  return competitionsOnShow(
+    getAllCompetitions(gameState),
+    gameState.active_competition_ids ?? [],
+    gameState.manager?.team_id ?? null,
+  );
 }
 
 export function getUserNextFixture(
-  gameState: Pick<GameStateData, "competitions" | "league" | "active_competition_ids" | "manager">,
+  gameState: Pick<GameStateData, "competitions" | "league" | "manager">,
 ): FixtureData | null {
   const teamId = gameState.manager?.team_id ?? null;
   if (!teamId) {
     return null;
   }
 
-  const fixtures = getUserCompetitions(gameState).flatMap((competition) => competition.fixtures);
-  return findNextFixture(fixtures, teamId) ?? null;
+  return findNextFixture(getClubFixtures(gameState), teamId) ?? null;
 }

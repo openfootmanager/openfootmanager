@@ -67,10 +67,7 @@ impl StackCheck {
 /// not run.
 pub fn stack_check(path: &Path, bases: &[PathBuf]) -> StackCheck {
     let (package, errors) = read_for_validation(path);
-    let is_patch = package
-        .meta
-        .as_ref()
-        .is_some_and(|meta| meta.package_type == "patch");
+    let is_patch = package.is_patch();
     // Only defer missing targets to a merge that will check them again.
     // If another error prevents the merge, retain the complete diagnostic.
     let blocking = errors

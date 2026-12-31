@@ -199,6 +199,9 @@
   --color-selected: #047857;
   --color-selected-tint: #ecfdf5;
   --color-selected-fill: #047857;
+  /* Match text follows the green and indigo bars, including on the scoreboards' gray edges. */
+  --color-match-home: #065f46;
+  --color-match-away: #4f46e5;
   /* Chart series, in order. Charts read these through var(), which SVG attributes resolve in
      WebKitGTK and Chromium alike, so a chart follows the theme with no colours in TypeScript. */
   --color-series-1: #059669;
@@ -305,6 +308,8 @@
     --color-selected: #34d399;
     --color-selected-tint: rgb(16 185 129 / 0.1);
     --color-selected-fill: #05805c;
+    --color-match-home: #34d399;
+    --color-match-away: #818cf8;
     --color-series-1: #10b981;
     --color-series-2: #6366f1;
     --color-positive: #34d399;
