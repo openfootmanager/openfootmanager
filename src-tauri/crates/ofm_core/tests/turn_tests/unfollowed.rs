@@ -104,14 +104,25 @@ fn a_followed_match_makes_the_news() {
     }
 }
 
-/// Both clubs of the second league on four wins in a row, before Sunday's match between them: whoever
-/// does not lose it is five unbeaten on Monday.
+/// Both clubs of the second league with four draws behind them, before Sunday's match between them:
+/// whoever does not lose it is five unbeaten on Monday.
 fn game_with_long_runs_in_the_second_league() -> Game {
     let mut game = game_with_an_unfollowed_match_today();
-    for team in &mut game.teams {
-        if ["team3", "team4"].contains(&team.id.as_str()) {
-            team.form = vec!["W".to_string(); 4];
-        }
+    let league = game
+        .competitions
+        .iter_mut()
+        .find(|competition| competition.id == "league2")
+        .expect("the second league");
+    for day in ["2025-05-18", "2025-05-25", "2025-06-01", "2025-06-08"] {
+        league.fixtures.push(Fixture {
+            id: format!("draw-{day}"),
+            date: day.to_string(),
+            home_team_id: "team3".to_string(),
+            away_team_id: "team4".to_string(),
+            status: FixtureStatus::Completed,
+            result: Some(MatchResult::default()),
+            ..Fixture::default()
+        });
     }
     game
 }
