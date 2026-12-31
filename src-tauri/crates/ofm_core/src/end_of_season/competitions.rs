@@ -155,7 +155,13 @@ fn needs_world_cup_draw(game: &Game, year: i32) -> bool {
 /// season end or the yearly run then covers the coming summer, whichever comes first.
 pub(super) fn draw_after_move(game: &mut Game) {
     let today = game.clock.today();
-    let year = today.year() + i32::from(today.month() > 6);
+    // A long season can end after June. As for a new career, finals still fit up to August.
+    let last_month = if crate::world_cup::is_world_cup_summer(today.year()) {
+        8
+    } else {
+        6
+    };
+    let year = today.year() + i32::from(today.month() > last_month);
     if !needs_world_cup_draw(game, year) {
         return;
     }
@@ -773,6 +779,34 @@ mod tests {
         assert_eq!(first_day_of_finals(&game), "2030-06-01");
         assert!(game.last_season_rollover_on.is_none());
         assert_eq!(game.competitions[0].season, 2030);
+    }
+
+    /// Given a career begun in July in England, whose first season runs into July 2030, and a move
+    /// after Brazil has opened,
+    /// When the first anniversary comes before England has finished,
+    /// Then the finals open two days later instead of being left out.
+    #[test]
+    fn a_first_season_that_runs_past_june_still_has_its_world_cup() {
+        let mut game = calendar_game(at(2029, 7, 1));
+        game.clock.current_date = at(2030, 7, 1);
+        add_division(&mut game, "eng", "europe", at(2029, 8, 1).into());
+        add_division(&mut game, "br", "south-america", at(2030, 1, 28).into());
+        for (league, (country, last_day)) in game
+            .competitions
+            .iter_mut()
+            .zip([("ENG", "2030-07-08"), ("BR", "2030-12-05")])
+        {
+            league.country_id = Some(country.into());
+            let last = league.fixtures.last_mut().unwrap();
+            last.date = last_day.into();
+            last.status = FixtureStatus::Scheduled;
+            last.result = None;
+        }
+        game.manager.hire("br-0".into());
+        game.world_year.known = true;
+        game.world_year.decided_by = Some("ENG".into());
+        super::super::world_year::turn_on_the_anniversary(&mut game);
+        assert_eq!(first_day_of_finals(&game), "2030-07-03");
     }
 
     /// Given an English season ending after the usual summer kickoff,
