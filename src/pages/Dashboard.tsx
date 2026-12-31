@@ -10,7 +10,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useActiveCareer } from "../components/dashboard/useActiveCareer";
 import type { MatchModeType } from "../hooks/useAdvanceTime";
 import { useGameStore } from "../store/gameStore";
-import type { GameStateData, PlayerSelectionOptions } from "../store/gameStore";
+import type { PlayerSelectionOptions } from "../store/gameStore";
 import { Spinner } from "../components/ui";
 import DashboardHeader, {
   type DashboardMatchModeMeta,
@@ -34,11 +34,7 @@ import {
 } from "../components/dashboard/dashboardProfileNavigation";
 import { createDashboardTabContentModel } from "../components/dashboard/dashboardTabContentModel";
 import { useSquadListState } from "../components/squad/SquadRosterView.state";
-import {
-  isOnboardingPageTab,
-  loadVisitedOnboardingTabs,
-  saveVisitedOnboardingTabs,
-} from "../components/home/HomeTab.helpers";
+import { useDashboardPageVisits } from "../components/dashboard/useDashboardPageVisits";
 import {
   getDashboardAlerts,
   clubCompetitionLabel,
@@ -58,10 +54,6 @@ import { formatDate, formatDateFull, getFixtureCompetitionName } from "../lib/he
 import { useTranslation } from "react-i18next";
 import { useClubLeagueStanding } from "../components/teamProfile/useClubLeagueStanding";
 import { useSettingsStore } from "../store/settingsStore";
-import {
-  getBackgroundPortraitPrewarmKey,
-  queueBackgroundPortraitPrewarm,
-} from "../services/portraitService";
 import { useDashboardFinance } from "../components/dashboard/useDashboardFinance";
 import { isSeasonComplete } from "../lib/seasonContext";
 
@@ -128,8 +120,6 @@ export default function Dashboard({
   const familiarityRevision = useFamiliarityRevision();
   useEffect(() => prefetchFamiliarity(familiarityRevision), [familiarityRevision]);
   const { settings, loaded: settingsLoaded, loadSettings, updateSettings } = useSettingsStore();
-  const latestGameStateRef = useRef<GameStateData | null>(null);
-  latestGameStateRef.current = gameState ?? null;
 
   // Load settings on mount
   useEffect(() => {
@@ -148,9 +138,6 @@ export default function Dashboard({
   );
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [isExitingToMenu, setIsExitingToMenu] = useState(false);
-  const [visitedOnboardingTabs, setVisitedOnboardingTabs] = useState<Set<string>>(
-    new Set<string>(),
-  );
   // The roster's sort and filters have this one owner, and a different career starts them afresh.
   const squadList = useSquadListState(gameState?.career_token ?? 0);
   const squadFitness = useSquadFitness(gameState);
@@ -173,10 +160,6 @@ export default function Dashboard({
       ? getFixtureCompetitionName(gameState, todayMatchFixture, t)
       : undefined;
   const hasMatchToday = todayMatchFixture !== null;
-  const backgroundPortraitPrewarmKey = gameState
-    ? getBackgroundPortraitPrewarmKey(gameState)
-    : null;
-
   useEffect(() => {
     if (!gameState) {
       return;
@@ -193,48 +176,11 @@ export default function Dashboard({
     });
   }, [gameState, hasMatchToday, settings.default_match_mode, todayMatchFixture]);
 
-  useEffect(() => {
-    if (!gameState) {
-      setVisitedOnboardingTabs(new Set<string>());
-      return;
-    }
-
-    setVisitedOnboardingTabs(loadVisitedOnboardingTabs(gameState, undefined, activeSaveId));
-  }, [gameState, activeSaveId]);
-
-  useEffect(() => {
-    if (!backgroundPortraitPrewarmKey) {
-      return;
-    }
-
-    const currentGameState = latestGameStateRef.current;
-    if (!currentGameState) {
-      return;
-    }
-
-    return queueBackgroundPortraitPrewarm(currentGameState);
-  }, [backgroundPortraitPrewarmKey]);
-
-  useEffect(() => {
-    if (!isOnboardingPageTab(profileNavigation.activeTab)) {
-      return;
-    }
-
-    if (!gameState) {
-      return;
-    }
-
-    setVisitedOnboardingTabs((currentTabs) => {
-      if (currentTabs.has(profileNavigation.activeTab)) {
-        return currentTabs;
-      }
-
-      const nextTabs = new Set(currentTabs);
-      nextTabs.add(profileNavigation.activeTab);
-      saveVisitedOnboardingTabs(gameState, nextTabs, undefined, activeSaveId);
-      return nextTabs;
-    });
-  }, [activeSaveId, gameState, profileNavigation.activeTab]);
+  const visitedOnboardingTabs = useDashboardPageVisits(
+    gameState,
+    activeSaveId,
+    profileNavigation.activeTab,
+  );
 
   // Reset to Home tab if current tab is a club tab and manager is unemployed
   useEffect(() => {
