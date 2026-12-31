@@ -68,11 +68,11 @@ pub fn build_game_from_world_data(
                 &world,
                 reputation_basis,
                 crate::world::preseason_league_year(&clock),
-                game_start,
+                game_start.date_naive().into(),
             );
             for comp in &mut comps {
                 let (_, is_mid_season) = crate::generator::start_date_at_game_open(
-                    game_start,
+                    game_start.date_naive().into(),
                     comp.season_start_month,
                     comp.season_start_day,
                 );

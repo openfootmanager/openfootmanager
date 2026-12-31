@@ -551,8 +551,8 @@ mod tests {
             serde_json::json!({"id":"authored-cup", "name":"Authored Cup", "type":"Cup", "scope":"Domestic",
                 "format":{"kind":"GroupAndKnockout","groupSize":2}, "participants":{"explicit":ids}})
         ).unwrap();
-        let cup =
-            ofm_core::generator::build_explicit_competition(&definition, 2031, start).unwrap();
+        let cup = ofm_core::generator::build_explicit_competition(&definition, 2031, start.into())
+            .unwrap();
         replace_competitions(connection, &[cup]).unwrap();
         let stored: String = connection
             .query_row("SELECT rules_json FROM competitions", [], |row| row.get(0))

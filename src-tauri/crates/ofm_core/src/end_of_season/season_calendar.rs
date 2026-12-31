@@ -22,11 +22,11 @@ pub(crate) fn next_edition(
     let career_seasons = (clock.current_date.year() - clock.start_date.year()).max(0) as u32 + 1;
     if competition.season <= career_seasons {
         let calendar_start = crate::generator::next_season_start(
-            earliest_start,
+            earliest_start.into(),
             competition.season_start_month,
             competition.season_start_day,
         );
-        next_season = next_season.max(calendar_start.year().max(0) as u32);
+        next_season = next_season.max(calendar_start.day().year().max(0) as u32);
     }
     let year_start = i32::try_from(next_season)
         .ok()
@@ -35,14 +35,14 @@ pub(crate) fn next_edition(
         .map(|date| date.and_utc())
         .unwrap_or(earliest_start);
     let configured_start = crate::generator::next_season_start(
-        year_start,
+        year_start.into(),
         competition.season_start_month,
         competition.season_start_day,
     );
     // Keep the shared four-week break; never create an edition in the past.
     NextEdition {
         season: next_season,
-        start: configured_start.max(earliest_start),
+        start: configured_start.max(earliest_start.into()).into(),
     }
 }
 

@@ -45,7 +45,7 @@ fn career(top_id: &str) -> Game {
     let errors = validate_definitions_for_world(&file, &world);
     assert!(errors.is_empty(), "{errors:?}");
     let start = Utc.with_ymd_and_hms(2030, 7, 1, 12, 0, 0).unwrap();
-    let divisions = resolve_definitions(&file, &world, 2030, start);
+    let divisions = resolve_definitions(&file, &world, 2030, start.into());
     let mut manager = Manager::new(
         "mgr".into(),
         "A".into(),

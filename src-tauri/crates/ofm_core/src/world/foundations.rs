@@ -34,15 +34,15 @@ fn finalize_brazil_state_competition(competition: &mut League) {
 pub(crate) fn build_foundation_competitions(game: &Game, division_size: usize) -> Vec<League> {
     let game_start = game.clock.start_date;
     let season = preseason_league_year(&game.clock);
-    build_foundation_competition_plan(game, game_start, division_size)
+    build_foundation_competition_plan(game, game_start.date_naive().into(), division_size)
         .iter()
         .filter_map(|(def, start)| {
             let mut competition =
-                crate::generator::build_explicit_competition(def, season, *start)?;
+                crate::generator::build_explicit_competition(def, season, start.midnight())?;
             // FM-style: if this competition's season already began before the game
             // anchor date, simulate the missing matchdays so the player joins a
             // living in-progress season rather than a blank table.
-            if *start <= game_start {
+            if *start <= game_start.date_naive().into() {
                 let mut rng = game.rng_for(
                     &format!("catchup/foundations/{}", competition.id),
                     &game_start.format("%Y-%m-%d").to_string(),
@@ -70,6 +70,7 @@ pub fn rebuild_competitions_for_management_date(game: &mut Game, management_date
     // Found before the competitions are borrowed to be rebuilt.
     let strengths =
         crate::catchup::club_strengths(game, game.teams.iter().map(|team| team.id.as_str()));
+    let management_day = management_date.date_naive().into();
     let seed = game.seed;
     for competition in &mut game.competitions {
         // International tournaments (the World Cup and its qualifying) own a fixed
@@ -82,25 +83,23 @@ pub fn rebuild_competitions_for_management_date(game: &mut Game, management_date
             continue;
         }
         let (start, is_mid_season) = crate::generator::start_date_at_game_open(
-            management_date,
+            management_day,
             competition.season_start_month,
             competition.season_start_day,
         );
         let season = start.year() as u32;
         match competition.rules.format {
-            CompetitionFormat::LeagueTable => crate::schedule::regenerate_league_for_season(
-                competition,
-                season,
-                start.date_naive().into(),
-            ),
-            CompetitionFormat::GroupAndKnockout => crate::group_stage::regenerate_for_season(
-                competition,
-                season,
-                start.date_naive().into(),
-            ),
-            CompetitionFormat::Knockout => {
-                crate::schedule::regenerate_knockout_for_season(competition, season, start.into())
+            CompetitionFormat::LeagueTable => {
+                crate::schedule::regenerate_league_for_season(competition, season, start)
             }
+            CompetitionFormat::GroupAndKnockout => {
+                crate::group_stage::regenerate_for_season(competition, season, start)
+            }
+            CompetitionFormat::Knockout => crate::schedule::regenerate_knockout_for_season(
+                competition,
+                season,
+                start.midnight(),
+            ),
         }
         if is_mid_season {
             let mut rng = crate::seed::rng_for_seed(
@@ -124,16 +123,19 @@ pub fn rebuild_competitions_for_management_date(game: &mut Game, management_date
         .collect();
     let season = preseason_league_year(&game.clock);
     let mut missing_states: Vec<(League, DateTime<Utc>)> =
-        build_foundation_competition_plan(game, management_date, TOP_DIVISION_SIZE)
+        build_foundation_competition_plan(game, management_day, TOP_DIVISION_SIZE)
             .into_iter()
             .filter(|(definition, _)| {
                 definition.id.starts_with("br-state-") && !existing.contains(&definition.id)
             })
             .filter_map(|(definition, start)| {
-                let mut competition =
-                    crate::generator::build_explicit_competition(&definition, season, start)?;
+                let mut competition = crate::generator::build_explicit_competition(
+                    &definition,
+                    season,
+                    start.midnight(),
+                )?;
                 finalize_brazil_state_competition(&mut competition);
-                Some((competition, start))
+                Some((competition, start.midnight().into()))
             })
             .collect();
     for (competition, start) in &mut missing_states {
@@ -829,7 +831,10 @@ mod tests {
         let anchor =
             super::team_season_anchor(&game, "jp-1").expect("a non-August league re-anchors");
         // The first competitive fixture (Feb 7) minus the 30-day pre-season buffer.
-        assert_eq!(anchor, Utc.with_ymd_and_hms(2026, 1, 8, 0, 0, 0).unwrap());
+        assert_eq!(
+            anchor,
+            Utc.with_ymd_and_hms(2026, 1, 8, 0, 0, 0).unwrap().into()
+        );
     }
 
     #[test]

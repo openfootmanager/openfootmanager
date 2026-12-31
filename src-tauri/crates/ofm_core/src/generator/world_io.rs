@@ -1719,7 +1719,8 @@ mod tests {
             let world = load_world_from_json(&group_world_json(entrants, format, false)).unwrap();
             let definitions = world.competition_definitions.as_ref().unwrap();
             let start = chrono::Utc.with_ymd_and_hms(2031, 7, 1, 0, 0, 0).unwrap();
-            let cup = super::super::resolve_definitions(definitions, &world, 2031, start).remove(0);
+            let cup = super::super::resolve_definitions(definitions, &world, 2031, start.into())
+                .remove(0);
             let mut actual: Vec<usize> = cup.groups.iter().map(|g| g.team_ids.len()).collect();
             actual.sort();
             assert_eq!(actual, sizes);
@@ -1772,7 +1773,7 @@ mod tests {
                     world.competition_definitions.as_ref().unwrap(),
                     &world,
                     2031,
-                    start,
+                    start.into(),
                 )
                 .is_empty()
             );

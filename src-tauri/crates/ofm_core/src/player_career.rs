@@ -111,14 +111,18 @@ struct StatisticsSeason {
 
 impl StatisticsSeason {
     /// The calendar's start of `season`: the generator's own season-start rule
-    /// (`generator::competition_def::date_utc`), which takes a day the month lacks (31 February)
+    /// (`generator::competition_def::clamped_season_day`), which takes a day the month lacks (31 February)
     /// as the month's last and clamps an out-of-range month or day.
     fn calendar_start(&self, season: u32) -> NaiveDate {
         let year = i32::try_from(season)
             .unwrap_or(i32::MAX)
             .min(NaiveDate::MAX.year());
-        crate::generator::competition_def::date_utc(year, self.start_month, self.start_day)
-            .date_naive()
+        crate::generator::competition_def::clamped_season_day(
+            year,
+            self.start_month,
+            self.start_day,
+        )
+        .into()
     }
 
     /// The first day `season`'s stats counted: the real reset day for the season in progress,

@@ -5,7 +5,7 @@
 //! explicit `CompetitionDefinition`, so built-ins and imported definitions
 //! then flow through the same resolver.
 
-use chrono::{DateTime, Datelike, Duration, TimeZone, Utc};
+use domain::date::{Day, Moment};
 
 use crate::game::Game;
 use crate::generator::{CompetitionDefinition, FormatDef, ParticipantSpec};
@@ -28,7 +28,7 @@ const PRESEASON_ANCHOR_BUFFER_DAYS: i64 = 30;
 /// `None` only when the club has no league. Northern (August) leagues resolve to
 /// a date after the July game anchor, so the caller's `actual_start < now` guard
 /// leaves them on the default start.
-pub fn team_season_anchor(game: &Game, team_id: &str) -> Option<DateTime<Utc>> {
+pub fn team_season_anchor(game: &Game, team_id: &str) -> Option<Moment> {
     let team = game.teams.iter().find(|team| team.id == team_id)?;
     let country = if team.football_nation.is_empty() {
         &team.country
@@ -36,10 +36,8 @@ pub fn team_season_anchor(game: &Game, team_id: &str) -> Option<DateTime<Utc>> {
         &team.football_nation
     };
     if country == "BR" {
-        let season_year = game.clock.start_date.year();
-        return Utc
-            .with_ymd_and_hms(season_year - 1, 12, 15, 0, 0, 0)
-            .single();
+        let season_year = Moment::from(game.clock.start_date).day().year();
+        return Day::from_ymd(season_year - 1, 12, 15).map(Day::midnight);
     }
     let competition = game.competitions.iter().find(|c| {
         c.kind == CompetitionType::League && c.participant_ids.iter().any(|id| id == team_id)
@@ -55,16 +53,12 @@ pub fn team_season_anchor(game: &Game, team_id: &str) -> Option<DateTime<Utc>> {
         .iter()
         .filter(|fixture| fixture.competition != FixtureCompetition::Friendly)
         .filter(|fixture| fixture.home_team_id == team_id || fixture.away_team_id == team_id)
-        .filter_map(|fixture| chrono::NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").ok())
+        .filter_map(|fixture| Day::parse_lenient(&fixture.date))
         .min()
-        .and_then(|date| date.and_hms_opt(0, 0, 0))
-        .map(|date| {
-            DateTime::<Utc>::from_naive_utc_and_offset(date, Utc)
-                - Duration::days(PRESEASON_ANCHOR_BUFFER_DAYS)
-        })
+        .map(|date| date.add_days(-PRESEASON_ANCHOR_BUFFER_DAYS).midnight())
 }
 
-type PlannedCompetition = (CompetitionDefinition, DateTime<Utc>);
+type PlannedCompetition = (CompetitionDefinition, Day);
 
 struct CountryPlanContext {
     country: String,
@@ -113,7 +107,7 @@ fn continental_berth(rule: BerthRule) -> Berth {
 /// Built-in competitions then use the same resolver as imported definitions.
 pub(super) fn build_foundation_competition_plan(
     game: &Game,
-    game_start: DateTime<Utc>,
+    game_start: Day,
     division_size: usize,
 ) -> Vec<PlannedCompetition> {
     let mut teams_by_country: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -159,7 +153,7 @@ pub(super) fn build_foundation_competition_plan(
 
 fn plan_country_competitions(
     game: &Game,
-    game_start: DateTime<Utc>,
+    game_start: Day,
     division_size: usize,
     context: &CountryPlanContext,
     team_ids: &[String],
@@ -181,7 +175,7 @@ fn plan_country_competitions(
 }
 
 fn plan_split_season_leagues(
-    game_start: DateTime<Utc>,
+    game_start: Day,
     context: &CountryPlanContext,
     divisions: &[Vec<String>],
     priority: &mut u32,
@@ -282,7 +276,7 @@ fn split_season_definition(
 }
 
 fn plan_annual_leagues(
-    game_start: DateTime<Utc>,
+    game_start: Day,
     context: &CountryPlanContext,
     divisions: &[Vec<String>],
     priority: &mut u32,
@@ -328,7 +322,7 @@ fn annual_league_definition(
     division_ids: &[String],
     tier: usize,
     division_count: usize,
-    actual_start: DateTime<Utc>,
+    actual_start: Day,
     berths: Vec<Berth>,
     priority: u32,
 ) -> CompetitionDefinition {
@@ -375,7 +369,7 @@ fn annual_league_definition(
 }
 
 fn plan_national_cup(
-    game_start: DateTime<Utc>,
+    game_start: Day,
     context: &CountryPlanContext,
     team_ids: &[String],
     priority: &mut u32,
@@ -386,7 +380,7 @@ fn plan_national_cup(
         context.league_month
     };
     let (actual_start, _) = crate::generator::start_date_at_game_open(game_start, cup_month, 1);
-    let cup_start = actual_start + Duration::days(35);
+    let cup_start = actual_start.add_days(35);
     let definition = CompetitionDefinition {
         id: format!("{}-cup", context.country_slug),
         name: format!("{} Cup", context.country_label),
@@ -414,7 +408,7 @@ fn plan_national_cup(
 
 fn plan_brazil_state_series(
     game: &Game,
-    game_start: DateTime<Utc>,
+    game_start: Day,
     context: &CountryPlanContext,
     team_ids: &[String],
     priority: &mut u32,
@@ -510,7 +504,7 @@ fn plan_brazil_state_series(
 
 fn plan_continental_competition(
     game: &Game,
-    game_start: DateTime<Utc>,
+    game_start: Day,
     priority: u32,
 ) -> Option<PlannedCompetition> {
     let team_ids = select_continental_entrants(&game.teams, 2, 16);
@@ -576,7 +570,7 @@ mod tests {
             vec![],
             vec![],
         );
-        build_foundation_competition_plan(&game, start, division_size)
+        build_foundation_competition_plan(&game, game.clock.today(), division_size)
             .into_iter()
             .filter(|(def, _)| {
                 def.country_id.as_deref() == Some("ENG") && def.r#type == CompetitionType::League
@@ -622,14 +616,15 @@ mod tests {
             vec![],
         );
 
-        let leagues: Vec<_> = build_foundation_competition_plan(&game, start, TOP_DIVISION_SIZE)
-            .into_iter()
-            .filter(|(definition, _)| {
-                definition.country_id.as_deref() == Some("ENG")
-                    && definition.r#type == CompetitionType::League
-            })
-            .map(|(definition, _)| definition)
-            .collect();
+        let leagues: Vec<_> =
+            build_foundation_competition_plan(&game, game.clock.today(), TOP_DIVISION_SIZE)
+                .into_iter()
+                .filter(|(definition, _)| {
+                    definition.country_id.as_deref() == Some("ENG")
+                        && definition.r#type == CompetitionType::League
+                })
+                .map(|(definition, _)| definition)
+                .collect();
 
         assert_eq!(leagues.len(), 3);
         assert_eq!(
@@ -691,14 +686,15 @@ mod tests {
             vec![],
         );
 
-        let leagues: Vec<_> = build_foundation_competition_plan(&game, start, TOP_DIVISION_SIZE)
-            .into_iter()
-            .filter(|(definition, _)| {
-                definition.country_id.as_deref() == Some("ENG")
-                    && definition.r#type == CompetitionType::League
-            })
-            .map(|(definition, _)| definition)
-            .collect();
+        let leagues: Vec<_> =
+            build_foundation_competition_plan(&game, game.clock.today(), TOP_DIVISION_SIZE)
+                .into_iter()
+                .filter(|(definition, _)| {
+                    definition.country_id.as_deref() == Some("ENG")
+                        && definition.r#type == CompetitionType::League
+                })
+                .map(|(definition, _)| definition)
+                .collect();
 
         assert_eq!(leagues.len(), 4);
         assert_eq!(leagues[3].name, "England Division 4");
@@ -725,7 +721,7 @@ mod tests {
             vec![],
         );
 
-        let leagues: Vec<_> = build_foundation_competition_plan(&game, start, 6)
+        let leagues: Vec<_> = build_foundation_competition_plan(&game, game.clock.today(), 6)
             .into_iter()
             .filter(|(definition, _)| {
                 definition.country_id.as_deref() == Some("ENG")
@@ -790,7 +786,7 @@ mod tests {
         );
         let file = CompetitionDefinitionFile {
             format_version: 1,
-            competitions: build_foundation_competition_plan(&game, start, 4)
+            competitions: build_foundation_competition_plan(&game, game.clock.today(), 4)
                 .into_iter()
                 .map(|(definition, _)| definition)
                 .collect(),
@@ -826,7 +822,7 @@ mod tests {
             vec![],
             vec![],
         );
-        let plan = build_foundation_competition_plan(&game, start, 20);
+        let plan = build_foundation_competition_plan(&game, game.clock.today(), 20);
         assert_eq!(
             plan.iter()
                 .filter(|(d, _)| d.country_id.as_deref() == Some("AR")
@@ -900,7 +896,7 @@ mod tests {
             vec![],
             vec![],
         );
-        let plan = build_foundation_competition_plan(&game, start, 20);
+        let plan = build_foundation_competition_plan(&game, game.clock.today(), 20);
         let leagues: Vec<_> = plan
             .iter()
             .filter(|(definition, _)| {
