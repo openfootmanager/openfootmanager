@@ -1,4 +1,5 @@
 use crate::competition_completion::{CompletionFailure, verify_completed_edition};
+use crate::schedule::league_table_legs;
 use domain::edition_archive::CompletedEdition;
 use domain::league::League;
 
@@ -18,11 +19,7 @@ pub fn archive_completed_edition(
     {
         return Ok(ArchiveOutcome::AlreadyArchived);
     }
-    let legs = competition
-        .calendar
-        .as_ref()
-        .and_then(|calendar| calendar.league_legs);
-    let proof = verify_completed_edition(competition, legs)?;
+    let proof = verify_completed_edition(competition, Some(league_table_legs(competition)))?;
     let standings = competition.sorted_standings();
     let champion_id = proof
         .champion_id
@@ -144,14 +141,32 @@ mod tests {
         assert!(archive.is_empty());
     }
 
-    /// Given a table whose legs were never authored, when archived, then it is blocked, not guessed.
+    /// Given a finished league of an older save, which does not say how often its clubs meet, and
+    ///       whose clubs met home and away
+    /// When it is archived
+    /// Then its final table is kept, as the next continental draw needs it.
     #[test]
-    fn league_without_authored_legs_is_not_archived() {
+    fn a_double_round_robin_without_stored_legs_is_archived() {
         let competition = table(4, 2);
-        let mut archive = Vec::new();
+
+        let archive = archived(&competition);
+
         assert_eq!(
-            archive_completed_edition(&mut archive, &competition),
-            Err(CompletionFailure::MissingTableSpecification)
+            json(&archive[0].standings),
+            json(&competition.sorted_standings())
+        );
+    }
+
+    /// Given a finished league that does not say how often its clubs meet, and whose clubs met once
+    /// When it is archived
+    /// Then nothing is recorded: its fixtures are not those of a double round robin.
+    #[test]
+    fn a_table_without_stored_legs_that_is_no_double_round_robin_is_not_archived() {
+        let mut archive = Vec::new();
+
+        assert_eq!(
+            archive_completed_edition(&mut archive, &table(4, 1)),
+            Err(CompletionFailure::InvalidTableShape)
         );
         assert!(archive.is_empty());
     }
