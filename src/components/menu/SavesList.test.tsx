@@ -340,6 +340,39 @@ describe("SavesList", () => {
   });
 
   /**
+   * Given a save being loaded, whose button has the focus
+   * When it is told of the first of the days it missed, and then of the next
+   * Then its progress bar is brought into view once, as it appears, and the button keeps the focus
+   */
+  it("brings the missed matches into view once and leaves the focus on the save", () => {
+    const broughtIntoView: { element: Element; how: unknown }[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element, how?: unknown) {
+      broughtIntoView.push({ element: this, how });
+    };
+    try {
+      const showMissedDays = createRef<ShowMissedDays>();
+      renderList([save()], null, { loadingSaveId: "save-1", showMissedDays });
+      const button = screen.getByRole("button", { name: /Old Save/ });
+      button.focus();
+      expect(broughtIntoView).toHaveLength(0);
+
+      act(() => showMissedDays.current?.({ days_played: 1, days: 48 }));
+      act(() => showMissedDays.current?.({ days_played: 2, days: 48 }));
+
+      const bar = screen.getByRole("progressbar", {
+        name: "Playing the matches this save missed",
+      });
+      expect(broughtIntoView).toHaveLength(1);
+      expect(broughtIntoView[0].element).toContainElement(bar);
+      expect(broughtIntoView[0].how).toEqual({ block: "nearest" });
+      expect(button).toHaveFocus();
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
+  /**
    * Given an old save, whose first load converts it and can take ten seconds
    * When it is being loaded
    * Then its row says so in words, and the other saves' rows do not.

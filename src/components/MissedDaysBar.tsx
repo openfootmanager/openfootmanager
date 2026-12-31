@@ -14,6 +14,11 @@ interface MissedDaysBarProps {
   className?: string;
 }
 
+/** The bar can appear out of sight: under the last save of a list that scrolls. */
+function bringIntoView(bar: HTMLDivElement | null) {
+  bar?.scrollIntoView?.({ block: "nearest" });
+}
+
 /**
  * How many of the days whose matches a career missed have been played, while it starts or loads.
  * Hundreds of days are reported in a few seconds, so the bar keeps the count itself: the page around
@@ -27,7 +32,8 @@ export default function MissedDaysBar({ ref, label, className = "" }: MissedDays
   if (!progress) return null;
 
   return (
-    <div className={`flex flex-col gap-1.5 ${className}`}>
+    // The same function each time, so React calls it as the bar appears and not for each day.
+    <div ref={bringIntoView} className={`flex flex-col gap-1.5 ${className}`}>
       <div className="flex justify-between gap-3 text-body">
         <span className="text-fg">{label}</span>
         <span className="shrink-0 tabular-nums text-fg-muted">
