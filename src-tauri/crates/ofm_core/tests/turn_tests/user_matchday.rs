@@ -127,7 +127,9 @@ fn playing_the_users_matchday_leaves_nothing_due_today_unplayed() {
     // The shared rule, not a restatement of it: nothing dated today or earlier is left Scheduled.
     let unplayed = matchday::stranded_fixtures(
         &game,
-        chrono::NaiveDate::parse_from_str(&today, "%Y-%m-%d").unwrap(),
+        chrono::NaiveDate::parse_from_str(&today, "%Y-%m-%d")
+            .unwrap()
+            .into(),
     );
 
     assert!(
