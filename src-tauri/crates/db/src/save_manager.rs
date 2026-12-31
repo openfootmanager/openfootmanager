@@ -14,6 +14,7 @@ use ofm_core::player_rating::{
     effective_rating_for_assignment, formation_row_lengths, reconcile_wonderkid_trait,
     refresh_player_derived, team_slots,
 };
+use ofm_core::turn::missed_days::Progress;
 
 use crate::game_database::{GameDatabase, has_older_tables};
 use crate::game_persistence::{GamePersistenceReader, GamePersistenceWriter};
@@ -139,6 +140,7 @@ fn apply_load_upgrades(
     meta: Option<&meta_repo::GameMeta>,
     save_format_version: u32,
     played: &mut StatsState,
+    on_progress: &mut impl FnMut(Progress),
 ) -> Result<bool, String> {
     let mut needs_resave =
         crate::repositories::competition_repo::needs_calendar_backfill(db.conn())?;
@@ -147,7 +149,8 @@ fn apply_load_upgrades(
     needs_resave |= repair_legacy_roster_and_managers(game);
     needs_resave |= upgrade_identities_and_finances(db, game, save_format_version)?;
     needs_resave |= backfill_derived_player_facts(game, save_id);
-    needs_resave |= repair_academies_and_calendar(game, save_id, save_format_version, played);
+    needs_resave |=
+        repair_academies_and_calendar(game, save_id, save_format_version, played, on_progress);
     announce_set_aside_cells(db, game);
     if league_repo::needs_cleanup(
         db.conn(),
@@ -361,6 +364,7 @@ fn repair_academies_and_calendar(
     save_id: &str,
     save_format_version: u32,
     played: &mut StatsState,
+    on_progress: &mut impl FnMut(Progress),
 ) -> bool {
     let mut needs_resave = false;
 
@@ -415,7 +419,8 @@ fn repair_academies_and_calendar(
     // Unconditional, not gated on the save format: "no fixture stays Scheduled in the past" is
     // an invariant, not a one-time migration, so this also heals a future regression of the
     // class #608 was. Idempotent, so a load that finds nothing does not resave.
-    let repaired_fixtures = ofm_core::catchup::repair_stranded_fixtures(game);
+    let repaired_fixtures =
+        ofm_core::catchup::repair_stranded_fixtures_with_progress(game, on_progress);
     played.append(repaired_fixtures.stats);
     if repaired_fixtures.count > 0 {
         info!(
@@ -970,7 +975,17 @@ impl SaveManager {
     /// the one it is saved to from here on, but only once both are read: until then the career in
     /// play is still the one from before.
     pub fn load_career(&mut self, save_id: &str) -> Result<(Game, StatsState), String> {
-        let (game, entry, upgraded_now) = self.read_career(save_id)?;
+        self.load_career_with_progress(save_id, &mut |_| {})
+    }
+
+    /// [`Self::load_career`], telling `on_progress` of each day whose missed matches are played. It is
+    /// never told anything when the career missed none.
+    pub fn load_career_with_progress(
+        &mut self,
+        save_id: &str,
+        on_progress: &mut impl FnMut(Progress),
+    ) -> Result<(Game, StatsState), String> {
+        let (game, entry, upgraded_now) = self.read_career(save_id, on_progress)?;
         let stats = self
             .stats_in(&entry)
             .map_err(|error| not_read(error, upgraded_now, &entry))?;
@@ -985,7 +1000,11 @@ impl SaveManager {
 
     /// The listed career `save_id`, upgraded and repaired, with the entry it was read from and
     /// whether this upgraded it.
-    fn read_career(&mut self, save_id: &str) -> Result<(Game, SaveEntry, bool), String> {
+    fn read_career(
+        &mut self,
+        save_id: &str,
+        on_progress: &mut impl FnMut(Progress),
+    ) -> Result<(Game, SaveEntry, bool), String> {
         self.ensure_save_index_ready()?;
 
         let entry = self
@@ -1008,7 +1027,7 @@ impl SaveManager {
                 Ok(Some(meta)) if meta.save_format_version < meta_repo::CURRENT_SAVE_FORMAT_VERSION
             );
         let game = self
-            .read_opened(db, &entry, &db_path)
+            .read_opened(db, &entry, &db_path, on_progress)
             .map_err(|error| not_read(error, upgraded_now, &entry))?;
         Ok((game, entry, upgraded_now))
     }
@@ -1019,6 +1038,7 @@ impl SaveManager {
         db: GameDatabase,
         entry: &SaveEntry,
         db_path: &Path,
+        on_progress: &mut impl FnMut(Progress),
     ) -> Result<Game, String> {
         let (save_id, save_name) = (entry.id.as_str(), entry.name.clone());
         db.reclaim_free_space();
@@ -1038,6 +1058,7 @@ impl SaveManager {
             meta.as_ref(),
             save_format_version,
             &mut played,
+            on_progress,
         )?;
 
         drop(db);
@@ -1115,7 +1136,7 @@ impl SaveManager {
     /// The custom tactics library is kept (maintainer ruling on #883): it is the manager's own
     /// toolkit, not something the old career was told.
     pub fn new_game_from_save(&mut self, source_save_id: &str) -> Result<Game, String> {
-        let (mut game, ..) = self.read_career(source_save_id)?;
+        let (mut game, ..) = self.read_career(source_save_id, &mut |_| {})?;
 
         // Strip session-specific data
         game.messages.clear();

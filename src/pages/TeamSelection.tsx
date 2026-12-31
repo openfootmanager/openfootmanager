@@ -7,7 +7,7 @@ import ChosenClubCard from "../components/teamSelection/ChosenClubCard";
 import ClubsTable from "../components/teamSelection/ClubsTable";
 import CountryLeagueRail from "../components/teamSelection/CountryLeagueRail";
 import ManageButton from "../components/teamSelection/ManageButton";
-import MissedDaysBar from "../components/teamSelection/MissedDaysBar";
+import MissedDaysBar from "../components/MissedDaysBar";
 import SimulationDialog from "../components/teamSelection/SimulationDialog";
 import TeamSelectionStepper from "../components/teamSelection/TeamSelectionStepper";
 import { Button, ThemeToggle } from "../components/ui";
@@ -114,7 +114,11 @@ export default function TeamSelection() {
         </div>
       </header>
 
-      <MissedDaysBar ref={showMissedDays} />
+      <MissedDaysBar
+        ref={showMissedDays}
+        label={t("teamSelect.missedMatches.label")}
+        className="shrink-0 border-b border-line bg-panel px-5 py-3"
+      />
 
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-3.5 px-5 pb-4 pt-4 lg:grid-cols-[14.5rem_minmax(0,1fr)_20rem]">
         {/* The club is chosen once the career is starting: another pick would change nothing. */}

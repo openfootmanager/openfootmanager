@@ -113,7 +113,7 @@ pub(crate) fn play<C, P>(
 /// off one could land in the player's coming weeks.
 ///
 /// `on_capture` receives the statistics of each match, and `on_progress` is told after each day
-/// played.
+/// played and, last of all, that every day is over.
 pub(crate) fn play_stranded<C, P>(game: &mut Game, on_capture: &mut C, on_progress: &mut P)
 where
     C: FnMut(StatsState),
@@ -127,6 +127,8 @@ where
     write_dates_in_full(game, &days);
     let as_they_came = AsTheyCame::of(game);
     let set_aside = SetAside::take(game);
+    let total = days_in(&days);
+    let mut days_played = 0;
     let mut next = Some(first);
     while let Some(date) = next {
         set_aside.turn_the_clock_to(game, date);
@@ -134,12 +136,20 @@ where
         super::play_club_matches_due(game, &date.to_iso(), squads, on_capture);
         as_they_came.put_back(game);
         game.news.clear();
+        days_played = days_in(&(first..date)) + 1;
         on_progress(Progress {
-            days_played: days_in(&(first..date)) + 1,
-            days: days_in(&days),
+            days_played,
+            days: total,
         });
         // Asked again after each day, because a cup may have drawn a round for one of the next.
         next = next_stranded_day(game, Some(date), today);
+    }
+    // The last match may have been days before yesterday, and nothing is left to wait for.
+    if days_played < total {
+        on_progress(Progress {
+            days_played: total,
+            days: total,
+        });
     }
     set_aside.put_back(game);
 }
@@ -1144,7 +1154,8 @@ mod tests {
 
     /// Given a save with a match stranded on each of five Saturdays
     /// When they are played
-    /// Then the progress was told of those days alone, of the 31 since the first
+    /// Then the progress was told of those days alone, of the 31 since the first, and then that all
+    ///      31 are over
     #[test]
     fn only_the_days_with_a_stranded_match_are_visited() {
         let mut game = world();
@@ -1152,7 +1163,7 @@ mod tests {
         let (_, progress) = play_stranded_matches(&mut game);
 
         let days_played: Vec<usize> = progress.iter().map(|step| step.days_played).collect();
-        assert_eq!(days_played, [1, 8, 15, 22, 29]);
+        assert_eq!(days_played, [1, 8, 15, 22, 29, 31]);
         assert!(progress.iter().all(|step| step.days == 31));
     }
 

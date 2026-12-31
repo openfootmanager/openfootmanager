@@ -1,4 +1,4 @@
-import { routeForActiveCareer } from "../services/careerService";
+import { loadGame, routeForActiveCareer } from "../services/careerService";
 import { useManagerDobError } from "../hooks/useManagerDobError";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -24,6 +24,7 @@ import { DISCORD_INVITE_URL, GITHUB_REPO_URL } from "../lib/communityLinks";
 import { ReportBugModal } from "../components/diagnostics/ReportBugModal";
 import { EMPTY_DRAFT, type ReportDraft } from "../components/diagnostics/ReportBugModal.helpers";
 import { pendingSaveFiles } from "../services/sessionService";
+import type { ShowMissedDays } from "../components/MissedDaysBar";
 import { SaveFileNotices } from "../components/menu/SaveFileNotices";
 import { StartupPrompts } from "../components/menu/StartupPrompts";
 import { showError } from "../lib/errorDialog";
@@ -199,6 +200,7 @@ export default function MainMenu() {
   const [isLoadingSaves, setIsLoadingSaves] = useState(false);
   const latestListing = useRef(0);
   const [loadingSaveId, setLoadingSaveId] = useState<string | null>(null);
+  const showMissedDays = useRef<ShowMissedDays>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isStarting, setIsStarting] = useState(false);
   // What the bug report opens with, or null while it is closed: empty from the menu button,
@@ -507,7 +509,8 @@ export default function MainMenu() {
   const handleLoadGame = async (saveId: string) => {
     setLoadingSaveId(saveId);
     try {
-      await invoke<string>("load_game", { saveId });
+      await loadGame(saveId, (progress) => showMissedDays.current?.(progress));
+      showMissedDays.current?.(null);
       const activeGame = await invoke<GameStateData>("get_active_game");
       try {
         await prewarmManagerSquadPortraits(activeGame);
@@ -823,6 +826,7 @@ export default function MainMenu() {
             <Suspense fallback={<MenuPanelFallback />}>
               <SavesList
                 loadingSaveId={loadingSaveId}
+                showMissedDays={showMissedDays}
                 saves={saves}
                 unreadFiles={pending.unread}
                 uncomparedFiles={pending.uncompared}

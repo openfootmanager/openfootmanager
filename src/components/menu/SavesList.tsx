@@ -1,8 +1,10 @@
+import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDate } from "../../lib/helpers";
 import { saveDisplayName } from "../../utils/backendI18n";
 import { AlertTriangle, Play, Clock, Trash2, X } from "lucide-react";
 import { Spinner } from "../ui";
+import MissedDaysBar, { type ShowMissedDays } from "../MissedDaysBar";
 import { SaveFileNotices } from "./SaveFileNotices";
 import { KeptCopiesNotice } from "./KeptCopiesNotice";
 import { useKeptCopies } from "./useKeptCopies";
@@ -25,6 +27,8 @@ interface SavesListProps {
   uncomparedFiles?: string[];
   isLoading: boolean;
   loadingSaveId?: string | null;
+  /** Told how far the missed matches of the save being loaded have got; its row shows it. */
+  showMissedDays?: Ref<ShowMissedDays>;
   confirmDeleteId: string | null;
   onLoad: (saveId: string) => void;
   onDelete: (saveId: string) => void;
@@ -38,6 +42,7 @@ export default function SavesList({
   uncomparedFiles = [],
   isLoading,
   loadingSaveId,
+  showMissedDays,
   confirmDeleteId,
   onLoad,
   onDelete,
@@ -150,6 +155,9 @@ export default function SavesList({
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
+              )}
+              {loadingSaveId === save.id && (
+                <MissedDaysBar ref={showMissedDays} label={t("menu.playingMissedMatches")} />
               )}
             </div>
           ))

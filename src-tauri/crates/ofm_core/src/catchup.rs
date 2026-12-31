@@ -2,6 +2,7 @@
 //! club matches are played by the match engine and national-team ones by the code that owns them.
 
 use crate::game::Game;
+use crate::turn::missed_days::Progress;
 use chrono::NaiveDate;
 use domain::league::{CompetitionType, FixtureStatus, League};
 use domain::stats::StatsState;
@@ -101,6 +102,15 @@ pub struct RepairedFixtures {
 /// this way the players who travelled are tired as the career goes on and not in their clubs' old
 /// matches.
 pub fn repair_stranded_fixtures(game: &mut Game) -> RepairedFixtures {
+    repair_stranded_fixtures_with_progress(game, &mut |_| {})
+}
+
+/// [`repair_stranded_fixtures`], telling `on_progress` of each day as its club matches are played. It
+/// is never told anything when no club match was missed.
+pub fn repair_stranded_fixtures_with_progress(
+    game: &mut Game,
+    on_progress: &mut impl FnMut(Progress),
+) -> RepairedFixtures {
     let today = game.clock.current_date.date_naive();
     let mut repaired = RepairedFixtures::default();
 
@@ -110,12 +120,18 @@ pub fn repair_stranded_fixtures(game: &mut Game) -> RepairedFixtures {
     }
 
     let mut changed_fixtures = HashSet::new();
-    for _ in 0..MAX_REPAIR_PASSES {
+    for pass in 0..MAX_REPAIR_PASSES {
         let before = fixture_states(game);
         crate::turn::missed_days::play_stranded(
             game,
             &mut |captured: StatsState| repaired.stats.append(captured),
-            &mut |_| {},
+            // A later pass plays only what a cup drew for a day already walked: its own count of
+            // days would send the bar back to the start.
+            &mut |progress: Progress| {
+                if pass == 0 {
+                    on_progress(progress);
+                }
+            },
         );
         replay_national_fixtures(game, today);
         let changed: Vec<_> = fixture_states(game)
@@ -567,6 +583,32 @@ mod tests {
         let settled = dates(&game);
         assert!(settled[1].days_since(settled[0]).abs() >= crate::calendar_booking::MIN_GAP_DAYS);
         assert_eq!(game.messages.len(), 1);
+    }
+
+    /// Given a save with a league match missed on 1 December and a cup's semi-finals on the 4th, whose
+    ///       final is drawn for that same 4th, a day already walked
+    /// When it is repaired on the 10th
+    /// Then all four matches are played, and the progress goes from the first of the nine days to the
+    ///      last without going back for the final
+    #[test]
+    fn the_progress_of_a_repair_never_goes_back() {
+        let clubs = ["home", "away", "club3", "club4"];
+        let mut game = game_between("2030-12-10", &clubs);
+        let mut cup = cup_between(&clubs.map(String::from), "2030-12-04");
+        cup.rules.knockout_round_gap_days = 0;
+        game.competitions = vec![league_with_fixture_on("2030-12-01"), cup];
+        let mut progress = Vec::new();
+
+        let repaired = super::repair_stranded_fixtures_with_progress(&mut game, &mut |step| {
+            progress.push(step)
+        });
+
+        assert_eq!(repaired.count, 4);
+        let steps = [1, 4, 9].map(|days_played| super::Progress {
+            days_played,
+            days: 9,
+        });
+        assert_eq!(progress, steps);
     }
 
     // -----------------------------------------------------------------------

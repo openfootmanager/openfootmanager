@@ -20,6 +20,7 @@
     "noResults": "Žádné výsledky",
     "importedDescription": "Importovaná databáze světa",
     "importedPackageDescription": "Importovaný balíček světa",
+    "playingMissedMatches": "Hrají se zmeškané zápasy z této uložené hry",
     "loadGameFailed": "Nepodařilo se načíst hru: {{error}}",
     "loadSavesFailed": "Nepodařilo se zobrazit uložené hry: {{error}}",
     "unreadSaves": "Tyto soubory uložených her se teď nepodařilo přečíst, proto v tomto seznamu nejsou. Nic nebylo změněno. Zavřete ostatní programy, které je používají, nebo uvolněte místo na disku a pak tento seznam otevřete znovu. Soubory: {{files}}",
@@ -357,8 +358,7 @@
     "subtitle": "Zvolte tým, který chcete trénovat",
     "confirming": "Potvrzování...",
     "missedMatches": {
-      "label": "Hrají se zápasy před vaším příchodem",
-      "days": "Den {{played}} z {{total}}"
+      "label": "Hrají se zápasy před vaším příchodem"
     },
     "manage": "Trénovat {{name}}",
     "steps": {
@@ -749,7 +749,8 @@
     "sortAscending": "Vzestupně",
     "lineupLoading": "Kádr se ještě načítá, proto zatím nelze měnit sestavu.",
     "nationalityShort": "Nár.",
-    "ageShort": "Věk"
+    "ageShort": "Věk",
+    "dayOfTotal": "Den {{played}} z {{total}}"
   },
   "teamSelection": {
     "title": "Vyberte si klub",

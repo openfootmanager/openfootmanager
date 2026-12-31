@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createRef, type Ref } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n, { i18nReady } from "../../i18n";
+import type { ShowMissedDays } from "../MissedDaysBar";
 import SavesList from "./SavesList";
 
 const bytesKept = vi.hoisted(() => vi.fn());
@@ -41,6 +43,7 @@ function renderList(
     unreadFiles?: string[];
     uncomparedFiles?: string[];
     onDelete?: (saveId: string) => void;
+    showMissedDays?: Ref<ShowMissedDays>;
   } = {},
 ) {
   render(
@@ -50,6 +53,7 @@ function renderList(
       uncomparedFiles={options.uncomparedFiles}
       isLoading={options.isLoading ?? false}
       loadingSaveId={options.loadingSaveId}
+      showMissedDays={options.showMissedDays}
       confirmDeleteId={confirmDeleteId}
       onLoad={vi.fn()}
       onDelete={options.onDelete ?? vi.fn()}
@@ -310,6 +314,29 @@ describe("SavesList", () => {
 
     expect(screen.getByRole("status")).toBe(status);
     expect(status).toHaveTextContent("Loading...");
+  });
+
+  /**
+   * Given three saves, the second of them loading
+   * When it is told that 12 of the 48 days it missed are played
+   * Then the one progress bar is on its row, after its name and before the next save's
+   */
+  it("shows the missed matches on the row of the save that is loading", () => {
+    const showMissedDays = createRef<ShowMissedDays>();
+    const names = ["First Save", "Second Save", "Third Save"];
+    renderList(
+      names.map((name) => save({ id: name, name })),
+      null,
+      { loadingSaveId: "Second Save", showMissedDays },
+    );
+
+    act(() => showMissedDays.current?.({ days_played: 12, days: 48 }));
+
+    const bar = screen.getByRole("progressbar", { name: "Playing the matches this save missed" });
+    const follows = (first: Node, second: Node) =>
+      Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(screen.getByText("Second Save"), bar)).toBe(true);
+    expect(follows(bar, screen.getByText("Third Save"))).toBe(true);
   });
 
   /**

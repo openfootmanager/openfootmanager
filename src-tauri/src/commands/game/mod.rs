@@ -267,14 +267,19 @@ pub async fn select_team(
             competitions: active_competition_ids,
         },
         |_| Ok(()),
-        // The screen may have gone: a career is not lost for a message nobody reads.
-        |progress| {
-            if let Err(error) = on_progress.send(progress) {
-                log::debug!("[cmd] select_team: progress not shown: {error}");
-            }
-        },
+        shown_on(on_progress, "select_team"),
     )
     .map(|(game, _)| game)
+}
+
+/// Sends each step of the missed matches to the screen that called `command`. The screen may have
+/// gone: a career is not lost for a message nobody reads.
+fn shown_on(screen: Channel<Progress>, command: &'static str) -> impl FnMut(Progress) {
+    move |progress| {
+        if let Err(error) = screen.send(progress) {
+            log::debug!("[cmd] {command}: progress not shown: {error}");
+        }
+    }
 }
 
 /// Takes the club, saves the career and installs it; returns the game as the screen must hold it,
@@ -368,15 +373,18 @@ pub async fn delete_save(
     delete_save_internal(&state, &mut sm, &save_id)
 }
 
+/// `on_progress` hears of each day whose matches the save missed, as they are played, and nothing
+/// when it missed none.
 #[tauri::command]
 pub async fn load_game(
     state: State<'_, Arc<StateManager>>,
     sm_state: State<'_, Arc<SaveManagerState>>,
     save_id: String,
+    on_progress: Channel<Progress>,
 ) -> Result<String, String> {
     info!("[cmd] load_game: save_id={}", save_id);
     let mut sm = map_save_manager_lock_error(sm_state.0.lock())?;
-    load_game_internal(&state, &mut sm, save_id)
+    load_game_internal(&state, &mut sm, save_id, shown_on(on_progress, "load_game"))
 }
 
 /// Loads a save as the active career, and returns its manager's name.
@@ -384,8 +392,9 @@ pub(crate) fn load_game_internal(
     state: &StateManager,
     sm: &mut db::save_manager::SaveManager,
     save_id: String,
+    mut on_progress: impl FnMut(Progress),
 ) -> Result<String, String> {
-    let (mut game, stats_state) = sm.load_career(&save_id)?;
+    let (mut game, stats_state) = sm.load_career_with_progress(&save_id, &mut on_progress)?;
     ofm_core::ai_hiring::seed_ai_managers(&mut game);
     ofm_core::season_context::refresh_game_context(&mut game);
 

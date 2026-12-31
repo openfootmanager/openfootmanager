@@ -46,7 +46,7 @@ const translate = vi.hoisted(
   () => (key: string, params?: Record<string, string | number>) =>
     params?.defaultValue !== undefined
       ? String(params.defaultValue)
-      : key === "teamSelect.missedMatches.days"
+      : key === "common.dayOfTotal"
         ? `${key} ${params?.played}/${params?.total}`
         : key === "teamSelect.failedToSelectTeam"
           ? `${key} ${params?.error}`
@@ -350,7 +350,7 @@ describe("TeamSelection", () => {
     expect(
       screen.getByRole("progressbar", { name: "teamSelect.missedMatches.label" }),
     ).toHaveAttribute("aria-valuenow", "25");
-    expect(screen.getByText("teamSelect.missedMatches.days 12/48")).toBeInTheDocument();
+    expect(screen.getByText("common.dayOfTotal 12/48")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "teamSelect.back" })).toBeDisabled();
   });
 
