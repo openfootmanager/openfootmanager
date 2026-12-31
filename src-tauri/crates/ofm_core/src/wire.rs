@@ -795,7 +795,7 @@ mod tests {
         game.scouted_players.push(ScoutedPlayer {
             player_id: "far".to_string(),
             scouted_on: "2026-09-01".to_string(),
-            attributes: uniform_attributes(60),
+            attributes: uniform_attributes(game.players[2].ovr),
             potential: Some(PotentialRange { low: 75, high: 83 }),
             scout_name: Some("Ann Scout".to_string()),
         });
