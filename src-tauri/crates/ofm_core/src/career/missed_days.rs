@@ -11,6 +11,10 @@ use crate::game::Game;
 use crate::matchday::is_stranded;
 use crate::turn::missed_days::{self, Mode, Progress};
 
+/// How far back a missed match can be. No season is this long, so an older date has a mistyped year,
+/// and every day from it to the opening would be played.
+const LONGEST_MISSED_MONTHS: i32 = 24;
+
 /// Plays every club match dated before the day the career opens, and adds their statistics to
 /// `stats_state`. A career that missed none is left as it was, and `on_progress` is never called.
 ///
@@ -42,16 +46,27 @@ pub(super) fn play_missed_days(
     stats_state
 }
 
-/// The day of the earliest club match still to be played that is dated before `opening`.
+/// The day of the earliest club match still to be played that is dated before `opening`. A match
+/// dated further back than [`LONGEST_MISSED_MONTHS`] is not one of them, and stays unplayed.
 fn first_missed_day(game: &Game, opening: Day) -> Option<Day> {
     let eve = opening.previous_day()?;
-    game.competitions_in_play()
+    let earliest = opening.checked_add_months(-LONGEST_MISSED_MONTHS)?;
+    let (missed, mistyped): (Vec<Day>, Vec<Day>) = game
+        .competitions_in_play()
         .iter()
         .filter(|competition| !is_national_team_competition(competition))
         .flat_map(|competition| &competition.fixtures)
         .filter(|fixture| is_stranded(fixture, eve))
         .filter_map(|fixture| Day::parse_lenient(&fixture.date))
-        .min()
+        .partition(|day| *day >= earliest);
+    if !mistyped.is_empty() {
+        log::warn!(
+            "[career] {} matches dated before {} are not played: their year looks mistyped",
+            mistyped.len(),
+            earliest.to_iso()
+        );
+    }
+    missed.into_iter().min()
 }
 
 /// The world build keeps clubs from playing twice in a few days, but only from the opening day on.
@@ -482,6 +497,22 @@ mod tests {
         assert!(stranded_fixtures(&game, date("2026-08-31")).is_empty());
         let first_round = rows.team_matches().filter(|row| row.date == "2026-08-01");
         assert_eq!(first_round.count(), 2 * 2);
+    }
+
+    /// Given an imported league with one match dated 1926 instead of 2026
+    /// When a career begins in September
+    /// Then the other eleven missed matches are played, over the same 59 days, and that one is left
+    #[test]
+    fn a_mistyped_year_does_not_make_the_career_play_a_century() {
+        let mut game = world(three_leagues());
+        game.competitions[0].fixtures[0].date = "1926-08-01".to_string();
+
+        let (rows, progress) = begin_at(&mut game, "x");
+
+        assert_eq!(progress.len(), 59);
+        assert_eq!(rows.team_matches().len(), 11 * 2);
+        let mistyped = &game.competitions[0].fixtures[0];
+        assert_eq!(mistyped.status, FixtureStatus::Scheduled);
     }
 
     /// Given a match of 5 September that was moved, and shown as postponed, before the world was exported
