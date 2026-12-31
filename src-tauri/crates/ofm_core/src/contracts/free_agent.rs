@@ -34,9 +34,8 @@ pub fn free_agent_expected_wage(
 
 /// The terms the manager's first offer to a free agent starts from: the wage he expects as far as
 /// the club can tell, or the middle of that range, for the years a player his age expects. A player
-/// who improved since the report can ask for more. It still isn't the wage that would insult him
-/// (the maintainer's ruling, 29 Oct 2026): that is under 65% of his ask, and he would have to have
-/// improved by almost a quarter in the season the report lasts. The ranges are narrow enough too.
+/// who improved since the report can ask for more, but [`offer_free_agent_contract`] never takes this
+/// wage as an insult.
 pub fn free_agent_opening_offer(game: &Game, player_id: &str) -> Result<RenewalOffer, String> {
     let player = free_agent(game, player_id)?;
     let today = game.clock.today();
@@ -82,6 +81,11 @@ pub fn offer_free_agent_contract(
     let expected_years = expected_contract_years(&game.players[player_index], current_date);
     let reference_wage = reference_player_wage(&game.players[player_index], current_date);
     let minimum_wage = minimum_acceptable_wage(reference_wage).min(expected_wage);
+    // The first offer the game itself suggests must not end the talks (the maintainer's ruling, 29 Oct
+    // 2026), however much more than his report he asks today.
+    let suggested_wage = visible_expected_wage(game, &game.players[player_index], &team).middle();
+    let is_insulting = offer.weekly_wage < suggested_wage
+        && is_insulting_wage_offer(expected_wage, offer.weekly_wage);
 
     if offer.contract_years == 0 || offer.contract_years > MAX_CONTRACT_YEARS {
         return Ok(renewal_outcome(
@@ -103,7 +107,7 @@ pub fn offer_free_agent_contract(
         ));
     }
 
-    if is_insulting_wage_offer(expected_wage, offer.weekly_wage) {
+    if is_insulting {
         let blocked_until = renewal_blocked_until(current_date);
         let player = &mut game.players[player_index];
         let state = player
@@ -370,5 +374,37 @@ mod tests {
         assert_ne!(reply.session_status, RenewalSessionStatus::Blocked);
         let talks = game.players[0].morale_core.renewal_state.as_ref();
         assert!(talks.is_none_or(|talks| talks.manager_blocked_until.is_none()));
+    }
+
+    /// Given a low-rated free agent who asks for far more than his report says, as the wages of such
+    ///       players are rounded to a few steps
+    /// When the manager sends the opening offer, or a little less than it
+    /// Then the opening offer keeps the talks open, and the lower one is the insult it is to him
+    #[test]
+    fn only_an_offer_under_the_opening_one_can_insult_a_free_agent() {
+        let mut game = free_agent_scouted_at(21, 24);
+        game.players[0].date_of_birth = "2005-01-01".into();
+        game.players[0].morale = 75;
+        let opening = free_agent_opening_offer(&game, "target").unwrap();
+        let ask = expected_wage(&game.players[0], &game.teams[0], game.clock.today());
+        assert!(is_insulting_wage_offer(ask, opening.weekly_wage));
+        let status_after = |weekly_wage: u32| {
+            let offer = RenewalOffer {
+                weekly_wage,
+                contract_years: opening.contract_years,
+            };
+            offer_free_agent_contract(&mut game.clone(), "target", offer)
+                .unwrap()
+                .session_status
+        };
+
+        assert_eq!(
+            status_after(opening.weekly_wage),
+            RenewalSessionStatus::Stalled
+        );
+        assert_eq!(
+            status_after(opening.weekly_wage - 1),
+            RenewalSessionStatus::Blocked
+        );
     }
 }
