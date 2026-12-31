@@ -66,6 +66,10 @@ pub struct AppSettings {
     /// setting existed keeps today's look.
     #[serde(default = "default_generate_player_portraits")]
     pub generate_player_portraits: bool,
+    /// The attributes the squad list shows as columns of their own, by their names on a player.
+    /// None in a settings file written before they could be chosen, which is the list as it was.
+    #[serde(default)]
+    pub squad_attribute_columns: Vec<String>,
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -144,6 +148,7 @@ impl Default for AppSettings {
             auto_update_install: false,
             list_view: default_list_view(),
             generate_player_portraits: default_generate_player_portraits(),
+            squad_attribute_columns: Vec::new(),
         }
     }
 }
@@ -1174,6 +1179,43 @@ mod tests {
         let read = normalize_loaded_settings(read);
 
         assert!(read.skip_shootout_picker);
+    }
+
+    /// Given a player who chose to see pace and dribbling in the squad list
+    /// When the settings are written and read back
+    /// Then the choice survives.
+    #[test]
+    fn the_squad_columns_survive_a_save_and_a_load() {
+        let columns = vec!["pace".to_string(), "dribbling".to_string()];
+        let chosen = AppSettings {
+            squad_attribute_columns: columns.clone(),
+            ..AppSettings::default()
+        };
+
+        let saved = validate_settings(chosen).expect("valid");
+        let json = serde_json::to_string(&saved).expect("json");
+        let read: AppSettings = serde_json::from_str(&json).expect("read back");
+
+        assert_eq!(
+            normalize_loaded_settings(read).squad_attribute_columns,
+            columns
+        );
+    }
+
+    /// Given a settings file written before the squad list's columns could be chosen
+    /// When it is loaded
+    /// Then the list has none, as it always has.
+    #[test]
+    fn settings_from_before_the_squad_columns_load_with_none() {
+        let mut json = serde_json::to_value(AppSettings::default()).expect("json");
+        json.as_object_mut()
+            .expect("an object")
+            .remove("squad_attribute_columns")
+            .expect("the field was written");
+
+        let older: AppSettings = serde_json::from_value(json).expect("an older settings file");
+
+        assert!(older.squad_attribute_columns.is_empty());
     }
 
     /// Given a settings file written before lists could be shown as cards

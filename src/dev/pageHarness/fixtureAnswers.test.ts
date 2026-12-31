@@ -56,6 +56,19 @@ describe("fixture answers", () => {
   });
 
   /**
+   * Given a harness URL asking for every squad column (`?columns=all`), and one asking for nothing
+   * When a page asks for the settings
+   * Then every attribute is chosen for the first and none, the game's default, for the second.
+   */
+  it("answers the squad columns the URL asked for", () => {
+    const all = fixtureHandlers(readStyleGuideOptions("?columns=all"), "en").get_settings({}) as {
+      settings: { squad_attribute_columns: string[] };
+    };
+    expect(all.settings.squad_attribute_columns).toHaveLength(19);
+    expect(handlers.get_settings({})).toMatchObject({ settings: { squad_attribute_columns: [] } });
+  });
+
+  /**
    * Given the Tactics tab opening on the club's eleven
    * When it asks for the blueprint status and the takers for that eleven, listed in another order
    * Then the harness gives the backend's answers generated for that eleven; for any other set of
