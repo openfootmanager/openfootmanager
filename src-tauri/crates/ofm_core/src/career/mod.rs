@@ -139,8 +139,9 @@ pub struct CareerScope {
 ///    ([`date_opening_contracts`] — it reads each club's season anchor *before* the
 ///    clock moves, which is the reason this ordering is written once);
 /// 4. what the career follows is resolved for the club and what was asked for;
-/// 5. every club without a manager gets one, and the club matches dated before the opening are
-///    played ([`play_missed_days`]), the chosen club's by its own manager;
+/// 5. a vacant club that never had a manager gets one, and the club matches dated before the
+///    opening are played ([`play_missed_days`]), the chosen club's by its own manager. In a world
+///    that already holds results its players have lived those days, so only the matches are played;
 /// 6. the player takes the club ([`take_charge_of_club`]);
 /// 7. player positions are made granular, so they are right now rather than after
 ///    the first save and reload.

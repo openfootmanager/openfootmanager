@@ -29,7 +29,7 @@ pub(crate) fn club_strength(game: &Game, club_id: &str, lookups: Option<&Matchda
 
 /// The strength a scoreline is simulated from: the side a club would field today, rated as it would
 /// play, tired legs included. Every scoreline settled without the match engine reads it (a
-/// stranded fixture, the catch-up of a season a career joins under way).
+/// stranded fixture found as a save loads).
 ///
 /// It is simulation, not a judgement of the club: the board, the upset headlines and the season
 /// preview read Club OVR (`club_rating`), which ignores condition and the user's lineup. Scorelines
@@ -178,8 +178,7 @@ fn scoreline_result(
 }
 
 /// Simulate all fixtures in `competition` whose date is before `cutoff`,
-/// filling in random scorelines and updating standings. Called once at
-/// new-game creation for leagues that started before the game's anchor date.
+/// filling in random scorelines and updating standings.
 ///
 /// Resolving a knockout round *seeds the next one* — dated later, but often still before `cutoff` —
 /// so this plays again until a pass finds nothing due, and a bracket that ended before the career
@@ -188,7 +187,9 @@ fn scoreline_result(
 /// Returns how many fixtures it resolved in all.
 ///
 /// It is given no game to pick a side in, so each club is rated on its best eleven
-/// ([`club_strengths`] says why). No career runs it: the tests play whole seasons with it quickly.
+/// ([`club_strengths`] says why). Only tests call it, to
+/// play whole seasons quickly: a new career plays its missed matches with the match engine
+/// ([`begin_career`](crate::career::begin_career)).
 pub fn simulate_past_fixtures(
     competition: &mut League,
     players: &[Player],
