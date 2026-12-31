@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createRef, type Ref } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n, { i18nReady } from "../../i18n";
+import type { ShowMissedDays } from "../MissedDaysBar";
 import SavesList from "./SavesList";
 
 const bytesKept = vi.hoisted(() => vi.fn());
@@ -41,6 +43,7 @@ function renderList(
     unreadFiles?: string[];
     uncomparedFiles?: string[];
     onDelete?: (saveId: string) => void;
+    showMissedDays?: Ref<ShowMissedDays>;
   } = {},
 ) {
   render(
@@ -50,6 +53,7 @@ function renderList(
       uncomparedFiles={options.uncomparedFiles}
       isLoading={options.isLoading ?? false}
       loadingSaveId={options.loadingSaveId}
+      showMissedDays={options.showMissedDays}
       confirmDeleteId={confirmDeleteId}
       onLoad={vi.fn()}
       onDelete={options.onDelete ?? vi.fn()}
@@ -283,7 +287,8 @@ describe("SavesList", () => {
   it("announces the save it is loading", () => {
     renderList([save()], null, { loadingSaveId: "save-1" });
 
-    expect(screen.getByRole("status")).toHaveTextContent("Loading...");
+    // The first is the list's; the row being loaded has one for its missed matches.
+    expect(screen.getAllByRole("status")[0]).toHaveTextContent("Loading...");
   });
 
   /**
@@ -308,8 +313,83 @@ describe("SavesList", () => {
 
     rerender(<SavesList {...props} loadingSaveId="save-1" />);
 
-    expect(screen.getByRole("status")).toBe(status);
+    expect(screen.getAllByRole("status")[0]).toBe(status);
     expect(status).toHaveTextContent("Loading...");
+  });
+
+  /**
+   * Given three saves, the second of them loading
+   * When it is told that 12 of the 48 days it missed are played
+   * Then the one progress bar is on its row, after its name and before the next save's
+   */
+  it("shows the missed matches on the row of the save that is loading", () => {
+    const showMissedDays = createRef<ShowMissedDays>();
+    const names = ["First Save", "Second Save", "Third Save"];
+    renderList(
+      names.map((name) => save({ id: name, name })),
+      null,
+      { loadingSaveId: "Second Save", showMissedDays },
+    );
+
+    act(() => showMissedDays.current?.({ days_played: 12, days: 48 }));
+
+    const bar = screen.getByRole("progressbar", { name: "Playing the matches this save missed" });
+    const follows = (first: Node, second: Node) =>
+      Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(screen.getByText("Second Save"), bar)).toBe(true);
+    expect(follows(bar, screen.getByText("Third Save"))).toBe(true);
+  });
+
+  /**
+   * Given a save being loaded, with an empty status region on its row
+   * When it is told of the first of the days it missed, and then of the next
+   * Then that same region says that its missed matches are being played, and says no more for the
+   *      second day
+   */
+  it("announces once that the missed matches are being played", () => {
+    const showMissedDays = createRef<ShowMissedDays>();
+    renderList([save()], null, { loadingSaveId: "save-1", showMissedDays });
+    const [, region] = screen.getAllByRole("status");
+    expect(region).toBeEmptyDOMElement();
+
+    act(() => showMissedDays.current?.({ days_played: 1, days: 48 }));
+    expect(region).toHaveTextContent(/^Playing the matches this save missed$/);
+
+    act(() => showMissedDays.current?.({ days_played: 2, days: 48 }));
+    expect(region).toHaveTextContent(/^Playing the matches this save missed$/);
+  });
+
+  /**
+   * Given a save being loaded, whose button has the focus
+   * When it is told of the first of the days it missed, and then of the next
+   * Then its progress bar is brought into view once, as it appears, and the button keeps the focus
+   */
+  it("brings the missed matches into view once and leaves the focus on the save", () => {
+    const broughtIntoView: { element: Element; how: unknown }[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element, how?: unknown) {
+      broughtIntoView.push({ element: this, how });
+    };
+    try {
+      const showMissedDays = createRef<ShowMissedDays>();
+      renderList([save()], null, { loadingSaveId: "save-1", showMissedDays });
+      const button = screen.getByRole("button", { name: /Old Save/ });
+      button.focus();
+      expect(broughtIntoView).toHaveLength(0);
+
+      act(() => showMissedDays.current?.({ days_played: 1, days: 48 }));
+      act(() => showMissedDays.current?.({ days_played: 2, days: 48 }));
+
+      const bar = screen.getByRole("progressbar", {
+        name: "Playing the matches this save missed",
+      });
+      expect(broughtIntoView).toHaveLength(1);
+      expect(broughtIntoView[0].element).toContainElement(bar);
+      expect(broughtIntoView[0].how).toEqual({ block: "nearest" });
+      expect(button).toHaveFocus();
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
   });
 
   /**

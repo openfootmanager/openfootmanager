@@ -22,6 +22,7 @@ use chrono::Datelike;
 use domain::league::FixtureStatus;
 use domain::stats::StatsState;
 use log::{debug, info};
+use matchday_lookups::SquadsAtKickOff;
 
 // Re-export public items
 pub use cup_round_summary::{CupRoundSummary, CupTieResult, build_cup_round_summaries};
@@ -86,21 +87,30 @@ fn competition_indices_due_today(game: &Game, today: &str) -> Vec<usize> {
     }
 }
 
-/// Plays every club match scheduled `today`.
-fn play_club_matches_due<F>(game: &mut Game, today: &str, on_capture: &mut F)
-where
+/// Plays every club match scheduled `today`, between `squads` made ready for it or left as they are.
+fn play_club_matches_due<F>(
+    game: &mut Game,
+    today: &str,
+    squads: SquadsAtKickOff,
+    on_capture: &mut F,
+) where
     F: FnMut(StatsState),
 {
     let due = competition_indices_due_today(game, today);
     if !due.is_empty() {
         info!("[turn] {}: matchday in {} competition(s)", today, due.len());
-        play_competitions_due(game, &due, today, on_capture);
+        play_competitions_due(game, &due, today, squads, on_capture);
     }
 }
 
 /// Plays today's matches of every competition in `due`.
-fn play_competitions_due<F>(game: &mut Game, due: &[usize], today: &str, on_capture: &mut F)
-where
+fn play_competitions_due<F>(
+    game: &mut Game,
+    due: &[usize],
+    today: &str,
+    squads: SquadsAtKickOff,
+    on_capture: &mut F,
+) where
     F: FnMut(StatsState),
 {
     // The mirror repeats a competition that is about to be played from its own place. It is written
@@ -110,7 +120,7 @@ where
     }
     // What a match asks of the whole world is asked once for the day; the lookups are told when a
     // match changed what they hold.
-    let mut lookups = matchday_lookups::MatchdayLookups::of(game);
+    let mut lookups = matchday_lookups::MatchdayLookups::with_squads(game, squads);
     for &competition_index in due {
         simulate_competition_day_with_capture(
             game,
@@ -277,7 +287,7 @@ where
         crate::national_team::settle_for_replay(game, day.into());
     }
     calendar_sweep::prepare_calendar(game, today, &shown_fixtures);
-    play_club_matches_due(game, today, on_capture);
+    play_club_matches_due(game, today, SquadsAtKickOff::MadeReady, on_capture);
 
     // National-team football: window friendlies and every national tournament.
     // Both self-filter by date, so they are no-ops on other days.

@@ -20,6 +20,7 @@
     "noResults": "无结果",
     "importedDescription": "已导入的世界数据库",
     "importedPackageDescription": "已导入的世界包",
+    "playingMissedMatches": "正在进行此存档错过的比赛",
     "loadGameFailed": "无法加载存档：{{error}}",
     "loadSavesFailed": "无法列出你的存档：{{error}}",
     "unreadSaves": "暂时无法读取这些存档文件，因此它们不在此列表中。没有任何内容被更改。请关闭正在使用这些文件的其他程序，或释放一些磁盘空间，然后重新打开此列表。文件：{{files}}",
@@ -359,8 +360,7 @@
     "subtitle": "选择您想管理的球队",
     "confirming": "确认中...",
     "missedMatches": {
-      "label": "正在进行你上任前的比赛",
-      "days": "第 {{played}} 天，共 {{total}} 天"
+      "label": "正在进行你上任前的比赛"
     },
     "manage": "管理 {{name}}",
     "steps": {
@@ -749,7 +749,8 @@
     "sortAscending": "升序",
     "lineupLoading": "球队阵容仍在加载，因此暂时无法更改首发阵容。",
     "nationalityShort": "国籍",
-    "ageShort": "年龄"
+    "ageShort": "年龄",
+    "dayOfTotal": "第 {{played}} 天，共 {{total}} 天"
   },
   "teamSelection": {
     "title": "选择您的俱乐部",

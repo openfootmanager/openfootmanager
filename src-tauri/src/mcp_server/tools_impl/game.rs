@@ -197,8 +197,12 @@ pub fn game_load_save<R: tauri::Runtime>(
         .0
         .lock()
         .map_err(|_| crate::SAVE_MANAGER_UNAVAILABLE_ERROR.to_string())?;
-    let manager_name =
-        crate::commands::game::load_game_internal(&ctx.state_manager, &mut sm, save_id.clone())?;
+    let manager_name = crate::commands::game::load_game_internal(
+        &ctx.state_manager,
+        &mut sm,
+        save_id.clone(),
+        |_| {},
+    )?;
 
     {
         use tauri::Emitter;

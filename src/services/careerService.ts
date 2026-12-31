@@ -48,13 +48,34 @@ export interface ClubChoice {
  * for, as the backend plays its matches; a career that missed none never calls it, and nothing
  * calls it once this has settled.
  */
-export async function selectTeam(
+export function selectTeam(
   choice: ClubChoice,
   onMissedDay: (progress: MissedDaysProgress) => void,
 ): Promise<GameStateData> {
+  return invokeHearingMissedDays<GameStateData>("select_team", { ...choice }, onMissedDay);
+}
+
+/**
+ * Loads a save as the active career, and returns its manager's name. `onMissedDay` hears of each day
+ * whose matches the save missed, as the backend plays them; a save that missed none never calls it,
+ * and nothing calls it once this has settled.
+ */
+export function loadGame(
+  saveId: string,
+  onMissedDay: (progress: MissedDaysProgress) => void,
+): Promise<string> {
+  return invokeHearingMissedDays<string>("load_game", { saveId }, onMissedDay);
+}
+
+/** Calls a command that reports missed days on its `onProgress` channel, until it settles. */
+async function invokeHearingMissedDays<Answer>(
+  command: string,
+  args: Record<string, unknown>,
+  onMissedDay: (progress: MissedDaysProgress) => void,
+): Promise<Answer> {
   const onProgress = new Channel<MissedDaysProgress>(onMissedDay);
   try {
-    return await invoke<GameStateData>("select_team", { ...choice, onProgress });
+    return await invoke<Answer>(command, { ...args, onProgress });
   } finally {
     onProgress.onmessage = () => {};
   }

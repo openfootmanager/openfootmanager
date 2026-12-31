@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MissedDaysProgress } from "../store/generated/MissedDaysProgress";
 import type { FakeChannel } from "../test-utils/tauriChannel";
-import { type ClubChoice, selectTeam } from "./careerService";
+import { type ClubChoice, loadGame, selectTeam } from "./careerService";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const { FakeChannel } = await import("../test-utils/tauriChannel");
@@ -81,5 +81,31 @@ describe("selectTeam", () => {
     backendThatPlaysADay(() => Promise.reject("be.error.saveNotFound"));
 
     await expect(selectTeam(CHOICE, vi.fn())).rejects.toBe("be.error.saveNotFound");
+  });
+});
+
+describe("loadGame", () => {
+  beforeEach(() => {
+    vi.mocked(invoke).mockReset();
+  });
+
+  /**
+   * Given a backend that plays a day a save missed and then answers with its manager's name
+   * When the save is loaded
+   * Then the save is named, the day reaches the caller, the name comes back, and a later message on
+   *      the channel reaches nobody
+   */
+  it("reports each missed day until the save is loaded", async () => {
+    backendThatPlaysADay(() => "Sam Boss");
+    const onMissedDay = vi.fn();
+
+    await expect(loadGame("save-1", onMissedDay)).resolves.toBe("Sam Boss");
+
+    expect(invoke).toHaveBeenCalledWith("load_game", {
+      saveId: "save-1",
+      onProgress: expect.anything(),
+    });
+    sentChannel(vi.mocked(invoke).mock.calls[0][1]).onmessage({ days_played: 2, days: 3 });
+    expect(onMissedDay.mock.calls).toEqual([[{ days_played: 1, days: 3 }]]);
   });
 });

@@ -468,6 +468,16 @@ impl Game {
         }
     }
 
+    /// [`Self::competitions_in_play`], to change them. The mirror is not written again:
+    /// [`Self::sync_legacy_league`] does that.
+    pub(crate) fn competitions_in_play_mut(&mut self) -> &mut [League] {
+        if self.competitions.is_empty() {
+            self.league.as_mut_slice()
+        } else {
+            &mut self.competitions
+        }
+    }
+
     /// Whether the user's club has a scheduled fixture on `date`: the source of truth for "is today
     /// a match day" ([`Self::scheduled_user_fixture_on`]).
     pub fn user_has_scheduled_match_on(&self, date: &str) -> bool {

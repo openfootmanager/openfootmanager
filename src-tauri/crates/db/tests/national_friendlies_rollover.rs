@@ -108,7 +108,10 @@ fn friendlies(game: &Game) -> Vec<&Fixture> {
 
 fn assert_reload_changes_nothing(game: &Game) {
     let mut probe = game.clone();
-    assert_eq!(ofm_core::catchup::repair_stranded_fixtures(&mut probe), 0);
+    assert_eq!(
+        ofm_core::catchup::repair_stranded_fixtures(&mut probe).count,
+        0
+    );
     assert_eq!(
         ofm_core::calendar_repair::repair_loaded_calendar(&mut probe),
         0
@@ -279,7 +282,10 @@ fn an_overdue_friendly_moves_to_a_day_the_live_loop_can_still_play() {
         ofm_core::turn::process_day(&mut game);
     }
     assert_eq!(friendlies(&game)[0].status, FixtureStatus::Completed);
-    assert_eq!(ofm_core::catchup::repair_stranded_fixtures(&mut game), 0);
+    assert_eq!(
+        ofm_core::catchup::repair_stranded_fixtures(&mut game).count,
+        0
+    );
 }
 
 /// Given an authored friendly in a snapshot that opens in a World Cup summer,
