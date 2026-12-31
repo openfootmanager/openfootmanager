@@ -98,6 +98,31 @@ fn an_english_career_opens_on_the_clock_it_was_given() {
     assert_contracts_started_by_the_opening_date(&game);
 }
 
+/// Given a world with an English and a Brazilian club,
+/// When a career begins at either,
+/// Then the world's yearly work follows that club's country, and no season has ended yet.
+#[test]
+fn the_worlds_year_follows_the_country_a_career_begins_in() {
+    for club in ["eng-a", "br-a"] {
+        let mut game = world_awaiting_a_manager();
+
+        begin(&mut game, club).expect("the career begins");
+
+        let country = crate::end_of_season::club_league_table(&game, club)
+            .and_then(|league| league.country_id.clone());
+        assert!(country.is_some());
+        assert_eq!(
+            game.world_year,
+            crate::end_of_season::WorldYear {
+                decided_by: country,
+                counts_from: Some(game.clock.today().to_iso()),
+                known: true,
+                ..Default::default()
+            }
+        );
+    }
+}
+
 /// Given a Brazilian club, whose season began before the game's clock,
 /// When the career begins,
 /// Then the clock is set back to the day that club's season opens, and the
@@ -670,6 +695,21 @@ fn an_authors_price_is_noted_when_an_exported_career_goes_on() {
             worth_at_start: crate::contracts::player_worth(u32::from(player.ovr), 23),
         })
     );
+}
+
+/// Given a world exported from a career in Brazil, which does not say when its yearly work ran
+/// When the career goes on in it
+/// Then the yearly work follows Brazil, and no season has ended yet
+#[test]
+fn the_worlds_year_follows_the_country_an_exported_career_goes_on_in() {
+    let mut game = world_awaiting_a_manager();
+    begin(&mut game, "br-a").expect("the career begins");
+    let opened = std::mem::take(&mut game.world_year);
+    assert_eq!(opened.decided_by.as_deref(), Some("BR"));
+
+    resume_career(&mut game, StatsState::default());
+
+    assert_eq!(game.world_year, opened);
 }
 
 /// Given an exported world with a fast defender an author priced, stored without a rating or an

@@ -58,7 +58,7 @@ pub fn refresh_market_values(game: &mut Game) {
 }
 
 /// [`refresh_market_values`], if today is 1 January or 1 July: called as a day begins and as a
-/// career opens. The third update of a year is the season's end, which has no fixed day.
+/// career opens. The third update of a year is with the world's yearly work, which has no fixed day.
 pub(crate) fn refresh_market_values_on_update_day(game: &mut Game) {
     let today = game.clock.today();
     if matches!((today.month(), today.day()), (1, 1) | (7, 1)) {
@@ -67,7 +67,7 @@ pub(crate) fn refresh_market_values_on_update_day(game: &mut Game) {
 }
 
 /// The value of a player worth `worth` now: that, or his author's price moved in proportion to it.
-fn value_at_worth(authored: Option<AuthoredValue>, worth: u64) -> u64 {
+pub(crate) fn value_at_worth(authored: Option<AuthoredValue>, worth: u64) -> u64 {
     let Some(authored) = authored else {
         return worth;
     };

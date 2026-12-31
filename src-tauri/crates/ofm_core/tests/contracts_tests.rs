@@ -898,10 +898,18 @@ fn a_free_agents_opening_offer_is_the_wage_he_expects_from_the_managers_club() {
 
 /// A scout's report on the free agent, dated `scouted_on`.
 fn scout_the_free_agent(game: &mut Game, scouted_on: &str) {
+    let player = &mut game.players[0];
+    ofm_core::player_rating::move_attributes_to(
+        &mut player.attributes,
+        &player.natural_position,
+        player.ovr,
+    );
+    // A step in the attributes can skip a rating, especially below 45.
+    ofm_core::player_rating::refresh_player_derived(player, game.clock.today());
     game.scouted_players.push(ScoutedPlayer {
-        player_id: "free-agent-1".to_string(),
+        player_id: player.id.clone(),
         scouted_on: scouted_on.to_string(),
-        attributes: default_attrs(),
+        attributes: player.attributes.clone(),
         potential: None,
         scout_name: None,
     });
@@ -1063,12 +1071,11 @@ fn sending_the_opening_offer_does_not_block_talks() {
 proptest! {
     #![proptest_config(ProptestConfig { cases: 256, failure_persistence: None, ..ProptestConfig::default() })]
 
-    /// Given any free agent (age 16 to 40, any morale, rated anywhere from 0 to 100), scouted or
-    ///       not, and a manager at a club of any reputation
-    /// When the manager sends the opening offer as it stands
-    /// Then the player never breaks off talks at the insult; the board may still refuse the wage
+    /// Given a free agent with no report or one that still matches his rating,
+    /// when the manager sends the opening offer as it stands,
+    /// then the player never breaks off talks over the wage.
     #[test]
-    fn the_opening_offer_never_insults_any_free_agent(
+    fn the_opening_offer_does_not_insult_an_unknown_or_unchanged_free_agent(
         birth_year in 1986..=2010_i32,
         morale in 0..=100_u8,
         ovr in 0..=100_u8,

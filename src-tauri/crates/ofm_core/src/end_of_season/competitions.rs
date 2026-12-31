@@ -1,6 +1,6 @@
 use super::{
-    berths, continental_qualified_entrants, division_phase, division_tier, domestic_division,
-    is_regenerated_at_rollover, refresh_user_competition_scope, resolve_continental_fields,
+    berths, closing::closing_at_rollover, continental_qualified_entrants, division_phase,
+    division_tier, domestic_division, refresh_user_competition_scope, resolve_continental_fields,
     rollover_division, season_calendar, user_division,
 };
 use crate::game::Game;
@@ -8,11 +8,12 @@ use crate::promotion::Direction;
 use domain::date::{Day, Moment};
 use domain::league::{CompetitionFormat, CompetitionScope, CompetitionType};
 use domain::message::{InboxMessage, MessageCategory, MessagePriority};
+use std::collections::HashSet;
 
 // Each competition keeps its own opener. The four-week break sets the earliest start.
 pub(super) fn renew(game: &mut Game, season: u32, last_fixture_date: &str) -> u32 {
     let next_season = season + 1;
-    let rollover_anchor = game.clock.now().add_days(28);
+    let rollover_anchor = game.clock.now().add_days(season_calendar::BREAK_DAYS);
     renew_and_notify(game, next_season, rollover_anchor, last_fixture_date);
     next_season
 }
@@ -64,62 +65,13 @@ pub(super) fn regenerate_competitions_for_new_season(
         qualified_field,
     } = finish_world_cup_cycle(game);
 
-    apply_promotion_relegation_and_qualification(game);
+    let closing = closing_at_rollover(game);
+    apply_promotion_relegation_and_qualification(game, &closing);
 
     // The competitions the player has already seen the dates of: a league kept through the
     // rollover because its season has not ended. The calendar step records a move of theirs.
-    let retained: std::collections::HashSet<String> = game
-        .competitions
-        .iter()
-        .filter(|competition| !is_regenerated_at_rollover(competition))
-        .map(|competition| competition.id.clone())
-        .collect();
-    for competition in game.competitions.iter_mut() {
-        // A surviving mid-campaign qualifying competition must not be rebuilt
-        // as a plain league. Its groups and played results carry over; the
-        // international-calendar pass below re-anchors its remaining fixtures.
-        if crate::world_cup::is_world_cup_competition(competition) {
-            continue;
-        }
-        if !is_regenerated_at_rollover(competition) {
-            // TODO(hemisphere-stall): Mid-season foreign leagues are correctly
-            // skipped here to prevent their fixtures from being wiped. However,
-            // they will also miss regeneration when *they* finish, because
-            // rollover is driven by the user's league rather than by each
-            // competition finishing independently. Fix requires a per-competition
-            // completion hook separate from the global rollover trigger.
-            continue;
-        }
-
-        let season_calendar::NextEdition {
-            season: comp_next_season,
-            start: comp_next_start,
-        } = season_calendar::next_edition(competition, &game.clock, rollover_anchor);
-
-        match competition.rules.format {
-            CompetitionFormat::LeagueTable => {
-                crate::schedule::regenerate_league_for_season(
-                    competition,
-                    comp_next_season,
-                    comp_next_start.day(),
-                );
-            }
-            CompetitionFormat::GroupAndKnockout => {
-                crate::group_stage::regenerate_for_season(
-                    competition,
-                    comp_next_season,
-                    comp_next_start.day(),
-                );
-            }
-            CompetitionFormat::Knockout => {
-                crate::schedule::regenerate_knockout_for_season(
-                    competition,
-                    comp_next_season,
-                    comp_next_start,
-                );
-            }
-        }
-    }
+    let retained = left_running(game, &closing);
+    start_next_editions(game, &closing, rollover_anchor);
 
     manage_international_calendar(
         game,
@@ -131,6 +83,45 @@ pub(super) fn regenerate_competitions_for_new_season(
     );
     refresh_user_competition_scope(game);
     game.sync_legacy_league();
+}
+
+/// The competitions a season's end leaves as they are.
+pub(super) fn left_running(game: &Game, closing: &HashSet<String>) -> HashSet<String> {
+    game.competitions_in_play()
+        .iter()
+        .filter(|competition| !closing.contains(&competition.id))
+        .map(|competition| competition.id.clone())
+        .collect()
+}
+
+/// Draws the next edition of each `closing` competition, to start on its own opening day and not
+/// before `earliest_start`.
+pub(super) fn start_next_editions(
+    game: &mut Game,
+    closing: &HashSet<String>,
+    earliest_start: Moment,
+) {
+    for competition in game.competitions.iter_mut() {
+        // A World Cup's competitions are staged once, by the international calendar.
+        if crate::world_cup::is_world_cup_competition(competition)
+            || !closing.contains(&competition.id)
+        {
+            continue;
+        }
+        let season_calendar::NextEdition { season, start } =
+            season_calendar::next_edition(competition, &game.clock, earliest_start);
+        match competition.rules.format {
+            CompetitionFormat::LeagueTable => {
+                crate::schedule::regenerate_league_for_season(competition, season, start.day());
+            }
+            CompetitionFormat::GroupAndKnockout => {
+                crate::group_stage::regenerate_for_season(competition, season, start.day());
+            }
+            CompetitionFormat::Knockout => {
+                crate::schedule::regenerate_knockout_for_season(competition, season, start);
+            }
+        }
+    }
 }
 
 struct WorldCupCycle {
@@ -211,7 +202,7 @@ fn finish_world_cup_cycle(game: &mut Game) -> WorldCupCycle {
     }
 }
 
-fn apply_promotion_relegation_and_qualification(game: &mut Game) {
+fn apply_promotion_relegation_and_qualification(game: &mut Game, closing: &HashSet<String>) {
     // Continental qualification reflects the season just completed: capture each
     // continental field from final domestic standings and cup winners before
     // regeneration resets those standings.
@@ -235,7 +226,7 @@ fn apply_promotion_relegation_and_qualification(game: &mut Game) {
         })
         .collect();
 
-    berths::move_clubs(&mut game.competitions);
+    berths::move_clubs(&mut game.competitions, closing);
 
     // Re-seed continental competitions with this season's qualified entrants
     // before regeneration resets their brackets. Done as a separate pass so
@@ -249,7 +240,7 @@ fn apply_promotion_relegation_and_qualification(game: &mut Game) {
     for competition in game.competitions.iter_mut() {
         if let Some(entrants) = continental_entrants.get(&competition.id)
             && entrants.len() >= 2
-            && (competition.fixtures.is_empty() || is_regenerated_at_rollover(competition))
+            && (competition.fixtures.is_empty() || closing.contains(&competition.id))
         {
             competition.participant_ids = entrants.clone();
         }
@@ -414,7 +405,7 @@ pub(super) fn notify_user_division_change(
     // The renewed edition's own label: a delayed edition renews to the calendar year, which is not
     // always last season plus one.
     let renewed_season = new_division.season;
-    let msg_id = format!("{kind}_{renewed_season}");
+    let msg_id = super::season_letter::letter_id(game, kind, renewed_season, &new_division.id);
     if crate::inbox::already_emitted(game, &msg_id) {
         return;
     }
@@ -459,7 +450,9 @@ pub(super) fn notify_user_division_change(
 mod tests {
     use super::*;
     use crate::end_of_season::tests::{at, calendar_game};
-    use crate::end_of_season::{is_season_complete, season_has_started};
+    use crate::end_of_season::{
+        is_regenerated_at_rollover, is_season_complete, season_has_started,
+    };
     use domain::league::{FixtureCompetition, FixtureStatus, League};
 
     /// Given generated Argentine and Colombian divisions,
