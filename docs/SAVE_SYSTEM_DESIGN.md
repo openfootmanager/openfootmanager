@@ -567,6 +567,17 @@ is skipped on the IPC payload because it only grows.
   is never resized again. An older build refuses a format 10 save rather than open it with grounds
   it did not draw.
 
+### Market values
+
+- **Save format 12.** A save written before a player's market value followed him holds the values
+  its players were generated with. On load, a save below format 12 has every value updated once to
+  what the player is worth on the save's date (`ofm_core::contracts::refresh_market_values`). A
+  value the formula cannot give is taken for an author's: it is kept, and `authored_value` is
+  filled in with it and with what the player is worth that day, so later updates move it in
+  proportion. A value of 0 is not taken for an author's. The resave writes the result, and a format
+  12 save is not updated by loading it. Nothing is stored differently, so the format number exists
+  only to run that step once: migration V73 already keeps an older build from opening the save.
+
 ### Football Identity Notes
 
 - Legacy saves may still store `nationality` / `country` values such as `"GB"`, `"British"`, or demonyms like `"English"`.
