@@ -550,6 +550,45 @@ mod tests {
         }
     }
 
+    /// Given a bid preview from before the answer named the wage he would ask
+    /// When it is read
+    /// Then it still reads, with that wage as 0
+    #[test]
+    fn a_bid_preview_without_the_expected_wage_still_reads() {
+        let mut answer = serde_json::to_value(strangers_bid_preview()).unwrap();
+        answer
+            .as_object_mut()
+            .unwrap()
+            .remove("expected_weekly_wage")
+            .expect("the answer names the wage today");
+
+        let read: transfers::BidPreview = serde_json::from_value(answer).unwrap();
+
+        assert_eq!(read.expected_weekly_wage, 0);
+    }
+
+    /// Given a free agent preview from before the answer named the wage he would ask
+    /// When it is read
+    /// Then it still reads, with that wage as 0
+    #[test]
+    fn a_free_agent_preview_without_the_expected_wage_still_reads() {
+        let answer = json!({
+            "weekly_wage": 6_750,
+            "current_weekly_wage_spend": 50_000,
+            "projected_weekly_wage_spend": 56_750,
+            "annual_wage_budget": 70_000,
+            "annual_soft_cap": 77_000,
+            "current_cash_runway_weeks": null,
+            "projected_cash_runway_weeks": null,
+            "currently_over_budget": false,
+            "policy_allows": true,
+        });
+
+        let read: transfers::FreeAgentPreview = serde_json::from_value(answer).unwrap();
+
+        assert_eq!(read.expected_weekly_wage, 0);
+    }
+
     /// Given no blockers, and then a live match with one real blocker
     /// When the blockers are rendered
     /// Then the first says time can advance, and the second lists the live match and the blocker

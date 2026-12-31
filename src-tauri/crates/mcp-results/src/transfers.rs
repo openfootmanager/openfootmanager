@@ -127,6 +127,7 @@ pub struct BidPreview {
     #[serde(default)]
     pub may_be_blocked_by_wage_policy: bool,
     /// What he would ask of the club a week.
+    #[serde(default)]
     pub expected_weekly_wage: i64,
     #[serde(default)]
     pub expected_weekly_wage_to: Option<i64>,
@@ -325,6 +326,7 @@ pub struct FreeAgentPreview {
     pub weekly_wage: u32,
     /// What he would ask of the club a week, or the foot of the range it falls in when the club does
     /// not know him.
+    #[serde(default)]
     pub expected_weekly_wage: u32,
     /// The top of that range; `None` when the figure is exact.
     #[serde(default)]
