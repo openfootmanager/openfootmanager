@@ -65,7 +65,7 @@ export function ClubName({
     <button
       type="button"
       onClick={() => onOpenTeam(id)}
-      className="rounded font-semibold text-positive underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+      className="rounded font-semibold text-positive underline underline-offset-2 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
     >
       {label}
     </button>

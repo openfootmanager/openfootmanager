@@ -1838,7 +1838,7 @@ fn make_loan_pileup_game(player_id: &str, ai_teams: usize) -> Game {
     let mut player = make_user_player(player_id);
     player.loan_listed = true;
     player.ovr = 68;
-    player.potential = 80;
+    player.date_of_birth = "2006-01-01".into();
     player.stats.appearances = 0;
     player.stage_wage(260_000);
 
@@ -2181,28 +2181,21 @@ fn make_persistent_suitor_game(player_id: &str, ai_teams: usize) -> Game {
     game
 }
 
-/// Rejecting one club must not close the market. The queue has three slots and a club sitting out
-/// its cooldown does not occupy one, so somebody else can still come in.
+/// Given several suitors, when the user rejects the first bid,
+/// then other clubs can still bid while that club waits.
 #[test]
 fn turning_one_club_away_does_not_stop_the_others_bidding() {
     let mut game = make_persistent_suitor_game("player-other-suitors", 6);
-    let refused = game.teams[1].id.clone();
+    generate_incoming_transfer_offers(&mut game);
+    let first = &find_player(&game, "player-other-suitors").transfer_offers[0];
+    let refused = first.from_team_id.clone();
+    let offer_id = first.id.clone();
+    respond_to_offer(&mut game, "player-other-suitors", &offer_id, false)
+        .expect("rejecting an incoming offer should succeed");
 
-    for _ in 0..10 {
-        generate_incoming_transfer_offers(&mut game);
-        let from_refused: Vec<String> = find_player(&game, "player-other-suitors")
-            .transfer_offers
-            .iter()
-            .filter(|offer| {
-                offer.status == TransferOfferStatus::Pending && offer.from_team_id == refused
-            })
-            .map(|offer| offer.id.clone())
-            .collect();
-        for offer_id in from_refused {
-            respond_to_offer(&mut game, "player-other-suitors", &offer_id, false)
-                .expect("rejecting an incoming offer should succeed");
-        }
+    for _ in 1..10 {
         game.clock.advance_days(1);
+        generate_incoming_transfer_offers(&mut game);
     }
 
     let others = find_player(&game, "player-other-suitors")

@@ -83,6 +83,7 @@ In competition mode, the following tools are **completely omitted** from registr
 - `game_export_world` — agents cannot export the world
 - `info_game_state` — the raw game dump holds every club's players at their exact ratings and every club's finances; a competition agent follows the same knowledge rule as a player (an unscouted player is unknown)
 - `dev_full_game_state` — the dump's test-infrastructure twin (below); never registered in competition mode, and `--dev-full-state` together with `--mcp-mode competition` is a startup error
+- `info_match_report` — reads the match reports the dump leaves out, for any two clubs' match
 
 This ensures all agents start from the same state, cannot manipulate the game setup, and see only what their club knows. `--mcp-disable-tools` can still disable individual tools explicitly.
 
@@ -101,7 +102,7 @@ in `docs/ARCHITECTURE.md`.
 
 ## Tool Reference
 
-94 tools are available across 15 categories. Use the built-in `help_list_categories` and `help_find_tool` tools to discover tools at runtime.
+95 tools are available across 15 categories. Use the built-in `help_list_categories` and `help_find_tool` tools to discover tools at runtime.
 
 > **Adding a new tool?** Follow the checklist in `src-tauri/src/mcp_server/tools.rs` at `tool_catalog()` — register the route, add to the catalog, add the implementation, emit `game-state-changed` if it mutates state, update competition-mode disabled list if needed, and update this document.
 
@@ -116,12 +117,13 @@ Assert on the structure or the key, not on the text: wording can change.
 
 The `initialize` result's `serverInfo.version` is the package version plus the sources the binary was built from as semver build metadata (`0.3.0+<revision>`), so a test run can tell a stale binary from a current one (see `crates/mcp-e2e`).
 
-### Information (15 tools)
+### Information (16 tools)
 
 | Tool | Description |
 |------|-------------|
 | `info_game_summary` | High-level overview: date, league position, finances, next match, unread messages |
-| `info_game_state` | Full game state as JSON (programmatic access), as the screens receive it: no player's potential (each reads 0) and no wage the club doesn't know exactly (null); see `ofm_core::wire`; not available in competition mode |
+| `info_game_state` | Full game state as JSON (programmatic access), as the screens receive it: no player's potential (each reads 0) and no wage the club doesn't know exactly (null); other clubs' matches come without their reports (`info_match_report` reads one); see `ofm_core::wire`; not available in competition mode |
+| `info_match_report` | One match's statistics and events. Send `competition_id` = `game.competitions[i].id` and `fixture_id` = `game.competitions[i].fixtures[j].id` from the `info_game_state` reply. `report` is null for a match that has none. It covers the seasons in play, not the archive of past ones. Not available in competition mode |
 | `dev_full_game_state` | Test infrastructure: the whole game as JSON, true potentials included (`ofm_core::wire::truthful_value`), so the harness can compare it with a saved game. Only with `--dev-full-state`; never in competition mode |
 | `info_standings` | Full league table with goal difference |
 | `info_fixtures` | Your club's upcoming fixtures and last five results across all its competitions. Each scheduled match lists `competition_id` and `fixture_id` for `match_start`. |
@@ -141,7 +143,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 
 | Tool | Description |
 |------|-------------|
-| `time_advance` | Advance one day. Matches are auto-simulated in delegate mode. Returns round summary on match days. Refused while a stopping blocker stands (see `time_check_blockers`): the reply lists them. Resolve the squad, contract or other problem, or call again with `continue_anyway: true` (optional, default `false`) to go past them, as the screen's Continue Anyway does. It goes past these warnings only: a live match in progress, or a side with no available players on a match day, is still refused. |
+| `time_advance` | Advance one day. Matches are auto-simulated in delegate mode. Returns round summary on match days. Refused while a stopping blocker stands (see `time_check_blockers`): the reply lists them. Resolve the squad, contract or other problem, or call again with `continue_anyway: true` (optional, default `false`) to go past them, as the screen's Continue Anyway does. It goes past these warnings only: a live match in progress is still refused. If a side has no available players on your match day, the match is forfeited (3-0 to the side that can play, 0-0 if neither can), an inbox message says so, and the day moves on. |
 | `time_skip_to_match_day` | Fast-forward day by day until your club has a match in any competition, then use `time_advance` or `match_start` to play it. Reports `blocked` with the reasons when a blocker exists before the skip, arises between days, or results from playing a day; it has no `continue_anyway`, so an agent that wants to go on uses `time_advance` a day at a time. Other outcomes are `fired` if the board sacks you, `match_day_today` if you already have a match today, and `aborted` after 60 days without one. |
 | `time_check_blockers` | What stops time, from the game's own blocker check (`application::time_blockers`, the list and severities the UI uses; informational items such as unread urgent mail are left out): each blocker has an `id` (`injured_xi`, `incomplete_xi`, `squad_size_crisis`, `planned_contract_exit_crisis`, `key_contract_risk`, `contract_wage_risk`), a `severity`, the `tab` that resolves it and its `params`, plus `live_match_in_progress`. |
 
@@ -269,7 +271,7 @@ scheduled date to start. An open match still blocks a second start until
 
 | Tool | Description |
 |------|-------------|
-| `match_start` | Start a match scheduled for today on the game clock (live, spectator, instant). Copy `competition_id` and `fixture_id` from the same row in `info_fixtures` for a league match or cup tie. You can still use `fixture_index` for the current league mirror. Another club's match is refused with `be.error.liveMatch.notYourMatch` while your own is due today. Extra time follows fixture rules. `allows_extra_time` is ignored. |
+| `match_start` | Start a match scheduled for today on the game clock (live, spectator, instant). Copy `competition_id` and `fixture_id` from the same row in `info_fixtures` for a league match or cup tie. You can still use `fixture_index` for the current league mirror. Another club's match is refused with `be.error.liveMatch.notYourMatch` while your own is due today. Extra time follows fixture rules. `allows_extra_time` is ignored. If a side has no available players there is no match to open: it is refused with `be.error.liveMatch.emptySquad`, and `time_advance` settles the match as a forfeit. |
 | `match_step` | Advance the live match by N minutes |
 | `match_command` | Apply a tactical command (substitution, formation change, etc.) for your own side only: a command naming the other side, or given in a match you are not playing in, is refused with `be.error.liveMatch.notYourSide` |
 | `match_snapshot` | Get current match state without advancing time; during a shootout, your own side's kicking order (never the opponent's) |

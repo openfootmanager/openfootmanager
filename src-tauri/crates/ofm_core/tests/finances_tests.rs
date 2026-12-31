@@ -703,6 +703,7 @@ fn snapshot_at(overall_status: finances::FinanceHealthLevel) -> finances::TeamFi
         available_transfer_budget: 0,
         annual_wage_bill: 520_000,
         weekly_wage_spend: 10_000,
+        weekly_player_wages: Some(10_000),
         weekly_wage_budget: 20_000,
         weekly_recurring_income: 15_000,
         weekly_sponsor_income: 5_000,

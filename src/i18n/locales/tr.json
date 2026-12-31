@@ -3438,6 +3438,18 @@
         },
         "actionStandings": "Puan Durumunu Görüntüle"
       },
+      "matchForfeited": {
+        "subject": {
+          "us": "Hükmen Mağlubiyet: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "opponent": "Hükmen Galibiyet: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "neither": "Maç Oynanmadı: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
+        },
+        "body": {
+          "us": "Hocam, {{opponent}} karşısında sahaya sürecek kimsemiz yoktu ve maçı hükmen kaybettik. Tescil edilen skor: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Hocam, {{opponent}} takımının sahaya sürecek kimsesi yoktu ve maçı hükmen kaybettiler. Galibiyet bizim: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Hocam, ne bizim ne de {{opponent}} takımının sahaya sürecek kimsesi vardı, bu yüzden maç oynanmadı. Tescil edilen skor: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
       "staffAdvice": {
         "subject": "Personel Raporu — Boş Antrenörlük Pozisyonları",
         "body": "Hocam, {{team}} personel durumuna göz attım ve birkaç noktayı vurgulamak istedim:\n\n• İyi bir Antrenör antrenman verimliliğini önemli ölçüde artırır — oyuncularınız daha hızlı gelişir.\n• Nitelikli bir Fizyoterapist sakatlıkları önlemeye yardımcı olur ve maçlar arasında toparlanmayı hızlandırır.\n• Gözlemcilerimiz transfer hedeflerini belirlemeye ve rakipleri analiz etmeye yardımcı olabilir.\n\nSezon başlamadan önce boş pozisyonları doldurmanızı şiddetle öneririm. Uygun personeli Personel bölümünde bulabilirsiniz.\n\nFırsat bulduğunuzda göz atın.",

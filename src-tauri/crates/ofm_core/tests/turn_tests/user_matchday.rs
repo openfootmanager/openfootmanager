@@ -188,6 +188,7 @@ fn the_users_fixture_is_stored_from_the_session_and_the_sweep_plays_the_rest() {
 
     let outcome = matchday::play_user_matchday_with_capture(&mut game, Some(0), 0, &mut |_| {})
         .expect("the user's matchday is played");
+    let report = outcome.report.expect("the match was played");
 
     let user_league = &game.competitions[0];
     let stored = user_league.fixtures[0]
@@ -197,14 +198,13 @@ fn the_users_fixture_is_stored_from_the_session_and_the_sweep_plays_the_rest() {
 
     assert_eq!(
         (stored.home_goals, stored.away_goals),
-        (outcome.report.home_goals, outcome.report.away_goals),
+        (report.home_goals, report.away_goals),
         "the stored scoreline is the session's own, not a second simulation of the same fixture"
     );
 
     // `GoalEvent` and `GoalDetail` do not derive `PartialEq`, so compare what identifies a goal.
     let reported = |side: engine::Side| -> Vec<(String, u8)> {
-        outcome
-            .report
+        report
             .goals
             .iter()
             .filter(|goal| goal.side == side)
@@ -244,34 +244,29 @@ fn the_users_fixture_is_stored_from_the_session_and_the_sweep_plays_the_rest() {
     );
 }
 
-/// **Given** the user's fixture sits in a competition whose clubs have no players,
-/// **when** the day is played, **then** the call fails *and* the legacy mirror still holds the
+/// **Given** a competition other than the one in the mirror, **when** the day is played for a
+/// fixture it does not have, **then** the call fails *and* the legacy mirror still holds the
 /// competition it held before.
 ///
 /// The mirror has to be swapped in before the session is built, because that is where
-/// `create_live_match` reads the fixture from. An empty squad is a handled `Err` by design — the
-/// floor that keeps it from happening lives elsewhere, and this path must never panic — but the
-/// early return used to leave the swap in place. This runs inside `update_game`, which mutates the
-/// live game, so the player was left looking at another competition with no match to explain it.
+/// `create_live_match` reads the fixture from, and the early return used to leave the swap in
+/// place. This runs inside `update_game`, which mutates the live game, so the player was left
+/// looking at another competition with no match to explain it.
 #[test]
 fn a_session_that_cannot_be_built_leaves_the_mirror_as_it_found_it() {
     let mut game = game_before_the_users_match();
-    // League 2's clubs exist but have nobody on the books, so its fixture cannot field a side.
-    game.players
-        .retain(|player| player.team_id.as_deref() != Some("team3"));
-    game.players
-        .retain(|player| player.team_id.as_deref() != Some("team4"));
     let mirror_before = game
         .league
         .as_ref()
         .map(|league| league.id.clone())
         .expect("the user's league is in the mirror");
 
-    let outcome = matchday::play_user_matchday_with_capture(&mut game, Some(1), 0, &mut |_| {});
+    let outcome = matchday::play_user_matchday_with_capture(&mut game, Some(1), 99, &mut |_| {});
 
-    assert!(
-        outcome.is_err(),
-        "a side with nobody available cannot play, and that is an Err rather than a panic"
+    assert_eq!(
+        outcome.err().as_deref(),
+        Some("be.error.liveMatch.fixtureNotFound"),
+        "a match that does not exist cannot kick off, and that is an Err rather than a panic"
     );
     assert_eq!(
         game.league.as_ref().map(|league| league.id.as_str()),
@@ -325,7 +320,9 @@ fn a_legacy_save_with_no_competition_named_plays_from_the_mirror() {
         .expect("with no competition named, the fixture the mirror holds is played");
 
     assert!(
-        outcome.report.total_minutes >= 90,
+        outcome
+            .report
+            .is_some_and(|report| report.total_minutes >= 90),
         "a real match was played"
     );
     let played = game
@@ -351,14 +348,15 @@ fn playing_the_users_matchday_hands_back_the_report_and_the_stats() {
             captures.push(capture)
         })
         .expect("the user's matchday is played");
+    let report = outcome.report.expect("the match was played");
 
     assert!(
-        outcome.report.total_minutes >= 90,
+        report.total_minutes >= 90,
         "the user's own match was played to completion — 90 plus stoppage, not a default: {}",
-        outcome.report.total_minutes
+        report.total_minutes
     );
     assert!(
-        !outcome.report.player_stats.is_empty(),
+        !report.player_stats.is_empty(),
         "the report carries per-player stats for the match that was played"
     );
     assert!(

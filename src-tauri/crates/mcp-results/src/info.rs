@@ -24,6 +24,22 @@ impl fmt::Display for GameState {
     }
 }
 
+/// One match's statistics and events, as the save format serializes them; null when the match has
+/// none.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MatchReport {
+    pub report: Value,
+}
+
+impl fmt::Display for MatchReport {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.report.is_null() {
+            return write!(f, "This match has no report.");
+        }
+        write!(f, "{}", pretty(&self.report))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LeagueSnapshot {
     pub position: usize,
@@ -873,6 +889,7 @@ impl fmt::Display for TeamMatchHistory {
 
 tool_results!(
     GameState,
+    MatchReport,
     GameSummary,
     Standings,
     GameStatus,

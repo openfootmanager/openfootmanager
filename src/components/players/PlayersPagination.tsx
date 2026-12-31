@@ -7,6 +7,8 @@ interface PlayersPaginationProps {
   total: number;
   totalPages: number;
   onPage: (page: number) => void;
+  /** The page asked for didn't load, so the rows above are an earlier page's: no range is shown. */
+  failed?: boolean;
   /** What the pager sits on, so its focus ring is offset onto that colour: the page, or a card's panel. */
   surface?: "page" | "panel";
 }
@@ -18,6 +20,7 @@ export default function PlayersPagination({
   total,
   totalPages,
   onPage,
+  failed = false,
   surface = "page",
 }: PlayersPaginationProps) {
   const { t } = useTranslation();
@@ -27,11 +30,13 @@ export default function PlayersPagination({
   return (
     <div className="flex items-center justify-between px-4 py-3 border-t border-line">
       <p className="text-caption text-fg-muted font-heading">
-        {t("players.showingRange", {
-          from: (page - 1) * pageSize + 1,
-          to: Math.min(page * pageSize, total),
-          total,
-        })}
+        {failed
+          ? null
+          : t("players.showingRange", {
+              from: (page - 1) * pageSize + 1,
+              to: Math.min(page * pageSize, total),
+              total,
+            })}
       </p>
       <div className="flex items-center gap-1">
         <button
@@ -39,7 +44,7 @@ export default function PlayersPagination({
           onClick={() => onPage(1)}
           aria-label={t("common.firstPage")}
           disabled={page === 1}
-          className={`p-1.5 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${offset} text-fg-muted hover:text-fg hover:bg-hover disabled:opacity-30 disabled:pointer-events-none transition-colors`}
+          className={`p-1.5 rounded-lg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${offset} text-fg-muted hover:text-fg hover:bg-hover disabled:opacity-30 disabled:pointer-events-none transition-colors`}
         >
           <ChevronsLeft aria-hidden="true" className="w-4 h-4" />
         </button>
@@ -48,7 +53,7 @@ export default function PlayersPagination({
           onClick={() => onPage(Math.max(1, page - 1))}
           aria-label={t("common.previousPage")}
           disabled={page === 1}
-          className={`p-1.5 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${offset} text-fg-muted hover:text-fg hover:bg-hover disabled:opacity-30 disabled:pointer-events-none transition-colors`}
+          className={`p-1.5 rounded-lg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${offset} text-fg-muted hover:text-fg hover:bg-hover disabled:opacity-30 disabled:pointer-events-none transition-colors`}
         >
           <ChevronLeft aria-hidden="true" className="w-4 h-4" />
         </button>
@@ -60,7 +65,7 @@ export default function PlayersPagination({
           onClick={() => onPage(Math.min(totalPages, page + 1))}
           aria-label={t("common.nextPage")}
           disabled={page === totalPages}
-          className={`p-1.5 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${offset} text-fg-muted hover:text-fg hover:bg-hover disabled:opacity-30 disabled:pointer-events-none transition-colors`}
+          className={`p-1.5 rounded-lg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${offset} text-fg-muted hover:text-fg hover:bg-hover disabled:opacity-30 disabled:pointer-events-none transition-colors`}
         >
           <ChevronRight aria-hidden="true" className="w-4 h-4" />
         </button>
@@ -69,7 +74,7 @@ export default function PlayersPagination({
           onClick={() => onPage(totalPages)}
           aria-label={t("common.lastPage")}
           disabled={page === totalPages}
-          className={`p-1.5 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${offset} text-fg-muted hover:text-fg hover:bg-hover disabled:opacity-30 disabled:pointer-events-none transition-colors`}
+          className={`p-1.5 rounded-lg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 ${offset} text-fg-muted hover:text-fg hover:bg-hover disabled:opacity-30 disabled:pointer-events-none transition-colors`}
         >
           <ChevronsRight aria-hidden="true" className="w-4 h-4" />
         </button>

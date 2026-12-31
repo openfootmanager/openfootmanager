@@ -250,7 +250,11 @@ fn fixed_message(key: &str) -> String {
                 .to_string()
         }
         "be.error.liveMatch.emptySquad" => {
-            "One of the teams has no available players, so the match cannot be played.".to_string()
+            "One of the teams has no available players, so there is no match to open. Call \
+             `time_advance`: the match is forfeited, 3-0 to the side that can play or 0-0 if \
+             neither can, and the day moves on. Warnings about your own squad need \
+             `continue_anyway` set to true."
+                .to_string()
         }
         "be.error.liveMatch.maxSubstitutionsReached" => {
             "Maximum substitutions reached: no more changes are allowed in this match.".to_string()
@@ -288,6 +292,16 @@ mod tests {
             translate_error("be.error.liveMatch.fixtureNotScheduled"),
             "This fixture is no longer scheduled and cannot be played."
         );
+    }
+
+    /// Given a match that a side has nobody for, when its refusal is rendered for the agent, then it
+    /// names the tool that settles the match and both scores that can be awarded.
+    #[test]
+    fn the_empty_squad_refusal_says_how_the_match_is_settled() {
+        let message = translate_error("be.error.liveMatch.emptySquad");
+        for part in ["time_advance", "3-0", "0-0"] {
+            assert!(message.contains(part), "{part} is not in {message:?}");
+        }
     }
 
     /// Given a refused tone, when rendered for the agent, then the accepted tones are named.

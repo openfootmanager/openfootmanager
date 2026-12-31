@@ -19,7 +19,8 @@ import {
 import { TraitList } from "../../TraitBadge";
 import { formatPlayerMarketValue } from "../PlayerProfile.helpers";
 import type { PlayerRecentMatchEntry } from "../PlayerProfile.helpers";
-import ProfileLoadFailed, { RetryButton } from "../ProfileLoadFailed";
+import { RetryButton } from "../../RetryButton";
+import ProfileLoadFailed from "../ProfileLoadFailed";
 import type { KnowledgeAnswer } from "../../../hooks/useKnowledgeAnswer";
 import { OverviewCard, OverviewRow } from "./OverviewCard";
 import { formOf, GOALKEEPER_AXES, OUTFIELD_AXES, resultOf } from "./overviewModel";

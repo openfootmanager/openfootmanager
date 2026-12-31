@@ -376,6 +376,75 @@ it("keeps white text and icons off pale green across src", () => {
   expect(failures).toEqual([]);
 });
 
+function outlinesSwitchedOff(path: string, source: string): string[] {
+  const code = withoutComments(source);
+  return [...code.matchAll(CLASS_STRING)].flatMap((match) => {
+    const classes = match[2] ?? match[3] ?? "";
+    // Without a focus state, outline-hidden draws its contrast-theme outline all the time.
+    const hiddenAtRest = /(?<!focus[\w-]*:(?:[\w-]+:)*)(?<![\w-])outline-hidden\b/;
+    if (!/(?<![\w-])outline-none\b/.test(classes) && !hiddenAtRest.test(classes)) return [];
+    return [`${path}:${code.slice(0, match.index).split("\n").length}: ${classes}`];
+  });
+}
+
+/** Given one class string, when its outline is hidden, then only a focus state may hide it. */
+it.each([
+  ["outline-none", 1],
+  ["focus:outline-none", 1],
+  ["outline-hidden", 1],
+  ["md:outline-hidden", 1],
+  ["focus:outline-hidden", 0],
+  ["focus-visible:outline-hidden", 0],
+  ["peer-focus:outline-hidden", 0],
+  ["md:focus:outline-hidden", 0],
+])("judges the outline of %s", (classes, faults) => {
+  expect(outlinesSwitchedOff("Fixture.tsx", `<a className="${classes}" />`)).toHaveLength(faults);
+});
+
+/**
+ * Given all screens, when a control hides the browser's outline, then it keeps the one that only
+ * Windows contrast themes show. They drop shadows, and the focus ring is a shadow.
+ */
+it("keeps keyboard focus visible in contrast themes across src", () => {
+  const failures = Object.entries(SOURCES).flatMap(([path, source]) =>
+    outlinesSwitchedOff(path, source),
+  );
+  expect(failures).toEqual([]);
+});
+
+function insetRingsWithAnOutsideOutline(path: string, source: string): string[] {
+  const code = withoutComments(source);
+  return [...code.matchAll(CLASS_STRING)].flatMap((match) => {
+    const classes = match[2] ?? match[3] ?? "";
+    if (!/focus(?:-visible|-within)?:ring-inset\b/.test(classes)) return [];
+    if (/(?<![\w-])forced-colors:focus:-outline-offset-2\b/.test(classes)) return [];
+    return [`${path}:${code.slice(0, match.index).split("\n").length}: ${classes}`];
+  });
+}
+
+/** Given one class string, when its focus ring is inset, then its contrast-theme outline is too. */
+it.each([
+  ["focus:outline-hidden focus-visible:ring-inset", 1],
+  ["focus:outline-hidden focus-visible:ring-inset forced-colors:focus:-outline-offset-2", 0],
+  ["focus:outline-hidden focus-visible:ring-offset-2", 0],
+  ["ring-1 ring-inset ring-line", 0],
+])("judges the inset ring of %s", (classes, faults) => {
+  expect(
+    insetRingsWithAnOutsideOutline("Fixture.tsx", `<a className="${classes}" />`),
+  ).toHaveLength(faults);
+});
+
+/**
+ * Given all screens, when a control draws its focus ring inside itself, then the outline that
+ * contrast themes show is drawn inside too: the box around such a control clips what is outside.
+ */
+it("keeps the contrast-theme outline of an inset ring inside the control across src", () => {
+  const failures = Object.entries(SOURCES).flatMap(([path, source]) =>
+    insetRingsWithAnOutsideOutline(path, source),
+  );
+  expect(failures).toEqual([]);
+});
+
 const ROLE_TEXT =
   /^(?:fg(?:-muted|-subtle)?|match-home|match-away|on-brand|chrome-fg(?:-muted)?|selected|positive|warning|danger|info|tone-(?:top|good|fair|low|bad))$/;
 
@@ -534,6 +603,21 @@ describe("the rule checks themselves", () => {
     },
   );
 
+  /** Given a control whose outline is off, or drawn at rest, when checked, then it is reported. */
+  it.each(["focus:outline-none", "p-2 outline-none", "p-2 outline-hidden"])(
+    "reports the outline in %s",
+    (classes) => {
+      expect(outlinesSwitchedOff("card.tsx", `\nclassName="${classes}"`)).toEqual([
+        `card.tsx:2: ${classes}`,
+      ]);
+    },
+  );
+
+  /** Given an outline hidden only while focused, when checked, then it is allowed. */
+  it.each(["focus:outline-hidden", "peer-focus:outline-hidden"])("allows %s", (classes) => {
+    expect(outlinesSwitchedOff("card.tsx", `className="${classes}"`)).toEqual([]);
+  });
+
   /** Given a role and a dark override, when they apply in the same state, then the override is reported. */
   it.each([
     ["text-fg-muted dark:text-primary-500", "dark:text-primary-500"],
@@ -646,7 +730,7 @@ describe("the rule checks themselves", () => {
     ]);
     expect(
       focusRingViolations(
-        'className="focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page peer-focus-visible:ring-inset"',
+        'className="focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page peer-focus-visible:ring-inset"',
       ),
     ).toEqual([]);
   });

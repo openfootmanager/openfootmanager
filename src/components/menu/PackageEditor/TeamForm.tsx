@@ -247,7 +247,7 @@ export function TeamForm({
                   onChange={(e) =>
                     updateField("colors", { ...editingTeam.colors, primary: e.target.value })
                   }
-                  className="flex-1 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-400 transition font-mono"
+                  className="flex-1 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-primary-400 transition font-mono"
                   placeholder="#cc0000"
                 />
               </div>
@@ -281,7 +281,7 @@ export function TeamForm({
                   onChange={(e) =>
                     updateField("colors", { ...editingTeam.colors, secondary: e.target.value })
                   }
-                  className="flex-1 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-400 transition font-mono"
+                  className="flex-1 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-primary-400 transition font-mono"
                   placeholder="#ffffff"
                 />
               </div>

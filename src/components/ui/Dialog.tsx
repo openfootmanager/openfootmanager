@@ -93,7 +93,7 @@ export function Dialog({
         aria-describedby={describedBy}
         aria-busy={busy}
         tabIndex={-1}
-        className={`${surfaceClassName} border border-line shadow-2xl focus:outline-none ${className}`}
+        className={`${surfaceClassName} border border-line shadow-2xl focus:outline-hidden ${className}`}
       >
         {children}
       </div>
@@ -115,7 +115,7 @@ export function DialogCloseButton({
       onClick={onClose}
       disabled={disabled}
       aria-label={t("common.close")}
-      className="rounded-lg p-1.5 text-fg-muted transition-colors hover:bg-hover hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page disabled:opacity-50"
+      className="rounded-lg p-1.5 text-fg-muted transition-colors hover:bg-hover hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page disabled:opacity-50"
     >
       <span aria-hidden="true" className="font-heading text-body">
         ✕

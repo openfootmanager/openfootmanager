@@ -539,10 +539,9 @@ pub fn season_awards_article(
     if let Some(manager) = manager {
         i18n_params.insert("managerWinner".to_string(), manager.manager_name.clone());
         i18n_params.insert("managerTeam".to_string(), manager.team_name.clone());
-        i18n_params.insert(
-            "managerWinRate".to_string(),
-            format!("{:.0}", manager.win_rate),
-        );
+        if let Some(rate) = manager.win_rate {
+            i18n_params.insert("managerWinRate".to_string(), format!("{rate:.0}"));
+        }
     }
 
     let body_key = match (golden_boot, poty) {
@@ -1326,6 +1325,41 @@ mod tests {
     // ---------------------------------------------------------------------
     // season_awards_article — celebrates marquee winners on the final day
     // ---------------------------------------------------------------------
+
+    /// Given an unplayed record, when news names the manager, then it omits the rate alone.
+    #[test]
+    fn awards_news_omits_an_unplayed_rate() {
+        let mut awards = empty_awards();
+        awards
+            .golden_boot
+            .push(award_entry("p", "Pat", "a", "Alpha", 4.0));
+        awards
+            .manager_of_season
+            .push(crate::season_awards::ManagerAwardEntry {
+                manager_name: "Alex".into(),
+                ..Default::default()
+            });
+        let article = season_awards_article(&awards, &awards_league(1), "2026-05-20").unwrap();
+        assert_eq!(article.i18n_params["managerWinner"], "Alex");
+        assert!(!article.i18n_params.contains_key("managerWinRate"));
+    }
+
+    /// Given played matches without a win, when news records the rate, then it keeps zero.
+    #[test]
+    fn awards_news_keeps_a_measured_zero() {
+        let mut awards = empty_awards();
+        awards
+            .golden_boot
+            .push(award_entry("p", "Pat", "a", "Alpha", 4.0));
+        awards
+            .manager_of_season
+            .push(crate::season_awards::ManagerAwardEntry {
+                win_rate: Some(0.0),
+                ..Default::default()
+            });
+        let article = season_awards_article(&awards, &awards_league(1), "2026-05-20").unwrap();
+        assert_eq!(article.i18n_params["managerWinRate"], "0");
+    }
 
     fn awards_league(season: u32) -> League {
         League::new("league".into(), "Premier League".into(), season, &[])

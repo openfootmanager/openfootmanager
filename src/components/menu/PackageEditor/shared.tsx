@@ -217,7 +217,7 @@ export const FOCUS_PANEL =
 
 /** A row's icon button: 24px at least, in px because the smallest interface scale shrinks a rem. */
 const ROW_ACTION =
-  "inline-flex min-h-[24px] min-w-[24px] flex-shrink-0 items-center justify-center rounded-md p-1 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+  "inline-flex min-h-[24px] min-w-[24px] flex-shrink-0 items-center justify-center rounded-md p-1 transition-colors motion-reduce:transition-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-focus";
 
 interface EntityRowActionsProps
   extends Pick<
