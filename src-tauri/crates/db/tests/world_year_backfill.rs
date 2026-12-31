@@ -251,25 +251,34 @@ fn counts_from(first_club_on: &str, gates_from: Option<&str>) -> Option<String> 
 }
 
 /// Given an old save of a career opened on 20 November 2027 in a world exported from another, which
-///       holds the day it pays gates from or is from before that was kept
+///       holds the day it pays gates from, or is from before that was kept, or whose manager had a
+///       club in that world from its first day
 /// When it is loaded
 /// Then its first twelve months count from the last 1 July before it opened.
 #[test]
 fn an_old_save_of_a_world_exported_in_its_second_year_counts_from_its_own_opening() {
-    for gates_from in [Some("2027-11-20"), None] {
-        let counted = counts_from("2027-11-20", gates_from);
+    for (first_club_on, gates_from) in [
+        ("2027-11-20", Some("2027-11-20")),
+        ("2027-11-20", None),
+        ("2026-07-01", Some("2027-11-20")),
+    ] {
+        let counted = counts_from(first_club_on, gates_from);
 
-        assert_eq!(counted.as_deref(), Some("2027-07-01"), "{gates_from:?}");
+        assert_eq!(
+            counted.as_deref(),
+            Some("2027-07-01"),
+            "{first_club_on} {gates_from:?}"
+        );
     }
 }
 
 /// Given an old save whose first season has gone on for 17 months, with gates paid from its first
-///       day, from a day an update set a year later, or from no day on record
+///       day or from no day on record
 /// When it is loaded
 /// Then its first twelve months count from the career's first day: its manager was there.
 #[test]
 fn an_old_save_in_a_long_first_season_counts_from_its_first_day() {
-    for gates_from in [Some("2026-07-01"), Some("2027-11-20"), None] {
+    for gates_from in [Some("2026-07-01"), None] {
         assert_eq!(
             counts_from("2026-07-01", gates_from),
             None,

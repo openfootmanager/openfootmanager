@@ -330,24 +330,26 @@ fn rows_of_the_last_rollover(game: &Game) -> Option<EarlierRows> {
 }
 
 /// The day an older save's first run counts from, when it is not the career's first day: its clock
-/// is then that of the career its world was exported from (see [`open_world_year`]). The manager
-/// took the first club on the day the career opened, which tells the two apart, and so does the day
-/// it pays gates from. That one is later in a save from before it was kept, so the earlier of them
-/// counts. A save with neither is told by its age: no first season lasts two years.
+/// is then that of the career its world was exported from (see [`open_world_year`]). A career pays
+/// its gates from the day it opened, which tells the two apart. In a save without that day the
+/// manager's first club does, taken as the career opened, unless the manager had a career in that
+/// world already. A save neither tells apart is told by its age: no first season lasts two years.
 fn first_year_in_an_exported_world(game: &Game) -> Option<Day> {
     let first_day = first_day(game);
+    let counts_from =
+        |opened_on: Day| latest_return_of(first_day, opened_on).filter(|day| *day > first_day);
+    let gates_from = game.gate_settled_from.as_deref();
+    if let Some(opened_on) = gates_from.and_then(Day::parse_lenient) {
+        return counts_from(opened_on);
+    }
     let spells = game.manager.career_history.iter();
-    let opened_on = spells
-        .map(|spell| spell.start_date.as_str())
-        .chain(game.gate_settled_from.as_deref())
-        .filter_map(Day::parse_lenient)
+    let first_club_on = spells
+        .filter_map(|spell| Day::parse_lenient(&spell.start_date))
         .min();
-    let counts_from = latest_return_of(first_day, opened_on.unwrap_or(game.clock.today()))?;
-    let is_exported = match opened_on {
-        Some(_) => counts_from > first_day,
-        None => counts_from.days_since(first_day) >= 2 * DAYS_IN_A_YEAR,
-    };
-    is_exported.then_some(counts_from)
+    let is_too_old = |day: &Day| day.days_since(first_day) >= 2 * DAYS_IN_A_YEAR;
+    first_club_on
+        .and_then(counts_from)
+        .or_else(|| counts_from(game.clock.today()).filter(is_too_old))
 }
 
 /// Works the record out for a save from before it was kept, from what the save does hold. The same
