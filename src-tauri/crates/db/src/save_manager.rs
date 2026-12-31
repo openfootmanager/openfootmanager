@@ -6353,7 +6353,7 @@ mod tests {
         let kickoff = Utc.with_ymd_and_hms(2030, 6, 10, 0, 0, 0).unwrap();
         ofm_core::world_cup::schedule_world_cup(
             &mut game,
-            kickoff,
+            kickoff.into(),
             &ofm_core::world_cup::FORMAT_48,
         );
         game

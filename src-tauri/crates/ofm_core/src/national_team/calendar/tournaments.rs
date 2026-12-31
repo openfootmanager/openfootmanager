@@ -189,5 +189,5 @@ pub(crate) fn settle_retained_calendar(
     let first_day = game.clock.current_date.date_naive();
     settle_tournaments_with_history(game, first_day, published);
     super::settle_friendlies(game, first_day);
-    crate::national_team::international_blackout_around(game, first_day)
+    crate::national_team::international_blackout_around(game, first_day.into())
 }

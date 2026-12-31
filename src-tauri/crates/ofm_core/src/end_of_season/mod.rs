@@ -705,7 +705,7 @@ fn manage_international_calendar(
         {
             crate::world_cup::schedule_world_cup_with_history(
                 game,
-                kickoff,
+                kickoff.into(),
                 &crate::world_cup::FORMAT_48,
                 qualified_field,
                 &published,
@@ -716,12 +716,15 @@ fn manage_international_calendar(
         return;
     }
 
-    let window_dates = crate::national_team::international_window_dates(next_start);
+    let window_dates =
+        crate::national_team::international_window_dates(next_start.date_naive().into());
     if window_dates.is_empty() {
         return;
     }
-    let leads_into_world_cup = crate::world_cup::season_leads_into_world_cup(next_start);
-    let starts_qualifying = crate::world_cup::season_starts_world_cup_qualifying(next_start);
+    let leads_into_world_cup =
+        crate::world_cup::season_leads_into_world_cup(next_start.date_naive().into());
+    let starts_qualifying =
+        crate::world_cup::season_starts_world_cup_qualifying(next_start.date_naive().into());
     let qualifying_in_progress = game
         .competitions
         .iter()
@@ -1806,7 +1809,8 @@ mod tests {
     #[test]
     fn continuing_qualifying_settles_club_matches_before_reload() {
         let mut game = calendar_game(at(2033, 6, 20));
-        let first_windows = crate::national_team::international_window_dates(at(2032, 7, 1));
+        let first_windows =
+            crate::national_team::international_window_dates(at(2032, 7, 1).date_naive().into());
         crate::world_cup::schedule_world_cup_qualifying(&mut game, 2034, &first_windows);
         let qualifier = game
             .competitions
@@ -1963,10 +1967,8 @@ mod tests {
         assert!(crate::world_cup::is_world_cup_summer(
             (game.clock.current_date + Duration::days(2)).year()
         ));
-        let blackout = crate::national_team::international_blackout_around(
-            &game,
-            game.clock.current_date.date_naive(),
-        );
+        let blackout =
+            crate::national_team::international_blackout_around(&game, game.clock.today());
         assert!(blackout.contains(&chrono::NaiveDate::from_ymd_opt(2034, 9, 9).unwrap()));
 
         regenerate_competitions_for_new_season(&mut game, 2035, at(2034, 6, 29));
@@ -1981,10 +1983,8 @@ mod tests {
             fixture.date, "2034-09-09",
             "the rollover must move the window fixture"
         );
-        let blackout = crate::national_team::international_blackout_around(
-            &game,
-            game.clock.current_date.date_naive(),
-        );
+        let blackout =
+            crate::national_team::international_blackout_around(&game, game.clock.today());
         for fixture in game
             .competitions
             .iter()
@@ -2141,10 +2141,8 @@ mod tests {
 
         regenerate_competitions_for_new_season(&mut game, season + 1, at(2034, 7, 1));
 
-        let blackout = crate::national_team::international_blackout_around(
-            &game,
-            game.clock.current_date.date_naive(),
-        );
+        let blackout =
+            crate::national_team::international_blackout_around(&game, game.clock.today());
         let mut after = game.competitions[0].clone();
         assert_eq!(after.fixtures.len(), renewed.fixtures.len());
         for (fixture, original) in after.fixtures.iter_mut().zip(&renewed.fixtures) {

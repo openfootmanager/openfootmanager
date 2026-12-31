@@ -914,7 +914,11 @@ fn a_new_world_cup_publishes_dates_without_false_postponements() {
     let mut game = tournament_game(false);
     game.competitions.clear();
     let kickoff = game.clock.current_date;
-    ofm_core::world_cup::schedule_world_cup(&mut game, kickoff, &ofm_core::world_cup::FORMAT_16);
+    ofm_core::world_cup::schedule_world_cup(
+        &mut game,
+        kickoff.into(),
+        &ofm_core::world_cup::FORMAT_16,
+    );
     let fixtures = &game.competitions[0].fixtures;
     assert_eq!(fixtures.len(), 24);
     assert!(

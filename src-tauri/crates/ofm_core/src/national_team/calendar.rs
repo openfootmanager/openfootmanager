@@ -190,9 +190,8 @@ fn tournament_bookings(game: &Game, first_day: NaiveDate) -> Bookings<'_> {
         }
         // Reserve the finals' undrawn rounds too; a friendly must not claim their future dates.
         if let Some((first, last)) = crate::world_cup::finals_period(competition) {
-            let first = first.max(horizon);
-            let days: Vec<NaiveDate> = (0..=(last - first).num_days())
-                .map(|offset| first + chrono::Duration::days(offset))
+            let days: Vec<NaiveDate> = super::finals_days(first.max(horizon.into()), last)
+                .map(Into::into)
                 .collect();
             for nation in &competition.participant_ids {
                 bookings.book_days(nation, &days);
@@ -489,7 +488,7 @@ mod tests {
         ];
         assert_eq!(
             crate::world_cup::finals_period(&finals),
-            Some((day(12), day(15)))
+            Some((day(12).into(), day(15).into()))
         );
         game.competitions.push(finals);
 

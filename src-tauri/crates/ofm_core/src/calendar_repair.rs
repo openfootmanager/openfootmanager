@@ -16,7 +16,8 @@ pub fn repair_loaded_calendar(game: &mut Game) -> usize {
     let first_day_to_play = game.clock.current_date.date_naive();
     let national_moves = crate::national_team::settle_tournaments(game, first_day_to_play)
         + crate::national_team::settle_friendlies(game, first_day_to_play);
-    let blackout = crate::national_team::international_blackout_around(game, first_day_to_play);
+    let blackout =
+        crate::national_team::international_blackout_around(game, first_day_to_play.into());
     let fixtures_before: usize = game.competitions.iter().map(|c| c.fixtures.len()).sum();
 
     let moved = calendar_reconcile::settle_calendar(

@@ -224,20 +224,19 @@ fn ensure_international_windows(game: &mut Game, retained: &std::collections::Ha
     let opens_in_world_cup_summer =
         crate::world_cup::is_world_cup_summer(now.year()) && (6..=8).contains(&now.month());
     if opens_in_world_cup_summer
-        && crate::world_cup::schedule_world_cup_if_due(game, now + Duration::days(2))
+        && crate::world_cup::schedule_world_cup_if_due(game, (now + Duration::days(2)).into())
     {
         crate::national_team::settle_tournaments(game, now.date_naive());
         crate::national_team::settle_friendlies(game, now.date_naive());
-        let blackout = crate::national_team::international_blackout_around(
-            game,
-            game.clock.current_date.date_naive(),
-        );
+        let blackout =
+            crate::national_team::international_blackout_around(game, game.clock.today());
         settle_club_calendar(game, &blackout, retained);
         return;
     }
 
-    let window_dates =
-        crate::national_team::international_window_dates(preseason_season_start(&game.clock));
+    let window_dates = crate::national_team::international_window_dates(
+        preseason_season_start(&game.clock).date_naive().into(),
+    );
     if window_dates.is_empty() {
         return;
     }
@@ -250,10 +249,12 @@ fn ensure_international_windows(game: &mut Game, retained: &std::collections::Ha
         .competitions
         .iter()
         .any(crate::world_cup::is_world_cup_qualifying);
-    let leads_into_world_cup =
-        crate::world_cup::season_leads_into_world_cup(preseason_season_start(&game.clock));
-    let starts_qualifying =
-        crate::world_cup::season_starts_world_cup_qualifying(preseason_season_start(&game.clock));
+    let leads_into_world_cup = crate::world_cup::season_leads_into_world_cup(
+        preseason_season_start(&game.clock).date_naive().into(),
+    );
+    let starts_qualifying = crate::world_cup::season_starts_world_cup_qualifying(
+        preseason_season_start(&game.clock).date_naive().into(),
+    );
     if needs_fixtures && !qualifying_running {
         // A career starting two seasons before a World Cup opens with the full
         // home-and-away qualifying campaign; one starting the season before
@@ -290,10 +291,7 @@ fn ensure_international_windows(game: &mut Game, retained: &std::collections::Ha
 
     // Qualifying spreads each window's matches across a multi-day block, so club
     // fixtures must keep clear of the whole span rather than just the openers.
-    let blackout = crate::national_team::international_blackout_around(
-        game,
-        game.clock.current_date.date_naive(),
-    );
+    let blackout = crate::national_team::international_blackout_around(game, game.clock.today());
     place_club_calendar(game, &blackout, retained);
 }
 
@@ -1314,10 +1312,8 @@ mod tests {
         };
         let before = ids(&game);
         assert!(!before.is_empty());
-        let blackout = crate::national_team::international_blackout_around(
-            &game,
-            game.clock.current_date.date_naive(),
-        );
+        let blackout =
+            crate::national_team::international_blackout_around(&game, game.clock.today());
         place_club_calendar(&mut game, &blackout, &Default::default());
         assert_eq!(
             ids(&game),

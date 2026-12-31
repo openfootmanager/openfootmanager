@@ -80,7 +80,7 @@ pub(super) fn announce_inter_confed_playoff(game: &mut Game, year: u32, winners:
         .map(|code| nations::nation_display_name(code))
         .collect();
     params.insert("nations".to_string(), names.join(", "));
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
     game.news.push(
         NewsArticle::new(
             news_id,

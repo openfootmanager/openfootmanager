@@ -103,7 +103,7 @@ fn reconcile_from(
     first_day: NaiveDate,
     shown: &ShownFixtures,
 ) -> bool {
-    let blackout = crate::national_team::international_blackout_around(game, day);
+    let blackout = crate::national_team::international_blackout_around(game, day.into());
     let before = calendar_fingerprint(game, &blackout);
     if game.calendar_fingerprint == Some(before) {
         return false;

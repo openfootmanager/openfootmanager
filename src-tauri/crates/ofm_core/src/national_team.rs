@@ -14,7 +14,7 @@ pub(crate) use calendar::{
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Datelike, Utc};
+use domain::date::Day;
 use domain::league::{FixtureStatus, GoalEvent, MatchResult};
 use domain::national_team::NationalTeam;
 use domain::player::Player;
@@ -33,7 +33,7 @@ const NATIONAL_TEAM_FORMATION: &str = "4-4-2";
 /// September, October and November, then spring windows in March and June of
 /// the following calendar year. `season_start` is the club season's start
 /// (around August), so all five windows fall within the season.
-pub fn international_window_dates(season_start: DateTime<Utc>) -> Vec<String> {
+pub fn international_window_dates(season_start: Day) -> Vec<String> {
     let start_year = season_start.year();
     let windows = [
         (start_year, 9, 9),
@@ -44,10 +44,7 @@ pub fn international_window_dates(season_start: DateTime<Utc>) -> Vec<String> {
     ];
     windows
         .iter()
-        .filter_map(|(year, month, day)| {
-            chrono::NaiveDate::from_ymd_opt(*year, *month, *day)
-                .map(|date| date.format("%Y-%m-%d").to_string())
-        })
+        .filter_map(|(year, month, day)| Day::from_ymd(*year, *month, *day).map(Day::to_iso))
         .collect()
 }
 
@@ -64,12 +61,10 @@ pub const INTERNATIONAL_WINDOW_SPAN_DAYS: i64 = 5;
 pub fn international_window_span_dates(window_dates: &[String]) -> Vec<String> {
     window_dates
         .iter()
-        .filter_map(|date| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok())
+        .filter_map(|date| Day::parse_lenient(date))
         .flat_map(|date| {
-            (0..INTERNATIONAL_WINDOW_SPAN_DAYS).filter_map(move |offset| {
-                date.checked_add_signed(chrono::Duration::days(offset))
-                    .map(|day| day.format("%Y-%m-%d").to_string())
-            })
+            (0..INTERNATIONAL_WINDOW_SPAN_DAYS)
+                .filter_map(move |offset| date.checked_add_days(offset).map(Day::to_iso))
         })
         .collect()
 }
@@ -79,9 +74,9 @@ pub fn international_window_span_dates(window_dates: &[String]) -> Vec<String> {
 /// is (or is about to be) played on them. The one definition, shared by world creation and the
 /// season rollover.
 pub fn international_blackout_dates(
-    season_start: DateTime<Utc>,
+    season_start: Day,
     qualifying_in_progress: bool,
-) -> std::collections::BTreeSet<chrono::NaiveDate> {
+) -> std::collections::BTreeSet<Day> {
     let window_dates = international_window_dates(season_start);
     let blocks = qualifying_in_progress
         || crate::world_cup::season_leads_into_world_cup(season_start)
@@ -93,8 +88,12 @@ pub fn international_blackout_dates(
     };
     dates
         .iter()
-        .filter_map(|date| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok())
+        .filter_map(|date| Day::parse_lenient(date))
         .collect()
+}
+
+fn finals_days(first: Day, last: Day) -> impl Iterator<Item = Day> {
+    (0..=last.days_since(first)).map(move |offset| first.add_days(offset))
 }
 
 /// Dates club football keeps clear of from the season before `today` to the season of the last
@@ -103,7 +102,7 @@ pub fn international_blackout_dates(
 /// window to its whole block.
 pub fn international_blackout_around(
     game: &Game,
-    today: chrono::NaiveDate,
+    today: Day,
 ) -> std::collections::BTreeSet<chrono::NaiveDate> {
     let competitions = &game.competitions;
     let qualifying = competitions
@@ -117,29 +116,17 @@ pub fn international_blackout_around(
         .unwrap_or(today.year())
         .max(today.year());
     let mut blackout: std::collections::BTreeSet<_> = (today.year() - 1..=last_fixture_year)
-        .filter_map(|year| chrono::NaiveDate::from_ymd_opt(year, 7, 1))
-        .filter_map(|start| start.and_hms_opt(0, 0, 0))
-        .flat_map(|start| {
-            international_blackout_dates(
-                DateTime::from_naive_utc_and_offset(start, Utc),
-                qualifying,
-            )
-        })
+        .filter_map(|year| Day::from_ymd(year, 7, 1))
+        .flat_map(|start| international_blackout_dates(start, qualifying))
         .collect();
     for (first, last) in competitions
         .iter()
         .filter_map(crate::world_cup::finals_period)
     {
-        for offset in 0..=(last - first).num_days() {
-            if let Some(date) = first.checked_add_signed(chrono::Duration::days(offset)) {
-                blackout.insert(date);
-            }
-        }
+        blackout.extend(finals_days(first, last));
     }
     let rest = crate::calendar_booking::MIN_GAP_DAYS - 1;
-    let horizon = today
-        .checked_sub_days(chrono::Days::new(rest as u64))
-        .unwrap_or(today);
+    let horizon = today.checked_add_days(-rest).unwrap_or(today);
     for fixture in game
         .national_teams
         .iter()
@@ -151,17 +138,17 @@ pub fn international_blackout_around(
                 .flat_map(|c| &c.fixtures),
         )
     {
-        if let Ok(date) = chrono::NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d")
+        if let Some(date) = Day::parse_lenient(&fixture.date)
             && date >= horizon
         {
             for offset in -rest..=rest {
-                if let Some(day) = date.checked_add_signed(chrono::Duration::days(offset)) {
+                if let Some(day) = date.checked_add_days(offset) {
                     blackout.insert(day);
                 }
             }
         }
     }
-    blackout
+    blackout.into_iter().map(Into::into).collect()
 }
 
 /// Schedule one friendly per international window for every national team that
@@ -180,8 +167,8 @@ pub fn schedule_national_team_friendlies(
 /// Simulate every national-team fixture due on `today`, applying full carry-back
 /// to the called-up club players. Returns the number of fixtures simulated.
 pub fn process_national_team_fixtures_due(game: &mut Game, today: &str) -> usize {
-    if let Ok(day) = chrono::NaiveDate::parse_from_str(today, "%Y-%m-%d") {
-        settle_for_replay(game, day);
+    if let Some(day) = Day::parse_lenient(today) {
+        settle_for_replay(game, day.into());
     }
     let due: Vec<(usize, usize)> = game
         .national_teams
@@ -523,7 +510,7 @@ fn shuffle(items: &mut [usize], rng: &mut impl Rng) {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::TimeZone;
+
     use domain::league::{Fixture, FixtureCompetition};
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position};
@@ -535,7 +522,7 @@ mod tests {
     #[test]
     fn an_active_world_cup_reserves_its_tournament_dates() {
         let mut game = empty_game();
-        let kickoff = Utc.with_ymd_and_hms(2026, 6, 20, 0, 0, 0).unwrap();
+        let kickoff = Day::from_ymd(2026, 6, 20).unwrap().midnight();
         crate::world_cup::schedule_world_cup(&mut game, kickoff, &crate::world_cup::FORMAT_48);
         let cup = game
             .competitions
@@ -545,21 +532,21 @@ mod tests {
         let mut dates: Vec<_> = cup
             .fixtures
             .iter()
-            .map(|f| chrono::NaiveDate::parse_from_str(&f.date, "%Y-%m-%d").unwrap())
+            .map(|f| Day::parse_lenient(&f.date).unwrap())
             .collect();
         dates.sort();
         let first = *dates.first().expect("the finals have fixtures");
         let last = *dates.last().unwrap();
         assert!(last > first);
-        let blackout = international_blackout_around(&game, kickoff.date_naive());
+        let blackout = international_blackout_around(&game, kickoff.day());
         // A 48-team finals has five knockout rounds; with the configured gaps and
         // four ties per day, the final lands 19 days after the last group game.
-        let final_day = last + chrono::Duration::days(19);
-        for day in 0..=(final_day - first).num_days() {
-            let date = first + chrono::Duration::days(day);
+        let final_day = last.add_days(19);
+        for day in 0..=final_day.days_since(first) {
+            let date = first.add_days(day);
             assert!(
-                blackout.contains(&date),
-                "World Cup date {date} is not reserved"
+                blackout.contains(&date.into()),
+                "World Cup date {date:?} is not reserved"
             );
         }
     }
@@ -625,7 +612,7 @@ mod tests {
     }
 
     fn empty_game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 9, 9, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 9, 9).unwrap().noon().into());
         let manager = Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),
@@ -703,9 +690,19 @@ mod tests {
         assert_eq!(away, vec![2, 1]);
     }
 
+    /// Given a window at the calendar limit, when expanded, then only representable days remain.
+    #[test]
+    fn an_international_window_stops_at_the_last_day() {
+        let last = Day::MAX.to_iso();
+        assert_eq!(
+            international_window_span_dates(std::slice::from_ref(&last)),
+            vec![last]
+        );
+    }
+
     #[test]
     fn international_window_dates_are_five_in_season_order() {
-        let season_start = Utc.with_ymd_and_hms(2026, 8, 1, 0, 0, 0).unwrap();
+        let season_start = Day::from_ymd(2026, 8, 1).unwrap();
         let dates = international_window_dates(season_start);
 
         assert_eq!(dates.len(), 5);
@@ -729,7 +726,7 @@ mod tests {
     #[test]
     fn national_blackouts_skip_history_before_the_rest_horizon() {
         let mut game = empty_game();
-        game.clock.current_date = Utc.with_ymd_and_hms(2031, 6, 11, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2031, 6, 11).unwrap().noon().into();
         let mut team = make_national_team("nt-eng", "ENG", &["p1"]);
         for (id, date) in [
             ("old", "2020-01-01"),
@@ -749,14 +746,14 @@ mod tests {
             });
         }
         game.national_teams.push(team);
-        let blackout = international_blackout_around(&game, game.clock.current_date.date_naive());
-        assert!(blackout.contains(&chrono::NaiveDate::from_ymd_opt(2031, 6, 11).unwrap()));
+        let blackout = international_blackout_around(&game, game.clock.today());
+        assert!(blackout.contains(&Day::from_ymd(2031, 6, 11).unwrap().into()));
         assert!(
-            !blackout.contains(&chrono::NaiveDate::from_ymd_opt(2020, 1, 1).unwrap()),
+            !blackout.contains(&Day::from_ymd(2020, 1, 1).unwrap().into()),
             "old history must not enlarge the blackout"
         );
         assert!(
-            !blackout.contains(&chrono::NaiveDate::from_ymd_opt(2031, 6, 6).unwrap()),
+            !blackout.contains(&Day::from_ymd(2031, 6, 6).unwrap().into()),
             "a fixture before the cutoff contributes no blackout dates"
         );
         assert_eq!(game.national_teams[0].fixtures.len(), 3);
