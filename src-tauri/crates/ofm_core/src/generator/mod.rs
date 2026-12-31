@@ -137,8 +137,8 @@ fn normalize_opening_contracts(
     let Some(start) = chrono::NaiveDate::from_ymd_opt(opening_year, 1, 1) else {
         return;
     };
-    let Some((first_summer, second_summer)) = crate::contracts::contract_end_after(start, 1)
-        .zip(crate::contracts::contract_end_after(start, 2))
+    let Some((first_summer, second_summer)) = crate::contracts::contract_end_after(start.into(), 1)
+        .zip(crate::contracts::contract_end_after(start.into(), 2))
     else {
         return;
     };

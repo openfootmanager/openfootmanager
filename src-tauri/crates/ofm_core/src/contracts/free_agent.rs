@@ -28,7 +28,7 @@ pub fn project_free_agent_contract_impact(
 pub fn free_agent_opening_offer(game: &Game, player_id: &str) -> Result<RenewalOffer, String> {
     let team = managed_team(game)?;
     let player = free_agent(game, player_id)?;
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     Ok(RenewalOffer {
         weekly_wage: expected_wage(player, team, today),
         contract_years: expected_contract_years(player, today),
@@ -63,9 +63,9 @@ pub fn offer_free_agent_contract(
     let team = managed_team(game)?.clone();
     let player_index = free_agent_index(game, player_id)?;
 
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     let cooled_off = cool_stale_renewal_session(&mut game.players[player_index], current_date);
-    let today = current_date.format("%Y-%m-%d").to_string();
+    let today = current_date.to_iso();
     let round = next_renewal_round(&game.players[player_index], Some(today.as_str()));
     let expected_wage = expected_wage(&game.players[player_index], &team, current_date);
     let expected_years = expected_contract_years(&game.players[player_index], current_date);
@@ -263,7 +263,7 @@ pub(crate) fn sign_free_agent(
     team: &Team,
     weekly_wage: u32,
     contract_years: u32,
-    current_date: NaiveDate,
+    current_date: Day,
 ) -> Result<(), String> {
     let new_contract_end = contract_end_after(current_date, contract_years)
         .ok_or(ERR_UNABLE_TO_CALCULATE_CONTRACT_END_DATE.to_string())?;

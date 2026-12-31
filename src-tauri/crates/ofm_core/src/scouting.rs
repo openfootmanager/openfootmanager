@@ -893,7 +893,7 @@ pub fn apply_youth_recruitment_response(
             // Signing him is a contract made mid-career, so it goes in his history. He
             // signs on the terms he was generated with when those are still in the
             // future, and on the club's standard terms when they are not.
-            let today = game.clock.current_date.date_naive();
+            let today = game.clock.today();
             if let Some(team) = game
                 .teams
                 .iter()

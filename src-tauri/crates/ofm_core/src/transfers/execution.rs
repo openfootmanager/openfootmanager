@@ -245,7 +245,7 @@ pub(super) fn buyers_standard_terms(
     player: &Player,
     buyer_team_id: &str,
     offered_wage: u32,
-) -> Result<(Team, u32, NaiveDate), String> {
+) -> Result<(Team, u32, domain::date::Day), String> {
     let buyer = game
         .teams
         .iter()
@@ -254,13 +254,8 @@ pub(super) fn buyers_standard_terms(
         .ok_or("be.error.teamNotFound")?;
     // A bid that named a wage keeps it; a bid that named none (0) gets the wage
     // the player would expect from this club on the day the terms are asked.
-    let (wage, end) = standard_contract_terms(
-        player,
-        &buyer,
-        game.clock.current_date.date_naive(),
-        offered_wage,
-    )
-    .ok_or(ERR_UNABLE_TO_CALCULATE_CONTRACT_END_DATE)?;
+    let (wage, end) = standard_contract_terms(player, &buyer, game.clock.today(), offered_wage)
+        .ok_or(ERR_UNABLE_TO_CALCULATE_CONTRACT_END_DATE)?;
     Ok((buyer, wage, end))
 }
 
@@ -306,7 +301,7 @@ pub(super) fn buyer_can_pay_standard_wage(
     facts: &BuyerWageFacts,
     today: NaiveDate,
 ) -> bool {
-    standard_contract_terms(player, buyer, today, 0)
+    standard_contract_terms(player, buyer, today.into(), 0)
         .is_some_and(|(wage, _)| facts.purchase_verdict(buyer, player, wage).permits())
 }
 
@@ -317,7 +312,7 @@ pub(super) fn buyers_contract_terms(
     player: &Player,
     buyer_team_id: &str,
     offered_wage: u32,
-) -> Result<(Team, u32, NaiveDate), String> {
+) -> Result<(Team, u32, domain::date::Day), String> {
     let (buyer, wage, end) = buyers_standard_terms(game, player, buyer_team_id, offered_wage)?;
     if !purchase_wage_policy_verdict(game, &buyer, player, wage).permits() {
         return Err(renewal_wage_policy_error_message(&buyer));
@@ -394,7 +389,7 @@ pub(super) fn execute_transfer(
         buyers_contract_terms(game, &player_snapshot, to_team_id, offered_wage)?;
 
     let fee_i64 = i64::try_from(fee).map_err(|_| "be.error.finance.amountOverflow".to_string())?;
-    let date = game.clock.current_date.date_naive();
+    let date = game.clock.today();
     // Cash only. The season limit stays put: spent is these TransferFee posts.
     crate::finances::post_all(
         game,
@@ -403,13 +398,13 @@ pub(super) fn execute_transfer(
                 to_team_id,
                 -fee_i64,
                 crate::finances::CashKind::TransferFeeOut,
-                date.into(),
+                date,
             ),
             crate::finances::PostRequest::new(
                 from_team_id,
                 fee_i64,
                 crate::finances::CashKind::TransferFeeIn,
-                date.into(),
+                date,
             ),
         ],
     )?;

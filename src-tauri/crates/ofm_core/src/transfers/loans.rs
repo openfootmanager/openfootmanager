@@ -752,10 +752,10 @@ struct LoanPurchaseTerms {
     from_team_name: String,
     to_team_name: String,
     today: String,
-    date: NaiveDate,
+    date: domain::date::Day,
     buying_club: Team,
     new_wage: u32,
-    new_contract_end: NaiveDate,
+    new_contract_end: domain::date::Day,
 }
 fn prepare_loan_purchase(
     game: &Game,
@@ -819,7 +819,7 @@ fn prepare_loan_purchase(
         .map(|team| team.name.clone())
         .unwrap_or_else(|| buying_team_id.to_string());
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    let date = game.clock.current_date.date_naive();
+    let date = game.clock.today();
     // The buyer's terms, and the board's say on them, settled before any money moves.
     // The option names a fee and nothing else.
     let (buying_club, new_wage, new_contract_end) =
@@ -849,13 +849,13 @@ fn apply_loan_purchase(game: &mut Game, terms: &LoanPurchaseTerms) -> Result<(),
                 terms.buying_team_id.as_str(),
                 -terms.fee_i64,
                 crate::finances::CashKind::TransferFeeOut,
-                terms.date.into(),
+                terms.date,
             ),
             crate::finances::PostRequest::new(
                 terms.parent_team_id.as_str(),
                 terms.fee_i64,
                 crate::finances::CashKind::TransferFeeIn,
-                terms.date.into(),
+                terms.date,
             ),
         ],
     )?;

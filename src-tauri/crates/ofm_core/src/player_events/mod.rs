@@ -36,7 +36,7 @@ pub fn generate_takeover_contract_review_message(game: &mut Game) {
         return;
     }
 
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     let mut total_expiring_this_season = 0;
     let mut urgent_contracts = 0;
     let mut final_weeks_contracts = 0;
@@ -104,7 +104,7 @@ pub fn generate_contract_concern_messages(game: &mut Game, apply_morale_pressure
             continue;
         }
 
-        let Some(stage) = contract_warning_stage(player.contract_end(), current_date) else {
+        let Some(stage) = contract_warning_stage(player.contract_end(), current_date.into()) else {
             continue;
         };
 

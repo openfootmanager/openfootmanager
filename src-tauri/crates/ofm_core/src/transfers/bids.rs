@@ -454,7 +454,7 @@ pub fn project_transfer_bid_financial_impact(
     // Using the seller's current wage here would also reveal it through the projected bill.
     let standard_terms = buyers_standard_terms(game, player, &team.id, 0).ok();
     let incoming_wage = i64::from(standard_terms.as_ref().map_or_else(
-        || crate::contracts::expected_wage(player, team, game.clock.current_date.date_naive()),
+        || crate::contracts::expected_wage(player, team, game.clock.today()),
         |(_, wage, _)| *wage,
     ));
     let blocked_by_wage_policy = standard_terms.as_ref().is_some_and(|(buyer, wage, _)| {
@@ -1497,11 +1497,8 @@ mod acceptance_tests {
     fn a_deferred_counter_keeps_the_buyers_wage() {
         let mut game = acceptance_game("team1", true);
         let id = incoming_transfer(&mut game);
-        let expected = crate::contracts::expected_wage(
-            &game.players[0],
-            &game.teams[1],
-            game.clock.current_date.date_naive(),
-        );
+        let expected =
+            crate::contracts::expected_wage(&game.players[0], &game.teams[1], game.clock.today());
         assert!(expected > 0);
 
         counter_offer(&mut game, "player-award", &id, 650_001).unwrap();

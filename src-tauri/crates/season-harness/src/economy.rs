@@ -254,7 +254,7 @@ pub fn squad_sizes(game: &Game) -> HashMap<&str, usize> {
 }
 
 fn expiring_contracts(game: &Game) -> HashMap<&str, usize> {
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     let mut counts = HashMap::new();
     for player in &game.players {
         if let Some(club) = player.contract_club_id()
