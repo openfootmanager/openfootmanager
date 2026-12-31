@@ -13,6 +13,7 @@ import * as portraits from "../services/portraitService";
 import {
   createBackendFinanceSnapshot,
   createGameState,
+  foreignLeagueStillPlaying,
   installRecordingStorage,
 } from "./Dashboard.testFixtures";
 
@@ -55,6 +56,15 @@ vi.mock("../components/dashboard/DashboardTabContent", () => ({
     <output aria-label="Visited pages">{[...viewModel.visitedOnboardingTabs].join(", ")}</output>
   ),
 }));
+
+vi.mock("../components/teamProfile", () => ({
+  default: ({ onSelectPlayer }: { onSelectPlayer: (id: string) => void }) => (
+    <button type="button" onClick={() => onSelectPlayer("player-1")}>
+      Open striker
+    </button>
+  ),
+}));
+vi.mock("../components/playerProfile/PlayerProfile", () => ({ default: () => null }));
 
 let game = createGameState();
 let answers: Record<string, () => unknown>;
@@ -389,4 +399,63 @@ it("prewarms portraits once per key and cancels on replacement and unmount", asy
   expect(cancelFirst.mock.invocationCallOrder[0]).toBeLessThan(queue.mock.invocationCallOrder[1]);
   page.unmount();
   expect(cancelSecond).toHaveBeenCalledOnce();
+});
+
+/** Given the club's Squad page, when the manager loses the job, then Home replaces Squad. */
+it("returns to Home after losing the job on a club page", async () => {
+  await openDashboard("Squad");
+  expect(screen.getByRole("heading", { name: "Squad" })).toBeVisible();
+  game = { ...game, manager: { ...game.manager, team_id: null } };
+  answers.get_career_stage = () => "unemployed";
+  await refresh();
+  expect(screen.getByRole("heading", { name: "Home" })).toBeVisible();
+  expect(button("Home")).toHaveAttribute("aria-current", "page");
+  expect(navigate).not.toHaveBeenCalled();
+});
+
+/** Given the Inbox, when the manager loses the job, then the open page remains available. */
+it("keeps a non-club page after losing the job", async () => {
+  await openDashboard("Inbox");
+  game = { ...game, manager: { ...game.manager, team_id: null } };
+  answers.get_career_stage = () => "unemployed";
+  await refresh();
+  expect(screen.queryByRole("button", { name: "Squad" })).toBeNull();
+  expect(screen.getByRole("heading", { name: "Inbox" })).toBeVisible();
+});
+
+/** Given a club found by search, when its player opens, then Back returns to that club. */
+it("keeps the searched club behind the player opened from it", async () => {
+  await openDashboard();
+  const search = screen.getByRole("textbox", { name: i18n.t("common.search") });
+  fireEvent.focus(search);
+  fireEvent.change(search, { target: { value: "Alpha" } });
+  fireEvent.click(button(/Alpha FC/));
+  expect(screen.getByRole("heading", { name: "Alpha FC" })).toBeVisible();
+  fireEvent.click(button("Open striker"));
+  expect(screen.getByRole("heading", { name: "J. Smith" })).toBeVisible();
+  fireEvent.click(button(i18n.t("common.back")));
+  expect(screen.getByRole("heading", { name: "Alpha FC" })).toBeVisible();
+});
+
+/** Given a match today, when the player picks spectator mode, then the choice reaches confirmation. */
+it("closes the mode menu and confirms the match in the selected mode", async () => {
+  const league = foreignLeagueStillPlaying();
+  league.fixtures = [
+    {
+      ...league.fixtures[1],
+      date: "2026-07-10",
+      home_team_id: "team-1",
+      away_team_id: "team-2",
+    },
+  ];
+  game = { ...game, competitions: [league] };
+  await openDashboard();
+  const toggle = button(i18n.t("dashboard.matchModeMenu"));
+  fireEvent.click(toggle);
+  fireEvent.click(button(/^Watch as Spectator/));
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(button(i18n.t("continueMenu.watchSpectator")));
+  expect(screen.getByRole("dialog", { name: "Match Day" })).toHaveTextContent(
+    i18n.t("continueMenu.watchSpectatorDesc"),
+  );
 });
