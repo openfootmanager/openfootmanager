@@ -1156,7 +1156,7 @@ pub(crate) fn apply_loan_development(
     }
 
     if attribute_gains > 0 {
-        crate::player_rating::refresh_player_derived(player, on);
+        crate::player_rating::refresh_player_derived(player, on.into());
     }
 
     (ovr_before, player.ovr, attribute_gains)
@@ -1462,7 +1462,7 @@ mod tests {
         );
         player.potential = 99;
         let on = chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap();
-        crate::player_rating::refresh_player_derived(&mut player, on);
+        crate::player_rating::refresh_player_derived(&mut player, on.into());
         player.potential = 99;
 
         let (ovr_before, ovr_after, gains) = apply_loan_development(&mut player, 500, on, 900, 10);

@@ -319,7 +319,7 @@ fn backfill_derived_player_facts(game: &mut Game, save_id: &str) -> bool {
 
     // Backfill OVR/potential for players from older saves that don't have them yet.
     // Ages are reckoned on the game clock's date.
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     let backfill_count = game.players.iter().filter(|p| p.ovr == 0).count();
     if backfill_count > 0 {
         for player in game.players.iter_mut() {

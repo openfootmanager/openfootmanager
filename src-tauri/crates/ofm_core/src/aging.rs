@@ -145,7 +145,7 @@ pub fn apply_seasonal_aging(game: &mut Game, current_date: NaiveDate, season: u3
             &iso(current_date),
         );
         crate::development::develop_one_season(player, age, world_seed, &mut stream);
-        crate::player_rating::refresh_player_derived(player, current_date);
+        crate::player_rating::refresh_player_derived(player, current_date.into());
 
         // A loan follows the borrower. The missed review travels with the player even
         // if his next move puts him on another unfinished calendar.
@@ -501,7 +501,7 @@ mod tests {
                 player.stage_contract_end(Some("2030-06-30".to_string()));
                 crate::player_rating::refresh_player_derived(
                     &mut player,
-                    chrono::NaiveDate::from_ymd_opt(2026, 5, 20).unwrap(),
+                    chrono::NaiveDate::from_ymd_opt(2026, 5, 20).unwrap().into(),
                 );
                 player.potential = potential;
                 player

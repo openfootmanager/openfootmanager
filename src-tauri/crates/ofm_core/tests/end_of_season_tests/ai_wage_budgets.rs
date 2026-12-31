@@ -29,7 +29,7 @@ fn the_rollover_sets_the_ai_clubs_budget_from_the_squad_it_ends_with() {
     veteran.attributes.passing = 70;
     ofm_core::player_rating::refresh_player_derived(
         &mut veteran,
-        chrono::NaiveDate::from_ymd_opt(2026, 5, 20).unwrap(),
+        chrono::NaiveDate::from_ymd_opt(2026, 5, 20).unwrap().into(),
     );
     let mut youngster = make_player("kid", "Kid", "team2", Position::Midfielder);
     youngster.date_of_birth = "2008-01-01".to_string();

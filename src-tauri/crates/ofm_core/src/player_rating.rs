@@ -1,4 +1,5 @@
 use crate::player_tier::{PlayerTier, player_tier};
+use domain::date::Day;
 use domain::player::{
     AttributeKey, Footedness, Player, PlayerAttributes, PlayerTrait, Position, WEAK_FOOT_MAX,
     WEAK_FOOT_MIN,
@@ -175,12 +176,12 @@ fn slots_with_overrides(slots: Vec<Position>, overrides: &[Position]) -> Vec<Pos
 ///
 /// Ages are reckoned on `on`: the game's date, or `domain::age::season_midpoint` when only a
 /// year is known.
-pub fn refresh_player_derived(player: &mut Player, on: chrono::NaiveDate) {
+pub fn refresh_player_derived(player: &mut Player, on: Day) {
     // 1. Compute position-weighted OVR
     let ovr = natural_rating_from(player, &player.attributes);
 
     // 2. Compute potential if not yet set (initial generation or legacy saves)
-    let age = domain::age::playing_age(on, &player.date_of_birth);
+    let age = domain::age::playing_age(on.into(), &player.date_of_birth);
     let potential = if player.potential == 0 {
         // A player with no potential yet (a legacy save, a hand-built player): drawn from
         // the player's own id, so the same player gets the same ceiling every time.
@@ -206,8 +207,8 @@ pub fn refresh_player_derived(player: &mut Player, on: chrono::NaiveDate) {
 /// Apply the wonderkid rule to a player's stored traits without touching anything else: add the tag
 /// when he qualifies and lacks it, take it off when he has it and no longer qualifies. `true` when a
 /// trait changed. Used on load, so a save written under an older rule is judged by the current one.
-pub fn reconcile_wonderkid_trait(player: &mut Player, on: chrono::NaiveDate) -> bool {
-    let age = domain::age::playing_age(on, &player.date_of_birth);
+pub fn reconcile_wonderkid_trait(player: &mut Player, on: Day) -> bool {
+    let age = domain::age::playing_age(on.into(), &player.date_of_birth);
     let qualifies = qualifies_for_wonderkid(age, player.potential, player.ovr);
     let tagged = player.traits.contains(&PlayerTrait::Wonderkid);
     match (qualifies, tagged) {
@@ -1961,6 +1962,21 @@ mod tests {
         assert_eq!(slots[10], Position::Striker);
     }
 
+    /// Given a leap day birth, when the player turns 21 on 1 March, then his youth tag expires.
+    #[test]
+    fn a_leap_day_wonderkid_keeps_his_tag_through_february() {
+        let mut player = make_player(Position::Striker);
+        player.date_of_birth = "2004-2-29".to_string();
+        player.potential = 95;
+        refresh_player_derived(&mut player, Day::from_ymd(2025, 2, 28).unwrap());
+        assert!(player.traits.contains(&PlayerTrait::Wonderkid));
+        assert!(reconcile_wonderkid_trait(
+            &mut player,
+            Day::from_ymd(2025, 3, 1).unwrap()
+        ));
+        assert!(!player.traits.contains(&PlayerTrait::Wonderkid));
+    }
+
     /// Given a high-potential player born in December of the year he turns 21, when his derived
     /// ratings are refreshed in 2026, then he is still 20 in July and is a Wonderkid: the year of
     /// his birth alone would call him 21.
@@ -1971,7 +1987,7 @@ mod tests {
         player.natural_position = Position::Striker;
         player.potential = 95;
 
-        refresh_player_derived(&mut player, domain::age::season_midpoint(2026));
+        refresh_player_derived(&mut player, domain::age::season_midpoint(2026).into());
 
         assert!(player.traits.contains(&PlayerTrait::Wonderkid));
     }
@@ -1985,7 +2001,7 @@ mod tests {
         player.natural_position = Position::Striker;
         player.potential = 95;
 
-        refresh_player_derived(&mut player, domain::age::season_midpoint(2026));
+        refresh_player_derived(&mut player, domain::age::season_midpoint(2026).into());
 
         assert!(player.traits.contains(&PlayerTrait::Wonderkid));
     }
@@ -2005,7 +2021,7 @@ mod tests {
         player.attributes.aerial = 55;
         player.potential = 80;
 
-        refresh_player_derived(&mut player, domain::age::season_midpoint(2026));
+        refresh_player_derived(&mut player, domain::age::season_midpoint(2026).into());
 
         assert!(player.potential >= player.ovr.saturating_add(14));
         assert!(!player.traits.contains(&PlayerTrait::Wonderkid));

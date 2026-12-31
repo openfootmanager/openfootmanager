@@ -170,7 +170,7 @@ pub(super) fn generate_random_player_from_def(
         .min(99);
     refresh_player_derived(
         &mut player,
-        domain::age::season_midpoint(current_year as i32),
+        domain::age::season_midpoint(current_year as i32).into(),
     );
 
     player.jersey_number = jersey_number_for_slot(index);
@@ -345,7 +345,7 @@ pub(super) fn generate_player_from_def(
         .unwrap_or_else(|| generate_potential(temp_ovr, age, rng));
     refresh_player_derived(
         &mut player,
-        domain::age::season_midpoint(current_year as i32),
+        domain::age::season_midpoint(current_year as i32).into(),
     );
     player
 }
