@@ -242,9 +242,14 @@ pub fn switch_manager_team(
 }
 
 /// Single entry point for moving the manager into `new_team_id`, used by both
-/// the inbox-accept and active-application paths. Dispatches to
-/// `switch_manager_team` when employed and `hire_manager` when not.
-fn appoint_manager(game: &mut Game, new_team_id: &str, date: &str) -> Result<String, String> {
+/// the inbox-accept and active-application paths, and by the board preview on a
+/// copy of the game (`board_preview`). Dispatches to `switch_manager_team` when
+/// employed and `hire_manager` when not.
+pub(crate) fn appoint_manager(
+    game: &mut Game,
+    new_team_id: &str,
+    date: &str,
+) -> Result<String, String> {
     if game.manager.team_id.is_some() {
         switch_manager_team(game, new_team_id, date)
     } else {
