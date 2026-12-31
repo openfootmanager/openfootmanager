@@ -498,19 +498,36 @@ describe("useFreeAgentContractFlow", () => {
     expect(mockedGetFreeAgentOpeningOffer).toHaveBeenCalledWith(target.id);
   });
 
-  // Given a stranger the backend says would ask between 5,500 and 8,000, and whose talks it opens at
-  // 6,750, and a second player whose answer has not arrived
-  // When the manager opens talks with the first, then with the second
-  // Then the first's range comes with his offer, and is gone once the second's talks open
-  it("carries the expected range of the player in talks only", async () => {
+  // Given a stranger the backend says would ask between 5,500 and 8,000, and whose talks open at
+  // 6,750
+  // When the manager opens talks with him
+  // Then the range comes with the offer
+  it("carries the range the player would ask in beside the offer", async () => {
+    const target = createPlayer();
+    mockedGetFreeAgentOpeningOffer.mockResolvedValue({
+      ...opensAt(6_750, 3),
+      expected_wage: { from: 5_500, to: 8_000 },
+    });
+
+    render(<HookHarness gameState={createGameState([target])} target={target} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("expected-wage")).toHaveTextContent('{"from":5500,"to":8000}');
+    });
+    expect(screen.getByLabelText("Wage")).toHaveValue("6750");
+  });
+
+  // Given talks open with one player, whose expected wage shows, and a second player whose answer has
+  // not arrived
+  // When the manager opens talks with the second
+  // Then the first's expected wage is gone
+  it("drops the expected wage of the player talked to before", async () => {
     const first = createPlayer({ id: "first" });
     const second = createPlayer({ id: "second" });
     mockedGetFreeAgentOpeningOffer.mockImplementation((playerId) =>
-      playerId === "first"
-        ? Promise.resolve({ ...opensAt(6_750, 3), expected_wage: { from: 5_500, to: 8_000 } })
-        : new Promise(() => {}),
+      playerId === "first" ? Promise.resolve(opensAt(6_500, 3)) : new Promise(() => {}),
     );
-
     render(
       <HookHarness
         gameState={createGameState([first, second])}
@@ -519,15 +536,13 @@ describe("useFreeAgentContractFlow", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
-
     await waitFor(() => {
-      expect(screen.getByLabelText("expected-wage")).toHaveTextContent('{"from":5500,"to":8000}');
+      expect(screen.getByLabelText("expected-wage")).toHaveTextContent('{"from":6500,"to":null}');
     });
-    expect(screen.getByLabelText("Wage")).toHaveValue("6750");
 
     fireEvent.click(screen.getByRole("button", { name: "Open other" }));
 
-    expect(screen.getByLabelText("expected-wage")).toHaveTextContent("null");
+    expect(screen.getByLabelText("expected-wage").textContent).toBe("null");
   });
 
   // Given the manager types a wage before the opening offer arrives

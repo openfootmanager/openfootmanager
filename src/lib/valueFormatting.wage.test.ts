@@ -43,14 +43,29 @@ describe("formatWeeklyWage", () => {
   });
 
   /**
-   * Given a wage the club can only place between 5,500 and 8,000, one it knows, and a range whose two
-   *       ends are the same
-   * When each is shown
-   * Then the range shows both ends with the unit once, and the other two are one figure
+   * Given a wage the club can only place between 5,500 and 8,000
+   * When it is shown
+   * Then both ends show, with the unit once
    */
   it("shows a wage range with the unit once", () => {
     expect(formatWeeklyWageOrRange(5_500, 8_000)).toBe("€5,500–€8,000/wk");
+  });
+
+  /**
+   * Given a wage the club knows, which comes with no top
+   * When it is shown
+   * Then it is one figure
+   */
+  it("shows a wage without a top as one figure", () => {
     expect(formatWeeklyWageOrRange(6_500, undefined)).toBe("€6,500/wk");
+  });
+
+  /**
+   * Given a range whose two ends are the same
+   * When it is shown
+   * Then the figure shows once
+   */
+  it("shows a wage range without width as one figure", () => {
     expect(formatWeeklyWageOrRange(500, 500)).toBe("€500/wk");
   });
 
