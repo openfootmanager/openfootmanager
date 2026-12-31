@@ -283,22 +283,27 @@ pub fn expected_yearly_run(game: &Game) -> Option<Day> {
     })
 }
 
-/// The rows the last season end wrote: matches a player's retirement is judged on beyond this
-/// season's figures.
+/// The rows a player's retirement is judged on beyond this season's figures: those the last season
+/// end wrote, and those of any season end before it whose season began on or after the last yearly
+/// run.
 pub(crate) struct EarlierRows {
     season: u32,
     began_on: Option<String>,
+    last_run_on: Option<String>,
 }
 
 impl EarlierRows {
     pub(crate) fn include(&self, row: &CareerEntry) -> bool {
-        row.season == self.season && row.season_began_on == self.began_on
+        let is_the_last = row.season == self.season && row.season_began_on == self.began_on;
+        // A row that says no day is from before the first season end, so it began before any run.
+        let began_since = row.season_began_on.is_some() && row.season_began_on >= self.last_run_on;
+        is_the_last || began_since
     }
 }
 
-/// The rows of a season end that has come since the yearly work last ran. The season's figures
-/// began again there, so on their own they are only part of the year's. `None` when both fell on
-/// one day, as they always do for a manager who stays.
+/// The rows of every season end that has come since the yearly work last ran. The season's figures
+/// began again at each, so on their own they are only part of the year's. `None` when the last one
+/// fell on the day of the run, as it always does for a manager who stays.
 pub(crate) fn rows_since_the_last_run(game: &Game) -> Option<EarlierRows> {
     let since_the_run = game.world_year.last_rollover_on > game.last_season_rollover_on;
     (game.world_year.known && since_the_run)
@@ -320,6 +325,7 @@ fn rows_of_the_last_rollover(game: &Game) -> Option<EarlierRows> {
     year.last_rollover_season.map(|season| EarlierRows {
         season,
         began_on: year.rollover_before_on.clone(),
+        last_run_on: game.last_season_rollover_on.clone(),
     })
 }
 

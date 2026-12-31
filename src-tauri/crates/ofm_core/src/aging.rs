@@ -686,6 +686,31 @@ mod tests {
         assert!((year.avg_rating - 7.0).abs() < 0.001, "{}", year.avg_rating);
     }
 
+    /// Given a yearly run at England's season end in May, season ends in Norway in November and in
+    ///       Brazil in December, and a veteran with 30 matches before the first, 1 between them and
+    ///       1 since
+    /// When the year's figures are read at the next run
+    /// Then he has 32, and not the 20 of the season before the run.
+    #[test]
+    fn a_year_cut_by_two_season_ends_counts_the_matches_of_all_three_parts() {
+        let mut veteran = contracted_veteran("traveller");
+        veteran.stats.appearances = 1;
+        veteran.career = vec![
+            career_row(2025, "2025-05-15", 20, None),
+            career_row(2026, "2026-05-15", 30, None),
+            career_row(2026, "2026-11-20", 1, None),
+        ];
+        let mut game = game_since(veteran, "2026-05-15");
+        game.world_year.last_rollover_on = Some("2026-12-06".to_string());
+        game.world_year.rollover_before_on = Some("2026-11-20".to_string());
+        game.world_year.rollover_before_season = Some(2026);
+
+        let earlier = crate::end_of_season::rows_since_the_last_run(&game);
+        let year = YearsFigures::of(&game.players[0], earlier.as_ref());
+
+        assert_eq!(year.appearances, 32);
+    }
+
     /// Given a veteran with 20 matches nobody rated, and two spells of 10 rated 8.0 and 6.0
     /// When the year's figures are read
     /// Then he has 40, rated 7.0: the unrated matches weigh on neither side.

@@ -762,9 +762,14 @@ A player picked for a World Cup that is on the calendar and not over yet is not 
 is. The finals a season's end puts on the calendar itself are drawn after its reviews, from the
 players who are left.
 
-A review is judged on a full year's matches, on both sides of a season's end that fell within it. It
-can wait only for one yearly run. If a move, a change of manager's club or a delayed schedule
-leaves the player in another unfinished season, the next run reviews him anyway. The save
+A review is judged on this season's matches and those of every season's end since the last yearly
+run. In a career that never moves that is one season. A season's row in a player's career is not
+split by date, so it is not always exactly a year: when the last run came on its anniversary, in the
+middle of a season, the matches of that season from before it count in the next review too, or none
+of that season's do if two season ends have come since.
+
+A review can wait only for one yearly run. If a move, a change of manager's club or a delayed
+schedule leaves the player in another unfinished season, the next run reviews him anyway. The save
 keeps that obligation with his season stints. Contracts still expire on their own dates.
 AI clubs rebuild after the yearly retirements and before youth intake, and those that lose a player to
 a review held when a league closes rebuild that day. The user gets a warning if their club falls below
