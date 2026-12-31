@@ -393,7 +393,7 @@ export function TeamForm({
           type="button"
           onClick={onSave}
           disabled={isBusy || !editingTeam.id}
-          className="w-full py-3 bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 text-white rounded-xl font-heading font-bold uppercase tracking-wide transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          className="w-full py-3 bg-primary-700 hover:bg-primary-800 text-on-brand rounded-xl font-heading font-bold uppercase tracking-wide transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
         >
           {isBusy ? (
             <Spinner decorative className="w-4 h-4 border-2 border-current" />

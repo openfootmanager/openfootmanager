@@ -184,7 +184,7 @@ export default function AwardsCeremonyScreen({
             <button
               type="button"
               onClick={onContinue}
-              className="rounded-xl bg-primary-500 px-4 py-2 font-heading font-bold uppercase tracking-wider text-white transition-colors hover:bg-primary-600"
+              className="rounded-xl bg-primary-700 px-4 py-2 font-heading font-bold uppercase tracking-wider text-on-brand transition-colors hover:bg-primary-800"
             >
               {t("awardsCeremony.continue")}
             </button>
