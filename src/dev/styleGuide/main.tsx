@@ -7,6 +7,7 @@ import { i18nReady } from "../../i18n";
 import {
   readHarnessBoard,
   readHarnessLanguage,
+  readHarnessOffer,
   readHarnessPage,
   readHarnessProfile,
   readHarnessWorlds,
@@ -43,6 +44,7 @@ if (rootElement && worlds) {
         readHarnessLanguage(window.location.search),
         readHarnessProfile(window.location.search),
         readHarnessBoard(window.location.search),
+        readHarnessOffer(window.location.search),
       ),
     );
 } else if (rootElement) {

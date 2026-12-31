@@ -189,7 +189,7 @@ export function sortInboxMessages(
 export function getListPaneClassName(hasSelectedMessage: boolean): string {
   const visibilityClassName = hasSelectedMessage ? "hidden md:flex" : "flex";
 
-  return `${visibilityClassName} flex-col w-full md:w-96 md:min-w-[384px] border-r border-gray-200 dark:border-navy-600`;
+  return `${visibilityClassName} flex-col w-full md:w-72 md:shrink-0 lg:w-96 border-r border-gray-200 dark:border-navy-600`;
 }
 
 export function getMessageRowClassName(isSelected: boolean, isRead: boolean): string {
@@ -325,6 +325,17 @@ export function getNavigationTarget(route: string): NavigationTarget {
     tab: ROUTE_TAB_MAP[simpleRoute] ?? "Home",
     shouldResolveAction: true,
   };
+}
+
+export function isJobOfferMessage(messageId: string): boolean {
+  return messageId.startsWith("job_offer_");
+}
+
+/** The club offering the user a job in `message`, while the offer is still to be answered. */
+export function openJobOfferClubId(message: MessageData): string | null {
+  const isOpen =
+    isJobOfferMessage(message.id) && message.actions.some((action) => !action.resolved);
+  return isOpen ? (message.context?.team_id ?? null) : null;
 }
 
 export function isPlayerEventMessage(messageId: string): boolean {

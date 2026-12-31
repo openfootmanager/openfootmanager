@@ -3,6 +3,11 @@ import { describe, expect, it } from "vitest";
 import type { PlayerData } from "../../store/gameStore";
 import { createPlayer } from "../../test-utils/factories";
 import { sortSquadRoster } from "./SquadRosterView.sort";
+import {
+  DEFAULT_SQUAD_LIST_SORT_STATE,
+  nextSquadSort,
+  type SquadListSortState,
+} from "./SquadRosterView.state";
 
 /** Positions in the order the pitch reads them: keeper, defence, midfield, attack. */
 const POSITION_RANK: Record<string, number> = {
@@ -108,5 +113,29 @@ describe("sortSquadRoster", () => {
       "forward",
       "bench-keeper",
     ]);
+  });
+
+  /**
+   * Given fast players of 85 and a slower one, with different dribbling
+   * When the roster is sorted by dribbling, then by pace, then by pace the other way round
+   * Then the fastest come first with the best dribblers ahead among them, and still so among the
+   *      equally fast when the slowest come first.
+   */
+  it("leaves players level in a column in the order of the column sorted by before", () => {
+    const withSkills = (id: string, pace: number, dribbling: number) =>
+      player(id, { attributes: { ...player(id).attributes, pace, dribbling } });
+    const players = [
+      withSkills("fast-poor", 85, 40),
+      withSkills("slow-best", 60, 90),
+      withSkills("fast-good", 85, 80),
+    ];
+    const order = (sort: SquadListSortState) =>
+      sortSquadRoster(players, sort, { isStarter: () => false, positionRankOf: () => 0 }, "en").map(
+        ({ id }) => id,
+      );
+
+    const byPace = nextSquadSort(nextSquadSort(DEFAULT_SQUAD_LIST_SORT_STATE, "dribbling"), "pace");
+    expect(order(byPace)).toEqual(["fast-good", "fast-poor", "slow-best"]);
+    expect(order(nextSquadSort(byPace, "pace"))).toEqual(["slow-best", "fast-good", "fast-poor"]);
   });
 });

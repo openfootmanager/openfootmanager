@@ -113,6 +113,7 @@ pub const CATALOG: &[CatalogEntry] = &[
         ],
         &["first_name", "last_name", "nationality"],
     ),
+    ("game_preview_team", &[("team_id", "string")], &["team_id"]),
     ("game_save", &[], &[]),
     ("game_select_team", &[("team_id", "string")], &["team_id"]),
     ("help_find_tool", &[("query", "string")], &["query"]),
@@ -547,6 +548,13 @@ impl Client {
                 ("team_id", request.team_id.map(|v| json!(v))),
                 ("world_source", request.world_source.map(|v| json!(v))),
             ]),
+        )
+    }
+
+    pub fn game_preview_team(&self, team_id: &str) -> Reply<game::TeamPreview> {
+        self.call(
+            "game_preview_team",
+            object([("team_id", Some(json!(team_id)))]),
         )
     }
 

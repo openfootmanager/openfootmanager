@@ -13,7 +13,7 @@
 //! reported, not papered over.
 
 use crate::game::Game;
-use crate::squad_planning::{BroughtIn, bring_in_one};
+use crate::squad_planning::{BroughtIn, bring_in_one, has_someone_to_bring_in};
 use chrono::{Datelike, NaiveDate};
 use domain::message::{InboxMessage, MessageCategory, MessagePriority};
 use domain::player::{Player, Position, SquadRole};
@@ -802,6 +802,22 @@ pub(crate) fn thinnest_first(have: [usize; 4], target: [usize; 4]) -> Vec<Positi
     groups.into_iter().map(|(_, group)| group).collect()
 }
 
+/// Whether a kick-off could still bring someone in for `team_id`: the club is short, and its
+/// academy or the free agents hold a player where it is. The board may refuse his wage on one day
+/// and allow it on another ([`club_needs_him_for_the_floor`] counts who stays past the coming
+/// 30 June), so this does not say he would be signed.
+pub(crate) fn a_kick_off_may_bring_someone_in(game: &Game, team_id: &str) -> bool {
+    let is_short_in = |shortage: &Shortage, group: &Position| match shortage {
+        Shortage::Group(short) => short == group,
+        Shortage::Seniors => true,
+    };
+    squad_shortfall(game, team_id).iter().any(|(shortage, _)| {
+        MIN_PLAYERS_PER_GROUP.iter().any(|(group, _)| {
+            is_short_in(shortage, group) && has_someone_to_bring_in(game, team_id, group)
+        })
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -905,6 +921,41 @@ mod tests {
         agent.stage_contract_end(None);
         agent.stage_wage(0);
         agent
+    }
+
+    /// Given a club a keeper short, and a keeper among the free agents
+    /// When it is asked whether a kick-off may bring someone in
+    /// Then it may
+    #[test]
+    fn a_kick_off_may_bring_a_free_agent_to_a_short_club() {
+        let mut game = club_with([1, 6, 5, 3]);
+        game.players
+            .push(free_agent("keeper", Position::Goalkeeper, 60));
+
+        assert!(a_kick_off_may_bring_someone_in(&game, "club"));
+    }
+
+    /// Given a club a keeper short, and free agents of every kind but keepers
+    /// When it is asked whether a kick-off may bring someone in
+    /// Then it may not: a thin world stays as it is
+    #[test]
+    fn a_kick_off_brings_nobody_where_no_free_agent_fits() {
+        let mut game = club_with([1, 6, 5, 3]);
+        game.players
+            .push(free_agent("forward", Position::Forward, 60));
+
+        assert!(!a_kick_off_may_bring_someone_in(&game, "club"));
+    }
+
+    /// Given a sound club and a full pool of free agents
+    /// When it is asked whether a kick-off may bring someone in
+    /// Then it may not
+    #[test]
+    fn a_kick_off_brings_nobody_to_a_sound_club() {
+        let mut game = club_with(SOUND);
+        free_agent_pool(&mut game);
+
+        assert!(!a_kick_off_may_bring_someone_in(&game, "club"));
     }
 
     fn academy_player(id: &str, position: Position) -> Player {
