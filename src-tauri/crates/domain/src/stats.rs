@@ -157,6 +157,28 @@ impl StatsState {
             .map(|row| self.player_record(row))
     }
 
+    pub fn matches_for_player(
+        &self,
+        player_id: &str,
+    ) -> impl Iterator<Item = PlayerMatchStatsRecord<&str>> {
+        let id = self.ids.get_index_of(player_id).map(number);
+        self.players
+            .iter()
+            .filter(move |row| Some(row.player_id) == id)
+            .map(|row| self.player_record(row))
+    }
+
+    /// Check membership in a peer group before looking up the other names on each row.
+    pub fn player_matches_where(
+        &self,
+        include: impl Fn(&str) -> bool,
+    ) -> impl Iterator<Item = PlayerMatchStatsRecord<&str>> {
+        self.players
+            .iter()
+            .filter(move |row| include(self.text(row.player_id)))
+            .map(|row| self.player_record(row))
+    }
+
     fn player_record(&self, row: &PlayerRow) -> PlayerMatchStatsRecord<&str> {
         let facts = &self.matches[row.match_id as usize];
         PlayerMatchStatsRecord {
@@ -201,6 +223,17 @@ impl StatsState {
             .get(start..)
             .unwrap_or_default()
             .iter()
+            .map(|row| self.team_record(row))
+    }
+
+    pub fn matches_for_team(
+        &self,
+        team_id: &str,
+    ) -> impl Iterator<Item = TeamMatchStatsRecord<&str>> {
+        let id = self.ids.get_index_of(team_id).map(number);
+        self.teams
+            .iter()
+            .filter(move |row| Some(row.team_id) == id)
             .map(|row| self.team_record(row))
     }
 
@@ -690,5 +723,41 @@ mod tests {
             player()
         );
         assert_eq!(stats.team_matches().next().unwrap().into_owned(), team());
+    }
+
+    /// Given a player who changes clubs, when looking up that player, then both spells appear in order.
+    #[test]
+    fn player_history_follows_the_player_across_clubs() {
+        let mut other = player();
+        other.player_id = "winger".into();
+        let mut transferred = player();
+        transferred.team_id = "green".into();
+        let stats = StatsState::from_records(vec![player(), other, transferred], vec![]);
+        let clubs = stats
+            .matches_for_player("keeper")
+            .map(|r| r.team_id)
+            .collect::<Vec<_>>();
+        assert_eq!(clubs, ["red", "green"]);
+    }
+
+    /// Given a club named on both sides of different rows, when looking it up, then only its own rows count.
+    #[test]
+    fn club_history_excludes_rows_that_name_the_club_as_opponent() {
+        let mut other = team();
+        other.team_id = "green".into();
+        other.opponent_team_id = "blue".into();
+        let stats = StatsState::from_records(vec![], vec![other, team()]);
+        let rows = stats
+            .matches_for_team("blue")
+            .map(|r| r.into_owned())
+            .collect::<Vec<_>>();
+        assert_eq!(rows, vec![team()]);
+    }
+
+    /// Given a player with no records, when looking them up, then no other player's history is returned.
+    #[test]
+    fn an_unknown_player_has_no_matches() {
+        let stats = StatsState::from_records(vec![player()], vec![]);
+        assert!(stats.matches_for_player("absent").next().is_none());
     }
 }

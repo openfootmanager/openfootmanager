@@ -10,8 +10,8 @@ use super::dto::{
     PlayerStatsOverviewDto, PlayerStatsOverviewMetricsDto,
 };
 use super::shared::{
-    calculate_pass_accuracy, calculate_per90, competition_label, opponent_name, percentile_rank,
-    AdvancedStat,
+    calculate_pass_accuracy, calculate_per90, competition_label, latest_matches, opponent_name,
+    percentile_rank, AdvancedStat,
 };
 
 const DEFAULT_MINIMUM_MINUTES: u32 = 180;
@@ -241,15 +241,13 @@ fn build_history_overview(
         // A friendly is not part of a player's season (`Fixture::is_competitive`), so its
         // records are kept for the match history and left out of the totals.
         for record in stats
-            .player_matches()
+            .player_matches_where(|id| peer_ids.contains(id))
             .filter(|record| record.competition.is_competitive())
         {
-            if peer_ids.contains(record.player_id) {
-                totals
-                    .entry(record.player_id)
-                    .or_default()
-                    .add_match(&record);
-            }
+            totals
+                .entry(record.player_id)
+                .or_default()
+                .add_match(&record);
         }
         totals
             .into_iter()
@@ -345,28 +343,18 @@ pub fn get_player_match_history_internal(
     player_id: &str,
     limit: Option<usize>,
 ) -> Result<Vec<PlayerMatchHistoryEntryDto>, String> {
-    let Some(mut history) = state.get_stats_state(|stats| {
-        stats
-            .player_matches()
-            .filter(|record| record.player_id == player_id)
-            .map(|record| record.into_owned())
-            .collect::<Vec<_>>()
+    let Some(history) = state.get_stats_state(|stats| {
+        latest_matches(stats.matches_for_player(player_id), limit, |row| {
+            row.facts()
+        })
+        .map(|record| record.into_owned())
+        .collect::<Vec<_>>()
     }) else {
         return Ok(Vec::new());
     };
 
-    history.sort_by(|left, right| {
-        right
-            .date
-            .cmp(&left.date)
-            .then(right.matchday.cmp(&left.matchday))
-            .then(right.fixture_id.cmp(&left.fixture_id))
-    });
-
-    let limit = limit.unwrap_or(5);
     Ok(history
         .into_iter()
-        .take(limit)
         .map(|record| to_dto(state, &record))
         .collect())
 }
