@@ -5,13 +5,20 @@
 //! * `to-brazil`: England, then Brazil from 1 July 2027, 6 seasons, which reach the 2030 World Cup.
 //! * `to-england`: Brazil, then England from 1 March 2028, soon after a Brazilian season's end; 4
 //!   seasons.
+//! * `leaves-in-march`: Brazil from December 2025, England from 1 January 2026, then Brazil again from
+//!   1 March 2027, in the last weeks of an English season that began after England's last season
+//!   end; 3 seasons. It is the move that would leave England idle from April to December. A March
+//!   move in a career that opens in England is not: Brazil waits for England's season end there, so
+//!   it plays from May to February, and in March its season ends on the day of the move.
 //! * `argentina`: a manager in Argentina who never moves, whose rollovers come in the middle of
 //!   Europe's season; 4 seasons. Open it in 2033 with `OFM_MEASURE_YEAR`.
 //! * `no-club`: a manager out of work from the first day, 3 seasons.
 //!
-//! It also logs each day the yearly work was done, and holds the run to two rules: after a move
-//! those days are 335 to 395 apart, the first and the last within 395 of the career's ends, and a country in play at a rollover is renewed on the day it
-//! ends.
+//! It also logs each day the yearly work was done, and holds the run to three rules. After a move each
+//! of those days is within 30 days of the anniversary of the one before, with the career's first day
+//! counted as one and only the first run allowed to be earlier. A country in play at a rollover is
+//! renewed on the day it ends. And while the manager is not in the country that decided the last
+//! yearly run, no country stands idle past the day its next season should open.
 //!
 //! `OFM_MEASURE_RUN` picks the career (`stays`), `OFM_MEASURE_WORLD` the world (`shipped`, or
 //! `gate`, which has no Brazil), `OFM_MEASURE_YEAR` the year it opens (2026), `OFM_MEASURE_SEED`
@@ -25,7 +32,9 @@ use std::time::Instant;
 use chrono::NaiveDate;
 use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::game::Game;
-use season_harness::driver::{ClubMove, RunOptions, SeasonObserver, run_seasons};
+use season_harness::driver::{
+    ClubMove, DEFAULT_MAX_DAYS_PER_SEASON, RunOptions, SeasonObserver, run_seasons,
+};
 use season_harness::invariants::Invariants;
 use season_harness::world_year::WorldYearLog;
 use season_harness::worlds::WorldSpec;
@@ -59,12 +68,17 @@ fn career(run: &str) -> Career {
             moves: vec![move_to("BR", 2027, 7)],
             ..stays("ENG", 6)
         },
+        "leaves-in-march" => Career {
+            moves: vec![move_to("ENG", 2026, 1), move_to("BR", 2027, 3)],
+            ..stays("BR", 3)
+        },
         "to-england" => Career {
             moves: vec![move_to("ENG", 2028, 3)],
             ..stays("BR", 4)
         },
         other => panic!(
-            "OFM_MEASURE_RUN is stays, to-brazil, to-england, argentina or no-club, not {other}"
+            "OFM_MEASURE_RUN is stays, to-brazil, to-england, leaves-in-march, argentina or no-club, \
+             not {other}"
         ),
     }
 }
@@ -136,8 +150,8 @@ impl SeasonObserver for Printing {
 /// Given one of the careers above
 /// When its seasons are played
 /// Then a line per rollover says what it did to the world and what it left in play, every planned
-///      move was made, no country in play at a rollover stood idle after it, and after a move the
-///      yearly work was done once a year
+///      move was made, no country in play at a rollover stood idle after it, and after a move no
+///      country missed the start of its season and the yearly work was done once a year
 #[test]
 #[ignore = "measurement, run by hand in release mode"]
 fn the_worlds_yearly_work_at_each_rollover() {
@@ -164,6 +178,8 @@ fn the_worlds_yearly_work_at_each_rollover() {
     let options = RunOptions {
         moves,
         without_a_club,
+        // A move can leave one season unfinished and wait out most of another.
+        max_days_per_season: 2 * DEFAULT_MAX_DAYS_PER_SEASON,
         ..RunOptions::seasons(setting("OFM_MEASURE_SEASONS", seasons))
     };
     let mut game = spec.build().expect("the world builds");
@@ -188,6 +204,8 @@ fn the_worlds_yearly_work_at_each_rollover() {
         "a planned move was not made"
     );
     assert_eq!(printing.rules.report_of("held-countries-are-renewed"), "");
+    let missed = &printing.log.missed_openers;
+    assert!(missed.is_empty(), "idle past the start: {missed:?}");
     if planned > 0 {
         let now = game.clock.current_date.date_naive();
         let broken = printing.log.years_not_turned_once(opened_on, now);
