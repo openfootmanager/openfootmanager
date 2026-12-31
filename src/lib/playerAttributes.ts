@@ -2,36 +2,54 @@ import type { PlayerData } from "../store/gameStore";
 
 export type PlayerAttribute = keyof PlayerData["attributes"];
 
-/** A player's attributes as the screens group and order them. */
-export const ATTRIBUTE_GROUPS: {
-  labelKey: string;
-  attrs: PlayerAttribute[];
-}[] = [
-  {
-    labelKey: "common.attrGroups.physical",
-    attrs: ["pace", "stamina", "strength", "agility", "aerial"],
-  },
-  {
-    labelKey: "common.attrGroups.technical",
-    attrs: ["passing", "shooting", "tackling", "dribbling", "defending"],
-  },
-  {
-    labelKey: "common.attrGroups.mental",
-    attrs: [
-      "positioning",
-      "vision",
-      "decisions",
-      "composure",
-      "aggression",
-      "teamwork",
-      "leadership",
-    ],
-  },
-  {
-    labelKey: "common.attrGroups.goalkeeper",
-    attrs: ["handling", "reflexes"],
-  },
-];
+const GROUP_LABEL_KEY = {
+  physical: "common.attrGroups.physical",
+  technical: "common.attrGroups.technical",
+  mental: "common.attrGroups.mental",
+  goalkeeper: "common.attrGroups.goalkeeper",
+};
+
+export type AttributeGroupKey = keyof typeof GROUP_LABEL_KEY;
+
+// Each attribute must have one group. Insertion order sets its place within the group.
+const ATTRIBUTE_META = {
+  pace: "physical",
+  stamina: "physical",
+  strength: "physical",
+  agility: "physical",
+  // Aerial applies to outfield header duels as well as goalkeeper claims.
+  aerial: "physical",
+
+  passing: "technical",
+  shooting: "technical",
+  tackling: "technical",
+  dribbling: "technical",
+  defending: "technical",
+
+  positioning: "mental",
+  vision: "mental",
+  decisions: "mental",
+  composure: "mental",
+  aggression: "mental",
+  teamwork: "mental",
+  leadership: "mental",
+
+  handling: "goalkeeper",
+  reflexes: "goalkeeper",
+} as const satisfies Record<PlayerAttribute, AttributeGroupKey>;
+
+const keys = Object.keys(ATTRIBUTE_META) as PlayerAttribute[];
+
+export function attributeGroup(group: AttributeGroupKey) {
+  return {
+    labelKey: GROUP_LABEL_KEY[group],
+    attrs: keys.filter((key) => ATTRIBUTE_META[key] === group),
+  };
+}
+
+export const ATTRIBUTE_GROUPS = (Object.keys(GROUP_LABEL_KEY) as AttributeGroupKey[]).map(
+  attributeGroup,
+);
 
 const ATTRIBUTES: readonly PlayerAttribute[] = ATTRIBUTE_GROUPS.flatMap(({ attrs }) => attrs);
 

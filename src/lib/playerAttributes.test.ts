@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import id from "../i18n/locales/id.json";
 import it_ from "../i18n/locales/it.json";
+import { createPlayer } from "../test-utils/factories";
 import {
   ATTRIBUTE_GROUPS,
   knownAttributes,
@@ -24,6 +25,12 @@ describe("knownAttributes", () => {
 });
 
 describe("ATTRIBUTE_GROUPS", () => {
+  /** Given a player, when grouping the attributes, then each appears exactly once. */
+  it("includes every player attribute once", () => {
+    const grouped = ATTRIBUTE_GROUPS.flatMap(({ attrs }) => attrs);
+    expect(grouped.sort()).toEqual(Object.keys(createPlayer().attributes).sort());
+  });
+
   /**
    * Given heading, which strikers and centre backs need as keepers do
    * When the attributes are grouped
