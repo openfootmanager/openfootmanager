@@ -92,6 +92,11 @@ pub fn simulate_with_rng<R: Rng>(
         total_minutes,
         tracked_player_ids,
     );
+    for (id, minutes) in ctx.stand_in_minutes {
+        if let Some(stats) = report.player_stats.get_mut(id) {
+            stats.minutes_in_goal = Some(minutes);
+        }
+    }
     report.assign_ratings(
         &home.players.iter().collect::<Vec<_>>(),
         &away.players.iter().collect::<Vec<_>>(),
@@ -116,6 +121,9 @@ pub(crate) struct MatchContext<'a> {
     pub(crate) away_possession_ticks: u32,
     pub(crate) yellows: std::collections::HashMap<String, u8>,
     pub(crate) sent_off: std::collections::HashSet<String>,
+    // A regular keeper already gets his minutes from the report, but an
+    // outfielder may have spent only part of the match in goal.
+    stand_in_minutes: std::collections::HashMap<&'a str, u8>,
     /// Team-level condition scalar (0.0–1.0). Starts from mean player condition, depletes per minute.
     pub(crate) home_condition: f64,
     pub(crate) away_condition: f64,
@@ -144,6 +152,7 @@ impl<'a> MatchContext<'a> {
             away_possession_ticks: 0,
             yellows: std::collections::HashMap::new(),
             sent_off: std::collections::HashSet::new(),
+            stand_in_minutes: std::collections::HashMap::new(),
             home_condition: team_avg_condition(home),
             away_condition: team_avg_condition(away),
         }
@@ -186,6 +195,13 @@ fn snap_player<R: Rng>(
 // ---------------------------------------------------------------------------
 
 fn simulate_minute<R: Rng>(ctx: &mut MatchContext, minute: u8, rng: &mut R) {
+    for team in [ctx.home, ctx.away] {
+        if let Some(keeper) = shared::goalkeeper_in_goal(&team.players, &ctx.sent_off)
+            && keeper.position != Position::Goalkeeper
+        {
+            *ctx.stand_in_minutes.entry(keeper.id.as_str()).or_default() += 1;
+        }
+    }
     match ctx.possession {
         Side::Home => ctx.home_possession_ticks += 1,
         Side::Away => ctx.away_possession_ticks += 1,
@@ -323,5 +339,63 @@ mod empty_squad_tests {
             &mut seeded(),
         );
         assert_eq!((report.home_goals, report.away_goals), (0, 0));
+    }
+}
+
+#[cfg(test)]
+mod seeded_match_tests {
+    use super::*;
+    use crate::live_match::LiveMatchState;
+    use crate::test_support::{full_side, keeper_match_config};
+    use rand::SeedableRng;
+    use rand::rngs::Xoshiro256PlusPlus;
+
+    fn assert_original_match(report: MatchReport, mut rng: Xoshiro256PlusPlus, expected_log: u64) {
+        assert_eq!((report.home_goals, report.away_goals), (3, 3));
+        assert_eq!(report.away_stats.penalties, 1);
+        assert_eq!(report.events.len(), 262);
+        assert_eq!(rng.next_u64(), 2_512_729_875_704_602_000);
+        // FNV-1a pins all the events, including player ids and live commentary, without
+        // checking in two full logs. Seed 2 includes an away penalty in minute 20.
+        let bytes = serde_json::to_vec(&report.events).unwrap();
+        let log = bytes
+            .into_iter()
+            .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+                (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+            });
+        assert_eq!(log, expected_log);
+    }
+
+    /// Given two starting keepers, when the instant match runs with seed 2,
+    /// then the score, events and next draw stay as they were before #1773.
+    #[test]
+    fn both_keepers_keep_the_original_seeded_instant_match() {
+        let mut rng = Xoshiro256PlusPlus::seed_from_u64(2);
+        let report = simulate_with_rng(
+            &full_side("h"),
+            &full_side("a"),
+            &keeper_match_config(),
+            &mut rng,
+        );
+        assert_original_match(report, rng, 0x08f9_f6e9_46dd_fee6);
+    }
+
+    /// Given two starting keepers, when the live match runs with seed 2,
+    /// then the score, events and next draw stay as they were before #1773.
+    #[test]
+    fn both_keepers_keep_the_original_seeded_live_match() {
+        let mut state = LiveMatchState::new(
+            full_side("h"),
+            full_side("a"),
+            keeper_match_config(),
+            vec![],
+            vec![],
+            false,
+        );
+        let mut rng = Xoshiro256PlusPlus::seed_from_u64(2);
+        while !state.is_finished() {
+            state.step_minute(&mut rng);
+        }
+        assert_original_match(state.into_report(), rng, 0x5d41_d3a8_fca6_b7ca);
     }
 }

@@ -137,9 +137,9 @@ mod tests {
 
     /// The history one match leaves, by the id of its fixture.
     fn a_match(fixture_id: &str) -> StatsState {
-        StatsState {
-            player_matches: vec![],
-            team_matches: vec![TeamMatchStatsRecord {
+        StatsState::from_records(
+            vec![],
+            vec![TeamMatchStatsRecord {
                 fixture_id: fixture_id.to_string(),
                 season: 2026,
                 matchday: 1,
@@ -162,12 +162,12 @@ mod tests {
                 yellow_cards: 1,
                 red_cards: 0,
             }],
-        }
+        )
     }
 
     fn fixtures_of(history: &StatsState) -> Vec<&str> {
-        let rows = history.team_matches.iter();
-        rows.map(|row| row.fixture_id.as_str()).collect()
+        let rows = history.team_matches();
+        rows.map(|row| row.fixture_id).collect()
     }
 
     /// The history in the save, read by a save manager that has seen nothing of the career.

@@ -96,8 +96,8 @@ fn historical_snapshot_startup_preserves_league_news_history_and_stats() {
     assert_eq!(game.league.as_ref().map(|league| league.season), Some(2031));
     assert_eq!(game.news.len(), 1);
     assert_eq!(game.world_history.season_awards.len(), 1);
-    assert_eq!(stats_state.team_matches.len(), 1);
-    assert_eq!(stats_state.player_matches.len(), 1);
+    assert_eq!(stats_state.team_matches().len(), 1);
+    assert_eq!(stats_state.player_matches().len(), 1);
     assert!(game
         .managers
         .iter()
@@ -127,7 +127,7 @@ fn imported_roster_baseline_bootstrap_backfills_staff_market_and_opening_youth()
 
     let (game, stats_state) = build_game_from_world_data(clock, manager, &startup_options, world);
 
-    assert!(stats_state.team_matches.is_empty());
+    assert!(stats_state.team_matches().next().is_none());
     assert_eq!(
         game.staff
             .iter()
@@ -366,7 +366,7 @@ fn imported_historical_snapshot_preserves_state_while_backfilling_staff() {
     );
     assert_eq!(game.news.len(), original_news_len);
     assert_eq!(game.world_history.season_awards.len(), original_awards);
-    assert_eq!(stats_state.team_matches.len(), 1);
+    assert_eq!(stats_state.team_matches().len(), 1);
     assert_eq!(
         game.staff
             .iter()
@@ -474,8 +474,8 @@ fn beginning_a_career_preserves_an_imported_snapshot() {
         begin_career(&mut game, "team1", CareerScope::default(), stats_state).unwrap();
 
     assert_eq!(game.league.as_ref().map(|league| league.season), Some(2031));
-    assert_eq!(updated_stats.team_matches.len(), 1);
-    assert_eq!(updated_stats.player_matches.len(), 1);
+    assert_eq!(updated_stats.team_matches().len(), 1);
+    assert_eq!(updated_stats.player_matches().len(), 1);
     assert_eq!(
         game.teams
             .iter()

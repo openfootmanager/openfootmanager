@@ -340,7 +340,7 @@ fn only_a_full_save_writes_a_missing_file_again() {
         .expect("the career is saved");
     let (_, saved) = manager.load_career(SAVE_ID).expect("it loads again");
     assert_eq!(first_name_in(&own), "Played On");
-    assert_eq!(saved.team_matches.len(), stats.team_matches.len());
+    assert_eq!(saved.team_matches().len(), stats.team_matches().len());
 }
 
 /// A career in play from its own file, while the list has since come to name a newer copy of it that
@@ -375,7 +375,7 @@ impl CopyListedDuringPlay {
         v020_save_at(&own);
         let mut manager = SaveManager::init(&saves).expect("the saves folder opens");
         let (_, stats) = manager.load_career(SAVE_ID).expect("the career loads");
-        assert!(!stats.team_matches.is_empty());
+        assert!(stats.team_matches().next().is_some());
         let copy = saves.join("copy.db");
         fs::copy(&made, &copy).expect("the copy");
         fs::remove_file(saves.join("save_index.json")).expect("the list goes");
@@ -383,7 +383,7 @@ impl CopyListedDuringPlay {
         assert_eq!(manager.list_saves()[0].db_filename, "copy.db");
         Self {
             copy_before: fs::read(&copy).expect("the copy's bytes"),
-            matches_played: stats.team_matches.len(),
+            matches_played: stats.team_matches().len(),
             _dir: dir,
             manager,
             own,
@@ -411,7 +411,7 @@ fn statistics_are_read_from_the_file_in_play() {
         .load_stats_state(SAVE_ID)
         .expect("its stats");
 
-    assert_eq!(stats.team_matches.len(), playing.matches_played);
+    assert_eq!(stats.team_matches().len(), playing.matches_played);
 }
 
 /// Given a career in play, and a list that has since come to name another copy of it
@@ -420,12 +420,13 @@ fn statistics_are_read_from_the_file_in_play() {
 #[test]
 fn statistics_are_saved_to_the_file_in_play() {
     let mut playing = CopyListedDuringPlay::new();
-    let mut stats = playing
+    let stats = playing
         .manager
         .load_stats_state(SAVE_ID)
         .expect("its stats");
-    stats.team_matches.pop();
-    stats.player_matches.clear();
+    let mut teams: Vec<_> = stats.team_matches().map(|r| r.into_owned()).collect();
+    teams.pop();
+    let stats = StatsState::from_records(vec![], teams);
 
     playing
         .manager
@@ -437,7 +438,7 @@ fn statistics_are_saved_to_the_file_in_play() {
         .manager
         .load_stats_state(SAVE_ID)
         .expect("its stats");
-    assert_eq!(saved.team_matches.len(), playing.matches_played - 1);
+    assert_eq!(saved.team_matches().len(), playing.matches_played - 1);
 }
 
 /// Given a career in play, and a list that has since come to name another copy of it

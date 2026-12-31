@@ -283,9 +283,9 @@ mod tests {
             create_new_save(&mut save_manager, &game, &stats_state, "Stats Career").unwrap();
         let loaded_stats = save_manager.load_stats_state(&save_id).unwrap();
 
-        assert_eq!(loaded_stats.team_matches.len(), 1);
-        assert_eq!(loaded_stats.player_matches.len(), 1);
-        assert_eq!(loaded_stats.team_matches[0].team_id, "team1");
+        assert_eq!(loaded_stats.team_matches().len(), 1);
+        assert_eq!(loaded_stats.player_matches().len(), 1);
+        assert_eq!(loaded_stats.team_matches().next().unwrap().team_id, "team1");
 
         std::fs::remove_dir_all(&saves_dir).unwrap();
     }
