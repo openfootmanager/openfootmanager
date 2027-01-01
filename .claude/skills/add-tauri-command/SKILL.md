@@ -1,6 +1,6 @@
 ---
 name: add-tauri-command
-description: Expose new backend behaviour to the frontend over Tauri IPC. Covers the _internal function split so MCP tools can share the logic, atomic mutation via mutate_active_game, translation-key errors, registration in the invoke handler, the typed service wrapper, store update, tests on both sides, and the docs/ARCHITECTURE.md command table.
+description: Expose new backend behaviour to the frontend over Tauri IPC. Covers the _internal function split so MCP tools can share the logic, atomic mutation via mutate_active_game_for, translation-key errors, registration in the invoke handler, the typed service wrapper, store update, tests on both sides, and the docs/ARCHITECTURE.md command table.
 when_to_use: Adding a new Tauri command, changing an existing command's signature, or wiring a new backend action into the UI.
 argument-hint: "[command name and what it does]"
 allowed-tools: Read, Edit, Write, Grep, Glob, Bash(cargo test*), Bash(cargo clippy*), Bash(npm exec --no -- vitest run src/services), Bash(npm exec --no -- tsc --noEmit)
@@ -24,8 +24,12 @@ its signature; the root Code quality section defines the other layer and size li
 adapt the same seam; application code never imports either adapter. For example:
 
 ```rust
-pub fn set_play_style_internal(state: &StateManager, play_style: &str) -> Result<Game, String> {
-    mutate_active_game(state, |game| {
+pub fn set_play_style_internal(
+    state: &StateManager,
+    career: Career,
+    play_style: &str,
+) -> Result<Game, String> {
+    mutate_active_game_for(state, career, |game| {
         // validate first — see below
         // then mutate
         Ok(())
@@ -33,8 +37,12 @@ pub fn set_play_style_internal(state: &StateManager, play_style: &str) -> Result
 }
 
 #[tauri::command]
-pub fn set_play_style(state: State<Arc<StateManager>>, play_style: String) -> Result<Game, String> {
-    set_play_style_internal(&state, &play_style)
+pub fn set_play_style(
+    state: State<'_, Arc<StateManager>>,
+    play_style: String,
+    career_token: u64,
+) -> Result<Game, String> {
+    set_play_style_internal(&state, Career::Token(career_token), &play_style)
 }
 ```
 
@@ -45,10 +53,11 @@ without duplicating it.
 
 ### Mutate atomically
 
-Use `mutate_active_game` from `src-tauri/src/commands/util.rs`. It borrows the game under the
-lock, mutates in place, and clones **once** for the response — the old
-`get_game(clone)` → mutate → `set_game` pattern deep-cloned the whole world twice per command and
-lost updates when the GUI and an MCP agent acted concurrently.
+Use `mutate_active_game_for` from `src-tauri/src/commands/util.rs`. A screen passes the
+`career_token` of the career it shows, so that a late request can't change another career; an MCP
+tool passes `Career::Active`. It borrows the game under the lock, mutates in place, and clones
+**once** for the response — the old `get_game(clone)` → mutate → `set_game` pattern deep-cloned the
+whole world twice per command and lost updates when the GUI and an MCP agent acted concurrently.
 
 **Validate before you mutate.** The closure operates on the live game, so anything changed before
 an early `Err` return persists. Check preconditions up front, then mutate.
@@ -72,10 +81,14 @@ Components never call `invoke()`. Add a typed wrapper to the matching
 `src/services/<area>Service.ts`:
 
 ```ts
-export async function setPlayStyle(playStyle: PlayStyle): Promise<GameStateData> {
-  return invoke<GameStateData>("set_play_style", { playStyle });
+export async function setPlayStyle(playStyle: string): Promise<GameStateData> {
+  return invokeForCareer<GameStateData>("set_play_style", { playStyle });
 }
 ```
+
+`invokeForCareer` (`src/services/careerInvoke.ts`) sends the token of the career on screen as
+`careerToken`. Add the command's name to the list there. A command without a `career_token` uses
+`invoke`.
 
 **Argument names are camelCase on the TypeScript side** and snake_case in Rust — Tauri converts
 between them. Getting this wrong produces a runtime "missing required key" error, not a compile
@@ -130,7 +143,7 @@ If the command should also be available to AI agents, continue with `/add-mcp-to
 ## Checklist
 
 - [ ] Logic in a `*_internal(&StateManager, …)` function; `#[tauri::command]` is a thin wrapper
-- [ ] Mutations go through `mutate_active_game`, with validation before mutation
+- [ ] Mutations go through `mutate_active_game_for`, with validation before mutation
 - [ ] Errors are translation keys, added to every locale
 - [ ] Registered in `generate_handler![…]` in `src-tauri/src/lib.rs`
 - [ ] New modules re-exported from `commands/mod.rs`

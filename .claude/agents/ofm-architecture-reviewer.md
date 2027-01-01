@@ -74,7 +74,7 @@ review requirement until programme PR 4.
    SELECT list and matching defaults. Schema changes follow the [migration steps](../../docs/SAVE_SYSTEM_DESIGN.md#adding-a-migration).
    Check the new entries in `MIGRATIONS` and `SHIPPED` and the increase in `EXPECTED_MIGRATION_COUNT`.
    Preserve shipped migrations and stored enum contracts.
-6. **State and errors.** Atomic writes use `update_game` / `mutate_active_game`; avoid discarded
+6. **State and errors.** Atomic writes use `update_game` / `mutate_active_game_for`; avoid discarded
    clones and separate get/set writes. Separate `get_game`/`set_game` read-modify-write calls lose
    updates when the GUI and an MCP agent act concurrently; see regression history
    `fix/lost-update-races`. Validate before mutating live state so `Err` cannot leave
