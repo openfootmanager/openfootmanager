@@ -522,6 +522,54 @@ mod tests {
         game
     }
 
+    fn emergency_with_another_clubs_match(status: domain::league::FixtureStatus) -> Game {
+        use domain::league::{CompetitionType, Fixture, FixtureCompetition, League};
+
+        let mut game = lower_club_with_a_gap();
+        game.players.retain(|p| p.id != "ai_Goalkeeper1");
+        assert!(crate::squad_floor::a_kick_off_may_bring_someone_in(
+            &game, "ai"
+        ));
+        game.competitions.push(League {
+            id: "cup".into(),
+            kind: CompetitionType::Cup,
+            fixtures: vec![Fixture {
+                date: game.clock.today().to_iso(),
+                home_team_id: "user".into(),
+                away_team_id: "big".into(),
+                competition: FixtureCompetition::Cup,
+                status,
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        game
+    }
+
+    /// Given the keeper's club is playing the manager's club today,
+    /// when another club needs a keeper at kick-off, then he stays with his club.
+    #[test]
+    fn a_live_opponent_keeps_its_academy_keeper() {
+        let mut game = emergency_with_another_clubs_match(domain::league::FixtureStatus::Scheduled);
+        game.sync_legacy_league();
+
+        crate::squad_floor::restore_minimum_squad(&mut game, "ai");
+
+        assert_eq!(found(&game, "released").team_id.as_deref(), Some("big"));
+    }
+
+    /// Given the keeper's club has played in the competition being simulated,
+    /// when a later match needs a keeper, then he cannot play for a second club today.
+    #[test]
+    fn a_club_that_already_played_today_keeps_its_academy_keeper() {
+        let mut game = emergency_with_another_clubs_match(domain::league::FixtureStatus::Completed);
+        game.league = Some(std::mem::take(&mut game.competitions[0]));
+
+        crate::squad_floor::restore_minimum_squad(&mut game, "ai");
+
+        assert_eq!(found(&game, "released").team_id.as_deref(), Some("big"));
+    }
+
     /// Given a lower club with a gap in goal and another computer club's youngster in his last academy
     ///       season, better than its weakest keeper
     /// When it fills the gap

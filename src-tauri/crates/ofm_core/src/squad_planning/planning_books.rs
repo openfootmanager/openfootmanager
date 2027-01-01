@@ -43,9 +43,16 @@ impl PlanningBooks {
     pub(super) fn academy_leavers(&self, game: &Game) -> &AcademyLeavers {
         self.academy_leavers.get_or_init(|| {
             let ends_on = academy_season_ends_on(game);
+            // A live side still needs its players when the match report is written.
+            let playing = crate::training::teams_playing_on(game, &game.clock.today().to_iso());
             let positions = (0..game.players.len())
                 .filter(|&position| {
-                    has_outgrown_the_academy(&game.players[position], ends_on.into())
+                    let player = &game.players[position];
+                    has_outgrown_the_academy(player, ends_on.into())
+                        && player
+                            .team_id
+                            .as_ref()
+                            .is_some_and(|club| !playing.contains(club))
                 })
                 .collect();
             AcademyLeavers { ends_on, positions }
