@@ -263,6 +263,25 @@ mod tests {
         assert_eq!(keeper.wage(), 14_500);
     }
 
+    /// Given two clubs reviewing on one day, each a keeper short, and two free keepers of 70
+    /// When they plan
+    /// Then the club whose turn comes first signs the one with the lower id, though he is listed
+    ///      last, and the other signs the one who is left: each counts its own new keeper and wants
+    ///      no second
+    #[test]
+    fn of_two_equal_free_keepers_each_club_signs_one_the_lower_id_first() {
+        let mut game = two_clubs_with_keepers(2);
+        game.players
+            .push(free_agent("another_keeper", Position::Goalkeeper, 70));
+        let clubs = vec![game.teams[1].id.clone(), game.teams[2].id.clone()];
+        let turns = crate::ai_tactics::in_turn(&game, clubs, "squads/weekly-planning-order");
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(club_of(&game, "another_keeper"), Some(turns[0].as_str()));
+        assert_eq!(club_of(&game, "free_keeper"), Some(turns[1].as_str()));
+    }
+
     fn signed_by_ai(game: &Game, ids: &[&str]) -> usize {
         ids.iter()
             .filter(|id| club_of(game, id) == Some("ai"))

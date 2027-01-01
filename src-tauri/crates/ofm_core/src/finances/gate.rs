@@ -596,6 +596,41 @@ mod tests {
         assert_eq!(gates_of(&game, "hosts").len(), 1);
     }
 
+    /// Given a journal out of date order, as one rebuilt from an old save's ledgers is: Saturday's
+    ///       gate is its first post and has an old date, and older and newer posts follow it
+    /// When this payday and the next one run
+    /// Then Saturday's fixture is not paid again: what it was paid is found wherever it stands
+    #[test]
+    fn a_gate_is_found_paid_wherever_its_post_stands_in_the_journal() {
+        let mut game = monday();
+        let paid = PostRequest::new(
+            "hosts",
+            480_000,
+            CashKind::Matchday,
+            Day::from_ymd(2024, 7, 1).unwrap(),
+        );
+        let wages_on = |day: Day| PostRequest::new("hosts", -1_000, CashKind::PlayerWages, day);
+        post_all(
+            &mut game,
+            &[
+                paid.with_id(gate_post_id("saturday")),
+                wages_on(Day::from_ymd(2025, 6, 9).unwrap()),
+                wages_on(Day::from_ymd(2023, 1, 2).unwrap()),
+            ],
+        )
+        .unwrap();
+        game.competitions = vec![competition(
+            "league",
+            vec![played("saturday", "2025-06-14", "hosts", "guests")],
+        )];
+
+        settle_today(&mut game);
+        settle_gate_income(&mut game, Day::from_ymd(2025, 6, 23).unwrap());
+
+        assert_eq!(gates_of(&game, "hosts").len(), 1);
+        assert_eq!(expected_gate_next_week(&game, "hosts", CAPACITY), 0);
+    }
+
     /// Given a save from before per-fixture gates, with home fixtures played three weeks ago and
     ///       on Saturday,
     /// When it is opened and the next two paydays run,

@@ -315,6 +315,26 @@ mod tests {
         game
     }
 
+    /// Given the same two clubs, and a second free keeper as good, listed first and with a lower id
+    /// When they look
+    /// Then the club whose turn comes first signs the lower id, and the other the one who is left
+    #[test]
+    fn of_two_equal_free_keepers_the_lower_id_is_signed_first() {
+        let mut game = two_lower_clubs();
+        let another = free_agent("another_keeper", Position::Goalkeeper, 70);
+        game.players.insert(0, waiting_for(60, another));
+        let lower = [game.teams[1].id.clone(), game.teams[2].id.clone()];
+        let looking = crate::ai_tactics::ai_clubs_reviewing_on(&game, review_day());
+        let mut turns = crate::ai_tactics::in_turn(&game, looking, "squads/weekly-search-order");
+        turns.retain(|club| lower.contains(club));
+
+        look_for_free_agents(&mut game, review_day());
+
+        let club_of = |id| found(&game, id).team_id.clone();
+        assert_eq!(club_of("another_keeper").as_ref(), Some(&turns[0]));
+        assert_eq!(club_of("free_keeper").as_ref(), Some(&turns[1]));
+    }
+
     fn search_on_the_review_day(game: &mut Game) {
         look_for_free_agents(game, review_day());
     }

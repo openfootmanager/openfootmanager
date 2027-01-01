@@ -1553,6 +1553,26 @@ mod tests {
         assert!(squad_shortfall(&game, "club").is_empty());
     }
 
+    /// Given thirteen seniors at 2/4/4/3, two free keepers and two free defenders
+    /// When the club restores its minimum squad
+    /// Then it signs one of each: with the first signed, his group is no longer the thinnest
+    #[test]
+    fn each_place_goes_to_the_group_that_is_thinnest_by_then() {
+        let mut game = club_with([2, 4, 4, 3]);
+        for (id, group) in [
+            ("keeper_a", Position::Goalkeeper),
+            ("keeper_b", Position::Goalkeeper),
+            ("defender_a", Position::Defender),
+            ("defender_b", Position::Defender),
+        ] {
+            game.players.push(free_agent(id, group, 60));
+        }
+
+        let top_up = restore_minimum_squad(&mut game, "club");
+
+        assert_eq!(top_up.signed, ["keeper_a", "defender_a"]);
+    }
+
     #[test]
     fn a_sound_club_brings_in_nobody() {
         let mut game = club_with(SOUND);

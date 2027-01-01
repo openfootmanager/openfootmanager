@@ -45,6 +45,54 @@ fn the_finance_snapshot_adds_this_weeks_home_gate_to_sponsor_income() {
     );
 }
 
+/// Given test FC on a wage bill its income does not cover, a home match on Thursday, and three weeks
+///       of cash left once that match's gate is counted
+/// When the weekly finances run
+/// Then the finance director warns of three weeks and of the whole weekly bill, as the snapshot does
+#[test]
+fn the_runway_warning_counts_this_weeks_home_gate() {
+    let mut game = make_monday_game();
+    game.players[0].stage_wage(1_200_000);
+    let thursday = Fixture {
+        id: "thursday".to_string(),
+        matchday: 1,
+        date: "2025-06-19".to_string(),
+        home_team_id: "team1".to_string(),
+        away_team_id: "team2".to_string(),
+        competition: FixtureCompetition::League,
+        status: FixtureStatus::Scheduled,
+        ..Default::default()
+    };
+    let gate = finances::gate::expected_gate(&game, 40_000, &thursday).expect("a priced gate");
+    game.competitions = vec![League {
+        id: "l1".to_string(),
+        name: "Test League".to_string(),
+        season: 1,
+        fixtures: vec![thursday],
+        standings: vec![StandingEntry::new("team1".to_string())],
+        ..Default::default()
+    }];
+    game.sync_legacy_league();
+    let wages = finances::calc_wages(&game, "team1");
+    let standing = standing_income(&game, "team1");
+    let lost_a_week = wages - standing - gate;
+    assert!(lost_a_week > 0, "the club loses money every week");
+    // Today's wages and income are posted before the director looks.
+    game.teams[0].finance = wages - standing + 3 * lost_a_week;
+
+    finances::process_weekly_finances(&mut game);
+
+    let message = game
+        .messages
+        .iter()
+        .find(|message| message.id.starts_with("finance_warning_"))
+        .expect("the finance director warns of the runway");
+    assert_eq!(message.i18n_params["weeksLeft"], "3");
+    assert_eq!(message.i18n_params["weeklyWages"], wages.to_string());
+    let snapshot = finances::team_finance_snapshot(&game, "team1").expect("a snapshot");
+    assert_eq!(snapshot.cash_runway_weeks, Some(3));
+}
+
 /// Given test FC in debt (−60,000) and far over its wage budget: the campaign's gross revenue
 ///       clamps to its 250,000 ceiling
 /// When it runs a marketing campaign
