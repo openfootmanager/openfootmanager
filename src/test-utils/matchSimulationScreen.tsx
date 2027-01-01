@@ -112,8 +112,17 @@ export function halfTimeBreakModule() {
 /** A stand-in for the `PostMatchScreen` screen. */
 export function postMatchScreenModule() {
   return {
-    default: ({ onContinue, onFinish }: { onContinue?: () => void; onFinish?: () => void }) => (
+    default: ({
+      userResult,
+      onContinue,
+      onFinish,
+    }: {
+      userResult?: string | null;
+      onContinue?: () => void;
+      onFinish?: () => void;
+    }) => (
       <div>
+        <div data-testid="postmatch-result">{userResult ?? "none"}</div>
         <button type="button" data-testid="postmatch-continue" onClick={onContinue}>
           Continue
         </button>
@@ -131,11 +140,13 @@ export function roundDigestScreenModule() {
     default: ({
       roundSummary,
       currentFixture,
+      userResult,
       onPressConference,
       onFinish,
     }: {
       roundSummary?: unknown;
       currentFixture?: { id: string } | null;
+      userResult?: string | null;
       onPressConference?: () => void;
       onFinish?: () => void;
     }) => (
@@ -143,6 +154,7 @@ export function roundDigestScreenModule() {
         <div data-testid="digest-round-summary">
           {roundSummary ? JSON.stringify(roundSummary) : "null"}
         </div>
+        <div data-testid="digest-result">{userResult ?? "none"}</div>
         <div data-testid="digest-fixture">{currentFixture?.id ?? "none"}</div>
         <button type="button" data-testid="digest-press" onClick={onPressConference}>
           Press Conference
@@ -158,7 +170,9 @@ export function roundDigestScreenModule() {
 /** A stand-in for the `PressConference` screen. */
 export function pressConferenceModule() {
   return {
-    default: () => <div data-testid="press" />,
+    default: ({ userResult }: { userResult?: string | null }) => (
+      <div data-testid="press">{userResult ?? "none"}</div>
+    ),
   };
 }
 

@@ -2537,7 +2537,9 @@
         "questions": {
           "win": "Bugün güçlü bir sonuç; {{oppName}} karşısında {{userScore}}-{{oppScore}}. Performanstan ne kadar memnunsunuz?",
           "loss": "Bugün zor bir sonuç; {{oppName}} karşısında {{userScore}}-{{oppScore}} kaybettiniz. Sahada ne ters gitti?",
-          "draw": "{{oppName}} karşısında {{userScore}}-{{oppScore}} beraberlik. Sizce adil bir sonuç mu?"
+          "draw": "{{oppName}} karşısında {{userScore}}-{{oppScore}} beraberlik. Sizce adil bir sonuç mu?",
+          "winOnPenalties": "{{oppName}} karşısında {{userScore}}-{{oppScore}} beraberliğin ardından penaltılarla kazandınız. Performanstan ne kadar memnunsunuz?",
+          "lossOnPenalties": "{{oppName}} karşısında {{userScore}}-{{oppScore}} beraberliğin ardından penaltılarla kaybettiniz. Sahada ne ters gitti?"
         },
         "responses": {
           "win": {

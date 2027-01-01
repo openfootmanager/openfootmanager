@@ -375,6 +375,7 @@ mod tests {
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
     use ofm_core::live_match_manager::{self, MatchMode};
+    use ofm_core::match_outcome::MatchOutcome;
     use ofm_core::state::StateManager;
     use std::collections::HashMap;
 
@@ -3185,6 +3186,93 @@ mod tests {
         };
         assert_eq!(cup_summary.results.len(), 1);
         assert_eq!(cup_summary.results[0].result.home_team_id, "team1");
+    }
+
+    /// A cup tie of my club, level at the end of extra time and then settled on penalties, its
+    /// session still open.
+    fn a_cup_tie_settled_on_penalties() -> StateManager {
+        let state = StateManager::new();
+        let mut game = game_with_only_a_cup_tie_for_my_club_today();
+        game.league = Some(game.competitions[1].clone());
+        let mut session =
+            live_match_manager::create_live_match(&game, 0, MatchMode::Instant, true).unwrap();
+        session
+            .match_state
+            .test_set_phase(engine::MatchPhase::ExtraTimeEnd);
+        session.run_to_completion().unwrap();
+        game.sync_legacy_league();
+        state.set_game(game);
+        state.set_live_match(session);
+        state
+    }
+
+    /// Whether the home side, which is my club, won the shootout of the finished cup tie.
+    fn my_club_won_the_shootout(game: &Game) -> bool {
+        let cup = game
+            .competitions
+            .iter()
+            .find(|competition| competition.id == "cup1")
+            .expect("cup competition");
+        let tie = cup.fixtures[0].result.as_ref().expect("the tie's result");
+        assert_eq!(tie.home_goals, tie.away_goals);
+        let (own, other) = tie
+            .home_penalties
+            .zip(tie.away_penalties)
+            .expect("the tie went to penalties");
+        own > other
+    }
+
+    /// Given a cup tie of my club still level at the end of extra time, and its shootout played
+    /// When the match is finished
+    /// Then the response says my club won or lost it, as the shootout went, and never that it drew:
+    ///      the post-match screen, the digest and the press conference all read this one answer
+    #[test]
+    fn a_tie_my_club_settled_on_penalties_is_won_or_lost() {
+        let state = a_cup_tie_settled_on_penalties();
+
+        let response = finish_live_match_internal(&state, ofm_core::state::Career::Active)
+            .expect("finish live match");
+
+        let settled = if my_club_won_the_shootout(&response.game) {
+            MatchOutcome::Win
+        } else {
+            MatchOutcome::Loss
+        };
+        assert_eq!(response.user_result, Some(settled));
+    }
+
+    /// Given the same tie, finished by an agent
+    /// When the tool answers
+    /// Then the agent is told its club won or lost, as the screens tell a player
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn an_agent_is_told_it_won_or_lost_a_tie_settled_on_penalties() {
+        use crate::mcp_server::tools_impl::{live_match::match_finish, testkit::McpTestApp};
+        use mcp_results::time::Outcome;
+
+        let app = McpTestApp::new(a_cup_tie_settled_on_penalties());
+
+        let finished = match_finish(app.ctx.clone()).expect("finish the cup tie");
+
+        let settled = if my_club_won_the_shootout(&app.game()) {
+            Outcome::Won
+        } else {
+            Outcome::Lost
+        };
+        assert_eq!(finished.your_outcome, Some(settled));
+    }
+
+    /// Given a league match between two other clubs, watched by a manager without a club
+    /// When it is finished
+    /// Then the response names no outcome for the manager, rather than one of the two clubs'
+    #[test]
+    fn a_watched_match_between_two_other_clubs_has_no_result_of_mine() {
+        let state = watching_a_league_match_without_a_club();
+
+        let response = finish_live_match_internal(&state, ofm_core::state::Career::Token(2))
+            .expect("finish the watched match");
+
+        assert_eq!(response.user_result, None);
     }
 
     #[test]

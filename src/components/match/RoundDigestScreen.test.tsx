@@ -323,7 +323,7 @@ const defaultProps = {
     round: 1,
     matchday: 1,
   },
-  userSide: "Home" as const,
+  userResult: "win" as const,
   roundSummary: makeRoundSummary(),
   onPressConference: vi.fn(),
   onFinish: vi.fn(),
@@ -411,6 +411,32 @@ describe("RoundDigestScreen", () => {
     expect(screen.getByText("match.victory")).toBeInTheDocument();
     expect(screen.getAllByText("Alpha FC").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Beta FC").length).toBeGreaterThan(0);
+  });
+
+  /**
+   * Given a cup tie of the club, drawn 1-1 and won 5-4 on penalties
+   * When the digest is drawn
+   * Then the result card says it was won and how, not that it was drawn
+   */
+  it("shows a tie won on penalties as a victory, with the shootout's score", () => {
+    const snapshot = {
+      ...defaultProps.snapshot,
+      home_score: 1,
+      away_score: 1,
+      penalty_shootout: {
+        home_taken: 5,
+        away_taken: 5,
+        home_scored: 5,
+        away_scored: 4,
+        sudden_death: false,
+      },
+    };
+
+    render(<RoundDigestScreen {...defaultProps} snapshot={snapshot} />);
+
+    expect(screen.getByText("match.victory")).toBeInTheDocument();
+    expect(screen.queryByText("match.draw")).not.toBeInTheDocument();
+    expect(screen.getByText(/^match\.cupPenalties/)).toBeInTheDocument();
   });
 
   it("renders the standings and top scorers for a league fixture", () => {

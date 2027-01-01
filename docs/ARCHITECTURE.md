@@ -206,6 +206,9 @@ Manager awards in `get_season_awards`, `advance_to_next_season`, `get_league_sea
 `Game.world_history` carry `win_rate` as a percentage or null before the first match. Awards news
 omits `managerWinRate` in that case. A played season without a win still has a rate of zero.
 
+Each match in the `results` of an advance (`AdvanceMatchResult`) carries `user_result`: `win`, `draw`
+or `loss` for the user's club, a shootout decided, or null for a match it did not play.
+
 ### Game Lifecycle Commands
 
 | Command | Parameters | Returns | Description |
@@ -248,7 +251,7 @@ omits `managerWinRate` in that case. A played season without a win still has a r
 | `get_live_player_status` | — | `LiveClubStatus` | The matchday eleven and bench of the user's club (not every player at the club), by player id: each one's live condition (band, word, tone) and his own morale (a player, not a club-wide value). A player the club holds no morale record for is left out, so callers must handle a missing id. Empty when the user only watches |
 | `get_roles_after_substitutions` | `swaps: {playerOffId, playerOnId}[]` | `(PlayerRole \| null)[]` | The role each of the user's lined-up substitutions would leave its substitute with, in the order they would be made (a later swap meets the state the earlier ones leave: a keeper already come on is in goal for the next), as the session's substitution would leave him (the vacated slot decides it); asks, changes nothing. `null` for a swap the substitution would refuse and for each after it, since a plan stops at its first refusal; `be.error.noActiveLiveMatch` when the user is not playing in the match |
 | `get_live_match_user_side` | — | `"Home" \| "Away" \| null` | The side the user manages in the match in progress, or `null` for one they only watch (a spectator match, or one between two other clubs). The snapshot does not say; the match screen asks it when it joins a match it did not start |
-| `finish_live_match` | career_token, home_team_id?, away_team_id? | `Game` | Apply results and clean up. A screen names the two clubs of the match it saw, home and away: the finish is refused with `be.error.noActiveLiveMatch`, and the match in progress left alone, when that match is between a different pair of clubs or the same two the other way round. That is all the check tells apart: another fixture between the same home and away clubs would pass it, since a snapshot carries no fixture or session id. With either club missing, whichever match is in progress is finished (the MCP tool's behaviour) |
+| `finish_live_match` | career_token, home_team_id?, away_team_id? | `{game, round_summary, cup_round_summaries, user_result}` | Apply results and clean up. `user_result` is `win`, `draw` or `loss` for the club the user managed when it was played (`ofm_core::match_outcome`, a shootout deciding a level tie), or null for a match between two other clubs; the post-match screen, the round digest and the press conference read it. A screen names the two clubs of the match it saw, home and away: the finish is refused with `be.error.noActiveLiveMatch`, and the match in progress left alone, when that match is between a different pair of clubs or the same two the other way round. That is all the check tells apart: another fixture between the same home and away clubs would pass it, since a snapshot carries no fixture or session id. With either club missing, whichever match is in progress is finished (the MCP tool's behaviour) |
 
 ### Team Management Commands
 

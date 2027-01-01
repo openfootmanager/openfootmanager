@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { expect, it, vi } from "vitest";
 import { ThemeContext } from "../../context/ThemeContext";
 import { i18nReady } from "../../i18n";
@@ -12,13 +13,18 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-function renderConference() {
+function renderConference(
+  match: Pick<ComponentProps<typeof PressConference>, "snapshot" | "userResult"> = {
+    snapshot: makeSnapshot(),
+    userResult: "win",
+  },
+) {
   const finish = vi.fn();
   const update = vi.fn();
   render(
     <ThemeContext.Provider value={{ theme: "dark", isDark: true, toggleTheme: vi.fn() }}>
       <PressConference
-        snapshot={makeSnapshot()}
+        {...match}
         userSide="Home"
         gameState={makeGameState()}
         onFinish={finish}
@@ -116,3 +122,36 @@ it("distinguishes the answer after the responses are disabled", async () => {
   );
   expect(other).not.toHaveClass("forced-colors:disabled:underline");
 });
+
+/**
+ * Given a cup tie drawn 1-1 and settled on penalties, which the backend says the club won, or lost
+ * When the press conference opens
+ * Then the first question is about that win or defeat and how it came, with the answers that fit it,
+ *      and nobody is asked whether the draw was fair
+ */
+it.each(["win", "loss"] as const)(
+  "asks about a %s on penalties, not about a draw",
+  (userResult) => {
+    const snapshot = {
+      ...makeSnapshot(),
+      home_score: 1,
+      away_score: 1,
+      penalty_shootout: {
+        home_taken: 5,
+        away_taken: 5,
+        home_scored: userResult === "win" ? 5 : 3,
+        away_scored: 4,
+        sudden_death: false,
+      },
+    };
+
+    renderConference({ snapshot, userResult });
+
+    expect(
+      screen.getByText(new RegExp(`match\\.press\\.result\\.questions\\.${userResult}OnPenalties`)),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByRole("button", { name: new RegExp(`result\\.responses\\.${userResult}\\.`) }),
+    ).toHaveLength(3);
+  },
+);

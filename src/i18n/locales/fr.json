@@ -2537,7 +2537,9 @@
         "questions": {
           "win": "Belle performance aujourd'hui, {{userScore}}-{{oppScore}} contre {{oppName}}. À quel point êtes-vous satisfait de la prestation ?",
           "loss": "Résultat difficile aujourd'hui, défaite {{userScore}}-{{oppScore}} contre {{oppName}}. Qu'est-ce qui n'a pas fonctionné ?",
-          "draw": "Match nul {{userScore}}-{{oppScore}} contre {{oppName}}. Est-ce un résultat juste ?"
+          "draw": "Match nul {{userScore}}-{{oppScore}} contre {{oppName}}. Est-ce un résultat juste ?",
+          "winOnPenalties": "Victoire aux tirs au but contre {{oppName}} après un match nul {{userScore}}-{{oppScore}}. À quel point êtes-vous satisfait de la prestation ?",
+          "lossOnPenalties": "Défaite aux tirs au but contre {{oppName}} après un match nul {{userScore}}-{{oppScore}}. Qu'est-ce qui n'a pas fonctionné ?"
         },
         "responses": {
           "win": {

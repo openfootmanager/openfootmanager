@@ -3,6 +3,7 @@
 //! player cares about: their own competitions plus national-team fixtures.
 
 use crate::game::Game;
+use crate::match_outcome::MatchOutcome;
 use domain::league::FixtureStatus;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -23,6 +24,9 @@ pub struct AdvanceMatchResult {
     pub away_penalties: Option<u8>,
     /// True when the user's club featured (for highlighting).
     pub involves_user: bool,
+    /// What the match came to for the user's club, a shootout deciding a level tie; `None` when
+    /// the club did not play in it.
+    pub user_result: Option<MatchOutcome>,
 }
 
 fn national_team_name(game: &Game, team_id: &str) -> String {
@@ -72,6 +76,15 @@ pub fn collect_advance_results(game: &Game, since_date: &str) -> Vec<AdvanceMatc
                     game.team_name_or_id(&fixture.away_team_id),
                 )
             };
+            // A national team is not the user's club, even one whose id were the same.
+            let user_result = user_team_id.filter(|_| !is_wc).and_then(|team_id| {
+                MatchOutcome::for_club(
+                    team_id,
+                    (&fixture.home_team_id, &fixture.away_team_id),
+                    (result.home_goals, result.away_goals),
+                    (result.home_penalties, result.away_penalties),
+                )
+            });
             results.push(AdvanceMatchResult {
                 date: fixture.date.clone(),
                 competition: competition.name.clone(),
@@ -82,10 +95,8 @@ pub fn collect_advance_results(game: &Game, since_date: &str) -> Vec<AdvanceMatc
                 away_goals: result.away_goals,
                 home_penalties: result.home_penalties,
                 away_penalties: result.away_penalties,
-                involves_user: !is_wc
-                    && user_team_id.is_some_and(|team_id| {
-                        fixture.home_team_id == team_id || fixture.away_team_id == team_id
-                    }),
+                involves_user: user_result.is_some(),
+                user_result,
             });
         }
     }
@@ -109,6 +120,7 @@ pub fn collect_advance_results(game: &Game, since_date: &str) -> Vec<AdvanceMatc
                 home_penalties: result.home_penalties,
                 away_penalties: result.away_penalties,
                 involves_user: false,
+                user_result: None,
             });
         }
     }
@@ -122,6 +134,7 @@ mod tests {
     use super::collect_advance_results;
     use crate::clock::GameClock;
     use crate::game::Game;
+    use crate::match_outcome::MatchOutcome;
     use domain::date::Day;
     use domain::league::{
         CompetitionScope, CompetitionType, Fixture, FixtureCompetition, FixtureStatus, League,
@@ -249,6 +262,34 @@ mod tests {
                 ("home FC".to_string(), "x FC".to_string(), true),
             ]
         );
+    }
+
+    /// Given a cup tie of the user's club, level at 1-1, decided on penalties during this advance,
+    ///       once lost 3-4 and once won 5-4
+    /// When the advance's results are collected
+    /// Then the recap is told it was lost and then won, never that it was drawn, and nothing about
+    ///      the match between two other clubs
+    #[test]
+    fn a_tie_decided_on_penalties_is_won_or_lost_in_the_recap() {
+        for (penalties, outcome) in [((3, 4), MatchOutcome::Loss), ((5, 4), MatchOutcome::Win)] {
+            let mut game = game_with_user_competition();
+            let tie = &mut game.competitions[0].fixtures[1];
+            tie.result = Some(MatchResult {
+                home_goals: 1,
+                away_goals: 1,
+                home_penalties: Some(penalties.0),
+                away_penalties: Some(penalties.1),
+                ..MatchResult::default()
+            });
+
+            let results = collect_advance_results(&game, "2026-08-10");
+
+            let told: Vec<_> = results
+                .iter()
+                .map(|result| (result.home_team.as_str(), result.user_result))
+                .collect();
+            assert_eq!(told, vec![("home FC", Some(outcome)), ("away FC", None)]);
+        }
     }
 
     /// Given the user's club entered in a cup that keeps no table, and a cup tie it played during

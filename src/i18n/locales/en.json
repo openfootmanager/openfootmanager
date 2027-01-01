@@ -2537,7 +2537,9 @@
         "questions": {
           "win": "A strong result today, {{userScore}}-{{oppScore}} against {{oppName}}. How pleased are you with the performance?",
           "loss": "A tough result today, losing {{userScore}}-{{oppScore}} to {{oppName}}. What went wrong out there?",
-          "draw": "A {{userScore}}-{{oppScore}} draw against {{oppName}}. Is that a fair result?"
+          "draw": "A {{userScore}}-{{oppScore}} draw against {{oppName}}. Is that a fair result?",
+          "winOnPenalties": "You beat {{oppName}} on penalties after a {{userScore}}-{{oppScore}} draw. How pleased are you with the performance?",
+          "lossOnPenalties": "You lost to {{oppName}} on penalties after a {{userScore}}-{{oppScore}} draw. What went wrong out there?"
         },
         "responses": {
           "win": {

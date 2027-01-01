@@ -2537,7 +2537,9 @@
         "questions": {
           "win": "今天{{userScore}}-{{oppScore}}击败{{oppName}}，一场漂亮的胜利。对球队的表现满意吗？",
           "loss": "今天{{userScore}}-{{oppScore}}输给了{{oppName}}，比赛很艰难。场上出了什么问题？",
-          "draw": "与{{oppName}}{{userScore}}-{{oppScore}}战平。你认为这个结果公平吗？"
+          "draw": "与{{oppName}}{{userScore}}-{{oppScore}}战平。你认为这个结果公平吗？",
+          "winOnPenalties": "与{{oppName}}{{userScore}}-{{oppScore}}战平后，你们在点球大战中获胜。对球队的表现满意吗？",
+          "lossOnPenalties": "与{{oppName}}{{userScore}}-{{oppScore}}战平后，你们在点球大战中落败。场上出了什么问题？"
         },
         "responses": {
           "win": {

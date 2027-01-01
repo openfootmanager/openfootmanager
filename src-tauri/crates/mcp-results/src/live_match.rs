@@ -4,6 +4,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::time::Outcome;
 use crate::tool_results;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -312,6 +313,9 @@ pub struct RoundScore {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MatchFinished {
     pub date: String,
+    /// What the match came to for the user's club, a shootout deciding a level tie. None for a
+    /// match between two other clubs.
+    pub your_outcome: Option<Outcome>,
     /// The rest of the round's results, when the round was summarised.
     pub round_results: Option<Vec<RoundScore>>,
 }
@@ -319,6 +323,9 @@ pub struct MatchFinished {
 impl fmt::Display for MatchFinished {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "## Match Finished\n\n**Date**: {}", self.date)?;
+        if let Some(outcome) = self.your_outcome {
+            write!(f, "\n\nYour team {} the match.", outcome.verb())?;
+        }
         if let Some(results) = &self.round_results {
             let lines: Vec<String> = results
                 .iter()
@@ -422,6 +429,33 @@ tool_results!(
     TeamTalkApplied,
     PressConferenceComplete,
 );
+
+#[cfg(test)]
+mod match_finished_tests {
+    use super::MatchFinished;
+    use crate::time::Outcome;
+
+    /// Given a finished match of the user's club, and one watched between two other clubs
+    /// When an agent reads each answer
+    /// Then the first says what it came to for the club, and the second claims nothing
+    #[test]
+    fn the_answer_says_what_the_match_came_to_for_the_club() {
+        let answer = |your_outcome| {
+            MatchFinished {
+                date: "15 June 2025".to_string(),
+                your_outcome,
+                round_results: None,
+            }
+            .to_string()
+        };
+
+        assert_eq!(
+            answer(Some(Outcome::Won)),
+            "## Match Finished\n\n**Date**: 15 June 2025\n\nYour team won the match."
+        );
+        assert_eq!(answer(None), "## Match Finished\n\n**Date**: 15 June 2025");
+    }
+}
 
 #[cfg(test)]
 mod match_event_line_tests {

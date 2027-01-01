@@ -2537,7 +2537,9 @@
         "questions": {
           "win": "Bom resultado hoje, {{userScore}}-{{oppScore}} frente ao {{oppName}}. Até que ponto estás satisfeito com a exibição?",
           "loss": "Resultado duro hoje, derrota por {{userScore}}-{{oppScore}} frente ao {{oppName}}. O que correu mal?",
-          "draw": "Empate {{userScore}}-{{oppScore}} frente ao {{oppName}}. Consideras que foi um resultado justo?"
+          "draw": "Empate {{userScore}}-{{oppScore}} frente ao {{oppName}}. Consideras que foi um resultado justo?",
+          "winOnPenalties": "Vitória nos penáltis frente ao {{oppName}} depois de um empate {{userScore}}-{{oppScore}}. Até que ponto estás satisfeito com a exibição?",
+          "lossOnPenalties": "Derrota nos penáltis frente ao {{oppName}} depois de um empate {{userScore}}-{{oppScore}}. O que correu mal?"
         },
         "responses": {
           "win": {
