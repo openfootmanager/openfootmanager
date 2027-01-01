@@ -3145,6 +3145,7 @@
         "fixtureNotToday": "This match is not scheduled for today.",
         "emptySquad": "One of the teams cannot field seven players, so the match cannot be played.",
         "maxSubstitutionsReached": "Maximum substitutions reached",
+        "matchOver": "The match is over: no more changes can be made.",
         "preMatchSwapTooLate": "Pre-match swaps are only allowed before kick-off",
         "cannotSubstituteSentOffPlayer": "Cannot substitute a sent-off player",
         "noSubstitutionsForShootout": "No substitutions once extra time is over: the shootout is taken by the players on the pitch at the final whistle.",

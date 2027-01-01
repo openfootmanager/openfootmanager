@@ -3145,6 +3145,7 @@
         "fixtureNotToday": "Pertandingan ini tidak dijadwalkan untuk hari ini.",
         "emptySquad": "Salah satu tim tidak bisa menurunkan tujuh pemain, sehingga pertandingan tidak dapat dimainkan.",
         "maxSubstitutionsReached": "Pergantian pemain maksimum tercapai",
+        "matchOver": "Pertandingan sudah selesai: tidak ada lagi perubahan yang bisa dilakukan.",
         "preMatchSwapTooLate": "Pergantian pra-pertandingan hanya diizinkan sebelum kick-off",
         "cannotSubstituteSentOffPlayer": "Tidak dapat mengganti pemain yang dikeluarkan",
         "noSubstitutionsForShootout": "Tidak ada pergantian pemain setelah babak tambahan selesai: adu penalti diambil oleh pemain yang ada di lapangan saat peluit akhir.",

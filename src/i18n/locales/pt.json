@@ -3110,6 +3110,7 @@
         "fixtureNotToday": "Este jogo não está marcado para hoje.",
         "emptySquad": "Uma das equipas não tem sete jogadores disponíveis, por isso o jogo não pode ser disputado.",
         "maxSubstitutionsReached": "Foi atingido o limite máximo de substituições",
+        "matchOver": "O jogo terminou: já não é possível fazer alterações.",
         "preMatchSwapTooLate": "As trocas pré-jogo só são permitidas antes do pontapé de saída",
         "cannotSubstituteSentOffPlayer": "Não podes substituir um jogador expulso",
         "noSubstitutionsForShootout": "Não há substituições depois do prolongamento: o desempate por penáltis é feito pelos jogadores em campo no apito final.",

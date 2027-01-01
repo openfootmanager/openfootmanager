@@ -259,6 +259,10 @@ fn fixed_message(key: &str) -> String {
         "be.error.liveMatch.maxSubstitutionsReached" => {
             "Maximum substitutions reached: no more changes are allowed in this match.".to_string()
         }
+        "be.error.liveMatch.matchOver" => {
+            "The match is over, so nothing about it can change. Call `match_finish` to end it."
+                .to_string()
+        }
         "be.error.liveMatch.preMatchSwapTooLate" => {
             "Pre-match swaps are only allowed before kick-off.".to_string()
         }

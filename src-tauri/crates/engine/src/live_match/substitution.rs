@@ -18,8 +18,18 @@ pub struct SubstituteArrival {
 // ---------------------------------------------------------------------------
 
 impl LiveMatchState {
+    /// Why nothing about the sides may change any more: the match has been decided. A player brought
+    /// on now would be credited with an appearance in a match he never played in.
+    pub(super) fn refuse_once_over(&self) -> Result<(), String> {
+        if self.has_more_to_play() {
+            return Ok(());
+        }
+        Err("be.error.liveMatch.matchOver".into())
+    }
+
     /// Why `side` may not make a substitution now, whoever it is for.
     fn refuse_any_substitution(&self, side: Side) -> Result<(), String> {
+        self.refuse_once_over()?;
         let subs_made = match side {
             Side::Home => self.home_subs_made,
             Side::Away => self.away_subs_made,
@@ -40,7 +50,7 @@ impl LiveMatchState {
     }
 
     /// The players on `side`'s bench who may still come on, in bench order: none once it has used
-    /// its substitutions, or after extra time.
+    /// its substitutions, after extra time, or once the match is over.
     pub(super) fn can_come_on(&self, side: Side) -> Vec<String> {
         if self.refuse_any_substitution(side).is_err() {
             return Vec::new();
@@ -1595,7 +1605,8 @@ mod can_come_on_tests {
         assert_eq!(state.snapshot().home_can_come_on, ["h_sub_gk"]);
     }
 
-    /// Given a side with reserves that has used its substitutions, or whose extra time is over,
+    /// Given a side with reserves that has used its substitutions, whose extra time is over, or
+    ///       whose match is over,
     /// When a snapshot is taken,
     /// Then nobody may come on.
     #[test]
@@ -1604,9 +1615,52 @@ mod can_come_on_tests {
         used_up.home_subs_made = used_up.max_subs;
         let mut before_a_shootout = with_two_reserves();
         before_a_shootout.test_set_phase(MatchPhase::ExtraTimeEnd);
+        let mut finished = with_two_reserves();
+        finished.test_set_phase(MatchPhase::Finished);
 
-        for state in [used_up, before_a_shootout] {
+        for state in [used_up, before_a_shootout, finished] {
             assert!(state.snapshot().home_can_come_on.is_empty());
+        }
+    }
+
+    /// Given a match that is finished, or that full time has decided, with a side's keeper off,
+    /// When its manager brings a reserve on, puts an outfielder in goal or changes the shape,
+    /// Then each is refused because the match is over, and both sides stay as they were.
+    #[test]
+    fn a_match_that_is_over_takes_no_change() {
+        for phase in [MatchPhase::Finished, MatchPhase::FullTime] {
+            let mut state = with_two_reserves();
+            state.test_set_score(1, 0);
+            state.test_send_off("h_gk");
+            state.test_set_phase(phase);
+            let before = format!("{:?}", state.team(Side::Home));
+            let changes = [
+                MatchCommand::Substitute {
+                    side: Side::Home,
+                    player_off_id: "h_def0".into(),
+                    player_on_id: "h_sub_def".into(),
+                },
+                MatchCommand::PutInGoal {
+                    side: Side::Home,
+                    player_id: "h_def0".into(),
+                },
+                MatchCommand::ChangeFormation {
+                    side: Side::Home,
+                    formation: "3-5-2".into(),
+                },
+            ];
+
+            for change in changes {
+                let refused = state.apply_command(change).err();
+                assert_eq!(
+                    refused.as_deref(),
+                    Some("be.error.liveMatch.matchOver"),
+                    "{phase:?}"
+                );
+            }
+
+            assert_eq!(format!("{:?}", state.team(Side::Home)), before);
+            assert!(state.substitutions.is_empty());
         }
     }
 }

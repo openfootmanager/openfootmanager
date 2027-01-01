@@ -3110,6 +3110,7 @@
         "fixtureNotToday": "Esta partida não está agendada para hoje.",
         "emptySquad": "Um dos times não tem sete jogadores disponíveis, então a partida não pode ser disputada.",
         "maxSubstitutionsReached": "O limite máximo de substituições foi atingido",
+        "matchOver": "A partida terminou: não é mais possível fazer alterações.",
         "preMatchSwapTooLate": "As trocas pré-jogo só são permitidas antes do pontapé inicial",
         "cannotSubstituteSentOffPlayer": "Não é possível substituir um jogador expulso",
         "noSubstitutionsForShootout": "Não há substituições depois da prorrogação: a disputa de pênaltis é feita pelos jogadores em campo no apito final.",

@@ -3110,6 +3110,7 @@
         "fixtureNotToday": "Ce match n’est pas prévu aujourd’hui.",
         "emptySquad": "L'une des équipes n'a pas sept joueurs à aligner, le match ne peut donc pas se jouer.",
         "maxSubstitutionsReached": "Nombre maximal de remplacements atteint",
+        "matchOver": "Le match est terminé : plus aucun changement n'est possible.",
         "preMatchSwapTooLate": "Les permutations d'avant-match ne sont autorisées qu'avant le coup d'envoi",
         "cannotSubstituteSentOffPlayer": "Impossible de remplacer un joueur expulsé",
         "noSubstitutionsForShootout": "Plus aucun remplacement après la prolongation : la séance de tirs au but est disputée par les joueurs présents sur le terrain au coup de sifflet final.",

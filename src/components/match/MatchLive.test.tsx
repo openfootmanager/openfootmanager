@@ -778,6 +778,20 @@ describe("MatchLive", () => {
   });
 
   /**
+   * Given a match that has finished, which the screen still shows for a moment
+   * When the manager looks at the team controls
+   * Then none of them takes a change any more, and no reason about extra time is given.
+   */
+  it("closes the team controls once the match is over", () => {
+    renderLive({ snapshot: { ...SNAPSHOT, phase: "Finished" } as typeof SNAPSHOT });
+
+    for (const name of [/match\.subs/, "4-3-3", "common.playStyles.Attacking"]) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
+    expect(screen.queryByText("match.subsClosed")).toBeNull();
+  });
+
+  /**
    * Given the break between the two halves of extra time, where substitutions are allowed
    * When the match screen is shown
    * Then the substitutions control stays open: only the end of extra time closes it.

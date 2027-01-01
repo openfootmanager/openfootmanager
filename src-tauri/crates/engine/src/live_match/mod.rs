@@ -491,6 +491,7 @@ impl LiveMatchState {
 
     /// Apply a command (substitution, tactic change, set piece assignment).
     pub fn apply_command(&mut self, cmd: MatchCommand) -> Result<(), String> {
+        self.refuse_once_over()?;
         match cmd {
             MatchCommand::Substitute {
                 side,

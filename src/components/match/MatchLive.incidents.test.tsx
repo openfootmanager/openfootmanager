@@ -659,6 +659,37 @@ describe("MatchLive, when the manager's side loses a player", () => {
   });
 
   /**
+   * Given the last minute still being played when the manager opens the substitutions
+   * When the match ends in it
+   * Then the board closes, and the match hands over to full time by itself.
+   */
+  it("closes an open board when the match ends, and hands over", async () => {
+    const answer = invokeMock.getMockImplementation();
+    const after = { ...PLAYING, phase: "Finished", current_minute: 90 };
+    let endTheMatch = () => {};
+    invokeMock.mockImplementation((command: string, args) => {
+      if (command !== "step_live_match") return answer?.(command, args);
+      return new Promise((resolve) => {
+        endTheMatch = () => {
+          backend.snapshot = after;
+          resolve([minuteOf(after)]);
+        };
+      });
+    });
+    const { onFullTime } = renderMatch();
+    await playAMinute();
+    fireEvent.click(screen.getByRole("button", { name: /match\.subs/ }));
+    await settle();
+    expect(board()).toBeInTheDocument();
+
+    endTheMatch();
+    await play(700);
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onFullTime).toHaveBeenCalledOnce();
+  });
+
+  /**
    * Given the user only watching a match his own club plays in
    * When that club loses a player
    * Then nothing stops and nothing is asked.

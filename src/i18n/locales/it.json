@@ -3110,6 +3110,7 @@
         "fixtureNotToday": "Questa partita non è in programma oggi.",
         "emptySquad": "Una delle squadre non ha sette giocatori da schierare, quindi la partita non può essere giocata.",
         "maxSubstitutionsReached": "Raggiunto il numero massimo di sostituzioni",
+        "matchOver": "La partita è finita: non si possono più fare cambiamenti.",
         "preMatchSwapTooLate": "Gli scambi pre-partita sono consentiti solo prima del calcio d'inizio",
         "cannotSubstituteSentOffPlayer": "Non puoi sostituire un giocatore espulso",
         "noSubstitutionsForShootout": "Nessuna sostituzione dopo i tempi supplementari: i rigori li calciano i giocatori in campo al fischio finale.",

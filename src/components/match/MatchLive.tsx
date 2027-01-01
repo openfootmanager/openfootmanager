@@ -96,9 +96,11 @@ export default function MatchLive({
 
   const isFinished = snapshot.phase === "Finished";
   const abandonment = isFinished ? abandonmentOf(snapshot.events) : null;
-  // The engine refuses substitutions from the final whistle of extra time on (#1043), so the control
-  // closes with it rather than opening a panel whose every change comes back refused.
-  const subsClosed = snapshot.phase === "ExtraTimeEnd" || snapshot.phase === "PenaltyShootout";
+  // The engine refuses substitutions from the final whistle of extra time on (#1043) and once the
+  // match is over, so the control closes with it rather than opening a panel whose every change
+  // comes back refused. One that is already open closes too: it would hold up the hand-over.
+  const subsClosed =
+    isFinished || snapshot.phase === "ExtraTimeEnd" || snapshot.phase === "PenaltyShootout";
 
   const subsOpen = showSubPanel && userSide !== null && !subsClosed;
   const held = subsOpen || incidents.pending !== null;

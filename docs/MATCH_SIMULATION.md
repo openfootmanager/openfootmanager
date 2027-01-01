@@ -339,6 +339,8 @@ The rule draws no random number, so a match in which nobody falls short plays as
 
 ### Commands
 
+A match that is over (finished, or decided by a final whistle) takes no command: each is refused with `be.error.liveMatch.matchOver`, and nobody on a bench can come on.
+
 Users (and AI) can inject commands between minutes:
 
 - **Substitute** — swap a player on the pitch with a bench player (max 5 subs per match)

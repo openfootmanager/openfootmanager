@@ -67,6 +67,8 @@ export function MatchSidebar({
   shapeFailure,
 }: MatchSidebarProps) {
   const { t } = useTranslation();
+  // While the match goes on without them; once it is over the reason is plain.
+  const subsClosedEarly = subsClosed && !isFinished;
   const keyEvents = importantEvents
     .filter((e) =>
       [
@@ -110,7 +112,7 @@ export function MatchSidebar({
             type="button"
             onClick={onToggleSubPanel}
             disabled={subsClosed}
-            aria-describedby={subsClosed ? "subs-closed-reason" : undefined}
+            aria-describedby={subsClosedEarly ? "subs-closed-reason" : undefined}
             className="flex items-center gap-2 px-3 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-navy-700 dark:hover:bg-navy-600 rounded-lg text-sm font-heading uppercase tracking-wider text-gray-700 dark:text-gray-300 transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RefreshCw className="w-4 h-4" />
@@ -118,7 +120,7 @@ export function MatchSidebar({
             {userSide === "Home" ? snapshot.home_subs_made : snapshot.away_subs_made}/
             {snapshot.max_subs})
           </button>
-          {subsClosed && (
+          {subsClosedEarly && (
             <p id="subs-closed-reason" className="text-caption text-fg-muted">
               {t("match.subsClosed")}
             </p>
@@ -137,7 +139,8 @@ export function MatchSidebar({
                     key={f}
                     aria-pressed={cur === f}
                     onClick={() => onFormationChange(f)}
-                    className={`${choiceContrast(cur === f)} px-2 py-1 rounded text-xs font-heading transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus ${cur === f ? "bg-primary-500/20 text-selected ring-1 ring-primary-500/50" : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"}`}
+                    disabled={isFinished}
+                    className={`${choiceContrast(cur === f)} px-2 py-1 rounded text-xs font-heading transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50 ${cur === f ? "bg-primary-500/20 text-selected ring-1 ring-primary-500/50" : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"}`}
                   >
                     {f}
                   </button>
@@ -168,7 +171,8 @@ export function MatchSidebar({
                     key={s.id}
                     aria-pressed={cur === s.id}
                     onClick={() => onPlayStyleChange(s.id)}
-                    className={`${choiceContrast(cur === s.id)} flex items-center gap-1 px-2 py-1 rounded text-xs font-heading transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus ${cur === s.id ? "bg-primary-500/20 text-selected ring-1 ring-primary-500/50" : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"}`}
+                    disabled={isFinished}
+                    className={`${choiceContrast(cur === s.id)} flex items-center gap-1 px-2 py-1 rounded text-xs font-heading transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50 ${cur === s.id ? "bg-primary-500/20 text-selected ring-1 ring-primary-500/50" : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"}`}
                   >
                     {s.icon}
                     {t(`common.playStyles.${s.id}`, s.id)}
