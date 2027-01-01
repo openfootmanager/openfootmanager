@@ -8,6 +8,7 @@ import { useGameStore } from "../store/gameStore";
 import type { MissedDaysProgress } from "../store/generated/MissedDaysProgress";
 import { boardPreview } from "../test-utils/boardPreview";
 import { createPlayer, createTeam } from "../test-utils/factories";
+import { row } from "../test-utils/finalTableFixtures";
 import type { FakeChannel } from "../test-utils/tauriChannel";
 import { i18nReady } from "../i18n";
 import { ThemeProvider } from "../context/ThemeContext";
@@ -51,7 +52,9 @@ const translate = vi.hoisted(
         ? `${key} ${params?.played}/${params?.total}`
         : key === "teamSelect.failedToSelectTeam"
           ? `${key} ${params?.error}`
-          : key,
+          : key === "teamSelect.scope.clubs"
+            ? `${key} ${params?.clubs}`
+            : key,
 );
 const i18nState = vi.hoisted(() => ({ language: "en" }));
 
@@ -144,6 +147,21 @@ function renderPage() {
   );
 }
 
+function renderCardiffWorld({ teams = [], ...world }: Partial<GameStateData>) {
+  const gameState = {
+    ...buildGameState(),
+    players: [],
+    teams: [createTeam({ id: "cardiff", name: "Cardiff", country: "WAL" }), ...teams],
+    ...world,
+  };
+  vi.mocked(useGameStore).mockReturnValue({
+    gameState,
+    setGameState: vi.fn(),
+    setGameActive: vi.fn(),
+  } as unknown as ReturnType<typeof useGameStore>);
+  renderPage();
+}
+
 /** What the screen sent with `select_team`. */
 interface CareerRequest {
   teamId: string;
@@ -197,6 +215,103 @@ describe("TeamSelection", () => {
       setGameState: vi.fn(),
       setGameActive: vi.fn(),
     } as unknown as ReturnType<typeof useGameStore>);
+  });
+
+  /**
+   * Given only Wales declares a region, when England is opened,
+   * then Cardiff can still be chosen in its English league.
+   */
+  it("keeps Cardiff under England when only Wales declares a region", () => {
+    renderCardiffWorld({
+      teams: [createTeam({ id: "bangor", name: "Bangor", country: "WAL" })],
+      competitions: [
+        league({
+          country_id: "ENG",
+          region_id: null,
+          needed_region_ids: [],
+          participant_ids: ["cardiff"],
+        }),
+        league({ id: "wal", name: "Cymru", country_id: "WAL", participant_ids: ["bangor"] }),
+      ],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "England" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cardiff" }));
+
+    expect(screen.getByRole("button", { name: "Cardiff" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  /**
+   * Given an English league with only standings, when England is opened,
+   * then Cardiff is listed alongside London even without a Welsh league.
+   */
+  it("lists Cardiff in the English league from its standings alone", () => {
+    renderCardiffWorld({
+      teams: [createTeam({ id: "london", name: "London", country: "ENG" })],
+      competitions: [],
+      league: league({
+        country_id: "ENG",
+        participant_ids: [],
+        standings: [row("london", 2), row("cardiff", 0)],
+      }),
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "England" }));
+
+    expect(screen.getByRole("button", { name: "Cardiff" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "London" })).toBeEnabled();
+  });
+
+  /**
+   * Given an exported world following only Spain
+   * When Cardiff is chosen under England, and the settings are applied as they stand
+   * Then its league joins Spain's in the settings, locked on, and the career follows both.
+   */
+  it("follows Cardiff's English league beside the Spanish one the world followed", async () => {
+    const english = league({ country_id: "ENG", participant_ids: ["cardiff"] });
+    const cardiff = { ...CLUB_FACTS, team_id: "cardiff", competitions: [english] };
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === "get_team_selection_ratings") return { clubs: [cardiff] };
+      if (command === "select_team") return new Promise<never>(() => {});
+      return null;
+    });
+    renderCardiffWorld({
+      teams: [createTeam({ id: "madrid", name: "Madrid", country: "ES" })],
+      competitions: [
+        league({ id: "es", name: "Liga", country_id: "ES", participant_ids: ["madrid"] }),
+        english,
+      ],
+      followed_competition_ids: ["es"],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "England" }));
+    const leagueTable = screen.getByRole("region", { name: /Premier League/ });
+    fireEvent.click(within(leagueTable).getByRole("button", { name: "Cardiff" }));
+    const settings = screen.getByRole("button", { name: "teamSelect.simulation" });
+    await waitFor(() => expect(settings).toBeEnabled());
+    fireEvent.click(settings);
+
+    const dialog = screen.getByRole("dialog", { name: "teamSelect.scope.title" });
+    expect(dialog).toHaveTextContent("teamSelect.scope.clubs 2");
+    const [spanishBox, englishBox] = within(dialog).getAllByRole("checkbox", {
+      name: "teamSelect.scope.simulate",
+    });
+    expect(spanishBox).toBeChecked();
+    expect(spanishBox).toBeEnabled();
+    expect(englishBox).toBeChecked();
+    expect(englishBox).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "teamSelect.scope.apply" }));
+    const card = screen.getByRole("complementary", { name: "teamSelect.card.label" });
+    fireEvent.click(within(card).getByRole("button", { name: "teamSelect.manage" }));
+
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("select_team", {
+        teamId: "cardiff",
+        followedRegionIds: ["europe"],
+        followedCompetitionIds: ["es", "epl"],
+        onProgress: expect.anything(),
+      }),
+    );
   });
 
   /**

@@ -5,9 +5,9 @@ import type { FixtureData, LeagueData } from "../../store/gameStore";
 import type { KnockoutStage } from "../../store/generated/KnockoutStage";
 import type { PlayerNameEntry } from "../../services/competitionsService";
 import {
-  buildTopScorers,
   isKnockoutCompetition,
   localizedRoundName,
+  nameTopScorers,
   summarizeCompetitionProgress,
 } from "./TournamentsTab.helpers";
 
@@ -165,46 +165,27 @@ describe("summarizeCompetitionProgress", () => {
   });
 });
 
-describe("buildTopScorers", () => {
-  const names = {
-    p1: name({ match_name: "One" }),
-    p2: name({ match_name: "Two" }),
-    p3: name({ match_name: "Three" }),
-  };
+describe("nameTopScorers", () => {
+  /**
+   * Given three scorers in the backend's order, two of them level on goals, and no name for the third
+   * When they are named for the page
+   * Then the two stay in the order they came in, and the third is not shown as a blank row
+   */
+  it("keeps the order the backend gives and drops a scorer it has no name for", () => {
+    const names = { p1: name({ match_name: "One" }), p2: name({ match_name: "Two" }) };
 
-  it("tallies goals from both sides and sorts best first", () => {
-    const scorers = buildTopScorers(
-      [played(1, ["p1", "p2"], ["p1"]), played(2, ["p3"], ["p1"])],
+    const scorers = nameTopScorers(
+      [
+        { player_id: "p2", goals: 3 },
+        { player_id: "p1", goals: 3 },
+        { player_id: "unknown", goals: 1 },
+      ],
       names,
     );
 
-    expect(scorers.map((entry) => [entry.playerId, entry.goals])).toEqual([
-      ["p1", 3],
-      ["p2", 1],
-      ["p3", 1],
+    expect(scorers).toEqual([
+      { playerId: "p2", playerName: names.p2, goals: 3 },
+      { playerId: "p1", playerName: names.p1, goals: 3 },
     ]);
-  });
-
-  it("drops scorers with no known name rather than showing a blank row", () => {
-    const scorers = buildTopScorers([played(1, ["p1", "unknown", "unknown"], [])], names);
-
-    expect(scorers).toHaveLength(1);
-    expect(scorers[0].playerId).toBe("p1");
-  });
-
-  it("ignores fixtures that have not been played", () => {
-    expect(buildTopScorers([fixture()], names)).toEqual([]);
-  });
-
-  it("caps the table at the requested limit", () => {
-    const many = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`q${i}`, name()]));
-    const goals = played(
-      1,
-      Array.from({ length: 12 }, (_, i) => `q${i}`),
-      [],
-    );
-
-    expect(buildTopScorers([goals], many)).toHaveLength(10);
-    expect(buildTopScorers([goals], many, 3)).toHaveLength(3);
   });
 });

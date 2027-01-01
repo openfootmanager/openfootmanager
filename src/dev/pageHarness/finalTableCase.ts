@@ -1,5 +1,6 @@
 import type { CompetitionsView, FinalTableData } from "../../services/competitionsService";
 import type { FixtureData, GameStateData, LeagueData, StandingData } from "../../store/gameStore";
+import type { TopScorer } from "../../store/generated/TopScorer";
 import { gameState } from "./fixture.generated";
 import { type CommandHandlers, UNANSWERED } from "./harnessIpc";
 
@@ -63,6 +64,22 @@ function tableOf(clubs: StandingData[], played: FixtureData[]): StandingData[] {
     .sort((a, b) => b.points - a.points || difference(b) - difference(a));
 }
 
+/** The backend sends the order; here those level on goals stay as they scored. */
+function topScorersOf(played: FixtureData[]): TopScorer[] {
+  const goals = new Map<string, number>();
+  for (const { result } of played) {
+    for (const { player_id } of [
+      ...(result?.home_scorers ?? []),
+      ...(result?.away_scorers ?? []),
+    ]) {
+      goals.set(player_id, (goals.get(player_id) ?? 0) + 1);
+    }
+  }
+  return Array.from(goals, ([player_id, count]) => ({ player_id, goals: count }))
+    .sort((a, b) => b.goals - a.goals)
+    .slice(0, 10);
+}
+
 const teamNames = Object.fromEntries(game.teams.map((team) => [team.id, team.name]));
 
 function finalTable(league: LeagueData): FinalTableData {
@@ -89,6 +106,7 @@ function finalTable(league: LeagueData): FinalTableData {
         },
       ]),
     ),
+    top_scorers: topScorersOf(played),
   };
 }
 
@@ -99,6 +117,7 @@ function competitionsView(league: LeagueData): CompetitionsView {
     national_team_names: {},
     national_team_name_keys: {},
     player_names: {},
+    top_scorers: {},
     world_cup_champions: [],
     manager_team_id: game.manager.team_id,
     user_competition_id: league.id,

@@ -6,11 +6,7 @@ import FinalTableNote from "./FinalTableNote";
 import FinalTablePending from "./FinalTablePending";
 import PreseasonCard from "./PreseasonCard";
 import TournamentsAwardsGrid from "./TournamentsAwardsGrid";
-import {
-  buildTopScorers,
-  isKnockoutCompetition,
-  summarizeCompetitionProgress,
-} from "./TournamentsTab.helpers";
+import { isKnockoutCompetition, summarizeCompetitionProgress } from "./TournamentsTab.helpers";
 import { useSeasonAwards } from "./useSeasonAwards";
 import { useTournamentsData } from "./useTournamentsData";
 import type { GameStateData } from "../../store/gameStore";
@@ -42,7 +38,6 @@ export default function TournamentsTab({
     teamNames,
     nationalTeamNames,
     nationalTeamNameKeys,
-    playerNames,
     userTeamId,
     seasonContext,
     isPreseason,
@@ -50,6 +45,7 @@ export default function TournamentsTab({
     selectableCompetitions,
     setSelectedCompetitionId,
     league,
+    topScorers,
     finalTableIds,
     currentSeason,
     worldCupChampion,
@@ -90,24 +86,6 @@ export default function TournamentsTab({
   // The backend decides when the season is over; counting played matchdays here asked only the
   // selected competition, which need not be the user's.
   const seasonComplete = isSeasonComplete(gameState);
-
-  // Build fallback player name lookup from gameState.players while slice loads.
-  const fallbackPlayerNames = Object.fromEntries(
-    (gameState.players ?? []).map((p) => [
-      p.id,
-      {
-        match_name: p.match_name,
-        full_name: p.full_name,
-        team_id: p.team_id ?? null,
-        team_name: teamNames[p.team_id ?? ""] ?? null,
-      },
-    ]),
-  );
-  const resolvedPlayerNames =
-    finalTable?.playerNames ??
-    (Object.keys(playerNames).length > 0 ? playerNames : fallbackPlayerNames);
-
-  const topScorers = buildTopScorers(competitiveFixtures, resolvedPlayerNames);
 
   const isClubTeam = (id: string) => id in teamNames;
   const resolveTeamName = (id: string) => {
@@ -156,7 +134,7 @@ export default function TournamentsTab({
           knockoutRounds={knockoutRounds}
           isKnockout={isKnockout}
           isPreseason={awaitsFirstTable}
-          topScorers={topScorers}
+          topScorers={finalTable?.topScorers ?? topScorers}
           teams={teams}
           onSelectPlayer={onSelectPlayer}
         />
