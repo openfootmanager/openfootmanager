@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { invoke } from "@tauri-apps/api/core";
 import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 
+import en from "../../i18n/locales/en.json";
 import type { NamedMatchReport } from "../../services/scheduleService";
 import type { FixtureData, GameStateData } from "../../store/gameStore";
 import TournamentsTab from "./TournamentsTab";
@@ -59,7 +60,7 @@ vi.mock("react-i18next", () => ({
       if (key === "schedule.promotionZone") return "Promotion";
       if (key === "schedule.relegationZone") return "Relegation";
       if (key.startsWith("season.phases.")) return key.replace("season.phases.", "");
-      if (key === "tournaments.competitions.title") return "Active Competitions";
+      if (key === "tournaments.competitions.title") return en.tournaments.competitions.title;
       if (key === "tournaments.competitions.statusNotStarted") return "Not Started";
       if (key === "tournaments.competitions.statusInProgress") return "In Progress";
       if (key === "tournaments.competitions.statusCompleted") return "Completed";
@@ -596,7 +597,8 @@ describe("TournamentsTab", () => {
     expect(screen.queryByRole("cell", { name: "1 Promotion" })).toBeNull();
   });
 
-  it("shows competitions overview when multiple competitions are active", () => {
+  /** Given a league and a cup, when the overview opens, then All Competitions lists both. */
+  it("lists the league and cup under All Competitions", () => {
     const state = createGameState(true);
     state.competitions = [
       {
@@ -623,13 +625,16 @@ describe("TournamentsTab", () => {
 
     render(<TournamentsTab gameState={state} onSelectTeam={vi.fn()} />);
 
+    expect(screen.getByRole("heading", { name: "All Competitions" })).toBeInTheDocument();
     expect(screen.getByTestId("competitions-overview-row-league-1")).toBeInTheDocument();
     expect(screen.getByTestId("competitions-overview-row-cup-1")).toBeInTheDocument();
   });
 
-  it("does not show competitions overview for a single competition", () => {
+  /** Given only one league, when the overview opens, then it omits the competition list. */
+  it("hides All Competitions for a single league", () => {
     const state = createGameState(true);
     render(<TournamentsTab gameState={state} onSelectTeam={vi.fn()} />);
+    expect(screen.queryByRole("heading", { name: "All Competitions" })).not.toBeInTheDocument();
     expect(screen.queryByTestId(/competitions-overview-row-/)).not.toBeInTheDocument();
   });
 
