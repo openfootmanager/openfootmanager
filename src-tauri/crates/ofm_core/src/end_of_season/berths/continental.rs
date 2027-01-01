@@ -14,6 +14,7 @@ use domain::league::{
     Berth, BerthRule, CompetitionScope, CompetitionType, FixtureStatus, League, StandingEntry,
 };
 use domain::team::{Team, TeamSeasonRecord};
+use std::cmp::Reverse;
 
 /// Domestic league finishes that earn a continental berth — the top N of each
 /// first division. Cup winners qualify on top of these.
@@ -32,13 +33,19 @@ struct Qualifier<'a> {
     finish: u32,
 }
 
-/// Adds `qualifier` to `qualified`. A club that qualifies twice keeps its better finish.
+/// Adds `qualifier` to `qualified`. A club that qualifies twice keeps its better finish, and of two
+/// equal ones that of the competition with the lower id: a reload can list the competitions in
+/// another order, and the one that counts can decide which continent's places the club takes.
 fn add_with_best_finish<'a>(qualified: &mut Vec<Qualifier<'a>>, qualifier: Qualifier<'a>) {
     match qualified
         .iter_mut()
         .find(|known| known.club == qualifier.club)
     {
-        Some(known) if qualifier.finish < known.finish => *known = qualifier,
+        Some(known)
+            if (qualifier.finish, &qualifier.source.id) < (known.finish, &known.source.id) =>
+        {
+            *known = qualifier;
+        }
         Some(_) => {}
         None => qualified.push(qualifier),
     }
@@ -87,7 +94,8 @@ fn clubs_in_order(table: Vec<StandingEntry>) -> Vec<String> {
 /// from before the career is in no archive, and those records are all that is left of it.
 ///
 /// An author can have written of one club alone. The order ends at the first place nobody is known
-/// to have taken, so that no club moves up into it.
+/// to have taken, so that no club moves up into it. Of clubs written down for the same place the
+/// better-known comes first.
 fn last_order_on_record(teams: &[Team], league: &League) -> Vec<String> {
     let records: Vec<(&Team, &TeamSeasonRecord)> = teams
         .iter()
@@ -96,16 +104,19 @@ fn last_order_on_record(teams: &[Team], league: &League) -> Vec<String> {
         .filter(|(_, record)| record.season < league.season && record.league_position > 0)
         .collect();
     let last_season = records.iter().map(|(_, record)| record.season).max();
-    let mut places: Vec<(u32, &str)> = records
+    let mut places: Vec<(u32, Reverse<u32>, &str)> = records
         .iter()
         .filter(|(_, record)| Some(record.season) == last_season)
-        .map(|(team, record)| (record.league_position, team.id.as_str()))
+        .map(|(team, record)| {
+            let better_known = Reverse(team.reputation);
+            (record.league_position, better_known, team.id.as_str())
+        })
         .collect();
     places.sort_unstable();
     (1..)
         .zip(places)
-        .take_while(|(rank, (position, _))| position <= rank)
-        .map(|(_, (_, club))| club.to_string())
+        .take_while(|(rank, (position, ..))| position <= rank)
+        .map(|(_, (.., club))| club.to_string())
         .collect()
 }
 
@@ -407,12 +418,14 @@ pub fn berth_qualified_entrants(game: &Game, target: &League) -> Vec<String> {
 }
 
 /// A place a club has earned by its results. The lowest is the one it takes: the most prestigious
-/// target, and in that the best finish.
+/// target, and in that the best finish. Of two equal ones the source with the lower id counts, as in
+/// [`add_with_best_finish`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-struct EarnedPlace {
+struct EarnedPlace<'a> {
     /// Index among the targets, the most prestigious first.
     target: usize,
     finish: u32,
+    source_id: &'a str,
     /// Index of the competition whose results earned it.
     source: usize,
 }
@@ -464,12 +477,13 @@ where
         .map(|(index, league)| (league.id.as_str(), index))
         .collect();
 
-    let mut best: HashMap<String, EarnedPlace> = HashMap::new();
+    let mut best: HashMap<String, EarnedPlace<'_>> = HashMap::new();
     let mut consider = |club: &str, target: &str, finish: u32, source: usize| {
         if let Some(&target) = rank.get(target) {
             let place = EarnedPlace {
                 target,
                 finish,
+                source_id: &competitions[source].id,
                 source,
             };
             let slot = best.entry(club.to_string()).or_insert(place);
@@ -955,6 +969,19 @@ mod tests {
         ]);
 
         assert_eq!(first_three(&game, Results::LastFinished), ["a", "b"]);
+    }
+
+    /// Given an author who wrote that two clubs were first in 2032, the second by id better known
+    /// When a cup is drawn from the last finished seasons
+    /// Then the better-known one comes first
+    #[test]
+    fn reputation_decides_between_clubs_an_author_put_in_one_place() {
+        let mut game =
+            first_season_of_a_career(&[Place("a", "first", 2032, 1), Place("b", "first", 2032, 1)]);
+        let b = game.teams.iter_mut().find(|team| team.id == "b").unwrap();
+        b.reputation = 700;
+
+        assert_eq!(first_three(&game, Results::LastFinished), ["b", "a"]);
     }
 
     /// Given a league in a career's first season, whose clubs have records of the one before
@@ -1585,6 +1612,54 @@ mod tests {
         assert_eq!(
             field_on_a_day(&game),
             ["br-1", "br-2", "br-3", "title-holder"]
+        );
+    }
+
+    /// Second in England's league and winner of Brazil's cup: a runner-up twice over, for a cup of
+    /// four in which each of the two continents has two places.
+    fn runner_up_on_two_continents() -> Game {
+        let game = cup_fed_by(
+            4,
+            &[
+                ("ENG", &[("eng-1", 900), ("twice", 500), ("eng-3", 800)]),
+                ("BR", &[("br-1", 400), ("br-2", 300)]),
+            ],
+        );
+        with_a_national_cup(game, "BR", "twice")
+    }
+
+    /// As a save can hand the competitions back.
+    fn with_the_sources_in_another_order(mut game: Game) -> Game {
+        game.competitions[1..].reverse();
+        game
+    }
+
+    /// Given a club that is a runner-up on two continents
+    /// When the cup is drawn, before a save and after a reload lists the competitions differently
+    /// Then the same clubs play in it
+    #[test]
+    fn a_reload_does_not_change_which_continents_place_a_club_takes() {
+        let game = runner_up_on_two_continents();
+        let reloaded = with_the_sources_in_another_order(runner_up_on_two_continents());
+
+        let field = field_at_a_seasons_end(&game);
+        assert_eq!(field, ["eng-1", "eng-3", "twice", "br-1"]);
+        assert_eq!(field_at_a_seasons_end(&reloaded), field);
+    }
+
+    /// Given the same club
+    /// When the cup is read on its own, before and after the reload
+    /// Then the same clubs play in it
+    #[test]
+    fn a_reload_does_not_change_a_cup_read_on_its_own() {
+        let game = runner_up_on_two_continents();
+        let reloaded = with_the_sources_in_another_order(runner_up_on_two_continents());
+
+        let field = berth_qualified_entrants(&game, &game.competitions[0]);
+        assert_eq!(field, ["eng-1", "eng-3", "twice", "br-1"]);
+        assert_eq!(
+            berth_qualified_entrants(&reloaded, &reloaded.competitions[0]),
+            field
         );
     }
 
