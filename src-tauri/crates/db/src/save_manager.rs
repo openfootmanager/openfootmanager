@@ -5917,21 +5917,9 @@ mod tests {
         assert_eq!(loaded.edition_archive.len(), 1);
     }
 
-    /// Given a club with no keeper until today's intake, when the save is loaded,
-    /// then the recruit stays in the academy on disk and can fill the gap tomorrow.
-    #[test]
-    fn loading_on_intake_day_leaves_the_new_keeper_in_the_academy() {
+    fn load_after_intake(game: &Game, joined: &str, expected: SquadRole) -> (Game, String) {
         let dir = tempfile::tempdir().unwrap();
         let mut manager = SaveManager::init(dir.path()).unwrap();
-        let mut game = sample_game_with_league();
-        game.clock.current_date = Utc.with_ymd_and_hms(2027, 5, 30, 0, 0, 0).unwrap();
-        let today = game.clock.today();
-        ofm_core::end_of_season::run_the_worlds_year(
-            &mut game,
-            today,
-            2027,
-            ofm_core::end_of_season::RunAt::SeasonEnd,
-        );
         let keeper = game
             .players
             .iter()
@@ -5941,11 +5929,11 @@ mod tests {
             })
             .unwrap();
         assert_eq!(keeper.squad_role, SquadRole::Youth);
-        assert_eq!(keeper.joined_current_club_on(), Some("2027-05-30"));
+        assert_eq!(keeper.joined_current_club_on(), Some(joined));
         let keeper_id = keeper.id.clone();
-        let id = manager.create_save(&game, "Intake").unwrap();
+        let id = manager.create_save(game, "Intake").unwrap();
 
-        let mut loaded = manager.load_game(&id).unwrap();
+        let loaded = manager.load_game(&id).unwrap();
 
         let reader = rusqlite::Connection::open(manager.save_db_path(&id).unwrap()).unwrap();
         let role: String = reader
@@ -5955,18 +5943,77 @@ mod tests {
                 |row| row.get(0),
             )
             .unwrap();
-        assert_eq!(role, "Youth");
-        let role_of_keeper = |game: &Game| {
-            game.players
-                .iter()
-                .find(|p| p.id == keeper_id)
-                .unwrap()
-                .squad_role
+        let stored = match expected {
+            SquadRole::Youth => "Youth",
+            SquadRole::Senior => "Senior",
         };
-        assert_eq!(role_of_keeper(&loaded), SquadRole::Youth);
+        assert_eq!(role, stored);
+        assert_eq!(keeper_role(&loaded, &keeper_id), expected);
+        (loaded, keeper_id)
+    }
+
+    fn keeper_role(game: &Game, id: &str) -> SquadRole {
+        game.players.iter().find(|p| p.id == id).unwrap().squad_role
+    }
+
+    fn anniversary_abroad() -> Game {
+        let mut game = sample_game_with_league();
+        game.world_year.known = true;
+        game.world_year.decided_by = Some("BRA".into());
+        game.clock.current_date = Utc.with_ymd_and_hms(2027, 7, 1, 0, 0, 0).unwrap();
+        game
+    }
+
+    /// Given a manager abroad whose anniversary intake follows the daily squad check,
+    /// when the first save on the next morning is loaded, then its keeper stays in the academy.
+    #[test]
+    fn loading_the_morning_after_the_anniversary_keeps_the_recruit_in_the_academy() {
+        let mut game = anniversary_abroad();
+        ofm_core::turn::process_day(&mut game);
+        assert_eq!(game.clock.today().to_iso(), "2027-07-02");
+        assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-07-01"));
+        assert_eq!(ofm_core::end_of_season::last_rollover_on(&game), None);
+
+        let (mut loaded, keeper_id) = load_after_intake(&game, "2027-07-01", SquadRole::Youth);
+
+        ofm_core::turn::process_day(&mut loaded);
+        assert_eq!(keeper_role(&loaded, &keeper_id), SquadRole::Senior);
+    }
+
+    /// Given an anniversary intake followed by a full day with both senior keepers,
+    /// when a later save opens without them, then repair can promote the intake keeper.
+    #[test]
+    fn a_later_shortage_on_load_can_promote_the_anniversary_keeper() {
+        let mut game = anniversary_abroad();
+        game.players.extend(full_squad("team-002"));
+        ofm_core::turn::process_day(&mut game);
+        ofm_core::turn::process_day(&mut game);
+        assert_eq!(game.clock.today().to_iso(), "2027-07-03");
+        game.players
+            .retain(|p| !p.id.starts_with("team-002-Goalkeeper"));
+
+        load_after_intake(&game, "2027-07-01", SquadRole::Senior);
+    }
+
+    /// Given a club with no keeper until today's intake, when the save is loaded,
+    /// then the recruit stays in the academy on disk and can fill the gap tomorrow.
+    #[test]
+    fn loading_on_intake_day_leaves_the_new_keeper_in_the_academy() {
+        let mut game = sample_game_with_league();
+        game.clock.current_date = Utc.with_ymd_and_hms(2027, 5, 30, 0, 0, 0).unwrap();
+        let today = game.clock.today();
+        ofm_core::end_of_season::run_the_worlds_year(
+            &mut game,
+            today,
+            2027,
+            ofm_core::end_of_season::RunAt::SeasonEnd,
+        );
+
+        let (mut loaded, keeper_id) = load_after_intake(&game, "2027-05-30", SquadRole::Youth);
+
         loaded.clock.advance_days(1);
         assert!(ofm_core::squad_floor::repair_squads_on_load(&mut loaded));
-        assert_eq!(role_of_keeper(&loaded), SquadRole::Senior);
+        assert_eq!(keeper_role(&loaded, &keeper_id), SquadRole::Senior);
     }
 
     fn archived_veteran(id: &str, full_name: &str) -> domain::retired_player::RetiredPlayer {

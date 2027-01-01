@@ -431,10 +431,10 @@ pub(crate) fn warn_users_club_after_the_rollover(game: &mut Game) {
 ///
 /// A save written before the floor was enforced, or a package whose author
 /// left a club thin, can open with clubs already short. The same rule as the
-/// daily check, except that today's recruits stay in the academy. When the
-/// player's club has a match today the warning would arrive with no time
-/// to act on it, so it is left to the
-/// kick-off gate and its own message instead. Returns whether anything
+/// daily check, except that recruits who joined after the last check stay
+/// in the academy. When the player's club has a match today the warning
+/// would arrive with no time to act on it, so it is left to the kick-off
+/// gate and its own message instead. Returns whether anything
 /// changed, so a loaded save knows it needs writing back.
 pub fn repair_squads_on_load(game: &mut Game) -> bool {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
