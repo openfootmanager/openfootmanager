@@ -12,6 +12,7 @@ import {
   SPEED_MS,
 } from "./types";
 import type { MatchPace } from "./MatchSpeedControl";
+import { rereadMatch } from "./rereadMatch";
 
 interface UseMatchSteppingArgs {
   isRunning: boolean;
@@ -72,6 +73,8 @@ export function useMatchStepping({
   const [handOver, setHandOver] = useState<HandOverPhase | null>(null);
   const heldRef = useRef(held);
   heldRef.current = held;
+  const handlersRef = useRef({ onHalfTime, onFullTime, onPenaltyShootout });
+  handlersRef.current = { onHalfTime, onFullTime, onPenaltyShootout };
   const beginTransition = useCallback(() => {
     transitioningRef.current = true;
     setTransitioning(true);
@@ -120,15 +123,12 @@ export function useMatchStepping({
         console.error("Failed to step match:", err);
         pause();
         // The engine plays nothing while a goal is empty, and the match itself says that it is.
-        const now = await getMatchSnapshot().catch(() => null);
-        if (now) onSnapshotUpdate(now);
+        await rereadMatch(onSnapshotUpdate, () => handlersRef.current.onFullTime());
       }
     },
     [pause, beginTransition, onIncidents, onSnapshotUpdate, onImportantEvent],
   );
 
-  const handlersRef = useRef({ onHalfTime, onFullTime, onPenaltyShootout });
-  handlersRef.current = { onHalfTime, onFullTime, onPenaltyShootout };
   useEffect(() => {
     if (!handOver || held) return;
     const timer = setTimeout(() => {

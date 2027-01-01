@@ -581,6 +581,48 @@ describe("MatchLive, when the manager's side loses a player", () => {
   });
 
   /**
+   * Given the prompt for an empty goal
+   * When the choice is refused and the match can't be read again, because something else has
+   *      finished it or because the read failed
+   * Then the screen is left for full time only if the match is gone; otherwise the prompt stays.
+   */
+  it.each([
+    { failure: "be.error.noActiveLiveMatch", leaves: 1 },
+    { failure: "the read failed", leaves: 0 },
+  ])("leaves an unanswerable prompt only when the match is gone: $failure", async (gone) => {
+    nextMinuteLoses([{ player: KEEPER, kind: "SentOff" }]);
+    const { onFullTime } = renderMatch();
+    await playAMinute();
+    invokeMock.mockImplementation(async () => {
+      throw gone.failure;
+    });
+
+    fireEvent.click(action(PUT_IN_GOAL));
+    fireEvent.click(within(prompt()).getByRole("radio", { name: /Stopper/ }));
+    fireEvent.click(action(/confirmInGoal/));
+    await settle();
+
+    expect(onFullTime).toHaveBeenCalledTimes(gone.leaves);
+    expect(prompt()).toBeInTheDocument();
+  });
+
+  /**
+   * Given a match that something else has finished while this screen still shows it
+   * When the next minute is refused
+   * Then the screen is left for full time, instead of a match that can never go on.
+   */
+  it("leaves a match that is gone when a minute is refused", async () => {
+    const { onFullTime } = renderMatch();
+    invokeMock.mockImplementation(async () => {
+      throw "be.error.noActiveLiveMatch";
+    });
+
+    await playAMinute();
+
+    expect(onFullTime).toHaveBeenCalledOnce();
+  });
+
+  /**
    * Given a goalkeeper and an outfielder both injured in one minute
    * When somebody is put in goal
    * Then the outfielder is still asked about, and that prompt can be dismissed.

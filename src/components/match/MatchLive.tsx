@@ -70,6 +70,8 @@ export default function MatchLive({
     snapshot,
     side: isSpectator ? null : userSide,
     onSnapshotUpdate,
+    // Full time asks for the finish, which is refused too, and that leaves for the dashboard.
+    onMatchGone: onFullTime,
   });
   const {
     showSubPanel,
