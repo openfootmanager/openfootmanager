@@ -1182,15 +1182,17 @@ mod tests {
         );
     }
 
-    /// Given one place behind the champions, and a cup winner who finished fourth in the league and
-    ///       is better known than every runner-up
+    /// Given one place behind the champions, a cup winner who finished fourth in the league and is
+    ///       better known than every runner-up, and a champion less known than them all
     /// When the cup is drawn, with berths and without
-    /// Then he gets the place for the cup he won
+    /// Then the cup winner gets the place for the cup it won, and the champion keeps its own
     #[test]
     fn a_fourth_placed_club_that_wins_its_cup_counts_as_a_runner_up() {
-        let game = cup_fed_by(4, &ONE_PLACE_BEHIND_THE_CHAMPIONS);
+        let mut game = cup_fed_by(4, &ONE_PLACE_BEHIND_THE_CHAMPIONS);
+        let champion = game.teams.iter_mut().find(|team| team.id == "fr-1");
+        champion.expect("France has a champion").reputation = 500;
         let game = with_a_national_cup(game, "ENG", "eng-4");
-        let expected = ["eng-1", "es-1", "fr-1", "eng-4"];
+        let expected = ["eng-1", "es-1", "eng-4", "fr-1"];
 
         assert_eq!(field_at_a_seasons_end(&game), expected);
         let game = without_berths(game);
