@@ -30,12 +30,14 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
+const buttonsOf = (prompt: ReturnType<typeof within>) =>
+  prompt.getAllByRole("button").map((button: HTMLElement) => button.textContent);
+
 /** What each case is there to show, by what only it draws in the prompt. */
 const SHOWS: Record<HarnessMatch, (prompt: ReturnType<typeof within>) => void> = {
   injured: (prompt) =>
     expect(prompt.getByRole("button", { name: "Make Substitution" })).toBeInTheDocument(),
-  injuredNoSubs: (prompt) =>
-    expect(prompt.getAllByRole("button").map((button) => button.textContent)).toEqual(["Continue"]),
+  injuredNoSubs: (prompt) => expect(buttonsOf(prompt)).toEqual(["Continue"]),
   sentOff: (prompt) =>
     expect(prompt.getByRole("button", { name: "Change shape" })).toBeInTheDocument(),
   keeperInjured: (prompt) =>

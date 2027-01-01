@@ -5,17 +5,17 @@ import type {
   MatchSnapshot,
   MinuteResult,
 } from "../../store/liveMatchTypes";
-import type { PlayerData } from "../../store/types";
 import { emptyTeamStats } from "../../test-utils/teamStats";
 import * as fixture from "./fixture.generated";
 import type { HarnessMatch } from "./harnessPage";
 import { type CommandHandlers, UNANSWERED } from "./harnessIpc";
 
-const SQUAD: PlayerData[] = fixture.squad;
+/** A player as the generated squad holds him, so his rating is a number and not one that may be missing. */
+type SquadPlayer = (typeof fixture.squad)[number];
 
 const TAKERS = { free_kick_taker: null, corner_taker: null, penalty_taker: null, captain: null };
 
-function inTheMatch(player: PlayerData): EnginePlayerData {
+function inTheMatch(player: SquadPlayer): EnginePlayerData {
   return {
     ...player.attributes,
     id: player.id,
@@ -28,9 +28,10 @@ function inTheMatch(player: PlayerData): EnginePlayerData {
   };
 }
 
-const groupOf = ({ position }: PlayerData): string | undefined =>
+const groupOf = ({ position }: SquadPlayer): string | undefined =>
   fixture.positionGroups.find((entry) => entry.position === position)?.group;
-const at = (group: string) => SQUAD.filter((player) => groupOf(player) === group).map(inTheMatch);
+const at = (group: string) =>
+  fixture.squad.filter((player) => groupOf(player) === group).map(inTheMatch);
 const KEEPERS = at("Goalkeeper");
 const OUTFIELD = [
   ...at("Defender").slice(0, 4),
@@ -39,9 +40,8 @@ const OUTFIELD = [
 ];
 const ELEVEN = [...KEEPERS.slice(0, 1), ...OUTFIELD];
 const ON_THE_PITCH = new Set(ELEVEN.map((player) => player.id));
-const OUTFIELD_BENCH = SQUAD.filter(
-  (player) => groupOf(player) !== "Goalkeeper" && !ON_THE_PITCH.has(player.id),
-)
+const OUTFIELD_BENCH = fixture.squad
+  .filter((player) => groupOf(player) !== "Goalkeeper" && !ON_THE_PITCH.has(player.id))
   .slice(0, 6)
   .map(inTheMatch);
 
