@@ -602,8 +602,11 @@ of its history and reset its clock, but no command calls it.
 **Legacy Migration** (`migrate_legacy_saves`), for the old format with every career in one file:
 1. On startup, check for `saves.db`
 2. Open it, read all JSON blobs
-3. For each: create a new save, listed in `save_index.json`. One that cannot be read is logged and skipped
-4. Rename `saves.db` → `saves.db.migrated`
+3. For each: create a new save, listed in `save_index.json`. One that cannot be read, or whose new save
+   cannot be written, is skipped
+4. Rename `saves.db` → `saves.db.migrated`, also when a career was skipped: it is still in that file
+
+The log says how many careers were moved and how many were not, without naming them.
 
 ### 6. Definition Files
 

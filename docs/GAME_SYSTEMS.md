@@ -504,7 +504,7 @@ The news system generates public-facing articles about league events, displayed 
 
 | Category | Trigger | Content |
 |----------|---------|---------|
-| **MatchReport** | After each fixture of a followed competition | Score, scorers, commentary variations |
+| **MatchReport** | After each match played in a followed competition. A forfeited one has no report and appears only in the roundup | Score, scorers, commentary variations |
 | **LeagueRoundup** | After each matchday of a followed competition | Summary of all results |
 | **StandingsUpdate** | After each matchday of a followed competition | Current league positions |
 | **TransferRumour** | Weekly digest (Monday), and a major transfer or loan when it is completed | Gossip/speculation about notable AI players, and announcements of completed moves |
