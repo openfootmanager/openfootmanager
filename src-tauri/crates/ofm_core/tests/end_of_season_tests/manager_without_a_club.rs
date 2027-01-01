@@ -190,20 +190,27 @@ fn a_manager_who_never_had_a_club_is_shown_no_awards() {
 
 /// Given a manager who has never had a club
 /// When the season rolls over
-/// Then the world still rolls over: every competition moves on to the next season
+/// Then every original competition is still present and has advanced to a later season
 #[test]
 fn the_season_still_rolls_over_for_a_manager_who_never_had_a_club() {
     let mut game = never_employed();
-    let seasons_before: Vec<u32> = game.competitions.iter().map(|c| c.season).collect();
+    let seasons_before: Vec<_> = game
+        .competitions
+        .iter()
+        .map(|competition| (competition.id.clone(), competition.season))
+        .collect();
+    assert!(!seasons_before.is_empty());
 
     process_end_of_season(&mut game);
 
-    let seasons_after: Vec<u32> = game.competitions.iter().map(|c| c.season).collect();
-    assert!(
-        seasons_before
-            .iter()
-            .zip(&seasons_after)
-            .all(|(before, after)| after > before),
-        "{seasons_before:?} -> {seasons_after:?}"
-    );
+    for (id, season) in seasons_before {
+        let renewed = game
+            .competition_by_id(&id)
+            .unwrap_or_else(|| panic!("rollover lost competition {id}"));
+        assert!(
+            renewed.season > season,
+            "{id} was in season {season} and is now in season {}",
+            renewed.season
+        );
+    }
 }
