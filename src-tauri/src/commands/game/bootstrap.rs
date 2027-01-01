@@ -580,12 +580,7 @@ mod mcp_career_tests {
             assert!(save_id.is_some());
             let (year, started) = sandbox
                 .state
-                .get_game(|g| {
-                    (
-                        chrono::Datelike::year(&g.clock.current_date),
-                        start_phase_for_game(g),
-                    )
-                })
+                .get_game(|g| (g.clock.today().year(), start_phase_for_game(g)))
                 .unwrap();
             assert_eq!((year, started), (2030, expected));
         }

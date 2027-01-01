@@ -257,10 +257,7 @@ pub(crate) fn settle_club_calendar(
         game.clock.today(),
         |planned| retained.contains(&planned.competition_id),
     );
-    let event = format!(
-        "postponed_rollover_{}",
-        game.clock.current_date.format("%Y-%m-%d")
-    );
+    let event = format!("postponed_rollover_{}", game.clock.today().to_iso());
     crate::calendar_notice::announce_moved_matches(game, &event, &shown);
 }
 

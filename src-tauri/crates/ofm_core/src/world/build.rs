@@ -162,8 +162,7 @@ pub fn build_game_from_world_data_with_progress(
         .iter()
         .any(|staff_member| staff_member.team_id.is_none())
     {
-        game.available_staff_market_last_activity_date =
-            Some(game.clock.current_date.format("%Y-%m-%d").to_string());
+        game.available_staff_market_last_activity_date = Some(game.clock.today().to_iso());
     }
     crate::generator::repair_opening_youth_academies(&mut game);
 
@@ -424,7 +423,7 @@ mod tests {
             .unwrap()
             .to_owned();
         crate::career::date_opening_contracts(game, Some(&club));
-        assert_eq!(game.clock.current_date.month(), 1);
+        assert_eq!(game.clock.today().month(), 1);
         for id in [
             format!("{}-cup", country.to_lowercase()),
             "continental-champions-cup".into(),
@@ -789,7 +788,7 @@ mod tests {
         let (game, _) =
             build_game_from_world_data(clock, manager(), history, world, ReputationBasis::Stored);
 
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let stint = game
             .board
             .stints

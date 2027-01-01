@@ -223,7 +223,7 @@ impl WorldSpec {
         let game_seed = world.generation_seed.unwrap_or(self.seed);
 
         let clock = self.clock()?;
-        let opening = clock.current_date.format("%Y-%m-%d").to_string();
+        let opening = clock.today().to_iso();
         let mut game = Game::new(
             clock,
             harness_manager(),

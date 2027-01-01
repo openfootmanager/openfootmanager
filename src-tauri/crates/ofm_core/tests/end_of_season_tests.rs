@@ -1491,7 +1491,7 @@ fn a_new_season_opens_a_new_finance_envelope_on_every_running_stint() {
         finance_used: used,
         ..Default::default()
     };
-    let last_day = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let last_day = game.clock.today().to_iso();
     game.board.stints = vec![
         stint(41, "team2", None, 11),
         stint(42, "team3", Some(last_day.as_str()), 9),

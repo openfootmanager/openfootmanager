@@ -1659,7 +1659,7 @@ mod tests {
     #[test]
     fn a_played_club_fixture_without_a_report_is_noticed() {
         let mut game = world();
-        let day = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let day = game.clock.today().to_iso();
         let (owner, fixture_id) = complete_a_club_fixture_without_report(&mut game, &day);
 
         let faults = completed_club_fixtures_have_reports(&game);
@@ -1685,7 +1685,7 @@ mod tests {
     #[test]
     fn an_unfollowed_competition_needs_its_reports_too() {
         let mut game = world();
-        let day = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let day = game.clock.today().to_iso();
         complete_a_club_fixture_without_report(&mut game, &day);
         game.followed_competition_ids = vec!["some-other-competition".to_string()];
 
@@ -1698,7 +1698,7 @@ mod tests {
     #[test]
     fn a_forfeited_match_is_noticed() {
         let mut game = world();
-        let day = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let day = game.clock.today().to_iso();
         let (_, fixture_id) = complete_a_club_fixture_without_report(&mut game, &day);
         game.competitions
             .iter_mut()

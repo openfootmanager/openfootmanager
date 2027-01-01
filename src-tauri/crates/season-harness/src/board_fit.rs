@@ -134,7 +134,7 @@ impl BoardFitRows {
     /// the turn processes next: the clock moves on at the end of each day, before the observer
     /// sees it.
     fn read_the_day_that_opens(&mut self, game: &Game) {
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let fixtures: Vec<(&League, &Fixture)> = measured_leagues(game)
             .flat_map(|league| league.fixtures.iter().map(move |fixture| (league, fixture)))
             .filter(|(_, fixture)| {
@@ -504,7 +504,7 @@ mod tests {
             started_on: "2026-07-01".to_string(),
             ..Stint::default()
         });
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let mut season = league("eng-1", 1, &["home", "away"]);
         season.fixtures = vec![
             scheduled("fx-scoreline", "eng-1", &today, "home", "away"),

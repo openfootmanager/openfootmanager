@@ -50,7 +50,7 @@ fn begin(game: &mut Game, club: &str) -> Result<StatsState, String> {
 /// starts falls after the day the career opens on. (Foundations also mint
 /// national-team fillers, who belong to no club and rightly have neither.)
 fn assert_contracts_started_by_the_opening_date(game: &Game) {
-    let opening = game.clock.current_date.date_naive().to_string();
+    let opening = game.clock.today().to_iso();
     for player in game
         .players
         .iter()
@@ -133,10 +133,7 @@ fn a_brazilian_career_opens_on_the_start_of_its_clubs_season() {
 
     begin(&mut game, "br-a").expect("the career begins");
 
-    assert_eq!(
-        game.clock.current_date.date_naive().to_string(),
-        "2031-12-15"
-    );
+    assert_eq!(game.clock.today().to_iso(), "2031-12-15");
     assert_eq!(game.clock.start_date, game.clock.current_date);
     assert_contracts_started_by_the_opening_date(&game);
 }
@@ -158,7 +155,7 @@ fn every_free_agent_waits_from_the_day_the_career_opens() {
 
         begin(&mut game, club).expect("the career begins");
 
-        let opened = game.clock.current_date.date_naive().to_string();
+        let opened = game.clock.today().to_iso();
         let free: Vec<_> = game
             .players
             .iter()
@@ -467,7 +464,7 @@ fn a_brazilian_career_starts_no_board_stint_after_its_opening_day() {
 
     date_opening_contracts(&mut game, Some("br-a"));
 
-    let opening = game.clock.current_date.date_naive().to_string();
+    let opening = game.clock.today().to_iso();
     assert_eq!(opening, "2031-12-15");
     let stint = game
         .board

@@ -6336,7 +6336,7 @@ mod tests {
             m.read = read;
             m
         };
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         game.messages = vec![
             mail("old-read", "1990-01-01", true),
             mail("old-unread", "1990-01-02", false),

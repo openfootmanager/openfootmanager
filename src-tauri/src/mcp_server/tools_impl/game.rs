@@ -56,7 +56,7 @@ pub fn game_save<R: tauri::Runtime>(ctx: Arc<McpContext<R>>) -> Result<GameSaved
     }
     let date = ctx
         .state_manager
-        .get_game(|game| game.clock.current_date.format("%d %B %Y").to_string())
+        .get_game(|game| game.clock.today().to_english_padded())
         .unwrap_or_default();
 
     Ok(GameSaved { save_id, date })
@@ -214,7 +214,7 @@ pub fn game_load_save<R: tauri::Runtime>(
         manager_name,
         date: ctx
             .state_manager
-            .get_game(|g| g.clock.current_date.format("%d %B %Y").to_string())
+            .get_game(|g| g.clock.today().to_english_padded())
             .unwrap_or_default(),
     })
 }
@@ -251,7 +251,7 @@ pub fn game_export_world_safe(ctx: Arc<McpContext>) -> Result<WorldExported, Str
 
     let date = ctx
         .state_manager
-        .get_game(|g| g.clock.current_date.format("%Y%m%d").to_string())
+        .get_game(|g| g.clock.today().file_stamp())
         .unwrap_or_else(|| "unknown".to_string());
 
     let filename = format!("world_export_{}.json", date);

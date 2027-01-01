@@ -18,7 +18,6 @@ use crate::random_events;
 use crate::scouting;
 use crate::training::{self, TrainingScope};
 use crate::transfers;
-use chrono::Datelike;
 use domain::league::FixtureStatus;
 use domain::stats::StatsState;
 use log::{debug, info};
@@ -179,7 +178,7 @@ fn simulate_competition_day_with_capture<F>(
 /// all, so on the day the player watched their own fixture, nobody in the game
 /// recovered — the eighteen clubs with nothing on included.
 fn run_training_ground(game: &mut Game) {
-    let weekday_num = game.clock.current_date.weekday().num_days_from_monday();
+    let weekday_num = game.clock.today().weekday_from_monday();
     train_clubs(game, TrainingScope::WHOLE_WORLD);
     training::check_squad_fitness_warnings(game);
     // Not a session, and deliberately not skipped for the clubs playing today:
@@ -192,7 +191,7 @@ fn run_training_ground(game: &mut Game) {
 /// The day's session, or rest, at the clubs of `scope` with no match today: the computer's clubs
 /// choose their settings for it, then every one of them trains.
 fn train_clubs(game: &mut Game, scope: TrainingScope<'_>) {
-    let weekday_num = game.clock.current_date.weekday().num_days_from_monday();
+    let weekday_num = game.clock.today().weekday_from_monday();
     let squads = crate::ai_training::plan_training(game, weekday_num, scope);
     training::process_training_with_squads(game, weekday_num, squads);
 }
@@ -207,7 +206,7 @@ fn train_clubs(game: &mut Game, scope: TrainingScope<'_>) {
 fn process_day_common(game: &mut Game, today: &str) {
     // AI clubs decide on their running-down contracts first, so a renewal made
     // on the day a contract ends lands before the expiry that would release him.
-    let weekday_num = game.clock.current_date.weekday().num_days_from_monday();
+    let weekday_num = game.clock.today().weekday_from_monday();
     crate::ai_contracts::apply_ai_contract_decisions(game, weekday_num);
     crate::contracts::process_contract_expiries(game);
 
@@ -332,7 +331,7 @@ pub fn process_day_with_capture<F>(game: &mut Game, on_capture: &mut F)
 where
     F: FnMut(StatsState),
 {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     set_the_boards_expectations_before_the_days_matches(game);
     settle_the_new_days_loans(game);
 
@@ -375,7 +374,7 @@ pub fn finish_live_match_day_with_capture<F>(game: &mut Game, on_capture: &mut F
 where
     F: FnMut(StatsState),
 {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     info!("[turn] finish_live_match_day: {}", today);
     generate_matchday_news(game, &today);
 
@@ -1064,7 +1063,7 @@ mod tests {
             .flat_map(|id| natural_eleven(&format!("{id}-p"), id, 65))
             .collect();
         let mut game = game_with_user_at_user(teams, players);
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let mut cup = League::new(
             "cup".to_string(),
             "Cup".to_string(),

@@ -239,7 +239,7 @@ mod tests {
         settle_morale_weekly(&mut game, TrainingScope::WHOLE_WORLD);
         assert_eq!(game.players[0].morale, 86);
 
-        game.clock.current_date += chrono::Duration::days(7);
+        game.clock.advance_days(7);
         assert_eq!(morale_after_settling(game), [86]);
     }
 
@@ -296,7 +296,7 @@ mod tests {
         );
         for _ in 0..77 {
             settle_morale_weekly(&mut game, TrainingScope::WHOLE_WORLD);
-            game.clock.current_date += chrono::Duration::days(1);
+            game.clock.advance_days(1);
         }
 
         assert_eq!(game.players[0].morale, 82);

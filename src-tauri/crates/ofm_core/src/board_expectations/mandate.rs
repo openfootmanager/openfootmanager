@@ -80,7 +80,7 @@ pub(crate) fn reissue_contracts(game: &mut Game) {
 }
 
 fn issue_mandates(game: &mut Game, editions: Editions) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let mut issued: Vec<SeasonMandate> = Vec::new();
     let relegation = RelegationPlaces::new(&game.competitions);
     for league in &game.competitions {

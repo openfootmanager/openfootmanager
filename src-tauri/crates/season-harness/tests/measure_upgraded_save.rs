@@ -112,7 +112,7 @@ fn an_upgraded_save_over_its_cap_and_its_youth_intake() {
 
     let clubs: HashSet<String> = ai_clubs(&game).into_iter().collect();
     let bill_before: i64 = clubs.iter().map(|id| calc_wages(&game, id)).sum();
-    let today = game.clock.current_date.date_naive().to_string();
+    let today = game.clock.today().to_iso();
     let names: HashMap<String, String> = game
         .teams
         .iter()

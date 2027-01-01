@@ -147,10 +147,7 @@ pub(crate) fn match_day_selection<'a>(
         // The same club must name the same side however often this is called for
         // one fixture, so the manager's misjudgements are seeded from the club and
         // the date rather than rolled fresh. A new matchday is a new judgement.
-        let seed = selection_seed(
-            team_id,
-            &game.clock.current_date.format("%Y-%m-%d").to_string(),
-        );
+        let seed = selection_seed(team_id, &game.clock.today().to_iso());
         let load = fixture_load_among(game, team_id, lookups);
         ai_select_starting_xi(&available_players, formation, quality, seed, load)
     };

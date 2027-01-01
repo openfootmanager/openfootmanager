@@ -51,7 +51,7 @@ pub fn job_board_preview(mut copy: Game, team_id: &str) -> Option<BoardPreview> 
     }
     // Asked before the appointment, which would make the squad the manager's own.
     let knows_the_squad = KnowledgeView::of(&copy).knows_squad_at(team_id);
-    let today = copy.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = copy.clock.today().to_iso();
     crate::job_offers::appoint_manager(&mut copy, team_id, &today).ok()?;
     let mut preview = asked_of_the_user(&copy)?;
     if !knows_the_squad {

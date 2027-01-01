@@ -330,7 +330,7 @@ fn advance_one_day(
     let fixture = match path {
         DayPath::Batch => None,
         DayPath::UserMatchLive => {
-            let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+            let today = game.clock.today().to_iso();
             game.scheduled_user_fixture_on(&today)
         }
     };
@@ -380,7 +380,7 @@ fn move_to_strongest_club(game: &mut Game, planned: ClubMove) -> Result<(), Harn
         let reason = format!("the world has no {} club", planned.nation);
         return Err(HarnessError::Move { planned, reason });
     };
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     firing::fire_ai_manager_for_team(game, &club, &today);
     match job_offers::switch_manager_team(game, &club, &today) {
         Ok(_) => Ok(()),

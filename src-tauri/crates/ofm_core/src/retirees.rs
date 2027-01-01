@@ -121,7 +121,7 @@ fn award_contender(
 /// keeps the date his own movement history gives, and the season of his last career entry.
 /// Returns how many left the roster.
 pub fn archive_legacy_retirees(game: &mut Game) -> usize {
-    let fallback_date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let fallback_date = game.clock.today().to_iso();
     archive_retirees_dated_by(game, |player| {
         let retired_on = player
             .movement_history

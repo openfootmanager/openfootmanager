@@ -362,7 +362,7 @@ fn get_offer_candidates(game: &Game, rng: &mut impl rand::Rng) -> Vec<JobOpportu
 }
 
 fn send_job_offer(game: &mut Game, opportunity: &JobOpportunity, _rng: &mut impl rand::Rng) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let msg_id = format!("job_offer_{}_{}", opportunity.team_id, today);
 
     if crate::inbox::already_emitted(game, &msg_id) {
@@ -503,7 +503,7 @@ pub fn apply_for_job(game: &mut Game, team_id: &str) -> JobApplicationResult {
     let mut rng = game.rng_today(&format!("job-application/{team_id}"));
     let roll = rng.random_range(1..=100);
 
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
 
     if roll <= success_pct {
         match appoint_manager(game, team_id, &today) {
@@ -593,7 +593,7 @@ pub fn apply_job_offer_response(
                     &team_name,
                 ));
             }
-            let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+            let today = game.clock.today().to_iso();
             match appoint_manager(game, &team_id, &today) {
                 Ok(name) => {
                     info!(

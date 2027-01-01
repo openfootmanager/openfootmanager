@@ -79,7 +79,7 @@ fn inbox_messages_result(
     // Agents see the same inbox the player does, which means mail dated ahead of
     // the clock is hidden from them too — an agent must not be able to act on an
     // event the player cannot see yet.
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     InboxMessages {
         messages: game
             .messages

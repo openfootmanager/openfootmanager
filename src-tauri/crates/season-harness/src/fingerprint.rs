@@ -796,7 +796,7 @@ mod tests {
             source: domain::contract_ledger::ContractSource::Renewal,
         };
         change(&mut record);
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let entry = domain::player::PlayerMovementEntry {
             contract: Some(record),
             ..domain::player::PlayerMovementEntry::new(

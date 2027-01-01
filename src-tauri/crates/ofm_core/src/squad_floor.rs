@@ -436,7 +436,7 @@ pub(crate) fn warn_users_club_after_the_rollover(game: &mut Game) {
 /// kick-off gate and its own message instead. Returns whether anything
 /// changed, so a loaded save knows it needs writing back.
 pub fn repair_squads_on_load(game: &mut Game) -> bool {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let user_club_plays_today =
         game.manager.team_id.as_ref().is_some_and(|team_id| {
             crate::training::teams_playing_on(game, &today).contains(team_id)
@@ -627,7 +627,7 @@ fn warn_user_club_is_short(
     shortfall: &[(Shortage, usize)],
 ) -> bool {
     let season = crate::inbox::recurrence_season(game);
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
     let team_name = game.team_name_or_id(team_id);
     let prefix = format!("squad_floor_state:{team_id}:");
 
@@ -677,7 +677,7 @@ fn tell_user_club_it_cannot_be_filled(
     team_id: &str,
     unfilled: &[(Shortage, usize)],
 ) {
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
     let team_name = game.team_name_or_id(team_id);
     for (shortage, _) in unfilled {
         let have = have_for(game, team_id, shortage);
@@ -690,7 +690,7 @@ fn tell_user_club_it_cannot_be_filled(
 }
 
 fn squad_topped_up_message(game: &Game, team_id: &str, brought_in: &[String]) -> InboxMessage {
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
     let names = brought_in
         .iter()
         .filter_map(|id| game.players.iter().find(|player| &player.id == id))
@@ -779,7 +779,7 @@ pub(crate) fn restore_minimum_squad(game: &mut Game, team_id: &str) -> TopUp {
         }
     }
     game.squad_floor_top_ups.push(SquadFloorTopUp {
-        date: game.clock.current_date.format("%Y-%m-%d").to_string(),
+        date: game.clock.today().to_iso(),
         team_id: team_id.to_string(),
         short: shortfall,
         unfilled: top_up.unfilled.clone(),

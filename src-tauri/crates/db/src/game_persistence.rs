@@ -122,7 +122,7 @@ fn write_game_to_connection(
             save_name: save_name.to_string(),
             manager_id: manager_id.clone(),
             start_date: game.clock.start_date.to_rfc3339(),
-            game_date: game.clock.current_date.to_rfc3339(),
+            game_date: game.clock.now().to_rfc3339_offset(),
             created_at: now.clone(),
             last_played_at: now,
             vacant_team_days_json,

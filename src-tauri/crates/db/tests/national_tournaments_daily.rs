@@ -132,7 +132,7 @@ fn play_tournament_on_its_days(followed: bool, live_day: bool) {
     let mut previous_results = BTreeMap::new();
     let mut loaded_after_groups = false;
     for day in 0..60 {
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let due: Vec<_> = game.competitions[0]
             .fixtures
             .iter()
@@ -588,7 +588,7 @@ fn complete_competing_tournaments(mut game: Game, live: bool) {
     let mut results = BTreeMap::new();
     let mut published = national_fixture_ids(&game);
     for _ in 0..30 {
-        let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let date = game.clock.today().to_iso();
         if live {
             ofm_core::turn::finish_live_match_day(&mut game);
         } else {
@@ -752,7 +752,7 @@ fn competing_national_squads_do_not_double_book_a_shared_player() {
         FixtureStatus::Completed
     );
     for _ in 0..7 {
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         ofm_core::turn::process_day(&mut game);
         let moved = game.competitions[0]
             .fixtures

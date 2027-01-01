@@ -546,8 +546,8 @@ fn floor_imported_world_opening_cash(world: &mut WorldData) {
 pub fn process_available_staff_market(game: &mut crate::game::Game) -> bool {
     use chrono::NaiveDate;
 
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    let current_year = game.clock.current_date.year() as u32;
+    let today = game.clock.today().to_iso();
+    let current_year = game.clock.today().year() as u32;
     let available_count = available_staff_count(&game.staff);
     // The number of employed people is part of the stream's name, so a market bought out and
     // refilled on one day is a stream of its own each time (and ids are checked besides).
@@ -598,7 +598,7 @@ pub fn process_available_staff_market(game: &mut crate::game::Game) -> bool {
 pub fn replenish_manager_market(game: &mut crate::game::Game) {
     // The market is topped up while a career runs, so new faces are aged against
     // the running clock rather than the year the world opened in.
-    let market_year = game.clock.current_date.year() as u32;
+    let market_year = game.clock.today().year() as u32;
     let mut rng = game.rng_today("manager-scout-market");
     let floor = market_floor(game.teams.len());
 

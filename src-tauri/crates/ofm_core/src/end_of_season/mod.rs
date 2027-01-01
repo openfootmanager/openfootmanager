@@ -176,7 +176,7 @@ fn has_league_season(league: &League, today: &str) -> bool {
 /// stay the same one from year to year: taking whichever is under way would move to a league
 /// abroad once this one is renewed, and roll the whole world over again when that one ends.
 fn world_season_table(game: &Game) -> Option<&League> {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     first_ranked_ladder_table(game, |table| has_league_season(table, &today))
 }
 
@@ -192,7 +192,7 @@ fn first_ranked_ladder_table(game: &Game, counts: impl Fn(&League) -> bool) -> O
 /// Both halves of a split season count, even when the screens still show the opening half.
 fn user_league_tables(game: &Game) -> Vec<&League> {
     let Some(user_id) = game.manager.team_id.as_deref() else {
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         return followed_club(game)
             .into_iter()
             .flat_map(|club| club_league_tables(&game.competitions, club))
@@ -256,7 +256,7 @@ pub fn is_season_complete(game: &Game) -> bool {
         .copied()
         .map(closing::country_key)
         .collect();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     !game.competitions.iter().any(|competition| {
         crate::world::ladder::is_ladder_table(competition)
             && user_countries.contains(closing::country_key(competition))

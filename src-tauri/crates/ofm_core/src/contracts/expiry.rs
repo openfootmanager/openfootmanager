@@ -85,7 +85,7 @@ pub(crate) fn release_player_contract(
     player_index: usize,
     reason: ContractReleaseReason,
 ) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let player_id = game.players[player_index].id.clone();
     let player_name = game.players[player_index].match_name.clone();
     let team_id = game.players[player_index]

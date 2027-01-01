@@ -33,7 +33,7 @@ pub fn roll_training_injuries(game: &mut Game) {
 
 /// [`roll_training_injuries`] at the clubs of `scope`.
 pub(crate) fn roll_training_injuries_in(game: &mut Game, scope: TrainingScope<'_>) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let injuries = todays_injuries(game, &today, scope);
     for (player_index, injury) in injuries {
         injure(game, player_index, injury, &today);
@@ -99,7 +99,7 @@ fn injure(game: &mut Game, player_index: usize, injury: Injury, today: &str) {
 
     let news_id = format!("injury_news_{player_id}_{today}");
     if makes_the_news && !game.news.iter().any(|article| article.id == news_id) {
-        let date = game.clock.current_date.to_rfc3339();
+        let date = game.clock.now().to_rfc3339_offset();
         game.news.push(crate::news::injury_news_article(
             &news_id,
             &player_id,

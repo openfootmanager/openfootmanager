@@ -611,7 +611,7 @@ mod tests {
     #[test]
     fn the_market_draws_its_turns_from_its_own_stream() {
         let game = competing_clubs();
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let mut drawn = ["a", "b", "c", "s"];
         drawn.shuffle(&mut game.rng_for("transfers/buyer-order", &today));
 

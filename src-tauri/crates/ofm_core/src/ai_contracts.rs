@@ -873,7 +873,7 @@ mod tests {
         }
 
         for _ in 0..4 * 365 {
-            let weekday = game.clock.current_date.weekday().num_days_from_monday();
+            let weekday = game.clock.today().weekday_from_monday();
             apply_ai_contract_decisions(&mut game, weekday);
             crate::contracts::process_contract_expiries(&mut game);
             game.clock.advance_days(1);

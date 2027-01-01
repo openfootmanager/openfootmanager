@@ -360,7 +360,7 @@ fn tell_the_player_the_result(
             away_team_id,
             user_team_id,
             fixture.matchday,
-            &game.clock.current_date.to_rfc3339(),
+            &game.clock.now().to_rfc3339_offset(),
         );
         game.messages.push(msg);
     }

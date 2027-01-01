@@ -154,7 +154,7 @@ fn decide_matches_before(competition: &mut League, day: Day, rng: &mut impl rand
 #[test]
 fn building_a_world_gives_no_club_match_a_score() {
     let game = production_world(2035, "eng-00");
-    let opening = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let opening = game.clock.today().to_iso();
 
     let club_matches: Vec<_> = game
         .competitions
@@ -359,7 +359,7 @@ fn a_job_in_another_region_brings_the_new_clubs_league_into_scope() {
         game.followed_region_ids
     );
 
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
     ofm_core::job_offers::switch_manager_team(&mut game, "br-00", &date).expect("br-00 is vacant");
 
     assert!(game.follows_competition(league_of(&game, "br-00")));
@@ -392,7 +392,7 @@ fn a_job_brings_in_a_league_that_lists_the_club_only_in_its_table() {
         "the club is still in the league's table"
     );
 
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
     ofm_core::job_offers::switch_manager_team(&mut game, "br-00", &date).expect("br-00 is vacant");
 
     assert!(game.follows_competition(by_competition_id(&game, &brazil_league)));
@@ -408,7 +408,7 @@ fn a_job_leaves_a_scope_that_filters_nothing_as_it_was() {
     game.followed_region_ids.clear();
     game.followed_competition_ids.clear();
 
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
     ofm_core::job_offers::switch_manager_team(&mut game, "br-00", &date).expect("br-00 is vacant");
 
     assert!(game.followed_region_ids.is_empty() && game.followed_competition_ids.is_empty());

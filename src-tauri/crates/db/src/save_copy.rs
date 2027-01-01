@@ -2398,7 +2398,7 @@ pub(crate) mod tests {
         let original = scratch.path().join(format!("{id}.db"));
         fs::copy(&original, dir.join(stale_file)).unwrap();
         let mut game = manager.load_game(&id).unwrap();
-        game.clock.current_date += chrono::Duration::days(30);
+        game.clock.advance_days(30);
         manager.save_game(&game, &id).unwrap();
         fs::copy(&original, dir.join(played_file)).unwrap();
         (id, game.clock.current_date)

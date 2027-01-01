@@ -199,7 +199,7 @@ impl SeasonObserver for PlayerClubWatch {
         let Some(club) = game.manager.team_id.clone() else {
             return;
         };
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         // `process_day` advances the clock as its last step, so the clock now reads the day after
         // the one just processed, while a warning sent during that processing is dated the day
         // itself. The warning is compared against the day it could have been sent.
@@ -231,7 +231,7 @@ fn a_warning_for(game: &Game) -> InboxMessage {
         String::new(),
         String::new(),
         String::new(),
-        game.clock.current_date.format("%Y-%m-%d").to_string(),
+        game.clock.today().to_iso(),
     )
     .with_i18n(
         &format!("{SQUAD_WARNING_KEY}.subject"),
@@ -411,7 +411,7 @@ fn a_shortage_that_improves_while_still_short_is_news() {
 fn the_player_club_must_be_able_to_field_a_side_at_kick_off() {
     let mut game = WorldSpec::gate(1).build().expect("the world builds");
     let club = players_club(&game);
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let fixture = game
         .competitions
         .iter_mut()

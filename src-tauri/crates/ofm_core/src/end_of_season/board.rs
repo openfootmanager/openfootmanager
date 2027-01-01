@@ -46,7 +46,7 @@ fn credit_user_manager(game: &mut Game, report: &SeasonReport, closing: &HashSet
         .find(|team| team.id == team_id)
         .map(|team| team.name.clone())
         .unwrap_or_default();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let board_stint = crate::board_state::open_stint_id(&game.board, &game.manager.id, team_id);
     for (position, standing) in
         league_results(&game.competitions, &game.edition_archive, report, closing)
