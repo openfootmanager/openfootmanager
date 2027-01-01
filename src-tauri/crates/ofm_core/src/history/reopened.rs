@@ -30,6 +30,7 @@ pub(crate) fn forget_seasons_still_open(game: &mut Game) {
             .is_some_and(|first| season >= *first)
     };
 
+    super::rivalries::forget_open_finishes(game, is_open);
     for team in &mut game.teams {
         let club = team.id.as_str();
         team.history.retain(|record| !is_open(club, record.season));
@@ -148,6 +149,38 @@ mod tests {
         assert!(!kept.contains(&awards_of(Some("opening"), 2031)));
         assert!(kept.contains(&awards_of(Some("opening"), 2030)));
         assert!(kept.contains(&awards_of(Some("over"), 2031)));
+    }
+
+    /// Given two leagues and one year of history, when one reopens after a save,
+    /// then only the finished league's top two are still rivals.
+    #[test]
+    fn reopening_a_league_undoes_the_rivalry_it_started() {
+        let mut game = with_a_past(make_game(), 1);
+        assert_eq!(game.world_history.rivalries.len(), 2);
+        let saved = serde_json::to_string(&game.world_history).unwrap();
+        game.world_history = serde_json::from_str(&saved).unwrap();
+
+        forget_seasons_still_open(&mut game);
+
+        assert_eq!(game.world_history.rivalries.len(), 1);
+        assert_eq!(game.world_history.rivalries[0].team_a_id, "team-3");
+    }
+
+    /// Given an author named one pair of rivals in 2031, when both leagues reopen,
+    /// then that pair stays exactly as written and the generated pair goes.
+    #[test]
+    fn reopening_leaves_an_authored_rivalry_of_the_same_year_alone() {
+        let mut game = make_game();
+        game.world_history
+            .upsert_rivalry("team-2", "team-1", 89, Some(2031));
+        let authored = game.world_history.rivalries.clone();
+        let mut game = with_a_past(game, 1);
+        assert_eq!(game.world_history.rivalries.len(), 2);
+        game.competitions[1].season = 2031;
+
+        forget_seasons_still_open(&mut game);
+
+        assert_eq!(game.world_history.rivalries, authored);
     }
 
     /// Given a league set back into its season of 2031, and another whose next is 2032
