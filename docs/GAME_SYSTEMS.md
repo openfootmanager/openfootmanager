@@ -733,7 +733,8 @@ the top-up; the manager is told when it applied.
 A computer club with a place to fill compares its best youngster in that position group with the best
 free agent who will join for what it may pay (`squad_planning::filling_a_place`). The free agent gets
 the place if he is rated higher and has at least as much potential; otherwise the youngster does. Nobody
-under 16 is promoted unless the club would be below the floor without him.
+under 16 is promoted or signed unless the club would be below the floor without him, and then a free
+agent that young only when nobody else comes.
 
 A lower club, one of the third of all clubs with the least reputation, may also take a youngster of
 another computer club who is in his last academy season and would leave the game at the end of it. He
@@ -742,8 +743,7 @@ academy is never searched this way.
 
 Lower clubs also look at the free agents once a week, on their review day, without a gap to fill
 (`squad_planning::weekly_search`). A club looks only while it has fewer than 22 seniors and its balance
-is not negative. It signs at most one player: one who has been without a club for 30 days and is better
-than its weakest senior in his group, or is A tier (77) by rating or potential. His wage must fit within
+is not negative. It signs at most one player: one of 16 or older who has been without a club for 30 days and is better than its weakest senior in his group, or is A tier (77) by rating or potential. His wage must fit within
 the club's cap, and the squad-floor exception does not apply.
 
 **What they are paid.** A club whose bill is over its wage budget signs free agents only for the

@@ -5,7 +5,9 @@ use domain::date::Day;
 use domain::player::Player;
 use domain::team::Team;
 
-use super::filling_a_place::{is_a_free_agent, is_better_than, sign, weakest_senior};
+use super::filling_a_place::{
+    is_a_free_agent, is_better_than, is_old_enough_for_a_place, sign, weakest_senior,
+};
 use super::is_a_lower_club;
 use super::signing_terms::wage_he_takes;
 use crate::contract_wage_policy::{ClubWageFacts, WagePolicyVerdict};
@@ -52,6 +54,7 @@ fn the_best_to_be_had(game: &Game, team: &Team) -> Option<(usize, u32)> {
         .iter()
         .enumerate()
         .filter(|(_, player)| is_a_free_agent(player))
+        .filter(|(_, player)| is_old_enough_for_a_place(player, today))
         .filter(|(_, player)| days_without_a_club(player, today) >= DAYS_LEFT_ALONE)
         .filter(|(_, player)| {
             is_a_tier(player) || is_better_than(player, weakest[group_index(&player.position)])
@@ -94,7 +97,7 @@ fn wage_within_the_policy(
 mod tests {
     use super::*;
     use crate::squad_planning::test_fixtures::{
-        DAILY, add_club_of_reputation, assert_each_club_signs_him_some_day,
+        DAILY, add_club_of_reputation, aged, assert_each_club_signs_him_some_day,
         assert_list_order_changes_no_signing, assert_replaying_repeats_the_signings, found,
         free_agent, player, review_day, two_clubs_with_keepers, waiting_for, world,
     };
@@ -169,6 +172,22 @@ mod tests {
 
         assert_eq!(found(&game, "promising").team_id.as_deref(), Some("ai"));
         assert_eq!(found(&game, "better").team_id, None);
+    }
+
+    /// Given a free forward of 15, or of 16, better than the club's weakest
+    /// When it looks
+    /// Then it signs nobody at 15, and him at 16
+    #[test]
+    fn it_signs_nobody_under_16() {
+        for (age, club) in [(15, None), (16, Some("ai"))] {
+            let mut game = lower_club_with(20);
+            let agent = free_agent("young", Position::Forward, 70);
+            game.players.push(waiting_for(40, aged(age, agent)));
+
+            look_for_free_agents(&mut game, review_day());
+
+            assert_eq!(found(&game, "young").team_id.as_deref(), club, "{age}");
+        }
     }
 
     /// Given a lower club with 21 seniors, and one with 22

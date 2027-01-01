@@ -15,7 +15,8 @@ use crate::leaving_the_game::{
 };
 use crate::squad_floor::Shortage;
 
-/// A computer club promotes nobody younger, unless it would otherwise be under the squad floor.
+/// A computer club promotes and signs nobody younger, unless it would otherwise be under the squad
+/// floor.
 const YOUNGEST_FOR_A_PLACE: i32 = 16;
 
 /// How one player came into a club's senior squad.
@@ -35,8 +36,9 @@ pub(crate) enum BroughtIn {
 /// A computer club compares its best youngster with the best man who joins for
 /// what it may pay ([`wage_to_join`]), and gives the place to the youngster
 /// unless the other is better now and no less promising. When neither is there,
-/// a club below the floor promotes a youngster who is too young, and then pays
-/// the best man there is what he asks ([`wage_for_the_floor`]).
+/// a club below the floor promotes a youngster who is too young, then pays the
+/// best man there is what he asks ([`wage_for_the_floor`]), and last of all
+/// signs a free agent who is too young.
 ///
 /// The user's club comes here only in an emergency. Who is worth a place is its
 /// manager's call, so its own academy comes first, whatever the ages. The shared
@@ -48,7 +50,7 @@ pub(crate) fn bring_in_one(game: &mut Game, team: &Team, group: &Position) -> Op
     } else {
         YOUNGEST_FOR_A_PLACE
     };
-    let candidates = who_can_be_signed(game, team, group);
+    let candidates = who_can_be_signed(game, team, group, youngest);
     if let Some(youngster) = best_academy_player(game, &team.id, group, youngest)
         && (is_users_club || !someone_better_joins(game, team, youngster, &candidates))
     {
@@ -57,12 +59,19 @@ pub(crate) fn bring_in_one(game: &mut Game, team: &Team, group: &Position) -> Op
     if let Some(signed) = sign_the_first_at(game, team, &candidates, wage_to_join) {
         return Some(signed);
     }
-    if is_below_the_floor(game, &team.id, group)
-        && let Some(youngster) = best_academy_player(game, &team.id, group, 0)
-    {
+    let is_short = is_below_the_floor(game, &team.id, group);
+    if is_short && let Some(youngster) = best_academy_player(game, &team.id, group, 0) {
         return Some(promote(game, youngster));
     }
-    sign_the_first_at(game, team, &candidates, wage_for_the_floor)
+    if let Some(signed) = sign_the_first_at(game, team, &candidates, wage_for_the_floor) {
+        return Some(signed);
+    }
+    if !is_short {
+        return None;
+    }
+    let of_any_age = who_can_be_signed(game, team, group, 0);
+    sign_the_first_at(game, team, &of_any_age, wage_to_join)
+        .or_else(|| sign_the_first_at(game, team, &of_any_age, wage_for_the_floor))
 }
 
 fn is_users_club(game: &Game, team: &Team) -> bool {
@@ -160,7 +169,7 @@ pub(super) fn sign(game: &mut Game, team: &Team, index: usize, wage: u32) -> Opt
 /// of his wage.
 pub(crate) fn has_someone_to_bring_in(game: &Game, team: &Team, group: &Position) -> bool {
     best_academy_player(game, &team.id, group, 0).is_some()
-        || !who_can_be_signed(game, team, group).is_empty()
+        || !who_can_be_signed(game, team, group, 0).is_empty()
 }
 
 /// The club's academy player of this group it would promote first, of those at least `youngest`
@@ -172,16 +181,14 @@ fn best_academy_player(
     group: &Position,
     youngest: i32,
 ) -> Option<usize> {
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     game.players
         .iter()
         .enumerate()
         .filter(|(_, player)| player.team_id.as_deref() == Some(team_id))
         .filter(|(_, player)| player.squad_role == SquadRole::Youth)
         .filter(|(_, player)| player.position.to_group_position() == *group)
-        .filter(|(_, player)| {
-            domain::age::age_on_or_unknown(today, &player.date_of_birth) >= youngest
-        })
+        .filter(|(_, player)| is_at_least(youngest, player, today))
         .max_by(|(_, left), (_, right)| {
             left.ovr
                 .cmp(&right.ovr)
@@ -191,15 +198,26 @@ fn best_academy_player(
         .map(|(index, _)| index)
 }
 
-/// The players of this group `team` could sign, in the order it would try to: fit before injured,
-/// then the highest rating, then the lowest id.
-fn who_can_be_signed(game: &Game, team: &Team, group: &Position) -> Vec<usize> {
+fn is_at_least(youngest: i32, player: &Player, today: Day) -> bool {
+    domain::age::age_on_or_unknown(today.into(), &player.date_of_birth) >= youngest
+}
+
+/// Whether a computer club that is not short may bring `player` into its first team.
+pub(super) fn is_old_enough_for_a_place(player: &Player, today: Day) -> bool {
+    is_at_least(YOUNGEST_FOR_A_PLACE, player, today)
+}
+
+/// The players of this group and at least `youngest` years old `team` could sign, in the order it
+/// would try to: fit before injured, then the highest rating, then the lowest id.
+fn who_can_be_signed(game: &Game, team: &Team, group: &Position, youngest: i32) -> Vec<usize> {
+    let today = game.clock.today();
     let let_go_soon = is_a_lower_club(game, team).then(|| LastAcademySeason::of(game, team, group));
     let mut candidates: Vec<usize> = game
         .players
         .iter()
         .enumerate()
         .filter(|(_, player)| player.position.to_group_position() == *group)
+        .filter(|(_, player)| is_at_least(youngest, player, today))
         .filter(|(_, player)| {
             is_a_free_agent(player)
                 || let_go_soon
@@ -281,7 +299,7 @@ pub(super) fn weakest_senior(game: &Game, team_id: &str, group: &Position) -> Op
 mod tests {
     use super::*;
     use crate::squad_planning::test_fixtures::{
-        academy, add_club_of_reputation, found, free_agent, review_day, waiting_for, world,
+        academy, add_club_of_reputation, aged, found, free_agent, review_day, waiting_for, world,
     };
     use crate::squad_planning::{apply_ai_squad_planning, plan_every_ai_squad};
 
@@ -401,6 +419,53 @@ mod tests {
 
         assert_eq!(found(&game, "youngster").squad_role, SquadRole::Youth);
         assert_eq!(found(&game, "free_keeper").team_id.as_deref(), Some("ai"));
+    }
+
+    /// Given a gap above the squad floor and a free keeper of 15, or of 16, the club can pay
+    /// When the club plans
+    /// Then the gap stays open at 15, and is his at 16
+    #[test]
+    fn no_free_agent_under_16_takes_a_place() {
+        for (age, club) in [(15, None), (16, Some("ai"))] {
+            let mut game = club_with_keepers(2);
+            game.players.push(aged(age, free_keeper()));
+
+            apply_ai_squad_planning(&mut game, review_day());
+
+            let signed_by = found(&game, "free_keeper").team_id.as_deref();
+            assert_eq!(signed_by, club, "{age}");
+        }
+    }
+
+    /// Given a club under the squad floor in goal, with no youngster, and a free keeper of 15
+    /// When its squad is repaired
+    /// Then he is signed as a senior
+    #[test]
+    fn a_club_short_of_its_floor_may_sign_a_free_agent_of_15() {
+        let mut game = club_with_keepers(1);
+        game.players.push(aged(15, free_keeper()));
+
+        crate::squad_floor::restore_minimum_squad(&mut game, "ai");
+
+        let signed = found(&game, "free_keeper");
+        assert_eq!(signed.team_id.as_deref(), Some("ai"));
+        assert_eq!(signed.squad_role, SquadRole::Senior);
+    }
+
+    /// Given the same club, a free keeper of 15 rated 72 and one of 27 rated 50
+    /// When its squad is repaired
+    /// Then the one of 27 is signed, and the one of 15 is left alone
+    #[test]
+    fn a_free_agent_of_15_is_signed_only_when_nobody_older_comes() {
+        let mut game = club_with_keepers(1);
+        game.players.push(aged(15, free_keeper()));
+        let older = free_agent("older", Position::Goalkeeper, 50);
+        game.players.push(waiting_for(0, older));
+
+        crate::squad_floor::restore_minimum_squad(&mut game, "ai");
+
+        assert_eq!(found(&game, "older").team_id.as_deref(), Some("ai"));
+        assert_eq!(found(&game, "free_keeper").team_id, None);
     }
 
     /// "ai", the smaller of two computer clubs, with a gap in goal, and the other's youngster: a

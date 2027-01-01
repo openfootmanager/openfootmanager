@@ -67,6 +67,12 @@ pub(crate) fn academy(
     youngster
 }
 
+/// `player`, `years` old since the first of January.
+pub(crate) fn aged(years: i32, mut player: Player) -> Player {
+    player.date_of_birth = format!("{}-01-01", TODAY.0 - years);
+    player
+}
+
 /// `agent`, who lost his club `days` before today.
 pub(crate) fn waiting_for(days: i64, mut agent: Player) -> Player {
     agent.free_since = Some(
