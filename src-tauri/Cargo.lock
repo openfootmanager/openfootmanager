@@ -2769,6 +2769,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "db",
+ "domain",
  "mcp-results",
  "ofm_core",
  "reqwest",
