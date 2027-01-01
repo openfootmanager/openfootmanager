@@ -652,6 +652,41 @@ mod tests {
         assert_eq!(found(&game, "released").team_id.as_deref(), Some("big"));
     }
 
+    /// Given a keeper whose club finished its cup match on the lower club's review day,
+    /// when the lower club plans after the matches, then it can sign him.
+    #[test]
+    fn a_weekly_review_can_sign_a_keeper_after_his_match() {
+        let mut game = emergency_with_another_clubs_match(domain::league::FixtureStatus::Completed);
+        game.clock.advance_days(i64::from(review_day()));
+        game.competitions[0].fixtures[0].date = game.clock.today().to_iso();
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(found(&game, "released").team_id.as_deref(), Some("ai"));
+    }
+
+    /// Given a keeper who turns 21 on the day his club plays and the world turns a year older,
+    /// when the clubs have their last chance to sign him, then he stays in the game as a senior.
+    #[test]
+    fn a_match_on_the_years_last_day_does_not_cost_a_keeper_his_last_chance() {
+        use crate::end_of_season::{RunAt, run_the_worlds_year};
+
+        let mut game = emergency_with_another_clubs_match(domain::league::FixtureStatus::Completed);
+        let keeper = game
+            .players
+            .iter_mut()
+            .find(|p| p.id == "released")
+            .unwrap();
+        keeper.date_of_birth = "2005-08-03".into();
+        let today = game.clock.today();
+
+        run_the_worlds_year(&mut game, today, 2026, RunAt::SeasonEnd);
+
+        let signed = found(&game, "released");
+        assert_eq!(signed.team_id.as_deref(), Some("ai"));
+        assert_eq!(signed.squad_role, SquadRole::Senior);
+    }
+
     /// Given a lower club with a gap in goal and another computer club's youngster in his last academy
     ///       season, better than its weakest keeper
     /// When it fills the gap

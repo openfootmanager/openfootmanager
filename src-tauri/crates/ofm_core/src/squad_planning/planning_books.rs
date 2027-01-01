@@ -14,6 +14,7 @@ use crate::leaving_the_game::{academy_season_ends_on, has_outgrown_the_academy};
 /// Made for one pass over the clubs, or for one club's emergency, and dropped with it.
 pub(crate) struct PlanningBooks {
     clubs: ClubBooks,
+    protect_matchday_squads: bool,
     academy_leavers: OnceCell<AcademyLeavers>,
     leave_recruits_from: Option<String>,
 }
@@ -32,15 +33,23 @@ impl PlanningBooks {
     pub(crate) fn of(game: &Game) -> Self {
         Self {
             clubs: ClubBooks::of(game),
+            protect_matchday_squads: false,
             academy_leavers: OnceCell::new(),
             leave_recruits_from: None,
+        }
+    }
+
+    pub(crate) fn for_emergency(game: &Game) -> Self {
+        Self {
+            protect_matchday_squads: true,
+            ..Self::of(game)
         }
     }
 
     pub(crate) fn for_load(game: &Game) -> Self {
         Self {
             leave_recruits_from: Some(game.clock.today().to_iso()),
-            ..Self::of(game)
+            ..Self::for_emergency(game)
         }
     }
 
@@ -65,8 +74,13 @@ impl PlanningBooks {
     pub(super) fn academy_leavers(&self, game: &Game) -> &AcademyLeavers {
         self.academy_leavers.get_or_init(|| {
             let ends_on = academy_season_ends_on(game);
-            // A live side still needs its players when the match report is written.
-            let playing = crate::training::teams_playing_on(game, &game.clock.today().to_iso());
+            // Emergency signings can precede a live report. Ordinary planning
+            // runs after the reports and cannot field the signing again today.
+            let playing = if self.protect_matchday_squads {
+                crate::training::teams_playing_on(game, &game.clock.today().to_iso())
+            } else {
+                Default::default()
+            };
             let positions = (0..game.players.len())
                 .filter(|&position| {
                     let player = &game.players[position];

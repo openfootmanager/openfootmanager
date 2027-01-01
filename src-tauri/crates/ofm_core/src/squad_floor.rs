@@ -752,7 +752,7 @@ pub(crate) fn restore_minimum_squad(game: &mut Game, team_id: &str) -> TopUp {
     if shortfall.is_empty() {
         return TopUp::default();
     }
-    let books = PlanningBooks::of(game);
+    let books = PlanningBooks::for_emergency(game);
     fill_shortfall(game, team_id, shortfall, books)
 }
 
@@ -839,7 +839,7 @@ pub(crate) fn a_kick_off_may_bring_someone_in(game: &Game, team_id: &str) -> boo
     if shortfall.is_empty() {
         return false;
     }
-    let books = PlanningBooks::of(game);
+    let books = PlanningBooks::for_emergency(game);
     shortfall.iter().any(|(shortage, _)| {
         MIN_PLAYERS_PER_GROUP.iter().any(|(group, _)| {
             is_short_in(shortage, group) && has_someone_to_bring_in(game, team, group, &books)
