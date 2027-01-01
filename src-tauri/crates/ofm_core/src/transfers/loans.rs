@@ -27,7 +27,7 @@ pub(crate) fn validate_loan_borrower_affordability(
     let current_wage_bill = calc_wages(game, borrower_team_id);
     let projected_wage_bill = current_wage_bill.saturating_add(projected_wage_share);
 
-    if !wage_policy_allows_projection(borrower_team, current_wage_bill, projected_wage_bill) {
+    if !WageLimit::of(game, borrower_team).allows(current_wage_bill, projected_wage_bill) {
         return Err(loan_borrower_wage_policy_error_message(borrower_team));
     }
 

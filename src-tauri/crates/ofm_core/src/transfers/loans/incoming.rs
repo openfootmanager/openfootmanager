@@ -406,6 +406,25 @@ mod tests {
         assert_eq!(game_snapshot(&game), before);
     }
 
+    /// Given a computer club whose bill an incoming loan takes to 104% of its budget
+    /// When the loan is accepted, by the club out of debt and by the club in debt
+    /// Then it is registered at the first and refused at the second
+    #[test]
+    fn a_borrower_in_debt_is_held_to_its_budget() {
+        let mut game = incoming_loan_game(48_000);
+        let mut in_debt = game.clone();
+        in_debt.teams[1].finance = -1;
+
+        respond_to_loan_offer(&mut game, PLAYER_ID, OFFER_ID, true).unwrap();
+        let refusal = respond_to_loan_offer(&mut in_debt, PLAYER_ID, OFFER_ID, true).unwrap_err();
+
+        assert_registered(&game, 50);
+        assert_eq!(
+            refusal,
+            "be.error.transfers.loanBorrowerCannotAffordWages?budget=48000"
+        );
+    }
+
     /// Given an affordable original share but an unaffordable final counter share, when the AI accepts the counter in an open window, then the final terms are refused atomically.
     #[test]
     fn an_accepted_counter_checks_the_final_borrower_wage_share() {

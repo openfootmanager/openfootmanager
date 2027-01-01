@@ -51,7 +51,7 @@ fn can_look(game: &Game, team: &Team, books: &PlanningBooks) -> bool {
 /// its weakest senior in his group, or one who is A tier or can be.
 fn the_best_to_be_had(game: &Game, team: &Team, books: &PlanningBooks) -> Option<(usize, u32)> {
     let today = game.clock.today();
-    let club = ClubWageFacts::of(game, &team.id, books.clubs());
+    let club = ClubWageFacts::of(game, team, books.clubs());
     let weakest = MIN_PLAYERS_PER_GROUP
         .each_ref()
         .map(|(group, _)| weakest_senior(game, &team.id, group, books));
@@ -251,7 +251,7 @@ mod tests {
         game.teams[1].wage_budget = crate::finances::calc_wages(&game, "ai");
         let team = &game.teams[1];
         let keeper = found(&game, "free_keeper");
-        let club = ClubWageFacts::of(&game, "ai", PlanningBooks::of(&game).clubs());
+        let club = ClubWageFacts::of(&game, team, PlanningBooks::of(&game).clubs());
         let ask = wage_he_takes(&club, team, keeper, game.clock.today()).unwrap();
         assert_eq!(
             club.verdict(team, keeper, ask),

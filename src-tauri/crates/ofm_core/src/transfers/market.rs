@@ -427,6 +427,7 @@ impl MarketSweep {
                     .is_some_and(|&index| {
                         let facts = buyer_wage_facts.get_or_insert_with(|| {
                             BuyerWageFacts::new(
+                                WageLimit::of(game, buyer_team),
                                 self.wage_bills.get(buyer_id).copied().unwrap_or(0),
                                 buyer_depths,
                             )

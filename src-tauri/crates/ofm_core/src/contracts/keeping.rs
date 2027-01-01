@@ -12,8 +12,8 @@ use crate::contract_wage_policy::ClubWageFacts;
 const DAYS_LEFT_AT_THE_LAST_REVIEW: i64 = 6;
 
 /// The wage a player who asks for `ask`, more than the board allows `team`, stays for: the most that
-/// keeps the club's bill within its cap or, at a club past it, a wage no higher than he has now.
-/// None before the club's last review of his contract, and when neither is open to it.
+/// keeps the club's bill within its limit or, where nothing does, a wage no higher than he has now if
+/// the board lets a club past its limit pay that. None before the club's last review of his contract, and when neither is open to it.
 pub(crate) fn wage_he_settles_for(
     facts: &ClubWageFacts,
     team: &Team,
@@ -26,7 +26,8 @@ pub(crate) fn wage_he_settles_for(
     }
     facts.most_it_may_pay(team, player, ask).or_else(|| {
         let no_higher = ask.min(player.wage());
-        (u64::from(no_higher) >= MINIMUM_DEFAULT_WAGE).then_some(no_higher)
+        (u64::from(no_higher) >= MINIMUM_DEFAULT_WAGE && facts.allows(team, player, no_higher))
+            .then_some(no_higher)
     })
 }
 
@@ -101,6 +102,29 @@ mod tests {
         assert_eq!(wage_after_the_review(&mut game), Some(500));
     }
 
+    /// Given a club in debt with room for 5,000 within its budget, and a wanted keeper asking 8,000
+    ///       with 6 days left
+    /// When it reviews its contracts
+    /// Then he renews at 5,000: the room a club out of debt has above its budget is not there
+    #[test]
+    fn at_a_club_in_debt_he_stays_for_what_fits_its_budget() {
+        let mut game = club_with_a_wanted_keeper(95_000, 1_000, 6);
+        game.teams[1].finance = -1;
+
+        assert_eq!(wage_after_the_review(&mut game), Some(5_000));
+    }
+
+    /// Given a club in debt past its budget and a wanted keeper on 500 with 6 days left
+    /// When it reviews its contracts
+    /// Then he renews at 500
+    #[test]
+    fn at_a_club_in_debt_a_player_on_500_stays() {
+        let mut game = club_with_a_wanted_keeper(CAP + 10_000, 500, 6);
+        game.teams[1].finance = -1;
+
+        assert_eq!(wage_after_the_review(&mut game), Some(500));
+    }
+
     /// Given a club past its cap and a keeper of 34 on 500 with 6 days left, whom it neither needs
     ///       nor wants
     /// When it reviews its contracts, and his own runs out
@@ -129,8 +153,12 @@ mod tests {
         let most = |room: u32| {
             let game = club_with_a_wanted_keeper(CAP - room, 1_000, 6);
             let keeper = game.players.iter().find(|p| p.id == "keeper").unwrap();
-            ClubWageFacts::of(&game, "ai", &crate::club_books::ClubBooks::of(&game))
-                .most_it_may_pay(&game.teams[1], keeper, 8_000)
+            let books = crate::club_books::ClubBooks::of(&game);
+            ClubWageFacts::of(&game, &game.teams[1], &books).most_it_may_pay(
+                &game.teams[1],
+                keeper,
+                8_000,
+            )
         };
 
         assert_eq!(

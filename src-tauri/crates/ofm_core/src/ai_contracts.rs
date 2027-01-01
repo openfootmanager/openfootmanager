@@ -156,7 +156,7 @@ fn renew(
         weekly_wage: renewal_ask(player, team, current_date),
         contract_years,
     };
-    let club = facts.get_or_insert_with(|| ClubWageFacts::of(game, &team.id, books));
+    let club = facts.get_or_insert_with(|| ClubWageFacts::of(game, team, books));
     let ask = offer.weekly_wage;
     let agreed_wage = if club.verdict(team, player, ask).permits() {
         Some(ask)
@@ -613,7 +613,7 @@ mod tests {
     }
 
     /// Given clubs past their wage policy, one for whom a player is needed for the floor, one for
-    ///       whom he is not, and one within it
+    ///       whom he is not, that one in debt, and one within it
     /// When a verdict is asked for every player in the world, at several wages, from the club's
     ///      bill and staying count found once
     /// Then each is the verdict of asking the world afresh, and all three verdicts are given
@@ -621,14 +621,17 @@ mod tests {
     fn a_verdict_from_the_clubs_facts_found_once_is_the_verdict_of_asking_afresh() {
         use crate::contract_wage_policy::{ClubWageFacts, WagePolicyVerdict, wage_policy_verdict};
         let mut verdicts = Vec::new();
+        let mut in_debt = over_policy_forward(2);
+        in_debt.teams[1].finance = -1;
         for game in [
+            in_debt,
             over_policy_forward(1),
             over_policy_forward(2),
             club_whose_keepers_all_expire(4),
             world(),
         ] {
             let team = &game.teams[1];
-            let facts = ClubWageFacts::of(&game, &team.id, &ClubBooks::of(&game));
+            let facts = ClubWageFacts::of(&game, team, &ClubBooks::of(&game));
             for player in &game.players {
                 for wage in [0, 500, 1_000, 9_000, 400_000] {
                     let afresh = wage_policy_verdict(&game, team, player, wage);
