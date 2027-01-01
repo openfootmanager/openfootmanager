@@ -183,8 +183,7 @@ fn world_season_table(game: &Game) -> Option<&League> {
 /// By priority and then by id. The order of the list would not do: a save hands the competitions
 /// back sorted by season too, so a renewed league changes places in it.
 fn first_ranked_ladder_table(game: &Game, counts: impl Fn(&League) -> bool) -> Option<&League> {
-    game.competitions_in_play()
-        .iter()
+    game.matchday_competitions()
         .filter(|table| crate::world::ladder::is_ladder_table(table) && counts(table))
         .min_by_key(|table| (table.priority, table.id.as_str()))
 }
@@ -195,11 +194,11 @@ fn user_league_tables(game: &Game) -> Vec<&League> {
         let today = game.clock.current_date.format("%Y-%m-%d").to_string();
         return followed_club(game)
             .into_iter()
-            .flat_map(|club| club_league_tables(&game.competitions, club))
+            .flat_map(|club| club_league_tables(game.matchday_competitions(), club))
             .filter(|table| has_league_season(table, &today))
             .collect();
     };
-    club_league_tables(&game.competitions, user_id)
+    club_league_tables(game.matchday_competitions(), user_id)
         .filter(|table| {
             // Older saves record membership only in the standings.
             table.participant_ids.is_empty() || table.participant_ids.iter().any(|id| id == user_id)

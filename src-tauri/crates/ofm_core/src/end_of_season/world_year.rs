@@ -259,8 +259,7 @@ pub(super) fn last_league_day_in(
     country: &str,
     counts: impl Fn(&FixtureStatus) -> bool,
 ) -> Option<Day> {
-    game.competitions_in_play()
-        .iter()
+    game.matchday_competitions()
         .filter(|table| crate::world::ladder::is_ladder_table(table))
         .filter(|table| country_key(table) == country)
         .flat_map(|table| &table.fixtures)

@@ -522,6 +522,88 @@ mod tests {
         game
     }
 
+    fn season_ending_in_may() -> Game {
+        use domain::league::{Fixture, FixtureStatus, League};
+
+        let mut game = lower_club_with_a_gap();
+        game.clock.advance_days(241);
+        let keeper = game
+            .players
+            .iter_mut()
+            .find(|p| p.id == "released")
+            .unwrap();
+        keeper.date_of_birth = "2006-06-01".into();
+        game.competitions.push(League {
+            id: "home".into(),
+            participant_ids: vec!["user".into(), "ai".into()],
+            fixtures: vec![
+                Fixture {
+                    date: game.clock.today().to_iso(),
+                    home_team_id: "ai".into(),
+                    away_team_id: "user".into(),
+                    status: FixtureStatus::Scheduled,
+                    ..Default::default()
+                },
+                Fixture {
+                    date: "2027-05-31".into(),
+                    home_team_id: "user".into(),
+                    away_team_id: "ai".into(),
+                    status: FixtureStatus::Scheduled,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        });
+        game.sync_legacy_league();
+        game
+    }
+
+    /// Given a keeper turning 21 in June after the May finish,
+    /// when the only league moves into simulation, then both markets leave him in the academy.
+    #[test]
+    fn simulating_the_league_does_not_make_a_keeper_available_early() {
+        let mut game = season_ending_in_may();
+        let market = |game: &Game| {
+            who_can_be_signed(
+                game,
+                &game.teams[1],
+                &Position::Goalkeeper,
+                0,
+                &PlanningBooks::of(game),
+            )
+        };
+        let watched = market(&game);
+        assert!(watched.is_empty());
+
+        game.league = Some(std::mem::take(&mut game.competitions[0]));
+
+        assert_eq!(market(&game), watched);
+    }
+
+    /// Given another country finishing in July,
+    /// when the manager's league is simulated, then its May finish still decides the academy deadline.
+    #[test]
+    fn simulation_does_not_hand_the_academy_deadline_to_another_country() {
+        let mut game = season_ending_in_may();
+        let mut other = game.competitions[0].clone();
+        other.id = "abroad".into();
+        other.participant_ids = vec!["big".into(), "rival".into()];
+        other.fixtures.truncate(1);
+        other.fixtures[0].home_team_id = "big".into();
+        other.fixtures[0].away_team_id = "rival".into();
+        other.fixtures[0].date = "2027-07-01".into();
+        game.competitions.push(other);
+        game.league = Some(std::mem::take(&mut game.competitions[0]));
+
+        assert_eq!(
+            PlanningBooks::of(&game)
+                .academy_leavers(&game)
+                .ends_on
+                .to_iso(),
+            "2027-05-31"
+        );
+    }
+
     fn emergency_with_another_clubs_match(status: domain::league::FixtureStatus) -> Game {
         use domain::league::{CompetitionType, Fixture, FixtureCompetition, League};
 
