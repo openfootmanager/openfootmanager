@@ -44,23 +44,41 @@ pub fn query_final_table(
     }))
 }
 
+/// The league with last season's facts and its own name, rules and place among the divisions. Its
+/// transfers are left out: no table shows them.
 fn as_it_ended(table: &FinalTable) -> League {
-    let edition = table.edition;
+    let (edition, league) = (table.edition, table.competition);
     League {
+        id: league.id.clone(),
+        name: league.name.clone(),
+        kind: league.kind.clone(),
+        scope: league.scope.clone(),
         season: edition.season,
+        region_id: league.region_id.clone(),
+        country_id: league.country_id.clone(),
+        required_region_ids: league.required_region_ids.clone(),
         participant_ids: edition.participant_ids.clone(),
+        rules: league.rules.clone(),
+        fixtures: edition.fixtures.iter().map(without_its_report).collect(),
         standings: edition.standings.clone(),
         groups: edition.groups.clone(),
         knockout_rounds: edition.knockout_rounds.clone(),
-        fixtures: edition
-            .fixtures
-            .iter()
-            .map(|fixture: &Fixture| match &fixture.result {
-                Some(result) => crate::wire::without_report(fixture, result),
-                None => fixture.clone(),
-            })
-            .collect(),
-        ..table.competition.clone()
+        transfer_log: Vec::new(),
+        transfer_rumours: Vec::new(),
+        priority: league.priority,
+        berths: league.berths.clone(),
+        season_start_month: league.season_start_month,
+        season_start_day: league.season_start_day,
+        name_key: league.name_key.clone(),
+        calendar: league.calendar.clone(),
+        logo: league.logo.clone(),
+    }
+}
+
+fn without_its_report(fixture: &Fixture) -> Fixture {
+    match &fixture.result {
+        Some(result) => crate::wire::without_report(fixture, result),
+        None => fixture.clone(),
     }
 }
 
@@ -82,7 +100,9 @@ mod tests {
     use crate::slices::competitions::{CompetitionsQuery, query_competitions};
     use crate::test_support::rated_player;
     use domain::date::Day;
-    use domain::league::{CompactMatchReport, FixtureStatus, GoalEvent};
+    use domain::league::{
+        CompactMatchReport, CompletedTransfer, FixtureStatus, GoalEvent, TransferRumour,
+    };
     use domain::manager::Manager;
     use domain::player::Position;
     use domain::retired_player::RetiredPlayer;
@@ -156,6 +176,37 @@ mod tests {
 
         assert_eq!(before, ["br-d1"]);
         assert!(after.is_empty(), "{after:?}");
+    }
+
+    /// Given a renewed league with a transfer and a rumour on record
+    /// When its final table is asked for
+    /// Then neither comes with it
+    #[test]
+    fn a_final_table_carries_no_transfers() {
+        let mut game = the_morning_after();
+        game.competitions[0].transfer_log = vec![CompletedTransfer {
+            date: "2033-12-04".into(),
+            from_team_id: "club-0".into(),
+            to_team_id: "club-1".into(),
+            player_id: "scorer".into(),
+            fee: 1,
+        }];
+        game.competitions[0].transfer_rumours = vec![TransferRumour {
+            id: "rumour".into(),
+            date: "2033-12-04".into(),
+            player_id: "scorer".into(),
+            player_name: "Ana Gol".into(),
+            team_id: "club-1".into(),
+            team_name: "Club".into(),
+        }];
+
+        let league = query_final_table(&game, "br-d1")
+            .expect("a known league")
+            .expect("last season's table")
+            .competition;
+
+        assert!(league.transfer_log.is_empty());
+        assert!(league.transfer_rumours.is_empty());
     }
 
     /// Given a career with one league
