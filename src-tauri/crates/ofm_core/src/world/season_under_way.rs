@@ -22,6 +22,12 @@ use crate::slices::teams::league_member_ids;
 /// played for a last round or two would leave its country in a season of its own.
 const DAYS_LEFT_OF_A_SEASON: i64 = 30;
 
+/// How long before its country's league a cup or a second division can open and be of its season.
+const LONGEST_LEAD_DAYS: i64 = 90;
+
+/// A cup that opens in an earlier month belongs to the season it is played in the middle of.
+const FIRST_MONTH_OF_A_LEAD: u32 = 5;
+
 /// The first day of the season each of `competitions` is in, or is about to begin, when a career
 /// opens on `opening`. In the order they came in.
 pub(super) fn opening_days(competitions: &[League], opening: Day) -> Vec<Day> {
@@ -80,9 +86,7 @@ impl<'a> SeasonsUnderWay<'a> {
             let Some(began) = last_years_season_under_way(league, opening) else {
                 continue;
             };
-            // A second division or a cup can open a few days before the league that is still
-            // being played.
-            let beginning = began.add_days(-PRESEASON_ANCHOR_BUFFER_DAYS);
+            let beginning = earliest_opening_in_a_season_from(began);
             let mut in_that_season = HashSet::from([country.to_string()]);
             links.spread(&mut in_that_season);
             for &member in &leagues {
@@ -114,6 +118,13 @@ impl<'a> SeasonsUnderWay<'a> {
             .filter_map(|club| self.by_club.get(club).copied())
             .min()
     }
+}
+
+/// The first day on which a competition can open and be of the season a league began on `began`.
+fn earliest_opening_in_a_season_from(began: Day) -> Day {
+    let lead = began.add_days(-LONGEST_LEAD_DAYS);
+    Day::from_ymd(began.year(), FIRST_MONTH_OF_A_LEAD, 1)
+        .map_or(began, |first| first.max(lead).min(began))
 }
 
 /// The day `league` opened last year, if that season has more than [`DAYS_LEFT_OF_A_SEASON`] to run
@@ -253,6 +264,36 @@ mod tests {
         assert_eq!(
             opening_days(&[denmark, england, continental], day(2033, 6, 15)),
             [day(2033, 7, 15), day(2033, 8, 5), day(2033, 10, 1)]
+        );
+    }
+
+    /// Given a league that opens on 10 August, with a short second division from 1 June and a
+    ///       continental cup from 1 July
+    /// When a career opens in January
+    /// Then all three are in the season of 2032
+    #[test]
+    fn a_competition_that_opens_before_its_league_is_of_the_same_season() {
+        let first = league("ENG", (8, 10), 20);
+        let second = league("ENG", (6, 1), 12);
+        let continental = cup(None, (7, 1), &[&first]);
+
+        assert_eq!(
+            opening_days(&[first, second, continental], day(2033, 1, 2)),
+            [day(2032, 8, 10), day(2032, 6, 1), day(2032, 7, 1)]
+        );
+    }
+
+    /// Given a league that opens on 1 July, with a cup from 15 April, eleven weeks before it
+    /// When a career opens in January
+    /// Then the league is in the season of 2032 and its cup still to come, in 2033
+    #[test]
+    fn a_spring_cup_is_still_to_come() {
+        let summer = league("ENG", (7, 1), 20);
+        let spring = cup(Some("ENG"), (4, 15), &[&summer]);
+
+        assert_eq!(
+            opening_days(&[summer, spring], day(2033, 1, 2)),
+            [day(2032, 7, 1), day(2033, 4, 15)]
         );
     }
 
