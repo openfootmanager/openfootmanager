@@ -4,7 +4,6 @@
 use crate::game::Game;
 use crate::slices::teams::league_member_ids;
 use crate::world::ladder::is_ladder_table;
-use domain::player::CareerEntry;
 use std::collections::HashMap;
 
 /// Drops what the world remembers of any season its leagues have still to finish: the clubs'
@@ -36,10 +35,17 @@ pub(crate) fn forget_seasons_still_open(game: &mut Game) {
         let club = team.id.as_str();
         team.history.retain(|record| !is_open(club, record.season));
     }
-    for player in &mut game.players {
-        player
-            .career
-            .retain(|entry| !(is_generated(entry) && is_open(&entry.team_id, entry.season)));
+    // A world with no generated past owes its managers none, and has no generated career either.
+    if let Some(first_generated) = game.world_history.managers_owed_from {
+        let authored = &game.world_history.players_with_an_authored_career;
+        for player in &mut game.players {
+            if authored.contains(&player.id) {
+                continue;
+            }
+            player.career.retain(|entry| {
+                entry.season < first_generated || !is_open(&entry.team_id, entry.season)
+            });
+        }
     }
 
     // An award across the whole world is not decided while any league of its season is open.
@@ -51,13 +57,6 @@ pub(crate) fn forget_seasons_still_open(game: &mut Game) {
         };
         first_open.is_none_or(|first| record.season < first)
     });
-}
-
-/// Whether the generator wrote this season: it records 90 minutes for every match and not the rating
-/// at the end. A played season has that rating, a package's row has no minutes, and one an author
-/// wrote in a world file hardly has every match played to the end.
-fn is_generated(entry: &CareerEntry) -> bool {
-    entry.minutes == Some(entry.appearances.saturating_mul(90)) && entry.ovr.is_none()
 }
 
 #[cfg(test)]
@@ -72,7 +71,11 @@ mod tests {
     /// Two leagues of two clubs with the seasons of 2029 to 2031 behind them, and the first league
     /// set back into its season of 2031.
     fn first_league_back_in_2031() -> Game {
-        let mut game = make_game();
+        with_a_past(make_game(), 3)
+    }
+
+    /// [`first_league_back_in_2031`] for a given world and number of past seasons.
+    fn with_a_past(mut game: Game, seasons: u32) -> Game {
         let league = |id: &str, clubs: [&str; 2]| {
             League::new(id.into(), id.into(), 2032, &clubs.map(String::from))
         };
@@ -80,7 +83,7 @@ mod tests {
             league("reopened", ["team-1", "team-2"]),
             league("over", ["team-3", "team-4"]),
         ];
-        generate_past_world_history(&mut game, 2032, 3);
+        generate_past_world_history(&mut game, 2032, seasons);
         game.competitions[0].season = 2031;
         game
     }
@@ -126,44 +129,44 @@ mod tests {
         }
     }
 
-    /// Given the same world, and a player of the first league with a season of 2031 an author wrote
+    /// A season of 2031 an author wrote that looks like a generated one: 90 minutes a match and no
+    /// rating at the end.
+    fn authored_season() -> Vec<CareerEntry> {
+        vec![CareerEntry {
+            season: 2031,
+            team_id: "team-1".to_string(),
+            appearances: 20,
+            minutes: Some(1800),
+            ..Default::default()
+        }]
+    }
+
+    /// Given the same world, and a player of the first league who came with a season of 2031
     /// When the open seasons are forgotten
     /// Then he keeps it
     #[test]
     fn an_authored_player_season_is_kept() {
-        let mut game = first_league_back_in_2031();
-        let authored = vec![CareerEntry {
-            season: 2031,
-            team_id: "team-1".to_string(),
-            appearances: 20,
-            ..Default::default()
-        }];
-        game.players[0].career = authored.clone();
+        let mut game = make_game();
+        game.players[0].career = authored_season();
+        let mut game = with_a_past(game, 3);
 
         forget_seasons_still_open(&mut game);
 
-        assert_eq!(game.players[0].career, authored);
+        assert_eq!(game.players[0].career, authored_season());
     }
 
-    /// Given the same world, and a player of the first league whose season of 2031 a world file gives
-    ///       20 matches and 1650 minutes, and no rating
+    /// Given the same player in a world that is given no past
     /// When the open seasons are forgotten
     /// Then he keeps it
     #[test]
-    fn an_authored_player_season_with_minutes_is_kept() {
-        let mut game = first_league_back_in_2031();
-        let authored = vec![CareerEntry {
-            season: 2031,
-            team_id: "team-1".to_string(),
-            appearances: 20,
-            minutes: Some(1650),
-            ..Default::default()
-        }];
-        game.players[0].career = authored.clone();
+    fn an_authored_player_season_is_kept_in_a_world_without_a_past() {
+        let mut game = make_game();
+        game.players[0].career = authored_season();
+        let mut game = with_a_past(game, 0);
 
         forget_seasons_still_open(&mut game);
 
-        assert_eq!(game.players[0].career, authored);
+        assert_eq!(game.players[0].career, authored_season());
     }
 
     /// Given the same world, whose awards are across all its leagues
