@@ -346,12 +346,12 @@ meetings keep two on renewal and can still overlap.
 
 A new world is given a past of up to 24 seasons, twelve by default (`ofm_core::history`). It is made as the world is built, before a club is chosen, so what a club's board would ask can already be shown.
 
-- **The last three seasons are played.** Each is a copy of the world set back to 1 July of its year, whose league, domestic cup and continental matches the match engine plays. The squads are those of today, and nobody trains, tires, gets hurt, ages or changes club between matches. A player who was under 16 on that 1 July stays out unless his club has no eleven, or no goalkeeper, without him, and one under 18 only fills in for a club short of adults.
+- **The last three seasons are played.** Each is a copy of the world set back to 1 July of its year, whose league, domestic cup and continental matches the match engine plays, in the competitions the world has. The squads are those of today, and nobody trains, tires, gets hurt, ages or changes club between matches. A player who was under 16 on that 1 July stays out unless his club has no eleven, or no goalkeeper, without him, and one under 18 only fills in for a club short of adults.
 - **What they leave** is what a season of a career leaves: a row for each club and each player who appeared, each league's awards, and a rivalry between its top two. The reports go with the copy, so a past match cannot be opened, and cup winners are not kept.
 - **Older seasons have a table, a champion and a rivalry for each league.** They have no player rows and no awards, because nobody played them.
 - **Managers** get their clubs' rows on their record when a career begins.
 - **What an author wrote is left alone**: a league season one of its clubs has a record of, the career of a player who came with one, a rivalry, a season's awards.
-- A career that starts in Brazil, Argentina or another country on the calendar year opens in the middle of Europe's season. The past season that is then still being played is dropped, so European leagues keep two played seasons.
+- A career that starts in Brazil opens in December, in the middle of Europe's season. The past season that is then still being played is dropped, so European leagues keep two played seasons.
 - The world is the same with a past and without one, apart from these records and what boards ask of a club that has won titles.
 - The profile of a player who was 18 before the first played season, and has no row from then, says that his earlier seasons are not recorded (`world_history.first_played_season`).
 

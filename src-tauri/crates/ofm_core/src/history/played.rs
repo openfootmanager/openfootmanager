@@ -14,7 +14,7 @@ use crate::stable_hash::stable_hash;
 use crate::turn::missed_days::{Progress, next_unplayed_day, play_past_season};
 use domain::date::Day;
 use domain::player::{Injury, Player, PlayerMoraleCore, Position, SquadRole};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::panic::resume_unwind;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
@@ -124,7 +124,11 @@ fn set_back(copy: &mut Game, year: i32) {
     let first_of_july = Day::from(domain::age::season_midpoint(year));
     copy.clock = GameClock::at(first_of_july.noon());
     let opening = copy.clock.current_date;
+    let of_this_world: HashSet<String> = copy.competitions.iter().map(|c| c.id.clone()).collect();
     crate::world::rebuild_competitions_for_management_date(copy, opening);
+    // It adds the state championships a world with Brazilian clubs is missing. This one has none.
+    copy.competitions
+        .retain(|competition| of_this_world.contains(&competition.id));
 
     // A side is picked by its players' own positions, which a career settles as it begins.
     crate::player_identity::upgrade_game_player_identities(copy);
@@ -247,6 +251,29 @@ mod tests {
             }
         }
         assert!(everything_in(&world) == before, "the world has changed");
+    }
+
+    /// Given a world with Brazilian clubs and no state championships, as a package can be
+    /// When its last season is played
+    /// Then no state championship is: its players would have goals from a competition nobody can find
+    #[test]
+    fn a_past_season_has_no_competition_the_world_has_not() {
+        let mut world = world();
+        let all = world.competitions.len();
+        world
+            .competitions
+            .retain(|competition| !competition.id.starts_with("br-state-"));
+        assert!(world.competitions.len() < all);
+
+        let played = play_on_a_copy(&world, LAST_SEASON);
+
+        let added: Vec<&str> = played
+            .competitions
+            .iter()
+            .map(|competition| competition.id.as_str())
+            .filter(|id| world.competitions.iter().all(|own| own.id != *id))
+            .collect();
+        assert_eq!(added, Vec::<&str>::new());
     }
 
     /// Given the three seasons before a career
