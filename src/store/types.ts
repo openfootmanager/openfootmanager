@@ -3,6 +3,7 @@ import type { TrainingGroup } from "./generated/TrainingGroup";
 import type { TrainingIntensity } from "./generated/TrainingIntensity";
 import type { TrainingSchedule } from "./generated/TrainingSchedule";
 import type { ContractRenewalStateData, PlayerMovementEntry } from "./contractTypes";
+import type { KnockoutStage } from "./generated/KnockoutStage";
 import type { TableZones } from "./generated/TableZones";
 
 export type {
@@ -759,7 +760,9 @@ export interface LeagueData {
   }[];
   knockout_rounds?: {
     id: string;
+    /** The English name it is stored under: shown only when the round has no stage. */
     name: string;
+    stage: KnockoutStage | null;
     fixture_ids: string[];
     bye_team_ids?: string[];
     completed: boolean;

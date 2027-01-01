@@ -39,6 +39,7 @@ function summary(overrides: Partial<CupRoundSummary> = {}): CupRoundSummary {
     competition_id: "cup",
     competition_name: "National Cup",
     round_name: "Semifinal",
+    round_stage: { kind: "semifinal" },
     is_complete: true,
     pending_fixture_count: 0,
     results: [tie()],
@@ -80,7 +81,7 @@ describe("CupRoundSection", () => {
     expect(screen.queryByText("match.cupTiesPending")).not.toBeInTheDocument();
   });
 
-  /** Given a stored English round name, when rendered, then the heading uses the translated round. */
+  /** Given a round with a stage, when rendered, then the heading uses the translated round. */
   it("translates the round name", () => {
     render(<CupRoundSection summary={summary()} />);
     expect(
@@ -88,9 +89,11 @@ describe("CupRoundSection", () => {
     ).toBeInTheDocument();
   });
 
-  /** Given a round name the game never writes, when rendered, then the heading shows it as it is. */
+  /** Given a round without a stage, when rendered, then the heading shows its stored name. */
   it("shows a round name it does not know as it is", () => {
-    render(<CupRoundSection summary={summary({ round_name: "Preliminary round" })} />);
+    render(
+      <CupRoundSection summary={summary({ round_name: "Preliminary round", round_stage: null })} />,
+    );
     expect(screen.getByRole("heading", { name: /· Preliminary round$/ })).toBeInTheDocument();
   });
 

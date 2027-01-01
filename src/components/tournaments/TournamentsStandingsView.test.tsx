@@ -57,6 +57,7 @@ const group = {
 const round = {
   id: "round-1",
   name: "Final",
+  stage: { kind: "final" },
   completed: false,
 } as unknown as NonNullable<LeagueData["knockout_rounds"]>[number];
 
