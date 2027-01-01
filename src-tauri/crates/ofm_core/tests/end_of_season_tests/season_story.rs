@@ -2,6 +2,7 @@
 //! movement message and the manager's record.
 
 use super::*;
+use domain::edition_archive::CompletedEdition;
 
 fn user_messages_starting(game: &Game, prefix: &str) -> Vec<String> {
     game.messages
@@ -154,6 +155,124 @@ fn manager_career_stats_count_draws_and_losses() {
         (stats.matches_managed, stats.wins, stats.draws, stats.losses),
         (3, 1, 1, 1)
     );
+}
+
+/// The user's club "team1" first in the opening half and second in the closing one, which ended
+/// later: two wins, then a win and a defeat.
+fn game_with_a_split_season() -> Game {
+    let mut game = make_completed_season_game();
+    let mut apertura = first_division("ar-d1-apertura", "AR", "america", &["team1", "team2"]);
+    apertura.fixtures = vec![make_completed_fixture("ap", "team1", "team2", 2, 0)];
+    let mut clausura = first_division("ar-d1-clausura", "AR", "america", &["team2", "team1"]);
+    clausura.priority = 1;
+    let mut last_match = make_completed_fixture("cl", "team2", "team1", 2, 0);
+    last_match.date = "2025-12-01".to_string();
+    clausura.fixtures = vec![last_match];
+    game.league = Some(apertura.clone());
+    game.competitions = vec![apertura, clausura];
+    game
+}
+
+/// Matches, wins, defeats and trophies on the user's record.
+fn users_record(game: &Game) -> (u32, u32, u32, u32) {
+    let stats = &game.manager.career_stats;
+    (
+        stats.matches_managed,
+        stats.wins,
+        stats.losses,
+        stats.trophies,
+    )
+}
+
+/// Given a split season whose opening half the user's club won, and whose closing half it ended
+///       second
+/// When the season ends
+/// Then his record has the matches of both halves, in one spell at the club, and a trophy for the
+///      half he won, while the summary still tells of the half the year ended on
+#[test]
+fn a_split_season_puts_both_halves_on_the_users_record() {
+    let mut game = game_with_a_split_season();
+
+    let summary = process_end_of_season(&mut game);
+
+    assert_eq!(users_record(&game), (4, 3, 1, 1));
+    assert_eq!(game.manager.career_stats.best_finish, Some(1));
+    let spells: Vec<(&str, u32)> = game
+        .manager
+        .career_history
+        .iter()
+        .map(|spell| (spell.team_id.as_str(), spell.matches))
+        .collect();
+    assert_eq!(spells, [("team1", 4)]);
+    assert_eq!(summary.user_position, 2);
+}
+
+/// Given a club in one league, and in a cup that keeps a table of its own
+/// When the season ends
+/// Then the user's record has the league season once, and nothing from the cup
+#[test]
+fn a_single_league_counts_once_on_the_users_record() {
+    let mut game = make_completed_season_game();
+    let mut league = first_division("eng-1", "ENG", "europe", &["team1", "team2"]);
+    league.fixtures = vec![make_completed_fixture("l", "team1", "team2", 2, 0)];
+    let mut cup = domestic_cup("eng-cup", "ENG", "europe", "team1", "team2");
+    cup.standings = vec![
+        make_standing("team1", 1, 0, 0, 2, 1),
+        make_standing("team2", 0, 0, 1, 1, 2),
+    ];
+    game.league = Some(league.clone());
+    game.competitions = vec![league, cup];
+
+    process_end_of_season(&mut game);
+
+    assert_eq!(users_record(&game), (2, 2, 0, 1));
+}
+
+/// Given a split season whose opening half is already in the archive
+/// When the season ends
+/// Then only the closing half goes on the user's record, as on every other manager's
+#[test]
+fn a_half_already_archived_is_not_counted_again() {
+    let mut game = game_with_a_split_season();
+    let apertura = &game.competitions[0];
+    let archived = CompletedEdition {
+        competition_id: apertura.id.clone(),
+        season: apertura.season,
+        completed_on: "2025-06-01".to_string(),
+        champion_id: "team1".to_string(),
+        participant_ids: apertura.participant_ids.clone(),
+        standings: apertura.standings.clone(),
+        groups: vec![],
+        knockout_rounds: vec![],
+        fixtures: apertura.fixtures.clone(),
+    };
+    game.edition_archive.push(archived);
+
+    process_end_of_season(&mut game);
+
+    assert_eq!(users_record(&game), (2, 1, 1, 0));
+}
+
+/// Given an older save whose opening half was renewed on its own, so its next season is still to
+///       come
+/// When the season ends
+/// Then that half adds nothing to the user's record, and its empty table is no title
+#[test]
+fn a_half_already_renewed_waits_for_its_own_season() {
+    let mut game = game_with_a_split_season();
+    let apertura = &mut game.competitions[0];
+    apertura.season = 2;
+    apertura.fixtures[0].date = "2026-07-01".to_string();
+    apertura.fixtures[0].status = FixtureStatus::Scheduled;
+    apertura.fixtures[0].result = None;
+    apertura.standings = vec![
+        make_standing("team1", 0, 0, 0, 0, 0),
+        make_standing("team2", 0, 0, 0, 0, 0),
+    ];
+
+    process_end_of_season(&mut game);
+
+    assert_eq!(users_record(&game), (2, 1, 1, 0));
 }
 
 /// Given a manager without a club when the season ends

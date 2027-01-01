@@ -49,11 +49,14 @@ On match days, `simulate_matchday()`:
    touchlines: `live_match_manager::play_unwatched_fixture` kicks off through the squad floor's
    gate, builds both sides with `turn::squad::build_team_with_bench` (an eleven and a bench, fit
    players first), and each manager makes substitutions and tactical changes as the match goes.
-   Knockout ties play extra time and, if still level, a penalty shootout. A side with nobody at all
-   forfeits 3-0 (`turn/forfeit.rs`), and it is logged; when neither side has anybody it is 0-0. The
+   Knockout ties play extra time and, if still level, a penalty shootout. A match in which a side is
+   left with fewer than seven players ends at once and is awarded to the other side
+   ([an abandoned match](MATCH_SIMULATION.md#an-abandoned-match)). A side that
+   cannot field seven players forfeits 3-0 (`turn/forfeit.rs`), and it is logged; when neither side
+   can it is 0-0. The
    player's own fixture follows the same rule whether it is played live, watched, delegated or
    simulated with the day: it is forfeited, the day moves on, and one inbox message says which side
-   could not field anyone and the score. The board does not judge it and the fans do not react.
+   was short and the score. The board does not judge it and the fans do not react.
 3. Takes the finished match's `MatchReport`
 4. Updates fixture status to `Completed` with the `MatchResult`
 5. Updates `StandingEntry` for both teams (points: 3/1/0 for win/draw/loss)
@@ -351,15 +354,32 @@ A new world is given a past of up to 24 seasons, twelve by default (`ofm_core::h
 - **Older seasons have a table, a champion and a rivalry for each league.** They have no player rows and no awards, because nobody played them.
 - **Managers** get their clubs' rows on their record when a career begins.
 - **What an author wrote is left alone**: a league season one of its clubs has a record of, the career of a player who came with one, a rivalry, a season's awards.
-- A career that starts in Brazil opens in December, in the middle of Europe's season. The past season that is then still being played is dropped, so European leagues keep two played seasons.
+- A career that starts in Brazil opens in December and one in Argentina in January, in the middle of Europe's season. The past season that is then still being played is dropped, so European leagues keep two played seasons.
 - The world is the same with a past and without one, apart from these records and what boards ask of a club that has won titles.
 - The profile of a player who was 18 before the first played season, and has no row from then, says that his earlier seasons are not recorded (`world_history.first_played_season`).
 
 The past of a save never changes: one from before this keeps the seasons it was generated with.
 
+### The Day a Career Opens
+
+A world is built for 1 July of its year, or 1 June in a World Cup year. A club whose league opens earlier in the year sets the clock back to 30 days before its first league match, and a Brazilian club to 15 December. Each competition's calendar is then drawn again for that day (`world::rebuild_competitions_for_management_date`):
+
+- **A career that opens before the date its world was built on finds a country in last year's season while one of its leagues, or of those it exchanges clubs with, has more than 30 days of it to run, and every other competition in this year's** (`world/season_under_way.rs`). An Argentine career for 2033 opens on 2 January, in the middle of England's season of 2032. The days left are counted to the league's last weekly round, before any match is moved.
+- Countries exchange clubs when a league of one promotes or relegates into a league of the other. They share a season, because each waits for the other to finish before it renews.
+- A cup or a second division is in its country's season if it opens up to 90 days before the league, but not before May. A cup from January to April is in the next year, in the middle of that season. A cup of no country is in the season of its clubs.
+- A country with a league that opens within 30 days is in its pre-season, even if last year's rounds would run into it or it exchanges clubs with a country that is still playing.
+- A season that is over by then stays over. Its league waits for the next one and keeps its three played seasons, where a league still being played keeps two.
+- Only leagues played as a plain table count. A country whose one league is played in groups with a knockout waits for this year's season. Such a league is renewed only at the end of the manager's own season, so one that finished in spring would stand still until then.
+- The World Cup and its qualifying keep their dates.
+- A Brazilian career opens in December of the year before. Leagues that open from January to March are about to start their new season, and the others are in the one that began that year.
+
+A season that is played again replaces what an author wrote of it: the clubs' records and the awards. A player's authored career stays whole.
+
+A world that already holds results keeps its own date and calendar.
+
 ### Matches From Before the Career
 
-A world is built with every competition's calendar and no result, so a season that began before the opening day (a league that runs on the calendar year, a mid-season start) has matches to play. They are played as the career begins (`ofm_core::career::begin_career`), before the player takes the club:
+A world is built with every competition's calendar and no result, so a season that began before the opening day (a league that runs on the calendar year, Europe's in a South American start, a mid-season start) has matches to play. They are played as the career begins (`ofm_core::career::begin_career`), before the player takes the club:
 
 - Every club match dated before the opening day is played by the match engine, in every competition, followed or not. The chosen club plays its own under its own manager.
 - The clubs in those competitions train, tire and get hurt between their matches. Training gives no attribute points, so every player opens at the rating he was built with. Money, contracts, the market, the boards, the inbox and the news wait for the career.
@@ -541,7 +561,7 @@ League roundup articles summarize all matchday results with scores, standings up
 
 ### Match injuries
 
-The match engine records an injury event when a player is hurt on the pitch. `turn/match_injuries.rs` turns each one into a real injury on that player when the result is applied: one injury per player, never on someone already injured, and never one the engine did not produce. The injury comes from `player_wear::roll_injury`, shared with national-team friendlies: a severity band by weight, then a name and a number of days within it. The weights are the UEFA Elite Club Injury Study's injuries per team per season by days of absence (19 slight under 3 days, 15 minor 3-7, 14 moderate 8-28, 7 major over 28, out of 55). The roll is seeded from the day, the fixture and the player. An injury to a player of the user's club sends one physio message through the sent-ledger, keyed by fixture and player, so a deleted message is never resent.
+The match engine records an injury event when a player is hurt on the pitch. `turn/match_injuries.rs` turns each one into a real injury on that player when the result is applied: one injury per player, never on someone already injured, and never one the engine did not produce. The injury comes from `player_wear::roll_injury`, shared with national-team friendlies: a severity band by weight, then a name and a number of days within it. The weights are the UEFA Elite Club Injury Study's injuries per team per season by days of absence (19 slight under 3 days, 15 minor 3-7, 14 moderate 8-28, 7 major over 28, out of 55). The roll is seeded from the day, the fixture and the player. An injury to a player of the user's club sends one physio message through the sent-ledger, keyed by fixture and player, so a deleted message is never resent. The same roll is asked during the match, when the player is hurt: 8 days or more and he leaves the pitch ([serious injuries](MATCH_SIMULATION.md#serious-injuries)).
 
 ### Training injuries
 
@@ -799,8 +819,10 @@ for next season does not delay them. The cup brackets keep their own renewal dat
 that exchange clubs wait for one another. If the manager follows one of them, both wait for the
 end-of-season screen. The same rule applies while the manager is out of work.
 
-Each league records awards and credits managers when it enters the archive. A split division
-pays one prize after both halves. The clubs get their new budgets, promotion and relegation
+Each league records awards and credits managers when it enters the archive. The player's own
+record takes his club's leagues at his season's end. Each half of a split division counts on a
+manager's record, and winning one is a trophy, but the division pays one prize after both halves.
+The clubs get their new budgets, promotion and relegation
 take effect and the next league fixtures are drawn for the usual opening dates, at least 28
 days away. An older save with a finished country waiting closes it on the first day played.
 Only the figures for the closed leagues are cleared. Career rows and season totals still turn
@@ -815,6 +837,16 @@ A continental cup in play keeps its field. A finished one renews at the rollover
 feeders have finished. Otherwise it draws four weeks before opening. When a feeder has
 restarted, its last finished table and cup winner still decide places. A club drawn into
 one cup keeps that place when another cup sharing its berths draws later.
+
+In a career's first year a feeder can have no finished season of the career yet: Argentina's or
+Brazil's, in a career that opens at home. Its league places then go by the records its clubs
+keep of the league's last season before the career (`last_order_on_record`). Only records of
+that league and that one season count, and they stop at the first place nobody is known to have
+taken. No past cup winner is kept, so a berth for one stays empty. A world with no past has
+no such records, and its league sends nobody by results.
+
+Clubs with a place by results are ranked by reputation and cut to the size of the cup. If they
+are too few, the clubs of highest reputation in its regions fill it.
 
 ### World Cup
 

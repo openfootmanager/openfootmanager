@@ -69,7 +69,7 @@ fn play_equal_sides() -> Shots {
         );
         let mut rng = StdRng::seed_from_u64(seed);
         loop {
-            let minute = state.step_minute(&mut rng);
+            let minute = state.step_minute(&mut rng).unwrap();
             for event in &minute.events {
                 match event.event_type {
                     EventType::Goal => shots.scored += 1,

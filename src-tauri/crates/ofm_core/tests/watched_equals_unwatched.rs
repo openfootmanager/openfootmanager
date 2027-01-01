@@ -121,7 +121,7 @@ fn watched(game: &Game, fixture: usize, budgets: &mut Budgets) -> Played {
         .expect("the fixture can be kicked off");
     session.user_side = None;
     while !session.is_finished() {
-        session.step_many(budgets.next(12));
+        session.step_many(budgets.next(12)).unwrap();
         let _looked_at = session.snapshot();
     }
     played(session)
@@ -221,7 +221,11 @@ fn scripted_live_match(
         let budget = budget_for(until_next_command)
             .min(until_next_command)
             .max(1);
-        session.step_many(budget);
+        session.step_many(budget).unwrap();
+        // The user's own goal is his to fill.
+        if let Some(order) = session.match_state.order_a_stand_in(Side::Home) {
+            session.apply_command(order).unwrap();
+        }
     }
     played(session)
 }

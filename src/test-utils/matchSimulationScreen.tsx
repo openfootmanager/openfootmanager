@@ -245,6 +245,7 @@ export function makeSnapshot(
     home_yellows: {},
     away_yellows: {},
     sent_off: [],
+    injured_off: [],
     ...overrides,
   };
 }

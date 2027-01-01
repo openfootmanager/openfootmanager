@@ -38,6 +38,7 @@ fn compact_match_report(report: &engine::MatchReport) -> CompactMatchReport {
                     | engine::EventType::SecondYellow
                     | engine::EventType::Injury
                     | engine::EventType::Substitution
+                    | engine::EventType::MatchAbandoned
             )
         })
         .map(|event| CompactMatchEvent {
@@ -291,13 +292,43 @@ pub(super) fn apply_match_report_in<F>(
         game.manager.fan_approval = new_fan;
     }
 
-    // Generate match result message for user's team
+    tell_the_player_the_result(
+        game,
+        fixture_index,
+        (home_team_id, away_team_id),
+        counts_for_standings,
+    );
+
+    // Generate match report news article
+    if generates_match_news {
+        super::news::generate_match_news(game, fixture_index, home_team_id, away_team_id, report);
+    }
+}
+
+/// The message about the match just applied, when it was one of the player's own club. One abandoned
+/// is always told, in any competition, because the score alone does not say why it ended.
+fn tell_the_player_the_result(
+    game: &mut Game,
+    fixture_index: usize,
+    (home_team_id, away_team_id): (&str, &str),
+    counts_for_standings: bool,
+) {
+    let Some((fixture, res)) = game
+        .league
+        .as_ref()
+        .and_then(|league| league.fixtures.get(fixture_index))
+        .and_then(|fixture| Some((fixture, fixture.result.as_ref()?)))
+    else {
+        return;
+    };
+    if res.abandonment().is_some() {
+        super::forfeit::tell_the_player(game, fixture_index);
+        return;
+    }
     if counts_for_standings
         && let Some(user_team_id) = &game.manager.team_id
         && (*user_team_id == home_team_id || *user_team_id == away_team_id)
     {
-        let fixture = &game.league.as_ref().unwrap().fixtures[fixture_index];
-        let res = fixture.result.as_ref().unwrap();
         let home_name = game
             .teams
             .iter()
@@ -324,11 +355,6 @@ pub(super) fn apply_match_report_in<F>(
             &game.clock.current_date.to_rfc3339(),
         );
         game.messages.push(msg);
-    }
-
-    // Generate match report news article
-    if generates_match_news {
-        super::news::generate_match_news(game, fixture_index, home_team_id, away_team_id, report);
     }
 }
 
@@ -1254,6 +1280,99 @@ mod tests {
         );
         assert_eq!(morales(&after_a_second_yellow), morales(&after_a_red));
     }
+
+    /// Given a league match the home side led through `home-9` until it was left with six players
+    ///       after 70 minutes,
+    /// When its report is applied,
+    /// Then it is lost 3-0 in the table and in both clubs' form, and the stored result says why,
+    ///      while the goal and the 70 minutes count in the scorer's season.
+    #[test]
+    fn an_abandoned_match_is_awarded_and_still_counts_for_the_players() {
+        let mut game = match_game();
+        let event = |minute, event_type| {
+            engine::MatchEvent::new(
+                minute,
+                event_type,
+                engine::Side::Home,
+                engine::Zone::Midfield,
+            )
+        };
+        let report = MatchReport::from_events_with_players(
+            vec![
+                event(10, engine::EventType::Goal).with_player("home-9"),
+                event(70, engine::EventType::MatchAbandoned),
+            ],
+            50,
+            50,
+            70,
+            vec!["home-9".into()],
+            &HashMap::new(),
+        );
+
+        apply_match_report(&mut game, 0, "home", "away", &report);
+
+        let league = game.league.as_ref().unwrap();
+        let result = league.fixtures[0].result.as_ref().unwrap();
+        assert_eq!((result.home_goals, result.away_goals), (0, 3));
+        assert_eq!(result.home_scorers.len(), 1);
+        assert_eq!(
+            result.abandonment(),
+            Some(domain::league::Abandonment {
+                minute: 70,
+                home_fell_short: true,
+                away_fell_short: false,
+            })
+        );
+        let table: Vec<(u32, u32, u32)> = league
+            .standings
+            .iter()
+            .map(|row| (row.points, row.goals_for, row.goals_against))
+            .collect();
+        assert_eq!(table, [(0, 0, 3), (3, 3, 0)]);
+        assert_eq!(game.teams[0].form, ["L"]);
+        assert_eq!(game.teams[1].form, ["W"]);
+        let scorer = game.players.iter().find(|player| player.id == "home-9");
+        let season = &scorer.unwrap().stats;
+        assert_eq!((season.goals, season.minutes_played), (1, 70));
+    }
+
+    /// Given a match of the player's club abandoned because the opponent fell short, in the league
+    ///       and in a cup,
+    /// When its report is applied,
+    /// Then the inbox holds one message about it, which says why it ended.
+    #[test]
+    fn the_player_is_told_why_their_match_was_abandoned() {
+        for competition in [FixtureCompetition::League, FixtureCompetition::Cup] {
+            let mut game = match_game();
+            game.league.as_mut().unwrap().fixtures[0].competition = competition.clone();
+            let report = MatchReport::from_events(
+                vec![engine::MatchEvent::new(
+                    70,
+                    engine::EventType::MatchAbandoned,
+                    engine::Side::Away,
+                    engine::Zone::Midfield,
+                )],
+                50,
+                50,
+                70,
+            );
+
+            apply_match_report(&mut game, 0, "home", "away", &report);
+
+            let bodies: Vec<&str> = game
+                .messages
+                .iter()
+                .filter(|message| message.context.fixture_id.as_deref() == Some("fixture"))
+                .filter_map(|message| message.body_key.as_deref())
+                .collect();
+            assert_eq!(
+                bodies,
+                ["be.msg.matchAbandoned.body.opponent"],
+                "{competition:?}"
+            );
+        }
+    }
+
     /// Given an imported league fixture with a different nonempty competition id,
     /// when its report is recorded, then its owning division receives the league statistics.
     #[test]

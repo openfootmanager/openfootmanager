@@ -183,7 +183,7 @@ fn a_match_stuck_at(
     let mut did = Interventions::default();
 
     loop {
-        if state.step_minute(&mut rng).is_finished {
+        if state.step_minute(&mut rng).unwrap().is_finished {
             break;
         }
         if state.minute() < from_minute {
@@ -247,7 +247,7 @@ fn a_first_half_stuck_at(home_goals: u8, away_goals: u8, profile: &AiProfile) ->
     let mut did = Interventions::default();
 
     loop {
-        let result = state.step_minute(&mut rng);
+        let result = state.step_minute(&mut rng).unwrap();
         if result.is_finished || state.phase() == MatchPhase::SecondHalf {
             break;
         }
@@ -339,7 +339,7 @@ fn a_player_already_taken_off_is_never_asked_to_come_back_on() {
     let mut taken_off: Vec<String> = Vec::new();
 
     loop {
-        if state.step_minute(&mut rng).is_finished {
+        if state.step_minute(&mut rng).unwrap().is_finished {
             break;
         }
         for cmd in ai_decide(&state, Side::Home, &profile, &mut rng) {
@@ -416,7 +416,7 @@ fn a_side_chasing_the_game_uses_more_than_three_substitutions() {
     let mut made = 0usize;
 
     loop {
-        if state.step_minute(&mut rng).is_finished {
+        if state.step_minute(&mut rng).unwrap().is_finished {
             break;
         }
         state.test_set_score(0, 2);
@@ -503,7 +503,7 @@ fn dials_turned_at(
     let mut turned = Vec::new();
 
     loop {
-        if state.step_minute(&mut rng).is_finished {
+        if state.step_minute(&mut rng).unwrap().is_finished {
             break;
         }
         state.test_set_score(home_goals, away_goals);
@@ -577,57 +577,132 @@ fn no_instruction_from_the_touchline_breaks_the_ration() {
 // Somebody has to go in goal
 // ---------------------------------------------------------------------------
 
-/// A dismissed goalkeeper is the one substitution no manager has to think
-/// about, and the AI had no branch for it at all: the fatigue search skips
-/// goalkeepers by design, and the chasing and lead-protecting branches are
-/// about outfield shape. A side played the rest of the match with
-/// `pick_goalkeeper` falling through to "the first player who is still on the
-/// pitch" — a centre-half in goal, for forty-five minutes, every time.
-#[test]
-fn a_side_whose_goalkeeper_is_sent_off_puts_another_one_in_goal() {
+/// Who keeps the home goal: the goalkeeper listed who has not been sent off.
+fn home_keeper(state: &LiveMatchState) -> Option<String> {
+    let snapshot = state.snapshot();
+    snapshot
+        .home_team
+        .players
+        .iter()
+        .find(|p| p.position == Position::Goalkeeper && !snapshot.sent_off.contains(&p.id))
+        .map(|keeper| keeper.id.clone())
+}
+
+/// What the home manager decides now, each order taken.
+fn let_the_home_manager_decide(state: &mut LiveMatchState, rng: &mut StdRng) {
+    let manager = profile(50, AiPersonality::Pragmatist);
+    for cmd in ai_decide(state, Side::Home, &manager, rng) {
+        state.apply_command(cmd).unwrap();
+    }
+}
+
+/// A match under way, with `reserves` on the home bench.
+fn under_way(reserves: Vec<PlayerData>, allows_extra_time: bool) -> (LiveMatchState, StdRng) {
     let mut state = LiveMatchState::new(
         team("home", eleven("home", 60, 100)),
         team("away", eleven("away", 60, 100)),
         MatchConfig::default(),
-        bench("home", 55),
+        reserves,
         bench("away", 55),
-        false,
+        allows_extra_time,
     );
-
     let mut rng = StdRng::seed_from_u64(4);
-    let manager = profile(50, AiPersonality::Pragmatist);
+    state.step_minute(&mut rng).unwrap(); // kick off
+    (state, rng)
+}
 
-    state.step_minute(&mut rng); // kick off
-    state.step_minute(&mut rng);
+/// A dismissed goalkeeper is the one substitution no manager has to think
+/// about: the match does not go on until somebody is in goal.
+#[test]
+fn a_side_whose_goalkeeper_is_sent_off_brings_on_its_reserve() {
+    let (mut state, mut rng) = under_way(bench("home", 55), false);
+    state.step_minute(&mut rng).unwrap();
     state.test_send_off("home_gk");
 
-    for _ in 0..10 {
-        if state.step_minute(&mut rng).is_finished {
-            break;
-        }
-        for cmd in ai_decide(&state, Side::Home, &manager, &mut rng) {
-            let _ = state.apply_command(cmd);
-        }
-    }
+    let_the_home_manager_decide(&mut state, &mut rng);
 
-    let snapshot = state.snapshot();
-    let keeper = snapshot
-        .home_team
-        .players
-        .iter()
-        .find(|p| p.position == Position::Goalkeeper && !snapshot.sent_off.contains(&p.id));
+    assert_eq!(home_keeper(&state).as_deref(), Some("home_sub_gk"));
+    state.step_minute(&mut rng).unwrap();
+}
 
-    assert!(
-        keeper.is_some(),
-        "ten minutes after the goalkeeper was sent off, with a goalkeeper on the \
-         bench and five substitutions unused, there is still nobody in goal: {:?}",
-        snapshot
-            .home_team
-            .players
-            .iter()
-            .map(|p| (&p.id, &p.position))
-            .collect::<Vec<_>>()
-    );
+/// A level cup tie at full time whose home keeper went off in the last minute, with `reserves` on
+/// the home bench, once the home manager has answered for it and the match has gone on.
+fn extra_time_after_losing_the_keeper(reserves: Vec<PlayerData>) -> LiveMatchState {
+    let (mut state, mut rng) = under_way(reserves, true);
+    state.test_set_phase(MatchPhase::FullTime);
+    state.test_send_off("home_gk");
+    assert!(state.step_minute(&mut rng).is_err());
+
+    let_the_home_manager_decide(&mut state, &mut rng);
+
+    state.step_minute(&mut rng).unwrap();
+    state
+}
+
+/// Given a level cup tie at full time in which the home keeper went off in the last minute, with a
+///       reserve keeper on the bench,
+/// When the computer is asked what to do,
+/// Then the reserve is in goal, and extra time begins.
+#[test]
+fn a_reserve_fills_a_goal_left_empty_at_full_time() {
+    let state = extra_time_after_losing_the_keeper(bench("home", 55));
+
+    assert_eq!(home_keeper(&state).as_deref(), Some("home_sub_gk"));
+    assert_eq!(state.phase(), MatchPhase::ExtraTimeFirstHalf);
+}
+
+/// Given the same tie with nobody on the bench,
+/// When the computer is asked what to do,
+/// Then an outfielder is in goal, and extra time begins.
+#[test]
+fn an_outfielder_fills_a_goal_left_empty_at_full_time_without_a_bench() {
+    let state = extra_time_after_losing_the_keeper(vec![]);
+
+    assert_eq!(home_keeper(&state).as_deref(), Some("home_def0"));
+    assert_eq!(state.phase(), MatchPhase::ExtraTimeFirstHalf);
+}
+
+/// A side the computer takes over with a defender in goal for a keeper sent off, with `reserves`
+/// on the bench, once the computer has decided.
+fn taken_over_with_a_defender_in_goal(reserves: Vec<PlayerData>) -> LiveMatchState {
+    let (mut state, mut rng) = under_way(reserves, false);
+    state.step_minute(&mut rng).unwrap();
+    state.test_send_off("home_gk");
+    state
+        .apply_command(MatchCommand::PutInGoal {
+            side: Side::Home,
+            player_id: "home_def0".to_string(),
+        })
+        .unwrap();
+
+    let_the_home_manager_decide(&mut state, &mut rng);
+    state
+}
+
+/// Given a side the computer takes over with a defender in goal for a keeper sent off, and a
+///       reserve keeper on the bench,
+/// When the computer is asked what to do,
+/// Then the reserve is in goal, and the defender still on the pitch: somebody else made way.
+#[test]
+fn a_reserve_goalkeeper_relieves_the_outfielder_in_goal() {
+    let state = taken_over_with_a_defender_in_goal(bench("home", 55));
+
+    assert_eq!(home_keeper(&state).as_deref(), Some("home_sub_gk"));
+    let players = &state.team(Side::Home).players;
+    assert!(players.iter().any(|player| player.id == "home_def0"));
+}
+
+/// Given the same side without a reserve keeper on the bench,
+/// When the computer is asked what to do,
+/// Then it leaves the defender in goal.
+#[test]
+fn an_outfielder_stays_in_goal_without_a_reserve_goalkeeper() {
+    let mut reserves = bench("home", 55);
+    reserves.retain(|player| player.position != Position::Goalkeeper);
+
+    let state = taken_over_with_a_defender_in_goal(reserves);
+
+    assert_eq!(home_keeper(&state).as_deref(), Some("home_def0"));
 }
 
 // ---------------------------------------------------------------------------
@@ -668,7 +743,7 @@ fn the_player_taken_off_is_the_one_with_least_left_to_give() {
     let manager = profile(100, AiPersonality::Pragmatist);
 
     loop {
-        if state.step_minute(&mut rng).is_finished {
+        if state.step_minute(&mut rng).unwrap().is_finished {
             break;
         }
         state.test_set_score(0, 2);
@@ -720,7 +795,7 @@ fn a_substitute_from_another_line_is_chosen_by_what_he_brings_to_it() {
     let manager = profile(100, AiPersonality::Pragmatist);
 
     loop {
-        if state.step_minute(&mut rng).is_finished {
+        if state.step_minute(&mut rng).unwrap().is_finished {
             break;
         }
         for cmd in ai_decide(&state, Side::Home, &manager, &mut rng) {
@@ -759,7 +834,7 @@ fn home_substitutions(
     let mut rng = StdRng::seed_from_u64(5);
     let mut made = Vec::new();
     loop {
-        if state.step_minute(&mut rng).is_finished {
+        if state.step_minute(&mut rng).unwrap().is_finished {
             break;
         }
         state.test_set_score(home_goals, away_goals);

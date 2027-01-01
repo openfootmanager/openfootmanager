@@ -96,6 +96,7 @@ const makeSnapshot = (overrides: Partial<MatchSnapshot> = {}): MatchSnapshot => 
   home_yellows: {},
   away_yellows: {},
   sent_off: [],
+  injured_off: [],
   ...overrides,
 });
 

@@ -13,14 +13,14 @@
 use crate::game::Game;
 use crate::live_match_manager;
 use domain::date::Day;
-use domain::league::{Fixture, FixtureStatus, StandingEntry};
+use domain::league::{Fixture, FixtureStatus, MATCH_ABANDONED_EVENT, StandingEntry};
 use domain::stats::StatsState;
 use engine::report::MatchReport;
 
 /// What a played matchday hands back to the caller.
 pub struct UserMatchdayOutcome {
     /// The user's own match, for callers that persist or display it. `None` when it was forfeited,
-    /// because a side had nobody to field.
+    /// because a side had too few players to field.
     pub report: Option<MatchReport>,
     /// The user's league table and round number as they stood *before* the day, for the round
     /// digest. Captured before the match is settled, because by the time the day is finished the
@@ -112,7 +112,7 @@ pub fn fixture_allows_extra_time(game: &Game, fixture_index: usize) -> bool {
 /// makes an in-match decision. A harness mode named for this should say so, or it claims coverage of
 /// the `Live` lifecycle it does not have.
 ///
-/// A match a side has nobody to field for is forfeited, and the day goes on around it all the same
+/// A match a side has too few players for is forfeited, and the day goes on around it all the same
 /// ([`finish_forfeited_matchday_with_capture`]).
 pub fn play_user_matchday_with_capture<F>(
     game: &mut Game,
@@ -190,8 +190,8 @@ where
     })
 }
 
-/// Finishes the user's match day when their match could not kick off because a side has nobody to
-/// field: the match is forfeited by the rule every match is, and the day goes on around it.
+/// Finishes the user's match day when their match could not kick off because a side has too few
+/// players to field: the match is forfeited by the rule every match is, and the day goes on around it.
 ///
 /// For whoever kicked the match off, delegated or to be watched, once [`crate::turn::begin_day`] has
 /// run and with the competition in the legacy slot, as kick-off left it. `false`, with nothing
@@ -228,10 +228,15 @@ fn put_the_competition_back(game: &mut Game, competition_index: Option<usize>) {
 }
 
 /// Empties the events of each match's report, most of the memory a match takes. The report stays: by
-/// it the awards and the boards tell a match that was played from one that was given a score.
+/// it the awards and the boards tell a match that was played from one that was given a score. So do the
+/// events that say a match was abandoned, without which a level cup tie looks undecided
+/// (`MatchResult::abandonment`).
 pub(crate) fn drop_match_events<'a>(fixtures: impl Iterator<Item = &'a mut Fixture>) {
     for report in fixtures.filter_map(|fixture| fixture.result.as_mut()?.report.as_mut()) {
-        report.events = Vec::new();
+        report
+            .events
+            .retain(|event| event.event_type == MATCH_ABANDONED_EVENT);
+        report.events.shrink_to_fit();
     }
 }
 
@@ -283,13 +288,14 @@ pub fn stranded_fixtures(game: &Game, on_or_before: Day) -> Vec<StrandedFixture>
 
 #[cfg(test)]
 mod tests {
-    use super::{play_user_matchday_with_capture, user_league_round_context};
+    use super::{drop_match_events, play_user_matchday_with_capture, user_league_round_context};
     use crate::clock::GameClock;
     use crate::game::Game;
     use crate::test_support::{club_in_442, squad_of_fifteen};
     use domain::date::Day;
     use domain::league::{
-        CompetitionType, Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry,
+        CompactMatchEvent, CompactMatchReport, CompetitionType, Fixture, FixtureCompetition,
+        FixtureStatus, League, MATCH_ABANDONED_EVENT, MatchResult, StandingEntry,
     };
     use domain::manager::Manager;
 
@@ -495,6 +501,44 @@ mod tests {
                 .any(|row| row.played == 1),
             "the round was played after the table was kept"
         );
+    }
+
+    /// Given the stored report of a match with a goal that was then abandoned
+    /// When its events are dropped to save memory
+    /// Then the goal is gone, and the match is still known as abandoned
+    #[test]
+    fn a_match_without_its_events_is_still_known_as_abandoned() {
+        let event = |event_type: &str| CompactMatchEvent {
+            minute: 71,
+            event_type: event_type.to_string(),
+            side: "Home".to_string(),
+            player_id: None,
+            secondary_player_id: None,
+        };
+        let mut fixture = Fixture {
+            postponement: None,
+            id: "tie".to_string(),
+            competition_id: "cup".to_string(),
+            matchday: 1,
+            date: TODAY.to_string(),
+            home_team_id: "a".to_string(),
+            away_team_id: "b".to_string(),
+            competition: FixtureCompetition::Cup,
+            status: FixtureStatus::Completed,
+            result: Some(MatchResult {
+                report: Some(CompactMatchReport {
+                    events: vec![event("Goal"), event(MATCH_ABANDONED_EVENT)],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+        };
+
+        drop_match_events(std::iter::once(&mut fixture));
+
+        let result = fixture.result.expect("the result stays");
+        assert!(result.abandonment().is_some());
+        assert_eq!(result.report.map(|report| report.events.len()), Some(1));
     }
 
     mod stranded_tests {

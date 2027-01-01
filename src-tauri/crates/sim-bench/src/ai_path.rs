@@ -123,8 +123,14 @@ fn accumulate(totals: &mut PathTotals, report: &MatchReport, squad: &[PlayerData
     }
 }
 
-/// Run the A/B and print the comparison table.
-pub fn run(config: &MatchConfig, games: u32, seed: Option<u64>, rating: u8, formation: &str) {
+/// Run the A/B and print the comparison table. An error names the game that could not be played on.
+pub fn run(
+    config: &MatchConfig,
+    games: u32,
+    seed: Option<u64>,
+    rating: u8,
+    formation: &str,
+) -> Result<(), String> {
     let base = seed.unwrap_or(42);
     let mut instant = PathTotals::default();
     let mut live = PathTotals::default();
@@ -176,12 +182,14 @@ pub fn run(config: &MatchConfig, games: u32, seed: Option<u64>, rating: u8, form
         let started = Instant::now();
         let report = run_live(
             home, away, home_subs, away_subs, config, &mut rng, &mut live,
-        );
+        )
+        .map_err(|refusal| format!("game with seed {game_seed}: {refusal}"))?;
         live.elapsed += started.elapsed();
         accumulate(&mut live, &report, &squad);
     }
 
     print_table(&instant, &live, games);
+    Ok(())
 }
 
 /// The instant path's view of a club: starters and reserves in one undifferentiated list.
@@ -192,7 +200,7 @@ fn whole_squad(xi: &TeamData, bench: &[PlayerData]) -> TeamData {
 }
 
 /// Step a live match to completion with `ai_decide` driving both sides, counting
-/// the decisions it takes along the way.
+/// the decisions it takes along the way. An error is the engine's for a minute it refuses to play.
 fn run_live<R: Rng>(
     home: TeamData,
     away: TeamData,
@@ -201,7 +209,7 @@ fn run_live<R: Rng>(
     config: &MatchConfig,
     rng: &mut R,
     totals: &mut PathTotals,
-) -> MatchReport {
+) -> Result<MatchReport, String> {
     let mut state = LiveMatchState::new(home, away, config.clone(), home_bench, away_bench, false);
     let profile = AiProfile {
         reputation: 500,
@@ -215,7 +223,7 @@ fn run_live<R: Rng>(
         if state.is_finished() {
             break;
         }
-        state.step_minute(rng);
+        state.step_minute(rng)?;
         for side in [Side::Home, Side::Away] {
             for cmd in ai_decide(&state, side, &profile, rng) {
                 apply_and_count(&mut state, cmd, totals);
@@ -223,7 +231,7 @@ fn run_live<R: Rng>(
         }
     }
 
-    state.into_report()
+    Ok(state.into_report())
 }
 
 /// Hand one AI command to the engine and count it as what it turned out to be.
@@ -523,7 +531,8 @@ mod tests {
                 &MatchConfig::default(),
                 &mut rng,
                 &mut totals,
-            );
+            )
+            .unwrap();
             assert!(
                 report.total_minutes >= 90,
                 "seed {seed}: the match stopped at {}",

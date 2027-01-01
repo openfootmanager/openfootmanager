@@ -104,9 +104,9 @@ pub fn verify_completed_edition(
 }
 
 /// `advancing_team_id` favours home on a level score, so a drawn tie needs a decisive shootout
-/// to name a real winner. The one level tie decided without a shootout is the one neither side had
-/// anybody to play: home goes through by rule, and refusing it would keep the cup from ever being
-/// archived and renewed.
+/// to name a real winner. The level ties decided without a shootout are the ones neither side had
+/// the players to start or to finish: home goes through by rule, and refusing it would keep the cup
+/// from ever being archived and renewed.
 fn decided_knockout_tie(fixture: &Fixture) -> bool {
     fixture.result.as_ref().is_some_and(|result| {
         result.home_goals != result.away_goals
@@ -115,6 +115,7 @@ fn decided_knockout_tie(fixture: &Fixture) -> bool {
                 (Some(home), Some(away)) if home != away
             )
             || result.unplayed == Some(UnplayedReason::NoSideToField)
+            || result.abandonment().is_some()
     })
 }
 
@@ -296,7 +297,10 @@ fn validate_bracket(
 mod tests {
     use super::*;
     use crate::competition_test_support::{cup, group_cup, table};
-    use domain::league::{FixtureCompetition, FixtureStatus, MatchResult};
+    use domain::league::{
+        CompactMatchEvent, CompactMatchReport, FixtureCompetition, FixtureStatus,
+        MATCH_ABANDONED_EVENT, MatchResult,
+    };
 
     fn blocked(c: &League, legs: Option<u8>, reason: CompletionFailure) {
         assert_eq!(verify_completed_edition(c, legs), Err(reason));
@@ -338,6 +342,37 @@ mod tests {
         let final_tie = competition.fixtures.last_mut().unwrap();
         final_tie.result = Some(MatchResult {
             unplayed: Some(UnplayedReason::NoSideToField),
+            ..Default::default()
+        });
+        let home = final_tie.home_team_id.clone();
+
+        let proof = verify_completed_edition(&competition, None).unwrap();
+
+        assert_eq!(proof.champion_id, Some(home));
+    }
+
+    /// Given a cup whose final was abandoned at 1-1 because both sides ran out of players,
+    /// When completion is verified,
+    /// Then the edition is complete and the home side its champion, as in a final neither could
+    ///      start.
+    #[test]
+    fn a_final_neither_side_could_finish_still_completes_the_cup() {
+        let mut competition = cup(4);
+        let final_tie = competition.fixtures.last_mut().unwrap();
+        let ran_out = |side: &str| CompactMatchEvent {
+            minute: 80,
+            event_type: MATCH_ABANDONED_EVENT.to_string(),
+            side: side.to_string(),
+            player_id: None,
+            secondary_player_id: None,
+        };
+        final_tie.result = Some(MatchResult {
+            home_goals: 1,
+            away_goals: 1,
+            report: Some(CompactMatchReport {
+                events: vec![ran_out("Home"), ran_out("Away")],
+                ..Default::default()
+            }),
             ..Default::default()
         });
         let home = final_tie.home_team_id.clone();

@@ -21,7 +21,7 @@ struct Case {
     start_phase: StartPhase,
 }
 
-const CASES: [Case; 3] = [
+const CASES: [Case; 4] = [
     Case {
         name: "a European club at season start",
         user_nation: "ENG",
@@ -30,6 +30,11 @@ const CASES: [Case; 3] = [
     Case {
         name: "a Brazilian club at season start",
         user_nation: "BR",
+        start_phase: StartPhase::SeasonStart,
+    },
+    Case {
+        name: "an Argentine club at season start",
+        user_nation: "AR",
         start_phase: StartPhase::SeasonStart,
     },
     Case {
@@ -91,8 +96,8 @@ fn measure(case: &Case, seed: u64) {
     );
 }
 
-/// Given the shipped world, on two seeds, for a European club and a Brazilian one at season start
-///       and for a career that opens in mid-season
+/// Given the shipped world, on two seeds, for a European, a Brazilian and an Argentine club at season
+///       start and for a career that opens in mid-season
 /// When the career begins
 /// Then the number of matches it missed and the time it took are reported
 #[test]

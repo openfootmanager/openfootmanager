@@ -115,7 +115,7 @@ fn injury_rate_ratio(engine: Engine) -> f64 {
             Engine::Live => {
                 let mut state = LiveMatchState::new(home, away, config(), vec![], vec![], false);
                 loop {
-                    let minute = state.step_minute(&mut rng);
+                    let minute = state.step_minute(&mut rng).unwrap();
                     count(&minute.events);
                     if minute.is_finished {
                         break;

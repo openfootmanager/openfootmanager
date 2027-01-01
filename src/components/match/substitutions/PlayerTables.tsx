@@ -176,6 +176,8 @@ export interface XiTableProps {
   /** The eleven, in the engine's slot order. */
   players: EnginePlayerData[];
   sentOff: string[];
+  /** Off the pitch injured: unlike a player sent off, one of them can still be replaced. */
+  injuredOff: string[];
   conditionOf: (playerId: string) => ConditionStatus | undefined;
   moraleOf: (playerId: string) => number | undefined;
   yellows: Record<string, number>;
@@ -191,6 +193,7 @@ export function XiTable({
   formation,
   players,
   sentOff,
+  injuredOff,
   conditionOf,
   moraleOf,
   yellows,
@@ -243,7 +246,9 @@ export function XiTable({
           const abbreviation = translatePositionAbbreviation(t, slot);
           const replacement = comingOn[player.id];
           const booked = (yellows[player.id] ?? 0) > 0;
-          const knockMinute = knocks[player.id];
+          const isInjuredOff = injuredOff.includes(player.id);
+          // The injury that took him off is the knock: it is told once.
+          const knockMinute = isInjuredOff ? undefined : knocks[player.id];
           const isSentOff = sentOff.includes(player.id);
           return (
             <button
@@ -268,6 +273,7 @@ export function XiTable({
                   booked && t("match.eventTypes.YellowCard"),
                   knockMinute !== undefined && t("substitutions.knockAt", { minute: knockMinute }),
                   isSentOff && t("match.eventTypes.RedCard"),
+                  isInjuredOff && t("match.eventTypes.Injury"),
                   replacement && t("substitutions.replacedBy", { name: replacement.name }),
                 ],
               })}
@@ -296,6 +302,11 @@ export function XiTable({
                 {isSentOff ? (
                   <Badge variant="danger" size="sm">
                     {t("match.eventTypes.RedCard")}
+                  </Badge>
+                ) : null}
+                {isInjuredOff ? (
+                  <Badge variant="danger" size="sm">
+                    {t("match.eventTypes.Injury")}
                   </Badge>
                 ) : null}
               </span>

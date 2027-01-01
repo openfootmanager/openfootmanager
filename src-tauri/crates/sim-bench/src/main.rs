@@ -189,13 +189,17 @@ fn main() {
     }
 
     if cli.ai_path_ab {
-        ai_path::run(
+        let compared = ai_path::run(
             &config,
             cli.games,
             cli.seed,
             cli.home_rating,
             &cli.home_formation,
         );
+        if let Err(error) = compared {
+            eprintln!("AI-path A/B: {error}");
+            std::process::exit(1);
+        }
         return;
     }
 

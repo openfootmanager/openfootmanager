@@ -67,7 +67,7 @@ fn shot_difference(engine: Engine, home: &TeamData, seed: u64) -> f64 {
             );
             let mut difference = 0.0;
             loop {
-                let minute = state.step_minute(&mut rng);
+                let minute = state.step_minute(&mut rng).unwrap();
                 for event in &minute.events {
                     if SHOTS.contains(&event.event_type) {
                         match event.side {
