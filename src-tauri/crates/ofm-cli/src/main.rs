@@ -177,8 +177,8 @@ const SCHEMA_WORLD: &str = r##"// World manifest — save as package.json at the
   "gameMinVersion": "@minimum@", // optional: empty means no minimum
   "formatVersion": @format@,   // current format. Omit for 0. Newer formats fail validation.
   "baseYear": @year@,           // optional: new projects use the current year
-  "defaultActiveRegions": [],  // optional: region IDs enabled by default
-  "defaultActiveCompetitions": [], // optional: competition IDs enabled by default
+  "defaultFollowedRegions": [], // optional: region IDs the package suggests following
+  "defaultFollowedCompetitions": [], // optional: competition IDs the package suggests following
   "logo": null,                // optional: relative path to a package logo image asset
   "fallbackLeague": null       // optional: overrides for the auto-generated league
                                // when a database package has teams but no

@@ -341,7 +341,7 @@ may hold one entity, or many of the same type under an `items` array.
 
 | `schema` | Purpose | Key fields |
 | --- | --- | --- |
-| `world` | Package metadata (at most one) | `name`, `description`, `defaultActiveRegions`, `defaultActiveCompetitions`, `baseYear` |
+| `world` | Package metadata (at most one) | `name`, `description`, `defaultFollowedRegions`, `defaultFollowedCompetitions`, `baseYear` |
 | `confederation` | A region/confederation | `id` (region id), `name` |
 | `country` | A country in a confederation | `id` (country code), `name`, `confederation` (a confederation id) |
 | `team` | A club | `id`, `name`, `city`, `country` (a country id), `colors`, optional `shortName`, `stadiumName`, `reputationRange`, `financeRange` |

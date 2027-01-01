@@ -108,7 +108,7 @@ fn create_world_project_internal(
     let meta = WorldMetaDef {
         id: input.id,
         description: input.description,
-        default_active_competitions: input.default_active_competitions,
+        default_followed_competitions: input.default_followed_competitions,
         ..ofm_core::generator::new_package_meta(
             &input.name,
             &input.author,
@@ -1758,7 +1758,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let input: WorldMetaDef = serde_json::from_value(serde_json::json!({
             "id": "tokyo", "name": "東京", "author": "Sam", "description": "Season",
-            "defaultActiveCompetitions": ["cup"]
+            "defaultFollowedCompetitions": ["cup"]
         }))
         .unwrap();
         let dir = create_world_project_internal(root.path(), "tokyo", input, 2037).unwrap();
@@ -1766,7 +1766,7 @@ mod tests {
             ofm_core::generator::new_package_meta("東京", "Sam", "1.0.0", "database", 2037);
         expected.id = "tokyo".into();
         expected.description = "Season".into();
-        expected.default_active_competitions = vec!["cup".into()];
+        expected.default_followed_competitions = vec!["cup".into()];
         let manifest = std::fs::read(Path::new(&dir).join("package.json")).unwrap();
         assert_eq!(
             serde_json::from_slice::<WorldMetaDef>(&manifest).unwrap(),
@@ -2178,6 +2178,49 @@ mod tests {
         assert!(request.staff.is_none(), "an absent key is left out");
         assert!(request.meta.is_none() && request.names.is_none());
         assert_eq!(request.competitions.as_ref().map(Vec::len), Some(0));
+    }
+
+    /// Given a project whose manifest says what to follow under the names it had before the rename
+    /// When the editor opens it and saves the details it was given, both as JSON, as the app does
+    /// Then what to follow is still in the manifest, under the current names
+    #[test]
+    fn opening_and_saving_an_old_project_keeps_what_it_follows() {
+        let dir = temp_project(
+            "old-followed-names",
+            &[
+                (
+                    "package.json",
+                    r#"{"schema":"world","id":"old","name":"Old","version":"1.0.0","license":"CC0-1.0",
+                        "defaultActiveRegions":["asia"],"defaultActiveCompetitions":["jpn-1"]}"#,
+                ),
+                // Without an entity the editor would refuse to open it, as it would any empty project
+                // with an error: the competition is not in it.
+                (
+                    "countries/jpn.json",
+                    r#"{"schema":"country","id":"JPN","name":"Japan","confederation":"asia"}"#,
+                ),
+            ],
+        );
+        let path = dir.to_string_lossy().to_string();
+
+        let opened = serde_json::to_value(read_package_project(path.clone()).expect("opens"))
+            .expect("reaches the editor");
+        let request = serde_json::json!({ "dir": path, "meta": opened["meta"] });
+        save_package_project(serde_json::from_value(request).expect("is understood"))
+            .expect("saves");
+        let text = std::fs::read_to_string(dir.join("package.json")).expect("the manifest");
+        std::fs::remove_dir_all(&dir).ok();
+
+        let manifest: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        assert_eq!(
+            manifest["defaultFollowedRegions"],
+            serde_json::json!(["asia"])
+        );
+        assert_eq!(
+            manifest["defaultFollowedCompetitions"],
+            serde_json::json!(["jpn-1"])
+        );
+        assert!(!text.contains("defaultActive"), "{text}");
     }
 
     /// Given an open project with clubs and players on disk

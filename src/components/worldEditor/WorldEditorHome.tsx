@@ -113,7 +113,7 @@ export function WorldEditorHome({
       name: formName.trim(),
       description: formDesc.trim(),
       author: formAuthor.trim(),
-      defaultActiveCompetitions: pendingSample?.meta.defaultActiveCompetitions ?? [],
+      defaultFollowedCompetitions: pendingSample?.meta.defaultFollowedCompetitions ?? [],
     };
     onNewPackage(meta, pendingSample);
   }

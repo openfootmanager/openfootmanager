@@ -8,7 +8,7 @@ export type WorldMetaDef = {
 /**
  * Stable slug used as the install key (e.g. `"premier-league-2026"`).
  */
-id: string, name: string, description: string, defaultActiveRegions: Array<string>, defaultActiveCompetitions: Array<string>, baseYear: number | null, 
+id: string, name: string, description: string, defaultFollowedRegions: Array<string>, defaultFollowedCompetitions: Array<string>, baseYear: number | null, 
 /**
  * Semantic version string (e.g. `"1.0.0"`).
  */
