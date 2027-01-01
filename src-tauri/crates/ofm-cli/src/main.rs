@@ -310,7 +310,8 @@ const SCHEMA_COMPETITION: &str = r##"// Competition entity — place inside comp
   "scope": "Domestic",         // required: "Domestic" | "Regional" | "Continental" | "International"
   "countryId": "ENG",          // optional: country ID (Domestic/Regional competitions)
   "regionId": null,            // optional: region ID (Regional/Continental competitions)
-  "requiredRegionIds": [],     // optional: only create this competition when these regions are active
+  "requiredRegionIds": [],     // optional: regions to follow for this competition to be followed;
+                               //   it is played either way
   "priority": 1,               // optional: scheduling priority (higher = scheduled first)
   "format": {
     "kind": "LeagueTable",     // required: "LeagueTable" | "Knockout" | "GroupAndKnockout"
