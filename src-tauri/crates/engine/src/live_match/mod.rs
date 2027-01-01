@@ -217,6 +217,18 @@ pub struct MatchSnapshot {
     pub home_admitted_roles: HashMap<String, Vec<PlayerRole>>,
     #[serde(default)]
     pub away_admitted_roles: HashMap<String, Vec<PlayerRole>>,
+    /// Whether each side has to put somebody in goal before the match can go on: the engine's own
+    /// reason to refuse the next minute, so a screen does not work it out.
+    #[serde(default)]
+    pub home_needs_keeper: bool,
+    #[serde(default)]
+    pub away_needs_keeper: bool,
+    /// The players on each bench who may still come on: none when the side can make no more
+    /// substitutions.
+    #[serde(default)]
+    pub home_can_come_on: Vec<String>,
+    #[serde(default)]
+    pub away_can_come_on: Vec<String>,
 }
 
 // ---------------------------------------------------------------------------

@@ -18,8 +18,8 @@ pub struct SubstituteArrival {
 // ---------------------------------------------------------------------------
 
 impl LiveMatchState {
-    /// Why `side` may not take `player_off_id` off now, whoever would come on.
-    fn refuse_substitution_of(&self, side: Side, player_off_id: &str) -> Result<(), String> {
+    /// Why `side` may not make a substitution now, whoever it is for.
+    fn refuse_any_substitution(&self, side: Side) -> Result<(), String> {
         let subs_made = match side {
             Side::Home => self.home_subs_made,
             Side::Away => self.away_subs_made,
@@ -36,7 +36,25 @@ impl LiveMatchState {
         ) {
             return Err("be.error.liveMatch.noSubstitutionsForShootout".into());
         }
+        Ok(())
+    }
 
+    /// The players on `side`'s bench who may still come on, in bench order: none once it has used
+    /// its substitutions, or after extra time.
+    pub(super) fn can_come_on(&self, side: Side) -> Vec<String> {
+        if self.refuse_any_substitution(side).is_err() {
+            return Vec::new();
+        }
+        self.bench(side)
+            .iter()
+            .filter(|player| self.refuse_bringing_on(&player.id).is_ok())
+            .map(|player| player.id.clone())
+            .collect()
+    }
+
+    /// Why `side` may not take `player_off_id` off now, whoever would come on.
+    fn refuse_substitution_of(&self, side: Side, player_off_id: &str) -> Result<(), String> {
+        self.refuse_any_substitution(side)?;
         if self.was_sent_off(player_off_id) {
             return Err("be.error.liveMatch.cannotSubstituteSentOffPlayer".into());
         }
@@ -1537,5 +1555,58 @@ mod change_of_shape_tests {
 
         assert_eq!(line_of(&state, "h_mid0"), Some(Position::Midfielder));
         assert_eq!(line_of(&state, "h_mid1"), Some(Position::Midfielder));
+    }
+}
+
+#[cfg(test)]
+mod can_come_on_tests {
+    use crate::live_match::{LiveMatchState, MatchCommand, MatchPhase};
+    use crate::test_support::{full_side, keeper_match_config, player};
+    use crate::types::{Position, Side};
+
+    fn with_two_reserves() -> LiveMatchState {
+        LiveMatchState::new(
+            full_side("h"),
+            full_side("a"),
+            keeper_match_config(),
+            vec![
+                player("h_sub_gk", Position::Goalkeeper),
+                player("h_sub_def", Position::Defender),
+            ],
+            vec![],
+            true,
+        )
+    }
+
+    /// Given a side that has brought one of its two reserves on,
+    /// When a snapshot is taken,
+    /// Then the other may come on, and not the player who was taken off and sits beside him.
+    #[test]
+    fn a_player_taken_off_may_not_come_on_again() {
+        let mut state = with_two_reserves();
+        state
+            .apply_command(MatchCommand::Substitute {
+                side: Side::Home,
+                player_off_id: "h_def0".into(),
+                player_on_id: "h_sub_def".into(),
+            })
+            .unwrap();
+
+        assert_eq!(state.snapshot().home_can_come_on, ["h_sub_gk"]);
+    }
+
+    /// Given a side with reserves that has used its substitutions, or whose extra time is over,
+    /// When a snapshot is taken,
+    /// Then nobody may come on.
+    #[test]
+    fn nobody_may_come_on_once_no_substitution_can_be_made() {
+        let mut used_up = with_two_reserves();
+        used_up.home_subs_made = used_up.max_subs;
+        let mut before_a_shootout = with_two_reserves();
+        before_a_shootout.test_set_phase(MatchPhase::ExtraTimeEnd);
+
+        for state in [used_up, before_a_shootout] {
+            assert!(state.snapshot().home_can_come_on.is_empty());
+        }
     }
 }

@@ -262,6 +262,25 @@ mod tests {
         }
     }
 
+    /// Given a side whose keeper is off,
+    /// When a snapshot is taken, and another once an outfielder is in goal,
+    /// Then the first says that side needs somebody in goal and the other side does not, and the
+    ///      second says neither does.
+    #[test]
+    fn a_snapshot_says_which_side_needs_a_goalkeeper() {
+        let mut state = kick_off();
+        state.step_minute(&mut StdRng::seed_from_u64(1843)).unwrap();
+        state.take_off_injured(Side::Home, "h_gk");
+        let needs_one = |state: &LiveMatchState| {
+            let snapshot = state.snapshot();
+            (snapshot.home_needs_keeper, snapshot.away_needs_keeper)
+        };
+
+        assert_eq!(needs_one(&state), (true, false));
+        put_in_goal(&mut state, "h_def0").unwrap();
+        assert_eq!(needs_one(&state), (false, false));
+    }
+
     /// Given a side whose keeper went off just before a final whistle that decided the match, in
     ///       normal time or in extra time,
     /// When the match is to be ended,
