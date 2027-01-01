@@ -338,6 +338,8 @@
     "noOpener": "El inicio de temporada aún no está programado.",
     "standingsLocked": "La clasificación se desbloqueará cuando empiecen los partidos oficiales.",
     "tournamentsPreseasonHint": "Las tablas y carreras por premios aparecerán cuando la temporada se ponga en marcha.",
+    "lastSeasonsFinalTable": "Clasificación final de la temporada pasada",
+    "newSeasonStartsOn": "La nueva temporada comienza el {{date}}",
     "windowClosed": "Mercado cerrado",
     "windowClosesToday": "Último día del mercado",
     "windowClosesInDays": "Quedan {{count}} día(s) de mercado",

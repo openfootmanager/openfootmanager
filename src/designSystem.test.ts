@@ -61,6 +61,9 @@ const FINISHED_FOLDERS = [
   // table and chosen-club card. The simulation settings it opens are the dialog's slice, T3.
   "./pages/TeamSelection.tsx",
   "./components/teamSelection/",
+  // Tournaments' and Schedule's notes about the time between two seasons (#1839).
+  "./components/tournaments/FinalTableNote.tsx",
+  "./components/tournaments/PreseasonCard.tsx",
   // The missed matches' progress, shown while a career starts or loads.
   "./components/MissedDaysBar.tsx",
   // The substitutions dialog (A+B, approved 8 Dec 2026): its pitch, the two tables, the tray, the

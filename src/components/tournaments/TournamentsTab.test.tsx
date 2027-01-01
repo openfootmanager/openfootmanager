@@ -186,6 +186,11 @@ beforeEach(() => {
   vi.mocked(invoke).mockReset();
 });
 
+/** The backend's answer to each command named, and null to any other. */
+function answerCommands(answers: Record<string, unknown>) {
+  vi.mocked(invoke).mockImplementation(async (command) => answers[command] ?? null);
+}
+
 describe("TournamentsTab", () => {
   it("renders the empty state when there is no active tournament", () => {
     render(<TournamentsTab gameState={createGameState(false)} onSelectTeam={vi.fn()} />);
@@ -566,9 +571,11 @@ describe("TournamentsTab", () => {
     const league = state.league;
     assert(league);
     state.competitions = [{ ...league, zones: { promotion: [1], relegation: [] } }];
-    vi.mocked(invoke).mockResolvedValue({
-      competitions: [{ ...league, zones: { promotion: [], relegation: [2] } }],
-      active_competition_ids: [league.id],
+    answerCommands({
+      get_competitions_view: {
+        competitions: [{ ...league, zones: { promotion: [], relegation: [2] } }],
+        active_competition_ids: [league.id],
+      },
     });
     render(<TournamentsTab gameState={state} onSelectTeam={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /Standings/i }));
@@ -647,23 +654,25 @@ describe("TournamentsTab", () => {
   });
 
   it("renders manager of the season in the awards view", async () => {
-    vi.mocked(invoke).mockResolvedValue({
-      golden_boot: [],
-      assist_king: [],
-      player_of_year: [],
-      clean_sheet_king: [],
-      most_appearances: [],
-      young_player: [],
-      manager_of_season: [
-        {
-          manager_id: "manager-1",
-          manager_name: "Jane Doe",
-          team_id: "team-1",
-          team_name: "Alpha FC",
-          value: 83,
-          win_rate: 66,
-        },
-      ],
+    answerCommands({
+      get_season_awards: {
+        golden_boot: [],
+        assist_king: [],
+        player_of_year: [],
+        clean_sheet_king: [],
+        most_appearances: [],
+        young_player: [],
+        manager_of_season: [
+          {
+            manager_id: "manager-1",
+            manager_name: "Jane Doe",
+            team_id: "team-1",
+            team_name: "Alpha FC",
+            value: 83,
+            win_rate: 66,
+          },
+        ],
+      },
     });
 
     render(<TournamentsTab gameState={createGameState(true)} onSelectTeam={vi.fn()} />);
@@ -705,7 +714,7 @@ describe("TournamentsTab", () => {
    * Then it is captioned as the current leaders, not as honours.
    */
   it("captions the awards as current leaders while the backend says the season is not over", async () => {
-    vi.mocked(invoke).mockResolvedValue(emptyAwards);
+    answerCommands({ get_season_awards: emptyAwards });
     const state = createGameState(true);
     state.season_context = contextWith(false);
 
@@ -721,7 +730,7 @@ describe("TournamentsTab", () => {
    * Then no "current leaders" caption is shown, whatever the matchday count says.
    */
   it("shows the awards as honours once the backend says the season is over", async () => {
-    vi.mocked(invoke).mockResolvedValue(emptyAwards);
+    answerCommands({ get_season_awards: emptyAwards });
     const state = createGameState(true);
     state.league!.fixtures = state.league!.fixtures.map((fixture) => ({
       ...fixture,

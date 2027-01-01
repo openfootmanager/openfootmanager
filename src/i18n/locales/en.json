@@ -338,6 +338,8 @@
     "noOpener": "Opening day not scheduled yet.",
     "standingsLocked": "League standings will unlock after competitive matches begin.",
     "tournamentsPreseasonHint": "Competition tables and award races will appear once the season gets underway.",
+    "lastSeasonsFinalTable": "Last season's final table",
+    "newSeasonStartsOn": "New season starts on {{date}}",
     "windowClosed": "Transfer window closed",
     "windowClosesToday": "Transfer deadline day",
     "windowClosesInDays": "{{count}} day(s) left in the window",

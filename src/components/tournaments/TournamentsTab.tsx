@@ -1,6 +1,9 @@
 import { useState } from "react";
 import MatchReportWindow from "../match/MatchReportWindow";
+import { useFinalTable } from "../../hooks/useFinalTable";
 import CompetitionsOverview from "./CompetitionsOverview";
+import FinalTableNote from "./FinalTableNote";
+import PreseasonCard from "./PreseasonCard";
 import TournamentsAwardsGrid from "./TournamentsAwardsGrid";
 import {
   buildTopScorers,
@@ -17,9 +20,8 @@ import TournamentsStandingsView from "./TournamentsStandingsView";
 import TournamentsViewTabs, { type TournamentsView } from "./TournamentsViewTabs";
 import type { TournamentsTeamLookup } from "./teamLookup";
 import { nationalTeamDisplayName } from "../../lib/nationalTeams";
-import { Card, CardBody, Badge } from "../ui";
 import { Trophy } from "lucide-react";
-import { getCompetitiveFixtures, formatMatchDate } from "../../lib/helpers";
+import { getCompetitiveFixtures } from "../../lib/helpers";
 import { useTranslation } from "react-i18next";
 import { isSeasonComplete } from "../../lib/seasonContext";
 import { sortedStandings } from "../../lib/standings";
@@ -59,6 +61,8 @@ export default function TournamentsTab({
     gameState.clock?.current_date,
   );
 
+  const finalTable = useFinalTable(gameState, league?.id);
+
   if (!league) {
     return (
       <div className="max-w-4xl mx-auto text-center py-12">
@@ -68,14 +72,16 @@ export default function TournamentsTab({
     );
   }
 
-  const standings = sortedStandings(league.standings);
+  const shown = finalTable?.league ?? league;
+  const awaitsFirstTable = isPreseason && !finalTable;
+  const standings = sortedStandings(shown.standings);
 
-  const isKnockout = isKnockoutCompetition(league);
-  const knockoutRounds = league.knockout_rounds ?? [];
-  const groups = league.groups ?? [];
-  const participantCount = league.participant_ids?.length ?? league.standings.length;
+  const isKnockout = isKnockoutCompetition(shown);
+  const knockoutRounds = shown.knockout_rounds ?? [];
+  const groups = shown.groups ?? [];
+  const participantCount = shown.participant_ids?.length ?? shown.standings.length;
 
-  const competitiveFixtures = getCompetitiveFixtures(league.fixtures);
+  const competitiveFixtures = getCompetitiveFixtures(shown.fixtures);
 
   const progress = summarizeCompetitionProgress(competitiveFixtures);
   const { sortedMatchdays } = progress;
@@ -96,7 +102,8 @@ export default function TournamentsTab({
     ]),
   );
   const resolvedPlayerNames =
-    Object.keys(playerNames).length > 0 ? playerNames : fallbackPlayerNames;
+    finalTable?.playerNames ??
+    (Object.keys(playerNames).length > 0 ? playerNames : fallbackPlayerNames);
 
   const topScorers = buildTopScorers(competitiveFixtures, resolvedPlayerNames);
 
@@ -116,37 +123,25 @@ export default function TournamentsTab({
   return (
     <div>
       {isPreseason && (
-        <Card accent="accent" className="mb-5">
-          <CardBody>
-            <div className="flex flex-col gap-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="accent" size="sm">
-                  {t(`season.phases.${seasonContext.phase}`)}
-                </Badge>
-                <span className="text-sm font-heading font-bold text-gray-800 dark:text-gray-100">
-                  {seasonContext.season_start
-                    ? t("season.startsOn", {
-                        date: formatMatchDate(seasonContext.season_start),
-                      })
-                    : t("season.noOpener")}
-                </span>
-              </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                {t("season.tournamentsPreseasonHint")}
-              </p>
-            </div>
-          </CardBody>
-        </Card>
+        <PreseasonCard
+          seasonContext={seasonContext}
+          hint={finalTable ? null : t("season.tournamentsPreseasonHint")}
+        />
       )}
 
       <TournamentsLeagueHeader
-        league={league}
+        league={shown}
+        selectedCompetitionId={league.id}
         activeCompetitions={selectableCompetitions}
         onSelectCompetition={setSelectedCompetitionId}
         participantCount={participantCount}
         progress={progress}
         worldCupChampion={worldCupChampion}
       />
+
+      {finalTable && view !== "awards" && (
+        <FinalTableNote newSeasonStartsOn={finalTable.newSeasonStartsOn} />
+      )}
 
       <TournamentsViewTabs view={view} onSelectView={setView} isKnockout={isKnockout} />
 
@@ -156,7 +151,7 @@ export default function TournamentsTab({
           groups={groups}
           knockoutRounds={knockoutRounds}
           isKnockout={isKnockout}
-          isPreseason={isPreseason}
+          isPreseason={awaitsFirstTable}
           topScorers={topScorers}
           teams={teams}
           onSelectPlayer={onSelectPlayer}
@@ -175,18 +170,18 @@ export default function TournamentsTab({
 
       <MatchReportWindow
         careerToken={gameState.career_token ?? 0}
-        competitionId={league.id}
+        competitionId={shown.id}
         teams={gameState.teams}
         players={gameState.players}
       >
         {view === "standings" && (
           <TournamentsStandingsView
-            league={league}
+            league={shown}
             standings={standings}
             groups={groups}
             knockoutRounds={knockoutRounds}
             isKnockout={isKnockout}
-            isPreseason={isPreseason}
+            isPreseason={awaitsFirstTable}
             teams={teams}
           />
         )}

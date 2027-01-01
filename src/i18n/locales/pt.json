@@ -338,6 +338,8 @@
     "noOpener": "O arranque da época ainda não foi agendado.",
     "standingsLocked": "A classificação será desbloqueada depois do início dos jogos oficiais.",
     "tournamentsPreseasonHint": "Tabelas e corridas pelos prémios aparecerão quando a época arrancar.",
+    "lastSeasonsFinalTable": "Classificação final da época passada",
+    "newSeasonStartsOn": "A nova época começa a {{date}}",
     "windowClosed": "Janela fechada",
     "windowClosesToday": "Último dia da janela",
     "windowClosesInDays": "Faltam {{count}} dia(s) para o fecho da janela",

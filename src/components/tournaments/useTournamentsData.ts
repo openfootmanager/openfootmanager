@@ -98,7 +98,11 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     competitionsView?.active_competition_ids ?? gameState.active_competition_ids ?? [];
   const activeCompetitions = competitionsOnShow(allCompetitions, activeIds, userTeamId ?? null);
 
-  const selectableCompetitions = includingPlayedCompetitions(activeCompetitions, allCompetitions);
+  const selectableCompetitions = includingPlayedCompetitions(
+    activeCompetitions,
+    allCompetitions,
+    competitionsView?.final_table_competition_ids,
+  );
   const selected = selectableCompetitions.find((c) => c.id === selectedCompetitionId);
   const clubCompetitionId = competitionsView
     ? competitionsView.user_competition_id

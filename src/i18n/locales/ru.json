@@ -338,6 +338,8 @@
     "noOpener": "Старт сезона ещё не назначен.",
     "standingsLocked": "Таблица лиги откроется после начала официальных матчей.",
     "tournamentsPreseasonHint": "Таблицы турниров и гонки наград появятся, когда сезон начнётся.",
+    "lastSeasonsFinalTable": "Итоговая таблица прошлого сезона",
+    "newSeasonStartsOn": "Новый сезон начинается {{date}}",
     "windowClosed": "Трансферное окно закрыто",
     "windowClosesToday": "Последний день трансферного окна",
     "windowClosesInDays": "До закрытия окна {{count}} дн.",

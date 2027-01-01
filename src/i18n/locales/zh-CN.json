@@ -338,6 +338,8 @@
     "noOpener": "揭幕日尚未安排。",
     "standingsLocked": "联赛积分榜将在正式比赛开始后解锁。",
     "tournamentsPreseasonHint": "赛季开始后，赛事积分榜与奖项争夺将陆续呈现。",
+    "lastSeasonsFinalTable": "上赛季最终积分榜",
+    "newSeasonStartsOn": "新赛季将于 {{date}} 开始",
     "windowClosed": "转会窗口已关闭",
     "windowClosesToday": "转会截止日",
     "windowClosesInDays": "窗口剩余 {{count}} 天",
