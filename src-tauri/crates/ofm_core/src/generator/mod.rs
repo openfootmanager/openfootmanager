@@ -2006,7 +2006,7 @@ mod tests {
     }
 
     /// Given a club's ordinary draws, When the first keeper is put in his prime,
-    /// Then his identity, the rest of the squad, staff and next world draw stay the same.
+    /// Then his identity, everyone else's draws, the staff and the next world draw stay the same.
     #[test]
     fn the_first_keeper_changes_no_other_draw_in_the_world() {
         use rand::Rng;
