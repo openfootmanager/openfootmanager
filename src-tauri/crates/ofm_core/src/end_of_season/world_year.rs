@@ -1228,7 +1228,7 @@ mod tests {
         game.players.push(youngster);
     }
 
-    /// A midfielder of 26 rated 60 who lost his club on `free_since`.
+    /// A midfielder of 26 rated 60 who lost his club on `free_since`, in a market that can spare him.
     fn add_free_agent(game: &mut Game, free_since: &str) {
         let mut agent = rated_player("agent", "eng", Position::Midfielder, 60);
         agent.team_id = None;
@@ -1236,6 +1236,7 @@ mod tests {
         agent.date_of_birth = "2000-01-01".into();
         agent.note_without_a_club(free_since);
         game.players.push(agent);
+        crate::squad_planning::test_fixtures::fill_the_market(game);
     }
 
     /// Ends each day from `from` to `to` as the day loop does: the letters, the countries that have

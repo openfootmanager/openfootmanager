@@ -24,6 +24,11 @@ use crate::world_cup::{TOPPED_UP_POOL, nation_of};
 const TWO_SEASONS: i64 = 600;
 /// The same for a B-tier player, who has three.
 const THREE_SEASONS: i64 = 965;
+/// How many free agents the market keeps for each club before anyone retires for waiting too long.
+/// Around the fourteenth season more players retire of age than the academies bring in, and without
+/// this the early retirements drain what is left: a world of 16 clubs came down to two or three free
+/// agents (#1883).
+pub(crate) const FREE_AGENTS_KEPT_PER_CLUB: usize = 4;
 
 /// The part of the yearly work that comes before the clubs plan their squads: free agents who have
 /// waited too long retire, and the youngsters who need nobody to pick them become seniors. Whoever
@@ -85,8 +90,8 @@ fn picked_by_nobody(game: &Game, today: Day) -> Vec<usize> {
     spared_by_their_nations(game, unpicked.into_iter().map(|(_, _, index)| index))
 }
 
-/// Where the free agents who have waited too long stand in `game.players`, of those their nations can
-/// spare. The longest waiting go first.
+/// Where the free agents who have waited too long stand in `game.players`, of those their nations and
+/// the market can spare. The longest waiting go first.
 fn done_waiting(game: &Game, today: Day) -> Vec<usize> {
     let at_a_world_cup = players_at_a_world_cup(game);
     let mut waited: Vec<(Reverse<i64>, &str, usize)> = game
@@ -101,7 +106,19 @@ fn done_waiting(game: &Game, today: Day) -> Vec<usize> {
         .map(|(days, player, index)| (Reverse(days), player.id.as_str(), index))
         .collect();
     waited.sort_unstable();
-    spared_by_their_nations(game, waited.into_iter().map(|(_, _, index)| index))
+    let mut going = spared_by_their_nations(game, waited.into_iter().map(|(_, _, index)| index));
+    going.truncate(free_agents_to_spare(game));
+    going
+}
+
+/// How many free agents there are beyond those the market keeps for its clubs.
+fn free_agents_to_spare(game: &Game) -> usize {
+    let free = game
+        .players
+        .iter()
+        .filter(|player| player.team_id.is_none() && !player.retired)
+        .count();
+    free.saturating_sub(FREE_AGENTS_KEPT_PER_CLUB * game.teams.len())
 }
 
 /// Those of `going`, asked in that order, who can leave the game early: nobody does who would leave
@@ -203,12 +220,19 @@ mod tests {
     use super::*;
     use crate::end_of_season::run_the_worlds_year;
     use crate::squad_planning::test_fixtures::{
-        academy, add_club_of_reputation, agree_a_loan, agree_a_sale, found, free_agent, lend,
-        player, waiting_for, world,
+        self, academy, add_club_of_reputation, agree_a_loan, agree_a_sale, fill_the_market, found,
+        free_agent, lend, player, waiting_for,
     };
     use domain::player::{CareerEntry, PlayerMovementEntry, Position, TransferOfferStatus};
 
     const SEASON: u32 = 2026;
+
+    /// The fixtures' two clubs, with all the free agents the market keeps for them.
+    fn world() -> Game {
+        let mut game = test_fixtures::world();
+        fill_the_market(&mut game);
+        game
+    }
 
     /// The world's yearly work, today.
     fn a_year_turns(game: &mut Game) {
@@ -467,6 +491,24 @@ mod tests {
     #[test]
     fn an_a_tier_free_agent_never_retires_for_waiting() {
         assert!(stays_after_waiting(60, 77, 2_000));
+    }
+
+    /// Given two clubs and nine free agents who have all waited long enough
+    /// When a year turns
+    /// Then only the one who waited longest retires: the market keeps four for each club
+    #[test]
+    fn the_market_keeps_four_free_agents_for_each_club() {
+        let mut game = test_fixtures::world();
+        for n in 0..9 {
+            let agent = free_agent(&format!("agent{n}"), Position::Midfielder, 66);
+            game.players.push(waiting_for(700 + n, agent));
+        }
+
+        a_year_turns(&mut game);
+
+        let free = game.players.iter().filter(|p| p.team_id.is_none());
+        assert_eq!(free.count(), 8);
+        assert!(!is_in_the_game(&game, "agent8"));
     }
 
     /// Given a nation of 19 players, two of them free agents who have waited long enough
