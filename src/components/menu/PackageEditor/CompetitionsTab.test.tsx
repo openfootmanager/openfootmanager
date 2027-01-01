@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installScrollGeometry } from "../../../test-utils/scrollGeometry";
@@ -65,6 +66,21 @@ function tab(
 /** Two competitions of a package still to be repaired. */
 const sameIdCompetitions = () =>
   ["Alpha Cup", "Beta Cup"].map((name) => ({ ...emptyCompetition(), id: "shared", name }));
+
+/** The list over records it can really lose, as the editor owns them. */
+function OwnedCompetitionsTab({ initial }: { initial: CompetitionDef[] }) {
+  const [owned, setOwned] = useState(initial);
+  return (
+    <div data-scroll-container="">
+      <CompetitionsTab
+        competitions={owned}
+        onAdd={() => {}}
+        onEdit={() => {}}
+        onDelete={(index) => setOwned((now) => now.filter((_, i) => i !== index))}
+      />
+    </div>
+  );
+}
 
 const scroller = () => screen.getByRole("region", { name: "Competitions scroller" });
 const editButtons = () => screen.queryAllByRole("button", { name: "worldEditor.editCompetition" });
@@ -186,6 +202,21 @@ describe("CompetitionsTab", () => {
 
     expect(within(second).getByRole("group", { name: "Beta Cup" })).toBeInTheDocument();
     expect(second).toHaveFocus();
+  });
+
+  /**
+   * Given a list of one competition
+   * When it is deleted from its row
+   * Then no row is left and focus is on Add, not lost
+   */
+  it("moves focus to Add when the last competition is deleted", () => {
+    render(<OwnedCompetitionsTab initial={competitions(1)} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "worldEditor.deleteCompetition" }));
+    fireEvent.click(screen.getByRole("button", { name: "common.confirmDelete" }));
+
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "worldEditor.addCompetition" })).toHaveFocus();
   });
 });
 

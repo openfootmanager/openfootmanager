@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installScrollGeometry } from "../../../test-utils/scrollGeometry";
@@ -65,6 +66,21 @@ const sameIdStaff = () => [
   { ...emptyStaff(), id: "shared", firstName: "Ana", lastName: "Alves" },
   { ...emptyStaff(), id: "shared", firstName: "Bo", lastName: "Berg" },
 ];
+
+/** The list over records it can really lose, as the editor owns them. */
+function OwnedStaffTab({ initial }: { initial: StaffDef[] }) {
+  const [owned, setOwned] = useState(initial);
+  return (
+    <div data-scroll-container="">
+      <StaffTab
+        staff={owned}
+        onAdd={() => {}}
+        onEdit={() => {}}
+        onDelete={(index) => setOwned((now) => now.filter((_, i) => i !== index))}
+      />
+    </div>
+  );
+}
 
 function editButtons() {
   return screen.queryAllByRole("button", { name: "worldEditor.editStaff" });
@@ -161,5 +177,20 @@ describe("StaffTab", () => {
 
     expect(within(second).getByRole("group", { name: "Bo Berg" })).toBeInTheDocument();
     expect(second).toHaveFocus();
+  });
+
+  /**
+   * Given a list of one staff member
+   * When it is deleted from its row
+   * Then no row is left and focus is on Add, not lost
+   */
+  it("moves focus to Add when the last staff member is deleted", () => {
+    render(<OwnedStaffTab initial={staffList(1)} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "worldEditor.deleteStaff" }));
+    fireEvent.click(screen.getByRole("button", { name: "common.confirmDelete" }));
+
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "worldEditor.addStaff" })).toHaveFocus();
   });
 });

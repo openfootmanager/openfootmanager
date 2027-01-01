@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installScrollGeometry } from "../../../test-utils/scrollGeometry";
@@ -67,6 +68,21 @@ function renderTab(props: Partial<React.ComponentProps<typeof TeamsTab>> = {}) {
 /** Two teams of a package still to be repaired: the searches below match a name, never the id. */
 const sameIdTeams = () =>
   ["Alpha FC", "Beta FC"].map((name) => ({ ...emptyTeam(), id: "shared", name }));
+
+/** The list over records it can really lose, as the editor owns them. */
+function OwnedTeamsTab({ initial }: { initial: TeamDef[] }) {
+  const [owned, setOwned] = useState(initial);
+  return (
+    <div data-scroll-container="">
+      <TeamsTab
+        teams={owned}
+        onAdd={() => {}}
+        onEdit={() => {}}
+        onDelete={(index) => setOwned((now) => now.filter((_, i) => i !== index))}
+      />
+    </div>
+  );
+}
 
 function editButtons() {
   return screen.queryAllByRole("button", { name: "worldEditor.editTeam" });
@@ -166,5 +182,20 @@ describe("TeamsTab", () => {
 
     expect(within(second).getByRole("group", { name: "Beta FC" })).toBeInTheDocument();
     expect(second).toHaveFocus();
+  });
+
+  /**
+   * Given a list of one team
+   * When it is deleted from its row
+   * Then no row is left and focus is on Add, not lost
+   */
+  it("moves focus to Add when the last team is deleted", () => {
+    render(<OwnedTeamsTab initial={teams(1)} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "worldEditor.deleteTeam" }));
+    fireEvent.click(screen.getByRole("button", { name: "common.confirmDelete" }));
+
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "worldEditor.addTeam" })).toHaveFocus();
   });
 });
