@@ -431,8 +431,9 @@ pub(crate) fn warn_users_club_after_the_rollover(game: &mut Game) {
 ///
 /// A save written before the floor was enforced, or a package whose author
 /// left a club thin, can open with clubs already short. The same rule as the
-/// daily check, with one difference: when the player's club has a match today,
-/// the warning would arrive with no time to act on it, so it is left to the
+/// daily check, except that today's recruits stay in the academy. When the
+/// player's club has a match today the warning would arrive with no time
+/// to act on it, so it is left to the
 /// kick-off gate and its own message instead. Returns whether anything
 /// changed, so a loaded save knows it needs writing back.
 pub fn repair_squads_on_load(game: &mut Game) -> bool {
@@ -450,7 +451,8 @@ pub fn repair_squads_on_load(game: &mut Game) -> bool {
         if Some(&team_id) == users_club.as_ref() {
             users_shortfall = shortfall;
         } else {
-            let top_up = restore_minimum_squad(game, &team_id);
+            let books = PlanningBooks::for_load(game);
+            let top_up = fill_shortfall(game, &team_id, shortfall, books);
             changed |= !top_up.brought_in().is_empty();
             report_unfilled_ai_club(&team_id, &top_up);
         }
@@ -750,13 +752,22 @@ pub(crate) fn restore_minimum_squad(game: &mut Game, team_id: &str) -> TopUp {
     if shortfall.is_empty() {
         return TopUp::default();
     }
+    let books = PlanningBooks::of(game);
+    fill_shortfall(game, team_id, shortfall, books)
+}
+
+fn fill_shortfall(
+    game: &mut Game,
+    team_id: &str,
+    shortfall: Vec<(Shortage, usize)>,
+    mut books: PlanningBooks,
+) -> TopUp {
     let Some(team) = game.teams.iter().find(|team| team.id == team_id).cloned() else {
         log::error!("[squad_floor] cannot restore the squad of unknown club {team_id}");
         return TopUp::default();
     };
 
     let mut top_up = TopUp::default();
-    let mut books = PlanningBooks::of(game);
     for (shortage, missing) in &shortfall {
         for filled in 0..*missing {
             let groups = match shortage {

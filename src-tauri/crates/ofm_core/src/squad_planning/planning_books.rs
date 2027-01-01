@@ -15,6 +15,7 @@ use crate::leaving_the_game::{academy_season_ends_on, has_outgrown_the_academy};
 pub(crate) struct PlanningBooks {
     clubs: ClubBooks,
     academy_leavers: OnceCell<AcademyLeavers>,
+    leave_recruits_from: Option<String>,
 }
 
 /// The youngsters who are too old for an academy on the day the world is next expected to turn a year
@@ -32,7 +33,28 @@ impl PlanningBooks {
         Self {
             clubs: ClubBooks::of(game),
             academy_leavers: OnceCell::new(),
+            leave_recruits_from: None,
         }
+    }
+
+    pub(crate) fn for_load(game: &Game) -> Self {
+        Self {
+            leave_recruits_from: Some(game.clock.today().to_iso()),
+            ..Self::of(game)
+        }
+    }
+
+    // The yearly repair runs before intake. Repeating it on load must see the
+    // same academy, without excluding opening contracts or today's renewals.
+    pub(super) fn may_promote(&self, player: &Player) -> bool {
+        let Some(day) = self.leave_recruits_from.as_deref() else {
+            return true;
+        };
+        !player.movement_history.iter().any(|entry| {
+            entry.kind == domain::player::PlayerMovementKind::FreeAgentSigning
+                && entry.date == day
+                && entry.to_team_id == player.team_id
+        })
     }
 
     pub(crate) fn clubs(&self) -> &ClubBooks {

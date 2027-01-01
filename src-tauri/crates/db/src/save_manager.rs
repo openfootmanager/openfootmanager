@@ -5917,6 +5917,58 @@ mod tests {
         assert_eq!(loaded.edition_archive.len(), 1);
     }
 
+    /// Given a club with no keeper until today's intake, when the save is loaded,
+    /// then the recruit stays in the academy on disk and can fill the gap tomorrow.
+    #[test]
+    fn loading_on_intake_day_leaves_the_new_keeper_in_the_academy() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(dir.path()).unwrap();
+        let mut game = sample_game_with_league();
+        game.clock.current_date = Utc.with_ymd_and_hms(2027, 5, 30, 0, 0, 0).unwrap();
+        let today = game.clock.today();
+        ofm_core::end_of_season::run_the_worlds_year(
+            &mut game,
+            today,
+            2027,
+            ofm_core::end_of_season::RunAt::SeasonEnd,
+        );
+        let keeper = game
+            .players
+            .iter()
+            .find(|p| {
+                p.team_id.as_deref() == Some("team-002")
+                    && p.position.to_group_position() == Position::Goalkeeper
+            })
+            .unwrap();
+        assert_eq!(keeper.squad_role, SquadRole::Youth);
+        assert_eq!(keeper.joined_current_club_on(), Some("2027-05-30"));
+        let keeper_id = keeper.id.clone();
+        let id = manager.create_save(&game, "Intake").unwrap();
+
+        let mut loaded = manager.load_game(&id).unwrap();
+
+        let reader = rusqlite::Connection::open(manager.save_db_path(&id).unwrap()).unwrap();
+        let role: String = reader
+            .query_row(
+                "SELECT squad_role FROM players WHERE id = ?1",
+                [&keeper_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(role, "Youth");
+        let role_of_keeper = |game: &Game| {
+            game.players
+                .iter()
+                .find(|p| p.id == keeper_id)
+                .unwrap()
+                .squad_role
+        };
+        assert_eq!(role_of_keeper(&loaded), SquadRole::Youth);
+        loaded.clock.advance_days(1);
+        assert!(ofm_core::squad_floor::repair_squads_on_load(&mut loaded));
+        assert_eq!(role_of_keeper(&loaded), SquadRole::Senior);
+    }
+
     fn archived_veteran(id: &str, full_name: &str) -> domain::retired_player::RetiredPlayer {
         let mut player = sample_game().players[0].clone();
         player.id = id.to_string();

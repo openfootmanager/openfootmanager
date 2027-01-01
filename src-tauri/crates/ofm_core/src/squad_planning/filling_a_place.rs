@@ -203,7 +203,7 @@ fn best_academy_player(
     books
         .clubs()
         .registered(&game.players, team_id)
-        .filter(|(_, player)| player.squad_role == SquadRole::Youth)
+        .filter(|(_, player)| player.squad_role == SquadRole::Youth && books.may_promote(player))
         .filter(|(_, player)| player.position.to_group_position() == *group)
         .filter(|(_, player)| is_at_least(youngest, player, today))
         .max_by(|(_, left), (_, right)| {
