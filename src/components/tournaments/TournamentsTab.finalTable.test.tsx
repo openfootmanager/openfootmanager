@@ -276,4 +276,22 @@ describe("a league between its last match and its new season", () => {
 
     expect(await screen.findByText(MARK)).toBeInTheDocument();
   });
+
+  /**
+   * Given a league abroad on its final table
+   * When Awards is opened
+   * Then the header is the new season's, as the awards are, with no mark
+   */
+  it("heads the awards with the season they are of", async () => {
+    openTournaments(career([renewed("abroad", "Coastal League")]), {
+      abroad: finalTable("abroad", "Coastal League"),
+    });
+    await choose("Coastal League");
+    expect(await screen.findByText(/^Season 2026/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Awards" }));
+
+    expect(screen.getByText(/^Season 2027/)).toBeInTheDocument();
+    expect(screen.queryByRole("note")).toBeNull();
+  });
 });

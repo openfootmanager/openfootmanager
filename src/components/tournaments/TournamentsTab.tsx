@@ -74,7 +74,8 @@ export default function TournamentsTab({
     );
   }
 
-  const shown = finalTable?.league ?? league;
+  // The awards are this season's, whatever table is on show.
+  const shown = (view !== "awards" && finalTable?.league) || league;
   const awaitsFirstTable = isPreseason && !finalTable;
   const standings = sortedStandings(shown.standings);
 
