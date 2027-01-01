@@ -351,6 +351,27 @@ mod tests {
         assert_eq!(contract_end(&game, "journeyman"), before);
     }
 
+    /// Given a club of nineteen seniors rated 60 that has lent out thirty rated 30
+    /// When the contract of a 29-year-old rated 55 runs down
+    /// Then he is judged against those who are there, and let go
+    #[test]
+    fn players_lent_out_do_not_lower_the_squads_standard() {
+        let mut game = world();
+        for i in 0..30 {
+            let id = format!("lent{i}");
+            let mut lent = player(&id, "ai", Position::Midfielder, 30, 25, 1_000);
+            loan_out(&mut lent, "ai", "user");
+            game.players.push(lent);
+        }
+        game.players
+            .push(player("journeyman", "ai", Position::Midfielder, 55, 29, 90));
+        let before = contract_end(&game, "journeyman");
+
+        apply_ai_contract_decisions(&mut game, review_day());
+
+        assert_eq!(contract_end(&game, "journeyman"), before);
+    }
+
     /// The same club, the same player at the seniors' standard: he is renewed,
     /// so nothing but the standard he is measured against lets him go above.
     #[test]
