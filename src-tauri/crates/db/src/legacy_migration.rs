@@ -167,6 +167,12 @@ fn migrate_single_save(
     // The new save is written in the current format, so no later load would take it for an old one.
     backfill_derived_player_facts(&mut game, &row.id);
     update_values_of_an_old_save(&mut game);
+    // Which of them an author made is not known any more, and this save never meets the column's
+    // default.
+    for player in &mut game.players {
+        player.protected_from_leaving = true;
+    }
+    ofm_core::without_a_club::note_who_is_free(&mut game);
 
     save_manager.create_save(&game, &row.name)
 }

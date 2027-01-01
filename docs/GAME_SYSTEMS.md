@@ -487,6 +487,7 @@ back, the key needs the scope it recurs on:
 | World Cup champion | `world_cup_champion_{year}` | once per tournament |
 | Promotion / relegation | `promotion_{season}` | once per season |
 | Player morale talk | `morale_talk_{player}_{season}` | once per player per season |
+| Last academy season | `last_academy_season_{player}_after_{season}` | once per player per yearly run |
 | Contract concern | `contract_concern_{player}_{contract_end}_{stage}` | once per contract stage |
 | Fitness warning | `fitness_warn_{date}` | once per day |
 
@@ -721,8 +722,9 @@ short club promotes.
 
 **The game never creates a player, or money, for a club** — the one way a player comes into the
 world is the season-end [youth intake](#youth-intake), into academies. A club short of the floor is
-filled only from players who exist: its own academy first, then the free-agent market, on wages the club pays
-even if its balance goes negative. When neither has anyone, the gap is reported (logged for an AI
+filled only from players who exist: its own academy and the free-agent market, on wages the club pays
+even if its balance goes negative. The player's club promotes from its academy first; a computer club
+gives the place to the better man, as in its planning below. When neither has anyone, the gap is reported (logged for an AI
 club, an inbox message for the player's club) and the day still finishes.
 
 Every way a club can lose a player answers to the floor:
@@ -731,15 +733,47 @@ Every way a club can lose a player answers to the floor:
 |---|---|
 | Sale, loan, contract termination | Refused if it would take the club below the floor, in the player's group or in all (`be.error.squadFloor.wouldLeaveShort`, `…wouldLeaveSeniorsShort`). Checked before an offer is marked agreed, and again when a scheduled deal falls due — a deal struck with players to spare lapses if the club has since lost them. The AI market does not shortlist a player whose club cannot sell him. An academy player can always leave. |
 | Contract expiry | AI clubs renew their own players first (`ai_contracts`, on each club's weekly review day, through the same offer and acceptance rules as the player's renewals). |
-| Ordinary AI squad planning | On the same review day an AI club graduates academy players past the academy age (`roster::YOUTH_ACADEMY_MAX_AGE`), then keeps one senior above the minimum in each group and 18 seniors in all (`PLANNING_TARGET_SENIORS`) — promoting from its academy first, then signing free agents the board lets it pay. This is what keeps the emergency below from ever firing. The clubs planning on one day, and all of them at the season's end, take turns in an order drawn from the career seed and date, so the save's club list doesn't decide who gets a free agent. |
+| Ordinary AI squad planning | On the same review day an AI club keeps one senior above the minimum in each group and 18 seniors in all (`PLANNING_TARGET_SENIORS`). Each place goes to its best youngster or to the best free agent it can pay, as [Who gets a place](#who-gets-a-place) says. This is what keeps the emergency below from ever firing. The clubs planning on one day, and all of them at the season's end, take turns in an order drawn from the career seed and date, so the save's club list doesn't decide who gets a free agent. |
 | Expiry, retirement, loan returns — anything that cannot be refused | Once a day, after those steps, an AI club still below the floor is topped up — the emergency, recorded in the runtime-only `Game::squad_floor_top_ups`. Several short clubs take turns in a drawn order too. The player's club is **not** filled for: it gets an inbox warning per shortage, once per season, shortage and count. |
 | Kick-off | Every club fixture passes `live_match_manager::prepare_kick_off` (the player's own matches through `kick_off_live_match`). An AI club still short is topped up and logged. The player's club is topped up only if it cannot field a side at all (fewer than eleven seniors, or no senior goalkeeper), and is told who came in and what nobody could fill. |
 | Loading a save, building a world | The same repair: AI clubs topped up, the player's club warned — unless it plays today, when kick-off handles it. |
 
-The board's wage policy yields in exactly one case (`contract_wage_policy::wage_policy_verdict`):
+For a senior, the board's wage policy yields in exactly one case (`contract_wage_policy::wage_policy_verdict`):
 when the club would be below the floor without the player. That rule is shared by the manager's
 renewals and free-agent signings, the assistant's delegated renewals, AI renewals and planning, and
 the top-up; the manager is told when it applied.
+
+### Who gets a place
+
+A computer club with a place to fill compares its best youngster in that position group with the best
+free agent who will join for what it may pay (`squad_planning::filling_a_place`). The free agent gets
+the place if he is rated higher and has at least as much potential; otherwise the youngster does. Nobody
+under 16 is promoted or signed unless the club would be below the floor without him, and then a free
+agent that young only when nobody else comes.
+
+A lower club, one of the third of all clubs with the least reputation, may also take a youngster of
+another computer club who is in his last academy season and would leave the game at the end of it. He
+must be better than its weakest senior in the group. He leaves his club for nothing. The player's
+academy is never searched this way.
+
+Lower clubs also look at the free agents once a week, on their review day, without a gap to fill
+(`squad_planning::weekly_search`). A club looks only while it has fewer than 22 seniors and its balance
+is not negative. It signs at most one player: one of 16 or older who has been without a club for 30
+days and is better than its weakest senior in his group, or is A tier (77) by rating or potential. His
+wage must fit within the club's cap, and the squad-floor exception does not apply.
+
+**What they are paid.** A club whose bill is over its wage budget signs free agents only for the
+minimum of 500 a week, and a free agent accepts that after a year without a club. Only a club that would
+be below the floor without him pays what he asks. A free agent who is A tier by rating or potential
+asks for less every day he waits, in a straight line down to 500 after a year
+(`contracts::expected_wage`), whichever club asks, the player's included. Until the player's club has a
+current report on a free agent who has waited, the wage range it is shown covers both a discount and
+none, unless his value alone proves him A tier: the discount would give a hidden potential away.
+
+**Staying for less.** When a computer club wants to keep a player and cannot pay what he asks, he
+settles at the club's last review before his contract ends (`contracts::keeping`): for the most that
+keeps the bill within 110% of the wage budget, or, at a club past that, for a wage no higher than he has
+now. If neither works he leaves. The player's own renewals are talks as before.
 
 ## The season's end
 
@@ -748,12 +782,12 @@ things that follow from it keep their own dates (`ofm_core::end_of_season`).
 
 **The world's yearly work** (`world_year::run_the_worlds_year`) happens to every club and player at
 once: a year of growth, the retirements, staff retiring and being hired, every AI club's squad
-rebuilt, the youth intake and new market values. For a manager who stays in one country it is part
-of each season's end, however long the season was. A manager who moves gets the next season's end at
-another time of year, so the work keeps its old date instead: it runs in the day loop twelve months
-after the last run, even in the middle of the new country's season. If the new country's season ends
-within 30 days of that day, the work moves to that season's end and stays there. So a move makes no
-player develop twice in a year or skip one. `Game::world_year` records which country decided the
+rebuilt, the youngsters of 21 nobody promoted leaving, the youth intake and new market values. For a
+manager who stays in one country it is part of each season's end, however long the season was. A
+manager who moves gets the next season's end at another time of year, so the work keeps its old date
+instead: it runs in the day loop twelve months after the last run, even in the middle of the new
+country's season. If the new country's season ends within 30 days of that day, the work moves to that
+season's end and stays there. So a move makes no player develop twice in a year or skip one. `Game::world_year` records which country decided the
 last run; `expected_yearly_run` gives the day the next one is expected. Once that country's season
 has ended without the work, because the manager was abroad, the next run stays on its anniversary,
 also for a manager who goes home before it.
@@ -831,10 +865,56 @@ A retired player can come back as a manager. He starts with a reputation of 290 
 rating decides it, and his playing career adds the same 90 points to everyone's
 (`manager_reputation::retired_player_reputation`), however many of its seasons are on record.
 
+### Leaving the game early
+
+Two kinds of player leave without being old, because no club wants them (`ofm_core::leaving_the_game`).
+Both leave in the yearly work, and both are archived as retired.
+
+**A youngster of 21.** Whoever is still in an academy when the yearly work runs and is 21 by then has
+had his last season there. He becomes a senior at his club, the player's included, if his rating or
+potential is 77 or more, or if another club paid a fee for him. Every other one leaves the game, after the
+computer clubs have planned their squads and had their last chance to promote him. A youngster whose sale
+is agreed and waits for the transfer window stays too, whichever clubs made the deal. So does one on
+loan, or due to go, whom the player's club owns or has borrowed: nobody can promote him while he is away.
+One whom a computer club lent to another still leaves.
+
+An academy season ends with the yearly work, not with a league. After a manager's move abroad that is
+the anniversary, so a season's end that does not run the work lets nobody go, and nobody is judged
+twice in a year.
+
+The player's own youngsters leave only with notice. 90 days before the academy season ends a letter
+comes about each who will be 21 or older (`ofm_core::last_academy_season`), and he goes only if it has been
+sent. It gives the day the yearly work is expected on, as an approximate one, and his age on that day.
+A manager who takes a club with fewer than 30 days left gets no letter, and the youngster stays another
+year. No letter comes either about one whose sale is agreed, or whose loan runs until that day or longer.
+The letter says the same about everyone, also about those who will move up by themselves, so it tells
+nothing about anyone's potential. After the yearly work a second letter names everyone who left.
+
+**A free agent nobody signs.** One rated under 70 retires after 600 days without a club, and one rated
+70 to 76 after 965. For one released at the end of June that is two and three whole seasons. One
+released in the first weeks of a season has missed almost all of it, and it counts. They are counted in
+days so that a manager's move to another country costs nobody a season. One who is 77 or more by rating or potential never retires for
+waiting. A free agent of 33 or more has the review of his age first, like everyone, and that one
+heeds neither his waiting time nor his nation. If it leaves him in the game he still goes once he has
+waited too long.
+
+Nobody of either kind goes who would leave his nation with fewer than 18 players. The longest waiting
+free agents go first, then the oldest youngsters, until it has 18. Whoever stays is judged again the next
+year; a youngster stays in the academy until then.
+
+Neither kind goes while picked for a World Cup that is on the calendar and not over yet. The next yearly
+work decides.
+
+A player a package author made is marked when the career starts (`Player::protected_from_leaving`), and
+so is everyone in a career that started from a world file or before this rule. The marked ones never leave
+for either reason: at 21 they become seniors. They retire of age like anyone else.
+
+Whoever leaves before he is 23 becomes neither a manager nor a scout.
+
 ## Youth Intake
 
 Every club, the player's included, takes new youngsters into its academy once a year, as part of the
-yearly work (`ofm_core::youth_intake`). Without it a world only loses players: retirements outrun graduations,
+yearly work (`ofm_core::youth_intake`). Without it a world only loses players: more leave than come,
 the academies the generator seeds are empty within a few seasons, and the free-agent pool drains
 after them.
 
@@ -846,44 +926,45 @@ thinnest groups. The plan says how many and where they play, with no randomness,
 cost can be attached to it later. No money moves today.
 
 `apply_youth_intake` then takes each club's intake (`take_youth_intake`, one club at a time). The
-youngsters are drawn at 15–17 (a birth late in the year makes some 14 by the 1 July count) from
+youngsters are all 14 on the day they join, and their potential does not drift before they are 16. A
+club has seven years to pick each of them. They are drawn from
 the save's own seed (`Game::rng_for("youth-intake/<club>", date)`), so a replayed yearly run takes
 in the same youngsters and two careers from one package do not. Each joins on a contract that
 starts that day, recorded in his history as a signing from no club, with a free shirt number. It
 runs after every other change to the squads, after aging, retirements and every AI club's rebuild,
 so the rebuild cannot promote a youngster on the day he joins.
 
-**The board decides what a recruit is paid**, by the one wage rule every contract a club offers goes
-through, for the player's club and AI clubs alike (`contract_wage_policy::joining_wage_policy_verdict`,
-which counts a recruit's whole wage as new to the bill). He is offered what he asks, then the youth
-minimum of 500 a week; if the board will not pay even that, he is not taken, and neither is the rest
-of that club's plan. Nothing is created to fill the gap and no money moves. The player's club is told
-who joined, and when the board turned any away (`be.msg.youthIntake`).
+**A club can always sign its recruits on the youth minimum** of 500 a week, the player's club and AI
+clubs alike, however far over its wage limit it is (the maintainer's ruling, 29 December 2026, #1694).
+A recruit is offered what he asks first, if the board's wage rule permits it
+(`contract_wage_policy::joining_wage_policy_verdict`, which counts his whole wage as new to the bill,
+the season's earlier recruits already on it); otherwise he joins on the minimum. So a club always
+takes its whole plan. The exception is the intake's alone: seniors, renewals and transfers keep the
+wage rule. No money moves for an intake, and the player's club is told who joined
+(`be.msg.youthIntake.body`). `bodyPartlyRefused` and `bodyAllRefused` stay in the locales only for
+messages in saves from before the ruling, when the board could turn recruits away.
 
-Measured on a three-nation pyramid of 80 clubs over five seasons and three seeds
-(`tests/youth_intake_wages_probe.rs`, ignored, run in release, before the cap below): the board
-turned away none of 2,240 planned recruits, because every club sat over its wage budget on a
-25,000-a-week allowance judged per decision, which a recruit at the minimum could not exhaust.
+It matters because many clubs are over the limit. In the shipped world, over twenty seasons on two seeds
+(`season-harness/tests/measure_wage_budget.rs`, ignored), 26 to 61% of the AI clubs are past 110% of
+their wage budget just after each rollover from the third season's on, with a median bill of 0.97 to
+1.13 of the budget. A save made before the wage limit became one total (#1535) is simulated, not loaded
+(`season-harness/tests/measure_upgraded_save.rs`, ignored): the shipped world is played for three
+seasons, then each AI player's wage is scaled by 1.28 through a recorded renewal and each AI club's
+budget is set to a 1.65th of its bill. AI clubs of its 439 that took no youngster, and their median bill
+over budget, after each of the next eight seasons:
 
-Since #1535 the cap is one total, not an allowance for each decision: a club's bill may reach 110% of
-its wage budget and no further, so a club whose bill is past it refuses every recruit, the youth
-minimum included, until its bill is back under it (an academy player never gets the squad-floor
-waiver). In a world made by the current rules the AI clubs' bills sit at 0.83-0.95 of their budgets
-over twenty seasons and none is past the cap (`season-harness/tests/measure_wage_budget.rs`, ignored;
-it counts the clubs past the cap, not the recruits refused, and a club under the cap with less
-headroom than a recruit's wage would still refuse him: at 0.95 of a budget of about 400,000 a week the
-headroom is some 60,000, against a minimum of 500). A save made before the rule is simulated, not loaded (`season-harness/tests/measure_upgraded_save.rs`,
-ignored): a current-rule world is played for three seasons, then each AI player's wage is scaled by 1.28
-through a recorded renewal (the AI clubs' bill rises 1.27 times) and each AI club's budget is set to a
-1.65th of its bill. Its AI clubs take no youngster at the first season's end (439 of 439: the intake
-is judged before that rollover sets the budgets again); at the second 14 of 439 take none, 27 clubs
-being past the cap; from the third, 0 or 1 of 439. The median bill over budget after each of the eight
-seasons is 0.98, 1.02, 0.99, 0.95, 0.93, 0.94, 0.96 and 0.97 (90th percentile 1.05, 1.09, 1.04, 1.01,
-1.00, 1.01, 1.01 and 1.02), and the clubs past the cap 11, 27, 1, 1, 0, 0, 0 and 0.
-`tests/squad_floor_seasons.rs` fails if a solvent AI club ever goes two season ends running without
-a youngster.
+| Season | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| Took none, before the ruling | 439 | 198 | 120 | 145 | 81 | 87 | 73 | 93 |
+| Took none, now | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Bill over budget, before | 1.19 | 1.13 | 1.14 | 1.05 | 1.04 | 1.05 | 1.08 | 1.03 |
+| Bill over budget, now | 1.19 | 1.11 | 1.11 | 1.02 | 1.04 | 1.06 | 1.12 | 1.04 |
 
-Measured on a seeded compact world with a league: the world opens below the intake's equilibrium,
-grows for about a dozen seasons, and then holds at about a fifth above its opening size, with around
-six academy players and seven free agents per club. `tests/squad_floor_seasons.rs` asserts that
-band over twelve seasons on three seeds.
+`tests/squad_floor_seasons.rs` fails if any club, the player's included, ever takes no youngster at a
+season's end.
+
+Measured in a trial of these rules on the shipped world (440 clubs, twenty seasons, two seeds): it opens
+with about 13 900 players and stays between 13 000 and 14 500. The clubs hold about a fifth more players
+after ten seasons than at the start, and the free agents fall from 3 800 to between 1 200 and 2 300.
+`tests/squad_floor_seasons.rs` asserts wide bounds on the population of a compact world over twelve
+seasons on three seeds.

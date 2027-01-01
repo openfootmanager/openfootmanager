@@ -95,6 +95,18 @@ pub struct Player {
     #[serde(skip)]
     #[ts(skip)]
     pub season_stints: SeasonStints,
+    /// Whether he is safe from the two rules that take an unwanted player out of the game: leaving
+    /// at 21 and retiring after seasons without a club. True for a player a package author made,
+    /// and for everyone in a save or a world file that cannot say who that was. Saved in its own
+    /// SQLite column; no screen and no exported world carries it.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub protected_from_leaving: bool,
+    /// The day (ISO date) he has been without a club since, for a free agent whose history holds no
+    /// release. Read it through [`Player::without_a_club_since`]. Saved like the field above.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub free_since: Option<String>,
     /// Every move and every contract. Flattened so the wire and the saves keep their
     /// keys: it reads and writes `movement_history`, `wage`, `contract_start` and
     /// `contract_end` itself.
@@ -1091,6 +1103,8 @@ impl Player {
             league_stats_by_competition: Default::default(),
             career: Vec::new(),
             season_stints: Default::default(),
+            protected_from_leaving: false,
+            free_since: None,
             movement_history: Default::default(),
             training_focus: None,
             transfer_listed: false,
