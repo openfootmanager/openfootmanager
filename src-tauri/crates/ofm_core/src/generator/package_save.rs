@@ -765,6 +765,31 @@ mod tests {
         found
     }
 
+    /// Given a package whose manifest says what to follow under the names it had before the rename
+    /// When it is renamed and saved
+    /// Then the manifest holds the same settings under the current names, and the old ones are gone
+    #[test]
+    fn saving_an_old_manifest_writes_what_it_follows_under_the_current_names() {
+        let dir = package_dir(&[(
+            "package.json",
+            r#"{"schema":"world","id":"old","name":"Old","version":"1.0.0","license":"CC0-1.0",
+                "defaultActiveRegions":["asia"],"defaultActiveCompetitions":["jpn-1"]}"#,
+        )]);
+        let package = edited(&dir, |package| {
+            package.meta.as_mut().expect("a manifest").name = "Renamed".to_string();
+        });
+
+        save_package_files(&dir, &package).expect("the save succeeds");
+        let text = std::fs::read_to_string(dir.join("package.json")).expect("the manifest");
+        std::fs::remove_dir_all(&dir).ok();
+
+        let manifest: Value = serde_json::from_str(&text).expect("JSON");
+        assert_eq!(manifest["name"], "Renamed");
+        assert_eq!(manifest["defaultFollowedRegions"], json!(["asia"]));
+        assert_eq!(manifest["defaultFollowedCompetitions"], json!(["jpn-1"]));
+        assert!(!text.contains("defaultActive"), "{text}");
+    }
+
     /// Given a package whose clubs live in two files of their own
     /// When a club is added in the editor and the package is saved
     /// Then the new club goes to the conventional teams file and the others stay where they were

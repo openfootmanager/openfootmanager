@@ -208,7 +208,7 @@ describe("NextMatchDisplay", () => {
         standings: [],
       },
     ];
-    state.active_competition_ids = ["cup-2026"];
+    state.followed_competition_ids = ["cup-2026"];
 
     render(<NextMatchDisplay gameState={state} />);
 

@@ -80,7 +80,7 @@ it("leaves new world defaults to the backend", async () => {
     name: "東京",
     author: "Sam",
     description: "Season",
-    defaultActiveCompetitions: ["cup"],
+    defaultFollowedCompetitions: ["cup"],
   };
   invokeMock.mockResolvedValueOnce("/world-editor/tokyo");
   await expect(createWorldProject(meta)).resolves.toBe("/world-editor/tokyo");

@@ -132,17 +132,17 @@ fn ensure_foundations(
     if game.competitions.is_empty() {
         game.competitions = build_foundation_competitions(game, division_size);
     }
-    if game.active_region_ids.is_empty() {
-        game.active_region_ids = game
+    if game.followed_region_ids.is_empty() {
+        game.followed_region_ids = game
             .competitions
             .iter()
             .filter_map(|competition| competition.region_id.clone())
             .collect();
-        game.active_region_ids.sort();
-        game.active_region_ids.dedup();
+        game.followed_region_ids.sort();
+        game.followed_region_ids.dedup();
     }
-    if game.active_competition_ids.is_empty() {
-        game.active_competition_ids = game
+    if game.followed_competition_ids.is_empty() {
+        game.followed_competition_ids = game
             .competitions
             .iter()
             .map(|competition| competition.id.clone())
@@ -278,13 +278,13 @@ pub fn resolve_simulation_scope(
         .find(|team| team.id == team_id)
         .ok_or("be.error.teamNotFound".to_string())?;
 
-    let mut active_region_ids: BTreeSet<String> = requested_region_ids
+    let mut followed_region_ids: BTreeSet<String> = requested_region_ids
         .unwrap_or_default()
         .into_iter()
         .collect();
-    active_region_ids.insert(infer_team_region_id(managed_team));
+    followed_region_ids.insert(infer_team_region_id(managed_team));
 
-    let mut active_competition_ids: BTreeSet<String> = requested_competition_ids
+    let mut followed_competition_ids: BTreeSet<String> = requested_competition_ids
         .unwrap_or_default()
         .into_iter()
         .filter(|competition_id| {
@@ -303,18 +303,18 @@ pub fn resolve_simulation_scope(
         .iter()
         .filter(|competition| Game::club_takes_part_in(competition, team_id))
     {
-        active_competition_ids.insert(competition.id.clone());
+        followed_competition_ids.insert(competition.id.clone());
     }
 
-    if active_competition_ids.is_empty() {
+    if followed_competition_ids.is_empty() {
         for competition in &game.competitions {
             let required_regions = competition_required_region_ids(competition);
             if required_regions.is_empty()
                 || required_regions
                     .iter()
-                    .all(|region_id| active_region_ids.contains(region_id))
+                    .all(|region_id| followed_region_ids.contains(region_id))
             {
-                active_competition_ids.insert(competition.id.clone());
+                followed_competition_ids.insert(competition.id.clone());
             }
         }
     }
@@ -322,17 +322,17 @@ pub fn resolve_simulation_scope(
     for competition in game
         .competitions
         .iter()
-        .filter(|competition| active_competition_ids.contains(&competition.id))
+        .filter(|competition| followed_competition_ids.contains(&competition.id))
     {
         for region_id in competition_required_region_ids(competition) {
-            active_region_ids.insert(region_id);
+            followed_region_ids.insert(region_id);
         }
     }
 
-    let mut resolved_region_ids: Vec<String> = active_region_ids.into_iter().collect();
+    let mut resolved_region_ids: Vec<String> = followed_region_ids.into_iter().collect();
     resolved_region_ids.sort();
 
-    let mut resolved_competition_ids: Vec<String> = active_competition_ids.into_iter().collect();
+    let mut resolved_competition_ids: Vec<String> = followed_competition_ids.into_iter().collect();
     resolved_competition_ids.sort_by_key(|competition_id| {
         game.competitions
             .iter()
@@ -456,8 +456,8 @@ mod tests {
             vec![],
             vec![],
         );
-        // A non-empty active scope so staging registers the tournament as active.
-        game.active_competition_ids = vec!["dummy".to_string()];
+        // The career follows something, so staging has to add the tournament for it to be followed.
+        game.followed_competition_ids = vec!["dummy".to_string()];
 
         ensure_international_windows(&mut game, &Default::default());
 
@@ -467,8 +467,8 @@ mod tests {
             .find(|competition| is_world_cup_competition(competition))
             .expect("a World Cup summer career stages the tournament");
         assert!(
-            game.active_competition_ids.contains(&world_cup.id),
-            "the World Cup is surfaced in the active scope"
+            game.followed_competition_ids.contains(&world_cup.id),
+            "the career follows the World Cup it stages"
         );
         assert!(
             game.news
@@ -491,7 +491,7 @@ mod tests {
             vec![],
             vec![],
         );
-        game.active_competition_ids = vec!["dummy".to_string()];
+        game.followed_competition_ids = vec!["dummy".to_string()];
         ensure_international_windows(&mut game, &Default::default());
 
         // Capture the World Cup's id and fixture dates before any re-anchoring.
@@ -950,7 +950,7 @@ mod tests {
 
         game.competitions = vec![domestic.clone(), continental.clone()];
 
-        let (active_regions, active_competitions) = resolve_simulation_scope(
+        let (followed_regions, followed_competitions) = resolve_simulation_scope(
             &game,
             "team1",
             Some(vec!["south-america".to_string()]),
@@ -959,11 +959,11 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            active_regions,
+            followed_regions,
             vec!["europe".to_string(), "south-america".to_string()]
         );
         assert_eq!(
-            active_competitions,
+            followed_competitions,
             vec![domestic.id.clone(), continental.id.clone()]
         );
     }
@@ -1008,7 +1008,7 @@ mod tests {
 
         game.competitions = vec![home.clone(), standings_only.clone()];
 
-        let (active_regions, active_competitions) = resolve_simulation_scope(
+        let (followed_regions, followed_competitions) = resolve_simulation_scope(
             &game,
             "team1",
             Some(vec!["south-america".to_string()]),
@@ -1017,11 +1017,11 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            active_competitions,
+            followed_competitions,
             vec![home.id.clone(), standings_only.id.clone()]
         );
         assert_eq!(
-            active_regions,
+            followed_regions,
             vec!["europe".to_string(), "south-america".to_string()]
         );
     }
@@ -1042,11 +1042,11 @@ mod tests {
         domestic.priority = 0;
         game.competitions = vec![domestic.clone()];
 
-        let (active_regions, active_competitions) =
+        let (followed_regions, followed_competitions) =
             resolve_simulation_scope(&game, "team1", None, None).unwrap();
 
-        assert_eq!(active_regions, vec!["south-america".to_string()]);
-        assert_eq!(active_competitions, vec![domestic.id.clone()]);
+        assert_eq!(followed_regions, vec!["south-america".to_string()]);
+        assert_eq!(followed_competitions, vec![domestic.id.clone()]);
     }
 
     /// A test world needs the *shapes* that break — two-tier pyramids, a

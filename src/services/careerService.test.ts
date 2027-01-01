@@ -12,8 +12,8 @@ vi.mock("@tauri-apps/api/core", async () => {
 
 const CHOICE: ClubChoice = {
   teamId: "team-1",
-  activeRegionIds: ["europe"],
-  activeCompetitionIds: ["epl"],
+  followedRegionIds: ["europe"],
+  followedCompetitionIds: ["epl"],
 };
 
 /** A backend that reports one missed day while the command runs, then settles as told. */
@@ -45,8 +45,11 @@ describe("selectTeam", () => {
 
     await expect(selectTeam(CHOICE, onMissedDay)).resolves.toBe(game);
 
+    // Written out: the command takes an argument it does not know as one that was left out.
     expect(invoke).toHaveBeenCalledWith("select_team", {
-      ...CHOICE,
+      teamId: "team-1",
+      followedRegionIds: ["europe"],
+      followedCompetitionIds: ["epl"],
       onProgress: expect.anything(),
     });
     expect(onMissedDay.mock.calls).toEqual([[{ days_played: 1, days: 3 }]]);

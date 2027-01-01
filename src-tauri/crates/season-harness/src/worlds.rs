@@ -128,8 +128,8 @@ impl WorldSpec {
         let club = self.club(&game)?;
         begin_career(&mut game, &club, CareerScope::default(), stats)?;
         if self.scope == Scope::Everything {
-            game.active_region_ids.clear();
-            game.active_competition_ids.clear();
+            game.followed_region_ids.clear();
+            game.followed_competition_ids.clear();
         }
         Ok(game)
     }

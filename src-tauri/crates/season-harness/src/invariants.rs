@@ -1687,7 +1687,7 @@ mod tests {
         let mut game = world();
         let day = game.clock.current_date.format("%Y-%m-%d").to_string();
         complete_a_club_fixture_without_report(&mut game, &day);
-        game.active_competition_ids = vec!["some-other-competition".to_string()];
+        game.followed_competition_ids = vec!["some-other-competition".to_string()];
 
         assert!(!completed_club_fixtures_have_reports(&game).is_empty());
     }

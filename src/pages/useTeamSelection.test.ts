@@ -154,11 +154,11 @@ describe("useTeamSelection simulation scope", () => {
     const { result } = await renderController({ pick: false });
 
     expect(result.current.selectedHomeRegionId).toBe("europe");
-    expect(result.current.activeRegionIds).toEqual(["asia", "europe", "south_america"]);
+    expect(result.current.followedRegionIds).toEqual(["asia", "europe", "south_america"]);
     expect(result.current.enabledCompetitionIds).toEqual(["epl", "intl", "asia_cup"]);
 
     act(() => result.current.setSelectedTeamId("team-1"));
-    expect(result.current.activeRegionIds).toEqual(["asia", "europe", "south_america"]);
+    expect(result.current.followedRegionIds).toEqual(["asia", "europe", "south_america"]);
     expect(result.current.enabledCompetitionIds).toEqual(["epl", "intl", "asia_cup"]);
   });
 
@@ -173,11 +173,11 @@ describe("useTeamSelection simulation scope", () => {
     const { result } = await renderController();
 
     act(() => result.current.applyScope({ ...result.current.scopeDraft, regions: {} }));
-    expect(result.current.activeRegionIds).toEqual(["europe", "south_america"]);
+    expect(result.current.followedRegionIds).toEqual(["europe", "south_america"]);
     expect(result.current.enabledCompetitionIds).toEqual(["epl", "intl"]);
 
     act(() => result.current.applyScope({ ...result.current.scopeDraft, regions: { asia: true } }));
-    expect(result.current.activeRegionIds).toEqual(["asia", "europe", "south_america"]);
+    expect(result.current.followedRegionIds).toEqual(["asia", "europe", "south_america"]);
     expect(result.current.enabledCompetitionIds).toEqual(["epl", "intl", "asia_cup"]);
 
     act(() =>
@@ -205,8 +205,8 @@ describe("useTeamSelection simulation scope", () => {
 
     expect(invoke).toHaveBeenCalledWith("select_team", {
       teamId: "team-1",
-      activeRegionIds: ["asia", "europe", "south_america"],
-      activeCompetitionIds: ["epl", "intl", "asia_cup"],
+      followedRegionIds: ["asia", "europe", "south_america"],
+      followedCompetitionIds: ["epl", "intl", "asia_cup"],
       onProgress: expect.anything(),
     });
   });
@@ -227,8 +227,8 @@ describe("useTeamSelection simulation scope", () => {
 
     expect(invoke).toHaveBeenCalledWith("select_team", {
       teamId: "team-1",
-      activeRegionIds: ["europe", "south_america"],
-      activeCompetitionIds: ["epl", "intl"],
+      followedRegionIds: ["europe", "south_america"],
+      followedCompetitionIds: ["epl", "intl"],
       onProgress: expect.anything(),
     });
   });
@@ -349,11 +349,11 @@ describe("useTeamSelection countries", () => {
     const gameState = buildTwoRegionGameState();
     const externals = { setGameState: vi.fn(), setGameActive: vi.fn(), navigate: vi.fn() };
     const { result } = renderHook(() => useTeamSelection({ gameState, ...externals }));
-    expect(result.current.activeRegionIds).toEqual(["europe", "south_america"]);
+    expect(result.current.followedRegionIds).toEqual(["europe", "south_america"]);
 
     act(() => result.current.handleSelectCountry("BR"));
 
-    expect(result.current.activeRegionIds).toEqual(["europe", "south_america"]);
+    expect(result.current.followedRegionIds).toEqual(["europe", "south_america"]);
     expect(result.current.enabledCompetitionIds).toEqual(["gb1", "br1"]);
   });
 
@@ -369,11 +369,11 @@ describe("useTeamSelection countries", () => {
     const externals = { setGameState: vi.fn(), setGameActive: vi.fn(), navigate: vi.fn() };
     const { result } = renderHook(() => useTeamSelection({ gameState, ...externals }));
     act(() => result.current.applyScope({ ...result.current.scopeDraft, regions: {} }));
-    expect(result.current.activeRegionIds).toEqual(["europe"]);
+    expect(result.current.followedRegionIds).toEqual(["europe"]);
 
     act(() => result.current.handleSelectCountry("BR"));
 
-    expect(result.current.activeRegionIds).toEqual(["south_america"]);
+    expect(result.current.followedRegionIds).toEqual(["south_america"]);
     expect(result.current.enabledCompetitionIds).toEqual(["br1"]);
   });
 
@@ -395,7 +395,7 @@ describe("useTeamSelection countries", () => {
     act(() => result.current.handleSelectCountry("BR"));
     act(() => result.current.handleSelectCountry("GB"));
 
-    expect(result.current.activeRegionIds).toEqual(["europe", "south_america"]);
+    expect(result.current.followedRegionIds).toEqual(["europe", "south_america"]);
   });
 });
 
@@ -492,8 +492,8 @@ describe("useTeamSelection: Manage does not wait for the club's facts", () => {
 
     expect(invoke).toHaveBeenCalledWith("select_team", {
       teamId: "team-1",
-      activeRegionIds: ["asia", "europe", "south_america"],
-      activeCompetitionIds: ["epl", "intl", "asia_cup"],
+      followedRegionIds: ["asia", "europe", "south_america"],
+      followedCompetitionIds: ["epl", "intl", "asia_cup"],
       onProgress: expect.anything(),
     });
   });

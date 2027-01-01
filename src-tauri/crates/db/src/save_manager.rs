@@ -3737,7 +3737,7 @@ mod tests {
             ];
             game.competitions.push(league);
         }
-        game.active_competition_ids = vec!["another-league".to_string()];
+        game.followed_competition_ids = vec!["another-league".to_string()];
         game
     }
 

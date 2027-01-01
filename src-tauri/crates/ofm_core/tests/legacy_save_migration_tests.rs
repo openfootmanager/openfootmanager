@@ -52,7 +52,7 @@ fn legacy_save() -> Game {
 
     game.league = Some(league);
     game.competitions = vec![];
-    game.active_competition_ids = vec![];
+    game.followed_competition_ids = vec![];
     game
 }
 

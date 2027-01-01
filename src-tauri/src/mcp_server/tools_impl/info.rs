@@ -1415,7 +1415,7 @@ mod competition_mirror_tests {
     #[test]
     fn the_fixtures_name_a_cup_the_career_does_not_follow() {
         let mut game = game_with_cup_tomorrow();
-        game.active_competition_ids = vec!["league1".to_string()];
+        game.followed_competition_ids = vec!["league1".to_string()];
 
         let fixtures = fixtures_from(&game).expect("a club in a league");
 

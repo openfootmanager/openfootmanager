@@ -140,7 +140,7 @@ fn a_club_the_player_does_not_follow_shops_the_market_too() {
         league("followed-league", &["team1", "team3"]),
         league("unfollowed-league", &["team2"]),
     ];
-    game.active_competition_ids = vec!["followed-league".to_string()];
+    game.followed_competition_ids = vec!["followed-league".to_string()];
 
     evaluate_transfer_market(&mut game);
     // One new bid a day for one player: the second club gets its turn on the next.

@@ -79,7 +79,7 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
   const userTeamId = gameState.manager.team_id;
   const {
     competitionsView,
-    activeCompetitions: competitionsOnShow,
+    shownCompetitions: competitionsOnShow,
     selectableCompetitions: choices,
   } = useCompetitionChoices(gameState);
   const userCompetitions = competitionsOnShow.filter((c) =>

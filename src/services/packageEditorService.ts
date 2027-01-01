@@ -5,7 +5,7 @@ import type { WorldsLibrary } from "../store/generated/WorldsLibrary";
 
 export type NewWorldInput = Pick<
   WorldMetaDef,
-  "id" | "name" | "description" | "author" | "defaultActiveCompetitions"
+  "id" | "name" | "description" | "author" | "defaultFollowedCompetitions"
 >;
 
 export function createWorldProject(meta: NewWorldInput): Promise<string> {

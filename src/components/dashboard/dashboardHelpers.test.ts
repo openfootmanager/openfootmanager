@@ -253,7 +253,7 @@ describe("dashboardHelpers", (): void => {
           standings: [],
         },
       ],
-      active_competition_ids: ["comp-1"],
+      followed_competition_ids: ["comp-1"],
       league: null,
     } as unknown as Partial<GameStateData>);
 
@@ -280,7 +280,7 @@ describe("dashboardHelpers", (): void => {
         { id: "followed-cup", fixtures: [], standings: [] },
         { id: "league-1", fixtures: [fixture], standings: [] },
       ],
-      active_competition_ids: ["followed-cup"],
+      followed_competition_ids: ["followed-cup"],
       league: null,
     } as unknown as Partial<GameStateData>);
 
@@ -679,7 +679,7 @@ describe("clubCompetitionLabel", () => {
    */
   it("translates the name of a league the career does not follow", () => {
     const gameState = {
-      active_competition_ids: ["cup-1"],
+      followed_competition_ids: ["cup-1"],
       competitions: [
         { id: "cup-1", name: "First Cup" },
         { id: "league-1", name: "Raw", name_key: "league.template", country_id: "BR" },

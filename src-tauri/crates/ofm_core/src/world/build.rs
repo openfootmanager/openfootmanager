@@ -130,8 +130,8 @@ pub fn build_game_from_world_data_with_progress(
         retired_players,
         competitions,
         national_teams,
-        default_active_regions,
-        default_active_competitions,
+        default_followed_regions,
+        default_followed_competitions,
         league,
         news,
         stats,
@@ -188,8 +188,8 @@ pub fn build_game_from_world_data_with_progress(
         WorldDataKind::HistoricalSnapshot => {
             game.competitions = competitions;
             game.national_teams = national_teams;
-            game.active_region_ids = default_active_regions;
-            game.active_competition_ids = default_active_competitions;
+            game.followed_region_ids = default_followed_regions;
+            game.followed_competition_ids = default_followed_competitions;
             game.league = league;
             game.promote_legacy_league();
             game.news = news;

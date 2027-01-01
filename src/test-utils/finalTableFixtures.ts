@@ -102,7 +102,7 @@ export function career(others: LeagueData[], own = ownLeague): GameStateData {
   game.season_context = createSeasonContext({ phase: "InSeason" });
   game.league = own;
   game.competitions = [own, ...others];
-  game.active_competition_ids = [own.id];
+  game.followed_competition_ids = [own.id];
   return game;
 }
 
@@ -117,7 +117,7 @@ export function viewOf(game: GameStateData, finalTableIds: string[]): Competitio
     world_cup_champions: [],
     manager_team_id: "team-1",
     user_competition_id: "own",
-    active_competition_ids: ["own"],
+    followed_competition_ids: ["own"],
     final_table_competition_ids: finalTableIds,
   };
 }

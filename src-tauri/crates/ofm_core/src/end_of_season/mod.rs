@@ -414,7 +414,7 @@ pub(crate) fn ladder_rungs(game: &Game) -> Vec<(u32, &League)> {
 /// it between divisions, and when the user takes a job at another club. Otherwise the club's own
 /// matches would make no news, and the schedule screen would leave them out.
 ///
-/// A competition is followed only when its regions are too (`Game::competition_in_active_scope`), so
+/// A competition is followed only when its regions are too (`Game::follows_competition`), so
 /// each of the club's competitions brings the regions it needs, as `resolve_simulation_scope` has it
 /// at the career's start (#1569). An empty list follows everything and is left empty.
 pub fn refresh_user_competition_scope(game: &mut Game) {
@@ -429,20 +429,20 @@ pub fn refresh_user_competition_scope(game: &mut Game) {
     let joined: Vec<String> = clubs_competitions
         .iter()
         .map(|competition| competition.id.clone())
-        .filter(|id| !game.active_competition_ids.contains(id))
+        .filter(|id| !game.followed_competition_ids.contains(id))
         .collect();
     let mut regions: Vec<String> = clubs_competitions
         .iter()
         .flat_map(|competition| crate::world::competition_required_region_ids(competition))
-        .filter(|region| !game.active_region_ids.contains(region))
+        .filter(|region| !game.followed_region_ids.contains(region))
         .collect();
     regions.sort();
     regions.dedup();
-    if !game.active_competition_ids.is_empty() {
-        game.active_competition_ids.extend(joined);
+    if !game.followed_competition_ids.is_empty() {
+        game.followed_competition_ids.extend(joined);
     }
-    if !game.active_region_ids.is_empty() {
-        game.active_region_ids.extend(regions);
+    if !game.followed_region_ids.is_empty() {
+        game.followed_region_ids.extend(regions);
     }
 }
 

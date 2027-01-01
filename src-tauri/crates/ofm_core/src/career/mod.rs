@@ -236,8 +236,8 @@ fn begin_career_spending_missed_days(
 
     let (regions, competitions) =
         resolve_simulation_scope(game, team_id, scope.regions, scope.competitions)?;
-    game.active_region_ids = regions;
-    game.active_competition_ids = competitions;
+    game.followed_region_ids = regions;
+    game.followed_competition_ids = competitions;
 
     crate::ai_hiring::seed_ai_managers(game);
     let stats_state = spend_missed_days(game, stats_state);

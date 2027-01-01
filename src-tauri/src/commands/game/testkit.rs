@@ -457,8 +457,8 @@ pub(super) fn make_historical_snapshot_world() -> WorldData {
         competition_definitions: None,
         national_teams: Vec::new(),
         regions: Vec::new(),
-        default_active_regions: Vec::new(),
-        default_active_competitions: Vec::new(),
+        default_followed_regions: Vec::new(),
+        default_followed_competitions: Vec::new(),
         league: Some(league),
         news: vec![NewsArticle::new(
             "news-1".to_string(),

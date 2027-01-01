@@ -97,7 +97,7 @@ it("creates the world with the current suggested id", async () => {
   expect(invoke).toHaveBeenCalledWith("suggest_package_id", { name: "A.B/C" });
   fireEvent.click(create);
   expect(onNewPackage).toHaveBeenCalledWith(
-    { id: "a-b-c", name: "A.B/C", description: "", author: "", defaultActiveCompetitions: [] },
+    { id: "a-b-c", name: "A.B/C", description: "", author: "", defaultFollowedCompetitions: [] },
     null,
   );
 });

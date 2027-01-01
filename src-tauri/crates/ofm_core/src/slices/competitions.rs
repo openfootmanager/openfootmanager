@@ -29,7 +29,7 @@ pub struct CompetitionsView {
     /// The competition the screens open on for the manager's club: its own, or the league it
     /// finished in while that league shows its final table.
     pub user_competition_id: Option<String>,
-    pub active_competition_ids: Vec<String>,
+    pub followed_competition_ids: Vec<String>,
     /// The leagues that show last season's final table today: `get_final_table` has each.
     pub final_table_competition_ids: Vec<String>,
 }
@@ -96,7 +96,7 @@ pub fn query_competitions(game: &Game, _query: &CompetitionsQuery) -> Competitio
             )
             .map(|league| league.id.clone())
         }),
-        active_competition_ids: game.active_competition_ids.clone(),
+        followed_competition_ids: game.followed_competition_ids.clone(),
         final_table_competition_ids: leagues_with_a_final_table(game),
     }
 }

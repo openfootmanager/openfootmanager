@@ -222,7 +222,7 @@ fn report(label: &str, timer: &SeasonTimer, total: Duration) {
 }
 
 /// Given the shipped world,
-/// When a season is played as a new career plays it, and again with every competition active,
+/// When a season is played as a new career plays it, and again with every competition followed,
 /// Then the fixtures per season, the season's time, the busiest matchday's time, and what playing
 ///      N pre-career history seasons at world build would cost are reported.
 #[test]

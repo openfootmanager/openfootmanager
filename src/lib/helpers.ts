@@ -2,7 +2,7 @@ export { getPlayerOvr } from "./playerOvr";
 export { getTeamName } from "./team";
 export {
   findNextFixture,
-  getActiveCompetitions,
+  getFollowedCompetitions,
   getClubFixtures,
   getCompetitiveFixtures,
   getFixtureCompetitionName,

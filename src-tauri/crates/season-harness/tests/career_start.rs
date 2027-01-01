@@ -92,7 +92,7 @@ fn a_career_plays_the_past_of_a_summer_league_it_does_not_follow() {
     assert!(
         matches_before_the_opening(&game)
             .iter()
-            .any(|(competition, _)| !game.active_competition_ids.contains(&competition.id)),
+            .any(|(competition, _)| !game.followed_competition_ids.contains(&competition.id)),
         "a competition the career does not follow was under way"
     );
 }

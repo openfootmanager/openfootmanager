@@ -14,7 +14,7 @@ interface UseTournamentsDataResult {
   userTeamId: string | null;
   seasonContext: SeasonContextData;
   isPreseason: boolean;
-  activeCompetitions: LeagueData[];
+  shownCompetitions: LeagueData[];
   selectableCompetitions: LeagueData[];
   setSelectedCompetitionId: (id: string | null) => void;
   league: LeagueData | null;
@@ -33,7 +33,7 @@ interface UseTournamentsDataResult {
  * the screen populated on first paint instead of flashing an empty table.
  */
 export function useTournamentsData(gameState: GameStateData): UseTournamentsDataResult {
-  const { competitionsView, userTeamId, activeIds, activeCompetitions, selectableCompetitions } =
+  const { competitionsView, userTeamId, followedIds, shownCompetitions, selectableCompetitions } =
     useCompetitionChoices(gameState);
   const [selectedCompetitionId, setSelectedCompetitionId] = useState<string | null>(null);
 
@@ -63,10 +63,10 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
   const selected = selectableCompetitions.find((c) => c.id === selectedCompetitionId);
   const clubCompetitionId = competitionsView
     ? competitionsView.user_competition_id
-    : clubCompetitionFromGame(gameState, activeCompetitions)?.id;
+    : clubCompetitionFromGame(gameState, shownCompetitions)?.id;
   const followedClubCompetition =
-    clubCompetitionId && (activeIds.length === 0 || activeIds.includes(clubCompetitionId))
-      ? activeCompetitions.find((c) => c.id === clubCompetitionId)
+    clubCompetitionId && (followedIds.length === 0 || followedIds.includes(clubCompetitionId))
+      ? shownCompetitions.find((c) => c.id === clubCompetitionId)
       : undefined;
   const finalTableIds = competitionsView?.final_table_competition_ids;
   // A new manager's club can have finished in a league the career never followed.
@@ -77,8 +77,8 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     selected ??
     followedClubCompetition ??
     clubsFinalTable ??
-    activeCompetitions.find((c) => userTeamId && c.participant_ids?.includes(userTeamId)) ??
-    activeCompetitions[0] ??
+    shownCompetitions.find((c) => userTeamId && c.participant_ids?.includes(userTeamId)) ??
+    shownCompetitions[0] ??
     selectableCompetitions[0] ??
     gameState.league ??
     null;
@@ -102,7 +102,7 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     userTeamId,
     seasonContext,
     isPreseason,
-    activeCompetitions,
+    shownCompetitions,
     selectableCompetitions,
     setSelectedCompetitionId,
     league,

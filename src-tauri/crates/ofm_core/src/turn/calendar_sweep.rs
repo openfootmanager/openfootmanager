@@ -363,16 +363,16 @@ mod tests {
         );
     }
 
-    /// Given a dormant competition's draw that clashes with an active league match, When the
-    /// day's sweep runs, Then the league match moves, whatever the scope.
+    /// Given a draw in a competition nobody follows that clashes with a followed league's match,
+    /// When the day's sweep runs, Then the league match moves, whatever is followed.
     #[test]
-    fn a_dormant_cup_draw_displaces_an_active_league_fixture() {
+    fn an_unfollowed_cup_draw_displaces_a_followed_league_fixture() {
         let mut game = game_on(2033, 3, 1, "a");
         game.competitions = vec![
             league(vec![fixture("league", "l1", "2033-03-10", "a", "z")]),
             cup(vec![vec![fixture("cup", "t1", "2033-03-10", "a", "b")]]),
         ];
-        game.active_competition_ids = vec!["league".to_string()];
+        game.followed_competition_ids = vec!["league".to_string()];
 
         let shown = shown_bracket_fixtures(&game);
         reconcile_calendar(&mut game, "2033-03-01", &shown);

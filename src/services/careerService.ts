@@ -61,8 +61,8 @@ export function startNewGame(
 /** The club a career begins at, and what the player follows besides that club's own football. */
 export interface ClubChoice {
   teamId: string;
-  activeRegionIds: string[];
-  activeCompetitionIds: string[];
+  followedRegionIds: string[];
+  followedCompetitionIds: string[];
 }
 
 /**

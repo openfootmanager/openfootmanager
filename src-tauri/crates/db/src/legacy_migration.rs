@@ -612,6 +612,40 @@ mod tests {
         );
     }
 
+    /// Given a legacy career that names what it follows as its build did, `active_region_ids` and
+    ///       `active_competition_ids`
+    /// When it is converted
+    /// Then the new save's own file holds those regions and competitions, and no others
+    #[test]
+    fn a_legacy_save_keeps_what_the_manager_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut json: serde_json::Value = serde_json::from_str(&minimal_game_json()).unwrap();
+        let fields = json.as_object_mut().unwrap();
+        // The fixture is written by this build, so the current names have to go.
+        fields.remove("followed_region_ids").unwrap();
+        fields.remove("followed_competition_ids").unwrap();
+        fields.insert("active_region_ids".into(), serde_json::json!(["asia"]));
+        fields.insert(
+            "active_competition_ids".into(),
+            serde_json::json!(["jpn-1"]),
+        );
+        create_legacy_db(
+            &dir.path().join("saves.db"),
+            &[("old", "Legacy", "Manager", &json.to_string())],
+        );
+        let mut manager = SaveManager::init(&dir.path().join("saves")).unwrap();
+
+        migrate_legacy_saves(dir.path(), &mut manager).unwrap();
+
+        let id = manager.list_saves()[0].id.clone();
+        let db = GameDatabase::open(&manager.save_db_path(&id).unwrap()).unwrap();
+        let meta = crate::repositories::meta_repo::load_meta(db.conn())
+            .unwrap()
+            .unwrap();
+        assert_eq!(meta.followed_region_ids_json, r#"["asia"]"#);
+        assert_eq!(meta.followed_competition_ids_json, r#"["jpn-1"]"#);
+    }
+
     /// Given a legacy career of 1 July 2026 with two players of 26 who have no rating yet: one still
     ///       valued at the 1,000,000 he was generated with, one at 9,000,000, which the formula
     ///       cannot give

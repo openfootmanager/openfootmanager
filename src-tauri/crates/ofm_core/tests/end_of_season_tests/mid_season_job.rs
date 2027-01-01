@@ -54,7 +54,7 @@ fn out_of_work_as_brazil_kicks_off() -> Game {
         fixture.competition_id = "bra-1".into();
     }
     game.competitions.push(brazil);
-    game.active_competition_ids = vec!["eng-1".into()];
+    game.followed_competition_ids = vec!["eng-1".into()];
 
     game.teams.truncate(2);
     game.teams
@@ -141,7 +141,7 @@ fn a_league_joined_in_mid_season_gives_its_awards_for_the_whole_season() {
         .map(|fixture| fixture.date.clone())
         .expect("a matchday 20");
     let before_the_job = play_while(&mut game, |game| game.clock.today().to_iso() < arrives_on);
-    assert_eq!(game.active_competition_ids, ["eng-1"]);
+    assert_eq!(game.followed_competition_ids, ["eng-1"]);
 
     take_over_the_new_club(&mut game);
     let since_the_job = play_while(&mut game, |game| {

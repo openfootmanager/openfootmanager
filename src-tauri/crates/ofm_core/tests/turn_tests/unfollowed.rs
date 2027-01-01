@@ -16,7 +16,7 @@ const STANDINGS: &str = "standings_league2_2025-06-15";
 /// The user's own league, followed, and another with a match today, not followed.
 fn game_with_an_unfollowed_match_today() -> Game {
     let mut game = game_with_a_second_competition();
-    game.active_competition_ids = vec!["league1".to_string()];
+    game.followed_competition_ids = vec!["league1".to_string()];
     game
 }
 
@@ -94,7 +94,7 @@ fn an_unfollowed_match_makes_no_news() {
 #[test]
 fn a_followed_match_makes_the_news() {
     let mut game = game_with_an_unfollowed_match_today();
-    game.active_competition_ids.push("league2".to_string());
+    game.followed_competition_ids.push("league2".to_string());
 
     turn::process_day(&mut game);
 
@@ -152,7 +152,7 @@ fn an_unfollowed_clubs_unbeaten_run_stays_out_of_mondays_news() {
 #[test]
 fn a_followed_clubs_unbeaten_run_makes_mondays_news() {
     let mut game = game_with_long_runs_in_the_second_league();
-    game.active_competition_ids.push("league2".to_string());
+    game.followed_competition_ids.push("league2".to_string());
 
     turn::process_day(&mut game);
     turn::process_day(&mut game);
@@ -191,7 +191,7 @@ fn game_with_two_match_days_in_two_leagues() -> Game {
 /// live path, and gives the game with the rows its matches handed to the stats.
 fn played_following(followed: &[&str]) -> (Game, Vec<Value>) {
     let mut game = game_with_two_match_days_in_two_leagues();
-    game.active_competition_ids = followed.iter().map(|id| id.to_string()).collect();
+    game.followed_competition_ids = followed.iter().map(|id| id.to_string()).collect();
     let mut rows = Vec::new();
     let mut live_days = 0;
     for _ in 0..DAYS_COMPARED {
@@ -356,7 +356,7 @@ fn a_match_neither_side_can_play_is_a_goalless_draw() {
 #[test]
 fn a_followed_leagues_forfeit_makes_the_round_up_and_no_match_report() {
     let mut game = game_with_an_unfollowed_match_today();
-    game.active_competition_ids.push("league2".to_string());
+    game.followed_competition_ids.push("league2".to_string());
 
     let game = day_with_nobody_at(&["team3"], game);
 

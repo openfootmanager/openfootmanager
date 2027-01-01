@@ -184,7 +184,7 @@ fn unbeaten_runs_in_followed_leagues(game: &Game) -> HashMap<&str, u32> {
         .iter()
         .filter(|competition| {
             competition.kind == domain::league::CompetitionType::League
-                && game.competition_in_active_scope(competition)
+                && game.follows_competition(competition)
         })
         .flat_map(|competition| &competition.fixtures)
         .filter(|fixture| {
@@ -224,7 +224,7 @@ fn weekly_storyline_articles(
     };
 
     let sorted_standings = league.sorted_standings();
-    if sorted_standings.len() >= 2 && game.competition_in_active_scope(league) {
+    if sorted_standings.len() >= 2 && game.follows_competition(league) {
         let leader = &sorted_standings[0];
         let challenger = &sorted_standings[1];
 
@@ -674,7 +674,7 @@ fn generate_preseason_digest_news(game: &mut Game, today: &str) {
 
     // A league the player does not follow has no digest; the week's other coverage goes on.
     let mut candidates = Vec::new();
-    if game.competition_in_active_scope(league) {
+    if game.follows_competition(league) {
         let fixtures = completed_preseason_fixtures_for_window(league, current_date, 7);
         candidates.push(news::preseason_digest_article(
             &digest_id,
@@ -717,7 +717,7 @@ pub(super) fn generate_weekly_digest_news(game: &mut Game, today: &str) {
     let date = game.clock.now().to_rfc3339_offset();
     // A league the player does not follow has no digest: nothing here speaks of its matches.
     let leader_team_id = game
-        .competition_in_active_scope(league)
+        .follows_competition(league)
         .then(|| league.sorted_standings())
         .and_then(|table| table.first().map(|entry| entry.team_id.clone()));
     let top_scorer = division_top_scorer(game, league)
@@ -784,7 +784,7 @@ pub(super) fn generate_match_news(
     report: &engine::MatchReport,
 ) {
     let league = game.league.as_ref().unwrap();
-    if !game.competition_in_active_scope(league) {
+    if !game.follows_competition(league) {
         return;
     }
     let fixture = &league.fixtures[fixture_index];
@@ -833,7 +833,7 @@ pub fn generate_matchday_news(game: &mut Game, today: &str) {
         Some(l) => l,
         None => return,
     };
-    if !game.competition_in_active_scope(league) {
+    if !game.follows_competition(league) {
         return;
     }
 
@@ -2311,7 +2311,7 @@ mod tests {
         let mut game = make_game("2025-08-11", FixtureStatus::Completed);
         set_current_date(&mut game, 2025, 8, 11);
         set_up_a_week_with_two_storylines(&mut game);
-        game.active_competition_ids = vec!["another-league".to_string()];
+        game.followed_competition_ids = vec!["another-league".to_string()];
 
         generate_weekly_digest_news(&mut game, "2025-08-11");
 
@@ -2339,7 +2339,7 @@ mod tests {
         game.competitions = vec![followed_half, other_half];
         let runs_in_the_news = |followed: &[&str]| {
             let mut game = game.clone();
-            game.active_competition_ids = followed.iter().map(|id| id.to_string()).collect();
+            game.followed_competition_ids = followed.iter().map(|id| id.to_string()).collect();
             generate_weekly_digest_news(&mut game, "2025-08-11");
             game.news
                 .iter()
@@ -2393,7 +2393,7 @@ mod tests {
                 .any(|article| article.id.starts_with("preseason_digest_"))
         };
         let mut unfollowed = game.clone();
-        unfollowed.active_competition_ids = vec!["another-league".to_string()];
+        unfollowed.followed_competition_ids = vec!["another-league".to_string()];
 
         generate_weekly_digest_news(&mut game, "2025-08-11");
         generate_weekly_digest_news(&mut unfollowed, "2025-08-11");

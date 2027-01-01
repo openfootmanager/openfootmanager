@@ -46,7 +46,7 @@ fn perf_baseline() {
     let build = t.elapsed();
 
     let competitions = game.competitions.len();
-    let active = game.active_competition_ids.len();
+    let followed = game.followed_competition_ids.len();
 
     const DAYS: u32 = 30;
     let t = Instant::now();
@@ -56,7 +56,7 @@ fn perf_baseline() {
     let days = t.elapsed();
 
     eprintln!(
-        "PERF teams={teams} players={players} competitions={competitions} active_competition_ids={active}"
+        "PERF teams={teams} players={players} competitions={competitions} followed_competition_ids={followed}"
     );
     eprintln!("PERF world-gen         = {gen:?}");
     eprintln!("PERF build-game        = {build:?}  (foundations + history)");

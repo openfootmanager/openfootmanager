@@ -707,22 +707,22 @@ fn a_competition_moved_out_for_simulation_still_counts() {
 }
 
 /// A club's calendar is the same whichever competition a fixture is in: one rule for every club
-/// (#869), as training's matchday and taper already read it. A fixture in a competition outside the
-/// active scope is still a next match, so it makes a congested run.
+/// (#869), as training's matchday and taper already read it. A fixture in a competition nobody
+/// follows is still a next match, so it makes a congested run.
 ///
 /// Given a club with a fixture today and another three days on, in a competition nobody follows,
 /// When its fixture load is read,
 /// Then the run is congested.
 #[test]
-fn a_fixture_in_a_dormant_competition_is_a_congested_run() {
+fn a_fixture_in_an_unfollowed_competition_is_a_congested_run() {
     let mut game = game_with_fixtures_on(&[0]);
-    let active = game.league.clone().expect("the active league");
-    let mut dormant = game_with_fixtures_on(&[3])
+    let followed = game.league.clone().expect("the followed league");
+    let mut unfollowed = game_with_fixtures_on(&[3])
         .league
         .expect("a league to borrow fixtures from");
-    dormant.id = "dormant".to_string();
-    game.active_competition_ids = vec![active.id.clone()];
-    game.competitions = vec![active, dormant];
+    unfollowed.id = "unfollowed".to_string();
+    game.followed_competition_ids = vec![followed.id.clone()];
+    game.competitions = vec![followed, unfollowed];
 
     assert_eq!(fixture_load(&game, "club"), FixtureLoad::Congested);
 }

@@ -100,15 +100,15 @@ fn normalize_world(mut world: WorldData) -> WorldData {
     if world.regions.is_empty() {
         world.regions = infer_world_regions(&world.teams);
     }
-    if world.default_active_regions.is_empty() {
-        world.default_active_regions = world
+    if world.default_followed_regions.is_empty() {
+        world.default_followed_regions = world
             .regions
             .iter()
             .map(|region| region.id.clone())
             .collect();
     }
-    if world.default_active_competitions.is_empty() {
-        world.default_active_competitions = world
+    if world.default_followed_competitions.is_empty() {
+        world.default_followed_competitions = world
             .competitions
             .iter()
             .map(|competition| competition.id.clone())
@@ -183,8 +183,8 @@ fn world_data_from_parts(
         competition_definitions: None,
         national_teams: vec![],
         regions: vec![],
-        default_active_regions: vec![],
-        default_active_competitions: vec![],
+        default_followed_regions: vec![],
+        default_followed_competitions: vec![],
         league: None,
         news: vec![],
         stats: domain::stats::StatsState::default(),
@@ -374,8 +374,8 @@ fn load_world_from_manifest_path(
         competition_definitions: None,
         national_teams,
         regions: manifest.regions,
-        default_active_regions: manifest.default_active_regions,
-        default_active_competitions: manifest.default_active_competitions,
+        default_followed_regions: manifest.default_followed_regions,
+        default_followed_competitions: manifest.default_followed_competitions,
         league: None,
         news,
         stats,
@@ -465,8 +465,8 @@ pub fn export_world_package(world: &WorldData, manifest_path: &Path) -> Result<S
         name: normalized.name.clone(),
         description: normalized.description.clone(),
         regions: normalized.regions.clone(),
-        default_active_regions: normalized.default_active_regions.clone(),
-        default_active_competitions: normalized.default_active_competitions.clone(),
+        default_followed_regions: normalized.default_followed_regions.clone(),
+        default_followed_competitions: normalized.default_followed_competitions.clone(),
         shards: WorldShardRefs {
             teams: format!("{stem}.shards/teams.json"),
             players: format!("{stem}.shards/players.json"),
@@ -2247,5 +2247,93 @@ mod tests {
                 .map(|stats| stats.goals),
             Some(30)
         );
+    }
+    /// `world` as an earlier build wrote it: what it follows is under the old names.
+    fn with_old_names(mut world: serde_json::Value, old: [&str; 2], current: [&str; 2]) -> String {
+        let fields = world.as_object_mut().unwrap();
+        for name in current {
+            fields.remove(name).expect("this build writes the field");
+        }
+        fields.insert(old[0].to_string(), serde_json::json!(["asia"]));
+        fields.insert(old[1].to_string(), serde_json::json!(["jpn-1"]));
+        world.to_string()
+    }
+
+    fn old_single_file_world() -> String {
+        with_old_names(
+            snapshot_with_old_league_totals(),
+            ["default_active_regions", "default_active_competitions"],
+            ["default_followed_regions", "default_followed_competitions"],
+        )
+    }
+
+    /// Given a world in one file that says what to follow under the names it had before the rename
+    /// When it is loaded
+    /// Then it follows exactly those, and not everything in it, as a world that names none does
+    #[test]
+    fn a_world_file_with_the_old_names_keeps_what_it_follows() {
+        let world = load_world_from_json(&old_single_file_world()).unwrap();
+
+        assert_eq!(world.default_followed_regions, ["asia"]);
+        assert_eq!(world.default_followed_competitions, ["jpn-1"]);
+    }
+
+    /// Given an exported world whose manifest says what to follow under the names it had before
+    ///       the rename
+    /// When it is loaded
+    /// Then it follows exactly those, and not everything in it
+    #[test]
+    fn a_world_manifest_with_the_old_names_keeps_what_it_follows() {
+        let world: WorldData = serde_json::from_value(snapshot_with_old_league_totals()).unwrap();
+        let dir = TempWorldDir::new();
+        let path = dir.path().join("world.json");
+        export_world_package(&world, &path).unwrap();
+        let written = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        let old = with_old_names(
+            written,
+            ["defaultActiveRegions", "defaultActiveCompetitions"],
+            ["defaultFollowedRegions", "defaultFollowedCompetitions"],
+        );
+        fs::write(&path, old).unwrap();
+
+        let loaded = load_world_from_path(&path).unwrap();
+
+        assert_eq!(loaded.default_followed_regions, ["asia"]);
+        assert_eq!(loaded.default_followed_competitions, ["jpn-1"]);
+    }
+
+    /// Given a world loaded from a file with the old names
+    /// When it is written again
+    /// Then the file says what to follow under the current names only
+    #[test]
+    fn a_world_with_the_old_names_is_written_with_the_current_ones() {
+        let world = load_world_from_json(&old_single_file_world()).unwrap();
+
+        let written: serde_json::Value =
+            serde_json::from_str(&export_world_to_json(&world).unwrap()).unwrap();
+
+        assert_eq!(
+            written["default_followed_regions"],
+            serde_json::json!(["asia"])
+        );
+        assert_eq!(
+            written["default_followed_competitions"],
+            serde_json::json!(["jpn-1"])
+        );
+        assert!(written.get("default_active_regions").is_none());
+        assert!(written.get("default_active_competitions").is_none());
+    }
+
+    /// Given a world file that gives one setting under both its names
+    /// When it is loaded
+    /// Then it is refused as a file that does not read, and nothing panics
+    #[test]
+    fn a_world_file_with_both_names_of_a_setting_is_refused() {
+        let mut world = snapshot_with_old_league_totals();
+        world["default_active_regions"] = serde_json::json!(["asia"]);
+
+        let refused = load_world_from_json(&world.to_string()).map(|_| ());
+
+        assert_eq!(refused, Err(WORLD_PARSE_FAILED_ERROR.to_string()));
     }
 }
