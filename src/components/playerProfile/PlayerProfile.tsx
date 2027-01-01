@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useContractRiskLevels } from "../../hooks/useContractWarningStages";
 import { naturalPositionOf } from "../../lib/positions";
 import { getTeamName } from "../../lib/team";
-import { calcAgeOnDate } from "../../lib/valueFormatting";
+import { shownAge } from "../../lib/valueFormatting";
 import type { GamePlayerData, GameStateData } from "../../store/gameStore";
 import { careerRevision } from "./PlayerProfile.careerKey";
 import { clubStateKey } from "./PlayerProfile.contract";
@@ -88,7 +88,7 @@ export default function PlayerProfile({
         player={player}
         ovr={knowledge.ratingKnown ? (player.ovr ?? null) : null}
         primaryPosition={naturalPositionOf(player)}
-        age={calcAgeOnDate(player.date_of_birth, gameState.clock.current_date)}
+        age={shownAge(player)}
         teamName={getTeamName(gameState.teams, player.team_id, t)}
         footednessLabel={t(`common.footedness.${player.footedness || "Right"}`)}
         weakFootValue={player.weak_foot ?? 2}

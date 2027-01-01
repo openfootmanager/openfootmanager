@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useRatingTiers } from "../../hooks/useRatingTiers";
 import { type ContractRiskLevel, contractExpiryLabel } from "../../lib/contractUtils";
 import { formatDate } from "../../lib/dateFormatting";
-import { calcAge, formatWeeklyWage, getPlayerOvr } from "../../lib/helpers";
+import { formatWeeklyWage, getPlayerOvr, shownAge } from "../../lib/helpers";
 import { visibleWageText } from "../../lib/playerKnowledge";
 import { isRuledOutOfMatchDay } from "../../lib/playerSquad";
 import { naturalPositionOf } from "../../lib/positions";
@@ -120,7 +120,7 @@ function SquadPlayerCard({
       name={player.match_name}
       position={naturalPositionOf(player)}
       nationality={player.nationality}
-      age={calcAge(player.date_of_birth)}
+      age={shownAge(player)}
       teamName={teamName}
       ovr={ovr}
       tier={tierOf(ovr)}

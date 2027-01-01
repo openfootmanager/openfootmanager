@@ -94,6 +94,21 @@ describe("sortSquadRoster", () => {
   });
 
   /**
+   * Given three players whose ages run against their birth dates
+   * When the roster is sorted by age, up and then down
+   * Then the order is that of the ages the backend sent
+   */
+  it("sorts by the age the backend sends", () => {
+    const players = [
+      player("thirty", { age: 30, date_of_birth: "2005-01-01" }),
+      player("eighteen", { age: 18, date_of_birth: "1990-01-01" }),
+      player("twenty-four", { age: 24, date_of_birth: "1999-01-01" }),
+    ];
+    expect(sorted(players, "age", "asc")).toEqual(["eighteen", "twenty-four", "thirty"]);
+    expect(sorted(players, "age", "desc")).toEqual(["thirty", "twenty-four", "eighteen"]);
+  });
+
+  /**
    * Given a starting forward, two starting defenders of 60 and 80, and a bench keeper
    * When the roster is sorted by position (the default view)
    * Then the starters come first; among them the defence comes before the attack, and the stronger

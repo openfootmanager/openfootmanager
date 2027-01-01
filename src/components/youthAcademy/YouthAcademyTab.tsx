@@ -6,7 +6,7 @@ import { useFetchedSquad } from "../../hooks/useFetchedSquad";
 import { knownPlayers } from "../../lib/playerKnowledge";
 import { getStaff, type StaffSlice } from "../../services/staffService";
 import { Card, CardHeader, CardBody, Badge, Button, PlayerAvatar } from "../ui";
-import { calcAge } from "../../lib/helpers";
+import { shownAge } from "../../lib/helpers";
 import { canDelegateToYouthAcademy, isYouthAcademyPlayer } from "../../lib/playerSquad";
 import { useTranslation } from "react-i18next";
 import { translatePositionAbbreviation } from "../squad/SquadTab.helpers";
@@ -94,7 +94,7 @@ export default function YouthAcademyTab({
     .filter((player) => isYouthAcademyPlayer(player))
     .map((p) => ({
       ...p,
-      age: calcAge(p.date_of_birth),
+      age: shownAge(p),
       ovr: p.ovr ?? 0,
     }))
     // Best-rated first: an order by potential would tell what only an opinion may (21 Oct).
@@ -103,7 +103,7 @@ export default function YouthAcademyTab({
     .filter((player) => canDelegateToYouthAcademy(player))
     .map((player) => ({
       ...player,
-      age: calcAge(player.date_of_birth),
+      age: shownAge(player),
     }))
     .sort((left, right) => left.age - right.age || left.full_name.localeCompare(right.full_name));
 

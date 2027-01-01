@@ -293,6 +293,8 @@ export interface PlayerData {
   match_name: string;
   full_name: string;
   date_of_birth: string;
+  /** Whole years on the game's date; null when the date of birth cannot be read. */
+  age?: number | null;
   nationality: string;
   football_nation?: string;
   media?: PlayerMediaData;
@@ -433,6 +435,8 @@ export interface StaffData {
   /** The name to show: the known-as name, or the full name. The backend chooses; never rebuild it. */
   display_name: string;
   date_of_birth: string;
+  /** Whole years on the game's date; null when the date of birth cannot be read. */
+  age?: number | null;
   nationality: string;
   football_nation?: string;
   birth_country?: string | null;
@@ -522,6 +526,8 @@ export interface MessageContext {
   youth_search_region?: string | null;
   youth_search_objective?: string | null;
   youth_prospects?: PlayerData[];
+  /** Each prospect's age on the game's date, by id; none for one whose date cannot be read. */
+  youth_prospect_ages?: Record<string, number> | null;
   match_result: null | {
     home_team_id: string;
     home_team_name?: string;

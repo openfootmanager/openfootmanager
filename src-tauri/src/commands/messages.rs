@@ -69,7 +69,7 @@ pub fn mark_message_read_internal(
         if let Some(msg) = game.messages.iter_mut().find(|m| m.id == message_id) {
             msg.read = true;
         }
-        ofm_core::wire::messages_for_readers(&game.messages)
+        ofm_core::wire::messages_for_readers(&game.messages, game.clock.today())
     })
 }
 
@@ -90,7 +90,7 @@ pub fn delete_message_internal(
     log::debug!("[cmd] delete_message: {}", message_id);
     state.update_game_for(career, |game| {
         game.messages.retain(|message| message.id != message_id);
-        ofm_core::wire::messages_for_readers(&game.messages)
+        ofm_core::wire::messages_for_readers(&game.messages, game.clock.today())
     })
 }
 
@@ -113,7 +113,7 @@ pub fn delete_messages_internal(
     state.update_game_for(career, |game| {
         game.messages
             .retain(|message| !message_ids.contains(&message.id));
-        ofm_core::wire::messages_for_readers(&game.messages)
+        ofm_core::wire::messages_for_readers(&game.messages, game.clock.today())
     })
 }
 
@@ -134,7 +134,7 @@ pub fn mark_all_messages_read_internal(
         for msg in game.messages.iter_mut() {
             msg.read = true;
         }
-        ofm_core::wire::messages_for_readers(&game.messages)
+        ofm_core::wire::messages_for_readers(&game.messages, game.clock.today())
     })
 }
 
@@ -162,7 +162,7 @@ pub fn clear_old_messages_internal(
             domain::date::Day::parse_lenient(message_day)
                 .is_some_and(|sent| today.days_since(sent) <= 14)
         });
-        ofm_core::wire::messages_for_readers(&game.messages)
+        ofm_core::wire::messages_for_readers(&game.messages, game.clock.today())
     })
 }
 

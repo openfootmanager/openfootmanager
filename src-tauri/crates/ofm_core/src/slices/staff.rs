@@ -5,6 +5,7 @@ use crate::player_tier::PlayerTier;
 use crate::staff_rating::staff_rating;
 use crate::staff_signing::signing_refusal;
 use crate::staff_tier::staff_tier;
+use domain::date::Day;
 use domain::staff::Staff;
 use domain::team::Team;
 
@@ -14,6 +15,9 @@ use domain::team::Team;
 pub struct StaffRow {
     #[serde(flatten)]
     pub staff: Staff,
+    /// Whole years today; none when the date of birth cannot be read.
+    #[serde(default)]
+    pub age: Option<i32>,
     /// [`staff_rating`]: the attribute, or blend, his role's work runs on. Public for the hiring
     /// market's free agents too, as their attributes are.
     #[serde(default)]
@@ -29,9 +33,10 @@ pub struct StaffRow {
 }
 
 impl StaffRow {
-    fn of(staff: &Staff) -> Self {
+    fn of(staff: &Staff, today: Day) -> Self {
         let rating = staff_rating(staff);
         Self {
+            age: crate::wire::age_for_readers(today, &staff.date_of_birth),
             rating,
             tier: staff_tier(&staff.role, rating),
             refusal: None,
@@ -40,8 +45,8 @@ impl StaffRow {
     }
 
     /// A row of the hiring market, with the reason club `team_id` cannot sign him, if it cannot.
-    fn of_candidate(staff: &Staff, teams: &[Team], team_id: &str) -> Self {
-        let mut row = Self::of(staff);
+    fn of_candidate(staff: &Staff, today: Day, teams: &[Team], team_id: &str) -> Self {
+        let mut row = Self::of(staff, today);
         row.refusal = signing_refusal(teams, team_id, row.tier).map(str::to_string);
         row
     }
@@ -61,18 +66,19 @@ pub struct StaffSlice {
 /// - `scouting_assignments` / `youth_scouting_assignments`: all active assignments
 ///   (single-manager game means all assignments belong to this team's scouts)
 pub fn query_staff(game: &Game, team_id: &str) -> StaffSlice {
+    let today = game.clock.today();
     StaffSlice {
         team_staff: game
             .staff
             .iter()
             .filter(|s| s.team_id.as_deref() == Some(team_id))
-            .map(StaffRow::of)
+            .map(|s| StaffRow::of(s, today))
             .collect(),
         available_staff: game
             .staff
             .iter()
             .filter(|s| s.team_id.is_none())
-            .map(|s| StaffRow::of_candidate(s, &game.teams, team_id))
+            .map(|s| StaffRow::of_candidate(s, today, &game.teams, team_id))
             .collect(),
         scouting_assignments: game.scouting_assignments.clone(),
         youth_scouting_assignments: game.youth_scouting_assignments.clone(),
@@ -83,7 +89,6 @@ pub fn query_staff(game: &Game, team_id: &str) -> StaffSlice {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use domain::date::Day;
     use domain::manager::Manager;
     use domain::staff::{StaffAttributes, StaffRole};
 
@@ -186,5 +191,29 @@ mod tests {
         let slice = query_staff(&game, "small");
 
         assert!(slice.team_staff.iter().all(|row| row.refusal.is_none()));
+    }
+
+    /// Given a coach of the club whose birthday is today, and two on the market: one whose birthday
+    ///       is tomorrow and one whose date of birth cannot be read
+    /// When the slice is asked for
+    /// Then each row gives the age on the game's date, and none for the third
+    #[test]
+    fn a_staff_row_gives_the_age_on_the_games_date() {
+        let born = |id, date: &str, team_id| {
+            let mut staff = coach(id, 60, team_id);
+            staff.date_of_birth = date.to_string();
+            staff
+        };
+        let game = game_of_two_clubs(vec![
+            born("today", "1980-08-01", Some("small")),
+            born("tomorrow", "1980-08-02", None),
+            born("unknown", "not a date", None),
+        ]);
+
+        let slice = query_staff(&game, "small");
+
+        assert_eq!(slice.team_staff[0].age, Some(46));
+        let market: Vec<_> = slice.available_staff.iter().map(|row| row.age).collect();
+        assert_eq!(market, [Some(45), None]);
     }
 }

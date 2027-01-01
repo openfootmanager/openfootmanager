@@ -53,6 +53,7 @@ const renderCard = (
   render(
     <InboxYouthProspectCard
       prospect={{ ...prospect, traits }}
+      age={16}
       opinion={opinion}
       value={{ from: 300_000, to: 500_000 }}
       action={undefined}

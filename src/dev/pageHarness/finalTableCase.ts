@@ -55,6 +55,14 @@ function rowOf(clubId: string, played: FixtureData[]): StandingData {
   };
 }
 
+/** In order, as the backend sends a table. Close enough for a made-up season. */
+function tableOf(clubs: StandingData[], played: FixtureData[]): StandingData[] {
+  const difference = (row: StandingData) => row.goals_for - row.goals_against;
+  return clubs
+    .map((row) => rowOf(row.team_id, played))
+    .sort((a, b) => b.points - a.points || difference(b) - difference(a));
+}
+
 const teamNames = Object.fromEntries(game.teams.map((team) => [team.id, team.name]));
 
 function finalTable(league: LeagueData): FinalTableData {
@@ -65,7 +73,7 @@ function finalTable(league: LeagueData): FinalTableData {
       ...league,
       season: league.season - 1,
       fixtures: played,
-      standings: league.standings.map((row) => rowOf(row.team_id, played)),
+      standings: tableOf(league.standings, played),
     },
     // The career has one division; the last place is marked so the page shows how one reads.
     zones: { promotion: [], relegation: [league.standings.length] },
