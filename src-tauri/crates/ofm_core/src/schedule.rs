@@ -7,6 +7,8 @@ use domain::league::{
 #[cfg(test)]
 use uuid::Uuid;
 
+use crate::knockout_stage::KnockoutStage;
+
 /// The ordinary-table cadence shared by default and authored construction.
 pub(crate) const LEAGUE_MATCHDAY_GAP_DAYS: u32 = 7;
 
@@ -381,12 +383,6 @@ pub fn seed_knockout_round(
     fixture_competition: FixtureCompetition,
 ) {
     let round_index = cup.knockout_rounds.len() as u32 + 1;
-    let round_name = match team_ids.len() {
-        2 => "Final".to_string(),
-        4 => "Semifinal".to_string(),
-        8 => "Quarterfinal".to_string(),
-        size => format!("Round of {size}"),
-    };
 
     // When the entrant count is not a power of two, the strongest seeds (which
     // the caller passes first) receive a bye into the next round so the bracket
@@ -437,7 +433,7 @@ pub fn seed_knockout_round(
     }
     cup.knockout_rounds.push(KnockoutRoundState {
         id: format!("{}-round-{}", cup.id, round_index),
-        name: round_name,
+        name: KnockoutStage::of_entrants(team_ids.len()).to_string(),
         fixture_ids: round_fixture_ids,
         bye_team_ids: bye_teams.to_vec(),
         completed: false,

@@ -52,6 +52,7 @@ pub mod inbox;
 pub mod inbox_archive;
 pub mod job_offers;
 pub mod knockout_dates;
+pub mod knockout_stage;
 mod last_academy_season;
 pub mod league_stats_compat;
 mod leaving_the_game;
