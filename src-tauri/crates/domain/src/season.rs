@@ -40,6 +40,9 @@ pub struct SeasonContext {
     /// match, because a loan's return is handled before that day's matches.
     #[serde(default)]
     pub season_loan_end: Option<String>,
+    /// Whether the season that loan runs to the end of is over in December or the first days of
+    /// January. A loan to 1 January is then a loan to the end of the season, give or take.
+    pub season_ends_in_december: bool,
     pub days_until_season_start: Option<i64>,
     pub transfer_window: TransferWindowContext,
     /// Whether the rollover to next season is available *now*.

@@ -8,6 +8,8 @@ use domain::season::{SeasonContext, SeasonPhase, TransferWindowContext, Transfer
 
 const TRANSFER_WINDOW_PRESEASON_DAYS: i64 = 30;
 const TRANSFER_WINDOW_POST_START_DAYS: i64 = 30;
+/// How far into January the last match of a season that ends in December can slip.
+const DECEMBER_SEASON_LAST_DAY_IN_JANUARY: u32 = 7;
 
 pub fn refresh_game_context(game: &mut Game) {
     game.season_context = derive_season_context(game);
@@ -40,14 +42,14 @@ pub fn derive_season_context(game: &Game) -> SeasonContext {
     });
 
     let transfer_window = derive_transfer_window_context(current_date, season_start);
+    let last_league_day = last_league_day(game, league);
 
     SeasonContext {
         phase,
         season_start: season_start.map(Day::to_iso),
         season_end: season_end.map(Day::to_iso),
-        season_loan_end: last_league_day(game, league)
-            .and_then(Day::next_day)
-            .map(Day::to_iso),
+        season_loan_end: last_league_day.and_then(Day::next_day).map(Day::to_iso),
+        season_ends_in_december: last_league_day.is_some_and(is_a_december_finish),
         days_until_season_start,
         transfer_window,
         season_complete: is_season_complete(game),
@@ -65,6 +67,14 @@ fn last_league_day(game: &Game, league: &League) -> Option<Day> {
         .chain(club_tables)
         .filter_map(|table| league_boundary_date(table, Boundary::End))
         .max()
+}
+
+fn is_a_december_finish(last_league_day: Day) -> bool {
+    match last_league_day.month() {
+        12 => true,
+        1 => last_league_day.day() <= DECEMBER_SEASON_LAST_DAY_IN_JANUARY,
+        _ => false,
+    }
 }
 
 #[derive(Copy, Clone)]
@@ -280,6 +290,32 @@ mod tests {
         let context = derive_season_context(&game);
 
         assert_eq!(context.season_loan_end.as_deref(), Some("2026-12-07"));
+        assert!(context.season_ends_in_december);
+    }
+
+    /// Given a league whose last match is on one day or another
+    /// When season context is derived
+    /// Then its season ends in December when that day is in December or the first week of January,
+    ///      and not when it is earlier, later in January or in spring
+    #[test]
+    fn a_season_ends_in_december_or_in_the_first_week_of_january() {
+        for (last_match, in_december) in [
+            ("2026-11-30", false),
+            ("2026-12-01", true),
+            ("2026-12-31", true),
+            ("2027-01-07", true),
+            ("2027-01-08", false),
+            ("2027-05-23", false),
+        ] {
+            let league = make_league(vec![
+                make_fixture("first", "2026-04-15", FixtureStatus::Scheduled, 1),
+                make_fixture("last", last_match, FixtureStatus::Scheduled, 2),
+            ]);
+
+            let context = derive_season_context(&make_game((2026, 3, 1), Some(league)));
+
+            assert_eq!(context.season_ends_in_december, in_december, "{last_match}");
+        }
     }
 
     /// Given a manager who has never had a club, and a league sitting in the legacy mirror

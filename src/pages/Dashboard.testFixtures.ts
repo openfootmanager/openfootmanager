@@ -260,6 +260,7 @@ export function seasonContext(seasonComplete: boolean): SeasonContextData {
     season_complete: seasonComplete,
     season_start: null,
     season_end: null,
+    season_ends_in_december: false,
     days_until_season_start: null,
     transfer_window: {
       status: "Closed",

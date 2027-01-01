@@ -709,6 +709,7 @@ describe("TournamentsTab", () => {
     season_complete: seasonComplete,
     season_start: "2026-08-01",
     season_end: "2027-05-31",
+    season_ends_in_december: false,
     days_until_season_start: null,
     transfer_window: {
       status: "Closed",

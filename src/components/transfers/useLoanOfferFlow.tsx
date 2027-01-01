@@ -27,6 +27,7 @@ export function useLoanOfferFlow({
     today: loanRegistrationDate,
     latestEnd,
     seasonEnd: gameState.season_context.season_loan_end,
+    seasonEndsInDecember: gameState.season_context.season_ends_in_december,
   });
   // The id, not the player: read from the game state each render, so the dialog sees the player
   // as the game now has him rather than as he was when it opened.

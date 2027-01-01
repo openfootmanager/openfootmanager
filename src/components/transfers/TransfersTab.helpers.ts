@@ -137,10 +137,17 @@ export interface LoanDates {
   latestEnd: string | null | undefined;
   /** The backend's end date for a season-long loan; none when it names no season. */
   seasonEnd: string | null | undefined;
+  /** The backend's answer whether that season ends in December, when 1 January is as good as its end. */
+  seasonEndsInDecember: boolean;
 }
 
 export function buildLoanPeriodOptions(
-  { today: currentDateValue, latestEnd: latestEndValue, seasonEnd }: LoanDates,
+  {
+    today: currentDateValue,
+    latestEnd: latestEndValue,
+    seasonEnd,
+    seasonEndsInDecember,
+  }: LoanDates,
   currentOfferEndDateValue?: string | null,
 ): LoanPeriodOption[] {
   const currentDate = parseUtcDate(currentDateValue);
@@ -156,11 +163,15 @@ export function buildLoanPeriodOptions(
       labelKey: "transfers.loanPeriodThreeMonths",
       date: addUtcDays(currentDate, 90),
     },
-    {
-      id: "january_window",
-      labelKey: "transfers.loanPeriodJanuaryWindow",
-      date: nextJanuaryWindow(currentDate),
-    },
+    ...(seasonEndsInDecember
+      ? []
+      : [
+          {
+            id: "january_window" as const,
+            labelKey: "transfers.loanPeriodJanuaryWindow",
+            date: nextJanuaryWindow(currentDate),
+          },
+        ]),
     ...(seasonEndDate
       ? [
           {

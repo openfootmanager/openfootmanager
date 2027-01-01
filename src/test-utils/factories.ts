@@ -109,6 +109,7 @@ export function createSeasonContext(overrides: Partial<SeasonContextData> = {}):
     season_start: null,
     season_end: null,
     season_loan_end: null,
+    season_ends_in_december: false,
     days_until_season_start: null,
     transfer_window: {
       status: "Closed",

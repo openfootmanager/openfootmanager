@@ -81,6 +81,7 @@ function Harness({ player }: { player: PlayerData }): JSX.Element {
   const flow = useLoanCounterFlow({
     loanRegistrationDate: "2026-08-01",
     seasonLoanEnd: "2027-05-24",
+    seasonEndsInDecember: false,
     onGameUpdate: undefined,
     transferWindowBlocksRegistration: false,
   });
@@ -197,6 +198,7 @@ it("shuts the loan lengths that run past the backend's last day", () => {
     useLoanCounterFlow({
       loanRegistrationDate: "2026-08-01",
       seasonLoanEnd: "2027-05-24",
+      seasonEndsInDecember: false,
       onGameUpdate: undefined,
       transferWindowBlocksRegistration: false,
     }),
@@ -211,4 +213,34 @@ it("shuts the loan lengths that run past the backend's last day", () => {
     disabled: true,
     disabledReasonKey: "transfers.loanPeriodUnavailableContract",
   });
+});
+
+/**
+ * Given a manager whose season ends in December
+ * When the counter to an offer to borrow a player of theirs opens
+ * Then 1 January is not among the lengths to choose from
+ */
+it("offers no counter to 1 January where the season ends in December", () => {
+  const { result } = renderHook(() =>
+    useLoanCounterFlow({
+      loanRegistrationDate: "2026-08-01",
+      seasonLoanEnd: "2026-12-07",
+      seasonEndsInDecember: true,
+      onGameUpdate: undefined,
+      transferWindowBlocksRegistration: false,
+    }),
+  );
+
+  act(() =>
+    result.current.openLoanCounterOffer(createPlayer({ id: "player-1" }), {
+      ...OFFER,
+      end_date: "2026-12-07",
+    }),
+  );
+
+  expect(result.current.loanCounterPeriodOptions.map((each) => each.id)).toEqual([
+    "three_months",
+    "end_of_season",
+    "twelve_months",
+  ]);
 });

@@ -16,12 +16,15 @@ interface Input {
   loanRegistrationDate: string;
   /** The backend's end date for a season-long loan. */
   seasonLoanEnd: string | null | undefined;
+  /** The backend's answer whether that season ends in December. */
+  seasonEndsInDecember: boolean;
   onGameUpdate: ((game: GameStateData) => void) | undefined;
   transferWindowBlocksRegistration: boolean;
 }
 export function useLoanCounterFlow({
   loanRegistrationDate,
   seasonLoanEnd,
+  seasonEndsInDecember,
   onGameUpdate,
   transferWindowBlocksRegistration,
 }: Input) {
@@ -29,6 +32,7 @@ export function useLoanCounterFlow({
     today: loanRegistrationDate,
     latestEnd,
     seasonEnd: seasonLoanEnd,
+    seasonEndsInDecember,
   });
   const [loanCounterTarget, setLoanCounterTarget] = useState<LoanCounterTarget | null>(null);
   const [loanCounterPeriodId, setLoanCounterPeriodId] = useState<LoanPeriodOptionId | "">(
