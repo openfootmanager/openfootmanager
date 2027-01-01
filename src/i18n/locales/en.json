@@ -445,7 +445,6 @@
     "likelyXi": "Likely XI",
     "competitions": "Competitions",
     "keyPlayers": "Key Players",
-    "activeCompetitions": "Active Competitions",
     "selectClubPrompt": "Select a club to inspect its squad and competitions.",
     "playersCount": "{{count}} players",
     "regionLabels": {

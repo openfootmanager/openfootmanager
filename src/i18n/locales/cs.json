@@ -445,7 +445,6 @@
     "likelyXi": "Předpokládaná sestava",
     "competitions": "Soutěže",
     "keyPlayers": "Klíčoví hráči",
-    "activeCompetitions": "Aktivní soutěže",
     "selectClubPrompt": "Vyberte klub pro zobrazení soupisky a soutěží.",
     "playersCount": "Počet hráčů: {{count}}",
     "regionLabels": {

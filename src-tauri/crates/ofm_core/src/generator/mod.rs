@@ -86,14 +86,14 @@ use crate::roster::YOUTH_ACADEMY_MAX_AGE as OPENING_YOUTH_MAX_AGE;
 /// Days between the monthly turnovers of the staff market (a tenth of each role's pool leaves).
 const AVAILABLE_STAFF_MARKET_TURNOVER_DAYS: i64 = 30;
 
+/// Players a generated club opens with: its squad slots and an academy keeper.
+const GENERATED_CLUB_PLAYERS: usize = SQUAD_SLOTS + 1;
+
 /// Unattached players a generated world opens with, per club, by position
 /// group. Real football always has players between clubs; a club short of
 /// players signs from them rather than having one made for it (see
 /// `squad_floor`). Keepers included, because no club's academy produces a
 /// senior keeper quickly and every club needs a second one.
-/// Players a generated club opens with: its squad slots and an academy keeper.
-const GENERATED_CLUB_PLAYERS: usize = SQUAD_SLOTS + 1;
-
 const OPENING_FREE_AGENTS_PER_CLUB: [(Position, usize); 4] = [
     (Position::Goalkeeper, 1),
     (Position::Defender, 1),

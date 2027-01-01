@@ -445,7 +445,6 @@
     "likelyXi": "Muhtemel İlk 11",
     "competitions": "Turnuvalar",
     "keyPlayers": "Kilit Oyuncular",
-    "activeCompetitions": "Aktif Turnuvalar",
     "selectClubPrompt": "Kadrosunu ve turnuvalarını incelemek için bir kulüp seçin.",
     "playersCount": "{{count}} oyuncu",
     "regionLabels": {

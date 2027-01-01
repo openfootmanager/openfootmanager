@@ -445,7 +445,6 @@
     "likelyXi": "Вероятный стартовый состав",
     "competitions": "Турниры",
     "keyPlayers": "Ключевые игроки",
-    "activeCompetitions": "Активные турниры",
     "selectClubPrompt": "Выберите клуб, чтобы посмотреть состав и турниры.",
     "playersCount": "{{count}} игроков",
     "regionLabels": {

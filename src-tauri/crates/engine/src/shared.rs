@@ -184,8 +184,6 @@ pub(crate) enum TraitContext {
     Midfield,
 }
 
-/// Compute a multiplicative trait bonus for a specific action context.
-/// Returns a modifier >= 1.0 (bonus) based on relevant traits.
 /// Pick a player from `players`, preferring `preferred` and skipping anyone
 /// already sent off. `None` only when the side has nobody at all.
 ///
@@ -479,6 +477,8 @@ pub(crate) fn rating_factor(familiarity: f64, morale_factor: f64) -> f64 {
     familiarity * clamp_morale_factor(morale_factor)
 }
 
+/// Matching traits multiply the action's base value. The factor can fall below
+/// 1.0 because CoolHead reduces the chance of a foul.
 pub(crate) fn trait_bonus(snap: &PlayerSnap, context: TraitContext) -> f64 {
     let mut bonus = 1.0;
     match context {

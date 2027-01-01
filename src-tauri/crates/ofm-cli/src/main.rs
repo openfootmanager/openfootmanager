@@ -312,7 +312,7 @@ const SCHEMA_COMPETITION: &str = r##"// Competition entity — place inside comp
   "regionId": null,            // optional: region ID (Regional/Continental competitions)
   "requiredRegionIds": [],     // optional: regions to follow for this competition to be followed;
                                //   it is played either way
-  "priority": 1,               // optional: scheduling priority (higher = scheduled first)
+  "priority": 1,               // optional: within a country, a lower number means a higher division
   "format": {
     "kind": "LeagueTable",     // required: "LeagueTable" | "Knockout" | "GroupAndKnockout"
     "legs": 2                  // optional: round-robin legs for LeagueTable/groups (default 2)
@@ -1574,6 +1574,22 @@ mod tests {
         assert!(
             missing.is_empty(),
             "SCHEMA_REFERENCE.md does not list the built-in confederation ids {missing:?}"
+        );
+    }
+
+    /// Given a modder setting the order of domestic divisions
+    /// When they read the priority field in the competition schema
+    /// Then the help puts the division with the lower number first
+    #[test]
+    fn the_competition_schema_says_a_lower_number_means_a_higher_division() {
+        let schema = entity_schema_text(&EntityKind::Competition, 2037);
+        let priority = schema
+            .lines()
+            .find(|line| line.trim_start().starts_with(r#""priority":"#))
+            .expect("the competition schema must document priority");
+        assert!(
+            priority.contains("a lower number means a higher division"),
+            "{priority}"
         );
     }
 
