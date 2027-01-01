@@ -1,6 +1,6 @@
 use crate::json_column::{self, Cell};
-use chrono::Utc;
 use domain::board::BoardState;
+use domain::date::Moment;
 use domain::player::Player;
 use domain::stats::StatsState;
 use domain::world_history::WorldHistoryArchive;
@@ -88,7 +88,7 @@ fn write_game_to_connection(
 ) -> Result<(), String> {
     crate::game_database::clear_weak_foot_backfill(conn)
         .map_err(|_| game_persistence_write_error())?;
-    let now = Utc::now().to_rfc3339();
+    let now = crate::metadata_time_now();
     let vacant_team_days_json = serde_json::to_string(&game.vacant_team_days)
         .map_err(|_| game_persistence_write_error())?;
     let world_history_json =
@@ -121,7 +121,7 @@ fn write_game_to_connection(
             save_id: save_id.to_string(),
             save_name: save_name.to_string(),
             manager_id: manager_id.clone(),
-            start_date: game.clock.start_date.to_rfc3339(),
+            start_date: Moment::from(game.clock.start_date).to_rfc3339_offset(),
             game_date: game.clock.now().to_rfc3339_offset(),
             created_at: now.clone(),
             last_played_at: now,
@@ -322,15 +322,13 @@ impl GamePersistenceReader {
 
         let meta = meta_repo::load_meta(conn)?.ok_or_else(game_meta_missing_error)?;
 
-        let start_date = chrono::DateTime::parse_from_rfc3339(&meta.start_date)
-            .map_err(|_| invalid_start_date_error())?
-            .with_timezone(&Utc);
-        let game_date = chrono::DateTime::parse_from_rfc3339(&meta.game_date)
-            .map_err(|_| invalid_game_date_error())?
-            .with_timezone(&Utc);
+        let start_date =
+            Moment::parse_rfc3339(&meta.start_date).ok_or_else(invalid_start_date_error)?;
+        let game_date =
+            Moment::parse_rfc3339(&meta.game_date).ok_or_else(invalid_game_date_error)?;
 
-        let mut clock = GameClock::new(start_date);
-        clock.current_date = game_date;
+        let mut clock = GameClock::at(start_date);
+        clock.current_date = game_date.into();
 
         let manager = manager_repo::load_manager(conn, &meta.manager_id)?
             .ok_or_else(|| manager_not_found_error(&meta.manager_id))?;

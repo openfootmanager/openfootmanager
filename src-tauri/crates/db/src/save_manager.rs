@@ -1,4 +1,3 @@
-use chrono::Utc;
 use domain::stats::StatsState;
 use log::info;
 use std::collections::HashMap;
@@ -69,7 +68,7 @@ fn snapshot_db_before_write(db_path: &Path) -> Result<(), String> {
     if !db_path.exists() {
         return Ok(());
     }
-    let stamp = Utc::now().format("%Y%m%d-%H%M%S%.3f").to_string();
+    let stamp = domain::date::Moment::from(std::time::SystemTime::now()).file_stamp_snapshot();
     let file_name = db_path
         .file_name()
         .and_then(|name| name.to_str())
@@ -749,7 +748,7 @@ impl SaveManager {
         drop(db);
 
         let checksum = compute_checksum(&db_path)?;
-        let now = Utc::now().to_rfc3339();
+        let now = crate::metadata_time_now();
         let (manager_name, team_name) = save_entry_metadata_from_game(game);
 
         let entry = SaveEntry {
@@ -810,7 +809,7 @@ impl SaveManager {
         let checksum = compute_checksum(&db_path)?;
         let checksum_ms = checksum_timer.elapsed().as_millis();
 
-        let now = Utc::now().to_rfc3339();
+        let now = crate::metadata_time_now();
         let (manager_name, team_name) = save_entry_metadata_from_game(game);
 
         let index_timer = Instant::now();
@@ -863,7 +862,7 @@ impl SaveManager {
         drop(db);
 
         let checksum = compute_checksum(&db_path)?;
-        let now = Utc::now().to_rfc3339();
+        let now = crate::metadata_time_now();
         let (manager_name, team_name) = save_entry_metadata_from_game(game);
 
         self.save_index.record_saved_game(SaveEntry {
@@ -891,7 +890,7 @@ impl SaveManager {
         drop(db);
 
         let checksum = compute_checksum(&db_path)?;
-        let now = Utc::now().to_rfc3339();
+        let now = crate::metadata_time_now();
         self.save_index.update_save(SaveEntry {
             id: save_id.to_string(),
             name: entry.name,
@@ -945,7 +944,7 @@ impl SaveManager {
         let checksum = compute_checksum(&db_path)?;
         let checksum_ms = checksum_timer.elapsed().as_millis();
 
-        let now = Utc::now().to_rfc3339();
+        let now = crate::metadata_time_now();
         let (manager_name, team_name) = save_entry_metadata_from_game(game);
 
         let index_timer = Instant::now();
@@ -1093,7 +1092,7 @@ impl SaveManager {
             drop(db);
 
             let checksum = compute_checksum(db_path)?;
-            let now = Utc::now().to_rfc3339();
+            let now = crate::metadata_time_now();
             let (manager_name, team_name) = save_entry_metadata_from_game(&game);
 
             self.save_index.record_saved_game(SaveEntry {
@@ -1385,7 +1384,8 @@ fn readable_save_format(meta: Option<&meta_repo::GameMeta>) -> Result<u32, Strin
 mod tests {
     use super::*;
     use crate::repositories::{competition_repo, staff_repo, team_repo};
-    use chrono::TimeZone;
+    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry};
     use domain::player::{Footedness, Player, PlayerAttributes, Position, SquadRole};
     use domain::staff::{StaffAttributes, StaffRole};
@@ -1608,7 +1608,7 @@ mod tests {
         let mut game = sample_game_with_league();
         let start = Utc.with_ymd_and_hms(2033, 2, 1, 0, 0, 0).unwrap();
         game.clock = GameClock::new(start);
-        game.clock.current_date = start + chrono::Duration::days(1);
+        game.clock.advance_days(1);
         let id = "ar-d1-apertura";
         let definition = serde_json::from_value(serde_json::json!({
             "id": id, "name": "Apertura", "type": "League", "scope": "Domestic",
@@ -1651,7 +1651,7 @@ mod tests {
         assert_eq!(serde_json::to_value(&half.fixtures).unwrap(), matches);
         assert_eq!(serde_json::to_value(&half.standings).unwrap(), standings);
         assert_eq!(ofm_core::schedule::league_table_legs(half), 2);
-        let next = domain::date::Day::from_ymd(2034, 2, 1).unwrap();
+        let next = Day::from_ymd(2034, 2, 1).unwrap();
         ofm_core::schedule::regenerate_league_for_season(half, 2034, next);
         assert_eq!(half.fixtures.len(), 2);
     }
@@ -1965,7 +1965,6 @@ mod tests {
     /// Then the rule is applied on load: the first gets the tag and the second loses it.
     #[test]
     fn loading_a_save_applies_the_wonderkid_rule() {
-        use chrono::Datelike;
         use domain::player::PlayerTrait;
 
         let dir = tempfile::tempdir().unwrap();
@@ -1974,7 +1973,7 @@ mod tests {
         let mut second = game.players[0].clone();
         second.id = "p-002".to_string();
         game.players.push(second);
-        let today = game.clock.current_date.date_naive();
+        let today = game.clock.today();
         let born = format!("{}-01-01", today.year() - 19);
         let ids: Vec<String> = game.players.iter().take(2).map(|p| p.id.clone()).collect();
         for (n, player) in game.players.iter_mut().take(2).enumerate() {
@@ -2538,11 +2537,7 @@ mod tests {
         if game.competitions.is_empty() {
             game.competitions = game.league.clone().into_iter().collect();
         }
-        let day = |offset: i64| {
-            (game.clock.current_date + chrono::Duration::days(offset))
-                .format("%Y-%m-%d")
-                .to_string()
-        };
+        let day = |offset: i64| game.clock.today().add_days(offset).to_iso();
         let (first_day, second_day) = (day(30), day(31));
         let competition = game.competitions.first_mut().expect("a league");
         for (id, date) in [("clash-1", first_day), ("clash-2", second_day)] {
@@ -2579,8 +2574,8 @@ mod tests {
         };
         let in_memory = dates(&loaded);
         let gap = |rows: &[(String, String, bool)]| {
-            let parse = |date: &str| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap();
-            (parse(&rows[1].1) - parse(&rows[0].1)).num_days().abs()
+            let parse = |date: &str| Day::parse_lenient(date).unwrap();
+            parse(&rows[1].1).days_since(parse(&rows[0].1)).abs()
         };
         assert!(gap(&in_memory) >= 3, "{in_memory:?}");
         assert_eq!(
@@ -2620,9 +2615,7 @@ mod tests {
         sm.load_game(&save_id).unwrap();
 
         // Injected after settling, so no other backfill has a reason to fire on the next load.
-        let stranded_date = (game.clock.current_date - chrono::Duration::days(7))
-            .format("%Y-%m-%d")
-            .to_string();
+        let stranded_date = game.clock.today().add_days(-7).to_iso();
         {
             let db = GameDatabase::open_save(&db_path).unwrap();
             let mut competitions = competition_repo::load_competitions(db.conn()).unwrap();
@@ -2695,11 +2688,7 @@ mod tests {
         let db_path = saves_dir.join(format!("{save_id}.db"));
         sm.load_game(&save_id).unwrap();
 
-        let day = |offset: i64| {
-            (game.clock.current_date + chrono::Duration::days(offset))
-                .format("%Y-%m-%d")
-                .to_string()
-        };
+        let day = |offset: i64| game.clock.today().add_days(offset).to_iso();
         {
             let db = GameDatabase::open_save(&db_path).unwrap();
             let mut competitions = competition_repo::load_competitions(db.conn()).unwrap();

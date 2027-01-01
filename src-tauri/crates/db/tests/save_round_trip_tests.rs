@@ -26,6 +26,7 @@ use std::sync::OnceLock;
 
 use chrono::{TimeZone, Utc};
 use db::save_manager::SaveManager;
+use domain::date::Day;
 use domain::manager::Manager;
 use domain::player::AuthoredValue;
 use domain::season::TransferWindowStatus;
@@ -615,15 +616,15 @@ fn a_career_after_a_fee_transfer_between_two_ai_clubs_loads_back_unchanged() {
     // whose contracts run out within the year listed at a value that makes them targets. The
     // transfer still goes through the real market and execution paths, and every staged field
     // is part of what the round trip has to keep.
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     for team in &mut game.teams {
         team.transfer_budget = 20_000_000;
     }
     for player in &mut game.players {
         let expires_within_the_year = player
             .contract_end()
-            .and_then(|end| chrono::NaiveDate::parse_from_str(end, "%Y-%m-%d").ok())
-            .is_some_and(|end| (end - today).num_days() <= 365);
+            .and_then(Day::parse_lenient)
+            .is_some_and(|end| end.days_since(today) <= 365);
         if expires_within_the_year && player.team_id.as_deref() != Some(user_club.as_str()) {
             player.transfer_listed = true;
             player.morale = 40;
@@ -811,7 +812,7 @@ fn rolled_over() -> &'static RolledOver {
                 .filter(|m| m.actions.iter().any(|a| !a.resolved))
                 .count(),
             game.messages.iter().map(|m| m.date.clone()).min(),
-            game.clock.current_date.date_naive()
+            game.clock.today()
         );
         assert!(
             !game.cash_journal.is_empty(),
@@ -911,8 +912,8 @@ fn a_career_after_two_seasons_has_no_calendar_repairs() {
 
     let rolled = rolled_over();
     let game = &rolled.calendar_game;
-    let today = game.clock.current_date.date_naive();
-    let blackout = ofm_core::national_team::international_blackout_around(game, today.into());
+    let today = game.clock.today();
+    let blackout = ofm_core::national_team::international_blackout_around(game, today);
     let mut checked = 0;
     for fixture in game.competitions.iter().flat_map(|c| &c.fixtures) {
         if fixture.status != FixtureStatus::Scheduled
@@ -921,10 +922,10 @@ fn a_career_after_two_seasons_has_no_calendar_repairs() {
             continue;
         }
         checked += 1;
-        let date = chrono::NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d")
+        let date = Day::parse_lenient(&fixture.date)
             .expect("a scheduled club fixture has a readable date");
         assert!(
-            !blackout.contains(&date.into()),
+            !blackout.contains(&date),
             "club fixture {} is on blackout {date}",
             fixture.id
         );
@@ -936,7 +937,7 @@ fn a_career_after_two_seasons_has_no_calendar_repairs() {
     let plan = ofm_core::calendar_reconcile::plan(
         &game.competitions,
         &blackout,
-        today.pred_opt().unwrap().into(),
+        today.previous_day().unwrap(),
     )
     .expect("the two-season calendar can be planned");
     assert!(

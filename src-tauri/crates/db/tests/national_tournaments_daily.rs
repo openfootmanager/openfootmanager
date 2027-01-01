@@ -1,5 +1,6 @@
 use chrono::{TimeZone, Utc};
 use db::save_manager::SaveManager;
+use domain::date::Day;
 use domain::{
     league::{CompetitionScope, CompetitionType, FixtureStatus},
     manager::Manager,
@@ -567,9 +568,9 @@ fn assert_national_rest(game: &Game) {
     for dates in bookings.values_mut() {
         dates.sort();
         for pair in dates.windows(2) {
-            let date = |s: &str| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap();
+            let date = |s: &str| Day::parse_lenient(s).unwrap();
             assert!(
-                (date(&pair[1]) - date(&pair[0])).num_days() >= 3,
+                date(&pair[1]).days_since(date(&pair[0])) >= 3,
                 "national rest violated: {pair:?}"
             );
         }
@@ -774,7 +775,7 @@ fn competing_national_squads_do_not_double_book_a_shared_player() {
                             && (n.id == f.home_team_id || n.id == f.away_team_id)
                     })
                 })
-                .map(|f| chrono::NaiveDate::parse_from_str(&f.date, "%Y-%m-%d").unwrap())
+                .map(|f| Day::parse_lenient(&f.date).unwrap())
                 .collect();
             appearances.sort();
             assert_eq!(
@@ -782,7 +783,7 @@ fn competing_national_squads_do_not_double_book_a_shared_player() {
                 2,
                 "qualifier and deferred tie must both apply one appearance"
             );
-            assert!((appearances[1] - appearances[0]).num_days() >= 3);
+            assert!(appearances[1].days_since(appearances[0]) >= 3);
             let players = serde_json::to_value(&game.players).unwrap();
             assert_eq!(
                 ofm_core::national_tournament::process_fixtures_due(&mut game, &today),
