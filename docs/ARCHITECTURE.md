@@ -215,6 +215,25 @@ saved: a league by its league matches, anything else by every match it has, frie
 Cup qualifying included. `get_competitions_view` carries it too, and the overview in Tournaments
 shows it. `Game.league`, the legacy mirror, has none.
 
+### Where a screen gets a rule's answer
+
+The backend works out every rule of the game, and a screen only shows the answer: it never keeps a
+second copy of the rule, not even one that agrees today. Where the answer goes depends on what it is:
+
+- **A plain number or list** (the longest loan, the days a schedule trains, what a trait asks) is a
+  constant next to the rule that reads it. `src-tauri/tests/wire_types.rs` writes it to
+  `src/store/generated/GameRules.ts`, and the screen imports it from there.
+- **A verdict about one thing the screens already receive** is a field on that thing as it is written
+  for the screens (`ofm_core/src/wire.rs`), worked out while writing and never saved: a competition's
+  `edition_status`, a player's `renewal_talks_blocked` and `latest_loan_end`, an article's
+  `awards_season`. It must not tell more about a player than the club knows of him
+  (`ofm_core::player_knowledge`).
+- **A verdict about the club or the manager** is a field on the answer of the command the screen
+  already asks: `season_context.transfer_window.deals_register_on`, or `sponsor_pitch_refusal` in the
+  previews of `get_finance_snapshot`.
+
+One small rule does not need a command of its own.
+
 ### Game Lifecycle Commands
 
 | Command | Parameters | Returns | Description |
@@ -320,7 +339,7 @@ shows it. `Game.league`, the legacy mirror, has none.
 | `get_free_agent_opening_offer` | player_id | `{ weekly_wage, contract_years, expected_wage: { from, to } }` | The terms the contract form opens on for a free agent, and what he expects from the manager's club as far as it can tell (`free_agent_expected_wage` in `ofm_core::contracts`). With a [current report](GAME_SYSTEMS.md#what-a-current-scout-report-shows) the offer opens at the request for the reported rating (`to` null). A player who has improved may want more. With no report or an out-of-date one, the offer opens at the middle of the range. Years are those a player his age expects. Rejects a player at a club, a retired one, an unknown id, or a manager with no club |
 | `hire_staff` | staff_id, career_token | `Game` | Hire an unattached staff member |
 | `release_staff` | staff_id, career_token | `Game` | Release a staff member |
-| `get_finance_snapshot` | team_id? | snapshot | The snapshot includes staff in `weekly_wage_spend`. The managed club also gets `weekly_player_wages`, its player bill after loan shares. That field is null for other clubs |
+| `get_finance_snapshot` | team_id? | snapshot | The snapshot includes staff in `weekly_wage_spend`. The managed club also gets `weekly_player_wages`, its player bill after loan shares. That field is null for other clubs. `previews.sponsor_pitch_refusal` is the error key a sponsor pitch would be refused with now, or null |
 | `request_board_support` | career_token | `{ game, result }` | Emergency cash from the board; once per season |
 | `reallocate_board_envelopes` | career_token, wage_delta_weekly | `{ game, result }` | Move weekly wage permission against the transfer limit; does not post cash |
 
