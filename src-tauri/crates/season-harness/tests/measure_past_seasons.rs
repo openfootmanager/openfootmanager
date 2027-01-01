@@ -7,11 +7,12 @@
 //!
 //! The world is the shipped one, 440 clubs.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 use std::time::Instant;
 
 use domain::age::{age_on, season_midpoint};
+use domain::player::{Player, Position};
 use ofm_core::game::Game;
 use ofm_core::history::{SeasonRecords, play_on_a_copy, play_past_seasons};
 use season_harness::calendar::closest_matches;
@@ -102,6 +103,43 @@ fn print_playing_time(seed: u64, world: &Game, records: &SeasonRecords) {
     }
 }
 
+/// The clubs whose keepers were all under sixteen on 1 July of `year`, and how many of their matches
+/// `played` has with somebody else in goal: those none of its keepers was called up for.
+fn print_clubs_without_a_keeper(seed: u64, played: &Game, year: i32) {
+    let first_of_july = season_midpoint(year);
+    let mut keepers: BTreeMap<&str, Vec<&Player>> = BTreeMap::new();
+    for player in &played.players {
+        if player.natural_position == Position::Goalkeeper
+            && let Some(club) = player.team_id.as_deref()
+        {
+            keepers.entry(club).or_default().push(player);
+        }
+    }
+    let under_sixteen =
+        |player: &&Player| age_on(first_of_july, &player.date_of_birth).is_some_and(|age| age < 16);
+    keepers.retain(|_, of_club| of_club.iter().all(under_sixteen));
+
+    let without_one: usize = keepers
+        .iter()
+        .map(|(club, of_club)| {
+            let matches = played
+                .competitions
+                .iter()
+                .flat_map(|competition| &competition.fixtures)
+                .filter(|fixture| fixture.result.is_some())
+                .filter(|fixture| fixture.home_team_id == *club || fixture.away_team_id == *club)
+                .count();
+            let kept: u32 = of_club.iter().map(|player| player.stats.appearances).sum();
+            matches.saturating_sub(kept as usize)
+        })
+        .sum();
+    eprintln!(
+        "P809 seed {seed}, {year}: {} clubs with no keeper of sixteen or more, {without_one} \
+         matches with an outfield player in goal",
+        keepers.len()
+    );
+}
+
 fn measure(seed: u64) {
     let spec = WorldSpec::shipped(seed);
     let world = spec.build_as_the_app_does().expect("the world builds");
@@ -136,9 +174,11 @@ fn measure(seed: u64) {
             records.awards.len()
         );
         print_playing_time(seed, &world, records);
-        // The records keep no dates, so the season is played once more to look at its calendar.
+        // The records keep neither dates nor squads, so the season is played once more to look at them.
         let year = i32::try_from(records.season).expect("a year");
-        let closest = closest_matches(&play_on_a_copy(&world, year));
+        let played = play_on_a_copy(&world, year);
+        print_clubs_without_a_keeper(seed, &played, year);
+        let closest = closest_matches(&played);
         eprintln!(
             "P809 seed {seed}, {}: two matches of a club are at least {closest:?} days apart",
             records.season
@@ -149,7 +189,8 @@ fn measure(seed: u64) {
 /// Given the shipped world, on two seeds
 /// When the three seasons before its career are played on three threads and on one
 /// Then the time and memory they take are reported, with the share of adults without a match, the
-///      appearances by age and the closest two matches of a club
+///      appearances by age, the clubs without a keeper old enough and the closest two matches of a
+///      club
 #[test]
 #[ignore = "measurement, run by hand in release mode"]
 fn the_cost_and_the_look_of_the_seasons_before_a_career() {
