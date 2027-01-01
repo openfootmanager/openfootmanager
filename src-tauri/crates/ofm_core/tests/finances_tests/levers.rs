@@ -197,3 +197,33 @@ fn a_club_less_than_one_percent_over_its_wage_budget_can_run_a_marketing_campaig
 
     assert!(finances::request_marketing_campaign(&mut game, "team1").is_ok());
 }
+
+/// Given test FC just over its wage budget, with little cash, and wages its standing income exactly
+///       covers, so its runway is safe only while that income is counted
+/// When the weekly finances run
+/// Then the director's message offers the levers the Finances tab opens, and no other
+#[test]
+fn the_directors_message_offers_the_levers_the_finances_tab_opens() {
+    let mut game = make_monday_game();
+    let standing = standing_income(&game, "team1");
+    let others = finances::calc_wages(&game, "team1") - 1_000;
+    game.players[0].stage_wage(u32::try_from(standing - others).unwrap());
+    game.teams[0].wage_budget = standing - 10;
+    game.teams[0].finance = 10_000;
+
+    finances::process_weekly_finances(&mut game);
+
+    let tab = finances::finance_action_previews(&game, "team1").expect("the club has a tab");
+    let opened: Vec<&str> = [
+        (tab.board_support.is_some(), "lever_board_support"),
+        (tab.sponsor_pitch.is_some(), "lever_sponsor_pitch"),
+        (tab.marketing_campaign.is_some(), "lever_marketing_campaign"),
+    ]
+    .into_iter()
+    .filter_map(|(is_open, lever)| is_open.then_some(lever))
+    .collect();
+    assert_eq!(opened, ["lever_sponsor_pitch", "lever_marketing_campaign"]);
+    let messages = lever_messages(&game);
+    assert_eq!(messages.len(), 1);
+    assert_eq!(offered_levers(messages[0]), opened);
+}
