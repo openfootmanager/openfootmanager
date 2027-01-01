@@ -1,27 +1,22 @@
 //! What a club earns and spends over the seasons, by where it plays (#669, #670): the AI clubs in the
 //! player's own league (the one the gate reads), the AI clubs in every other league, and the
-//! player's own club, each season. CLUB rows also give each club's six metrics (#524). DEBT rows give
-//! the computer clubs below zero and DEBTCLUB rows each of them (#1535). FALLEN follows each
-//! from its first negative season end through recovery. The FIRSTDEBT row says when the
-//! first one went there and holds one hash of the world week by week until then: two games that
-//! differ only in what a club in debt may do print the same row.
+//! player's own club, each season. CLUB rows also give each club's six metrics (#524). The DEBT row
+//! counts the computer clubs below zero and what the world around them looks like, and a FALLEN row
+//! follows each club that ever ended a season there (#1535, `season_harness::debt`).
 //!
 //! OFM_CLUB_BOUNDS optionally maps field names to inclusive `[minimum, maximum]` pairs in JSON.
 //! Leave it unset until this seed's distribution has been measured. Never pool seeds.
 //!
 //! `OFM_MEASURE_SEASONS=8 cargo test --release --manifest-path src-tauri/Cargo.toml -p season-harness --test measure_economy -- --ignored --nocapture`
 
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::time::Instant;
 
 use domain::finance::CashKind;
-use domain::stats::StatsState;
 use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::game::Game;
 use season_harness::debt::DebtLog;
 use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
 use season_harness::economy::{ClubGroup, ClubSeason, EconomyLog, INCOME_KINDS};
-use season_harness::fingerprint::{Cadence, Trail};
 use season_harness::invariants::{Invariants, Violation};
 use season_harness::worlds::WorldSpec;
 
@@ -196,8 +191,6 @@ struct Printing {
     world: &'static str,
     log: EconomyLog,
     debt: DebtLog,
-    /// What happened before any computer club was in debt. None once one is.
-    before_any_debt: Option<Trail>,
     started: Instant,
 }
 
@@ -207,7 +200,6 @@ impl Printing {
             world,
             log: EconomyLog::with_bounds(bounds),
             debt: DebtLog::default(),
-            before_any_debt: Some(Trail::new(Cadence::Weekly)),
             started: Instant::now(),
         }
     }
@@ -218,9 +210,6 @@ impl Printing {
         };
         let world = self.world;
         eprintln!("DEBT world={world} seed={seed} season={season} {debt}");
-        for club in &debt.clubs {
-            eprintln!("DEBTCLUB world={world} seed={seed} season={season} {club}");
-        }
         for club in &debt.fallen {
             eprintln!("{}", club.line(world, seed, season));
         }
@@ -228,34 +217,6 @@ impl Printing {
 }
 
 impl SeasonObserver for Printing {
-    fn on_stats_captured(&mut self, stats: &StatsState) {
-        if let Some(trail) = &mut self.before_any_debt {
-            trail.on_stats_captured(stats);
-        }
-    }
-
-    fn on_day_end(&mut self, game: &Game, season: u32, day: u32) {
-        self.debt.on_day_end(game, season, day);
-        let Some(first_day) = self.debt.first_day else {
-            if let Some(trail) = &mut self.before_any_debt {
-                trail.on_day_end(game, season, day);
-            }
-            return;
-        };
-        if let Some(trail) = self.before_any_debt.take() {
-            let text = trail.text();
-            let mut hasher = DefaultHasher::new();
-            text.hash(&mut hasher);
-            eprintln!(
-                "FIRSTDEBT world={} seed={} day={first_day} weeks={} hash={:016x}",
-                self.world,
-                game.seed,
-                text.lines().count(),
-                hasher.finish()
-            );
-        }
-    }
-
     fn check_season(&self, season: u32) -> Result<(), Violation> {
         self.log.check_season(season)
     }
@@ -312,7 +273,7 @@ fn printing_the_report_preserves_the_bound_failure() {
 ///      club are printed with their median income by kind, wages, upkeep, operating result, wage
 ///      over revenue (median and 90th percentile), the share with no gate or no sponsor income, the
 ///      share whose football lost money, the share with cash below zero and their median cash. The
-///      computer clubs below zero are printed one by one.
+///      computer clubs that have ever ended a season below zero are printed one by one.
 #[test]
 #[ignore = "measurement, run by hand in release mode"]
 fn what_clubs_earn_over_the_seasons() {
