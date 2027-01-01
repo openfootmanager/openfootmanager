@@ -14,6 +14,8 @@ mod envelope_rollover;
 mod league_awards;
 #[path = "end_of_season_tests/manager_without_a_club.rs"]
 mod manager_without_a_club;
+#[path = "end_of_season_tests/mid_season_job.rs"]
+mod mid_season_job;
 #[path = "end_of_season_tests/national_calendar.rs"]
 mod national_calendar;
 #[path = "end_of_season_tests/player_statistics.rs"]
