@@ -1870,6 +1870,40 @@ mod tests {
         );
     }
 
+    /// Given a manager the board sacks today
+    /// When he continues, and the reply is sent
+    /// Then it says so, with the game he is out of work in and the nulls of a day that passed
+    #[test]
+    fn the_text_of_a_day_in_a_mode_that_sacks_the_manager() {
+        let text = text_in_mode("live", make_game_about_to_sack_the_manager());
+
+        assert!(text.starts_with(r#"{"action":"fired","game":{"#));
+        let (_, after_the_game) = text
+            .rsplit_once(r#"},"snapshot":"#)
+            .expect("the snapshot follows the game");
+        assert!(
+            after_the_game.starts_with(
+                r#"null,"fixture_index":null,"competition_id":null,"fixture_id":null,"mode":null,"round_summary":"#
+            ),
+            "{after_the_game}"
+        );
+        let reply: Value = serde_json::from_str(&text).expect("a reply is JSON");
+        assert!(reply["game"]["manager"]["team_id"].is_null());
+    }
+
+    /// Given a manager who left his club on an earlier day, sacked or by his own choice
+    /// When he continues without one
+    /// Then the day just passes: it did not sack him
+    #[test]
+    fn a_manager_out_of_work_is_not_sacked_again_by_a_continue() {
+        let mut game = make_game_about_to_sack_the_manager();
+        game.manager.fire("2025-06-10");
+
+        let text = text_in_mode("delegate", game);
+
+        assert!(text.starts_with(r#"{"action":"advanced","game":{"#));
+    }
+
     /// Given the user's match today
     /// When he opens it live, and the reply is sent
     /// Then it has the match, and a null for the game

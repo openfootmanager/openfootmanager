@@ -162,7 +162,12 @@ export function useAdvanceTime(
         });
       } else {
         setGameState(result.game);
-        showStaticDigest(buildDigestEntries(result.game, sinceDate, result.results), null);
+        const isSacked = result.action === "fired";
+        if (isSacked) setShowFiredModal(true);
+        showStaticDigest(
+          buildDigestEntries(result.game, sinceDate, result.results),
+          isSacked ? { kind: "fired" } : null,
+        );
       }
     } catch (err) {
       if (!rejoinMatchInProgress(err)) console.error("Failed to advance time:", err);

@@ -3,6 +3,7 @@ use log::info;
 use serde::Serialize;
 use ts_rs::TS;
 
+use super::dismissal::JobAtStart;
 use crate::commands::round_summary::{build_round_summary_dto, RoundSummaryDto};
 use ofm_core::advance_results::{collect_advance_results, AdvanceMatchResult};
 use ofm_core::game::Game;
@@ -10,8 +11,8 @@ use ofm_core::live_match_manager::{self, MatchMode};
 use ofm_core::state::{Career, StateManager};
 use ofm_core::turn::{build_cup_round_summaries, CupRoundSummary};
 
-/// How a day advanced in a mode ended. Both endings are sent with the same fields, and a field that
-/// only the other one fills is sent as null, which is what `()` is in JSON.
+/// How a day advanced in a mode ended. Every ending is sent with the same fields, and a field that
+/// only another one fills is sent as null, which is what `()` is in JSON.
 #[derive(Debug, Clone, Serialize, TS)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum ModeAdvanceOutcome {
@@ -35,6 +36,42 @@ pub enum ModeAdvanceOutcome {
         fixture_id: (),
         mode: (),
     },
+    /// The day passed, and the board sacked the manager that day.
+    Fired {
+        game: Box<Game>,
+        snapshot: (),
+        fixture_index: (),
+        competition_id: (),
+        fixture_id: (),
+        mode: (),
+    },
+}
+
+impl ModeAdvanceOutcome {
+    /// The ending of a day that passed and left `game`, begun by the manager with `job`.
+    fn of_a_passed_day(game: &Game, job: JobAtStart) -> Self {
+        let sacked = job.was_lost(game);
+        let game = Box::new(game.clone());
+        if sacked {
+            Self::Fired {
+                game,
+                snapshot: (),
+                fixture_index: (),
+                competition_id: (),
+                fixture_id: (),
+                mode: (),
+            }
+        } else {
+            Self::Advanced {
+                game,
+                snapshot: (),
+                fixture_index: (),
+                competition_id: (),
+                fixture_id: (),
+                mode: (),
+            }
+        }
+    }
 }
 
 /// What advancing in a mode answers: how the day ended, and what it brought.
@@ -99,6 +136,7 @@ fn advance_day_in_mode(
     captures: &mut Vec<domain::stats::StatsState>,
 ) -> Result<AdvancedDay, String> {
     let today = game.clock.today();
+    let job = JobAtStart::of(game);
     // Before anything is played, so a round drawn by today's results is known to be new.
     ofm_core::turn::begin_day(game);
     let round_context = ofm_core::matchday::user_league_round_context(game);
@@ -110,14 +148,14 @@ fn advance_day_in_mode(
     );
     match (mode, user_fixture) {
         ("live" | "spectator", Some(fixture)) => {
-            advance_live_matchday(game, mode, fixture, today, round_context, captures)
+            advance_live_matchday(game, mode, fixture, today, round_context, job, captures)
         }
         ("delegate", Some(fixture)) => {
-            advance_delegated_matchday(game, fixture, today, round_context, captures)
+            advance_delegated_matchday(game, fixture, today, round_context, job, captures)
                 .map(|response| (response, None))
         }
         _ => Ok((
-            advance_simulated_day(game, mode, today, round_context, captures),
+            advance_simulated_day(game, mode, today, round_context, job, captures),
             None,
         )),
     }
@@ -131,6 +169,7 @@ fn advance_live_matchday(
     fixture: (Option<usize>, usize),
     today: Day,
     round_context: Option<LeagueRoundContext>,
+    job: JobAtStart,
     captures: &mut Vec<domain::stats::StatsState>,
 ) -> Result<AdvancedDay, String> {
     let (competition_index, index) = fixture;
@@ -164,7 +203,7 @@ fn advance_live_matchday(
                 ) {
                     let round_summary =
                         round_context.and_then(|context| build_round_summary_dto(game, &context));
-                    return Ok((advanced_day_response(game, today, round_summary), None));
+                    return Ok((advanced_day_response(game, today, round_summary, job), None));
                 }
                 game.league = mirror_before_the_swap;
                 return Err(error);
@@ -222,6 +261,7 @@ fn advance_delegated_matchday(
     fixture: (Option<usize>, usize),
     today: Day,
     round_context: Option<LeagueRoundContext>,
+    job: JobAtStart,
     captures: &mut Vec<domain::stats::StatsState>,
 ) -> Result<AdvanceTimeWithModeResponse, String> {
     let (competition_index, index) = fixture;
@@ -246,7 +286,7 @@ fn advance_delegated_matchday(
         .or(round_context)
         .and_then(|context| build_round_summary_dto(game, &context));
 
-    Ok(advanced_day_response(game, today, round_summary))
+    Ok(advanced_day_response(game, today, round_summary, job))
 }
 
 fn advance_simulated_day(
@@ -254,6 +294,7 @@ fn advance_simulated_day(
     mode: &str,
     today: Day,
     round_context: Option<LeagueRoundContext>,
+    job: JobAtStart,
     captures: &mut Vec<domain::stats::StatsState>,
 ) -> AdvanceTimeWithModeResponse {
     info!(
@@ -268,25 +309,19 @@ fn advance_simulated_day(
         .as_ref()
         .and_then(|context| build_round_summary_dto(game, context));
 
-    advanced_day_response(game, today, round_summary)
+    advanced_day_response(game, today, round_summary, job)
 }
 
 fn advanced_day_response(
     game: &Game,
     today: Day,
     round_summary: Option<RoundSummaryDto>,
+    job: JobAtStart,
 ) -> AdvanceTimeWithModeResponse {
     let today = today.to_iso();
     let results = collect_advance_results(game, &today);
     AdvanceTimeWithModeResponse {
-        outcome: ModeAdvanceOutcome::Advanced {
-            game: Box::new(game.clone()),
-            snapshot: (),
-            fixture_index: (),
-            competition_id: (),
-            fixture_id: (),
-            mode: (),
-        },
+        outcome: ModeAdvanceOutcome::of_a_passed_day(game, job),
         round_summary,
         cup_round_summaries: build_cup_round_summaries(game, &today),
         results,
@@ -296,7 +331,7 @@ fn advanced_day_response(
 
 #[cfg(test)]
 mod tests {
-    use super::{advance_time_with_mode, ModeAdvanceOutcome};
+    use super::{advance_time_with_mode, JobAtStart, ModeAdvanceOutcome};
     use domain::date::Day;
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League};
     use domain::manager::Manager;
@@ -424,7 +459,7 @@ mod tests {
     }
 
     fn cup_ties_in_response(game: &Game, today: Day) -> Vec<String> {
-        super::advanced_day_response(game, today, None)
+        super::advanced_day_response(game, today, None, JobAtStart::of(game))
             .cup_round_summaries
             .iter()
             .flat_map(|summary| summary.results.iter().map(|r| r.result.fixture_id.clone()))
@@ -469,6 +504,7 @@ mod tests {
             &game,
             game.clock.today(),
             super::build_round_summary_dto(&game, &context),
+            JobAtStart::of(&game),
         );
         assert!(response.round_summary.is_some());
         assert_eq!(response.cup_round_summaries.len(), 1);
@@ -672,6 +708,41 @@ mod tests {
         );
     }
 
+    /// Advances the match day of a manager whose board has had enough in `mode`, with nobody at his
+    /// club for the match, and gives the day's ending.
+    fn ending_of_a_forfeit_that_sacks_him(mode: &str) -> ModeAdvanceOutcome {
+        let state = state_on_a_match_day_with_nobody_at("eng-00");
+        state.update_game(|game| {
+            game.manager.satisfaction = 0;
+            game.manager.warning_stage = 2;
+        });
+
+        advance_time_with_mode(&state, ofm_core::state::Career::Active, mode)
+            .expect("the day goes on")
+            .outcome
+    }
+
+    /// **Given** a manager the board sacks on the day of his match, which his club has nobody for,
+    /// **when** he goes to play it,
+    /// **then** the forfeited day ends in his sacking: no match opens, so no match screen can tell
+    /// him.
+    #[test]
+    fn a_forfeited_live_match_says_that_the_manager_was_sacked() {
+        let ending = ending_of_a_forfeit_that_sacks_him("live");
+
+        assert!(matches!(ending, ModeAdvanceOutcome::Fired { .. }));
+    }
+
+    /// **Given** a manager the board sacks on the day of his match,
+    /// **when** he leaves the match to his assistant,
+    /// **then** the day ends in his sacking.
+    #[test]
+    fn a_delegated_match_day_says_that_the_manager_was_sacked() {
+        let ending = ending_of_a_forfeit_that_sacks_him("delegate");
+
+        assert!(matches!(ending, ModeAdvanceOutcome::Fired { .. }));
+    }
+
     fn assert_lost_when_the_users_club_has_nobody(mode: &str) {
         assert_forfeited_when_advanced(mode, "eng-00", (0, 3), "be.msg.matchForfeited.subject.us");
     }
@@ -769,6 +840,7 @@ mod tests {
         // What the day-start code happened to leave staged in the legacy slot.
         let staged = league("staged-elsewhere", Vec::new());
         let mut game = game_with(vec![ours], Some(staged));
+        let job = JobAtStart::of(&game);
 
         let outcome = super::advance_live_matchday(
             &mut game,
@@ -776,6 +848,7 @@ mod tests {
             (Some(0), 9),
             Day::from_ymd(2036, 5, 1).unwrap(),
             None,
+            job,
             &mut Vec::new(),
         );
 
