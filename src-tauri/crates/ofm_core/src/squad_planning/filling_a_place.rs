@@ -840,6 +840,18 @@ mod tests {
         assert!(!may(&game));
     }
 
+    /// Given the same lower club, and the youngster's club with a match today
+    /// When it is asked whether a kick-off may bring someone in
+    /// Then it may: he stays with his club today, and can come on another day
+    #[test]
+    fn a_kick_off_may_bring_a_youngster_whose_club_plays_today() {
+        let game = emergency_with_another_clubs_match(domain::league::FixtureStatus::Scheduled);
+
+        assert!(crate::squad_floor::a_kick_off_may_bring_someone_in(
+            &game, "ai"
+        ));
+    }
+
     /// Given the same gap and youngster at a club that is not among the lowest third
     /// When it fills the gap
     /// Then he stays where he is

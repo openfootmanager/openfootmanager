@@ -33,10 +33,19 @@ fn delegated_candidates(game: &Game, team_id: &str, player_ids: Option<Vec<Strin
         })
         .map(|(index, _)| index)
         .collect();
+    order_candidates(game, team_id, &books, &mut candidates);
+    candidates
+}
+
+fn order_candidates(
+    game: &Game,
+    team_id: &str,
+    books: &crate::club_books::ClubBooks,
+    candidates: &mut [usize],
+) {
     let club = books.club(team_id);
     let seniors = crate::squad_floor::senior_counts_among(game, team_id, club);
-    crate::ai_contracts::order_renewals(game, team_id, club, seniors, &mut candidates);
-    candidates
+    crate::ai_contracts::order_renewals(game, team_id, club, seniors, candidates);
 }
 
 pub fn delegate_renewals(
@@ -65,7 +74,7 @@ pub fn delegate_renewals(
     let current_date = game.clock.today();
     let today = current_date.to_iso();
     let max_years = options.max_contract_years.max(1);
-    let candidate_indices = delegated_candidates(game, &team.id, options.player_ids);
+    let mut waiting = delegated_candidates(game, &team.id, options.player_ids);
     let mut report = DelegatedRenewalReport {
         success_count: 0,
         failure_count: 0,
@@ -73,7 +82,8 @@ pub fn delegate_renewals(
         cases: Vec::new(),
     };
 
-    for player_index in candidate_indices {
+    while !waiting.is_empty() {
+        let player_index = waiting.remove(0);
         let player = &game.players[player_index];
         let expected_wage = renewal_ask(player, &team, current_date);
         let expected_years = expected_renewal_years(player, current_date);
@@ -180,6 +190,9 @@ pub fn delegate_renewals(
                 current_date,
                 crate::contracts::RenewalAgreedBy::Assistant,
             )?;
+            // He may have taken the place the next one was needed for.
+            let books = crate::club_books::ClubBooks::of(game);
+            order_candidates(game, &team.id, &books, &mut waiting);
             let player = &game.players[player_index];
 
             report.success_count += 1;
@@ -452,6 +465,79 @@ mod tests {
         };
         assert_eq!(wages(&mut game), (8_000, 1_000));
         assert_eq!(wages(&mut reversed), (8_000, 1_000));
+    }
+
+    /// Given a club a keeper short of the minimum once the season ends, its best expiring keeper not
+    /// open to talks, another keeper and a better forward who both want a rise, and room for one,
+    /// when the assistant handles all three, then the other keeper gets the rise and the forward none.
+    #[test]
+    fn a_keeper_who_will_not_talk_takes_nobodys_turn() {
+        use crate::squad_planning::test_fixtures::{found, player, today, world};
+
+        let mut game = world();
+        let mut assistant = Staff::new(
+            "assistant".into(),
+            "A".into(),
+            "Assistant".into(),
+            "1985-01-01".into(),
+            StaffRole::AssistantManager,
+            StaffAttributes {
+                coaching: 90,
+                judging_ability: 90,
+                judging_potential: 90,
+                physiotherapy: 30,
+            },
+        );
+        assistant.team_id = Some("user".into());
+        game.staff.push(assistant);
+        game.players.retain(|p| {
+            !matches!(
+                p.id.as_str(),
+                "user_Goalkeeper1" | "user_Goalkeeper2" | "user_Forward3"
+            )
+        });
+        for n in 0..5 {
+            let id = format!("cover{n}");
+            game.players
+                .push(player(&id, "user", Position::Midfielder, 60, 26, 1_000));
+        }
+        for (id, position, ovr) in [
+            ("silent_keeper", Position::Goalkeeper, 70),
+            ("keeper", Position::Goalkeeper, 50),
+            ("forward", Position::Forward, 51),
+        ] {
+            game.players.push(player(id, "user", position, ovr, 27, 6));
+        }
+        let silent = game.players.iter_mut().find(|p| p.id == "silent_keeper");
+        silent.unwrap().morale_core.renewal_state = Some(ContractRenewalState {
+            status: RenewalSessionStatus::Blocked,
+            ..Default::default()
+        });
+        let ask = |id: &str| renewal_ask(found(&game, id), &game.teams[0], today());
+        let (keepers_ask, forwards_ask) = (ask("keeper"), ask("forward"));
+        assert!(forwards_ask >= keepers_ask);
+        // The wage limit is 110% of the budget: today's bill and the forward's rise, no more.
+        let one_rise = i64::from(forwards_ask) - 1_000;
+        game.teams[0].wage_budget =
+            (crate::finances::calc_wages(&game, "user") + one_rise) * 100 / 110 + 1;
+
+        let report = delegate_renewals(
+            &mut game,
+            DelegatedRenewalOptions {
+                player_ids: None,
+                max_wage_increase_pct: 5_000,
+                max_contract_years: 3,
+            },
+        )
+        .unwrap();
+
+        assert_eq!(report.success_count, 1);
+        assert_eq!(found(&game, "keeper").wage(), keepers_ask);
+        let forward = report.cases.iter().find(|case| case.player_id == "forward");
+        assert_eq!(
+            forward.unwrap().note_key.as_deref(),
+            Some("be.msg.delegatedRenewals.notes.boardWagePolicy")
+        );
     }
 
     /// Given an assistant rated 82 coaching, 76 and 74 judging (quality 77), and a player with

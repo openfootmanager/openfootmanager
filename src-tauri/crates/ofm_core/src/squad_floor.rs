@@ -180,14 +180,6 @@ impl StayingSeniors {
         seniors[group] += 1;
         !can_spare_one(seniors, &player.position)
     }
-
-    /// Counts `player` among those who stay, as if he had his new contract already, so that the next
-    /// one is asked about with him there.
-    pub(crate) fn count_on(&mut self, team_id: &str, player: &Player) {
-        if !counts_as_staying(player, team_id, self.season_end) {
-            self.counts[group_index(&player.position)] += 1;
-        }
-    }
 }
 
 /// Whether `player` is `team_id`'s own senior, out on loan to another club, whose loan ends on or
@@ -847,7 +839,8 @@ pub(crate) fn a_kick_off_may_bring_someone_in(game: &Game, team_id: &str) -> boo
     if shortfall.is_empty() {
         return false;
     }
-    let books = PlanningBooks::for_emergency(game);
+    // Of whatever day: a youngster whose club plays today can come on another.
+    let books = PlanningBooks::of(game);
     shortfall.iter().any(|(shortage, _)| {
         MIN_PLAYERS_PER_GROUP.iter().any(|(group, _)| {
             is_short_in(shortage, group) && has_someone_to_bring_in(game, team, group, &books)
