@@ -241,6 +241,7 @@ fn players_lost(
         lost,
         side: side_name(side),
         needs_keeper,
+        faces_penalty: needs_keeper && snapshot.penalty_to_take == Some(side.opposite()),
         on_the_pitch: on_the_pitch.len(),
         can_come_on: bench
             .iter()
@@ -1580,6 +1581,42 @@ mod tests {
         assert!(match_step(Arc::clone(&app.ctx), 1).is_ok());
         let after = match_snapshot(Arc::clone(&app.ctx)).expect("a match is on");
         assert_eq!(after.empty_goal, None);
+    }
+
+    /// Given the agent's goal empty after its goalkeeper was sent off, and a penalty waiting for
+    ///       the other side, for the agent's own or for nobody,
+    /// When the agent is told of the step that ended with it, and reads the match snapshot,
+    /// Then both say that whoever goes in goal faces a penalty, only when the other side takes it.
+    #[test]
+    fn an_agent_is_told_of_a_penalty_waiting_for_its_empty_goal() {
+        use engine::Side;
+        let app = app_in_a_live_match();
+        let keeper = send_off_the_agents_goalkeeper(&app);
+        let mut snapshot = app
+            .ctx
+            .state_manager
+            .with_live_match(|session| session.snapshot())
+            .expect("a live match");
+        let incidents = [engine::MatchIncident {
+            kind: engine::IncidentKind::SentOff,
+            player_id: keeper,
+        }];
+
+        for (kicker, faces_it) in [
+            (Some(Side::Away), true),
+            (Some(Side::Home), false),
+            (None, false),
+        ] {
+            snapshot.penalty_to_take = kicker;
+            let told = stopped_for(&snapshot, Some(Side::Home), &incidents)
+                .expect("the step stopped for the goalkeeper");
+            let read = snapshot_view(&snapshot, Some(Side::Home))
+                .empty_goal
+                .expect("the goal is empty");
+
+            assert_eq!(told.faces_penalty, faces_it, "{kicker:?}");
+            assert_eq!(read.faces_penalty, faces_it, "{kicker:?}");
+        }
     }
 
     /// Given a player of each side off the pitch, one sent off and one injured,

@@ -94,6 +94,9 @@ pub struct PlayersLost {
     pub side: String,
     /// Nobody is in goal, so the match does not go on until somebody is.
     pub needs_keeper: bool,
+    /// The other side has a penalty waiting, and takes it against whoever goes in goal.
+    #[serde(default)]
+    pub faces_penalty: bool,
     pub on_the_pitch: usize,
     /// The bench players a substitution would bring on now.
     pub can_come_on: Vec<PlayerChoice>,
@@ -125,6 +128,12 @@ impl fmt::Display for PlayersLost {
                 f,
                 "\nNobody is in your goal. `match_step` is refused until somebody is."
             )?;
+            if self.faces_penalty {
+                writeln!(
+                    f,
+                    "The other side has a penalty to take. Whoever goes in goal faces it in the next minute."
+                )?;
+            }
         } else {
             writeln!(
                 f,
@@ -470,20 +479,26 @@ mod players_lost_tests {
         .to_string()
     }
 
+    /// What the agent at home can do with its goalkeeper sent off, for a penalty or not.
+    fn empty_goal(faces_penalty: bool) -> PlayersLost {
+        PlayersLost {
+            lost: vec![off("Home", "Ana", "sent off")],
+            side: "Home".to_string(),
+            needs_keeper: true,
+            faces_penalty,
+            on_the_pitch: 10,
+            can_come_on: vec![choice("Bo", "Goalkeeper")],
+            can_go_in_goal: vec![choice("Cy", "Defender")],
+        }
+    }
+
     /// Given a step that ended because the agent's goalkeeper was sent off,
     /// When the agent reads it,
     /// Then it says the match waits, and names who can go in goal and who can come on, each with
     /// the command that does it.
     #[test]
     fn a_step_that_left_an_empty_goal_says_how_to_fill_it() {
-        let text = advanced(Some(PlayersLost {
-            lost: vec![off("Home", "Ana", "sent off")],
-            side: "Home".to_string(),
-            needs_keeper: true,
-            on_the_pitch: 10,
-            can_come_on: vec![choice("Bo", "Goalkeeper")],
-            can_go_in_goal: vec![choice("Cy", "Defender")],
-        }));
+        let text = advanced(Some(empty_goal(false)));
 
         assert!(text.contains("- Home: Ana [Ana-id], sent off"), "{text}");
         assert!(text.contains("`match_step` is refused until"), "{text}");
@@ -495,6 +510,23 @@ mod players_lost_tests {
         assert!(text.contains("Bo [Bo-id] (Goalkeeper)"), "{text}");
     }
 
+    /// Given a goalkeeper sent off for a penalty, and one sent off for another foul,
+    /// When the agent reads the step that ended with it,
+    /// Then only the first says that whoever goes in goal faces a penalty.
+    #[test]
+    fn an_empty_goal_says_when_a_penalty_is_waiting() {
+        let (penalty, none) = (
+            advanced(Some(empty_goal(true))),
+            advanced(Some(empty_goal(false))),
+        );
+
+        assert!(
+            penalty.contains("Whoever goes in goal faces it in the next minute"),
+            "{penalty}"
+        );
+        assert!(!none.contains("penalty"), "{none}");
+    }
+
     /// Given a step that ended because an outfielder was injured with no substitution left,
     /// When the agent reads it,
     /// Then it says the next step plays on, with how many, and offers neither command.
@@ -504,6 +536,7 @@ mod players_lost_tests {
             lost: vec![off("Away", "Ana", "injured")],
             side: "Away".to_string(),
             needs_keeper: false,
+            faces_penalty: false,
             on_the_pitch: 10,
             can_come_on: Vec::new(),
             can_go_in_goal: Vec::new(),
