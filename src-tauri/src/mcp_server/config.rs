@@ -93,6 +93,8 @@ impl McpMode {
                 "game_export_world",
                 "game_exit",
                 "game_load_save",
+                // The shared folder can hold a player's careers and their pre-upgrade copies.
+                "game_delete_save",
                 // The raw dump holds every club's players and finances; competition agents follow
                 // the same knowledge rule as players (maintainer ruling, 22 Oct).
                 "info_game_state",
@@ -439,7 +441,7 @@ mod tests {
     }
 
     /// Given competition mode, when the mode restrictions are collected,
-    /// then the six setup tools, the two state dumps and the match report are hidden.
+    /// then setup, save deletion, the two state dumps and the match report are hidden.
     #[test]
     fn competition_hides_the_setup_tools_and_the_state_dumps() {
         assert_eq!(
@@ -451,6 +453,7 @@ mod tests {
                 "game_export_world",
                 "game_exit",
                 "game_load_save",
+                "game_delete_save",
                 "info_game_state",
                 "dev_full_game_state",
                 "info_match_report",
