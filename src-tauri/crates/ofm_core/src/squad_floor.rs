@@ -99,7 +99,7 @@ fn coming_season_end(today: Day) -> Day {
 /// date, a contract with its end, both read as dates (saves keep them unpadded as well as padded,
 /// which compare differently as text). A contract with no end on record, or one that cannot be
 /// read, is an unknown, never an expiry (the ledger's rule), so he stays.
-pub(crate) fn stays_past(player: &Player, season_end: Day) -> bool {
+pub fn stays_past(player: &Player, season_end: Day) -> bool {
     let end = match &player.active_loan {
         Some(loan) => Some(loan.end_date.as_str()),
         None => player.contract_end(),

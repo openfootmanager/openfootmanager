@@ -16,14 +16,14 @@
 
 use domain::date::Day;
 use domain::manager::Manager;
-use domain::player::{Position, SquadRole};
+use domain::player::{Player, Position, SquadRole};
 use ofm_core::clock::GameClock;
 use ofm_core::game::Game;
 use ofm_core::generator::{
     DefinitionSources, WorldGenConfig, generate_world_data_seeded_with,
     repair_opening_youth_academies,
 };
-use ofm_core::squad_floor::squad_shortfall;
+use ofm_core::squad_floor::{squad_shortfall, stays_past};
 use ofm_core::turn;
 use std::collections::HashSet;
 
@@ -93,14 +93,31 @@ struct Census {
     free_agents: usize,
     /// Senior players at each AI club.
     ai_seniors: Vec<usize>,
+    /// Of those, the ones still there once the season's contracts have run out on 30 June. Whoever
+    /// replaces a player signs before he leaves, so for a few weeks a club holds them both.
+    ai_seniors_staying: Vec<usize>,
     /// Clubs that took no youngster into their academy at this season's end, the
     /// player's club among them.
     without_recruits: Vec<String>,
 }
 
+/// The senior players at each AI club that `counts` says to count.
+fn seniors_at_each_ai_club(game: &Game, counts: impl Fn(&Player) -> bool) -> Vec<usize> {
+    ai_clubs(game)
+        .iter()
+        .map(|club| {
+            game.players
+                .iter()
+                .filter(|p| !p.retired && p.squad_role == SquadRole::Senior)
+                .filter(|p| p.team_id.as_deref() == Some(club.as_str()) && counts(p))
+                .count()
+        })
+        .collect()
+}
+
 /// The census at a season's end, `before` being the players there before its
-/// turnover ran on `season_end`.
-fn census(game: &Game, before: &HashSet<String>, season_end: &str) -> Census {
+/// turnover ran on `season_end`, and `contracts_end` the day its contracts run out.
+fn census(game: &Game, before: &HashSet<String>, season_end: &str, contracts_end: Day) -> Census {
     let active: Vec<_> = game.players.iter().filter(|p| !p.retired).collect();
     let took_someone = |club: &str| {
         game.players.iter().any(|p| {
@@ -119,16 +136,8 @@ fn census(game: &Game, before: &HashSet<String>, season_end: &str) -> Census {
             .collect(),
         active: active.len(),
         free_agents: active.iter().filter(|p| p.team_id.is_none()).count(),
-        ai_seniors: ai_clubs(game)
-            .iter()
-            .map(|club| {
-                active
-                    .iter()
-                    .filter(|p| p.team_id.as_deref() == Some(club.as_str()))
-                    .filter(|p| p.squad_role == SquadRole::Senior)
-                    .count()
-            })
-            .collect(),
+        ai_seniors: seniors_at_each_ai_club(game, |_| true),
+        ai_seniors_staying: seniors_at_each_ai_club(game, |p| stays_past(p, contracts_end)),
     }
 }
 
@@ -156,7 +165,10 @@ fn play_seasons(game: &mut Game, years: u32, label: &str) -> Vec<Census> {
                 squad_shortfall(game, &club)
             );
         }
-        censuses.push(census(game, &before, &today.to_iso()));
+        // Not "the coming 30 June": the first season here ends on 1 July, and a year of contracts
+        // would count as about to end.
+        let contracts_end = Day::from_ymd(2027 + year as i32, 6, 30).unwrap();
+        censuses.push(census(game, &before, &today.to_iso(), contracts_end));
     }
     censuses
 }
@@ -283,6 +295,32 @@ fn a_seeded_world_opens_with_the_same_pool() {
     assert_eq!(pool(&seeded_world(SEEDS[1])), pool(&seeded_world(SEEDS[1])));
 }
 
+/// Given an AI club's seniors on 1 June, one of them with a contract until 30 June and the others with
+///       a year more or two,
+/// when the census is taken, then all count among its seniors, and all but the first among those staying.
+#[test]
+fn a_contract_about_to_end_counts_for_the_floor_and_not_for_the_upper_limit() {
+    let mut game = seeded_world(SEEDS[0]);
+    game.clock.advance_days(335);
+    let club = ai_clubs(&game)[0].clone();
+    let mut ends = ["2027-06-30", "2028-06-30"].into_iter();
+    let mut seniors = 0;
+    for player in &mut game.players {
+        if player.team_id.as_deref() == Some(club.as_str())
+            && player.squad_role == SquadRole::Senior
+        {
+            player.stage_contract_end(Some(ends.next().unwrap_or("2029-06-30").to_string()));
+            seniors += 1;
+        }
+    }
+
+    let contracts_end = Day::from_ymd(2027, 6, 30).unwrap();
+    let census = census(&game, &HashSet::new(), "2027-06-01", contracts_end);
+
+    assert_eq!(census.ai_seniors[0], seniors);
+    assert_eq!(census.ai_seniors_staying[0], seniors - 1);
+}
+
 // --- Seasons -----------------------------------------------------------------
 
 /// Given seeded generated worlds, when twelve seasons are played — every day,
@@ -388,7 +426,9 @@ fn a_world_with_no_free_agents_and_no_academies_still_finishes_every_day() {
 /// world's population holds steady rather than draining: the number of active
 /// players stays within a band of where it started, the free-agent market is
 /// never emptied nor flooded, and every AI club's senior squad stays between
-/// the floor and a squad a club could actually pick from.
+/// the floor and a squad a club could actually pick from. The players whose
+/// contracts are about to end count for the floor and not for the upper limit
+/// (the maintainer's ruling, 1 Jan 2027, #1535).
 ///
 /// The bands are measured, not chosen. Over twelve seeds of this world the active players ran from
 /// 432 at the opening to about 480 by the sixth season and 415 by the twelfth, and every AI club kept
@@ -422,8 +462,15 @@ fn the_worlds_population_stays_stable_over_twelve_seasons() {
             );
             for &seniors in &census.ai_seniors {
                 assert!(
-                    (ofm_core::squad_floor::MIN_SENIOR_PLAYERS..=30).contains(&seniors),
+                    seniors >= ofm_core::squad_floor::MIN_SENIOR_PLAYERS,
                     "{label}: an AI club holds {seniors} seniors after season {year}"
+                );
+            }
+            for &staying in &census.ai_seniors_staying {
+                assert!(
+                    staying <= 30,
+                    "{label}: an AI club holds {staying} seniors after season {year}, without those \
+                     whose contracts are about to end"
                 );
             }
         }
