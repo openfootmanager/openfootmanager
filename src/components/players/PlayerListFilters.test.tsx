@@ -297,6 +297,21 @@ describe("PlayerListFilters", () => {
   });
 
   /**
+   * Given an age and a value already typed
+   * When the filters are drawn
+   * Then each box still has its name beside it: a number alone does not say what it bounds.
+   */
+  it("keeps each range box's name in sight once a number is typed", () => {
+    renderFilters({ age_min: 21, value_min: 5 }, { showValue: true });
+
+    for (const name of ["players.filterAgeMin", "players.filterValueMin (€)"]) {
+      const label = screen.getByText(name);
+      expect(label).toBeVisible();
+      expect(label).toHaveAttribute("for", screen.getByRole("spinbutton", { name }).id);
+    }
+  });
+
+  /**
    * Given a screen that does not ask for the value range, as the squad does not
    * When the filters are drawn
    * Then there is no value box: the screen would ignore what is typed in it.
