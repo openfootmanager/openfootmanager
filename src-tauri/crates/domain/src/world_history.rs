@@ -37,11 +37,18 @@ pub struct WorldHistoryArchive {
     #[ts(skip)]
     pub managers_seated_by_the_world: BTreeSet<String>,
     /// The ids of the players who came with a career when the world was given its past, until a
-    /// career begins in it. Every other player's seasons of that past are generated. No screen
+    /// career begins in it. Only the others have their seasons of that past on record. No screen
     /// reads it.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     #[ts(skip)]
     pub players_with_an_authored_career: BTreeSet<String>,
+    /// The first of the seasons before the career that were played when the world was built, and so
+    /// the first any player has on record, unless an author wrote of an earlier one. It stays as it
+    /// is for the whole career. `None` in a world without a past and in a save from before it was
+    /// kept. Screens read what it means for a player from `ofm_core::player_career`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(skip)]
+    pub first_played_season: Option<u32>,
 }
 
 /// What one league's awards need of a player who is no longer in the game when it ends.
@@ -102,8 +109,9 @@ pub struct WorldRivalry {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 pub struct HistoricalSeasonAwardsRecord {
     pub season: u32,
-    /// The league whose awards these are. `None` for a season generated before the career, whose
-    /// awards are across the whole world, and for a record from before the league was kept.
+    /// The league whose awards these are. `None` for awards across the whole world: those a save
+    /// from before the past was played was given, an author's, and a record from before the league
+    /// was kept.
     #[serde(default)]
     pub competition_id: Option<String>,
     #[serde(default)]
@@ -373,15 +381,17 @@ mod tests {
     }
 
     /// Given a world that seated a manager, still owes its managers a past from 2020 and has a player
-    ///       whose career an author wrote, and a save from before any of it was kept
+    ///       whose career an author wrote and played seasons from 2030, and a save from before any of
+    ///       it was kept
     /// When each is loaded
-    /// Then the first still knows all three, and the second none
+    /// Then the first still knows all four, and the second none
     #[test]
     fn what_a_world_knows_of_its_past_survives_a_save() {
         let world = WorldHistoryArchive {
             managers_owed_from: Some(2020),
             managers_seated_by_the_world: BTreeSet::from(["mgr_alpha".to_string()]),
             players_with_an_authored_career: BTreeSet::from(["striker".to_string()]),
+            first_played_season: Some(2030),
             ..Default::default()
         };
 

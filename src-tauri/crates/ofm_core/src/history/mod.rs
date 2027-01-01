@@ -83,6 +83,7 @@ fn fill_the_past(
     let first_played = start_year - played as i32;
     let first_season = first_played - generated as i32;
     game.world_history.managers_owed_from = Some(first_season as u32);
+    game.world_history.first_played_season = (played > 0).then_some(first_played as u32);
     note_authored_careers(game);
     let authored = game.world_history.rivalries.clone();
 

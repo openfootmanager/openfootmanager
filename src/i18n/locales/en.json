@@ -1974,6 +1974,7 @@
     "careerChartPrevious": "Previous season",
     "careerChartNext": "Next season",
     "noCareer": "No career history yet — first season.",
+    "earlierSeasonsNotRecorded": "Earlier seasons are not recorded.",
     "movementHistory": "Movement History",
     "noMovementHistory": "No transfer or loan movement recorded yet.",
     "movementPermanentTransfer": "Transfer",

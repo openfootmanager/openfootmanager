@@ -1973,6 +1973,7 @@
     "careerChartPrevious": "Vorherige Saison",
     "careerChartNext": "Nächste Saison",
     "noCareer": "Kein Karriereverlauf — erste Saison.",
+    "earlierSeasonsNotRecorded": "Frühere Saisons sind nicht erfasst.",
     "movementHistory": "Wechselhistorie",
     "noMovementHistory": "Noch keine Transfers oder Leihen verzeichnet.",
     "movementPermanentTransfer": "Fester Wechsel",

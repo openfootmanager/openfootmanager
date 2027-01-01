@@ -1973,6 +1973,7 @@
     "careerChartPrevious": "Предыдущий сезон",
     "careerChartNext": "Следующий сезон",
     "noCareer": "История карьеры пока пуста — это первый сезон.",
+    "earlierSeasonsNotRecorded": "Более ранние сезоны не записаны.",
     "movementHistory": "История переходов",
     "noMovementHistory": "Трансферы и аренды пока не зафиксированы.",
     "movementPermanentTransfer": "Трансфер",

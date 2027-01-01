@@ -1973,6 +1973,7 @@
     "careerChartPrevious": "上一赛季",
     "careerChartNext": "下一赛季",
     "noCareer": "暂无职业履历 — 首个赛季。",
+    "earlierSeasonsNotRecorded": "更早的赛季没有记录。",
     "movementHistory": "转会流动历史",
     "noMovementHistory": "还没有记录转会或租借流动。",
     "movementPermanentTransfer": "转会",

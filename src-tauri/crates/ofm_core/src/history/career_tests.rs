@@ -125,6 +125,7 @@ fn take_the_past_out(game: &mut Game) {
     }
     game.world_history.rivalries.clear();
     game.world_history.season_awards.clear();
+    game.world_history.first_played_season = None;
     // A manager with a past has been at his club since it began, so his board's grace is over.
     let today = game.clock.today().to_iso();
     for stint in &mut game.board.stints {
@@ -323,7 +324,8 @@ fn the_days_of_the_past_are_counted_to_their_end() {
 
 /// Given a world with three played seasons
 /// When a career begins at a Brazilian club, in the middle of England's season of 2032
-/// Then an English club's players have the two seasons that are over, and a Brazilian's all three
+/// Then an English club's players have the two seasons that are over, a Brazilian's all three, and
+///      the world still knows 2030 as the first season it played
 #[test]
 fn a_brazilian_start_leaves_europes_players_two_played_seasons() {
     let game = built(small_world(), 3, StartPhase::SeasonStart);
@@ -347,6 +349,7 @@ fn a_brazilian_start_leaves_europes_players_two_played_seasons() {
         seasons_of_players(&game, |player| in_brazil.contains(&player.id)),
         BTreeSet::from(PLAYED)
     );
+    assert_eq!(game.world_history.first_played_season, Some(2030));
 }
 
 /// Given a world with three past seasons

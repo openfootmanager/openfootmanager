@@ -1992,6 +1992,7 @@
     "careerChartPrevious": "Stagione precedente",
     "careerChartNext": "Stagione successiva",
     "noCareer": "Nessuno storico carriera per ora — prima stagione.",
+    "earlierSeasonsNotRecorded": "Le stagioni precedenti non sono registrate.",
     "movementHistory": "Storico movimenti",
     "noMovementHistory": "Nessun trasferimento o prestito ancora registrato.",
     "movementPermanentTransfer": "Trasferimento",
