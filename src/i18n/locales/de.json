@@ -2442,7 +2442,7 @@
       "putInGoal": "Feldspieler ins Tor stellen",
       "whoGoesInGoal": "Wer geht ins Tor?",
       "confirmInGoal": "{{player}} ins Tor stellen",
-      "changeShape": "Aufstellung ändern",
+      "changeShape": "Formation ändern",
       "playOnWith": "Mit {{players}} weiterspielen"
     },
     "ft": "VZ",
