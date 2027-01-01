@@ -169,6 +169,7 @@ describe("the dashboard's alerts", () => {
     reportRollover = null;
     gameState = nextGame();
     answers = {
+      check_blocking_actions: () => [],
       get_active_game: () => gameState,
       get_finance_snapshot: () => ({ snapshot: createBackendFinanceSnapshot() }),
       get_squad: () => [],

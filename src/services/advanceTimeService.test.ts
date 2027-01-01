@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
-import { advanceTimeWithMode, checkBlockingActions, skipToMatchDay } from "./advanceTimeService";
+import {
+  advanceTimeWithMode,
+  checkBlockingActions,
+  getStoppingBlockers,
+  skipToMatchDay,
+} from "./advanceTimeService";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -51,6 +56,17 @@ describe("advanceTimeService", () => {
     } finally {
       consoleWarnSpy.mockRestore();
     }
+  });
+
+  /**
+   * Given a blocker check that fails
+   * When a screen asks what would stop time, to show it
+   * Then the failure reaches it, and is not turned into an empty list
+   */
+  it("lets a screen know that the blockers could not be had", async () => {
+    mockedInvoke.mockRejectedValueOnce(new Error("boom"));
+
+    await expect(getStoppingBlockers()).rejects.toThrow("boom");
   });
 
   it("calls the skip-to-match-day backend command", async () => {

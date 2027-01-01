@@ -1,16 +1,16 @@
-import type { TacticsLineupAnswer } from "../../hooks/useTacticsLineupProjection";
+import type { ClubAnswer } from "../../hooks/useClubAnswer";
 import { hasBoardCard } from "../home/boardCardId";
 import { boardWarningAlert } from "./boardWarningAlert";
 import type { DashboardTabContentModel } from "./dashboardTabContentModel";
 import type { TFunction } from "i18next";
 import type { SquadFitness } from "../../services/squadService";
-import { knownPlayers } from "../../lib/playerKnowledge";
 import type { FixtureData, GamePlayerData, GameStateData, TeamData } from "../../store/gameStore";
 import { formatVal } from "../../lib/helpers";
 import { competitionDisplayName } from "../../lib/competitionName";
 import { getAllCompetitions, getClubFixtures, getFixtureCompetitionName } from "../../lib/fixtures";
 import type { TeamFinanceSnapshotData } from "../../services/financeService";
-import { type LineupPositions, startingXiIdsOf } from "../squad/SquadTab.helpers";
+import type { TimeBlocker } from "../../store/generated/TimeBlocker";
+import { getBlockerText } from "../../utils/blockerUtils";
 import { isMessageVisible } from "../../utils/newsVisibility";
 
 export interface DashboardAlert {
@@ -112,20 +112,65 @@ export function getDashboardSearchResults(
   };
 }
 
+/**
+ * The blockers about putting out a side. The others (contracts) are left to Continue and to the
+ * pages they are about.
+ */
+const BLOCKERS_ABOUT_THE_ELEVEN: ReadonlySet<string> = new Set([
+  "injured_xi",
+  "incomplete_xi",
+  "squad_size_crisis",
+]);
+
+/** What the backend says stops time over the eleven, in the words Continue uses for it. */
+function elevenAlerts(
+  { value: blockers, settled }: ClubAnswer<TimeBlocker[]>,
+  hasMatchToday: boolean,
+  t: DashboardAlertTranslator,
+): DashboardAlert[] {
+  if (blockers === null) {
+    // Silence would read as a side that is ready, so an answer that could not be had is said.
+    return settled
+      ? [
+          {
+            id: "lineup_unavailable",
+            text: t("dashboard.alerts.lineupUnavailable"),
+            tab: "Squad",
+            severity: "warn",
+          },
+        ]
+      : [];
+  }
+
+  const alerts: DashboardAlert[] = blockers
+    .filter((blocker) => BLOCKERS_ABOUT_THE_ELEVEN.has(blocker.id))
+    .map((blocker) => ({
+      id: blocker.id,
+      text: getBlockerText(blocker),
+      tab: blocker.tab,
+      severity: blocker.severity,
+    }));
+  if (hasMatchToday && blockers.some((blocker) => blocker.id === "incomplete_xi")) {
+    alerts.push({
+      id: "matchxi",
+      text: t("dashboard.alerts.matchTodayStartingXi"),
+      tab: "Squad",
+      severity: "warn",
+    });
+  }
+  return alerts;
+}
+
 export function getDashboardAlerts(
   gameState: GameStateData,
   hasMatchToday: boolean,
   t: DashboardAlertTranslator,
   financeSnapshot?: DashboardFinanceVerdict | null,
   fitness?: SquadFitness | null,
-  lineup?: LineupPositions | null,
-  lineupFailed = false,
+  blockers: ClubAnswer<TimeBlocker[]> = { value: null, settled: false },
 ): DashboardAlert[] {
   const alerts: DashboardAlert[] = [];
   const myTeam = gameState.teams.find((team) => team.id === gameState.manager.team_id);
-  const roster = myTeam
-    ? knownPlayers(gameState.players.filter((player) => player.team_id === myTeam.id))
-    : [];
   // Players in a critical state, as the backend counts them (injured players are not in the squad
   // that can play).
   const exhaustedCount = fitness?.critical_count ?? 0;
@@ -136,25 +181,6 @@ export function getDashboardAlerts(
       isMessageVisible(message.date, gameState.clock?.current_date)
     );
   }).length;
-  // A failed request with no answer: nothing about the eleven can be judged.
-  const lineupUnavailable = lineupFailed && !lineup;
-  const savedStartingXi = myTeam?.starting_xi_ids ?? [];
-  const effectiveStartingXi = myTeam
-    ? startingXiIdsOf(lineup, myTeam.formation, savedStartingXi, roster)
-    : [];
-  const xiPlayersOnRoster = effectiveStartingXi.filter((playerId) => {
-    return roster.some((player) => player.id === playerId);
-  });
-  // The warning is about the eleven the manager saved: the backend's lineup replaces an injured
-  // starter with a fit player, which would otherwise make the warning vanish while the saved eleven
-  // still names him. Who plays is the effective eleven's.
-  const injuredInXiCount = savedStartingXi.filter((playerId) => {
-    return roster.find((player) => player.id === playerId)?.injury;
-  }).length;
-  const injuredPlayingCount = xiPlayersOnRoster.filter((playerId) => {
-    return roster.find((player) => player.id === playerId)?.injury;
-  }).length;
-  const healthyXiCount = xiPlayersOnRoster.length - injuredPlayingCount;
 
   if (exhaustedCount >= 3) {
     alerts.push({
@@ -165,45 +191,7 @@ export function getDashboardAlerts(
     });
   }
 
-  if (savedStartingXi.length > 0) {
-    if (injuredInXiCount > 0) {
-      alerts.push({
-        id: "injured_xi",
-        text: t("dashboard.alerts.injuredStartingXi", {
-          count: injuredInXiCount,
-        }),
-        tab: "Squad",
-        severity: "warn",
-      });
-    }
-
-    // While the lineup is pending the saved eleven is what there is to judge; once it has answered
-    // the backend's eleven replaces it. A request that has failed judges nothing (see below).
-    if (
-      !lineupUnavailable &&
-      healthyXiCount < 11 &&
-      injuredInXiCount === 0 &&
-      roster.length >= 11
-    ) {
-      alerts.push({
-        id: "xi",
-        text: t("dashboard.alerts.incompleteStartingXi"),
-        tab: "Squad",
-        severity: "warn",
-      });
-    }
-  }
-
-  // The eleven the match fields is the backend's: when it cannot be had, say that the check was not
-  // made rather than let the absence of a warning read as a clear dashboard.
-  if (lineupUnavailable) {
-    alerts.push({
-      id: "lineup_unavailable",
-      text: t("dashboard.alerts.lineupUnavailable"),
-      tab: "Squad",
-      severity: "warn",
-    });
-  }
+  alerts.push(...elevenAlerts(blockers, hasMatchToday, t));
 
   if (urgentUnreadCount > 0) {
     alerts.push({
@@ -251,15 +239,6 @@ export function getDashboardAlerts(
     }
   }
 
-  if (!lineupUnavailable && hasMatchToday && savedStartingXi.length > 0 && healthyXiCount < 11) {
-    alerts.push({
-      id: "matchxi",
-      text: t("dashboard.alerts.matchTodayStartingXi"),
-      tab: "Squad",
-      severity: "warn",
-    });
-  }
-
   return alerts;
 }
 
@@ -282,7 +261,7 @@ export function dashboardPageAlerts(
   t: DashboardAlertTranslator,
   financeVerdict: DashboardFinanceVerdict | null,
   squadFitness: SquadFitness | null,
-  lineup: TacticsLineupAnswer,
+  blockers: ClubAnswer<TimeBlocker[]>,
 ): DashboardAlert[] {
   const { gameState, seasonComplete, seasonTransition, managerStanding, boardExpectation } = home;
   // The board's warning leads: it is the one that can cost the manager the job.
@@ -294,14 +273,6 @@ export function dashboardPageAlerts(
   const boardAlert = boardWarningAlert(managerStanding, homeShowsBoardCard, t);
   return [
     ...(boardAlert ? [boardAlert] : []),
-    ...getDashboardAlerts(
-      gameState,
-      hasMatchToday,
-      t,
-      financeVerdict,
-      squadFitness,
-      lineup.lineup,
-      lineup.failed,
-    ),
+    ...getDashboardAlerts(gameState, hasMatchToday, t, financeVerdict, squadFitness, blockers),
   ];
 }

@@ -165,8 +165,6 @@
     "expandSidebar": "Espandi barra laterale",
     "alerts": {
       "exhausted": "{{count}} giocatore/i in condizioni critiche (<25%)",
-      "injuredStartingXi": "{{count}} giocatore/i infortunato/i nell'XI titolare — sostituiscili",
-      "incompleteStartingXi": "XI titolare incompleto — imposta la tua formazione",
       "urgentUnread": "{{count}} messaggio/i urgente/i non letto/i",
       "matchTodayStartingXi": "C'è partita oggi! Imposta il tuo XI titolare",
       "financeCrisis": "Finanze critiche — saldo {{balance}}, autonomia {{weeks}} settimana/e",

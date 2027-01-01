@@ -165,8 +165,6 @@
     "expandSidebar": "Expandir barra lateral",
     "alerts": {
       "exhausted": "{{count}} jogador(es) em condição crítica (<25%)",
-      "injuredStartingXi": "{{count}} jogador(es) lesionado(s) entre os titulares — substitua-os",
-      "incompleteStartingXi": "A escalação titular está incompleta — ajuste seu time",
       "urgentUnread": "{{count}} mensagem(ns) urgente(s) não lida(s)",
       "matchTodayStartingXi": "Tem jogo hoje! Ajuste sua escalação titular",
       "financeCrisis": "Finanças críticas — saldo {{balance}}, autonomia de {{weeks}} semana(s)",

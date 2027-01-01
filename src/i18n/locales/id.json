@@ -165,8 +165,6 @@
     "expandSidebar": "Perluas bilah samping",
     "alerts": {
       "exhausted": "{{count}} pemain dalam kondisi kritis (<25%)",
-      "injuredStartingXi": "{{count}} pemain cedera di Starting XI — ganti mereka",
-      "incompleteStartingXi": "Starting XI tidak lengkap — atur susunan pemain",
       "urgentUnread": "{{count}} pesan penting belum dibaca",
       "matchTodayStartingXi": "Ada pertandingan hari ini! Atur Starting XI",
       "financeCrisis": "Keuangan kritis — saldo {{balance}}, sisa {{weeks}} minggu",

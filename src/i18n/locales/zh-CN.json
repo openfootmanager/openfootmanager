@@ -165,8 +165,6 @@
     "expandSidebar": "展开侧边栏",
     "alerts": {
       "exhausted": "{{count}} 名球员状态危急（<25%）",
-      "injuredStartingXi": "首发 11 人中有 {{count}} 名受伤球员 — 请替换",
-      "incompleteStartingXi": "首发 11 人未完成 — 请设置阵容",
       "urgentUnread": "{{count}} 条紧急消息未读",
       "matchTodayStartingXi": "今天有比赛！请设置首发 11 人",
       "financeCrisis": "财务告急——余额 {{balance}}，现金续航 {{weeks}} 周",

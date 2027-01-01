@@ -280,6 +280,8 @@ describe("Dashboard", () => {
         return { snapshot: backendFinanceSnapshot };
       }
 
+      if (command === "check_blocking_actions") return [];
+
       return null;
     });
   });

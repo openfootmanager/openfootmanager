@@ -17,7 +17,8 @@ export interface ClubAnswer<T> {
 }
 
 /**
- * What the backend says of the user at their club, asked again whenever the game changes. The last
+ * What the backend says of the user at their club, asked again whenever `change` does: the game by
+ * default, or a plain value for an answer that only some changes of the game can move. The last
  * answer stays while the next one is on its way, but only for the same club in the same career: a
  * manager who moves leaves the old club's behind for good, so coming back starts with none. A
  * failure drops it too, as what the backend would have said is not known.
@@ -28,6 +29,7 @@ export function useClubAnswer<T>(
   gameState: GameStateData | null,
   ask: () => Promise<T>,
   subject: string,
+  change: unknown = gameState,
 ): ClubAnswer<T> {
   const club = clubInCareer(gameState);
   const [held, setHeld] = useState<{ club: string; value: T | null } | null>(null);
@@ -38,7 +40,7 @@ export function useClubAnswer<T>(
   }
 
   useEffect(() => {
-    if (!gameState || club === null) return undefined;
+    if (club === null) return undefined;
     let cancelled = false;
     void (async () => {
       try {
@@ -52,7 +54,7 @@ export function useClubAnswer<T>(
     return () => {
       cancelled = true;
     };
-  }, [gameState, club, ask, subject]);
+  }, [change, club, ask, subject]);
 
   return { value: current?.value ?? null, settled: current !== null };
 }

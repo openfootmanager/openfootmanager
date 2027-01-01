@@ -1,6 +1,5 @@
 import { useSquadFitness } from "../hooks/useSquadFitness";
 import { prefetchFamiliarity, useFamiliarityRevision } from "../hooks/useFamiliarity";
-import { useClubLineup } from "../hooks/useTacticsLineupProjection";
 import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { useNavigate } from "react-router-dom";
@@ -43,6 +42,7 @@ import { useTranslation } from "react-i18next";
 import { useClubLeagueStanding } from "../components/teamProfile/useClubLeagueStanding";
 import { useSettingsStore } from "../store/settingsStore";
 import { useDashboardFinance } from "../components/dashboard/useDashboardFinance";
+import { useStoppingBlockers } from "../components/dashboard/useStoppingBlockers";
 
 function useMatchDayLog(
   gameState: GameStateData | null,
@@ -164,8 +164,6 @@ export default function Dashboard({
   const { hasActiveGame, gameState, sessionState, setGameState, clearGame, isDirty, markClean } =
     useGameStore();
   const { t } = useTranslation();
-  // The club's slots as the backend has them, shared with every other screen that asks.
-  const clubLineupAnswer = useClubLineup(gameState);
   // Asked for at mount, next to the position table, so the squad and tactics screens find it there.
   const familiarityRevision = useFamiliarityRevision();
   useEffect(() => prefetchFamiliarity(familiarityRevision), [familiarityRevision]);
@@ -189,6 +187,7 @@ export default function Dashboard({
   const squadFitness = useSquadFitness(gameState);
   const board = useDashboardBoard(gameState);
   const currentFinanceVerdict = useDashboardFinance(gameState);
+  const stoppingBlockers = useStoppingBlockers(gameState);
 
   const career = useActiveCareer(hasActiveGame, setGameState, clearGame, navigate);
 
@@ -282,7 +281,7 @@ export default function Dashboard({
     t,
     currentFinanceVerdict,
     squadFitness,
-    clubLineupAnswer,
+    stoppingBlockers,
   );
 
   return (

@@ -193,18 +193,16 @@ where
 pub fn check_blocking_actions(
     state: State<'_, Arc<StateManager>>,
 ) -> Result<Vec<TimeBlocker>, String> {
-    log::debug!("[cmd] check_blocking_actions");
-    let game = state
-        .get_game(|g| g.clone())
-        .ok_or("be.error.noActiveGameSession")?;
+    check_blocking_actions_internal(&state)
+}
 
-    let blockers = stopping_blockers(&game);
-    info!(
-        "[cmd] check_blocking_actions: date={}, blocker_count={}",
-        game.clock.today().to_iso(),
-        blockers.len()
-    );
-    Ok(blockers)
+/// What would stop an advance today. Read in place: the dashboard asks after every change of the
+/// game, and a copy of the whole world each time would be far dearer than the answer.
+pub fn check_blocking_actions_internal(state: &StateManager) -> Result<Vec<TimeBlocker>, String> {
+    log::debug!("[cmd] check_blocking_actions");
+    state
+        .get_game(stopping_blockers)
+        .ok_or_else(|| "be.error.noActiveGameSession".to_string())
 }
 
 #[tauri::command]
@@ -2136,6 +2134,62 @@ mod tests {
                 .and_then(Value::as_str),
             Some("9")
         );
+    }
+
+    fn injure(game: &mut Game, player_id: &str) {
+        let player = game.players.iter_mut().find(|p| p.id == player_id).unwrap();
+        player.injury = Some(Injury {
+            name: "Hamstring".to_string(),
+            days_remaining: 7,
+        });
+    }
+
+    /// Given a squad of twelve with ten healthy, one of the two injured a saved starter
+    /// When the blocker check runs
+    /// Then it names both problems, the injured starter and the eleven that cannot be filled, each
+    ///      with its own count
+    #[test]
+    fn one_injured_starter_in_a_squad_of_ten_healthy_gives_both_blockers() {
+        let mut game = make_game(12);
+        injure(&mut game, "p2");
+        injure(&mut game, "p12");
+        let state = StateManager::new();
+        state.set_game(game);
+
+        let blockers = super::check_blocking_actions_internal(&state).expect("the check answers");
+
+        let told: Vec<(&str, &str)> = blockers
+            .iter()
+            .map(|blocker| (blocker.id, blocker.text_params["count"].as_str()))
+            .collect();
+        assert_eq!(told, [("injured_xi", "1"), ("incomplete_xi", "10")]);
+    }
+
+    /// Given a club that has saved no eleven, with ten healthy players out of eleven
+    /// When the blocker check runs
+    /// Then it says the eleven cannot be filled: having saved none does not hide it
+    #[test]
+    fn a_club_with_no_saved_eleven_is_still_told_it_cannot_field_one() {
+        let mut game = make_game(11);
+        game.teams[0].starting_xi_ids.clear();
+        injure(&mut game, "p2");
+        let state = StateManager::new();
+        state.set_game(game);
+
+        let blockers = super::check_blocking_actions_internal(&state).expect("the check answers");
+
+        let ids: Vec<&str> = blockers.iter().map(|blocker| blocker.id).collect();
+        assert_eq!(ids, ["incomplete_xi"]);
+    }
+
+    /// Given no active game
+    /// When the blocker check runs
+    /// Then it is an error and not an empty list, which would read as nothing to settle
+    #[test]
+    fn the_blocker_check_without_a_game_is_an_error() {
+        let answer = super::check_blocking_actions_internal(&StateManager::new());
+
+        assert_eq!(answer, Err("be.error.noActiveGameSession".to_string()));
     }
 
     #[test]

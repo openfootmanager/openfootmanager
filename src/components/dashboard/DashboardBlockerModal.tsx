@@ -4,9 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import type { BlockerModal } from "../../hooks/useAdvanceTime.helpers";
 import type { BlockerSeverity } from "../../store/generated/BlockerSeverity";
-import type { TimeBlocker } from "../../store/generated/TimeBlocker";
-import { resolveBackendText } from "../../utils/backendI18n";
-import { getBlockerTabLabel } from "../../utils/blockerUtils";
+import { getBlockerTabLabel, getBlockerText } from "../../utils/blockerUtils";
 import { Dialog } from "../ui";
 
 interface DashboardBlockerModalProps {
@@ -32,10 +30,6 @@ function getBlockerTextClassName(severity: BlockerSeverity): string {
   }
 
   return "text-sm font-medium text-blue-600 dark:text-blue-400";
-}
-
-function getBlockerText(blocker: TimeBlocker): string {
-  return resolveBackendText(blocker.text_key, "", blocker.text_params);
 }
 
 export default function DashboardBlockerModal({

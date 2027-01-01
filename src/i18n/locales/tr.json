@@ -165,8 +165,6 @@
     "expandSidebar": "Yan menüyü genişlet",
     "alerts": {
       "exhausted": "{{count}} oyuncu kritik durumda (<25%)",
-      "injuredStartingXi": "İlk 11'de {{count}} sakat oyuncu var, değiştirin",
-      "incompleteStartingXi": "İlk 11 eksik, kadronuzu ayarlayın",
       "urgentUnread": "{{count}} acil mesaj okunmadı",
       "matchTodayStartingXi": "Bugün maç var, ilk 11'inizi ayarlayın",
       "financeCrisis": "Finansal durum kritik — bakiye {{balance}}, kalan süre {{weeks}} hafta",

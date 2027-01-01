@@ -194,4 +194,57 @@ describe("useClubAnswer", () => {
       expect(result.current.value).toBe("satisfied");
     },
   );
+
+  /** Draws the hook told what has changed by a plain number, and not by the game itself. */
+  function drawRevision(gameState: GameStateData, revision: number) {
+    return renderHook(
+      ({ state, change }) => useClubAnswer(state, ask, "the board's view", change),
+      { initialProps: { state: gameState, change: revision } },
+    );
+  }
+
+  /**
+   * Given an answer asked for by revision
+   * When the game on screen is a new object at the same revision
+   * Then nothing is asked again: a redraw is not a change of the game
+   */
+  it("does not ask again for a new object at the same revision", async () => {
+    ask.mockResolvedValue("warned");
+    const { rerender } = drawRevision(game("a"), 1);
+    await act(async () => {});
+
+    await act(async () => rerender({ state: game("a"), change: 1 }));
+
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Given an answer asked for by revision
+   * When the revision moves
+   * Then it is asked again
+   */
+  it("asks again when the revision moves", async () => {
+    ask.mockResolvedValue("warned");
+    const { rerender } = drawRevision(game("a"), 1);
+    await act(async () => {});
+
+    await act(async () => rerender({ state: game("a"), change: 2 }));
+
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  /**
+   * Given an answer asked for by revision
+   * When another career is loaded that stands at the same revision
+   * Then it is asked for the new career
+   */
+  it("asks again for another career at the same revision", async () => {
+    ask.mockResolvedValue("warned");
+    const { rerender } = drawRevision(game("a", 1), 1);
+    await act(async () => {});
+
+    await act(async () => rerender({ state: game("a", 2), change: 1 }));
+
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
 });
