@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
-import type { GameStateData, PlayerData } from "../store/gameStore";
+import type { FixtureData, GameStateData, PlayerData } from "../store/gameStore";
 import { useSettingsStore } from "../store/settingsStore";
 import {
   getRuntimeGeneratedPlayerPortrait,
@@ -100,6 +100,41 @@ describe("portraitService prewarm planning", () => {
     ]);
 
     expect(selectBackgroundPortraitPlayers(state).map((p) => p.id)).toEqual(["b-1", "b-2", "c-1"]);
+  });
+
+  /**
+   * Given a league match against Team B on 9 August, and a cup tie against Team C on the 5th
+   * When the background portraits are put in order
+   * Then the cup opponent's players come first: theirs is the next match the club plays
+   */
+  it("puts the cup opponent first when the cup tie comes before the league match", () => {
+    const state = gameState([
+      player("a-1", "team-a"),
+      player("b-1", "team-b"),
+      player("c-1", "team-c"),
+    ]);
+    assert(state.league);
+    const [leagueMatch] = state.league.fixtures;
+    const league = {
+      ...state.league,
+      id: "league",
+      fixtures: [{ ...leagueMatch, date: "2026-08-09" }],
+    };
+    const cupTie: FixtureData = {
+      ...leagueMatch,
+      id: "cup-1",
+      date: "2026-08-05",
+      home_team_id: "team-c",
+      away_team_id: "team-a",
+      competition: "Cup",
+    };
+    const withCup: GameStateData = {
+      ...state,
+      league,
+      competitions: [league, { ...league, id: "cup", kind: "Cup", fixtures: [cupTie] }],
+    };
+
+    expect(selectBackgroundPortraitPlayers(withCup).map((p) => p.id)).toEqual(["c-1", "b-1"]);
   });
 
   it("caps default background prewarm to a small relevant window", () => {
