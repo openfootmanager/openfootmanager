@@ -33,7 +33,7 @@ impl LiveMatchState {
             && self.keeper_on_the_pitch(side).is_none()
     }
 
-    /// Put an outfielder on the pitch in goal, with the attributes he has. He changes places with
+    /// Put a player of the outfield in goal, with the attributes he has. He changes places with
     /// the keeper who left: he takes the keeper's slot, and the gap is in the line he came from.
     pub(super) fn put_in_goal(&mut self, side: Side, player_id: &str) -> Result<(), String> {
         if !self.is_on_the_pitch(side, player_id) {
@@ -48,6 +48,7 @@ impl LiveMatchState {
             .position(|player| player.id == player_id)
             .ok_or("be.error.liveMatch.playerNotOnPitch")?;
         let line = players[index].position;
+        let is_a_goalkeeper = self.goalkeepers_in_the_outfield.contains(player_id);
         let departed = players
             .iter()
             .position(|player| player.position == Position::Goalkeeper);
@@ -61,9 +62,21 @@ impl LiveMatchState {
             self.rated_as
                 .entry(keeper_id.clone())
                 .or_insert(Position::Goalkeeper);
-            self.place_of_the_stand_in.insert(side, keeper_id);
+            if is_a_goalkeeper {
+                // He is there to stay, so no place is kept for him.
+                self.place_of_the_stand_in.remove(&side);
+            } else {
+                self.place_of_the_stand_in.insert(side, keeper_id);
+            }
         }
-        self.rated_as.entry(player_id.to_string()).or_insert(line);
+        let rated_as = if is_a_goalkeeper {
+            Position::Goalkeeper
+        } else {
+            line
+        };
+        self.rated_as
+            .entry(player_id.to_string())
+            .or_insert(rated_as);
         self.move_to_line(side, goal, Position::Goalkeeper);
         self.clear_formation_slots(side);
         Ok(())
@@ -680,6 +693,73 @@ mod tests {
             super::as_he_was(&moved, filled).position,
             Position::Midfielder
         );
+    }
+
+    /// The line `player_id` is rated in if the match ended now.
+    fn rated_line(state: &LiveMatchState, player_id: &str) -> Position {
+        let moved = state.players_rated_in_another_line();
+        let player = state
+            .squad(Side::Home)
+            .find(|player| player.id == player_id)
+            .unwrap();
+        super::as_he_was(&moved, player).position
+    }
+
+    /// A side whose reserve keeper came on for a defender, with its own keeper still in goal, and a
+    /// third keeper on the bench.
+    fn with_the_reserve_keeper_in_defence() -> LiveMatchState {
+        let mut state = kick_off();
+        state
+            .home_bench
+            .push(player("h_third_gk", Position::Goalkeeper));
+        let plays = substitute(&mut state, "h_def0", "h_sub_gk");
+        assert_eq!(plays, Position::Defender);
+        state
+    }
+
+    /// Given a reserve keeper who came on for a defender and plays in defence,
+    /// When the players are rated,
+    /// Then he is rated as the defender he played as.
+    #[test]
+    fn a_goalkeeper_in_the_outfield_is_rated_in_the_line_he_plays_in() {
+        let state = with_the_reserve_keeper_in_defence();
+
+        assert_eq!(rated_line(&state, "h_sub_gk"), Position::Defender);
+    }
+
+    /// Given a reserve keeper playing in defence who goes in goal for a keeper sent off,
+    /// When a third keeper comes on for a forward,
+    /// Then the reserve keeps the goal, as the goalkeeper he is and is rated as, and the third keeper
+    ///      plays up front.
+    #[test]
+    fn a_goalkeeper_from_the_outfield_keeps_the_goal() {
+        let mut state = with_the_reserve_keeper_in_defence();
+        state.test_send_off("h_gk");
+        put_in_goal(&mut state, "h_sub_gk").unwrap();
+
+        let plays = substitute(&mut state, "h_fwd0", "h_third_gk");
+
+        assert_eq!(plays, Position::Forward);
+        assert_eq!(keepers(&state), ["h_sub_gk"]);
+        assert_eq!(rated_line(&state, "h_sub_gk"), Position::Goalkeeper);
+    }
+
+    /// Given a reserve keeper who went from defence into goal for a keeper sent off, and a defender
+    ///       then off injured,
+    /// When the side changes to a back three with one place left in it,
+    /// Then the place waits for the injured defender's substitute: nobody comes back from goal to it.
+    #[test]
+    fn no_place_is_kept_for_a_goalkeeper_from_the_outfield() {
+        let mut state = with_the_reserve_keeper_in_defence();
+        state.test_send_off("h_gk");
+        put_in_goal(&mut state, "h_sub_gk").unwrap();
+        state.take_off_injured(Side::Home, "h_def1");
+
+        state.apply_formation(Side::Home, "3-5-2");
+
+        let players = &state.team(Side::Home).players;
+        let injured = players.iter().find(|player| player.id == "h_def1").unwrap();
+        assert_eq!(injured.position, Position::Defender);
     }
 
     /// Given a defender in goal for a keeper sent off, and a plan that brings a midfielder on for

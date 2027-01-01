@@ -84,6 +84,7 @@ In a live match nothing goes on while a side has no goalkeeper on the pitch: no 
 - The outfielder keeps his own attributes and plays at his goalkeeping familiarity. He takes the goalkeeper's slot, and the gap is in the line he came from.
 - A reserve goalkeeper who comes on later takes the goal from him, whoever makes way. The outfielder goes back to the line and slot he left, so the gap is now where the player who made way was. If somebody has already come on in the outfielder's old place, he plays where that player did.
 - Both are still rated as what they were before.
+- A reserve goalkeeper who had come on in an outfield line is no stand-in when he goes in goal: nobody takes the goal from him, no place is kept for him, and he is rated as a goalkeeper from then on. Until then he is rated in the line he plays in.
 - A computer side brings on its reserve goalkeeper while it has a substitution left, and otherwise puts in the outfielder with the most handling, reflexes and positioning together, the first by id of equals (`LiveMatchState::order_a_stand_in`).
 - The goal of the user's own side is his to fill, and the match waits for him (see [Losing a Player](#losing-a-player)). Nobody does it for him, except where nobody can ask: a match he only watches, and one that is played out without him (`LiveMatchSession::run_to_completion`), where the AI does it as for its own side.
 
