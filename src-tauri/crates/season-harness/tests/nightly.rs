@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use domain::age::{age_on, age_on_or_unknown};
+use domain::date::Day;
 use domain::league::FixtureStatus;
 use domain::message::InboxMessage;
 use domain::player::{Player, Position, SquadRole};
@@ -205,10 +206,9 @@ impl SeasonObserver for PlayerClubWatch {
         // itself. The warning is compared against the day it could have been sent.
         let processed = game
             .clock
-            .current_date
-            .date_naive()
-            .pred_opt()
-            .map_or_else(|| today.clone(), |day| day.format("%Y-%m-%d").to_string());
+            .today()
+            .previous_day()
+            .map_or_else(|| today.clone(), Day::to_iso);
         self.check_warning(game, &club, &processed, season, day);
         self.check_kick_off(game, &club, &today, season, day);
     }
@@ -754,7 +754,7 @@ impl SupplyWatch {
 
 impl SeasonObserver for SupplyWatch {
     fn on_season_end(&mut self, game: &Game, _summary: &EndOfSeasonSummary, season: u32) {
-        let today = game.clock.current_date.date_naive();
+        let today = game.clock.today();
         let mut recruits_by_club: BTreeMap<&str, usize> = BTreeMap::new();
         let mut recruits = 0;
         for player in game.players.iter().filter(|p| !self.known.contains(&p.id)) {

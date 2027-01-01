@@ -130,7 +130,7 @@ fn an_argentine_career_opens_on_the_start_of_its_clubs_season() {
         game.clock.now() < ofm_core::world::start_date_for_year(2033).unwrap(),
         "Argentina's season starts before the game's own start date, so the clock \
          is set back to it; it stayed on {}",
-        game.clock.current_date
+        game.clock.today()
     );
 }
 

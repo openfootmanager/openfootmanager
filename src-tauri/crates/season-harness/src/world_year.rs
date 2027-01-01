@@ -8,9 +8,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 
-use chrono::{Months, NaiveDate};
 use domain::age::age_on_or_unknown;
-use domain::date::Day;
+use domain::date::{Day, Moment};
 use domain::league::{FixtureStatus, League};
 use domain::player::{PlayerAttributes, SquadRole};
 use ofm_core::end_of_season::{
@@ -51,7 +50,7 @@ pub struct HeldCompetition {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IdleCountry {
     pub country: String,
-    pub ended_on: NaiveDate,
+    pub ended_on: Day,
     pub days: i64,
 }
 
@@ -65,7 +64,7 @@ pub struct AgeRetirements {
 /// One day on which the yearly work was done, by the game's own record of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct YearlyRun {
-    pub on: NaiveDate,
+    pub on: Day,
     pub days_since_last: Option<i64>,
     pub at_a_rollover: bool,
     /// `None` when nobody looked at the world the evening before, as less than a year after the
@@ -131,7 +130,7 @@ impl fmt::Display for YearlyRun {
 /// One rollover, and what it did to the world.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rollover {
-    pub on: NaiveDate,
+    pub on: Day,
     pub days_since_last: Option<i64>,
     /// The tables whose end decided it.
     pub deciding: Vec<String>,
@@ -191,7 +190,7 @@ struct BeforeRollover {
 }
 
 fn players_now(game: &Game) -> Players {
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     game.players
         .iter()
         .map(|player| {
@@ -201,9 +200,9 @@ fn players_now(game: &Game) -> Players {
         .collect()
 }
 
-fn last_run(game: &Game) -> Option<NaiveDate> {
+fn last_run(game: &Game) -> Option<Day> {
     let day = game.last_season_rollover_on.as_deref()?;
-    NaiveDate::parse_from_str(day, "%Y-%m-%d").ok()
+    Day::parse_lenient(day)
 }
 
 /// Every rollover and every yearly run in order, and every World Cup by its year.
@@ -213,8 +212,8 @@ pub struct WorldYearLog {
     /// The players at the end of yesterday, from a year after the last run on: copying them every
     /// day of a career would take longer than playing it.
     before_the_day: Option<Players>,
-    developed_on: HashMap<String, NaiveDate>,
-    intake_on: HashMap<String, NaiveDate>,
+    developed_on: HashMap<String, Day>,
+    intake_on: HashMap<String, Day>,
     pub rollovers: Vec<Rollover>,
     pub yearly_runs: Vec<YearlyRun>,
     /// Each country that stood idle past the day its next season should have opened, once a stand.
@@ -244,18 +243,18 @@ fn held_competitions(game: &Game) -> Vec<HeldCompetition> {
         .collect()
 }
 
-fn last_league_match(table: &League) -> Option<NaiveDate> {
+fn last_league_match(table: &League) -> Option<Day> {
     table
         .fixtures
         .iter()
         .filter(|fixture| fixture.counts_for_league_standings())
-        .filter_map(|fixture| NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").ok())
+        .filter_map(|fixture| Day::parse_lenient(&fixture.date))
         .max()
 }
 
 /// A country counts by all its tables together: a second division still in play, or the other half
 /// of a split season, means it is not standing idle.
-fn idle_countries(game: &Game, today: NaiveDate) -> Vec<IdleCountry> {
+fn idle_countries(game: &Game, today: Day) -> Vec<IdleCountry> {
     domestic_tables_by_country(game)
         .into_iter()
         .filter(|(_, tables)| tables.iter().all(|table| is_regenerated_at_rollover(table)))
@@ -264,7 +263,7 @@ fn idle_countries(game: &Game, today: NaiveDate) -> Vec<IdleCountry> {
                 .iter()
                 .filter_map(|table| last_league_match(table))
                 .max()?;
-            let days = (today - ended_on).num_days();
+            let days = today.days_since(ended_on);
             (days > REST_DAYS).then(|| IdleCountry {
                 country: country.to_string(),
                 ended_on,
@@ -275,11 +274,7 @@ fn idle_countries(game: &Game, today: NaiveDate) -> Vec<IdleCountry> {
 }
 
 /// Notes the yearly work done for `id` today, and says whether it had been done within the year.
-fn repeated_within_a_year(
-    last_done: &mut HashMap<String, NaiveDate>,
-    id: &str,
-    today: NaiveDate,
-) -> bool {
+fn repeated_within_a_year(last_done: &mut HashMap<String, Day>, id: &str, today: Day) -> bool {
     last_done
         .insert(id.to_string(), today)
         .is_some_and(|previous| days_past_the_anniversary(previous, today) < -SLACK_DAYS)
@@ -287,9 +282,9 @@ fn repeated_within_a_year(
 
 /// How many days after the anniversary of `last` the day `on` is, by the calendar: a leap year's
 /// 366th day moves neither. Below nought before it.
-fn days_past_the_anniversary(last: NaiveDate, on: NaiveDate) -> i64 {
-    let anniversary = last.checked_add_months(Months::new(12));
-    (on - anniversary.expect("a year later is a date")).num_days()
+fn days_past_the_anniversary(last: Day, on: Day) -> i64 {
+    let anniversary = last.checked_add_months(12);
+    on.days_since(anniversary.expect("a year later is a date"))
 }
 
 /// The countries whose leagues have all ended and whose next opening day had gone by before
@@ -312,7 +307,7 @@ fn countries_past_their_opener(game: &Game, today: Day) -> Vec<String> {
                 .max()?;
             let opens_on = tables
                 .iter()
-                .map(|table| next_edition_opens_on(table, &game.clock, ended_on.into()))
+                .map(|table| next_edition_opens_on(table, &game.clock, ended_on))
                 .min()?;
             (opens_on < today).then(|| {
                 let opens_on = opens_on.to_iso();
@@ -326,7 +321,7 @@ impl WorldYearLog {
     /// The stretches between `opened_on` and `now` in which the yearly work was not done once a
     /// year, the time before the first run and since the last one included. Only the first run may
     /// come early: a career can open in the middle of a season.
-    pub fn years_not_turned_once(&self, opened_on: NaiveDate, now: NaiveDate) -> Vec<String> {
+    pub fn years_not_turned_once(&self, opened_on: Day, now: Day) -> Vec<String> {
         let mut broken = Vec::new();
         let mut last = opened_on;
         for (runs_before, run) in self.yearly_runs.iter().enumerate() {
@@ -368,7 +363,7 @@ impl WorldYearLog {
         }
     }
 
-    fn work_since(&mut self, before: &Players, game: &Game, today: NaiveDate) -> YearlyWork {
+    fn work_since(&mut self, before: &Players, game: &Game, today: Day) -> YearlyWork {
         let (players, developed, developed_early) = self.count_development(before, game, today);
         let (intakes, intakes_early) = self.count_intakes(before, game, today);
         YearlyWork {
@@ -382,7 +377,7 @@ impl WorldYearLog {
     }
 
     /// The game's record of the last run, when it is not the last one noted.
-    fn run_to_note(&self, game: &Game) -> Option<NaiveDate> {
+    fn run_to_note(&self, game: &Game) -> Option<Day> {
         let noted = self.yearly_runs.last().map(|run| run.on);
         last_run(game).filter(|on| noted != Some(*on))
     }
@@ -393,7 +388,7 @@ impl WorldYearLog {
             let previous = self.yearly_runs.last().map(|run| run.on);
             self.yearly_runs.push(YearlyRun {
                 on,
-                days_since_last: previous.map(|previous| (on - previous).num_days()),
+                days_since_last: previous.map(|previous| on.days_since(previous)),
                 at_a_rollover,
                 work,
             });
@@ -409,9 +404,9 @@ impl WorldYearLog {
             self.note_yearly_run(game, false, work);
         }
         // The clock is on the next day by now, so this is how far apart a run then would be.
-        let since = last_run(game).unwrap_or_else(|| game.clock.start_date.date_naive());
-        let next = game.clock.current_date.date_naive();
-        if (next - since).num_days() >= YEAR_DAYS {
+        let since = last_run(game).unwrap_or_else(|| Moment::from(game.clock.start_date).day());
+        let next = game.clock.today();
+        if next.days_since(since) >= YEAR_DAYS {
             self.before_the_day = Some(players_now(game));
         }
     }
@@ -421,7 +416,7 @@ impl WorldYearLog {
         &mut self,
         before: &Players,
         game: &Game,
-        today: NaiveDate,
+        today: Day,
     ) -> (usize, usize, usize) {
         let (mut players, mut developed, mut early) = (0, 0, 0);
         for player in &game.players {
@@ -442,7 +437,7 @@ impl WorldYearLog {
     }
 
     /// The clubs with a new youngster, and those that had one too soon before.
-    fn count_intakes(&mut self, before: &Players, game: &Game, today: NaiveDate) -> (usize, usize) {
+    fn count_intakes(&mut self, before: &Players, game: &Game, today: Day) -> (usize, usize) {
         let clubs: HashSet<&str> = game
             .players
             .iter()
@@ -484,7 +479,7 @@ impl SeasonObserver for WorldYearLog {
     }
 
     fn on_before_rollover(&mut self, game: &Game, _season: u32) {
-        let today = game.clock.current_date.date_naive();
+        let today = game.clock.today();
         self.before = Some(BeforeRollover {
             deciding: season_tables(game)
                 .into_iter()
@@ -501,14 +496,14 @@ impl SeasonObserver for WorldYearLog {
         let Some(before) = self.before.take() else {
             return;
         };
-        let today = game.clock.current_date.date_naive();
+        let today = game.clock.today();
         let work = self.work_since(&before.players, game, today);
         self.before_the_day = None;
         self.note_yearly_run(game, true, Some(work.clone()));
         let days_since_last = self
             .rollovers
             .last()
-            .map(|previous| (today - previous.on).num_days());
+            .map(|previous| today.days_since(previous.on));
         self.rollovers.push(Rollover {
             on: today,
             days_since_last,
@@ -680,7 +675,7 @@ mod tests {
     ///      stretch between them passes for a year.
     #[test]
     fn a_yearly_run_ten_months_after_another_is_found_when_a_rollover_follows_it() {
-        let date = |day: &str| -> NaiveDate { day.parse().expect("a date") };
+        let date = |day: &str| Day::parse_strict(day).expect("a date");
         let mut game = game_with(vec![], vec![]);
         let mut log = WorldYearLog::default();
         roll_over(&mut log, &mut game, |game| {
@@ -716,7 +711,7 @@ mod tests {
 
     /// A log of yearly runs on each of `days`.
     fn runs_on(days: &[&str]) -> WorldYearLog {
-        let date = |day: &str| -> NaiveDate { day.parse().expect("a date") };
+        let date = |day: &str| Day::parse_strict(day).expect("a date");
         WorldYearLog {
             yearly_runs: days
                 .iter()
@@ -737,7 +732,7 @@ mod tests {
     ///      after another, does not.
     #[test]
     fn a_year_without_its_run_is_found_at_either_end_of_a_career() {
-        let day = |year, month| NaiveDate::from_ymd_opt(year, month, 1).expect("a date");
+        let day = |year, month| Day::from_ymd(year, month, 1).expect("a date");
         let stretches = |days: &[&str]| {
             runs_on(days)
                 .years_not_turned_once(day(2026, 7), day(2029, 6))
@@ -761,7 +756,7 @@ mod tests {
     /// Then the 30 days pass and the 31 do not: 29 February is no day of the slack.
     #[test]
     fn a_leap_day_does_not_change_how_far_from_its_anniversary_a_run_may_be() {
-        let date = |day: &str| -> NaiveDate { day.parse().expect("a date") };
+        let date = |day: &str| Day::parse_strict(day).expect("a date");
         let broken = |days: &[&str], now: &str| {
             runs_on(days)
                 .years_not_turned_once(date("2026-07-01"), date(now))
@@ -951,7 +946,7 @@ mod tests {
         };
         let idle = IdleCountry {
             country: "BR".to_string(),
-            ended_on: NaiveDate::from_ymd_opt(2026, 11, 30).expect("a date"),
+            ended_on: Day::from_ymd(2026, 11, 30).expect("a date"),
             days: 139,
         };
         assert_eq!(rollover.held, vec![held]);

@@ -15,7 +15,7 @@
 
 use std::fmt;
 
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::league::FixtureStatus;
 use domain::stats::StatsState;
 use ofm_core::end_of_season::{self, EndOfSeasonSummary};
@@ -128,7 +128,7 @@ pub enum DayPath {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClubMove {
     /// Their first day at the new club: it is played with them in charge.
-    pub on: NaiveDate,
+    pub on: Day,
     /// The football nation they go to, by its code.
     pub nation: &'static str,
 }
@@ -273,7 +273,7 @@ pub fn run_seasons(
     for season in 1..=options.seasons {
         let mut day = 0;
         while !end_of_season::is_season_complete(game) {
-            let today = game.clock.current_date.date_naive();
+            let today = game.clock.today();
             if let Some(planned) = moves.next_if(|planned| planned.on <= today) {
                 move_to_strongest_club(game, planned)?;
                 summary.moves += 1;
@@ -424,7 +424,6 @@ fn unfinished_competitions(game: &Game) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::worlds::WorldSpec;
-    use chrono::Duration;
     use domain::league::MatchResult;
 
     /// The nation of the manager's club after each day, and how often a season was rolled over.
@@ -455,7 +454,7 @@ mod tests {
 
     fn moving_after(game: &Game, days: i64, nation: &'static str) -> ClubMove {
         ClubMove {
-            on: game.clock.current_date.date_naive() + Duration::days(days),
+            on: game.clock.today().add_days(days),
             nation,
         }
     }
@@ -612,9 +611,9 @@ mod tests {
             .map(|fixture| fixture.date.clone())
             .min()
             .expect("a match to play");
-        let opening = chrono::NaiveDate::parse_from_str(&opening, "%Y-%m-%d").expect("a date");
-        let wait = opening - game.clock.current_date.date_naive();
-        game.clock.advance_days(wait.num_days());
+        let opening = Day::parse_lenient(&opening).expect("a date");
+        let wait = opening.days_since(game.clock.today());
+        game.clock.advance_days(wait);
         game.competitions.clear();
         game.league = Some(league);
 

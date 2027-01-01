@@ -5,7 +5,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use chrono::Duration;
 use domain::manager::Manager;
 use domain::stats::StatsState;
 use ofm_core::career::{CareerScope, MID_SEASON_DAYS, StartPhase, begin_career};
@@ -176,7 +175,7 @@ impl WorldSpec {
     fn clock(&self) -> Result<GameClock, String> {
         let mut clock = GameClock::new(start_date_for_year(self.start_year)?.into());
         if self.start_phase == StartPhase::MidSeason {
-            clock.current_date = clock.start_date + Duration::days(MID_SEASON_DAYS);
+            clock.advance_days(MID_SEASON_DAYS);
         }
         Ok(clock)
     }

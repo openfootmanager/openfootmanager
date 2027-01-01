@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 
+use domain::date::Moment;
 use domain::league::{CompetitionType, Fixture};
 use ofm_core::game::Game;
 
@@ -17,7 +18,7 @@ impl PlayedMatches {
     /// The matches played since the last call. Those from before the career are left out: they were
     /// played as it began, before the run.
     pub fn since_last<'a>(&mut self, game: &'a Game) -> Vec<&'a Fixture> {
-        let opening = game.clock.start_date.format("%Y-%m-%d").to_string();
+        let opening = Moment::from(game.clock.start_date).day().to_iso();
         let of_nations: HashSet<&str> = game
             .competitions
             .iter()
@@ -72,7 +73,7 @@ mod tests {
     #[test]
     fn each_club_match_of_a_run_comes_once_even_after_its_league_was_renewed() {
         let mut game = WorldSpec::gate(1).build().expect("the world builds");
-        let opening = game.clock.start_date.format("%Y-%m-%d").to_string();
+        let opening = Moment::from(game.clock.start_date).day().to_iso();
         let to_come = Fixture {
             result: None,
             ..played("to-come", "2099-01-02")

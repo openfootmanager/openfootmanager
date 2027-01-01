@@ -6,8 +6,8 @@
 
 use std::collections::HashSet;
 
-use chrono::NaiveDate;
 use domain::age::age_on_or_unknown;
+use domain::date::Day;
 use domain::player::{AuthoredValue, Player, PlayerMovementKind};
 use ofm_core::contracts::{remember_authored_values, worth_on};
 use ofm_core::end_of_season::EndOfSeasonSummary;
@@ -106,8 +106,8 @@ pub fn author_every_player(game: &mut Game, factor: u64) {
 }
 
 /// The deals the players' ledgers date `on`.
-fn deals_on(game: &Game, on: NaiveDate, opening_players: &HashSet<String>) -> Vec<Deal> {
-    let day = on.to_string();
+fn deals_on(game: &Game, on: Day, opening_players: &HashSet<String>) -> Vec<Deal> {
+    let day = on.to_iso();
     let mut deals = Vec::new();
     for player in &game.players {
         for entry in player.movement_history.iter().filter(|e| e.date == day) {
@@ -117,7 +117,7 @@ fn deals_on(game: &Game, on: NaiveDate, opening_players: &HashSet<String>) -> Ve
             }
             deals.push(Deal {
                 fee: entry.fee.unwrap_or(0),
-                worth: worth_on(player, on.into()),
+                worth: worth_on(player, on),
                 age: age_on_or_unknown(on, &player.date_of_birth),
                 from_loan,
                 opening_player: opening_players.contains(&player.id),
@@ -183,7 +183,7 @@ impl SeasonObserver for ValueLog {
         // The clock already stands on the next day.
         if let Some(played) = game.clock.today().previous_day() {
             self.deals
-                .extend(deals_on(game, played.into(), &self.opening_players));
+                .extend(deals_on(game, played, &self.opening_players));
         }
     }
 

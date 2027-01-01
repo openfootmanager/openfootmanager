@@ -20,7 +20,7 @@ use season_harness::worlds::WorldSpec;
 fn every_player_opens_at_the_rating_the_game_computes_for_him() {
     for seed in [1, 2] {
         let game = WorldSpec::shipped(seed).build().expect("the world builds");
-        let on = game.clock.current_date.date_naive();
+        let on = game.clock.today();
         let differing: Vec<String> = game
             .players
             .iter()
@@ -97,7 +97,7 @@ fn every_opening_wonderkid_tag_agrees_with_the_rule() {
 
     for seed in [1, 2] {
         let game = WorldSpec::shipped(seed).build().expect("the world builds");
-        let on = game.clock.current_date.date_naive();
+        let on = game.clock.today();
         let disagreeing = game
             .players
             .iter()
