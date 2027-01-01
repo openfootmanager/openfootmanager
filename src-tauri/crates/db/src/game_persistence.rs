@@ -512,6 +512,8 @@ impl GamePersistenceReader {
         };
         game.promote_legacy_league();
         for competition in &mut game.competitions {
+            // Without its clubs a finished season is refused by the archive, and lost at its end.
+            ofm_core::schedule::recover_participants(competition);
             ofm_core::calendar_identity::ensure_competition_calendar(competition);
         }
         game.sync_legacy_league();

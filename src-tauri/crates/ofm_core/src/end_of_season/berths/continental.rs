@@ -243,8 +243,8 @@ fn inferred_field(game: &Game, competition: &League, results: Results) -> Vec<St
         }
     }
 
-    let seen = clubs_of(&qualified);
-    fill_places(game, competition, qualified, seen, results)
+    let taken = clubs_of(&qualified);
+    fill_places(game, competition, qualified, &taken, results)
 }
 
 fn clubs_of(qualified: &[Qualifier<'_>]) -> std::collections::HashSet<String> {
@@ -413,8 +413,8 @@ pub fn berth_qualified_entrants(game: &Game, target: &League) -> Vec<String> {
             add_with_best_finish(&mut qualified, winner);
         }
     }
-    let seen = clubs_of(&qualified);
-    fill_places(game, target, qualified, seen, Results::SeasonEnding)
+    let taken = clubs_of(&qualified);
+    fill_places(game, target, qualified, &taken, Results::SeasonEnding)
 }
 
 /// A place a club has earned by its results. The lowest is the one it takes: the most prestigious
@@ -529,11 +529,15 @@ where
     }
 
     let mut fields = HashMap::new();
+    // No free place goes to a club that qualified for another target, or to one that a more
+    // prestigious target has already taken to fill its own.
+    let mut taken: HashSet<String> = best.keys().cloned().collect();
     for target in &targets {
         let qualified = raw.remove(&target.id).unwrap_or_default();
         let field = if let Some((game, results)) = options.fill_from {
-            let seen = best.keys().cloned().collect();
-            fill_places(game, target, qualified, seen, results)
+            let field = fill_places(game, target, qualified, &taken, results);
+            taken.extend(field.iter().cloned());
+            field
         } else {
             qualified
                 .into_iter()
@@ -647,7 +651,8 @@ fn clubs_drawn_ahead_of<'a>(
 
 /// Shared tail for every qualification path: the field of `competition` from the clubs that
 /// `qualified` for it. When they are more than its places, [`best_by_finish`] chooses among them;
-/// when they are fewer, the clubs of highest reputation in its feeder regions join them.
+/// when they are fewer, the clubs of highest reputation in its feeder regions join them, but for
+/// those already `taken`.
 ///
 /// The order of the field seeds the draw: it gives out the byes, the ties of the first round and
 /// the groups. The qualified clubs go by reputation, and those that fill a thin field come last.
@@ -655,7 +660,7 @@ fn fill_places(
     game: &Game,
     competition: &League,
     mut qualified: Vec<Qualifier<'_>>,
-    seen: std::collections::HashSet<String>,
+    taken: &std::collections::HashSet<String>,
     results: Results,
 ) -> Vec<String> {
     let field_size = field_size(competition);
@@ -685,7 +690,7 @@ fn fill_places(
         let mut fillers: Vec<_> = game
             .teams
             .iter()
-            .filter(|team| !seen.contains(&team.id) && !drawn_elsewhere.contains(team.id.as_str()))
+            .filter(|team| !taken.contains(&team.id) && !drawn_elsewhere.contains(team.id.as_str()))
             .filter(|team| {
                 feeder_regions.contains(game.region_for_country(&team.football_nation).as_str())
             })
@@ -1121,6 +1126,52 @@ mod tests {
         assert_eq!(
             field_at_a_seasons_end(&game),
             ["it-1", "fr-1", "es-1", "eng-1"]
+        );
+    }
+
+    /// Given two European cups with free places: four of one's six clubs have qualified, and one of
+    ///       the four of the other, which is less prestigious and listed first
+    /// When a season's end draws both
+    /// Then the more prestigious one takes the two best-known clubs that did not qualify for either,
+    ///      and the other the next three.
+    #[test]
+    fn two_cups_with_free_places_do_not_take_the_same_clubs() {
+        let table = [
+            ("eng-1", 540),
+            ("eng-2", 530),
+            ("eng-3", 520),
+            ("eng-4", 510),
+            ("eng-5", 990),
+        ];
+        let mut game = cup_fed_by(6, &[("ENG", &table)]);
+        let holders = ["w", "x", "y", "z"].map(str::to_string);
+        let mut second = League::new("second-cup".into(), "Second".into(), 2026, &holders);
+        second.scope = CompetitionScope::Continental;
+        second.kind = CompetitionType::ContinentalClub;
+        second.priority = game.competitions[0].priority + 1;
+        game.competitions[1]
+            .berths
+            .push(position_berth("second-cup", 5, 5));
+        game.competitions.insert(0, second);
+        for (club, reputation) in [
+            ("free-1", 950),
+            ("free-2", 940),
+            ("free-3", 930),
+            ("free-4", 920),
+            ("free-5", 910),
+        ] {
+            game.teams.push(filler_club(club, "ENG", reputation));
+        }
+
+        let fields = resolve_continental_fields(&game);
+
+        assert_eq!(
+            fields[CUP],
+            ["eng-1", "eng-2", "eng-3", "eng-4", "free-1", "free-2"]
+        );
+        assert_eq!(
+            fields["second-cup"],
+            ["eng-5", "free-3", "free-4", "free-5"]
         );
     }
 
