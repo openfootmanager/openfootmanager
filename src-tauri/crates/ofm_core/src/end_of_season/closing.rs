@@ -962,6 +962,21 @@ mod tests {
         assert_eq!(seasons(&game), [2028, 2028]);
     }
 
+    /// Given the same older save, which has kept a finished season of England's own since the last
+    ///       season end, so that England is known not to have missed it,
+    /// when England's last match is played in March, before France's season begins,
+    /// then England keeps its table until both can exchange clubs.
+    #[test]
+    fn a_finished_season_on_record_keeps_the_wait_for_a_partner() {
+        let mut game = england_linked_to_a_later_france();
+        game.edition_archive
+            .push(finished_edition("eng-1", "2028-03-01"));
+
+        end_the_day(&mut game, march(7));
+
+        assert_eq!(seasons(&game), [2027, 2028]);
+    }
+
     /// Given a new career in which England's partner opens its first season in the next year,
     /// when England's last match is played before that,
     /// then England keeps its table until both can exchange clubs.
