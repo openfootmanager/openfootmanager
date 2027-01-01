@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MissedDaysProgress } from "../store/generated/MissedDaysProgress";
 import type { FakeChannel } from "../test-utils/tauriChannel";
-import { type ClubChoice, loadGame, selectTeam } from "./careerService";
+import { type ClubChoice, loadGame, selectTeam, startNewGame } from "./careerService";
 
 vi.mock("@tauri-apps/api/core", async () => {
   const { FakeChannel } = await import("../test-utils/tauriChannel");
@@ -81,6 +81,41 @@ describe("selectTeam", () => {
     backendThatPlaysADay(() => Promise.reject("be.error.saveNotFound"));
 
     await expect(selectTeam(CHOICE, vi.fn())).rejects.toBe("be.error.saveNotFound");
+  });
+});
+
+describe("startNewGame", () => {
+  beforeEach(() => {
+    vi.mocked(invoke).mockReset();
+  });
+
+  /**
+   * Given a backend that plays a day of the past and then answers with the game
+   * When a new game is started
+   * Then the manager and the world are sent, the day reaches the caller, the game comes back, and a
+   *      later message on the channel reaches nobody
+   */
+  it("reports each day of the past until the world is built", async () => {
+    const choice = {
+      firstName: "Ada",
+      lastName: "Lovelace",
+      dob: "1980-01-01",
+      nationality: "GB",
+      startupOptions: { startYear: 2032, startPhase: "seasonStart", historyDepthYears: 12 },
+      packageIds: ["premier-league"],
+    };
+    const game = { manager: { display_name: "Ada Lovelace" } };
+    backendThatPlaysADay(() => game);
+    const onPastDay = vi.fn();
+
+    await expect(startNewGame(choice, onPastDay)).resolves.toBe(game);
+
+    expect(invoke).toHaveBeenCalledWith("start_new_game", {
+      ...choice,
+      onProgress: expect.anything(),
+    });
+    sentChannel(vi.mocked(invoke).mock.calls[0][1]).onmessage({ days_played: 2, days: 3 });
+    expect(onPastDay.mock.calls).toEqual([[{ days_played: 1, days: 3 }]]);
   });
 });
 

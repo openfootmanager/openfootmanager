@@ -59,6 +59,9 @@ fn apply_career_option(
     match flag {
         "--mcp-seed" => options.seed = Some(value.parse().map_err(|_| invalid())?),
         "--mcp-start-year" => options.start_year = Some(value.parse().map_err(|_| invalid())?),
+        "--mcp-history-depth-years" => {
+            options.history_depth_years = Some(value.parse().map_err(|_| invalid())?);
+        }
         _ => options.start_phase = Some(value.to_string()),
     }
     Ok(())
@@ -198,7 +201,10 @@ where
                     });
                 }
             }
-            "--mcp-seed" | "--mcp-start-year" | "--mcp-start-phase" => {
+            "--mcp-seed"
+            | "--mcp-start-year"
+            | "--mcp-start-phase"
+            | "--mcp-history-depth-years" => {
                 let flag = args[i].clone();
                 i += 1;
                 let value = args.get(i).ok_or_else(|| format!("{flag} needs a value"))?;
@@ -267,7 +273,8 @@ where
         Some(auto_start) => auto_start.options = career_options,
         None if career_options != Default::default() => {
             return Err(
-                "--mcp-seed, --mcp-start-year and --mcp-start-phase need --mcp-auto-start"
+                "--mcp-seed, --mcp-start-year, --mcp-start-phase and --mcp-history-depth-years need \
+                 --mcp-auto-start"
                     .to_string(),
             );
         }
@@ -346,7 +353,7 @@ mod tests {
         assert!(config.auto_start.is_some());
     }
 
-    /// Given the app launched with a seed, start year and phase after `--mcp-auto-start`
+    /// Given the app launched with a seed, start year, phase and history after `--mcp-auto-start`
     /// When the arguments are parsed
     /// Then the auto-start carries the same options `game_new` takes.
     #[test]
@@ -362,6 +369,8 @@ mod tests {
             "2030",
             "--mcp-start-phase",
             "midSeason",
+            "--mcp-history-depth-years",
+            "0",
         ])
         .unwrap()
         .expect("config");
@@ -370,6 +379,7 @@ mod tests {
         assert_eq!(options.seed, Some(7));
         assert_eq!(options.start_year, Some(2030));
         assert_eq!(options.start_phase.as_deref(), Some("midSeason"));
+        assert_eq!(options.history_depth_years, Some(0));
     }
 
     /// Given a career flag with no value after it

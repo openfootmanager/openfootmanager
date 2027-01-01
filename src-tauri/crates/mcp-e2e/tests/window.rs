@@ -57,6 +57,8 @@ fn a_headless_run_never_maps_a_window() {
                 format!("random,{club_id}"),
                 "--mcp-seed".to_string(),
                 mcp_e2e::career::seed().to_string(),
+                "--mcp-history-depth-years".to_string(),
+                "0".to_string(),
             ],
             ..AppConfig::default()
         },

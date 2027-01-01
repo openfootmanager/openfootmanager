@@ -17,6 +17,8 @@
 //! - **The season in progress is split by club** (`SeasonStints`), so a player who changed club this
 //!   season has a row for each club, not one total on whichever holds him.
 
+mod earlier_seasons;
+
 use std::collections::HashMap;
 
 use domain::career_stints::SeasonStints;
@@ -94,6 +96,9 @@ pub struct PlayerCareer {
     /// Newest first by the last season at the club, the latest stint first among clubs that tie.
     pub by_club: Vec<CareerClubTotals>,
     pub totals: CareerTotals,
+    /// Whether he was playing before the first season the world has on record. His rows then start in
+    /// the middle of his career, and the screen says so.
+    pub earlier_seasons_unrecorded: bool,
 }
 
 /// The world's statistics season, which rolls over with the user's division: the calendar every
@@ -473,6 +478,7 @@ fn build_career(
     seasons: &StatisticsSeason,
     club_name: &dyn Fn(&str) -> Option<String>,
     active_loan: Option<&ActiveLoan>,
+    earlier_seasons_unrecorded: bool,
 ) -> PlayerCareer {
     let visits = visits_from(movements, active_loan);
     let placings = place_rows(rows, &visits, seasons);
@@ -524,6 +530,7 @@ fn build_career(
         by_season,
         by_club,
         totals,
+        earlier_seasons_unrecorded,
     }
 }
 
@@ -619,6 +626,7 @@ pub fn player_career(game: &Game, player: &Player) -> PlayerCareer {
         &seasons,
         &name_of,
         player.active_loan.as_ref(),
+        earlier_seasons::are_unrecorded(game, player),
     )
 }
 
@@ -716,7 +724,7 @@ mod tests {
         movements: &[PlayerMovementEntry],
         seasons: &StatisticsSeason,
     ) -> PlayerCareer {
-        build_career(rows, movements, seasons, &|_| None, None)
+        build_career(rows, movements, seasons, &|_| None, None, false)
     }
 
     /// The list read compactly: a season row as "2025 north 33" (" now" when in progress), a move
@@ -1505,7 +1513,8 @@ mod tests {
             PlayerCareer {
                 by_season: vec![],
                 by_club: vec![],
-                totals: CareerTotals::default()
+                totals: CareerTotals::default(),
+                earlier_seasons_unrecorded: false,
             }
         );
     }
@@ -1525,6 +1534,7 @@ mod tests {
             &calendar(8),
             &|id| (id == "north").then(|| "North FC".to_string()),
             None,
+            false,
         );
 
         let line = career.by_season.iter().find_map(|line| match line {
@@ -1707,7 +1717,14 @@ mod tests {
             development_reported_appearances: 0,
         };
 
-        let career = build_career(&rows, &movements, &calendar(8), &|_| None, Some(&loan));
+        let career = build_career(
+            &rows,
+            &movements,
+            &calendar(8),
+            &|_| None,
+            Some(&loan),
+            false,
+        );
 
         assert!(season_row(&career, 2026, "borrower").on_loan);
         assert!(!season_row(&career, 2026, "parent").on_loan);
