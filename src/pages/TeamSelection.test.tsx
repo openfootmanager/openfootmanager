@@ -8,6 +8,7 @@ import { useGameStore } from "../store/gameStore";
 import type { MissedDaysProgress } from "../store/generated/MissedDaysProgress";
 import { boardPreview } from "../test-utils/boardPreview";
 import { createPlayer, createTeam } from "../test-utils/factories";
+import { row } from "../test-utils/finalTableFixtures";
 import type { FakeChannel } from "../test-utils/tauriChannel";
 import { i18nReady } from "../i18n";
 import { ThemeProvider } from "../context/ThemeContext";
@@ -144,14 +145,11 @@ function renderPage() {
   );
 }
 
-function renderCardiffWorld(world: Partial<GameStateData>) {
+function renderCardiffWorld({ teams = [], ...world }: Partial<GameStateData>) {
   const gameState = {
     ...buildGameState(),
     players: [],
-    teams: [
-      createTeam({ id: "cardiff", name: "Cardiff", country: "WAL" }),
-      createTeam({ id: "bangor", name: "Bangor", country: "WAL" }),
-    ],
+    teams: [createTeam({ id: "cardiff", name: "Cardiff", country: "WAL" }), ...teams],
     ...world,
   };
   vi.mocked(useGameStore).mockReturnValue({
@@ -223,6 +221,7 @@ describe("TeamSelection", () => {
    */
   it("keeps Cardiff under England when only Wales declares a region", () => {
     renderCardiffWorld({
+      teams: [createTeam({ id: "bangor", name: "Bangor", country: "WAL" })],
       competitions: [
         league({
           country_id: "ENG",
@@ -238,6 +237,27 @@ describe("TeamSelection", () => {
     fireEvent.click(screen.getByRole("button", { name: "Cardiff" }));
 
     expect(screen.getByRole("button", { name: "Cardiff" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  /**
+   * Given an English league with only standings, when England is opened,
+   * then Cardiff is listed alongside London even without a Welsh league.
+   */
+  it("lists Cardiff in the English league from its standings alone", () => {
+    renderCardiffWorld({
+      teams: [createTeam({ id: "london", name: "London", country: "ENG" })],
+      competitions: [],
+      league: league({
+        country_id: "ENG",
+        participant_ids: [],
+        standings: [row("london", 2), row("cardiff", 0)],
+      }),
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "England" }));
+
+    expect(screen.getByRole("button", { name: "Cardiff" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "London" })).toBeEnabled();
   });
 
   /**

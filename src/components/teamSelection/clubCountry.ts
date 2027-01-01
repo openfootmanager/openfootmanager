@@ -10,7 +10,10 @@ export function domesticLeagueByClub(competitions: readonly LeagueData[]): Map<s
     if (competition.kind !== "League" || competition.scope !== "Domestic") {
       continue;
     }
-    for (const clubId of competition.participant_ids ?? []) {
+    const members = competition.participant_ids?.length
+      ? competition.participant_ids
+      : competition.standings.map((entry) => entry.team_id);
+    for (const clubId of members) {
       if (!leagueByClub.has(clubId)) {
         leagueByClub.set(clubId, competition);
       }
