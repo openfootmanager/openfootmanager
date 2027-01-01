@@ -165,8 +165,6 @@
     "expandSidebar": "展开侧边栏",
     "alerts": {
       "exhausted": "{{count}} 名球员状态危急（<25%）",
-      "injuredStartingXi": "首发 11 人中有 {{count}} 名受伤球员 — 请替换",
-      "incompleteStartingXi": "首发 11 人未完成 — 请设置阵容",
       "urgentUnread": "{{count}} 条紧急消息未读",
       "matchTodayStartingXi": "今天有比赛！请设置首发 11 人",
       "financeCrisis": "财务告急——余额 {{balance}}，现金续航 {{weeks}} 周",
@@ -189,6 +187,7 @@
     "digestSimulating": "模拟中...",
     "digestMatchDay": "比赛日",
     "digestMatchDayDesc": "您的球队今天有一场比赛。",
+    "digestNoMatch": "已过去的无比赛天数：{{days}}",
     "matchModeMenu": "选择比赛模式",
     "digestReturnHome": "返回主页",
     "digestBlocked": "需要操作",
@@ -525,6 +524,7 @@
     "overallRatingTier": "综合实力 {{value}}，等级 {{tier}}",
     "namedRating": "{{name}} {{value}}",
     "namedRatingTier": "{{name}} {{value}}，等级 {{tier}}",
+    "potentialTier": "潜力等级 {{tier}}",
     "listViewLabel": "显示方式",
     "listViewTable": "表格",
     "listViewCards": "卡片",
@@ -1177,7 +1177,7 @@
       "assignPlayer": "分配到小组",
       "removePlayer": "从小组移除",
       "playerCount": "{{count}} 名球员",
-      "maxGroups": "最多允许 5 个训练小组。",
+      "maxGroups": "最多允许 {{max}} 个训练小组。",
       "defaultGroupNames": {
         "0": "后卫",
         "1": "中场",
@@ -2537,7 +2537,9 @@
         "questions": {
           "win": "今天{{userScore}}-{{oppScore}}击败{{oppName}}，一场漂亮的胜利。对球队的表现满意吗？",
           "loss": "今天{{userScore}}-{{oppScore}}输给了{{oppName}}，比赛很艰难。场上出了什么问题？",
-          "draw": "与{{oppName}}{{userScore}}-{{oppScore}}战平。你认为这个结果公平吗？"
+          "draw": "与{{oppName}}{{userScore}}-{{oppScore}}战平。你认为这个结果公平吗？",
+          "winOnPenalties": "与{{oppName}}{{userScore}}-{{oppScore}}战平后，你们在点球大战中获胜。对球队的表现满意吗？",
+          "lossOnPenalties": "与{{oppName}}{{userScore}}-{{oppScore}}战平后，你们在点球大战中落败。场上出了什么问题？"
         },
         "responses": {
           "win": {
@@ -3104,6 +3106,7 @@
       "unknownTrainingFocus": "未知的训练重点",
       "unknownTrainingIntensity": "未知的训练强度",
       "unknownTrainingSchedule": "未知的训练日程",
+      "tooManyTrainingGroups": "每家俱乐部最多只能有 {{max}} 个训练小组。",
       "unknownMatchMode": "未知的比赛模式",
       "unknownTacticsValue": "未知的战术设置",
       "competitionNotFound": "未找到赛事",
@@ -3408,6 +3411,7 @@
       "startingXiPlayerNotEligible": "此阵容中有球员无法为你的俱乐部首发。",
       "startingXiDuplicatePlayer": "此阵容中同一名球员出现了两次。",
       "startingXiWrongSize": "首发阵容必须正好有十一名球员；如果俱乐部球员不足，则为所有可出场球员。",
+      "nobodyToComeIn": "今天已没有其他可出场的球员能顶替这名球员。",
       "online": {
         "off": "在线功能已关闭。请在设置中开启后再使用。"
       },

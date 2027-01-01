@@ -51,6 +51,7 @@ const matchOnDay: AdvanceMatchResult = {
   home_penalties: null,
   away_penalties: null,
   involves_user: true,
+  user_result: "win",
 };
 
 describe("advanceRecap", (): void => {
@@ -538,7 +539,13 @@ describe("buildDigestEntries", (): void => {
     } as unknown as Partial<GameStateData>);
     const results: AdvanceMatchResult[] = [
       matchOnDay,
-      { ...matchOnDay, date: "2026-07-03", home_team: "Other FC", involves_user: false },
+      {
+        ...matchOnDay,
+        date: "2026-07-03",
+        home_team: "Other FC",
+        involves_user: false,
+        user_result: null,
+      },
     ];
 
     const entries = buildDigestEntries(game, "2026-07-01", results);

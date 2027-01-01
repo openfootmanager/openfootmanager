@@ -415,6 +415,27 @@ describe("TrainingTab", () => {
     },
   );
 
+  function renderSaturdayOf(schedule: "Intense" | "Balanced") {
+    const game = createGameState(true);
+    game.clock.current_date = "2026-08-15T00:00:00Z";
+    game.teams[0] = createTeam({ training_schedule: schedule });
+    render(<TrainingTab gameState={game} />);
+  }
+
+  /** Given an Intense week, when the tab opens on a Saturday, then it is a training day. */
+  it("calls a Saturday of an intense week a training day", () => {
+    renderSaturdayOf("Intense");
+
+    expect(screen.getByText("sat is a training day")).toBeInTheDocument();
+  });
+
+  /** Given a Balanced week, when the tab opens on a Saturday, then it is a rest day. */
+  it("calls a Saturday of a balanced week a rest day", () => {
+    renderSaturdayOf("Balanced");
+
+    expect(screen.getByText("sat is a rest day")).toBeInTheDocument();
+  });
+
   /** Given a balanced week, when the manager chooses Intense, then the tab forwards the new week. */
   it("updates the weekly schedule and forwards the refreshed state", async () => {
     const updatedState = createGameState(true);
@@ -454,7 +475,12 @@ describe("TrainingTab", () => {
       if (command === "get_squad")
         return exhaustedState.players.filter((p) => p.team_id === "team-1");
       if (command === "get_squad_fitness") {
-        return createSquadFitness({ average_condition: 29, exhausted_count: 3, critical_count: 3 });
+        return createSquadFitness({
+          average_condition: 29,
+          exhausted_count: 3,
+          critical_count: 3,
+          warning: "Critical",
+        });
       }
       return exhaustedState;
     });
@@ -515,7 +541,12 @@ describe("TrainingTab", () => {
     ];
     invokeMock.mockImplementation(async (command: string) => {
       if (command === "get_squad_fitness") {
-        return createSquadFitness({ average_condition: 45, exhausted_count: 1, critical_count: 1 });
+        return createSquadFitness({
+          average_condition: 45,
+          exhausted_count: 1,
+          critical_count: 1,
+          warning: "Warning",
+        });
       }
       return command === "get_squad" ? state.players : state;
     });
@@ -523,6 +554,26 @@ describe("TrainingTab", () => {
     expect(await screen.findByRole("row", { name: /Called Youth/ })).toBeInTheDocument();
     expect(screen.queryByRole("row", { name: /Excluded Youth/ })).not.toBeInTheDocument();
     expect(screen.getByText(/Warning advice 45/)).toBeInTheDocument();
+  });
+
+  /**
+   * Given a squad averaging 49.6, which the screen shows as 50, and the backend's warning about it,
+   *       the one that also sent the inbox message
+   * When Training opens
+   * Then the staff give the same warning there, beside the 50
+   */
+  it("warns about an average that only rounds up to fifty, as the inbox does", async () => {
+    const state = createGameState(true);
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "get_squad_fitness") {
+        return createSquadFitness({ average_condition: 49.6, warning: "Warning" });
+      }
+      return command === "get_squad" ? state.players : state;
+    });
+
+    render(<TrainingTab gameState={state} />);
+
+    expect(await screen.findByText(/Warning advice 50/)).toBeInTheDocument();
   });
 
   /**

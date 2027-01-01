@@ -165,8 +165,6 @@
     "expandSidebar": "Rozbalit boční panel",
     "alerts": {
       "exhausted": "Počet hráčů v kritické kondici (<25 %): {{count}}",
-      "injuredStartingXi": "Zranění hráči v základní sestavě: {{count}} — proveďte střídání",
-      "incompleteStartingXi": "Základní sestava není kompletní — zvolte sestavu",
       "urgentUnread": "Počet nepřečtených urgentních zpráv: {{count}}",
       "matchTodayStartingXi": "Dnes se hraje zápas! Zvolte základní sestavu",
       "financeCrisis": "Kritické finance — bilance {{balance}}, zbývá týdnů: {{weeks}}",
@@ -189,6 +187,7 @@
     "digestSimulating": "Zpracování...",
     "digestMatchDay": "Zápasový den",
     "digestMatchDayDesc": "Vaše utkání je připraveno k odehrání.",
+    "digestNoMatch": "Uplynulo dní bez zápasu: {{days}}",
     "matchModeMenu": "Vybrat režim zápasu",
     "digestReturnHome": "Zpět na hlavní panel",
     "digestBlocked": "Vyžadována akce",
@@ -525,6 +524,7 @@
     "overallRatingTier": "Hodnocení {{value}}, úroveň {{tier}}",
     "namedRating": "{{name}} {{value}}",
     "namedRatingTier": "{{name}} {{value}}, úroveň {{tier}}",
+    "potentialTier": "Potenciál úrovně {{tier}}",
     "listViewLabel": "Zobrazit jako",
     "listViewTable": "Tabulka",
     "listViewCards": "Karty",
@@ -1177,7 +1177,7 @@
       "assignPlayer": "Přiřadit do skupiny",
       "removePlayer": "Odebrat ze skupiny",
       "playerCount": "Počet hráčů: {{count}}",
-      "maxGroups": "Je povoleno maximálně 5 tréninkových skupin.",
+      "maxGroups": "Je povoleno maximálně {{max}} tréninkových skupin.",
       "defaultGroupNames": {
         "0": "Obránci",
         "1": "Záložníci",
@@ -2537,7 +2537,9 @@
         "questions": {
           "win": "Skvělý dnešní výsledek, {{userScore}}-{{oppScore}} proti týmu {{oppName}}. Jak moc vás těší předvedený výkon?",
           "loss": "Těžký dnešní výsledek, prohra {{userScore}}-{{oppScore}} s týmem {{oppName}}. Co se tam venku pokazilo?",
-          "draw": "Remíza {{userScore}}-{{oppScore}} proti týmu {{oppName}}. Je to spravedlivý výsledek?"
+          "draw": "Remíza {{userScore}}-{{oppScore}} proti týmu {{oppName}}. Je to spravedlivý výsledek?",
+          "winOnPenalties": "Výhra na penalty nad týmem {{oppName}} po remíze {{userScore}}-{{oppScore}}. Jak moc vás těší předvedený výkon?",
+          "lossOnPenalties": "Prohra na penalty s týmem {{oppName}} po remíze {{userScore}}-{{oppScore}}. Co se tam venku pokazilo?"
         },
         "responses": {
           "win": {
@@ -3139,6 +3141,7 @@
       "unknownTrainingFocus": "Neznámé zaměření tréninku",
       "unknownTrainingIntensity": "Neznámá intenzita tréninku",
       "unknownTrainingSchedule": "Neznámý tréninkový plán",
+      "tooManyTrainingGroups": "Klub může mít nejvýše {{max}} tréninkových skupin.",
       "unknownMatchMode": "Neznámý režim zápasu",
       "unknownTacticsValue": "Neznámé taktické nastavení",
       "competitionNotFound": "Soutěž nebyla nalezena",
@@ -3408,6 +3411,7 @@
       "startingXiPlayerNotEligible": "Hráč v této sestavě nemůže nastoupit v základu tvého klubu.",
       "startingXiDuplicatePlayer": "Jeden hráč je v této sestavě dvakrát.",
       "startingXiWrongSize": "Základní sestava musí mít přesně jedenáct hráčů, nebo všechny způsobilé hráče, pokud jich klub má méně.",
+      "nobodyToComeIn": "Nezbývá nikdo, kdo by dnes mohl hrát a zaujmout místo tohoto hráče.",
       "online": {
         "off": "Online funkce jsou vypnuté. Zapněte je v Nastavení, abyste to mohli použít."
       },

@@ -91,7 +91,7 @@ function Screen({
   return null;
 }
 
-/** The dashboard, the squad and the profile menu, each a screen of its own, all holding the game. */
+/** Tactics, the squad and the profile menu, each a screen of its own, all holding the game. */
 function Screens({
   game,
   answers,
@@ -101,7 +101,7 @@ function Screens({
 }) {
   return (
     <>
-      <Screen name="dashboard" answers={answers} game={game} />
+      <Screen name="tactics" answers={answers} game={game} />
       <Screen name="squad" answers={answers} game={game} />
       <Screen name="profile" answers={answers} game={game} />
     </>
@@ -115,7 +115,7 @@ describe("useClubLineup", () => {
   });
 
   /**
-   * Given the dashboard, the squad and the profile menu mounted together on the same game
+   * Given Tactics, the squad and the profile menu mounted together on the same game
    * When they ask for the club's lineup
    * Then the backend is asked once and all three are given the answer.
    */
@@ -126,7 +126,7 @@ describe("useClubLineup", () => {
     render(<Screens game={gameWith()} answers={answers} />);
 
     await waitFor(() => {
-      for (const name of ["dashboard", "squad", "profile"]) {
+      for (const name of ["tactics", "squad", "profile"]) {
         expect(answers[name]?.loaded).toBe(true);
       }
     });
@@ -143,8 +143,8 @@ describe("useClubLineup", () => {
     mockedInvoke.mockResolvedValueOnce(lineupOf()).mockResolvedValueOnce(lineupOf(6));
     const answers: Record<string, TacticsLineupAnswer> = {};
     const { rerender } = render(<Screens game={gameWith()} answers={answers} />);
-    await waitFor(() => expect(answers.dashboard?.loaded).toBe(true));
-    expect(answers.dashboard.lineup?.eleven[6].position).toBe("CentralMidfielder");
+    await waitFor(() => expect(answers.tactics?.loaded).toBe(true));
+    expect(answers.tactics.lineup?.eleven[6].position).toBe("CentralMidfielder");
 
     const moved = [...FOUR_FOUR_TWO] as string[];
     moved[6] = "DefensiveMidfielder";
@@ -153,7 +153,7 @@ describe("useClubLineup", () => {
     });
 
     await waitFor(() => {
-      for (const name of ["dashboard", "squad", "profile"]) {
+      for (const name of ["tactics", "squad", "profile"]) {
         expect(answers[name]?.lineup?.eleven[6].position).toBe("DefensiveMidfielder");
       }
     });
@@ -169,7 +169,7 @@ describe("useClubLineup", () => {
     mockedInvoke.mockResolvedValue(lineupOf());
     const answers: Record<string, TacticsLineupAnswer> = {};
     const { rerender } = render(<Screens game={gameWith()} answers={answers} />);
-    await waitFor(() => expect(answers.dashboard?.loaded).toBe(true));
+    await waitFor(() => expect(answers.tactics?.loaded).toBe(true));
 
     act(() => {
       rerender(<Screens game={gameWith([], "2031-08-02")} answers={answers} />);
@@ -183,35 +183,36 @@ describe("useClubLineup", () => {
   /**
    * Given a request for the club's lineup that has not been answered
    * When a screen reads it
-   * Then it is neither loaded nor failed: it is waiting.
+   * Then it is not loaded and names no side: it is waiting.
    */
-  it("is waiting, not failed, while the request is out", async () => {
+  it("is waiting while the request is out", async () => {
     mockedInvoke.mockReturnValue(new Promise(() => {}));
     const answers: Record<string, TacticsLineupAnswer> = {};
 
     render(<Screens game={gameWith()} answers={answers} />);
     await act(async () => {});
 
-    expect(answers.dashboard).toMatchObject({ loaded: false, failed: false, lineup: null });
+    expect(answers.tactics).toMatchObject({ loaded: false, lineup: null });
   });
 
   /**
    * Given a request for the club's lineup that is refused
    * When a screen reads it, and then the next attempt succeeds
-   * Then it is failed (not loaded) after the refusal, and loaded and no longer failed once the
-   *      loader's own retry has been answered.
+   * Then it is still waiting after the refusal, and loaded once the loader's own retry has been
+   *      answered.
    */
-  it("is failed after a refusal and loaded once the retry is answered", async () => {
+  it("waits after a refusal and is loaded once the retry is answered", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     mockedInvoke.mockRejectedValueOnce(new Error("offline")).mockResolvedValue(lineupOf());
     const answers: Record<string, TacticsLineupAnswer> = {};
 
     render(<Screens game={gameWith()} answers={answers} />);
 
-    await waitFor(() => expect(answers.dashboard).toMatchObject({ loaded: false, failed: true }));
-    await waitFor(() => expect(answers.dashboard).toMatchObject({ loaded: true, failed: false }), {
+    await waitFor(() => expect(console.error).toHaveBeenCalled());
+    expect(answers.tactics.loaded).toBe(false);
+    await waitFor(() => expect(answers.tactics.loaded).toBe(true), {
       timeout: 4000,
     });
-    expect(answers.dashboard.lineup).toEqual(lineupOf());
+    expect(answers.tactics.lineup).toEqual(lineupOf());
   });
 });

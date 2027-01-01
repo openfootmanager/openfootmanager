@@ -1,3 +1,4 @@
+use db::game_database::GameDatabase;
 use db::save_manager::SaveManager;
 use domain::date::Day;
 use domain::{
@@ -179,6 +180,109 @@ fn a_retired_top_scorer_wins_after_the_career_is_saved_and_loaded() {
         ("veteran", "bra-a FC", 30.0)
     );
     assert!(reloaded.world_history.departed_contenders.is_empty());
+}
+
+fn veteran(game: &mut Game) -> &mut Player {
+    let mut players = game.players.iter_mut();
+    players.find(|player| player.id == "veteran").unwrap()
+}
+
+fn set_the_club_he_last_played_for(game: &mut Game, club: &str) {
+    let figures = veteran(game).league_stats_by_competition.get_mut("bra");
+    figures.unwrap().last_club_id = Some(club.into());
+}
+
+/// Given a scorer whose league season names a club he is no longer with
+/// When the career is saved
+/// Then the save's own row for him names that club, and so does a fresh reader of the row.
+#[test]
+fn the_club_a_player_last_played_for_in_a_league_is_written_to_the_save() {
+    let mut game = spring_career();
+    set_the_club_he_last_played_for(&mut game, "bra-b");
+    assert_eq!(veteran(&mut game).team_id.as_deref(), Some("bra-a"));
+    let saves = tempfile::tempdir().unwrap();
+    let mut writer = SaveManager::init(saves.path()).unwrap();
+    let id = writer.create_save(&game, "Awards").unwrap();
+
+    let save = GameDatabase::open_save(&writer.save_db_path(&id).unwrap()).unwrap();
+
+    let stored: Option<String> = save
+        .conn()
+        .query_row(
+            "SELECT json_extract(league_stats_by_competition, '$.bra.last_club_id')
+             FROM players WHERE id = 'veteran'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(stored.as_deref(), Some("bra-b"));
+    let players = db::repositories::player_repo::load_all_players(save.conn()).unwrap();
+    let read = players.iter().find(|player| player.id == "veteran");
+    let figures = &read.unwrap().league_stats_by_competition["bra"];
+    assert_eq!(figures.last_club_id.as_deref(), Some("bra-b"));
+}
+
+/// The club the Brazilian top scorer is credited to when he played for bra-a, left for England
+/// through bra-b without playing there, and the career was saved and loaded before the season's end.
+/// `edit` is made to his row in the save in between.
+fn club_credited_after_a_reload(edit: Option<&str>) -> String {
+    let mut game = spring_career();
+    game.competitions[1].fixtures.truncate(1);
+    set_the_club_he_last_played_for(&mut game, "bra-a");
+    for (day, to) in [("2031-04-22", "bra-b"), ("2031-04-25", "eng-a")] {
+        let player = veteran(&mut game);
+        let from_team_id = player.team_id.replace(to.into());
+        player
+            .record_movement(PlayerMovementEntry {
+                from_team_id,
+                to_team_id: Some(to.into()),
+                ..PlayerMovementEntry::new(day, PlayerMovementKind::PermanentTransfer)
+            })
+            .unwrap();
+    }
+    let saves = tempfile::tempdir().unwrap();
+    let mut writer = SaveManager::init(saves.path()).unwrap();
+    let id = writer.create_save(&game, "Awards").unwrap();
+    if let Some(edit) = edit {
+        let save = GameDatabase::open_save(&writer.save_db_path(&id).unwrap()).unwrap();
+        assert_eq!(save.conn().execute(edit, []).unwrap(), 1);
+    }
+
+    let mut loaded = SaveManager::init(saves.path())
+        .unwrap()
+        .load_game(&id)
+        .unwrap();
+    process_end_of_season(&mut loaded);
+
+    let record = loaded.world_history.league_season_awards("bra", 2030);
+    let winner = record.unwrap().golden_boot.as_ref().unwrap();
+    assert_eq!(winner.player_id, "veteran");
+    winner.team_id.clone()
+}
+
+/// Given a top scorer who left Brazil through a club he never played for
+/// When the career is saved and loaded, and the season then ends
+/// Then his award names the club he played for.
+#[test]
+fn a_scorer_who_left_is_credited_to_his_playing_club_after_a_reload() {
+    assert_eq!(club_credited_after_a_reload(None), "bra-a");
+}
+
+/// Given the same scorer in a save from before the club he last played for was kept
+/// When it is loaded and the season ends
+/// Then his award names the last Brazilian club he left: his moves are all such a save has.
+#[test]
+fn an_older_save_credits_a_scorer_who_left_to_the_last_club_he_moved_from() {
+    let without_the_club = "UPDATE players
+        SET league_stats_by_competition =
+            json_remove(league_stats_by_competition, '$.bra.last_club_id')
+        WHERE id = 'veteran'
+            AND json_extract(league_stats_by_competition, '$.bra.last_club_id') = 'bra-a'";
+
+    assert_eq!(
+        club_credited_after_a_reload(Some(without_the_club)),
+        "bra-b"
+    );
 }
 
 /// Given an English and a Brazilian season over, one Brazilian match settled by scoreline
@@ -414,8 +518,7 @@ fn an_older_save_keeps_the_veteran_through_his_unfinished_league() {
     let saves = tempfile::tempdir().unwrap();
     let mut writer = SaveManager::init(saves.path()).unwrap();
     let id = writer.create_save(&game, "Legacy").unwrap();
-    let db =
-        db::game_database::GameDatabase::open_save(&writer.save_db_path(&id).unwrap()).unwrap();
+    let db = GameDatabase::open_save(&writer.save_db_path(&id).unwrap()).unwrap();
     assert_eq!(
         db.conn()
             .execute(

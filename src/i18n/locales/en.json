@@ -165,8 +165,6 @@
     "expandSidebar": "Expand sidebar",
     "alerts": {
       "exhausted": "{{count}} player(s) in critical condition (<25%)",
-      "injuredStartingXi": "{{count}} injured player(s) in Starting XI — replace them",
-      "incompleteStartingXi": "Starting XI incomplete — set your lineup",
       "urgentUnread": "{{count}} urgent message(s) unread",
       "matchTodayStartingXi": "Match today! Set your starting XI",
       "financeCrisis": "Finances critical — balance {{balance}}, runway {{weeks}} week(s)",
@@ -189,6 +187,7 @@
     "digestSimulating": "Processing...",
     "digestMatchDay": "Match Day",
     "digestMatchDayDesc": "Your fixture is ready to play.",
+    "digestNoMatch": "Days passed without a match: {{days}}",
     "matchModeMenu": "Choose match mode",
     "digestReturnHome": "Back to Dashboard",
     "digestBlocked": "Action Required",
@@ -525,6 +524,7 @@
     "overallRatingTier": "Overall {{value}}, tier {{tier}}",
     "namedRating": "{{name}} {{value}}",
     "namedRatingTier": "{{name}} {{value}}, tier {{tier}}",
+    "potentialTier": "Potential tier {{tier}}",
     "listViewLabel": "Show as",
     "listViewTable": "Table",
     "listViewCards": "Cards",
@@ -1177,7 +1177,7 @@
       "assignPlayer": "Assign to group",
       "removePlayer": "Remove from group",
       "playerCount": "{{count}} player(s)",
-      "maxGroups": "Maximum 5 training groups allowed.",
+      "maxGroups": "Maximum {{max}} training groups allowed.",
       "defaultGroupNames": {
         "0": "Defenders",
         "1": "Midfielders",
@@ -2537,7 +2537,9 @@
         "questions": {
           "win": "A strong result today, {{userScore}}-{{oppScore}} against {{oppName}}. How pleased are you with the performance?",
           "loss": "A tough result today, losing {{userScore}}-{{oppScore}} to {{oppName}}. What went wrong out there?",
-          "draw": "A {{userScore}}-{{oppScore}} draw against {{oppName}}. Is that a fair result?"
+          "draw": "A {{userScore}}-{{oppScore}} draw against {{oppName}}. Is that a fair result?",
+          "winOnPenalties": "You beat {{oppName}} on penalties after a {{userScore}}-{{oppScore}} draw. How pleased are you with the performance?",
+          "lossOnPenalties": "You lost to {{oppName}} on penalties after a {{userScore}}-{{oppScore}} draw. What went wrong out there?"
         },
         "responses": {
           "win": {
@@ -3139,6 +3141,7 @@
       "unknownTrainingFocus": "Unknown training focus",
       "unknownTrainingIntensity": "Unknown training intensity",
       "unknownTrainingSchedule": "Unknown training schedule",
+      "tooManyTrainingGroups": "A club can have at most {{max}} training groups.",
       "unknownMatchMode": "Unknown match mode",
       "unknownTacticsValue": "Unknown tactics setting",
       "competitionNotFound": "Competition not found",
@@ -3408,6 +3411,7 @@
       "startingXiPlayerNotEligible": "A player in this lineup is not eligible to start for your club.",
       "startingXiDuplicatePlayer": "A player appears twice in this lineup.",
       "startingXiWrongSize": "The starting eleven must have exactly eleven players, or every eligible player if the club has fewer.",
+      "nobodyToComeIn": "Nobody who may play today is left to take this player's place.",
       "online": {
         "off": "Online features are off. Turn them on in Settings to use this."
       },

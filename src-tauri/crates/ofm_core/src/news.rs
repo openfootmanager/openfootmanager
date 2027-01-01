@@ -502,6 +502,14 @@ fn award_team_param(team_name: &str) -> String {
     }
 }
 
+/// What the id of an article on a season's awards begins with; the season follows.
+const SEASON_AWARDS_ID: &str = "season_awards_";
+
+/// The season whose awards `article` presents, or none for any other article.
+pub(crate) fn awards_season(article: &NewsArticle) -> Option<u32> {
+    article.id.strip_prefix(SEASON_AWARDS_ID)?.parse().ok()
+}
+
 /// Generate the end-of-season awards ceremony news article.
 ///
 /// Returns `None` when neither marquee award (Golden Boot, Player of the Year) has a winner —
@@ -570,7 +578,7 @@ pub fn season_awards_article(
 
     Some(
         NewsArticle::new(
-            format!("season_awards_{}", season),
+            format!("{SEASON_AWARDS_ID}{season}"),
             String::new(),
             String::new(),
             String::new(),
@@ -1363,6 +1371,21 @@ mod tests {
 
     fn awards_league(season: u32) -> League {
         League::new("league".into(), "Premier League".into(), season, &[])
+    }
+
+    /// Given the article written on the awards of season 3
+    /// When it is asked which season's awards it presents
+    /// Then it says season 3
+    #[test]
+    fn an_awards_article_knows_its_season() {
+        let awards = SeasonAwards {
+            golden_boot: vec![award_entry("p1", "Victor Vale", "team1", "Alpha FC", 24.0)],
+            ..empty_awards()
+        };
+
+        let article = season_awards_article(&awards, &awards_league(3), "2026-05-20").unwrap();
+
+        assert_eq!(super::awards_season(&article), Some(3));
     }
 
     #[test]

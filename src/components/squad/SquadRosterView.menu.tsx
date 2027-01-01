@@ -7,7 +7,7 @@ import type { ContractRiskLevel } from "../../lib/contractUtils";
 import { resolveInjuryName } from "../../lib/injury";
 import { canDelegateToYouthAcademy, isMatchDayEligible } from "../../lib/playerSquad";
 import { clearContractExitIntent, setContractExitIntent } from "../../services/contractService";
-import { setPlayerSquadRole, setStartingXi } from "../../services/squadService";
+import { benchStarter, setPlayerSquadRole, setStartingXi } from "../../services/squadService";
 import { toggleLoanList, toggleTransferList } from "../../services/transfersService";
 import type { GameStateData, PlayerData, PlayerSelectionOptions } from "../../store/gameStore";
 import { resolveBackendError } from "../../utils/backendI18n";
@@ -45,7 +45,7 @@ interface SquadRowMenuContext {
 export function useSquadPlayerActions(
   lineup: Pick<
     ReturnType<typeof useSquadRosterLineup>,
-    "canChangeLineup" | "planLineupChange" | "isStarter" | "benchHasCover"
+    "canChangeLineup" | "planPromotion" | "isStarter" | "benchHasCover"
   >,
   riskLevelOf: (playerId: string) => ContractRiskLevel,
   onSelectPlayer: SquadRowMenuContext["onSelectPlayer"],
@@ -82,11 +82,12 @@ export function useSquadPlayerActions(
   };
 
   const updateSquadPlanning = async (playerId: string, action: "promote" | "demote") => {
-    const nextXiIds = lineup.planLineupChange(playerId, action);
-    if (!nextXiIds || !lineup.canChangeLineup) return;
+    if (!lineup.canChangeLineup) return;
+    const nextXiIds = action === "promote" ? lineup.planPromotion(playerId) : null;
+    if (action === "promote" && !nextXiIds) return;
 
     try {
-      completeMutation(await setStartingXi(nextXiIds));
+      completeMutation(await (nextXiIds ? setStartingXi(nextXiIds) : benchStarter(playerId)));
     } catch (error) {
       onActionError(error);
     }

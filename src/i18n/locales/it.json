@@ -165,8 +165,6 @@
     "expandSidebar": "Espandi barra laterale",
     "alerts": {
       "exhausted": "{{count}} giocatore/i in condizioni critiche (<25%)",
-      "injuredStartingXi": "{{count}} giocatore/i infortunato/i nell'XI titolare — sostituiscili",
-      "incompleteStartingXi": "XI titolare incompleto — imposta la tua formazione",
       "urgentUnread": "{{count}} messaggio/i urgente/i non letto/i",
       "matchTodayStartingXi": "C'è partita oggi! Imposta il tuo XI titolare",
       "financeCrisis": "Finanze critiche — saldo {{balance}}, autonomia {{weeks}} settimana/e",
@@ -189,6 +187,7 @@
     "digestSimulating": "Simulazione...",
     "digestMatchDay": "Giorno di gara",
     "digestMatchDayDesc": "La tua squadra ha una partita in programma oggi.",
+    "digestNoMatch": "Giorni trascorsi senza partite: {{days}}",
     "matchModeMenu": "Scegli la modalità di partita",
     "digestReturnHome": "Torna alla dashboard",
     "digestBlocked": "Azione richiesta",
@@ -544,6 +543,7 @@
     "overallRatingTier": "Valutazione generale {{value}}, fascia {{tier}}",
     "namedRating": "{{name}} {{value}}",
     "namedRatingTier": "{{name}} {{value}}, fascia {{tier}}",
+    "potentialTier": "Potenziale di fascia {{tier}}",
     "listViewLabel": "Mostra come",
     "listViewTable": "Tabella",
     "listViewCards": "Schede",
@@ -1196,7 +1196,7 @@
       "assignPlayer": "Assegna al gruppo",
       "removePlayer": "Rimuovi dal gruppo",
       "playerCount": "{{count}} giocatore/i",
-      "maxGroups": "Massimo 5 gruppi di allenamento consentiti.",
+      "maxGroups": "Massimo {{max}} gruppi di allenamento consentiti.",
       "defaultGroupNames": {
         "0": "Difensori",
         "1": "Centrocampisti",
@@ -2556,7 +2556,9 @@
         "questions": {
           "win": "Ottimo risultato oggi, {{userScore}}-{{oppScore}} contro {{oppName}}. Quanto sei soddisfatto della prestazione?",
           "loss": "Risultato duro oggi, sconfitta per {{userScore}}-{{oppScore}} contro {{oppName}}. Cosa non ha funzionato?",
-          "draw": "Pareggio {{userScore}}-{{oppScore}} contro {{oppName}}. È un risultato giusto?"
+          "draw": "Pareggio {{userScore}}-{{oppScore}} contro {{oppName}}. È un risultato giusto?",
+          "winOnPenalties": "Vittoria ai rigori contro {{oppName}} dopo il pareggio per {{userScore}}-{{oppScore}}. Quanto sei soddisfatto della prestazione?",
+          "lossOnPenalties": "Sconfitta ai rigori contro {{oppName}} dopo il pareggio per {{userScore}}-{{oppScore}}. Cosa non ha funzionato?"
         },
         "responses": {
           "win": {
@@ -3104,6 +3106,7 @@
       "unknownTrainingFocus": "Focus allenamento sconosciuto",
       "unknownTrainingIntensity": "Intensità di allenamento sconosciuta",
       "unknownTrainingSchedule": "Programma di allenamento sconosciuto",
+      "tooManyTrainingGroups": "Un club può avere al massimo {{max}} gruppi di allenamento.",
       "unknownMatchMode": "Modalità partita sconosciuta",
       "unknownTacticsValue": "Impostazione tattica sconosciuta",
       "competitionNotFound": "Competizione non trovata",
@@ -3408,6 +3411,7 @@
       "startingXiPlayerNotEligible": "Un giocatore di questa formazione non può essere titolare nel tuo club.",
       "startingXiDuplicatePlayer": "Un giocatore compare due volte in questa formazione.",
       "startingXiWrongSize": "L'undici titolare deve avere esattamente undici giocatori, oppure tutti i giocatori idonei se il club ne ha meno.",
+      "nobodyToComeIn": "Non resta nessuno che possa giocare oggi per prendere il posto di questo giocatore.",
       "online": {
         "off": "Le funzioni online sono disattivate. Attivale nelle Impostazioni per usare questa funzione."
       },

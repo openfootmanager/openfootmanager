@@ -3,31 +3,6 @@ import type { ComponentProps } from "react";
 import type { Badge } from "../ui";
 import { useTranslation } from "react-i18next";
 import { formatDate } from "../../lib/dateFormatting";
-function parseDateOnlyMs(value: string | null | undefined): number | null {
-  if (!value) {
-    return null;
-  }
-
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return null;
-  }
-
-  return Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate());
-}
-function futureClosedWindowRegistrationDate(
-  currentDateValue: string,
-  opensOnValue: string | null | undefined,
-): string | null {
-  const currentDate = parseDateOnlyMs(currentDateValue);
-  const opensOn = parseDateOnlyMs(opensOnValue);
-
-  if (currentDate === null || opensOn === null || opensOn <= currentDate) {
-    return null;
-  }
-
-  return opensOnValue ?? null;
-}
 interface Input {
   gameState: GameStateData;
 }
@@ -37,9 +12,7 @@ export function useTransferWindow({ gameState }: Input) {
   const seasonContext = gameState.season_context;
   const transferWindow = seasonContext.transfer_window;
   const closedWindowRegistrationDate =
-    transferWindow.status === "Closed"
-      ? futureClosedWindowRegistrationDate(gameState.clock.current_date, transferWindow.opens_on)
-      : null;
+    transferWindow.status === "Closed" ? (transferWindow.deals_register_on ?? null) : null;
   const loanRegistrationDate =
     transferWindow.status === "Closed" && closedWindowRegistrationDate
       ? closedWindowRegistrationDate

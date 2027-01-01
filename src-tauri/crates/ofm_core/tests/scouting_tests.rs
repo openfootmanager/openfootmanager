@@ -10,8 +10,7 @@ use domain::team::Team;
 use ofm_core::clock::GameClock;
 use ofm_core::game::{Game, YouthScoutingObjective, YouthScoutingRegion};
 use ofm_core::scouting::{
-    apply_youth_recruitment_response, process_scouting, scout_max_assignments, send_scout,
-    start_youth_scouting,
+    apply_youth_recruitment_response, process_scouting, send_scout, start_youth_scouting,
 };
 
 // ---------------------------------------------------------------------------
@@ -116,24 +115,6 @@ fn make_game() -> Game {
         vec![scout],
         vec![],
     )
-}
-
-// ---------------------------------------------------------------------------
-// scout_max_assignments
-// ---------------------------------------------------------------------------
-
-#[test]
-fn max_assignments_is_one_for_all_scouts() {
-    assert_eq!(scout_max_assignments(90), 1);
-    assert_eq!(scout_max_assignments(80), 1);
-    assert_eq!(scout_max_assignments(79), 1);
-    assert_eq!(scout_max_assignments(60), 1);
-    assert_eq!(scout_max_assignments(59), 1);
-    assert_eq!(scout_max_assignments(40), 1);
-    assert_eq!(scout_max_assignments(39), 1);
-    assert_eq!(scout_max_assignments(20), 1);
-    assert_eq!(scout_max_assignments(19), 1);
-    assert_eq!(scout_max_assignments(0), 1);
 }
 
 // ---------------------------------------------------------------------------

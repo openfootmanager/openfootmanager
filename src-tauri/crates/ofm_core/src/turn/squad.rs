@@ -350,6 +350,27 @@ fn reseat_by_position(
     }
 }
 
+/// The eleven the match-day rule picks for `slots` when nobody has chosen one, entry `i` for slot
+/// `i`, as kick-off picks it for a manager with no saved eleven: the best of the healthy for each
+/// slot in turn, then the treatment room for what they leave open. `club` is one club's players, and
+/// only those `can_be_picked` admits are considered.
+pub(crate) fn best_eleven_for<'a>(
+    club: &[&'a domain::player::Player],
+    slots: &[DomainPosition],
+    can_be_picked: impl Fn(&str) -> bool,
+) -> Vec<&'a domain::player::Player> {
+    let mut eligible = crate::match_day_eligibility::eligible_among(club);
+    eligible.retain(|player| can_be_picked(&player.id));
+    let healthy: Vec<_> = eligible
+        .iter()
+        .copied()
+        .filter(|player| player.injury.is_none())
+        .collect();
+    let mut eleven = auto_select_starting_xi(&healthy, slots);
+    fill_from_the_treatment_room(&eligible, slots, &mut eleven);
+    eleven
+}
+
 fn select_starting_xi<'a>(
     saved_xi_ids: &[String],
     available_players: &[&'a domain::player::Player],
@@ -396,11 +417,11 @@ fn select_starting_xi<'a>(
             continue;
         }
         let slot = &slots[slot_index];
-        let best = available_players
+        let unused = available_players
             .iter()
             .copied()
-            .filter(|player| !used_ids.contains(&player.id))
-            .max_by(|left, right| compare_for_the_slot(left, right, slot));
+            .filter(|player| !used_ids.contains(&player.id));
+        let best = best_for_the_slot(unused, slot);
         if let Some(player) = best {
             used_ids.insert(player.id.clone());
             *chosen_slot = Some(player);
@@ -431,6 +452,14 @@ fn compare_for_the_slot(
     })
 }
 
+/// Who of `candidates` fills `slot` best today (`compare_for_the_slot`); nobody when there are none.
+pub(crate) fn best_for_the_slot<'a>(
+    candidates: impl Iterator<Item = &'a domain::player::Player>,
+    slot: &DomainPosition,
+) -> Option<&'a domain::player::Player> {
+    candidates.max_by(|left, right| compare_for_the_slot(left, right, slot))
+}
+
 /// A natural keeper covers the goalkeeper slot before outfield rating matters.
 /// With no keeper available, retain the emergency outfielder fallback.
 fn compare_goalkeeper_fit(
@@ -452,11 +481,11 @@ fn auto_select_starting_xi<'a>(
     let mut starting_xi = Vec::with_capacity(11);
 
     for slot in slots.iter().take(11) {
-        let best_player = available_players
+        let unused = available_players
             .iter()
             .copied()
-            .filter(|player| !used_ids.contains(&player.id))
-            .max_by(|left, right| compare_for_the_slot(left, right, slot));
+            .filter(|player| !used_ids.contains(&player.id));
+        let best_player = best_for_the_slot(unused, slot);
 
         let Some(player) = best_player else {
             break;
@@ -994,83 +1023,13 @@ fn to_engine_player(
     }
 }
 
-/// Auto-select set-piece takers from a set of player IDs.
-/// Returns (captain_id, penalty_taker_id, free_kick_taker_id, corner_taker_id).
-pub fn auto_select_set_pieces(
-    game: &Game,
-    player_ids: &[String],
-) -> (
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-) {
-    let players: Vec<&domain::player::Player> = player_ids
-        .iter()
-        .filter_map(|id| game.players.iter().find(|p| &p.id == id))
-        .collect();
-    set_piece_takers_among(&players)
-}
-
-/// The set-piece takers among `players`, who are the eleven on the pitch.
-pub(crate) fn set_piece_takers_among(
-    players: &[&domain::player::Player],
-) -> (
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-) {
-    if players.is_empty() {
-        return (None, None, None, None);
-    }
-
-    // Captain: highest leadership + teamwork
-    let captain = players
-        .iter()
-        .max_by_key(|p| (p.attributes.leadership as u16) + (p.attributes.teamwork as u16))
-        .map(|p| p.id.clone());
-
-    // Penalty taker: highest shooting + composure (exclude GK)
-    let penalty = players
-        .iter()
-        .filter(|p| p.position != DomainPosition::Goalkeeper)
-        .max_by_key(|p| (p.attributes.shooting as u16) + (p.attributes.composure as u16))
-        .map(|p| p.id.clone());
-
-    // Free kick taker: highest passing + vision + shooting (exclude GK)
-    let free_kick = players
-        .iter()
-        .filter(|p| p.position != DomainPosition::Goalkeeper)
-        .max_by_key(|p| {
-            (p.attributes.passing as u16)
-                + (p.attributes.vision as u16)
-                + (p.attributes.shooting as u16) / 2
-        })
-        .map(|p| p.id.clone());
-
-    // Corner taker: highest passing + vision (exclude GK, prefer different from FK)
-    let corner = players
-        .iter()
-        .filter(|p| p.position != DomainPosition::Goalkeeper)
-        .max_by_key(|p| {
-            let base = (p.attributes.passing as u16) + (p.attributes.vision as u16);
-            // Small penalty if same as free kick taker to encourage variety
-            if free_kick.as_ref() == Some(&p.id) {
-                base.saturating_sub(5)
-            } else {
-                base
-            }
-        })
-        .map(|p| p.id.clone());
-
-    (captain, penalty, free_kick, corner)
-}
-
 mod familiarity;
 mod morale;
+mod set_pieces;
 pub(crate) use familiarity::{line_familiarity, slot_factor};
 pub(crate) use morale::morale_factor;
+pub(crate) use set_pieces::set_piece_takers_among;
+pub use set_pieces::{AutoSetPieces, RankedTaker, auto_select_set_pieces};
 
 #[cfg(test)]
 mod tests;

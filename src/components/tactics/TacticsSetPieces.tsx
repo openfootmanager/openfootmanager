@@ -10,11 +10,8 @@ import {
   buildUpdatedMatchRolesForAssignment,
   resolveEffectiveMatchRoles,
 } from "./TacticsRoles.helpers";
-import {
-  type AutoSetPieces,
-  autoSelectSetPieces,
-  setTeamMatchRoles,
-} from "../../services/squadService";
+import { autoSelectSetPieces, setTeamMatchRoles } from "../../services/squadService";
+import type { AutoSetPieces } from "../../store/generated/AutoSetPieces";
 
 interface TacticsSetPiecesProps {
   allSquad: PlayerData[];
@@ -47,7 +44,6 @@ export default function TacticsSetPieces({
       })),
     [startingPlayers],
   );
-  const outfielders = selectorPlayers.filter((p) => p.position !== "Goalkeeper");
 
   const effectiveRoles = useMemo(
     () => resolveEffectiveMatchRoles(startingPlayers, matchRoles, autoSetPieces),
@@ -103,35 +99,35 @@ export default function TacticsSetPieces({
       MATCH_ROLE_LABEL_KEYS.captain,
       <Crown className="h-4 w-4" />,
       "captain",
-      selectorPlayers,
+      autoSetPieces?.captain_ranking,
     ],
     [
       "vice_captain",
       MATCH_ROLE_LABEL_KEYS.vice_captain,
       <Award className="h-4 w-4" />,
       "vicecaptain",
-      selectorPlayers,
+      autoSetPieces?.captain_ranking,
     ],
     [
       "penalty_taker",
       MATCH_ROLE_LABEL_KEYS.penalty_taker,
       <CircleDot className="h-4 w-4" />,
       "penalty",
-      outfielders,
+      autoSetPieces?.penalty_ranking,
     ],
     [
       "free_kick_taker",
       MATCH_ROLE_LABEL_KEYS.free_kick_taker,
       <Footprints className="h-4 w-4" />,
       "freekick",
-      outfielders,
+      autoSetPieces?.free_kick_ranking,
     ],
     [
       "corner_taker",
       MATCH_ROLE_LABEL_KEYS.corner_taker,
       <CornerDownRight className="h-4 w-4" />,
       "corner",
-      outfielders,
+      autoSetPieces?.corner_ranking,
     ],
   ] as const;
 
@@ -147,15 +143,16 @@ export default function TacticsSetPieces({
       >
         {t("tactics.autoSelectAssignments")}
       </Button>
-      {takers.map(([role, labelKey, icon, assignment, players]) => (
+      {takers.map(([role, labelKey, icon, assignment, ranking]) => (
         <SetPieceSelector
           key={role}
           label={t(labelKey)}
           icon={icon}
           assignment={assignment}
           currentId={effectiveRoles[role]}
-          players={players}
+          players={selectorPlayers}
           allSquad={allSquad}
+          ranking={ranking}
           onSelect={(id) => {
             void handleRoleChange(role, id);
           }}

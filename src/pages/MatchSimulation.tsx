@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { useGameStore, type GameStateData } from "../store/gameStore";
 import { useSettingsStore } from "../store/settingsStore";
+import type { MatchOutcome } from "../store/generated/MatchOutcome";
 import type {
   MatchSnapshot,
   MatchEvent,
@@ -41,6 +42,9 @@ interface FinishLiveMatchResponse {
   game: GameStateData;
   round_summary?: RoundSummary | null;
   cup_round_summaries?: CupRoundSummary[];
+  user_result?: MatchOutcome | null;
+  /** Whether the board sacked the manager on the day this match ended. */
+  fired: boolean;
 }
 
 export default function MatchSimulation() {
@@ -49,7 +53,7 @@ export default function MatchSimulation() {
   const location = useLocation();
   const routeState = (location.state as MatchRouteState | null) ?? null;
   const matchMode = routeState?.mode || "live";
-  const { gameState, setGameState } = useGameStore();
+  const { gameState, setGameState, announceSacking } = useGameStore();
   const { settings } = useSettingsStore();
   const [snapshot, setSnapshot] = useState<MatchSnapshot | null>(routeState?.snapshot ?? null);
   // Whether the backend has said where the match stands. Until then `snapshot` may be the copy the
@@ -63,6 +67,7 @@ export default function MatchSimulation() {
   const [isModeKnown, setIsModeKnown] = useState(Boolean(routeState?.mode));
   const [roundSummary, setRoundSummary] = useState<RoundSummary | null>(null);
   const [cupRoundSummaries, setCupRoundSummaries] = useState<CupRoundSummary[]>([]);
+  const [userResult, setUserResult] = useState<MatchOutcome | null>(null);
   const [hasFinalizedMatch, setHasFinalizedMatch] = useState(false);
   const [preferredSpeed, setPreferredSpeed] = useState<"slow" | "normal" | "fast">("normal");
   const [hasUserOverriddenSpeed, setHasUserOverriddenSpeed] = useState(false);
@@ -283,15 +288,18 @@ export default function MatchSimulation() {
         hasUpdatedGame: !!response.game,
       });
       setGameState(response.game);
+      // The letter is the dashboard's to show: the store holds it until the manager is back there.
+      if (response.fired) announceSacking(response.game);
       setRoundSummary(response.round_summary ?? null);
       setCupRoundSummaries(response.cup_round_summaries ?? []);
+      setUserResult(response.user_result ?? null);
       setHasFinalizedMatch(true);
       return true;
     } catch (err) {
       console.error("Failed to finish match:", err);
       return false;
     }
-  }, [hasFinalizedMatch, setGameState, homeTeamId, awayTeamId]);
+  }, [hasFinalizedMatch, setGameState, announceSacking, homeTeamId, awayTeamId]);
 
   // The match is finished and its report shown. A finish that is refused leaves this screen with
   // nothing to show and no way on: the live screen stops stepping before it hands over, and a
@@ -470,6 +478,7 @@ export default function MatchSimulation() {
           snapshot={snapshot}
           gameState={gameState}
           userSide={userSide}
+          userResult={userResult}
           isSpectator={isSpectator}
           importantEvents={importantEvents}
           onContinue={handlePostMatchContinue}
@@ -483,7 +492,7 @@ export default function MatchSimulation() {
           snapshot={snapshot}
           gameState={gameState}
           currentFixture={currentFixture}
-          userSide={userSide}
+          userResult={userResult}
           roundSummary={roundSummary}
           cupRoundSummaries={cupRoundSummaries}
           onPressConference={handlePressConference}
@@ -499,6 +508,7 @@ export default function MatchSimulation() {
           snapshot={snapshot}
           gameState={gameState}
           userSide={userSide}
+          userResult={userResult}
           onFinish={handleFinishMatch}
           onGameUpdate={setGameState}
         />

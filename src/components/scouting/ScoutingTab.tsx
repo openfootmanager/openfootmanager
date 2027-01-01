@@ -12,7 +12,8 @@ import {
   sendScout,
   startYouthScouting,
 } from "../../services/scoutingService";
-import { calculateAvailableScouts, scoutMaxSlots } from "./ScoutingTab.helpers";
+import { MAX_ASSIGNMENTS_PER_SCOUT } from "../../store/generated/GameRules";
+import { calculateAvailableScouts } from "./ScoutingTab.helpers";
 import { buildAlreadyScoutingIds } from "./ScoutingTab.model";
 import ScoutingAssignmentsList from "./ScoutingAssignmentsList";
 import ScoutingOverviewCards from "./ScoutingOverviewCards";
@@ -244,10 +245,7 @@ export default function ScoutingTab({
         scouts={scouts}
         assignmentCount={allAssignments.length}
         availableScoutCount={availableScouts.length}
-        totalCapacity={scouts.reduce(
-          (sum, scout) => sum + scoutMaxSlots(scout.attributes.judgingAbility),
-          0,
-        )}
+        totalCapacity={scouts.length * MAX_ASSIGNMENTS_PER_SCOUT}
         labels={{
           scouts: t("scouting.scouts"),
           activeAssignments: t("scouting.activeAssignments"),

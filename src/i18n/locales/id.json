@@ -165,8 +165,6 @@
     "expandSidebar": "Perluas bilah samping",
     "alerts": {
       "exhausted": "{{count}} pemain dalam kondisi kritis (<25%)",
-      "injuredStartingXi": "{{count}} pemain cedera di Starting XI — ganti mereka",
-      "incompleteStartingXi": "Starting XI tidak lengkap — atur susunan pemain",
       "urgentUnread": "{{count}} pesan penting belum dibaca",
       "matchTodayStartingXi": "Ada pertandingan hari ini! Atur Starting XI",
       "financeCrisis": "Keuangan kritis — saldo {{balance}}, sisa {{weeks}} minggu",
@@ -189,6 +187,7 @@
     "digestSimulating": "Memproses...",
     "digestMatchDay": "Hari Pertandingan",
     "digestMatchDayDesc": "Pertandingan siap dimainkan.",
+    "digestNoMatch": "Hari berlalu tanpa pertandingan: {{days}}",
     "matchModeMenu": "Pilih mode pertandingan",
     "digestReturnHome": "Kembali ke Beranda",
     "digestBlocked": "Perlu Tindakan",
@@ -525,6 +524,7 @@
     "overallRatingTier": "Keseluruhan {{value}}, tingkat {{tier}}",
     "namedRating": "{{name}} {{value}}",
     "namedRatingTier": "{{name}} {{value}}, tingkat {{tier}}",
+    "potentialTier": "Potensi tingkat {{tier}}",
     "listViewLabel": "Tampilkan sebagai",
     "listViewTable": "Tabel",
     "listViewCards": "Kartu",
@@ -1177,7 +1177,7 @@
       "assignPlayer": "Tetapkan ke grup",
       "removePlayer": "Keluarkan dari grup",
       "playerCount": "{{count}} pemain",
-      "maxGroups": "Maksimal 5 grup latihan diperbolehkan.",
+      "maxGroups": "Maksimal {{max}} grup latihan diperbolehkan.",
       "defaultGroupNames": {
         "0": "Para Bek",
         "1": "Para Gelandang",
@@ -2537,7 +2537,9 @@
         "questions": {
           "win": "Hasil kuat hari ini, {{userScore}}-{{oppScore}} melawan {{oppName}}. Seberapa puas dengan penampilan tim?",
           "loss": "Hasil berat hari ini, kalah {{userScore}}-{{oppScore}} dari {{oppName}}. Apa yang salah di lapangan?",
-          "draw": "Hasil imbang {{userScore}}-{{oppScore}} melawan {{oppName}}. Apakah itu hasil yang adil?"
+          "draw": "Hasil imbang {{userScore}}-{{oppScore}} melawan {{oppName}}. Apakah itu hasil yang adil?",
+          "winOnPenalties": "Menang adu penalti melawan {{oppName}} setelah imbang {{userScore}}-{{oppScore}}. Seberapa puas dengan penampilan tim?",
+          "lossOnPenalties": "Kalah adu penalti dari {{oppName}} setelah imbang {{userScore}}-{{oppScore}}. Apa yang salah di lapangan?"
         },
         "responses": {
           "win": {
@@ -3139,6 +3141,7 @@
       "unknownTrainingFocus": "Fokus latihan tidak dikenal",
       "unknownTrainingIntensity": "Intensitas latihan tidak dikenal",
       "unknownTrainingSchedule": "Jadwal latihan tidak dikenal",
+      "tooManyTrainingGroups": "Sebuah klub hanya boleh memiliki paling banyak {{max}} grup latihan.",
       "unknownMatchMode": "Mode pertandingan tidak dikenal",
       "unknownTacticsValue": "Pengaturan taktik tidak dikenal",
       "competitionNotFound": "Kompetisi tidak ditemukan",
@@ -3408,6 +3411,7 @@
       "startingXiPlayerNotEligible": "Salah satu pemain dalam susunan ini tidak dapat menjadi starter untuk klubmu.",
       "startingXiDuplicatePlayer": "Seorang pemain muncul dua kali dalam susunan ini.",
       "startingXiWrongSize": "Starting eleven harus berisi tepat sebelas pemain, atau semua pemain yang memenuhi syarat jika klub memiliki lebih sedikit.",
+      "nobodyToComeIn": "Tidak ada lagi pemain yang boleh bermain hari ini untuk menggantikan pemain ini.",
       "online": {
         "off": "Fitur online mati. Nyalakan di Pengaturan untuk memakai ini."
       },

@@ -63,6 +63,7 @@ export function dashboardAdvanceControls(advance: AdvanceTimeState, t: (key: str
       isDigestAborting: advance.isDigestAborting,
       onDigestContinueAfterBlocker: advance.resumeAfterBlocker,
       onDigestResume: advance.resumeDigest,
+      onDigestSkipOn: advance.skipOn,
       onDismissDigest: advance.dismissDigest,
       onDigestStop: advance.abortDigest,
     },

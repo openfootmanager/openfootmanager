@@ -25,9 +25,18 @@ export async function advanceTimeWithMode(mode: string): Promise<AdvanceTimeWith
   return invokeForCareer<AdvanceTimeWithModeResponse>("advance_time_with_mode", { mode });
 }
 
+/**
+ * What would stop an advance today, as the backend decides it. It fails when that cannot be told:
+ * a caller that shows the list must not read a missing answer as nothing to settle.
+ */
+export async function getStoppingBlockers(): Promise<TimeBlocker[]> {
+  return invoke<TimeBlocker[]>("check_blocking_actions");
+}
+
+/** The same, asked before an advance: a check that fails lists nothing and does not hold it up. */
 export async function checkBlockingActions(logContext: string): Promise<TimeBlocker[]> {
   try {
-    const blockers = await invoke<TimeBlocker[]>("check_blocking_actions");
+    const blockers = await getStoppingBlockers();
     console.info(`[useAdvanceTime] ${logContext}:blockers`, {
       count: blockers.length,
       blockers,

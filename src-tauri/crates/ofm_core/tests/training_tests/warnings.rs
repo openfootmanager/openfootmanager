@@ -3,7 +3,8 @@
 //! staff, first in the list, so a lookup that matched the wrong club would show.
 
 use super::*;
-use domain::message::InboxMessage;
+use domain::message::{InboxMessage, MessagePriority};
+use training::FitnessWarning;
 
 /// Every player of the user's squad at `condition`, then the day's fitness check: the message it
 /// sent, if any.
@@ -28,6 +29,88 @@ fn a_squad_averaging_exactly_fifty_gets_no_warning() {
     let warning = warning_with_squad_at(&mut game, 50);
 
     assert_eq!(warning.map(|message| message.id), None);
+}
+
+/// What the summary the training screen reads says about a squad on `conditions`, and the priority
+/// of the message the staff then send, if any.
+fn told_and_sent(conditions: &[u8]) -> ToldAndSent {
+    let mut game = make_game();
+    let player = game.players[0].clone();
+    game.players = conditions
+        .iter()
+        .enumerate()
+        .map(|(index, condition)| {
+            let mut player = player.clone();
+            player.id = format!("squad-{index}");
+            player.condition = *condition;
+            player
+        })
+        .collect();
+    let told = training::squad_fitness(&game, "team1").warning;
+    training::check_squad_fitness_warnings(&mut game);
+    let sent = game
+        .messages
+        .iter()
+        .find(|message| message.id.starts_with("fitness_warn_"))
+        .map(|message| message.priority.clone());
+    (told, sent)
+}
+
+/// What the summary says and the priority of what the inbox gets, for each of the three answers.
+type ToldAndSent = (Option<FitnessWarning>, Option<MessagePriority>);
+const NOTHING: ToldAndSent = (None, None);
+const WARNING: ToldAndSent = (Some(FitnessWarning::Warning), Some(MessagePriority::High));
+const CRITICAL: ToldAndSent = (
+    Some(FitnessWarning::Critical),
+    Some(MessagePriority::Urgent),
+);
+
+/// Given a squad averaging 49.6, which the screens round to 50
+/// When the summary is read and the staff's daily check runs
+/// Then the summary warns and the inbox gets a message of high priority
+#[test]
+fn an_average_the_screens_round_up_to_fifty_is_warned_about_in_both() {
+    assert_eq!(told_and_sent(&[50, 50, 50, 50, 48]), WARNING);
+}
+
+/// Given a squad averaging exactly 50
+/// When the summary is read and the staff's daily check runs
+/// Then neither warns
+#[test]
+fn an_average_of_exactly_fifty_is_warned_about_in_neither() {
+    assert_eq!(told_and_sent(&[50, 50, 50, 50, 50]), NOTHING);
+}
+
+/// Given four exhausted players in a squad that averages above 50
+/// When the summary is read and the staff's daily check runs
+/// Then the summary warns and the inbox gets a message of high priority
+#[test]
+fn four_exhausted_players_are_warned_about_in_both() {
+    assert_eq!(told_and_sent(&[39, 39, 39, 39, 100, 100, 100]), WARNING);
+}
+
+/// Given three exhausted players in a squad that averages above 50
+/// When the summary is read and the staff's daily check runs
+/// Then neither warns
+#[test]
+fn three_exhausted_players_are_warned_about_in_neither() {
+    assert_eq!(told_and_sent(&[39, 39, 39, 100, 100, 100]), NOTHING);
+}
+
+/// Given three players in critical condition
+/// When the summary is read and the staff's daily check runs
+/// Then the summary is critical and the inbox gets an urgent message
+#[test]
+fn three_critical_players_are_critical_in_both() {
+    assert_eq!(told_and_sent(&[24, 24, 24, 100, 100, 100]), CRITICAL);
+}
+
+/// Given two players in critical condition in a squad that averages above 50
+/// When the summary is read and the staff's daily check runs
+/// Then neither warns
+#[test]
+fn two_critical_players_are_warned_about_in_neither() {
+    assert_eq!(told_and_sent(&[24, 24, 100, 100, 100]), NOTHING);
 }
 
 /// Given the user's club on the intense schedule, and another club on the light one listed first

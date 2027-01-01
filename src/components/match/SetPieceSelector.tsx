@@ -5,6 +5,8 @@ import { getAttributeValueClassName } from "../../lib/playerAttributeDisplay";
 import { Badge } from "../ui";
 import { ArrowUpDown, Check } from "lucide-react";
 import { usePositionTable } from "../../hooks/usePositionGroups";
+import { inRankedOrder } from "../../lib/setPieceRanking";
+import type { RankedTaker } from "../../store/generated/RankedTaker";
 
 function getStatAttributeKey(label: string): string | null {
   switch (label) {
@@ -25,53 +27,35 @@ function getStatAttributeKey(label: string): string | null {
   }
 }
 
-export function getSetPieceStats(
-  role: string,
-  p: PlayerData,
-): { score: number; stats: { label: string; value: number }[] } {
+/** The attributes a manager weighs for a job, as the chips on the closed selector show them. */
+export function getSetPieceStats(role: string, p: PlayerData): { label: string; value: number }[] {
   const a = p.attributes;
   switch (role) {
     case "penalty":
-      return {
-        score: Math.round((a.shooting + a.composure) / 2),
-        stats: [
-          { label: "SHO", value: a.shooting },
-          { label: "COM", value: a.composure },
-        ],
-      };
+      return [
+        { label: "SHO", value: a.shooting },
+        { label: "COM", value: a.composure },
+      ];
     case "freekick":
-      return {
-        score: Math.round((a.passing + a.vision + a.shooting / 2) / 2.5),
-        stats: [
-          { label: "PAS", value: a.passing },
-          { label: "VIS", value: a.vision },
-          { label: "SHO", value: a.shooting },
-        ],
-      };
+      return [
+        { label: "PAS", value: a.passing },
+        { label: "VIS", value: a.vision },
+        { label: "SHO", value: a.shooting },
+      ];
     case "corner":
-      return {
-        score: Math.round((a.passing + a.vision) / 2),
-        stats: [
-          { label: "PAS", value: a.passing },
-          { label: "VIS", value: a.vision },
-        ],
-      };
+      return [
+        { label: "PAS", value: a.passing },
+        { label: "VIS", value: a.vision },
+      ];
     case "captain":
     case "vicecaptain":
-      return {
-        score: Math.round((a.leadership + a.teamwork) / 2),
-        stats: [
-          { label: "LDR", value: a.leadership },
-          { label: "TMW", value: a.teamwork },
-        ],
-      };
+      return [
+        { label: "LDR", value: a.leadership },
+        { label: "TMW", value: a.teamwork },
+      ];
     default:
-      return { score: 0, stats: [] };
+      return [];
   }
-}
-
-function roleAllowsGoalkeeper(role: string): boolean {
-  return role === "captain" || role === "vicecaptain";
 }
 
 export default function SetPieceSelector({
@@ -84,6 +68,7 @@ export default function SetPieceSelector({
   currentId,
   players,
   allSquad,
+  ranking,
   onSelect,
 }: {
   label: string;
@@ -92,6 +77,11 @@ export default function SetPieceSelector({
   currentId: string | null;
   players: { id: string; name: string; position: string }[];
   allSquad: PlayerData[];
+  /**
+   * Who may do the job, best first, as the backend ranks them. Until it has answered the players
+   * are listed as they line up, with no score.
+   */
+  ranking: RankedTaker[] | undefined;
   onSelect: (id: string) => void;
 }) {
   const { t } = useTranslation();
@@ -101,14 +91,7 @@ export default function SetPieceSelector({
   const currentSquad = allSquad.find((sp) => sp.id === currentId);
   const currentStats = currentSquad ? getSetPieceStats(assignment, currentSquad) : null;
 
-  const sortedPlayers = [...players]
-    .filter((p) => roleAllowsGoalkeeper(assignment) || p.position !== "Goalkeeper")
-    .map((p) => {
-      const squad = allSquad.find((sp) => sp.id === p.id);
-      const spStats = squad ? getSetPieceStats(assignment, squad) : { score: 0, stats: [] };
-      return { ...p, squad, spStats };
-    })
-    .sort((a, b) => b.spStats.score - a.spStats.score || a.name.localeCompare(b.name));
+  const candidates = inRankedOrder(players, ranking);
 
   function getTranslatedStatLabel(label: string): string {
     const attributeKey = getStatAttributeKey(label);
@@ -146,7 +129,7 @@ export default function SetPieceSelector({
         </div>
         {currentStats && (
           <div className="hidden flex-wrap items-center justify-end gap-2 md:flex">
-            {currentStats.stats.map((s) => (
+            {currentStats.map((s) => (
               <span
                 key={s.label}
                 title={getTranslatedStatLabel(s.label)}
@@ -165,7 +148,7 @@ export default function SetPieceSelector({
 
       {expanded && (
         <div className="mt-1 bg-white dark:bg-navy-700 rounded-lg border border-gray-200 dark:border-navy-600 p-2 flex flex-col gap-0.5 max-h-56 overflow-auto">
-          {sortedPlayers.map((p) => {
+          {candidates.map((p) => {
             const isCurrent = p.id === currentId;
             return (
               <button
@@ -187,11 +170,13 @@ export default function SetPieceSelector({
                 <Badge variant="neutral" size="sm">
                   {getTranslatedPositionAbbreviation(p.position)}
                 </Badge>
-                <span
-                  className={`w-7 shrink-0 text-right text-xs font-heading font-bold tabular-nums ${getAttributeValueClassName(p.spStats.score)}`}
-                >
-                  {p.spStats.score}
-                </span>
+                {p.score !== null && (
+                  <span
+                    className={`w-7 shrink-0 text-right text-xs font-heading font-bold tabular-nums ${getAttributeValueClassName(p.score)}`}
+                  >
+                    {p.score}
+                  </span>
+                )}
               </button>
             );
           })}

@@ -6,6 +6,7 @@ use tauri::State;
 use ts_rs::TS;
 
 use crate::application::auto_save;
+use crate::application::dismissal::JobAtStart;
 use crate::application::time_advancement::advance_time_with_mode as advance_time_with_mode_service;
 pub use crate::application::time_advancement::AdvanceTimeWithModeResponse;
 use crate::application::time_blockers::{stopping_blockers, TimeBlocker};
@@ -67,18 +68,13 @@ pub enum SkipOutcome {
     },
     /// The board sacked the manager on the way.
     Fired { days_skipped: u32 },
-    /// The skip came to what it was looking for, or ran out of days.
+    /// The skip came to the match day, or ran out of days.
     Arrived {
-        /// The day a skip to the match day stopped on. A Continue to the next event leaves it out.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        date: Option<String>,
+        /// The day the skip stopped on.
+        date: String,
         days_skipped: u32,
-        /// Whether a skip to the match day stopped on one, not out of days. A Continue to the next
-        /// event leaves it out.
-        #[serde(skip_serializing_if = "Option::is_none")]
-        #[ts(optional)]
-        reached_match_day: Option<bool>,
+        /// Whether it stopped on a match day, not out of days.
+        reached_match_day: bool,
     },
 }
 
@@ -192,18 +188,16 @@ where
 pub fn check_blocking_actions(
     state: State<'_, Arc<StateManager>>,
 ) -> Result<Vec<TimeBlocker>, String> {
-    log::debug!("[cmd] check_blocking_actions");
-    let game = state
-        .get_game(|g| g.clone())
-        .ok_or("be.error.noActiveGameSession")?;
+    check_blocking_actions_internal(&state)
+}
 
-    let blockers = stopping_blockers(&game);
-    info!(
-        "[cmd] check_blocking_actions: date={}, blocker_count={}",
-        game.clock.today().to_iso(),
-        blockers.len()
-    );
-    Ok(blockers)
+/// What would stop an advance today. Read in place: the dashboard asks after every change of the
+/// game, and a copy of the whole world each time would be far dearer than the answer.
+pub fn check_blocking_actions_internal(state: &StateManager) -> Result<Vec<TimeBlocker>, String> {
+    log::debug!("[cmd] check_blocking_actions");
+    state
+        .get_game(stopping_blockers)
+        .ok_or_else(|| "be.error.noActiveGameSession".to_string())
 }
 
 #[tauri::command]
@@ -227,7 +221,7 @@ pub async fn skip_to_match_day<R: tauri::Runtime>(
     .await
 }
 
-// Both skips need the first day for the recap and a club at entry to detect a later sacking.
+// A skip needs the first day for its recap, and a club at entry to detect a later sacking.
 fn skip_start(state: &StateManager) -> Result<(String, Day), String> {
     let (team, day) = state
         .get_game(|game| (game.manager.team_id.clone(), game.clock.today()))
@@ -265,9 +259,9 @@ pub fn skip_to_match_day_internal(
         game.clock.today().to_iso()
     );
     let outcome = SkipOutcome::Arrived {
-        date: Some(game.clock.today().to_iso()),
+        date: game.clock.today().to_iso(),
         days_skipped,
-        reached_match_day: Some(arrived_on_the_match_day(&game)),
+        reached_match_day: arrived_on_the_match_day(&game),
     };
     Ok(SkipResponse::of(game, outcome, start_date))
 }
@@ -400,12 +394,12 @@ pub fn advance_one_day_internal(
         // entry — this is the unemployed manager's only way to advance
         // time — so "fired" must mean a transition during today's
         // processing, not a dismissal from an earlier day.
-        let was_employed = game.manager.team_id.is_some();
+        let job = JobAtStart::of(game);
         ofm_core::turn::process_day_with_capture(game, &mut |capture| {
             captures.push(capture);
         });
 
-        if was_employed && game.manager.team_id.is_none() {
+        if job.was_lost(game) {
             info!("[cmd] advance_one_day: manager fired on date={}", today);
             let results = collect_advance_results(game, &today);
             return OneDayResponse::of(game, OneDayOutcome::Fired { date: today }, results);
@@ -446,168 +440,9 @@ pub async fn advance_one_day<R: tauri::Runtime>(
     .await
 }
 
-fn messages_needing_attention(game: &Game) -> std::collections::HashSet<(String, bool)> {
-    game.messages
-        .iter()
-        .filter(|message| message.priority.needs_attention())
-        .map(|message| (message.id.clone(), message.read))
-        .collect()
-}
-
-/// Whether the day just processed produced something the user should pause on:
-/// a transfer deadline, the window opening, or a fresh High or Urgent inbox item.
-/// (Match days and blockers are handled separately in the loop.)
-fn continue_reached_attention_event(
-    transfer_status: &domain::season::TransferWindowStatus,
-    opens_on: Option<&str>,
-    today: Day,
-    attention_before: &std::collections::HashSet<(String, bool)>,
-    attention_after: &std::collections::HashSet<(String, bool)>,
-) -> bool {
-    *transfer_status == domain::season::TransferWindowStatus::DeadlineDay
-        || opens_on.is_some_and(|opening| opening == today.to_iso())
-        || attention_after.iter().any(|(id, read)| {
-            !attention_before.contains(&(id.clone(), *read))
-                && (!read || !attention_before.contains(&(id.clone(), false)))
-        })
-}
-
-#[tauri::command]
-pub async fn advance_to_next_event(
-    state: State<'_, Arc<StateManager>>,
-    career_token: u64,
-) -> Result<SkipResponse, String> {
-    let state = state.inner().clone();
-    run_off_thread(move || advance_to_next_event_internal(&state, Career::Token(career_token)))
-        .await
-}
-
-/// Roll the clock forward day by day until the next thing the user should see:
-/// their next match, an action-required blocker, a transfer deadline / window
-/// opening, or a new high-priority inbox item (capped at 60 days). Mirrors
-/// `skip_to_match_day` but with the broader stop conditions of an opt-in
-/// "smart Continue".
-pub fn advance_to_next_event_internal(
-    state: &StateManager,
-    career: Career,
-) -> Result<SkipResponse, String> {
-    let _operation = crate::application::live_session::idle_operation(state)?;
-    info!("[cmd] advance_to_next_event");
-    let (_, start_date) = skip_start(state)?;
-
-    // Per-day atomic steps under the game lock — see skip_to_match_day for why.
-    enum Step {
-        /// Stop before processing: it's the user's match day.
-        MatchDay,
-        /// The skip ends here with this response (fired / blocked).
-        Terminal(Box<SkipResponse>),
-        /// Day processed and it produced an attention event: stop after it.
-        AdvancedThenStop,
-        /// Quiet day processed; keep going.
-        Advanced,
-    }
-
-    let mut days_skipped = 0u32;
-    loop {
-        if days_skipped >= 60 {
-            break;
-        }
-
-        let mut captures = Vec::new();
-        let step = state.update_game_for(career, |game| {
-            let today = game.clock.today().to_iso();
-
-            // Stop *on* the user's match day so it can be played interactively
-            // rather than auto-simulated — detected across the user's competitions.
-            if game.user_has_scheduled_match_on(&today) {
-                return Step::MatchDay;
-            }
-
-            let attention_before = messages_needing_attention(game);
-
-            ofm_core::turn::process_day_with_capture(game, &mut |capture| {
-                captures.push(capture);
-            });
-
-            if game.manager.team_id.is_none() {
-                return Step::Terminal(Box::new(SkipResponse::of(
-                    game.clone(),
-                    SkipOutcome::Fired {
-                        days_skipped: days_skipped + 1,
-                    },
-                    start_date,
-                )));
-            }
-
-            let blockers = stopping_blockers(game);
-            if !blockers.is_empty() {
-                return Step::Terminal(Box::new(SkipResponse::of(
-                    game.clone(),
-                    SkipOutcome::Blocked {
-                        blockers,
-                        days_skipped: days_skipped + 1,
-                    },
-                    start_date,
-                )));
-            }
-
-            if continue_reached_attention_event(
-                &game.season_context.transfer_window.status,
-                game.season_context.transfer_window.opens_on.as_deref(),
-                game.clock.today(),
-                &attention_before,
-                &messages_needing_attention(game),
-            ) {
-                return Step::AdvancedThenStop;
-            }
-
-            Step::Advanced
-        })?;
-        for capture in captures {
-            state.append_stats_state(capture);
-        }
-
-        match step {
-            Step::MatchDay => break,
-            Step::Terminal(response) => return Ok(*response),
-            Step::AdvancedThenStop => {
-                days_skipped += 1;
-                break;
-            }
-            Step::Advanced => days_skipped += 1,
-        }
-    }
-
-    event_skip_recap(state, start_date, days_skipped)
-}
-
-fn event_skip_recap(
-    state: &StateManager,
-    start_date: Day,
-    days_skipped: u32,
-) -> Result<SkipResponse, String> {
-    let game = state
-        .get_game(|g| g.clone())
-        .ok_or("be.error.noActiveGameSession")?;
-    info!(
-        "[cmd] advance_to_next_event: stopped_after_days={}, final_date={}",
-        days_skipped,
-        game.clock.today().to_iso()
-    );
-    let outcome = SkipOutcome::Arrived {
-        date: None,
-        days_skipped,
-        reached_match_day: None,
-    };
-    Ok(SkipResponse::of(game, outcome, start_date))
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{
-        advance_time_with_mode_internal, continue_reached_attention_event, OneDayOutcome,
-        SkipOutcome,
-    };
+    use super::{advance_time_with_mode_internal, OneDayOutcome, SkipOutcome};
     use crate::application::time_advancement::ModeAdvanceOutcome;
     use domain::date::{Day, Moment};
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus};
@@ -617,25 +452,12 @@ mod tests {
         ContractExitIntent, ContractRenewalState, Injury, Player, PlayerAttributes, Position,
         RenewalSessionStatus,
     };
-    use domain::season::TransferWindowStatus;
     use domain::stats::StatsState;
     use domain::team::Team;
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
     use ofm_core::state::StateManager;
     use serde_json::Value;
-
-    /// Given a window with an unpadded opening date, when Continue checks the day, then the text differs.
-    #[test]
-    fn an_unpadded_opening_does_not_stop_continue() {
-        assert!(!continue_reached_attention_event(
-            &TransferWindowStatus::Open,
-            Some("2026-7-1"),
-            Day::from_ymd(2026, 7, 1).unwrap(),
-            &Default::default(),
-            &Default::default(),
-        ));
-    }
 
     /// Given a simulation worker that panics, when it is joined, then the error is a translation key.
     #[test]
@@ -660,10 +482,6 @@ mod tests {
 
     fn skip(state: &StateManager, career: ofm_core::state::Career) -> Result<String, String> {
         super::skip_to_match_day_internal(state, career).map(sent_text)
-    }
-
-    fn next_event(state: &StateManager, career: ofm_core::state::Career) -> Result<String, String> {
-        super::advance_to_next_event_internal(state, career).map(sent_text)
     }
 
     /// A reply as the text that is sent, fields in the order they are sent in.
@@ -946,86 +764,6 @@ mod tests {
         message
     }
 
-    /// Given a read transfer digest, when a second club's offer replaces it,
-    /// then Continue stops for the reopened digest even though its ID is unchanged.
-    #[test]
-    fn continue_stops_when_a_transfer_digest_is_reopened_by_another_offer() {
-        let mut game = make_game(11);
-        let digest = ofm_core::messages::transfer_interest_digest_message;
-        let mut first = digest("player", "Player", 1, "First club", 100, "2025-06-15");
-        first.read = true;
-        game.messages = vec![first];
-        let before = super::messages_needing_attention(&game);
-        game.messages[0] = digest("player", "Player", 2, "Second club", 200, "2025-06-16");
-        assert!(!game.messages[0].read);
-        assert!(continue_reached_attention_event(
-            &TransferWindowStatus::Closed,
-            None,
-            Day::from_ymd(2025, 6, 16).unwrap(),
-            &before,
-            &super::messages_needing_attention(&game),
-        ));
-    }
-
-    /// Given an unread high-priority offer, when it is resolved and marked read,
-    /// then Continue does not stop for that already-seen offer.
-    #[test]
-    fn continue_does_not_stop_when_an_unread_offer_is_marked_read() {
-        let mut game = make_game(11);
-        game.messages = vec![make_message("job-offer", MessagePriority::High, false)];
-        let before = super::messages_needing_attention(&game);
-        game.messages[0].read = true;
-        assert!(!continue_reached_attention_event(
-            &TransferWindowStatus::Closed,
-            None,
-            Day::from_ymd(2025, 6, 16).unwrap(),
-            &before,
-            &super::messages_needing_attention(&game),
-        ));
-    }
-
-    /// Given old attention mail and an exhausted squad on the first, when Continue processes
-    /// the day, then it stops for the new urgent warning even though old mail is archived.
-    #[test]
-    fn continue_stops_for_new_urgent_mail_when_old_attention_mail_is_archived() {
-        let mut game = make_game(22);
-        game.seed = 1;
-        game.clock = GameClock::at(Day::from_ymd(2025, 10, 1).unwrap().noon());
-        for player in game.players.iter_mut().skip(11) {
-            player.condition = 1;
-        }
-        let mut high = make_message("old-high", MessagePriority::High, true);
-        high.date = "2025-01-01".to_string();
-        let mut urgent = make_message("old-urgent", MessagePriority::Urgent, true);
-        urgent.date = "2025-01-01".to_string();
-        game.messages = vec![high, urgent];
-        for index in 0..50 {
-            let mut old = make_message(&format!("old-{index}"), MessagePriority::High, true);
-            old.date = "2025-01-01".to_string();
-            game.messages.push(old);
-        }
-        let state = StateManager::new();
-        state.set_game(game);
-        state.set_stats_state(StatsState::default());
-
-        let result =
-            super::advance_to_next_event_internal(&state, ofm_core::state::Career::Active).unwrap();
-        let result = as_sent(result);
-        state
-            .get_game(|game| {
-                assert!(game.archived_messages.iter().any(|m| m.id == "old-high"));
-                assert!(game.archived_messages.iter().any(|m| m.id == "old-urgent"));
-                assert!(game
-                    .messages
-                    .iter()
-                    .any(|m| m.id == "fitness_warn_2025-10-01"
-                        && m.priority == MessagePriority::Urgent));
-            })
-            .unwrap();
-        assert_eq!(result["days_skipped"], 1);
-        assert_eq!(result["action"], "arrived", "{}", result["blockers"]);
-    }
-
     fn blocker_by_id<'a>(blockers: &'a [Value], id: &str) -> Option<&'a Value> {
         blockers
             .iter()
@@ -1039,80 +777,6 @@ mod tests {
             .unwrap()
             .stage_contract_end(Some("2025-08-01".into()));
         ofm_core::contracts::set_contract_exit_intent(game, player_id, None).unwrap();
-    }
-
-    #[test]
-    fn continue_stops_on_deadline_open_day_or_new_high_priority_mail() {
-        // Deadline day always stops.
-        assert!(continue_reached_attention_event(
-            &TransferWindowStatus::DeadlineDay,
-            None,
-            Day::from_ymd(2026, 8, 31).unwrap(),
-            &Default::default(),
-            &Default::default(),
-        ));
-        // The window's opening day stops.
-        assert!(continue_reached_attention_event(
-            &TransferWindowStatus::Open,
-            Some("2026-07-01"),
-            Day::from_ymd(2026, 7, 1).unwrap(),
-            &Default::default(),
-            &Default::default(),
-        ));
-        // A freshly arrived high-priority message stops.
-        assert!(continue_reached_attention_event(
-            &TransferWindowStatus::Closed,
-            None,
-            Day::from_ymd(2026, 7, 5).unwrap(),
-            &[("old".to_string(), false)].into_iter().collect(),
-            &[("old".to_string(), false), ("new".to_string(), false)]
-                .into_iter()
-                .collect(),
-        ));
-        // A quiet day mid-window with no new mail keeps rolling.
-        assert!(!continue_reached_attention_event(
-            &TransferWindowStatus::Open,
-            Some("2026-07-01"),
-            Day::from_ymd(2026, 7, 10).unwrap(),
-            &[("old".to_string(), false)].into_iter().collect(),
-            &[("old".to_string(), false)].into_iter().collect(),
-        ));
-    }
-
-    /// Whether a continue stops after a quiet day on which one unread message of `priority`
-    /// arrived, compared by ID before and after the day.
-    fn continue_stops_for_new_mail_of(priority: MessagePriority) -> bool {
-        let mut game = make_game(11);
-        game.messages.clear();
-        let before = super::messages_needing_attention(&game);
-        game.messages
-            .push(make_message("arrived-today", priority, false));
-        continue_reached_attention_event(
-            &TransferWindowStatus::Closed,
-            None,
-            Day::from_ymd(2025, 6, 16).unwrap(),
-            &before,
-            &super::messages_needing_attention(&game),
-        )
-    }
-
-    /// Given a continue rolling through quiet days
-    /// When an Urgent message arrives, as a High one would
-    /// Then the continue stops after that day, as it does for High: Urgent is the more pressing
-    ///      of the two, and it used to roll straight past it (maintainer ruling: High or Urgent).
-    #[test]
-    fn urgent_mail_stops_a_continue_as_high_mail_does() {
-        assert!(continue_stops_for_new_mail_of(MessagePriority::High));
-        assert!(continue_stops_for_new_mail_of(MessagePriority::Urgent));
-    }
-
-    /// Given the same
-    /// When a Normal or a Low message arrives
-    /// Then the continue keeps rolling.
-    #[test]
-    fn normal_and_low_mail_do_not_stop_a_continue() {
-        assert!(!continue_stops_for_new_mail_of(MessagePriority::Normal));
-        assert!(!continue_stops_for_new_mail_of(MessagePriority::Low));
     }
 
     #[test]
@@ -1314,7 +978,7 @@ mod tests {
                 outcome.outcome,
                 SkipOutcome::Arrived {
                     days_skipped: 60,
-                    reached_match_day: Some(false),
+                    reached_match_day: false,
                     ..
                 }
             ),
@@ -1324,46 +988,19 @@ mod tests {
         assert_eq!(state.get_game(|game| game.clock.now()), Some(end));
     }
 
-    /// Given a game with nobody injured, and one where two starters are injured
-    /// When the user skips to their next match day, and when they continue to the next event
-    /// Then the injured game stops after a day with the injured-XI blocker listed (days_skipped 1),
-    ///      and whatever stops the healthy game over the days, it is never an informational blocker:
-    ///      the unread-urgent-mail blocker does not stop time.
+    /// Given a game where two starters are injured
+    /// When the user skips to their next match day
+    /// Then the skip stops after a day with the injured-XI blocker listed (days_skipped 1)
     #[test]
-    fn skipping_and_continuing_stop_on_a_blocker_and_only_then() {
-        let blocked_game = || {
-            let mut game = make_game(11);
-            for player_id in ["p2", "p5"] {
-                let player = game.players.iter_mut().find(|p| p.id == player_id).unwrap();
-                player.injury = Some(Injury {
-                    name: "Hamstring".to_string(),
-                    days_remaining: 7,
-                });
-            }
-            game
-        };
+    fn a_skip_stops_on_an_injured_starter() {
+        let blocked = reply_of(skip, make_game_with_an_injured_starter_pair());
 
-        for advance in [skip as Advance, next_event] {
-            let blocked = reply_of(advance, blocked_game());
-            assert_eq!(blocked["action"], "blocked", "{blocked}");
-            assert_eq!(blocked["days_skipped"], 1, "{blocked}");
-            assert!(
-                blocker_by_id(blocked["blockers"].as_array().unwrap(), "injured_xi").is_some(),
-                "{blocked}"
-            );
-
-            // The healthy game meets real blockers within days (injuries, a thin XI); whatever
-            // stops it, it is never the informational mail.
-            let healthy = reply_of(advance, make_game(11));
-            assert!(
-                healthy["blockers"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .all(|blocker| blocker["severity"] != "info"),
-                "an informational blocker stopped time: {healthy}"
-            );
-        }
+        assert_eq!(blocked["action"], "blocked", "{blocked}");
+        assert_eq!(blocked["days_skipped"], 1, "{blocked}");
+        assert!(
+            blocker_by_id(blocked["blockers"].as_array().unwrap(), "injured_xi").is_some(),
+            "{blocked}"
+        );
     }
 
     /// Given a skip in progress
@@ -1406,9 +1043,9 @@ mod tests {
     }
 
     /// Given a healthy game whose only blocker is unread urgent mail, which is informational
-    /// When the blocker check runs, the user continues one day, skips, or continues to the next event
-    /// Then the check lists nothing, the single day is advanced, and neither multi-day advance is
-    ///      ever stopped by the mail (a real blocker may stop them later, but never an "info" one).
+    /// When the blocker check runs, the user continues one day, or skips
+    /// Then the check lists nothing, the single day is advanced, and the skip is never stopped by
+    ///      the mail (a real blocker may stop it later, but never an "info" one).
     #[test]
     fn unread_urgent_mail_alone_never_stops_time() {
         use crate::commands::wrapper_testkit::WrapperApp;
@@ -1433,11 +1070,9 @@ mod tests {
         let one_day = as_sent(one_day);
         assert_eq!(one_day["action"], "advanced", "{one_day}");
 
-        for advance in [skip as Advance, next_event] {
-            let outcome = reply_of(advance, mail_only());
-            for blocker in outcome["blockers"].as_array().into_iter().flatten() {
-                assert_ne!(blocker["severity"], "info", "{outcome}");
-            }
+        let skipped = reply_of(skip, mail_only());
+        for blocker in skipped["blockers"].as_array().into_iter().flatten() {
+            assert_ne!(blocker["severity"], "info", "{skipped}");
         }
     }
 
@@ -1773,12 +1408,6 @@ mod tests {
             make_game_with_an_injured_starter_pair() => "blocked", ["blockers", "days_skipped"];
         a_skip_that_sacks_the_manager_sends_its_days: skip,
             make_game_about_to_sack_the_manager() => "fired", ["days_skipped"];
-        a_continue_that_arrives_sends_its_days: next_event,
-            make_game_with_a_cup_tie_today() => "arrived", ["days_skipped"];
-        a_blocked_continue_sends_its_blockers_and_days: next_event,
-            make_game_with_an_injured_starter_pair() => "blocked", ["blockers", "days_skipped"];
-        a_continue_that_sacks_the_manager_sends_its_days: next_event,
-            make_game_about_to_sack_the_manager() => "fired", ["days_skipped"];
     }
 
     /// Given a game that makes the advance end in one way
@@ -1806,8 +1435,6 @@ mod tests {
             => r#"{"action":"arrived","date":"2025-06-15","days_skipped":0,"reached_match_day":true,"results":[]"#;
         the_text_of_a_skip_that_sacks_the_manager: skip, make_game_about_to_sack_the_manager()
             => r#"{"action":"fired","days_skipped":1,"results":[]"#;
-        the_text_of_a_continue_that_arrives: next_event, make_game_with_a_cup_tie_today()
-            => r#"{"action":"arrived","days_skipped":0,"results":[]"#;
     }
 
     /// Given two injured starters, who block time after the first day
@@ -1867,6 +1494,40 @@ mod tests {
             after_the_game,
             r#"null,"fixture_index":null,"competition_id":null,"fixture_id":null,"mode":null,"round_summary":null,"cup_round_summaries":[],"results":[]}"#
         );
+    }
+
+    /// Given a manager the board sacks today
+    /// When he continues, and the reply is sent
+    /// Then it says so, with the game he is out of work in and the nulls of a day that passed
+    #[test]
+    fn the_text_of_a_day_in_a_mode_that_sacks_the_manager() {
+        let text = text_in_mode("live", make_game_about_to_sack_the_manager());
+
+        assert!(text.starts_with(r#"{"action":"fired","game":{"#));
+        let (_, after_the_game) = text
+            .rsplit_once(r#"},"snapshot":"#)
+            .expect("the snapshot follows the game");
+        assert!(
+            after_the_game.starts_with(
+                r#"null,"fixture_index":null,"competition_id":null,"fixture_id":null,"mode":null,"round_summary":"#
+            ),
+            "{after_the_game}"
+        );
+        let reply: Value = serde_json::from_str(&text).expect("a reply is JSON");
+        assert!(reply["game"]["manager"]["team_id"].is_null());
+    }
+
+    /// Given a manager who left his club on an earlier day, sacked or by his own choice
+    /// When he continues without one
+    /// Then the day just passes: it did not sack him
+    #[test]
+    fn a_manager_out_of_work_is_not_sacked_again_by_a_continue() {
+        let mut game = make_game_about_to_sack_the_manager();
+        game.manager.fire("2025-06-10");
+
+        let text = text_in_mode("delegate", game);
+
+        assert!(text.starts_with(r#"{"action":"advanced","game":{"#));
     }
 
     /// Given the user's match today
@@ -2023,7 +1684,6 @@ mod tests {
         refused(super::advance_time_with_mode_internal(&state, stale, "live").map(|_| ()));
         refused(super::skip_to_match_day_internal(&state, stale).map(|_| ()));
         refused(super::advance_one_day_internal(&state, stale).map(|_| ()));
-        refused(super::advance_to_next_event_internal(&state, stale).map(|_| ()));
 
         assert_eq!(state.get_game(|game| game.clock.now()), Some(started));
         let stats = state.get_stats_state(|current| current.clone()).unwrap();
@@ -2101,6 +1761,62 @@ mod tests {
                 .and_then(Value::as_str),
             Some("9")
         );
+    }
+
+    fn injure(game: &mut Game, player_id: &str) {
+        let player = game.players.iter_mut().find(|p| p.id == player_id).unwrap();
+        player.injury = Some(Injury {
+            name: "Hamstring".to_string(),
+            days_remaining: 7,
+        });
+    }
+
+    /// Given a squad of twelve with ten healthy, one of the two injured a saved starter
+    /// When the blocker check runs
+    /// Then it names both problems, the injured starter and the eleven that cannot be filled, each
+    ///      with its own count
+    #[test]
+    fn one_injured_starter_in_a_squad_of_ten_healthy_gives_both_blockers() {
+        let mut game = make_game(12);
+        injure(&mut game, "p2");
+        injure(&mut game, "p12");
+        let state = StateManager::new();
+        state.set_game(game);
+
+        let blockers = super::check_blocking_actions_internal(&state).expect("the check answers");
+
+        let told: Vec<(&str, &str)> = blockers
+            .iter()
+            .map(|blocker| (blocker.id, blocker.text_params["count"].as_str()))
+            .collect();
+        assert_eq!(told, [("injured_xi", "1"), ("incomplete_xi", "10")]);
+    }
+
+    /// Given a club that has saved no eleven, with ten healthy players out of eleven
+    /// When the blocker check runs
+    /// Then it says the eleven cannot be filled: having saved none does not hide it
+    #[test]
+    fn a_club_with_no_saved_eleven_is_still_told_it_cannot_field_one() {
+        let mut game = make_game(11);
+        game.teams[0].starting_xi_ids.clear();
+        injure(&mut game, "p2");
+        let state = StateManager::new();
+        state.set_game(game);
+
+        let blockers = super::check_blocking_actions_internal(&state).expect("the check answers");
+
+        let ids: Vec<&str> = blockers.iter().map(|blocker| blocker.id).collect();
+        assert_eq!(ids, ["incomplete_xi"]);
+    }
+
+    /// Given no active game
+    /// When the blocker check runs
+    /// Then it is an error and not an empty list, which would read as nothing to settle
+    #[test]
+    fn the_blocker_check_without_a_game_is_an_error() {
+        let answer = super::check_blocking_actions_internal(&StateManager::new());
+
+        assert_eq!(answer, Err("be.error.noActiveGameSession".to_string()));
     }
 
     #[test]
@@ -2217,6 +1933,19 @@ mod tests {
                 .and_then(Value::as_str),
             Some("2")
         );
+    }
+
+    /// Given an unread urgent message dated tomorrow, which the inbox does not show yet
+    /// When the blockers are worked out
+    /// Then none is about mail: there is nothing in the inbox to read
+    #[test]
+    fn urgent_mail_dated_ahead_of_the_clock_produces_no_blocker() {
+        let mut game = make_game(11);
+        let mut tomorrow = make_message("urgent-1", MessagePriority::Urgent, false);
+        tomorrow.date = "2025-06-16".to_string();
+        game.messages = vec![tomorrow];
+
+        assert!(blocker_by_id(&blockers_as_sent(&game), "urgent_messages").is_none());
     }
 
     #[test]
@@ -2620,6 +2349,7 @@ mod tests {
                 "home_penalties": null,
                 "away_penalties": null,
                 "involves_user": false,
+                "user_result": null,
             }])
         );
         reply
@@ -2643,14 +2373,6 @@ mod tests {
 
         assert_eq!(reply["action"], "arrived");
         assert_eq!(reply["days_skipped"], 3);
-    }
-
-    /// Given a match of the user's league between two other clubs today, and one played last week
-    /// When the user continues to the next event
-    /// Then wherever that is, the recap has the match of the first day
-    #[test]
-    fn a_continue_to_the_next_event_recaps_the_matches_from_its_first_day() {
-        assert_the_recap_is_the_other_clubs_match(next_event);
     }
 
     /// Given a match today, when the advance mode is unknown, then the day stays unplayed.

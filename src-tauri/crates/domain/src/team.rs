@@ -299,25 +299,18 @@ pub enum TrainingSchedule {
 }
 
 impl TrainingSchedule {
-    /// Weekdays follow [`crate::date::Day::weekday_from_monday`], with Monday at zero.
-    pub fn is_training_day(&self, weekday_num: u32) -> bool {
+    /// The weekdays this schedule trains on, in [`crate::date::Day::weekday_from_monday`]'s
+    /// numbers: Monday is zero.
+    pub fn training_days(&self) -> &'static [u32] {
         match self {
-            // Intense: rest only on Sunday (6)
-            TrainingSchedule::Intense => weekday_num != 6,
-            // Balanced: train Mon(0), Tue(1), Thu(3), Fri(4); rest Wed(2), Sat(5), Sun(6)
-            TrainingSchedule::Balanced => matches!(weekday_num, 0 | 1 | 3 | 4),
-            // Light: train Tue(1), Thu(3) only
-            TrainingSchedule::Light => matches!(weekday_num, 1 | 3),
+            TrainingSchedule::Intense => &[0, 1, 2, 3, 4, 5],
+            TrainingSchedule::Balanced => &[0, 1, 3, 4],
+            TrainingSchedule::Light => &[1, 3],
         }
     }
 
-    /// Human-readable description of training days per week.
-    pub fn training_days_per_week(&self) -> u8 {
-        match self {
-            TrainingSchedule::Intense => 6,
-            TrainingSchedule::Balanced => 4,
-            TrainingSchedule::Light => 2,
-        }
+    pub fn is_training_day(&self, weekday_num: u32) -> bool {
+        self.training_days().contains(&weekday_num)
     }
 }
 
@@ -616,5 +609,40 @@ mod slot_positions_tests {
 
         assert_eq!(moved.formation, "4-3-3");
         assert!(moved.slot_positions.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod training_schedule_tests {
+    use super::TrainingSchedule;
+
+    fn days_trained(schedule: TrainingSchedule) -> Vec<u32> {
+        (0..7)
+            .filter(|weekday| schedule.is_training_day(*weekday))
+            .collect()
+    }
+
+    /// Given an Intense week
+    /// When each of its days is asked for
+    /// Then the club trains on every day but Sunday.
+    #[test]
+    fn an_intense_week_rests_on_sunday_alone() {
+        assert_eq!(days_trained(TrainingSchedule::Intense), [0, 1, 2, 3, 4, 5]);
+    }
+
+    /// Given a Balanced week
+    /// When each of its days is asked for
+    /// Then the club trains on Monday, Tuesday, Thursday and Friday.
+    #[test]
+    fn a_balanced_week_rests_on_wednesday_and_the_weekend() {
+        assert_eq!(days_trained(TrainingSchedule::Balanced), [0, 1, 3, 4]);
+    }
+
+    /// Given a Light week
+    /// When each of its days is asked for
+    /// Then the club trains on Tuesday and Thursday.
+    #[test]
+    fn a_light_week_trains_on_tuesday_and_thursday() {
+        assert_eq!(days_trained(TrainingSchedule::Light), [1, 3]);
     }
 }

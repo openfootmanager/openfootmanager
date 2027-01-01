@@ -22,6 +22,7 @@ pub use commands::channel_save_copy::ChannelSaveCopyOffer;
 pub use commands::channel_save_delete::{CareersPlayedOnThere, DeleteHereOutcome};
 pub use commands::contracts::FreeAgentOpeningOfferCommandResponse;
 pub use commands::finances::EnvelopeReallocationCommandResponse;
+pub use commands::game::MANAGER_NAME_MAX_LENGTH;
 pub use commands::jobs::JobApplicationResponse;
 pub use commands::package_editor::PackageProjectData;
 pub use commands::settings::{ClearSavesReport, KeptCareer};
@@ -131,6 +132,7 @@ macro_rules! app_commands {
             legacy_tactics_import_pending,
             mark_legacy_tactics_imported,
             set_starting_xi,
+            bench_starter,
             set_play_style,
             apply_tactic_preset,
             get_tactics_blueprint_status,
@@ -152,6 +154,7 @@ macro_rules! app_commands {
             set_team_kit_pattern,
             hire_staff,
             release_staff,
+            get_unread_mail,
             mark_message_read,
             get_archived_messages,
             delete_message,
@@ -191,6 +194,7 @@ macro_rules! app_commands {
             get_team_stats_overview,
             step_live_match,
             apply_match_command,
+            auto_select_match_eleven,
             get_match_snapshot,
             get_live_player_status,
             get_live_match_user_side,
@@ -200,7 +204,6 @@ macro_rules! app_commands {
             prewarm_player_portraits,
             delete_save,
             skip_to_match_day,
-            advance_to_next_event,
             advance_one_day,
             check_blocking_actions,
             apply_team_talk,

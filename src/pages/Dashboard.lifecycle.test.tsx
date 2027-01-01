@@ -4,9 +4,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { DashboardTabContentModel } from "../components/dashboard/dashboardTabContentModel";
 import { resetFamiliarityCache } from "../hooks/useFamiliarity";
-import { resetTacticsLineupCache } from "../hooks/useTacticsLineupProjection";
 import i18n, { i18nReady } from "../i18n";
 import { useGameStore } from "../store/gameStore";
+import type { TimeBlocker } from "../store/generated/TimeBlocker";
 import { useSettingsStore } from "../store/settingsStore";
 import { createSquadFitness } from "../test-utils/factories";
 import Dashboard from "./Dashboard";
@@ -73,7 +73,6 @@ let answers: Record<string, () => unknown>;
 beforeEach(async () => {
   await i18nReady;
   await i18n.changeLanguage("en");
-  resetTacticsLineupCache();
   resetFamiliarityCache();
   listeners.clear();
   closeHandlers.clear();
@@ -85,11 +84,13 @@ beforeEach(async () => {
   useGameStore.getState().setGameState(game);
   useSettingsStore.setState({ loaded: true });
   answers = {
+    check_blocking_actions: () => [],
     get_active_game: () => game,
     get_active_save_id: () => "first",
     get_career_stage: () => "employed",
     get_finance_snapshot: () => ({ snapshot: createBackendFinanceSnapshot() }),
     get_settings: () => ({ settings: {}, supported_currencies: [] }),
+    get_unread_mail: () => ({ unread: 0, urgent: 0 }),
   };
   invoke.mockReset().mockImplementation(async (command: string) => answers[command]?.() ?? null);
 });
@@ -127,13 +128,14 @@ it("asks for the club and career once in mount order", async () => {
   useSettingsStore.setState({ loaded: false });
   await openDashboard();
   expect(invoke.mock.calls.map(([command]) => command)).toEqual([
-    "get_tactics_lineup",
     "get_familiarity",
     "get_settings",
     "get_squad_fitness",
     "get_manager_standing",
     "get_board_expectation",
     "get_finance_snapshot",
+    "check_blocking_actions",
+    "get_unread_mail",
     "get_active_game",
     "get_active_save_id",
     "get_club_league_standing",
@@ -627,7 +629,9 @@ it("waits for Save and Exit before clearing the career", async () => {
 /** Given a fitness warning, when another career opens at the same club, then only its count shows. */
 it("drops the old career's fitness warning while the new squad is being checked", async () => {
   const warning = (count: number) => i18n.t("dashboard.alerts.exhausted", { count });
-  answers.get_squad_fitness = () => createSquadFitness({ critical_count: 3, exhausted_count: 3 });
+  const tired = (count: number) =>
+    createSquadFitness({ critical_count: count, exhausted_count: count, warning: "Critical" });
+  answers.get_squad_fitness = () => tired(3);
   await openDashboard();
   expect(button(warning(3))).toBeVisible();
 
@@ -637,10 +641,84 @@ it("drops the old career's fitness warning while the new squad is being checked"
   await refresh();
   expect(screen.queryByRole("button", { name: warning(3) })).toBeNull();
 
-  await act(async () =>
-    next.resolve(createSquadFitness({ critical_count: 4, exhausted_count: 4 })),
-  );
+  await act(async () => next.resolve(tired(4)));
   expect(button(warning(4))).toBeVisible();
+});
+
+/** Given three unread messages, one urgent, when Home opens, then the badge and the alert say so. */
+it("shows the backend's count of unread and urgent mail", async () => {
+  answers.get_unread_mail = () => ({ unread: 3, urgent: 1 });
+  await openDashboard();
+  expect(button("Inbox (3)")).toBeVisible();
+  expect(button("1 urgent message(s) unread")).toBeVisible();
+});
+
+/** What the backend sends for a saved eleven with `player` injured in it. */
+function injuredStarter(player: string): TimeBlocker {
+  return {
+    id: "injured_xi",
+    severity: "warn",
+    tab: "Squad",
+    text_key: "notifications.blockers.injuredXi",
+    text_params: { count: "1", players: player },
+  };
+}
+
+const injured = (player: string) => ({
+  name: `1 injured player(s) in Starting XI: ${player}`,
+});
+const unchecked = () => ({ name: i18n.t("dashboard.alerts.lineupUnavailable") });
+
+/** Given a saved eleven the backend objects to, when Home opens, then the alert is its own text. */
+it("shows what the backend says of the starting eleven", async () => {
+  answers.check_blocking_actions = () => [injuredStarter("Barbosa")];
+  await openDashboard();
+  expect(screen.getByRole("button", injured("Barbosa"))).toBeVisible();
+});
+
+/** Given a check that fails, when Home opens, then it says so: silence would read as all clear. */
+it("says when the starting eleven could not be checked", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  answers.check_blocking_actions = () => Promise.reject(new Error("offline"));
+  await openDashboard();
+  expect(screen.getByRole("button", unchecked())).toBeVisible();
+});
+
+/** Given a check that failed, when the game changes and it answers, then the notice goes. */
+it("drops the notice once the starting eleven has been checked", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  answers.check_blocking_actions = () => Promise.reject(new Error("offline"));
+  await openDashboard();
+  expect(screen.getByRole("button", unchecked())).toBeVisible();
+  answers.check_blocking_actions = () => [];
+  game = { ...game, revision: 1 };
+  await refresh();
+  expect(screen.queryByRole("button", unchecked())).toBeNull();
+});
+
+/** Given an injured starter, when another career opens at the same club, then only its own shows. */
+it("drops the old career's eleven while the new one is being checked", async () => {
+  answers.check_blocking_actions = () => [injuredStarter("Barbosa")];
+  await openDashboard();
+  expect(screen.getByRole("button", injured("Barbosa"))).toBeVisible();
+
+  const next = pending<TimeBlocker[]>();
+  answers.check_blocking_actions = () => next.promise;
+  game = { ...game, career_token: 18 };
+  await refresh();
+  expect(screen.queryByRole("button", injured("Barbosa"))).toBeNull();
+
+  await act(async () => next.resolve([injuredStarter("Silva")]));
+  expect(screen.getByRole("button", injured("Silva"))).toBeVisible();
+});
+
+/** Given a manager with no club, when the dashboard opens, then no eleven is asked about. */
+it("does not check the eleven of a manager without a club", async () => {
+  game = { ...game, manager: { ...game.manager, team_id: null } };
+  useGameStore.getState().setGameState(game);
+  await openDashboard();
+  expect(invoke).not.toHaveBeenCalledWith("check_blocking_actions");
+  expect(screen.queryByRole("button", unchecked())).toBeNull();
 });
 
 function criticalFinances() {

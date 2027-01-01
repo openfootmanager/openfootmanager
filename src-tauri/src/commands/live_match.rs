@@ -7,6 +7,7 @@ use crate::application::live_match::ObservedMatch;
 use crate::application::live_match::StagedSwap;
 use crate::application::live_match::{
     apply_match_command as apply_match_command_service,
+    auto_select_match_eleven as auto_select_match_eleven_service,
     finish_live_match as finish_live_match_service,
     finish_observed_live_match as finish_observed_live_match_service,
     get_match_snapshot as get_match_snapshot_service,
@@ -131,6 +132,23 @@ pub fn apply_match_command(
     career_token: u64,
 ) -> Result<engine::MatchSnapshot, String> {
     apply_match_command_service(&state, Career::Token(career_token), command)
+}
+
+pub fn auto_select_match_eleven_internal(
+    state: &StateManager,
+    career: Career,
+) -> Result<engine::MatchSnapshot, String> {
+    auto_select_match_eleven_service(state, career)
+}
+
+/// Before kick-off, field the eleven the match-day rule picks for the user's side, each player in
+/// his slot. Refused once the match has kicked off.
+#[tauri::command]
+pub fn auto_select_match_eleven(
+    state: State<'_, Arc<StateManager>>,
+    career_token: u64,
+) -> Result<engine::MatchSnapshot, String> {
+    auto_select_match_eleven_internal(&state, Career::Token(career_token))
 }
 
 /// Get current match snapshot without advancing time.
@@ -375,6 +393,7 @@ mod tests {
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
     use ofm_core::live_match_manager::{self, MatchMode};
+    use ofm_core::match_outcome::MatchOutcome;
     use ofm_core::state::StateManager;
     use std::collections::HashMap;
 
@@ -867,6 +886,54 @@ mod tests {
         .unwrap();
 
         assert_eq!(waiting_role(&state, "t1_mid2"), engine::PlayerRole::Mezzala);
+    }
+
+    /// Given the user's match waiting at kick-off, with the left-back swapped for a midfielder
+    /// When the best eleven is asked for through the command
+    /// Then the answer has the left-back in his slot again, and the saved eleven stays as it was
+    #[test]
+    fn the_best_eleven_reaches_the_waiting_match_through_the_command() {
+        let state = waiting_match_of_a_natural_442();
+        swap_in_the_waiting_match(&state, &[("t1_def0", "t1_bench_cm")]);
+        let saved = state.get_game(|game| game.teams[0].starting_xi_ids.clone());
+
+        let snapshot =
+            super::auto_select_match_eleven_internal(&state, ofm_core::state::Career::Active)
+                .expect("the match waits at kick-off");
+
+        assert_eq!(snapshot.home_team.players[1].id, "t1_def0");
+        assert_eq!(snapshot.home_team.players.len(), 11);
+        assert_eq!(
+            state.get_game(|game| game.teams[0].starting_xi_ids.clone()),
+            saved
+        );
+    }
+
+    /// Given the same match, with the left-back swapped for a midfielder
+    /// When another career asks for the best eleven
+    /// Then it is refused, and neither the match nor the saved eleven changes
+    #[test]
+    fn another_careers_request_for_the_best_eleven_changes_nothing() {
+        let state = waiting_match_of_a_natural_442();
+        swap_in_the_waiting_match(&state, &[("t1_def0", "t1_bench_cm")]);
+        let in_the_match = || {
+            state
+                .with_live_match(|session| serde_json::to_value(session.snapshot()).unwrap())
+                .unwrap()
+        };
+        let saved = || state.get_game(|game| game.teams[0].starting_xi_ids.clone());
+        let before = (in_the_match(), saved());
+
+        let refused = super::auto_select_match_eleven_internal(
+            &state,
+            ofm_core::state::Career::Token(u64::MAX),
+        );
+
+        assert_eq!(
+            refused.err().as_deref(),
+            Some(ofm_core::state::CAREER_CHANGED_ERROR)
+        );
+        assert_eq!((in_the_match(), saved()), before);
     }
 
     /// Gives the waiting match's players a swap each, in order: (taken off, put on).
@@ -1950,6 +2017,57 @@ mod tests {
                 .collect::<Vec<_>>()
         );
         assert_eq!(response.game.clock.today().to_iso(), "2025-06-16");
+    }
+
+    /// Finishes the user's match of the day in `game` as the match screen does, and gives the reply.
+    fn reply_to_finishing_todays_match(game: Game) -> super::FinishLiveMatchResponse {
+        let session =
+            live_match_manager::create_live_match(&game, 0, MatchMode::Instant, false).unwrap();
+        let state = StateManager::new();
+        state.set_game(game);
+        state.set_live_match(session);
+        finish_live_match_internal(&state, ofm_core::state::Career::Active)
+            .expect("finish live match response")
+    }
+
+    /// Given a manager the board sacks on the day of his match
+    /// When he finishes the match
+    /// Then the reply says so, with the game he is out of work in
+    #[test]
+    fn finishing_a_live_match_says_that_the_manager_was_sacked() {
+        let mut game = make_game_with_round();
+        game.manager.satisfaction = 0;
+        game.manager.warning_stage = 2;
+
+        let reply = reply_to_finishing_todays_match(game);
+
+        assert_eq!(reply.game.manager.team_id, None);
+        assert!(reply.fired);
+    }
+
+    /// Given a manager the board keeps
+    /// When he finishes his match
+    /// Then the reply does not say that he was sacked
+    #[test]
+    fn finishing_a_live_match_does_not_sack_a_manager_who_keeps_his_job() {
+        let reply = reply_to_finishing_todays_match(make_game_with_round());
+
+        assert!(reply.game.manager.team_id.is_some());
+        assert!(!reply.fired);
+    }
+
+    /// Given a manager without a club
+    /// When he finishes a match he watched
+    /// Then the reply does not say that he was sacked: he had no club to lose that day
+    #[test]
+    fn finishing_a_watched_match_does_not_sack_a_manager_without_a_club() {
+        let state = watching_a_league_match_without_a_club();
+
+        let reply = finish_live_match_internal(&state, ofm_core::state::Career::Token(2))
+            .expect("finish the watched match");
+
+        assert_eq!(reply.game.manager.team_id, None);
+        assert!(!reply.fired);
     }
 
     // Regression: MCP match_finish could be called mid-match and persisted the
@@ -3187,6 +3305,93 @@ mod tests {
         assert_eq!(cup_summary.results[0].result.home_team_id, "team1");
     }
 
+    /// A cup tie of my club, level at the end of extra time and then settled on penalties, its
+    /// session still open.
+    fn a_cup_tie_settled_on_penalties() -> StateManager {
+        let state = StateManager::new();
+        let mut game = game_with_only_a_cup_tie_for_my_club_today();
+        game.league = Some(game.competitions[1].clone());
+        let mut session =
+            live_match_manager::create_live_match(&game, 0, MatchMode::Instant, true).unwrap();
+        session
+            .match_state
+            .test_set_phase(engine::MatchPhase::ExtraTimeEnd);
+        session.run_to_completion().unwrap();
+        game.sync_legacy_league();
+        state.set_game(game);
+        state.set_live_match(session);
+        state
+    }
+
+    /// Whether the home side, which is my club, won the shootout of the finished cup tie.
+    fn my_club_won_the_shootout(game: &Game) -> bool {
+        let cup = game
+            .competitions
+            .iter()
+            .find(|competition| competition.id == "cup1")
+            .expect("cup competition");
+        let tie = cup.fixtures[0].result.as_ref().expect("the tie's result");
+        assert_eq!(tie.home_goals, tie.away_goals);
+        let (own, other) = tie
+            .home_penalties
+            .zip(tie.away_penalties)
+            .expect("the tie went to penalties");
+        own > other
+    }
+
+    /// Given a cup tie of my club still level at the end of extra time, and its shootout played
+    /// When the match is finished
+    /// Then the response says my club won or lost it, as the shootout went, and never that it drew:
+    ///      the post-match screen, the digest and the press conference all read this one answer
+    #[test]
+    fn a_tie_my_club_settled_on_penalties_is_won_or_lost() {
+        let state = a_cup_tie_settled_on_penalties();
+
+        let response = finish_live_match_internal(&state, ofm_core::state::Career::Active)
+            .expect("finish live match");
+
+        let settled = if my_club_won_the_shootout(&response.game) {
+            MatchOutcome::Win
+        } else {
+            MatchOutcome::Loss
+        };
+        assert_eq!(response.user_result, Some(settled));
+    }
+
+    /// Given the same tie, finished by an agent
+    /// When the tool answers
+    /// Then the agent is told its club won or lost, as the screens tell a player
+    #[cfg(feature = "mcp")]
+    #[test]
+    fn an_agent_is_told_it_won_or_lost_a_tie_settled_on_penalties() {
+        use crate::mcp_server::tools_impl::{live_match::match_finish, testkit::McpTestApp};
+        use mcp_results::time::Outcome;
+
+        let app = McpTestApp::new(a_cup_tie_settled_on_penalties());
+
+        let finished = match_finish(app.ctx.clone()).expect("finish the cup tie");
+
+        let settled = if my_club_won_the_shootout(&app.game()) {
+            Outcome::Won
+        } else {
+            Outcome::Lost
+        };
+        assert_eq!(finished.your_outcome, Some(settled));
+    }
+
+    /// Given a league match between two other clubs, watched by a manager without a club
+    /// When it is finished
+    /// Then the response names no outcome for the manager, rather than one of the two clubs'
+    #[test]
+    fn a_watched_match_between_two_other_clubs_has_no_result_of_mine() {
+        let state = watching_a_league_match_without_a_club();
+
+        let response = finish_live_match_internal(&state, ofm_core::state::Career::Token(2))
+            .expect("finish the watched match");
+
+        assert_eq!(response.user_result, None);
+    }
+
     #[test]
     fn finish_live_match_errors_on_out_of_range_fixture_index() {
         // Legacy-shaped save: no competitions, game.league is the only truth.
@@ -4331,9 +4536,6 @@ mod live_session_tests {
     });
     refused_advance!(one_day_advancing_during_a_live_match_is_refused, |s| {
         time::advance_one_day_internal(s, ofm_core::state::Career::Active)
-    });
-    refused_advance!(event_advancing_during_a_live_match_is_refused, |s| {
-        time::advance_to_next_event_internal(s, ofm_core::state::Career::Active)
     });
     refused_advance!(season_advancing_during_a_live_match_is_refused, |s| {
         season::advance_to_next_season_internal(s, ofm_core::state::Career::Active)

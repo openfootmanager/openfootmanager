@@ -1,10 +1,13 @@
 use log::info;
 
+use super::dismissal::JobAtStart;
 use crate::commands::round_summary::{build_round_summary_dto, RoundSummaryDto};
 use domain::league::{Fixture, FixtureStatus};
+use domain::player::Player;
 use ofm_core::game::Game;
 use ofm_core::live_match_manager::{self, MatchMode};
 use ofm_core::live_player_status::{live_club_status, LiveClubStatus};
+use ofm_core::match_outcome::MatchOutcome;
 use ofm_core::state::{Career, StateManager, NO_ACTIVE_GAME_ERROR};
 use ofm_core::turn::{build_cup_round_summaries, CupRoundSummary};
 use serde::{Deserialize, Serialize};
@@ -15,9 +18,14 @@ pub struct FinishLiveMatchResponse {
     pub round_summary: Option<RoundSummaryDto>,
     #[serde(default)]
     pub cup_round_summaries: Vec<CupRoundSummary>,
+    /// What the match came to for the club the user managed when it was played, a shootout deciding
+    /// a level tie; `None` for a watched match between two other clubs.
+    #[serde(default)]
+    pub user_result: Option<MatchOutcome>,
+    /// Whether the board sacked the manager on the day this match ended.
+    #[serde(default)]
+    pub fired: bool,
 }
-
-type FinishedDay = (Game, Option<RoundSummaryDto>, Vec<CupRoundSummary>);
 
 /// The match a screen saw, as far as its snapshot names it: its two clubs, home and away.
 #[derive(Debug, Clone, Copy)]
@@ -101,8 +109,9 @@ pub fn finish_observed_live_match(
     // GUI/MCP write is never clobbered by a stale whole-game clone. Stats
     // captures are appended after the lock is released.
     let mut captures = Vec::new();
-    let (game, round_summary, cup_round_summaries) =
-        state.update_game_for(career, |game| -> Result<FinishedDay, String> {
+    let response =
+        state.update_game_for(career, |game| -> Result<FinishLiveMatchResponse, String> {
+            let job = JobAtStart::of(game);
             // Check the authoritative competition before changing the legacy
             // mirror. A stale session must not replay a completed fixture or
             // leave the mirror pointing at a cup when finish is rejected.
@@ -136,6 +145,16 @@ pub fn finish_observed_live_match(
             if let Some(idx) = competition_index {
                 game.league = Some(game.competitions[idx].clone());
             }
+
+            // Read before the day is finished, which can cost the manager the job.
+            let user_result = game.manager.team_id.as_deref().and_then(|club_id| {
+                MatchOutcome::for_club(
+                    club_id,
+                    (&home_team_id, &away_team_id),
+                    (report.home_goals, report.away_goals),
+                    (report.home_penalties, report.away_penalties),
+                )
+            });
 
             // A no-op when the day was begun at kick-off; otherwise it notes what was shown before
             // the player's result is applied, which may draw the next round.
@@ -192,19 +211,19 @@ pub fn finish_observed_live_match(
             let round_summary =
                 summary_context.and_then(|context| build_round_summary_dto(game, &context));
 
-            let cup_round_summaries = build_cup_round_summaries(game, &played_on);
-
-            Ok((game.clone(), round_summary, cup_round_summaries))
+            Ok(FinishLiveMatchResponse {
+                cup_round_summaries: build_cup_round_summaries(game, &played_on),
+                game: game.clone(),
+                round_summary,
+                user_result,
+                fired: job.was_lost(game),
+            })
         })??;
     for capture in captures {
         state.append_stats_state(capture);
     }
 
-    Ok(FinishLiveMatchResponse {
-        game,
-        round_summary,
-        cup_round_summaries,
-    })
+    Ok(response)
 }
 
 // The commands use lowercase names. The MatchMode variants start with capitals.
@@ -493,6 +512,38 @@ pub fn apply_match_command(
     );
 
     Ok(snapshot)
+}
+
+/// The user's side fields the eleven the match-day rule picks for the slots it plays, each in his
+/// slot, while the match waits at kick-off
+/// (`LiveMatchSession::field_best_eleven_before_kick_off`). Only the match: the saved eleven stays
+/// as it is, as with a swap.
+pub fn auto_select_match_eleven(
+    state: &StateManager,
+    career: Career,
+) -> Result<engine::MatchSnapshot, String> {
+    info!("[cmd] auto_select_match_eleven");
+    // Held across both reads, so the club that is picked from is the one in the match.
+    let _operation = super::live_session::operation();
+    let club: Vec<Player> = state
+        .get_game(|game| {
+            let plays_for_the_user = |player: &&Player| {
+                player.team_id.is_some() && player.team_id == game.manager.team_id
+            };
+            game.players
+                .iter()
+                .filter(plays_for_the_user)
+                .cloned()
+                .collect()
+        })
+        .ok_or_else(|| NO_ACTIVE_GAME_ERROR.to_string())?;
+    state
+        .with_live_match(|session| {
+            career.check_token(session.career_token)?;
+            session.field_best_eleven_before_kick_off(&club)?;
+            Ok::<engine::MatchSnapshot, String>(session.snapshot())
+        })
+        .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())?
 }
 
 /// How the user's own players stand in the match as it is now (`ofm_core::live_player_status`):

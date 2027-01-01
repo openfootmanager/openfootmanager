@@ -579,30 +579,13 @@ describe("PlayerProfile contract surfaces", () => {
     });
   });
 
-  // Regression for #193 / follow-up on PR #245.
-  //
-  // Backend `RenewalSessionStatus::Blocked` serializes as `"Blocked"` (PascalCase)
-  // — serde's default enum representation. The PR #245 fix compared against a
-  // lowercase `"blocked"` literal, so the guard was always false and the block
-  // was never restored on modal reopen. Existing fixtures used lowercase too,
-  // so they matched the buggy frontend and the bug slipped through. This test
-  // uses the real wire shape and asserts the modal opens in terminal (blocked)
-  // state — only the "Done" button, no Submit path.
+  /**
+   * Given a player the backend says refuses to talk (#193)
+   * When the manager opens the renewal window again
+   * Then it opens with the talks over: "Done" and no way to submit an offer
+   */
   it("restores blocked state when reopening the renewal modal after being blocked", async () => {
-    const blockedPlayer = createPlayer({
-      morale_core: {
-        manager_trust: 30,
-        renewal_state: {
-          status: "Blocked",
-          manager_blocked_until: "2099-01-01",
-          last_attempt_date: "2026-08-01",
-          last_assistant_attempt_date: null,
-          last_outcome: "BlockedByManager",
-          conversation_round: 1,
-          exit_intent: null,
-        },
-      },
-    });
+    const blockedPlayer = createPlayer({ renewal_talks_blocked: true });
 
     renderOnTab("Contract tab", <RenewalHarness initialPlayer={blockedPlayer} />);
 

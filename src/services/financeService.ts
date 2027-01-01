@@ -73,6 +73,7 @@ interface BackendFinanceActionPreviewsData {
   facility_upgrades?: BackendFacilityUpgradePreviewData[];
   board_support?: BackendBoardSupportPreviewData | null;
   sponsor_pitch?: BackendSponsorPitchPreviewData | null;
+  sponsor_pitch_refusal?: string | null;
   marketing_campaign?: BackendMarketingCampaignPreviewData | null;
   raise_wage?: BackendEnvelopeReallocationPreviewData;
   raise_transfer?: BackendEnvelopeReallocationPreviewData;
@@ -154,6 +155,8 @@ export interface FinanceRecoveryPreviewsData {
   facilityUpgrades: FacilityUpgradePreviewData[];
   boardSupport: BoardSupportPreviewData | null;
   sponsorPitch: SponsorPitchPreviewData | null;
+  /** The backend error key a pitch would be refused with; null when it may go ahead. */
+  sponsorPitchRefusal: string | null;
   marketingCampaign: MarketingCampaignPreviewData | null;
   raiseWage: EnvelopeReallocationPreviewData | null;
   raiseTransfer: EnvelopeReallocationPreviewData | null;
@@ -229,6 +232,7 @@ function mapPreviews(
           durationWeeks: previews.sponsor_pitch.duration_weeks,
         }
       : null,
+    sponsorPitchRefusal: previews?.sponsor_pitch_refusal ?? null,
     marketingCampaign: previews?.marketing_campaign
       ? {
           grossRevenue: previews.marketing_campaign.gross_revenue,

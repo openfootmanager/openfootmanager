@@ -12,11 +12,10 @@ export type SkipResponse = { results: Array<AdvanceMatchResult>,
  */
 auto_save_error?: string, game: Game, } & ({ "action": "blocked", blockers: Array<TimeBlocker>, days_skipped: number, } | { "action": "fired", days_skipped: number, } | { "action": "arrived", 
 /**
- * The day a skip to the match day stopped on. A Continue to the next event leaves it out.
+ * The day the skip stopped on.
  */
-date?: string, days_skipped: number, 
+date: string, days_skipped: number, 
 /**
- * Whether a skip to the match day stopped on one, not out of days. A Continue to the next
- * event leaves it out.
+ * Whether it stopped on a match day, not out of days.
  */
-reached_match_day?: boolean, });
+reached_match_day: boolean, });

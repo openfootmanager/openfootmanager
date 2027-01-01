@@ -35,6 +35,7 @@ function createNewsArticle(overrides: Partial<NewsArticle> = {}): NewsArticle {
 function awardsArticle(division: Record<string, string> = {}): NewsArticle {
   return createNewsArticle({
     id: "season_awards_6",
+    awards_season: 6,
     category: "Editorial",
     date: "2026-05-20",
     headline_key: "be.news.seasonAwards.headline",
@@ -295,6 +296,7 @@ describe("NewsTab", () => {
     const game = createGameState([
       createNewsArticle({
         id: "season_awards_6",
+        awards_season: 6,
         headline: "Season awards night",
         category: "Editorial",
       }),
@@ -312,6 +314,7 @@ describe("NewsTab", () => {
         gameState={createGameState([
           createNewsArticle({
             id: "season_awards_6",
+            awards_season: 6,
             headline: "Season awards night",
             category: "Editorial",
             i18n_params: {
@@ -335,5 +338,23 @@ describe("NewsTab", () => {
     fireEvent.click(screen.getByRole("button", { name: /Season awards night/i }));
 
     expect(screen.getByText("Awards Ceremony")).toBeInTheDocument();
+  });
+
+  /**
+   * Given an article that the backend does not say presents a season's awards, whatever its id
+   * When it is opened
+   * Then it reads as an ordinary article, not as the awards ceremony
+   */
+  it("opens an article as the ceremony only when the backend gives its season", () => {
+    const article = createNewsArticle({
+      id: "season_awards_6",
+      awards_season: null,
+      headline: "Season awards night",
+    });
+    render(<NewsTab gameState={createGameState([article])} onSelectTeam={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /Season awards night/i }));
+
+    expect(screen.queryByText("Awards Ceremony")).not.toBeInTheDocument();
   });
 });

@@ -3,8 +3,8 @@ mod focus_attributes;
 mod injuries;
 mod reserves;
 pub use fitness_warnings::{
-    ConditionStatus, FitnessStatus, SquadFitness, check_squad_fitness_warnings, condition_bands,
-    condition_status, fitness_status, squad_fitness,
+    ConditionStatus, FitnessStatus, FitnessWarning, SquadFitness, check_squad_fitness_warnings,
+    condition_bands, condition_status, fitness_status, squad_fitness,
 };
 
 use crate::game::Game;
@@ -19,6 +19,9 @@ pub use focus_attributes::{TrainingFocusAttributes, training_focus_attributes};
 pub use injuries::roll_training_injuries;
 pub(crate) use injuries::roll_training_injuries_in;
 pub(crate) use reserves::TrainingSquads;
+
+/// The most training groups a club may have.
+pub const MAX_TRAINING_GROUPS: usize = 5;
 
 /// Which clubs the day's upkeep of players is for (training, recovery, training injuries and the
 /// weekly step of morale), and what a session may give a player.

@@ -16,6 +16,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { resolveBackendText } from "../../utils/backendI18n";
 
+import { TRAINING_DAYS } from "../../store/generated/GameRules";
 import type { TrainingFocus } from "../../store/generated/TrainingFocus";
 import type { TrainingIntensity } from "../../store/generated/TrainingIntensity";
 import type { TrainingSchedule } from "../../store/generated/TrainingSchedule";
@@ -77,12 +78,6 @@ const SCHEDULE_COLORS: Record<string, string> = {
   Light: "text-blue-500",
 };
 
-const SCHEDULE_TRAINING_DAYS: Record<string, number[]> = {
-  Intense: [0, 1, 2, 3, 4, 5],
-  Balanced: [0, 1, 3, 4],
-  Light: [1, 3],
-};
-
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
 function getWeekdayFromDate(dateStr: string): number {
@@ -126,8 +121,7 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
   const criticalCount = fitness?.critical_count ?? 0;
 
   const todayWeekday = getWeekdayFromDate(clockDate);
-  const trainingDays = SCHEDULE_TRAINING_DAYS[currentSchedule] || SCHEDULE_TRAINING_DAYS.Balanced;
-  const isTodayTraining = trainingDays.includes(todayWeekday);
+  const isTodayTraining = TRAINING_DAYS[currentSchedule].includes(todayWeekday);
 
   const handleSetTraining = (focus: TrainingFocus, intensity: TrainingIntensity) =>
     save(() => setTraining(focus, intensity));
@@ -137,8 +131,9 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
 
   // No advice until the backend has said how fit the squad is: an unanswered 0% is not "tired".
   const staffAdvice =
-    avgCondition !== null
+    fitness && avgCondition !== null
       ? getTrainingStaffAdvice(t, {
+          warning: fitness.warning,
           criticalCount,
           avgCondition,
           exhaustedCount,

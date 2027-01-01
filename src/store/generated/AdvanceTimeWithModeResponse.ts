@@ -19,4 +19,4 @@ results: Array<AdvanceMatchResult>,
 /**
  * Set when a weekly auto-save was due and could not be written (#1181): a key the screen shows.
  */
-auto_save_error?: string, } & ({ "action": "live_match", game: null, snapshot: unknown, fixture_index: number, competition_id: string, fixture_id: string, mode: string, } | { "action": "advanced", game: Game, snapshot: null, fixture_index: null, competition_id: null, fixture_id: null, mode: null, });
+auto_save_error?: string, } & ({ "action": "live_match", game: null, snapshot: unknown, fixture_index: number, competition_id: string, fixture_id: string, mode: string, } | { "action": "advanced", game: Game, snapshot: null, fixture_index: null, competition_id: null, fixture_id: null, mode: null, } | { "action": "fired", game: Game, snapshot: null, fixture_index: null, competition_id: null, fixture_id: null, mode: null, });

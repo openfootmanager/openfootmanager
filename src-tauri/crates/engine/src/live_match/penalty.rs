@@ -10,6 +10,9 @@ use super::{
     LiveMatchState, MatchPhase, MinuteResult, PenaltyShootoutState, ShootoutOrderSnapshot,
 };
 
+/// The kicks each side has before a level shootout goes to sudden death.
+pub const REGULATION_SHOOTOUT_KICKS: u8 = 5;
+
 /// Where a player stands in the automatic shootout order, before penalty skill decides.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum ShootoutPlace {
@@ -76,12 +79,12 @@ impl LiveMatchState {
             Side::Away => self.penalty_state.away_taken += 1,
         }
 
-        // Level after a completed pair with the five regulation kicks taken:
+        // Level after a completed pair with the regulation kicks taken:
         // every kick from here on is sudden death.
         {
             let ps = &mut self.penalty_state;
             if !ps.sudden_death
-                && ps.home_taken >= 5
+                && ps.home_taken >= REGULATION_SHOOTOUT_KICKS
                 && ps.home_taken == ps.away_taken
                 && ps.home_scored == ps.away_scored
             {
@@ -305,7 +308,7 @@ impl LiveMatchState {
 impl PenaltyShootoutState {
     /// Whether the shootout has produced a winner after the kick just taken.
     ///
-    /// Within the first five kicks each, it is over the moment one side cannot catch up, even
+    /// Within the regulation kicks, it is over the moment one side cannot catch up, even
     /// mid-round: its remaining regulation kicks, all scored, would still leave it behind (the
     /// Laws of the Game). In sudden death a round is decided only once both sides have kicked in
     /// it, so the side that kicks second always gets its reply.
@@ -314,16 +317,17 @@ impl PenaltyShootoutState {
         if self.sudden_death {
             return level_on_kicks && self.home_scored != self.away_scored;
         }
-        if self.home_taken <= 5 && self.away_taken <= 5 {
-            let home_best = self.home_scored + (5 - self.home_taken);
-            let away_best = self.away_scored + (5 - self.away_taken);
+        let regulation = REGULATION_SHOOTOUT_KICKS;
+        if self.home_taken <= regulation && self.away_taken <= regulation {
+            let home_best = self.home_scored + (regulation - self.home_taken);
+            let away_best = self.away_scored + (regulation - self.away_taken);
             if home_best < self.away_scored || away_best < self.home_scored {
                 return true;
             }
         }
-        // Past the fifth kicks without the sudden-death flag (it is raised after a level fifth
-        // round), the same rule as sudden death applies.
-        self.home_taken >= 5 && level_on_kicks && self.home_scored != self.away_scored
+        // Past the regulation kicks without the sudden-death flag (it is raised after a level last
+        // regulation round), the same rule as sudden death applies.
+        self.home_taken >= regulation && level_on_kicks && self.home_scored != self.away_scored
     }
 }
 

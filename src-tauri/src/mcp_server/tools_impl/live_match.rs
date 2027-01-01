@@ -9,6 +9,8 @@ use mcp_results::live_match::{
     MoraleChange, PlayerChoice, PlayerOff, PlayersLost, PressConferenceComplete, RoundScore,
     ShootoutKicker, ShootoutOrder, TeamTalkApplied,
 };
+use mcp_results::time::Outcome;
+use ofm_core::match_outcome::MatchOutcome;
 
 use crate::mcp_server::context::McpContext;
 
@@ -350,6 +352,11 @@ pub fn match_finish<R: tauri::Runtime>(ctx: Arc<McpContext<R>>) -> Result<MatchF
 
     Ok(MatchFinished {
         date: response.game.clock.today().to_english_padded(),
+        your_outcome: response.user_result.map(|result| match result {
+            MatchOutcome::Win => Outcome::Won,
+            MatchOutcome::Draw => Outcome::Drew,
+            MatchOutcome::Loss => Outcome::Lost,
+        }),
         round_results: response.round_summary.as_ref().map(|summary| {
             summary
                 .completed_results

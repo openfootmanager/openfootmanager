@@ -128,7 +128,8 @@ pub struct Game {
     /// Serialized with a youth report's prospects' potential left out, as `players` is.
     #[serde(serialize_with = "crate::wire::messages_for_reader")]
     pub messages: Vec<InboxMessage>,
-    #[serde(default)]
+    #[serde(default, serialize_with = "crate::wire::news_for_reader")]
+    #[ts(as = "Vec<crate::wire::ReaderNewsArticle<'static>>")]
     pub news: Vec<NewsArticle>,
     #[serde(default, serialize_with = "crate::wire::competitions_for_reader")]
     #[ts(as = "Vec<crate::wire::ReaderCompetition<'static>>")]

@@ -24,9 +24,9 @@ function translateEnglishOfferLabel(key: string): string {
 }
 
 /** Loan dates with the backend naming the season's last day of loan, unless a test says other. */
-const dates = (today: string, contractEnd: string, seasonEnd: string | null = "2027-05-24") => ({
+const dates = (today: string, latestEnd: string, seasonEnd: string | null = "2027-05-24") => ({
   today,
-  contractEnd,
+  latestEnd,
   seasonEnd,
 });
 

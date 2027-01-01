@@ -63,6 +63,7 @@ mod manager_reputation;
 pub mod manager_retirement;
 pub mod manager_standing;
 pub mod match_day_eligibility;
+pub mod match_outcome;
 pub mod match_rating;
 pub mod matchday;
 pub mod messages;

@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Plus, Trash2, Users } from "lucide-react";
 
+import { MAX_TRAINING_GROUPS } from "../../store/generated/GameRules";
 import type { TrainingFocus } from "../../store/generated/TrainingFocus";
 import { useGameStore, type PlayerData, type TeamData } from "../../store/gameStore";
 import {
@@ -23,7 +24,6 @@ import type { TrainingChange, TrainingSaveKind } from "./useTrainingSave";
 import { PANEL_FOCUS_RING } from "../ui/focusRing";
 
 type TrainingGroup = TrainingGroupData;
-const MAX_TRAINING_GROUPS = 5;
 
 interface TrainingGroupsCardProps {
   team: TeamData | null;
@@ -169,7 +169,7 @@ export default function TrainingGroupsCard({
       </CardHeader>
       <CardBody>
         <p role="status" className="text-xs text-fg-muted">
-          {!canAddGroup && t("training.groups.maxGroups")}
+          {!canAddGroup && t("training.groups.maxGroups", { max: MAX_TRAINING_GROUPS })}
         </p>
         {groups.length > 0 && (
           <div className="flex flex-wrap gap-2 mb-4">

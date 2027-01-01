@@ -165,8 +165,6 @@
     "expandSidebar": "Yan menüyü genişlet",
     "alerts": {
       "exhausted": "{{count}} oyuncu kritik durumda (<25%)",
-      "injuredStartingXi": "İlk 11'de {{count}} sakat oyuncu var, değiştirin",
-      "incompleteStartingXi": "İlk 11 eksik, kadronuzu ayarlayın",
       "urgentUnread": "{{count}} acil mesaj okunmadı",
       "matchTodayStartingXi": "Bugün maç var, ilk 11'inizi ayarlayın",
       "financeCrisis": "Finansal durum kritik — bakiye {{balance}}, kalan süre {{weeks}} hafta",
@@ -189,6 +187,7 @@
     "digestSimulating": "İşleniyor...",
     "digestMatchDay": "Maç Günü",
     "digestMatchDayDesc": "Maçınız oynanmaya hazır.",
+    "digestNoMatch": "Maçsız geçen gün sayısı: {{days}}",
     "matchModeMenu": "Maç modunu seç",
     "digestReturnHome": "Panele Dön",
     "digestBlocked": "İşlem Gerekli",
@@ -525,6 +524,7 @@
     "overallRatingTier": "Genel {{value}}, seviye {{tier}}",
     "namedRating": "{{name}} {{value}}",
     "namedRatingTier": "{{name}} {{value}}, seviye {{tier}}",
+    "potentialTier": "{{tier}} seviye potansiyel",
     "listViewLabel": "Görünüm",
     "listViewTable": "Tablo",
     "listViewCards": "Kartlar",
@@ -1177,7 +1177,7 @@
       "assignPlayer": "Gruba ata",
       "removePlayer": "Gruptan çıkar",
       "playerCount": "{{count}} oyuncu",
-      "maxGroups": "En fazla 5 antrenman grubuna izin verilir.",
+      "maxGroups": "En fazla {{max}} antrenman grubuna izin verilir.",
       "defaultGroupNames": {
         "0": "Savunmacılar",
         "1": "Orta Sahalar",
@@ -2537,7 +2537,9 @@
         "questions": {
           "win": "Bugün güçlü bir sonuç; {{oppName}} karşısında {{userScore}}-{{oppScore}}. Performanstan ne kadar memnunsunuz?",
           "loss": "Bugün zor bir sonuç; {{oppName}} karşısında {{userScore}}-{{oppScore}} kaybettiniz. Sahada ne ters gitti?",
-          "draw": "{{oppName}} karşısında {{userScore}}-{{oppScore}} beraberlik. Sizce adil bir sonuç mu?"
+          "draw": "{{oppName}} karşısında {{userScore}}-{{oppScore}} beraberlik. Sizce adil bir sonuç mu?",
+          "winOnPenalties": "{{oppName}} karşısında {{userScore}}-{{oppScore}} beraberliğin ardından penaltılarla kazandınız. Performanstan ne kadar memnunsunuz?",
+          "lossOnPenalties": "{{oppName}} karşısında {{userScore}}-{{oppScore}} beraberliğin ardından penaltılarla kaybettiniz. Sahada ne ters gitti?"
         },
         "responses": {
           "win": {
@@ -3139,6 +3141,7 @@
       "unknownTrainingFocus": "Bilinmeyen antrenman odağı",
       "unknownTrainingIntensity": "Bilinmeyen antrenman yoğunluğu",
       "unknownTrainingSchedule": "Bilinmeyen antrenman programı",
+      "tooManyTrainingGroups": "Bir kulübün en fazla {{max}} antrenman grubu olabilir.",
       "unknownMatchMode": "Bilinmeyen maç modu",
       "unknownTacticsValue": "Bilinmeyen taktik ayarı",
       "competitionNotFound": "Turnuva bulunamadı",
@@ -3408,6 +3411,7 @@
       "startingXiPlayerNotEligible": "Bu diziliştaki bir oyuncu kulübünde ilk 11'de yer alamaz.",
       "startingXiDuplicatePlayer": "Bir oyuncu bu dizilişte iki kez yer alıyor.",
       "startingXiWrongSize": "İlk 11 tam olarak on bir oyuncudan oluşmalıdır; kulübün oyuncusu daha azsa uygun tüm oyuncular.",
+      "nobodyToComeIn": "Bugün oynayabilecek ve bu oyuncunun yerini alabilecek kimse kalmadı.",
       "online": {
         "off": "Çevrimiçi özellikler kapalı. Bunu kullanmak için Ayarlar'dan aç."
       },

@@ -57,7 +57,7 @@ export default function EndOfSeasonScreen({
   onTransitionChange,
 }: EndOfSeasonScreenProps) {
   const { t } = useTranslation();
-  const setShowFiredModal = useGameStore((s) => s.setShowFiredModal);
+  const announceSacking = useGameStore((s) => s.announceSacking);
   const [loading, setLoading] = useState(false);
   const summary = transition?.summary ?? null;
   const step = transition?.step ?? "review";
@@ -82,7 +82,7 @@ export default function EndOfSeasonScreen({
       }>("advance_to_next_season");
       if (result.action === "fired") {
         onGameUpdate(result.game);
-        setShowFiredModal(true);
+        announceSacking(result.game);
         return;
       }
       // The transition first: the game update below is what ends the season this screen reviews.
