@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { changeAppLanguage, i18nReady, SUPPORTED_LANGUAGES } from "../i18n";
 import { LOCALE_FILES, localeValue } from "../i18n/i18nTestHelpers";
+import { formatDate } from "../lib/dateFormatting";
 import type { MessageData } from "../store/gameStore";
 import { resolveMessage } from "./backendI18n";
 
@@ -133,7 +134,7 @@ describe("the letters a career from v0.2.0 still holds (#1892)", () => {
    */
   it.each(LANGUAGES)("shows the season schedule letter and its button in %s", async (language) => {
     await changeAppLanguage(language);
-    const params = { league: "Premier Division", start: "July 31, 2026" };
+    const params = { league: "Premier Division", start: formatDate("2026-07-31", language) };
 
     for (const wording of [0, 1]) {
       const words = wordsOf(scheduleLetter(wording));
@@ -148,5 +149,23 @@ describe("the letters a career from v0.2.0 still holds (#1892)", () => {
       expect(words.body).toContain("Premier Division");
       expect(words.body).not.toContain("{{");
     }
+  });
+
+  /**
+   * Given the schedule letter, whose first day v0.2.0 saved in English words ("July 31, 2026")
+   * When it is opened in English, in German and in Chinese
+   * Then the day is written as that language writes every other date in the game.
+   */
+  it.each([
+    ["en", "The season kicks off on 31 July 2026."],
+    ["de", "Die Saison beginnt am 31. Juli 2026."],
+    ["zh-CN", "2026年7月31日"],
+  ])("writes the schedule letter's first day in %s", async (language, expected) => {
+    await changeAppLanguage(language);
+
+    const { body } = resolveMessage(scheduleLetter(0));
+
+    expect(body).toContain(expected);
+    expect(body).not.toContain("July 31");
   });
 });

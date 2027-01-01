@@ -249,6 +249,47 @@
       }
     },
     {
+      "name": "the day v0.2.0's season schedule letter saved in English words is read as a date",
+      "kind": "message",
+      "input": {
+        "id": "season_1",
+        "subject_key": "be.msg.schedule.subject",
+        "body_key": "be.msg.schedule.body1",
+        "sender_key": "be.sender.leagueOffice",
+        "sender_role_key": "be.role.competitionSecretary",
+        "i18n_params": {
+          "league": "Premier Division",
+          "start": "July 31, 2026"
+        },
+        "actions": [
+          {
+            "id": "view_schedule",
+            "label": "",
+            "label_key": "be.msg.schedule.actionView",
+            "action_type": {
+              "NavigateTo": {
+                "route": "/dashboard?tab=Schedule"
+              }
+            },
+            "resolved": false
+          }
+        ]
+      },
+      "expected": {
+        "subject": "Season Schedule Released",
+        "body": "Fixture list confirmed! The Premier Division season begins on 31 July 2026.\n\nStudy the opening fixtures carefully — a strong start can set the tone for the whole campaign. Make sure your key players are match-fit.",
+        "sender": "League Office",
+        "sender_role": "Competition Secretary",
+        "actions": [
+          {
+            "id": "view_schedule",
+            "label": "View Fixtures",
+            "options": []
+          }
+        ]
+      }
+    },
+    {
       "name": "a param that is itself a key is resolved to its text",
       "kind": "message",
       "input": {

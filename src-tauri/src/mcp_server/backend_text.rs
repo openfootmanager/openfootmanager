@@ -377,17 +377,27 @@ fn date_param(key: &str, value: &str) -> String {
         return value.to_string();
     }
     let day = ofm_core::slices::news::article_day(value);
-    match Day::parse_lenient(day) {
-        Some(date) if day.len() == 10 => {
-            format!(
-                "{} {} {}",
-                date.day(),
-                month_name(date.month()),
-                date.year()
-            )
-        }
-        _ => value.to_string(),
+    let date = Day::parse_lenient(day)
+        .filter(|_| day.len() == 10)
+        .or_else(|| legacy_english_day(value));
+    match date {
+        Some(date) => format!(
+            "{} {} {}",
+            date.day(),
+            month_name(date.month()),
+            date.year()
+        ),
+        None => value.to_string(),
     }
+}
+
+/// The day v0.2.0's season schedule letter saved in English words, `July 31, 2026`
+/// (`readLegacyEnglishDay` in `backendI18n.legacy.ts`).
+fn legacy_english_day(text: &str) -> Option<Day> {
+    let (month, rest) = text.split_once(' ')?;
+    let (day, year) = rest.split_once(", ")?;
+    let month = (1..=12).find(|&number| month_name(number) == month)?;
+    Day::from_ymd(year.parse().ok()?, month, day.parse().ok()?)
 }
 
 fn month_name(month: u32) -> &'static str {
