@@ -70,7 +70,6 @@ ofm_core = { path = "crates/ofm_core" }
 mcp-results = { path = "crates/mcp-results" }
 engine = { path = "crates/engine" }
 db = { path = "crates/db" }
-chrono = "0.4.44"
 rand = "0.10"
 semver = "1"
 base64 = "0.22"
