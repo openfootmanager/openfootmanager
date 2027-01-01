@@ -1,0 +1,171 @@
+//! A league's final table, for the screens and the agents, until its new season kicks off.
+
+use std::collections::BTreeMap;
+
+use domain::league::{Fixture, League};
+use serde::Serialize;
+use ts_rs::TS;
+
+use crate::end_of_season::{FinalTable, final_table_on_show};
+use crate::game::Game;
+use crate::promotion::TableZones;
+use crate::slices::player_names::{PlayerNameEntry, scorer_names};
+
+/// A league as its last season ended, and the day its new one starts.
+#[derive(Debug, Serialize, TS)]
+pub struct FinalTableView {
+    /// The league with last season's number, clubs, table and matches. The matches have no reports:
+    /// ask `get_match_report` for one.
+    pub competition: League,
+    /// The places whose clubs changed division when the season ended.
+    pub zones: TableZones,
+    pub new_season_starts_on: Option<String>,
+    /// The names of the players who scored in it.
+    pub player_names: BTreeMap<String, PlayerNameEntry>,
+}
+
+/// The final table `competition_id` shows today (`end_of_season::final_table_on_show`), or `None`
+/// when it shows its own.
+pub fn query_final_table(
+    game: &Game,
+    competition_id: &str,
+) -> Result<Option<FinalTableView>, String> {
+    let competitions = game.competitions_in_play();
+    let competition = competitions
+        .iter()
+        .find(|competition| competition.id == competition_id)
+        .ok_or("be.error.competitionNotFound")?;
+    let table = final_table_on_show(competition, competitions, &game.edition_archive);
+    Ok(table.map(|table| FinalTableView {
+        zones: table.zones(competitions),
+        player_names: scorer_names(game, &table.edition.fixtures),
+        competition: as_it_ended(&table),
+        new_season_starts_on: table.new_season_starts_on,
+    }))
+}
+
+fn as_it_ended(table: &FinalTable) -> League {
+    let edition = table.edition;
+    League {
+        season: edition.season,
+        participant_ids: edition.participant_ids.clone(),
+        standings: edition.standings.clone(),
+        groups: edition.groups.clone(),
+        knockout_rounds: edition.knockout_rounds.clone(),
+        fixtures: edition
+            .fixtures
+            .iter()
+            .map(|fixture: &Fixture| match &fixture.result {
+                Some(result) => crate::wire::without_report(fixture, result),
+                None => fixture.clone(),
+            })
+            .collect(),
+        ..table.competition.clone()
+    }
+}
+
+/// The leagues that show a final table today.
+pub(super) fn leagues_with_a_final_table(game: &Game) -> Vec<String> {
+    let competitions = game.competitions_in_play();
+    competitions
+        .iter()
+        .filter(|league| final_table_on_show(league, competitions, &game.edition_archive).is_some())
+        .map(|league| league.id.clone())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::clock::GameClock;
+    use crate::end_of_season::final_table::test_support::{finished, renewed};
+    use crate::slices::competitions::{CompetitionsQuery, query_competitions};
+    use crate::test_support::rated_player;
+    use domain::date::Day;
+    use domain::league::{CompactMatchReport, FixtureStatus, GoalEvent};
+    use domain::manager::Manager;
+    use domain::player::Position;
+    use domain::retired_player::RetiredPlayer;
+
+    /// A career in which "br-d1" ended its 2033 season on 4 December. "Ana Gol" scored in its first
+    /// match, which has a report, and has retired since. The new season opens on 15 April.
+    fn the_morning_after() -> Game {
+        let mut edition = finished("br-d1", "2033-12-04");
+        let result = edition.fixtures[0].result.as_mut().expect("a played match");
+        result.report = Some(CompactMatchReport::default());
+        result.home_scorers = vec![GoalEvent {
+            player_id: "scorer".into(),
+            minute: 9,
+        }];
+        let manager = Manager::new(
+            "m".into(),
+            "Alex".into(),
+            "Manager".into(),
+            "1980-01-01".into(),
+            "GB".into(),
+        );
+        let clock = GameClock::at(Day::from_ymd(2033, 12, 5).expect("a date").noon());
+        let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
+        game.competitions = vec![renewed(&edition, (2034, 4, 15))];
+        game.edition_archive = vec![edition].into();
+        let mut scorer = rated_player("scorer", "club-0", Position::Forward, 60);
+        scorer.full_name = "Ana Gol".into();
+        game.retired_players
+            .push(RetiredPlayer::from_player(&scorer, "2033-12-04", 2033));
+        game
+    }
+
+    /// Given a league that ended its season yesterday and was renewed the same evening
+    /// When its final table is asked for
+    /// Then last season's table and results come back, with its scorer's name and the new
+    ///      season's first day, and no match carries its report
+    #[test]
+    fn a_renewed_league_answers_with_last_seasons_table_and_results() {
+        let game = the_morning_after();
+        let edition = &game.edition_archive[0];
+
+        let view = query_final_table(&game, "br-d1")
+            .expect("a known league")
+            .expect("last season's table");
+
+        let shown = &view.competition;
+        assert_eq!((shown.id.as_str(), shown.season), ("br-d1", 2033));
+        assert_eq!(shown.standings[0].team_id, edition.standings[0].team_id);
+        assert_eq!(shown.standings[0].played, 6);
+        assert_eq!(shown.fixtures.len(), edition.fixtures.len());
+        let results = || shown.fixtures.iter().filter_map(|f| f.result.as_ref());
+        assert_eq!(results().count(), edition.fixtures.len());
+        assert!(results().all(|result| result.report.is_none()));
+        assert_eq!(view.player_names["scorer"].full_name, "Ana Gol");
+        assert_eq!(view.new_season_starts_on.as_deref(), Some("2034-04-15"));
+    }
+
+    /// Given a renewed league no screen would list, since its new season has no result
+    /// When Tournaments asks for the competitions, before and after the first match
+    /// Then the league is named as one with a final table, and no longer once it has a result
+    #[test]
+    fn tournaments_is_told_which_leagues_show_a_final_table() {
+        let mut game = the_morning_after();
+        let listed = |game: &Game| {
+            query_competitions(game, &CompetitionsQuery {}).final_table_competition_ids
+        };
+
+        let before = listed(&game);
+        game.competitions[0].fixtures[0].status = FixtureStatus::Completed;
+        let after = listed(&game);
+
+        assert_eq!(before, ["br-d1"]);
+        assert!(after.is_empty(), "{after:?}");
+    }
+
+    /// Given a career with one league
+    /// When the final table of another is asked for
+    /// Then it is refused as an unknown competition
+    #[test]
+    fn an_unknown_leagues_final_table_is_refused() {
+        let refusal =
+            query_final_table(&the_morning_after(), "elsewhere").map(|table| table.is_some());
+
+        assert_eq!(refusal, Err("be.error.competitionNotFound".to_string()));
+    }
+}

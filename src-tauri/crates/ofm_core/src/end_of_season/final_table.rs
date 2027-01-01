@@ -4,7 +4,9 @@ use domain::edition_archive::CompletedEdition;
 use domain::league::League;
 
 use super::{domestic_division, season_has_started};
+use crate::promotion::{Direction, TableZones};
 use crate::season_context::league_opens_on;
+use crate::world::ladder::{division_order, is_ladder_table};
 
 /// A league's last finished season, for as long as its new one has no result.
 #[derive(Debug)]
@@ -54,6 +56,30 @@ fn last_season<'a>(
     archive
         .iter()
         .find(|edition| edition.is_edition_of(&league.id, season))
+}
+
+impl FinalTable<'_> {
+    /// The places whose clubs went up or down, read from the divisions those clubs are in now.
+    pub(crate) fn zones(&self, competitions: &[League]) -> TableZones {
+        let ranked = division_order(competitions);
+        let mut zones = TableZones::default();
+        for (index, row) in self.edition.standings.iter().enumerate() {
+            let club = &row.team_id;
+            if self.competition.participant_ids.contains(club) {
+                continue;
+            }
+            let Some(&(_, joined)) = ranked.iter().find(|(_, league)| {
+                is_ladder_table(league) && league.participant_ids.contains(club)
+            }) else {
+                continue;
+            };
+            match Direction::between(self.competition, joined, &ranked) {
+                Direction::Up => zones.promotion.push(index + 1),
+                Direction::Down => zones.relegation.push(index + 1),
+            }
+        }
+        zones
+    }
 }
 
 #[cfg(test)]
@@ -229,5 +255,37 @@ mod tests {
         let table = final_table_on_show(&competitions[0], &competitions, &archive);
 
         assert_eq!(shown(table), None);
+    }
+
+    /// Given a second division that ended, its winner now in the first and its last club in the third
+    /// When the final table's places are marked
+    /// Then first place reads as promoted and last place as relegated.
+    #[test]
+    fn the_final_table_marks_the_clubs_that_changed_division() {
+        let archive = [finished("second", "2033-12-04")];
+        let places: Vec<String> = archive[0]
+            .standings
+            .iter()
+            .map(|row| row.team_id.clone())
+            .collect();
+        let division = |id: &str, priority: u32, clubs: &[String]| League {
+            priority,
+            ..League::new(id.into(), id.into(), 2034, clubs)
+        };
+        let competitions = [
+            division("first", 1, &[places[0].clone(), "a".into()]),
+            division(
+                "second",
+                2,
+                &["b".into(), places[1].clone(), places[2].clone(), "c".into()],
+            ),
+            division("third", 3, &[places[3].clone(), "d".into()]),
+        ];
+
+        let zones = final_table_on_show(&competitions[1], &competitions, &archive)
+            .expect("last season's table")
+            .zones(&competitions);
+
+        assert_eq!((zones.promotion, zones.relegation), (vec![1], vec![4]));
     }
 }

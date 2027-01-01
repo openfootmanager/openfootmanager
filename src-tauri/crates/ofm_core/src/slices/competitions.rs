@@ -1,5 +1,6 @@
 use crate::game::Game;
-use crate::slices::player_names::{PlayerNameEntry, retired_names};
+use crate::slices::final_table::leagues_with_a_final_table;
+use crate::slices::player_names::{PlayerNameEntry, scorer_names};
 use domain::league::CompetitionState;
 use domain::world_history::WorldCupChampionRecord;
 use serde::{Deserialize, Serialize};
@@ -26,6 +27,8 @@ pub struct CompetitionsView {
     pub manager_team_id: Option<String>,
     pub user_competition_id: Option<String>,
     pub active_competition_ids: Vec<String>,
+    /// The leagues that show last season's final table today: `get_final_table` has each.
+    pub final_table_competition_ids: Vec<String>,
 }
 
 pub fn query_competitions(game: &Game, _query: &CompetitionsQuery) -> CompetitionsView {
@@ -67,7 +70,10 @@ pub fn query_competitions(game: &Game, _query: &CompetitionsQuery) -> Competitio
         .filter_map(|nt| nt.name_key.as_ref().map(|key| (nt.id.clone(), key.clone())))
         .collect();
 
-    let player_names = scorer_names(game, &team_map);
+    let player_names = scorer_names(
+        game,
+        game.competitions.iter().flat_map(|c| c.fixtures.iter()),
+    );
 
     CompetitionsView {
         competitions,
@@ -81,47 +87,8 @@ pub fn query_competitions(game: &Game, _query: &CompetitionsQuery) -> Competitio
             .user_competition_index()
             .map(|index| game.competitions[index].id.clone()),
         active_competition_ids: game.active_competition_ids.clone(),
+        final_table_competition_ids: leagues_with_a_final_table(game),
     }
-}
-
-fn scorer_names(game: &Game, team_map: &BTreeMap<&str, &str>) -> BTreeMap<String, PlayerNameEntry> {
-    let scorer_ids: BTreeSet<&str> = game
-        .competitions
-        .iter()
-        .flat_map(|c| c.fixtures.iter())
-        .filter_map(|f| f.result.as_ref())
-        .flat_map(|r| {
-            r.home_scorers
-                .iter()
-                .chain(r.away_scorers.iter())
-                .map(|s| s.player_id.as_str())
-        })
-        .collect();
-
-    let on_roster = game
-        .players
-        .iter()
-        .filter(|p| scorer_ids.contains(p.id.as_str()))
-        .map(|p| {
-            let team_name = p
-                .team_id
-                .as_deref()
-                .and_then(|tid| team_map.get(tid))
-                .map(|n| n.to_string());
-            (
-                p.id.clone(),
-                PlayerNameEntry {
-                    match_name: p.match_name.clone(),
-                    full_name: p.full_name.clone(),
-                    team_id: p.team_id.clone(),
-                    team_name,
-                },
-            )
-        });
-    // A scorer who has since retired into the archive still scored that goal.
-    let mut names = retired_names(game, &scorer_ids);
-    names.extend(on_roster);
-    names
 }
 
 #[cfg(test)]

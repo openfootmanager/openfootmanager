@@ -117,13 +117,18 @@ fn fixture_in<'a>(
             .flat_map(|team| &team.fixtures)
             .find(is_wanted)
     } else {
-        game.competitions_in_play()
+        let competition = game
+            .competitions_in_play()
             .iter()
             .find(|competition| competition.id == competition_id)
-            .ok_or("be.error.competitionNotFound")?
-            .fixtures
+            .ok_or("be.error.competitionNotFound")?;
+        // Last season's matches stay on show after the league is renewed (`slices::final_table`).
+        let finished = game
+            .edition_archive
             .iter()
-            .find(is_wanted)
+            .filter(|edition| edition.competition_id == competition_id)
+            .flat_map(|edition| &edition.fixtures);
+        competition.fixtures.iter().chain(finished).find(is_wanted)
     };
     fixture.ok_or_else(|| "be.error.liveMatch.fixtureNotFound".to_string())
 }
@@ -929,6 +934,31 @@ mod tests {
             query_match_report(&game, "league-1", "f1"),
             Err("be.error.liveMatch.fixtureNotFound".to_string())
         );
+    }
+
+    /// Given a league renewed after its season, and a match of that season
+    /// When the match's report is asked for
+    /// Then it is read from the finished season: the league no longer has the match
+    #[test]
+    fn a_finished_seasons_match_report_is_read_after_the_league_is_renewed() {
+        let mut game = game_with_a_goal_and_a_booking();
+        let finished = std::mem::take(&mut game.competitions[0].fixtures);
+        game.edition_archive = vec![domain::edition_archive::CompletedEdition {
+            competition_id: "league-1".into(),
+            season: 2026,
+            completed_on: "2026-08-15".into(),
+            champion_id: "user-team".into(),
+            participant_ids: vec![],
+            standings: vec![],
+            groups: vec![],
+            knockout_rounds: vec![],
+            fixtures: finished,
+        }]
+        .into();
+
+        let report = query_match_report(&game, "league-1", "f1");
+
+        assert!(matches!(report, Ok(Some(_))), "{report:?}");
     }
 
     /// Given a career that holds its league only in the legacy mirror
