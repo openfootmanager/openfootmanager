@@ -1,4 +1,5 @@
 use crate::game::Game;
+use crate::scoring_order::{ScoringRecord, by_assists, by_goals};
 use domain::league::{League, UnplayedReason};
 use domain::manager::Manager;
 use domain::player::{Player, PlayerSeasonStats, Position};
@@ -7,6 +8,7 @@ use domain::world_history::{
     HistoricalSeasonAwardsRecord,
 };
 use serde::{Deserialize, Serialize};
+use std::cmp::Ordering;
 use std::collections::HashSet;
 
 /// A single award entry (player + stat value).
@@ -118,6 +120,10 @@ impl PlayerAwardContext<'_> {
         let share = (AWARD_MIN_SHARE_OF_MATCHES * self.club_matches_played as f64).ceil() as u32;
         crate::match_rating::is_rated(self.stats.avg_rating)
             && self.stats.rated_appearances >= share.max(floor)
+    }
+
+    fn scoring(&self) -> ScoringRecord<'_> {
+        ScoringRecord::new(self.player_id, self.player_name, self.stats)
     }
 }
 
@@ -291,7 +297,8 @@ fn build_player_award_contexts<'a>(
     };
 
     // Those who left the game while this division was being played compete by the same rule, each
-    // from the place he had in the roster: it is what separates two who are level.
+    // from the place he had in the roster: it is what separates two who are level on an award other
+    // than those for goals and assists.
     let mut departures = game
         .world_history
         .departed_contenders
@@ -418,14 +425,14 @@ fn top_manager_awards(contexts: &[ManagerAwardContext<'_>]) -> Vec<ManagerAwardE
                 right
                     .value
                     .partial_cmp(&left.value)
-                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .unwrap_or(Ordering::Equal)
             })
             .then_with(|| {
                 right
                     .win_rate
                     .unwrap_or_default()
                     .partial_cmp(&left.win_rate.unwrap_or_default())
-                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .unwrap_or(Ordering::Equal)
             })
             .then_with(|| left.manager_name.cmp(&right.manager_name))
     });
@@ -433,6 +440,7 @@ fn top_manager_awards(contexts: &[ManagerAwardContext<'_>]) -> Vec<ManagerAwardE
     awards
 }
 
+/// The five highest by `value`, two who are level in the order of the roster.
 fn top_awards<'a, F, G>(
     contexts: &[PlayerAwardContext<'a>],
     include: F,
@@ -442,19 +450,29 @@ where
     F: Fn(&PlayerAwardContext<'a>) -> bool,
     G: Fn(&PlayerAwardContext<'a>) -> f64,
 {
-    let mut awards: Vec<_> = contexts
-        .iter()
-        .filter(|context| include(context))
-        .map(|context| award_entry(context, value(context)))
-        .collect();
+    let highest_first = |left: &PlayerAwardContext<'a>, right: &PlayerAwardContext<'a>| {
+        value(right)
+            .partial_cmp(&value(left))
+            .unwrap_or(Ordering::Equal)
+    };
+    first_awards(contexts, include, &value, highest_first)
+}
 
-    awards.sort_by(|a, b| {
-        b.value
-            .partial_cmp(&a.value)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-    awards.truncate(5);
-    awards
+/// The first five in `order`.
+fn first_awards<'a>(
+    contexts: &[PlayerAwardContext<'a>],
+    include: impl Fn(&PlayerAwardContext<'a>) -> bool,
+    value: impl Fn(&PlayerAwardContext<'a>) -> f64,
+    order: impl Fn(&PlayerAwardContext<'a>, &PlayerAwardContext<'a>) -> Ordering,
+) -> Vec<AwardEntry> {
+    let mut ranked: Vec<&PlayerAwardContext<'a>> =
+        contexts.iter().filter(|context| include(context)).collect();
+    ranked.sort_by(|left, right| order(left, right));
+    ranked
+        .into_iter()
+        .take(5)
+        .map(|context| award_entry(context, value(context)))
+        .collect()
 }
 
 /// Compute current season award standings from player stats, across the whole
@@ -534,17 +552,19 @@ fn compute_awards(game: &Game, division: Option<&League>) -> SeasonAwards {
     let manager_contexts = build_manager_award_contexts(game, division);
 
     // Golden Boot — top scorers
-    let golden_boot = top_awards(
+    let golden_boot = first_awards(
         &contexts,
         |context| context.stats.goals > 0,
         |context| context.stats.goals as f64,
+        |left, right| by_goals(&left.scoring(), &right.scoring()),
     );
 
     // Assist King
-    let assist_king = top_awards(
+    let assist_king = first_awards(
         &contexts,
         |context| context.stats.assists > 0,
         |context| context.stats.assists as f64,
+        |left, right| by_assists(&left.scoring(), &right.scoring()),
     );
 
     // Player of the Year — best avg rating over a real share of the season
@@ -876,6 +896,62 @@ mod tests {
                 .iter()
                 .all(|entry| entry.player_name != "Zero Apps")
         );
+    }
+
+    /// Given players level on goals, and players level on assists, listed worst first: one has more of
+    ///       the other figure, then one fewer minutes, then one the name that sorts first
+    /// When the awards are ranked, for a division and for the whole world
+    /// Then the golden boot goes to the scorer with more assists and the assist king to the provider
+    ///      with more goals, and the rest follow by minutes and then name, whatever the roster's order
+    #[test]
+    fn players_level_on_goals_or_assists_are_not_ranked_by_the_roster() {
+        let player = |name: &str, [goals, assists, minutes_played]: [u32; 3]| {
+            make_player(
+                name,
+                name,
+                Some("team1"),
+                Position::Forward,
+                "1998-01-01",
+                PlayerSeasonStats {
+                    appearances: 20,
+                    goals,
+                    assists,
+                    minutes_played,
+                    ..PlayerSeasonStats::default()
+                },
+            )
+        };
+        let game = make_game(
+            vec![
+                player("Scorer D", [9, 1, 900]),
+                player("Scorer C", [9, 1, 900]),
+                player("Scorer Z", [9, 1, 800]),
+                player("Scorer Y", [9, 2, 1800]),
+                player("Provider D", [1, 9, 900]),
+                player("Provider C", [1, 9, 900]),
+                player("Provider Z", [1, 9, 800]),
+                player("Provider Y", [2, 9, 1800]),
+            ],
+            vec![make_team("team1", "Test FC")],
+        );
+        let names = |entries: &[super::AwardEntry]| -> Vec<String> {
+            let names = entries.iter().map(|entry| entry.player_name.clone());
+            names.take(4).collect()
+        };
+
+        for awards in [
+            compute_season_awards(&game),
+            compute_division_season_awards(&game, &League::default()),
+        ] {
+            assert_eq!(
+                names(&awards.golden_boot),
+                ["Scorer Y", "Scorer Z", "Scorer C", "Scorer D"]
+            );
+            assert_eq!(
+                names(&awards.assist_king),
+                ["Provider Y", "Provider Z", "Provider C", "Provider D"]
+            );
+        }
     }
 
     #[test]

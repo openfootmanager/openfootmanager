@@ -759,17 +759,22 @@ fn a_retiree_is_kept_only_until_his_league_is_recorded() {
     assert!(game.world_history.departed_contenders.is_empty());
 }
 
-/// The top scorer of a league that finishes after the user's rollover, its scorers level on 20
-/// goals and in the roster in this order, behind a player who retires without having played in it.
-/// The veteran retires at that rollover.
-fn top_of_a_tie(roster: [&str; 2]) -> String {
+/// The record of a league that finishes after the user's rollover, its scorers level on 20 goals and
+/// 20 appearances and in the roster in this order, behind a player who retires without having played
+/// in it. The veteran has `assists` and retires at that rollover.
+fn record_of_a_tie(roster: [&str; 2], assists: u32) -> HistoricalSeasonAwardsRecord {
     let mut game = game_with_a_league_still_being_played();
     let mut idle = released_scorer("idle", 0);
     idle.league_stats_by_competition.clear();
     game.players.insert(0, idle);
     for (index, id) in roster.into_iter().enumerate() {
         let player = match id {
-            "veteran" => released_scorer(id, 20),
+            "veteran" => {
+                let mut veteran = released_scorer(id, 20);
+                let in_the_league = veteran.league_stats_by_competition.get_mut("bra-1");
+                in_the_league.expect("his stats").assists = assists;
+                veteran
+            }
             _ => scorer(id, "bra-b", "bra-1", 20, 7.0),
         };
         game.players.insert(index + 1, player);
@@ -781,23 +786,50 @@ fn top_of_a_tie(roster: [&str; 2]) -> String {
     play_out(&mut game, "bra-1");
     process_end_of_season(&mut game);
 
-    top_scorer(recorded(&game, "bra-1", 1)).0.to_string()
+    recorded(&game, "bra-1", 1).clone()
 }
 
-/// Given a veteran level with another scorer and ahead of him in the roster, which settles a tie
+fn most_appearances(record: &HistoricalSeasonAwardsRecord) -> &str {
+    let winner = record.most_appearances.as_ref();
+    &winner.expect("a player with the most").player_id
+}
+
+/// Given a veteran level with another on appearances and ahead of him in the roster, which settles
+///       that tie
 /// When he retires before their league ends
 /// Then he still wins it.
 #[test]
 fn retiring_does_not_cost_a_player_a_tie_he_was_winning() {
-    assert_eq!(top_of_a_tie(["veteran", "rival"]), "veteran");
+    let record = record_of_a_tie(["veteran", "rival"], 0);
+
+    assert_eq!(most_appearances(&record), "veteran");
 }
 
-/// Given a veteran level with another scorer and behind him in the roster, which settles a tie
+/// Given a veteran level with another on appearances and behind him in the roster, which settles
+///       that tie
 /// When he retires before their league ends
 /// Then the other still wins it.
 #[test]
 fn retiring_does_not_win_a_player_a_tie_he_was_losing() {
-    assert_eq!(top_of_a_tie(["rival", "veteran"]), "rival");
+    let record = record_of_a_tie(["rival", "veteran"], 0);
+
+    assert_eq!(most_appearances(&record), "rival");
+}
+
+/// Given a veteran level on goals with a rival whose name sorts first, and the two in the roster in
+///       either order
+/// When he retires before their league ends, with an assist more or with none
+/// Then the assist makes him its top scorer, and without one the rival is: neither his leaving nor
+///      the roster has a say
+#[test]
+fn a_retiree_level_on_goals_is_ranked_by_his_assists() {
+    for roster in [["veteran", "rival"], ["rival", "veteran"]] {
+        let with_an_assist = record_of_a_tie(roster, 1);
+        let with_none = record_of_a_tie(roster, 0);
+
+        assert_eq!(top_scorer(&with_an_assist), ("veteran", 20.0));
+        assert_eq!(top_scorer(&with_none), ("rival", 20.0));
+    }
 }
 
 /// Given a veteran released by his club while its league is still being played, its top scorer

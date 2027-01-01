@@ -1,5 +1,5 @@
 import { AlertTriangle, Lock } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { countryName } from "../../lib/countries";
@@ -7,6 +7,7 @@ import { competitionDisplayName } from "../../lib/competitionName";
 import { buildRegionLabel } from "../../lib/teamRegions";
 import type { LeagueData, TeamData, WorldRegionData } from "../../store/gameStore";
 import { Button, Checkbox, Dialog, DialogCloseButton, Select, Switch } from "../ui";
+import { domesticLeagueByClub, listedCountry } from "./clubCountry";
 import {
   followedRegionIds,
   clubsInRegions,
@@ -21,8 +22,10 @@ import {
 
 interface SimulationDialogProps {
   regions: readonly WorldRegionData[];
-  /** Every competition of the world, in the order to list them. */
+  /** The competitions the player can choose to follow. */
   competitions: readonly LeagueData[];
+  /** An exported world's clubs can play in leagues outside that choice. */
+  worldCompetitions?: readonly LeagueData[];
   teams: readonly TeamData[];
   /** The chosen club's competitions: always followed, so locked. None until a club is chosen. */
   yourCompetitions: readonly LeagueData[];
@@ -58,6 +61,7 @@ function LockChip({ lock, id }: { lock: RegionLock; id: string }) {
 export default function SimulationDialog({
   regions,
   competitions,
+  worldCompetitions = competitions,
   teams,
   yourCompetitions,
   initial,
@@ -78,6 +82,10 @@ export default function SimulationDialog({
   const followedRegions = new Set(followedRegionIds(draft, locks));
   const yourIds = new Set(yourCompetitions.map((competition) => competition.id));
   const enabledCount = enabledCompetitionIds(competitions, draft, yourIds, followedRegions).length;
+  const clubCountries = useMemo(() => {
+    const leagueByClub = domesticLeagueByClub(worldCompetitions);
+    return teams.map((team) => listedCountry(team, leagueByClub));
+  }, [worldCompetitions, teams]);
   const homeRegion = regions.find((region) => region.id === draft.homeRegionId);
   // Every region the simulation can need has a switch: the world's regions, and any a competition
   // needs, a lock names or the draft switched on that no club is in. Without one, such a region
@@ -224,7 +232,7 @@ export default function SimulationDialog({
                               countries: region.country_codes
                                 .map((code) => countryName(code, i18n.language))
                                 .join(", "),
-                              clubs: clubsInRegions(regions, new Set([region.id]), teams),
+                              clubs: clubsInRegions(regions, new Set([region.id]), clubCountries),
                             })}
                       </span>
                     </span>
@@ -348,7 +356,7 @@ export default function SimulationDialog({
           </span>
           <span className="text-caption text-fg-subtle">
             {t("teamSelect.scope.clubs", {
-              clubs: clubsInRegions(regions, followedRegions, teams),
+              clubs: clubsInRegions(regions, followedRegions, clubCountries),
             })}
           </span>
           {enabledCount === 0 ? (

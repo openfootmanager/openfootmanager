@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { LeagueData, TeamData, WorldRegionData } from "../../store/gameStore";
-import { createTeam } from "../../test-utils/factories";
+import type { LeagueData, WorldRegionData } from "../../store/gameStore";
 import {
   followedRegionIds,
   clubsInRegions,
@@ -174,14 +173,10 @@ describe("groupCompetitions", () => {
 });
 
 describe("clubsInRegions", () => {
-  it("counts the clubs whose country is in a region simulated", () => {
-    const teams: TeamData[] = [
-      createTeam({ id: "a", country: "SE" }),
-      createTeam({ id: "b", country: "NO" }),
-      createTeam({ id: "c", country: "DE" }),
-    ];
+  it("counts the clubs listed under a country of a region simulated", () => {
+    const clubCountries = ["SE", "NO", "DE"];
 
-    expect(clubsInRegions(REGIONS, new Set(["scandinavia"]), teams)).toBe(2);
-    expect(clubsInRegions(REGIONS, new Set(["scandinavia", "western"]), teams)).toBe(3);
+    expect(clubsInRegions(REGIONS, new Set(["scandinavia"]), clubCountries)).toBe(2);
+    expect(clubsInRegions(REGIONS, new Set(["scandinavia", "western"]), clubCountries)).toBe(3);
   });
 });

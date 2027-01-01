@@ -82,6 +82,20 @@ describe("TournamentsOverview", () => {
     expect(screen.queryByText("common.gf")).toBeNull();
   });
 
+  /**
+   * Given a league whose leading scorers the backend has not answered with yet, and then none
+   * When the overview is shown
+   * Then it says nothing about scorers while it does not know, and "no goals" once it does
+   */
+  it("does not say nobody has scored before it knows", () => {
+    const { unmount } = renderOverview({ topScorers: null });
+    expect(screen.queryByText("tournaments.noGoals")).toBeNull();
+    unmount();
+
+    renderOverview({ topScorers: [] });
+    expect(screen.getByText("tournaments.noGoals")).toBeInTheDocument();
+  });
+
   it("shows a qualifying competition its groups instead of a table", () => {
     renderOverview({ groups: [group] });
 

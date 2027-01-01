@@ -47,6 +47,7 @@ function slice(over: Partial<CompetitionsView> = {}): CompetitionsView {
     national_team_names: {},
     national_team_name_keys: {},
     player_names: {},
+    top_scorers: {},
     world_cup_champions: [],
     manager_team_id: null,
     user_competition_id: null,
@@ -98,6 +99,39 @@ describe("useTournamentsData", () => {
     const { result } = renderHook(() => useTournamentsData(state));
 
     await waitFor(() => expect(result.current.league?.id).toBe("league"));
+  });
+
+  /**
+   * Given the backend's leading scorers of a league, two of them level on goals
+   * When the page waits for the competitions view, and then has it
+   * Then it has no list at first, which is not an empty one, and then the backend's in its order
+   */
+  it("takes the leading scorers from the view, in its order", async () => {
+    const named = (full_name: string) => ({
+      match_name: full_name,
+      full_name,
+      team_id: null,
+      team_name: null,
+    });
+    mockedFetch.mockResolvedValue(
+      slice({
+        player_names: { abel: named("Abel"), zico: named("Zico") },
+        top_scorers: {
+          "league-1": [
+            { player_id: "zico", goals: 4 },
+            { player_id: "abel", goals: 4 },
+          ],
+        },
+      }),
+    );
+
+    const state = gameState();
+    const { result } = renderHook(() => useTournamentsData(state));
+    expect(result.current.topScorers).toBeNull();
+
+    await waitFor(() =>
+      expect(result.current.topScorers?.map((scorer) => scorer.playerId)).toEqual(["zico", "abel"]),
+    );
   });
 
   /**

@@ -1,6 +1,7 @@
 use crate::game::Game;
 use crate::messages;
 use crate::news;
+use crate::scoring_order::{ScoringRecord, by_goals};
 use domain::date::Day;
 use domain::league::{Fixture, FixtureStatus, League, MatchResult, StandingEntry, TransferRumour};
 use rand::seq::SliceRandom;
@@ -155,7 +156,8 @@ fn has_equivalent_storyline(game: &Game, candidate: &domain::news::NewsArticle) 
     })
 }
 
-/// The division's leading scorer and his goals in it, ties to the name. The digest speaks for one
+/// The division's leading scorer and his goals in it, first of those level as everywhere else
+/// (`scoring_order::by_goals`). The digest speaks for one
 /// division, so it counts that division's own matches, as the season's awards do: a striker who
 /// arrives in January brings no goals with him, one who leaves is still its top scorer until
 /// somebody passes him, and a cup run adds none.
@@ -165,13 +167,15 @@ fn division_top_scorer<'a>(
 ) -> Option<(&'a domain::player::Player, u32)> {
     game.players
         .iter()
-        .filter_map(|player| Some((player, player.division_stats(&league.id)?.goals)))
-        .filter(|(_, goals)| *goals > 0)
-        .max_by(|(a, a_goals), (b, b_goals)| {
-            a_goals
-                .cmp(b_goals)
-                .then_with(|| a.match_name.cmp(&b.match_name))
+        .filter_map(|player| Some((player, player.division_stats(&league.id)?)))
+        .filter(|(_, stats)| stats.goals > 0)
+        .min_by(|(a, a_stats), (b, b_stats)| {
+            by_goals(
+                &ScoringRecord::of(a, a_stats),
+                &ScoringRecord::of(b, b_stats),
+            )
         })
+        .map(|(player, stats)| (player, stats.goals))
 }
 
 /// How many league matches in a row each club has not lost, counted to
@@ -2300,6 +2304,35 @@ mod tests {
             weekly_digest(&game).unwrap().player_ids,
             vec!["p-gone".to_string()]
         );
+    }
+
+    /// Given two strikers on six goals in the division, one with an assist more and the other with the
+    ///       name that sorts first, listed in either order
+    /// When the weekly digest is written
+    /// Then it names the one with the assist, as the season's awards do
+    #[test]
+    fn the_digest_settles_a_tie_on_goals_by_assists() {
+        for assists_first in [true, false] {
+            let mut game = make_game("2025-08-11", FixtureStatus::Completed);
+            set_current_date(&mut game, 2025, 8, 11);
+            let mut provider = with_goals(make_player("p-z", "Zico", "team1"), 6, 6);
+            provider
+                .league_stats_by_competition
+                .get_mut("league1")
+                .unwrap()
+                .assists = 1;
+            game.players = vec![
+                provider,
+                with_goals(make_player("p-a", "Abel", "team2"), 6, 6),
+            ];
+            if !assists_first {
+                game.players.reverse();
+            }
+
+            generate_weekly_digest_news(&mut game, "2025-08-11");
+
+            assert_eq!(digest_scorer(&game), (Some("Zico"), Some("6")));
+        }
     }
 
     /// Given a career that follows another league than the one the digest would speak for, whose
