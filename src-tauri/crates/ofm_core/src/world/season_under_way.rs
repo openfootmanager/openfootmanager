@@ -100,7 +100,8 @@ impl<'a> SeasonsUnderWay<'a> {
         for &league in &leagues {
             if let Some(beginning) = seasons.by_country.get(country_key(league)) {
                 for club in league_member_ids(league) {
-                    seasons.by_club.insert(club, *beginning);
+                    let earliest = seasons.by_club.entry(club).or_insert(*beginning);
+                    *earliest = (*beginning).min(*earliest);
                 }
             }
         }
@@ -338,6 +339,41 @@ mod tests {
                 day(2032, 10, 1),
                 day(2033, 10, 1),
             ]
+        );
+    }
+
+    /// Given two clubs that a package puts in two leagues, one from August and one from November, and
+    ///       a cup in June for the two of them
+    /// When a career opens in January, whichever league the package lists first
+    /// Then the cup is in the season of 2032, with the earlier league
+    #[test]
+    fn a_club_in_two_leagues_goes_by_the_one_that_began_first() {
+        let august = league("ENG", (8, 1), 20);
+        let mut november = league("FR", (11, 1), 20);
+        november.participant_ids[..2].clone_from_slice(&august.participant_ids[..2]);
+        let june = cup(None, (6, 1), &[&august]);
+
+        for leagues in [
+            [august.clone(), november.clone()],
+            [november.clone(), august.clone()],
+        ] {
+            let competitions = [leagues.as_slice(), std::slice::from_ref(&june)].concat();
+            let days = opening_days(&competitions, day(2033, 1, 2));
+            assert_eq!(days[2], day(2032, 6, 1), "{} first", competitions[0].id);
+        }
+    }
+
+    /// Given a country with a cup and no league, whose clubs play in a league abroad under way
+    /// When a career opens in January
+    /// Then its cup is of this year's season, for nothing in its own country is being played
+    #[test]
+    fn a_country_without_a_league_is_not_in_its_clubs_season() {
+        let england = league("ENG", (8, 1), 20);
+        let welsh = cup(Some("WAL"), (10, 1), &[&england]);
+
+        assert_eq!(
+            opening_days(&[england, welsh], day(2033, 1, 2)),
+            [day(2032, 8, 1), day(2033, 10, 1)]
         );
     }
 
