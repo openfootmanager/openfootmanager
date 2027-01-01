@@ -1739,7 +1739,7 @@
       "final": "Finale",
       "semifinal": "Demi-finale",
       "quarterfinal": "Quart de finale",
-      "roundOf": "{{size}}es de finale"
+      "roundOf": "Tour des {{size}}"
     },
     "awards": {
       "goldenBootTitle": "Soulier d'or",

@@ -74,7 +74,7 @@ export default function TournamentsStandingsView({
             rounds={knockoutRounds}
             fixtures={league.fixtures}
             resolveTeamName={teams.resolveTeamName}
-            localizedRoundName={(name) => localizedRoundName(t, name)}
+            localizedRoundName={(round) => localizedRoundName(t, round)}
             userTeamId={teams.userTeamId}
             roundCompleteLabel={t("tournaments.roundComplete")}
             roundInProgressLabel={t("tournaments.roundInProgress")}

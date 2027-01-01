@@ -395,6 +395,7 @@ describe("RoundDigestScreen", () => {
             competition_id: "cup-de",
             competition_name: "Germany National Cup",
             round_name: "",
+            round_stage: null,
             is_complete: true,
             pending_fixture_count: 0,
             results: [],
@@ -580,6 +581,7 @@ describe("RoundDigestScreen", () => {
             competition_id: "cup",
             competition_name: "National Cup",
             round_name: null,
+            round_stage: null,
             is_complete: true,
             pending_fixture_count: 0,
             results: [
@@ -805,6 +807,7 @@ describe("RoundDigestScreen", () => {
             competition_id: "cup",
             competition_name: "National Cup",
             round_name: null,
+            round_stage: null,
             is_complete: true,
             pending_fixture_count: 0,
             results: [own, other].map((tie) => ({

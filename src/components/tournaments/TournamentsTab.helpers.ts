@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next";
 import type { FixtureData, LeagueData } from "../../store/gameStore";
+import type { KnockoutStage } from "../../store/generated/KnockoutStage";
 import type { PlayerNameEntry } from "../../services/competitionsService";
 
 export function isKnockoutCompetition(competition: LeagueData): boolean {
@@ -9,14 +10,22 @@ export function isKnockoutCompetition(competition: LeagueData): boolean {
   );
 }
 
-/** Round names arrive as backend data ("Final", "Round of 16"); localize the known shapes. */
-export function localizedRoundName(t: TFunction, name: string): string {
-  if (name === "Final") return t("tournaments.rounds.final");
-  if (name === "Semifinal") return t("tournaments.rounds.semifinal");
-  if (name === "Quarterfinal") return t("tournaments.rounds.quarterfinal");
-  const roundOf = name.match(/^Round of (\d+)$/);
-  if (roundOf) return t("tournaments.rounds.roundOf", { size: roundOf[1] });
-  return name;
+/** A knockout round in the player's language, or its stored name when the backend gives no stage. */
+export function localizedRoundName(
+  t: TFunction,
+  { name, stage }: { name: string; stage: KnockoutStage | null },
+): string {
+  if (!stage) return name;
+  switch (stage.kind) {
+    case "final":
+      return t("tournaments.rounds.final");
+    case "semifinal":
+      return t("tournaments.rounds.semifinal");
+    case "quarterfinal":
+      return t("tournaments.rounds.quarterfinal");
+    case "round_of":
+      return t("tournaments.rounds.roundOf", { size: stage.size });
+  }
 }
 
 export interface CompetitionProgress {

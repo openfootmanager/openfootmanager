@@ -59,7 +59,7 @@ export default function TournamentsOverview({
           data-testid={`tournaments-round-summary-${round.id}`}
         >
           <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">
-            {localizedRoundName(t, round.name)}
+            {localizedRoundName(t, round)}
           </span>
           <Badge variant={round.completed ? "accent" : "neutral"} size="sm">
             {round.completed ? t("tournaments.roundComplete") : t("tournaments.roundInProgress")}

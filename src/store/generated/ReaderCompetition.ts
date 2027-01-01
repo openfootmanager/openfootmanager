@@ -8,7 +8,7 @@ import type { CompletedTransfer } from "./CompletedTransfer";
 import type { EditionStatus } from "./EditionStatus";
 import type { Fixture } from "./Fixture";
 import type { GroupState } from "./GroupState";
-import type { KnockoutRoundState } from "./KnockoutRoundState";
+import type { ReaderKnockoutRound } from "./ReaderKnockoutRound";
 import type { StandingEntry } from "./StandingEntry";
 import type { TableZones } from "./TableZones";
 import type { TransferRumour } from "./TransferRumour";
@@ -22,7 +22,7 @@ needed_region_ids: Array<string>,
 /**
  * Whether its current edition has not started, is running or is finished.
  */
-edition_status: EditionStatus, id: string, name: string, kind: CompetitionType, scope: CompetitionScope, season: number, region_id: string | null, country_id: string | null, required_region_ids: Array<string>, participant_ids: Array<string>, rules: CompetitionRules, fixtures: Array<Fixture>, standings: Array<StandingEntry>, groups: Array<GroupState>, knockout_rounds: Array<KnockoutRoundState>, transfer_log: Array<CompletedTransfer>, transfer_rumours: Array<TransferRumour>, priority: number, 
+edition_status: EditionStatus, id: string, name: string, kind: CompetitionType, scope: CompetitionScope, season: number, region_id: string | null, country_id: string | null, required_region_ids: Array<string>, participant_ids: Array<string>, rules: CompetitionRules, fixtures: Array<Fixture>, standings: Array<StandingEntry>, groups: Array<GroupState>, knockout_rounds: Array<ReaderKnockoutRound>, transfer_log: Array<CompletedTransfer>, transfer_rumours: Array<TransferRumour>, priority: number, 
 /**
  * Qualification berths this competition awards, evaluated at rollover.
  */
