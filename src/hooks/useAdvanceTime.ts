@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import type { GameStateData } from "../store/gameStore";
 import { useGameStore } from "../store/gameStore";
+import type { TimeBlocker } from "../store/generated/TimeBlocker";
 import type { BlockerModal } from "./useAdvanceTime.helpers";
 import {
   advanceTimeWithMode,
@@ -74,6 +75,9 @@ export function useAdvanceTime(
   // Anyway" lands before the state commit re-renders, so both clicks would
   // read the stale false and fire two concurrent backend calls.
   const advanceInFlightRef = useRef(false);
+  // The same for the check before an advance. The backend can answer a second click's check after the
+  // first click's days have passed, and those days would then be followed by more.
+  const isCheckingBlockersRef = useRef(false);
 
   // Nothing advances while the backend holds a live match, and the dashboard has no other way back
   // to one: the match screen asks for the match it holds and opens where it stands. Returns whether
@@ -180,6 +184,23 @@ export function useAdvanceTime(
     }
   };
 
+  /** Asks the backend for blockers, then advances if there are none and hands them on if there are. */
+  const advanceUnlessBlocked = async (
+    label: string,
+    advance: () => void,
+    onBlocked: (blockers: TimeBlocker[]) => void,
+  ) => {
+    if (isCheckingBlockersRef.current) return;
+    isCheckingBlockersRef.current = true;
+    try {
+      const blockers = await checkBlockingActions(label);
+      if (blockers.length > 0) onBlocked(blockers);
+      else advance();
+    } finally {
+      isCheckingBlockersRef.current = false;
+    }
+  };
+
   const handleContinue = async (mode?: string) => {
     const effectiveMode = mode || matchMode;
     const resolvedMode = isUnemployed ? "delegate" : effectiveMode;
@@ -205,12 +226,9 @@ export function useAdvanceTime(
     const runContinue = continueToNextEvent
       ? () => runStreamingDigest()
       : () => doAdvance(resolvedMode);
-    const blockers = await checkBlockingActions("handleContinue");
-    if (blockers.length > 0) {
-      setBlockerModal({ blockers, pendingAction: runContinue });
-      return;
-    }
-    runContinue();
+    await advanceUnlessBlocked("handleContinue", runContinue, (blockers) =>
+      setBlockerModal({ blockers, pendingAction: runContinue }),
+    );
   };
 
   const handleConfirmMatch = () => {
@@ -221,12 +239,10 @@ export function useAdvanceTime(
   const handleSkipToMatchDay = async () => {
     if (isAdvancing) return;
     console.info("[useAdvanceTime] handleSkipToMatchDay:start");
-    const blockers = await checkBlockingActions("handleSkipToMatchDay");
-    if (blockers.length > 0) {
-      setBlockerModal({ blockers, pendingAction: () => doSkipToMatchDay() });
-      return;
-    }
-    doSkipToMatchDay();
+    const skip = () => void doSkipToMatchDay();
+    await advanceUnlessBlocked("handleSkipToMatchDay", skip, (blockers) =>
+      setBlockerModal({ blockers, pendingAction: skip }),
+    );
   };
 
   // Shared driver for the batch multi-day advances: roll forward in one
@@ -293,14 +309,12 @@ export function useAdvanceTime(
 
   // The backend takes a skip's first day as confirmed, so a blocker that came up on the last day of
   // the one before is asked about here, in the digest that is already open.
-  const skipOn = async () => {
-    const blockers = await checkBlockingActions("skipOn");
-    if (blockers.length > 0) {
-      showStaticDigest(digestEntriesRef.current, { kind: "blocked", blockers });
-      return;
-    }
-    void doSkipToMatchDay({ append: true });
-  };
+  const skipOn = () =>
+    advanceUnlessBlocked(
+      "skipOn",
+      () => void doSkipToMatchDay({ append: true }),
+      (blockers) => showStaticDigest(digestEntriesRef.current, { kind: "blocked", blockers }),
+    );
 
   return {
     isAdvancing,

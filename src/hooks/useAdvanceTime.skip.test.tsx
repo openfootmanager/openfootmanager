@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { JSX } from "react";
 import { useTranslation } from "react-i18next";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -73,7 +73,10 @@ function stoppedOn(day: string, daysSkipped: number, isMatchDay: boolean): SkipT
   };
 }
 
-function openDashboard(skips: SkipToMatchDayResponse[], blockerChecks: TimeBlocker[][] = []): void {
+function openDashboard(
+  skips: SkipToMatchDayResponse[],
+  { blockerChecks = [], click = true }: { blockerChecks?: TimeBlocker[][]; click?: boolean } = {},
+): void {
   mockedInvoke.mockImplementation(async (command: string) => {
     if (command === "check_blocking_actions") return blockerChecks.shift() ?? [];
     if (command === "skip_to_match_day") return skips.shift();
@@ -81,7 +84,26 @@ function openDashboard(skips: SkipToMatchDayResponse[], blockerChecks: TimeBlock
   });
   useGameStore.getState().setGameState(gameOn("2026-06-01"));
   render(<Dashboard />);
-  fireEvent.click(screen.getByRole("button", { name: "Skip from the header" }));
+  if (click) fireEvent.click(screen.getByRole("button", { name: "Skip from the header" }));
+}
+
+/** Leaves every blocker check after the next one unanswered until the returned function is called. */
+function holdEveryCheckButTheNext(): () => void {
+  const answers = mockedInvoke.getMockImplementation();
+  let release = (): void => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let checks = 0;
+  mockedInvoke.mockImplementation(async (...call) => {
+    if (call[0] === "check_blocking_actions" && ++checks > 1) await held;
+    return answers?.(...call);
+  });
+  return release;
+}
+
+function skipsStarted(): number {
+  return mockedInvoke.mock.calls.filter(([command]) => command === "skip_to_match_day").length;
 }
 
 const SIXTY_DAYS = "Days passed without a match: 60";
@@ -141,21 +163,60 @@ describe("what the screen says when a skip to the match day stops", (): void => 
       text_key: "notifications.blockers.injuredXi",
       text_params: { count: "1", players: "Barbosa" },
     };
-    openDashboard(
-      [stoppedOn("2026-07-31", 60, false), stoppedOn("2026-08-05", 5, true)],
-      [[], [injuredStarter]],
-    );
+    openDashboard([stoppedOn("2026-07-31", 60, false), stoppedOn("2026-08-05", 5, true)], {
+      blockerChecks: [[], [injuredStarter]],
+    });
     await screen.findByText(SIXTY_DAYS);
 
     fireEvent.click(skipOnButton());
 
     const goOn = await screen.findByRole("button", { name: "Continue Anyway" });
-    expect(
-      mockedInvoke.mock.calls.filter(([command]) => command === "skip_to_match_day"),
-    ).toHaveLength(1);
+    expect(skipsStarted()).toBe(1);
 
     fireEvent.click(goOn);
 
     expect(await screen.findByText(MATCH_DAY)).toBeInTheDocument();
+  });
+
+  /**
+   * Given a skip that ended without a match
+   * When he clicks to skip on twice, and the second click's check is answered after the first
+   *      click's skip has landed on his match day
+   * Then the skip stays on that day: the second click starts nothing
+   */
+  it("skips on once for a double click", async (): Promise<void> => {
+    openDashboard([stoppedOn("2026-07-31", 60, false), stoppedOn("2026-08-05", 5, true)]);
+    await screen.findByText(SIXTY_DAYS);
+    const answerLateChecks = holdEveryCheckButTheNext();
+
+    const button = skipOnButton();
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await screen.findByText(MATCH_DAY);
+    await act(async () => answerLateChecks());
+
+    expect(skipsStarted()).toBe(2);
+    expect(screen.getByText(MATCH_DAY)).toBeInTheDocument();
+  });
+
+  /**
+   * Given a manager on the dashboard
+   * When he clicks the header's skip twice, and the second click's check is answered after the
+   *      first click's skip has landed on his match day
+   * Then only one skip runs
+   */
+  it("skips once for a double click in the header", async (): Promise<void> => {
+    openDashboard([stoppedOn("2026-06-08", 7, true), stoppedOn("2026-06-15", 7, true)], {
+      click: false,
+    });
+    const answerLateChecks = holdEveryCheckButTheNext();
+
+    const button = screen.getByRole("button", { name: "Skip from the header" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await screen.findByText(MATCH_DAY);
+    await act(async () => answerLateChecks());
+
+    expect(skipsStarted()).toBe(1);
   });
 });
