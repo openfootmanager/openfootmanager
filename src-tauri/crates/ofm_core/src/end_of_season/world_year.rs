@@ -102,15 +102,30 @@ fn latest_return_of(day: Day, today: Day) -> Option<Day> {
         .or_else(|| after_years(years - 1))
 }
 
+/// The day the figures of the rows written under `season` began counting.
+///
 /// A new career knows when its first figures began. Without that date its first rows
-/// look like the undated past of a league the manager moved to.
-pub(super) fn career_rows_began_on(game: &Game) -> Option<&str> {
-    last_rollover_on(game).or(game.world_year.counts_from.as_deref())
+/// look like the undated past of a league the manager moved to. A world exported from a career can't
+/// say: its figures began at a season end it doesn't name, so its first rows keep no day.
+pub(super) fn career_rows_began_on(game: &Game, season: u32) -> Option<&str> {
+    last_rollover_on(game).or_else(|| {
+        let opened_on = game.world_year.counts_from.as_deref();
+        opened_on.filter(|day| {
+            *day == first_day(game).to_iso() && !has_a_dated_row_from_before(game, season)
+        })
+    })
+}
+
+/// Whether a season end before the one of `season` dated a player's row. Only a world exported after
+/// it can have one before its own first season end.
+fn has_a_dated_row_from_before(game: &Game, season: u32) -> bool {
+    let mut rows = game.players.iter().flat_map(|player| &player.career);
+    rows.any(|row| row.season < season && row.season_began_on.is_some())
 }
 
 /// Records a season end that wrote its career rows under `season`.
 pub(super) fn note_rollover(game: &mut Game, season: u32) {
-    let before = career_rows_began_on(game).map(str::to_string);
+    let before = career_rows_began_on(game, season).map(str::to_string);
     let today = game.clock.today().to_iso();
     let year = &mut game.world_year;
     year.rollover_before_on = before;
@@ -1106,6 +1121,40 @@ mod tests {
             player.career[1].season_began_on.as_deref(),
             Some("2026-12-10")
         );
+    }
+
+    /// Given a world exported in March 2033 from a career begun on 10 December 2031,
+    /// when its first season ends,
+    /// then the rows carry no day, because nobody knows when their figures began.
+    #[test]
+    fn the_first_rows_in_a_world_from_an_older_career_have_no_start_day() {
+        let mut game = a_first_year_in_england();
+        game.clock.start_date = day(2031, 12, 10).noon().into();
+        on(&mut game, day(2033, 3, 1));
+        open_world_year(&mut game);
+
+        assert_eq!(game.world_year.counts_from.as_deref(), Some("2032-12-10"));
+        assert_eq!(career_rows_began_on(&game, 2033), None);
+    }
+
+    /// Given a world exported in June 2027, after the first season end of a career begun on
+    ///       1 July 2026,
+    /// when its first season ends,
+    /// then the rows carry no day: the figures began at that season end, not when the career did.
+    #[test]
+    fn the_first_rows_in_a_world_exported_after_a_season_end_have_no_start_day() {
+        let mut game = a_first_year_in_england();
+        game.clock.start_date = day(2026, 7, 1).noon().into();
+        on(&mut game, day(2027, 6, 10));
+        game.players[0].career.push(CareerEntry {
+            season: 2026,
+            season_began_on: Some("2026-07-01".into()),
+            ..Default::default()
+        });
+        open_world_year(&mut game);
+
+        assert_eq!(game.world_year.counts_from.as_deref(), Some("2026-07-01"));
+        assert_eq!(career_rows_began_on(&game, 2027), None);
     }
 
     /// A career opened in England on 1 August 2026, before its first yearly run. England's last match

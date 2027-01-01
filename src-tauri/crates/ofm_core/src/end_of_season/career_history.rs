@@ -25,7 +25,7 @@ use domain::team::Team;
 pub(super) fn record_season_career_entries(game: &mut Game, season: u32) {
     let ending = OpenSeason {
         season,
-        began_on: career_rows_began_on(game).map(str::to_string),
+        began_on: career_rows_began_on(game, season).map(str::to_string),
     };
     for player in game.players.iter_mut() {
         ending.write_rows(player, &game.teams);
@@ -43,9 +43,10 @@ impl OpenSeason {
     /// the next season end would have written.
     pub(crate) fn of(game: &Game) -> Self {
         let this_year = || u32::try_from(game.clock.today().year()).unwrap_or_default();
+        let season = rollover_division(game).map_or_else(this_year, |division| division.season);
         Self {
-            season: rollover_division(game).map_or_else(this_year, |division| division.season),
-            began_on: career_rows_began_on(game).map(str::to_string),
+            season,
+            began_on: career_rows_began_on(game, season).map(str::to_string),
         }
     }
 
