@@ -712,6 +712,87 @@ mod tests {
         assert_eq!(game.season_context.days_until_season_start, Some(30));
     }
 
+    fn random_career(year: i32) -> Game {
+        use crate::commands::game::{start_new_game_internal, StartEnvironment};
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("default_nations.json"),
+            r##"{
+            "clubsPerDivision":4,"colorPalette":[{"primary":"#ff0000","secondary":"#ffffff"}],
+            "genericCities":["Testville"],"nations":[{"code":"ENG","style":"Generic",
+            "tiers":1,"strength":3,"cities":["Alpha","Beta","Gamma","Delta"]}]}"##,
+        )
+        .unwrap();
+        let environment = StartEnvironment {
+            packages_dir: Err("no packages".into()),
+            asset_root: None,
+            sources: ofm_core::generator::DefinitionSources::searching([dir.path().to_path_buf()]),
+        };
+        let mut request = request_for_world(
+            &format!("{}-01-01", year - 45),
+            std::path::Path::new("random"),
+        );
+        request.startup_options = Some(RawStartupOptions {
+            start_year: Some(year),
+            history_depth_years: Some(0),
+            ..Default::default()
+        });
+        let state = ofm_core::state::StateManager::new();
+        start_new_game_internal(&state, request, &environment, |_| {}).unwrap();
+        state.get_game(Clone::clone).unwrap()
+    }
+
+    /// Given a random career in 1962, when it opens, then the squads and staff belong to that era.
+    #[test]
+    fn a_random_career_in_1962_opens_with_players_and_staff_of_playing_and_working_age() {
+        let game = random_career(1962);
+        let age = |dob: &str| domain::age::age_on(domain::age::season_midpoint(1962), dob).unwrap();
+        assert_eq!(game.teams.len(), 4);
+        assert!(!game.players.is_empty());
+        assert!(game
+            .players
+            .iter()
+            .all(|p| (16..=35).contains(&age(&p.date_of_birth))));
+        assert!(!game.staff.is_empty());
+        assert!(game
+            .staff
+            .iter()
+            .all(|s| (27..=59).contains(&age(&s.date_of_birth))));
+        assert!(!game.managers.is_empty());
+        assert!(game
+            .managers
+            .iter()
+            .all(|m| (29..=64).contains(&age(&m.date_of_birth))));
+    }
+
+    /// Given a career in 2040, when it opens, then the academy is young and contracts still run.
+    #[test]
+    fn a_future_career_starts_with_young_academies_and_current_contracts() {
+        let game = random_career(2040);
+        let mut youth = game
+            .players
+            .iter()
+            .filter(|p| p.squad_role == domain::player::SquadRole::Youth)
+            .peekable();
+        assert!(youth.peek().is_some());
+        assert!(youth.all(|p| domain::age::age_on(
+            domain::age::season_midpoint(2040),
+            &p.date_of_birth
+        )
+        .is_some_and(|age| (16..=21).contains(&age))));
+        assert!(game
+            .players
+            .iter()
+            .all(|p| (2005..=2023).contains(&p.date_of_birth[..4].parse::<i32>().unwrap())));
+        let mut ends = game
+            .players
+            .iter()
+            .filter_map(|p| p.contract_end())
+            .peekable();
+        assert!(ends.peek().is_some());
+        assert!(ends.all(|end| end > "2040-12-31"));
+    }
+
     /// A new-game request for a world read from `world_file`, as the screens would send it: a 2032
     /// mid-season start (which a historical snapshot overrides with its own date).
     fn request_for_world(

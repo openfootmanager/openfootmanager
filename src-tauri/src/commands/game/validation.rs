@@ -50,8 +50,11 @@ pub fn validate_competition_definitions(
     definitions_json: String,
 ) -> Result<Vec<CompetitionDefinitionIssue>, String> {
     let file = parse_competition_definitions(&definitions_json)?;
-    let (world, authored) =
-        load_world_data(world_source.as_deref(), &definition_sources(&app_handle))?;
+    let (world, authored) = load_world_data(
+        world_source.as_deref(),
+        None,
+        &definition_sources(&app_handle),
+    )?;
     Ok(validate_against_world(
         &file,
         &world,

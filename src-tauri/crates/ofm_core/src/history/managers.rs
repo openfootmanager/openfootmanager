@@ -40,6 +40,7 @@ pub(super) fn answers_for_past_season(
 pub(crate) fn credit_managers_with_the_past(game: &mut Game) {
     let seated = std::mem::take(&mut game.world_history.managers_seated_by_the_world);
     game.world_history.players_with_an_authored_career.clear();
+    game.world_history.generated_rivalry_finishes.clear();
     let Some(first_season) = game.world_history.managers_owed_from.take() else {
         return;
     };

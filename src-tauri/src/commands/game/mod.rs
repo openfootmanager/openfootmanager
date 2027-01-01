@@ -161,12 +161,12 @@ pub(crate) fn start_new_game_internal(
         .ok_or_else(|| "be.error.createManager.invalidDobFormat".to_string())?;
 
     let startup_options = normalize_startup_options(startup_options)?;
+    let opening_year = u32::try_from(startup_options.start_year).ok();
     let (mut world, package_lockfile, authored_reputations) =
         if let Some(ids) = package_ids.as_deref().filter(|ids| !ids.is_empty()) {
             let packages_dir = environment.packages_dir.clone()?;
             // The career start year wins over the package's declared `baseYear`:
             // squads must be aged against the clock the player actually gets.
-            let opening_year = u32::try_from(startup_options.start_year).ok();
             load_world_data_from_package_ids(
                 &packages_dir,
                 ids,
@@ -175,7 +175,8 @@ pub(crate) fn start_new_game_internal(
                 &environment.sources,
             )?
         } else {
-            let (world, authored) = load_world_data(world_source.as_deref(), &environment.sources)?;
+            let (world, authored) =
+                load_world_data(world_source.as_deref(), opening_year, &environment.sources)?;
             (world, vec![], authored)
         };
 
