@@ -363,11 +363,11 @@ describe("TransfersTab", (): void => {
     });
   });
   /**
-   * Given a manager whose season ends in December
+   * Given a manager whose season is over by the new year
    * When they open a loan offer from the player market
    * Then the form opens on the end of the season, and 1 January is not among the lengths
    */
-  it("offers no loan to 1 January to a manager whose season ends in December", async (): Promise<void> => {
+  it("offers no loan to 1 January to a manager whose season is over by then", async (): Promise<void> => {
     const state = createGameState([
       createPlayer({
         id: "loan-target",
@@ -379,7 +379,7 @@ describe("TransfersTab", (): void => {
     state.season_context = {
       ...state.season_context,
       season_loan_end: "2026-12-07",
-      season_ends_in_december: true,
+      season_over_by_new_year: true,
     };
     marketPlayers = state.players;
     render(

@@ -81,7 +81,7 @@ function Harness({ player }: { player: PlayerData }): JSX.Element {
   const flow = useLoanCounterFlow({
     loanRegistrationDate: "2026-08-01",
     seasonLoanEnd: "2027-05-24",
-    seasonEndsInDecember: false,
+    seasonOverByNewYear: false,
     onGameUpdate: undefined,
     transferWindowBlocksRegistration: false,
   });
@@ -198,7 +198,7 @@ it("shuts the loan lengths that run past the backend's last day", () => {
     useLoanCounterFlow({
       loanRegistrationDate: "2026-08-01",
       seasonLoanEnd: "2027-05-24",
-      seasonEndsInDecember: false,
+      seasonOverByNewYear: false,
       onGameUpdate: undefined,
       transferWindowBlocksRegistration: false,
     }),
@@ -216,16 +216,16 @@ it("shuts the loan lengths that run past the backend's last day", () => {
 });
 
 /**
- * Given a manager whose season ends in December
+ * Given a manager whose season is over by the new year
  * When the counter to an offer to borrow a player of theirs opens
  * Then 1 January is not among the lengths to choose from
  */
-it("offers no counter to 1 January where the season ends in December", () => {
+it("offers no counter to 1 January where the season is over by then", () => {
   const { result } = renderHook(() =>
     useLoanCounterFlow({
       loanRegistrationDate: "2026-08-01",
       seasonLoanEnd: "2026-12-07",
-      seasonEndsInDecember: true,
+      seasonOverByNewYear: true,
       onGameUpdate: undefined,
       transferWindowBlocksRegistration: false,
     }),

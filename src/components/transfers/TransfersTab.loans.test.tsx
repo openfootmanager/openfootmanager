@@ -414,6 +414,53 @@ describe("TransfersTab", (): void => {
     });
     expect(onGameUpdate).toHaveBeenCalledWith(updatedState);
   });
+  /**
+   * Given a manager whose season is over by the new year, and an offer to borrow a player of theirs
+   * When they open the counter to it
+   * Then it opens on the date offered, and 1 January is not among the lengths
+   */
+  it("offers no counter to 1 January to a manager whose season is over by then", async (): Promise<void> => {
+    const state = createGameState([
+      createPlayer({
+        id: "loan-counter-owned",
+        transfer_offers: [],
+        loan_offers: [
+          {
+            id: "loan-offer-counter",
+            from_team_id: "team-2",
+            parent_team_id: "team-1",
+            start_date: "2026-08-01",
+            end_date: "2027-01-28",
+            wage_contribution_pct: 65,
+            buy_option_fee: null,
+            status: "Pending",
+            date: "2026-08-01",
+          },
+        ],
+      }),
+    ]);
+    state.season_context = {
+      ...state.season_context,
+      season_loan_end: "2026-10-15",
+      season_over_by_new_year: true,
+    };
+    offeredPlayers = state.players;
+    render(
+      <TransfersTab
+        gameState={state}
+        onSelectPlayer={vi.fn()}
+        onSelectTeam={vi.fn()}
+        onGameUpdate={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /offers/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /counter loan offer/i }));
+
+    expect(screen.getByLabelText(/loan length/i)).toHaveValue("current_offer");
+    expect(screen.queryByRole("option", { name: /january/i })).not.toBeInTheDocument();
+  });
+
   it("exercises an accepted loan buy option from the offers view", async (): Promise<void> => {
     const initialState = createGameState([
       createPlayer({

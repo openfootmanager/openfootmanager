@@ -9,10 +9,10 @@ export type SeasonContext = { phase: SeasonPhase, season_start: string | null, s
  */
 season_loan_end: string | null, 
 /**
- * Whether the season that loan runs to the end of is over in December or the first days of
- * January. A loan to 1 January is then a loan to the end of the season, give or take.
+ * Whether the season that loan runs to the end of is over by the new year, as where they play
+ * from spring to autumn. A loan to 1 January then ends between two seasons.
  */
-season_ends_in_december: boolean, days_until_season_start: number | null, transfer_window: TransferWindowContext, 
+season_over_by_new_year: boolean, days_until_season_start: number | null, transfer_window: TransferWindowContext, 
 /**
  * Whether the rollover to next season is available *now*.
  *
