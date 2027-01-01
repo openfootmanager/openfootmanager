@@ -187,7 +187,7 @@ fn suggested_loan_buy_option_fee(player: &Player, outlook: LoanOutlook) -> Optio
     ))
 }
 fn default_loan_end_date(current_date: Day, player: &Player) -> Option<Day> {
-    let minimum_end_date = current_date.add_days(30);
+    let minimum_end_date = current_date.add_days(MIN_LOAN_DAYS);
     let default_end_date = current_date.add_days(180);
     let end_date = match player.contract_end() {
         Some(contract_end) => {
@@ -379,7 +379,7 @@ pub(crate) fn parse_valid_loan_end_date(current_date: Day, end_date: &str) -> Re
         Day::parse_lenient(end_date).ok_or_else(|| ERR_INVALID_LOAN_END_DATE.to_string())?;
     let loan_days = end_date.days_since(current_date);
 
-    if !(30..=370).contains(&loan_days) {
+    if !(MIN_LOAN_DAYS..=MAX_LOAN_DAYS).contains(&loan_days) {
         return Err(ERR_INVALID_LOAN_END_DATE.to_string());
     }
 
@@ -1609,6 +1609,19 @@ mod tests {
             super::default_loan_end_date(game.clock.today(), &game.players[0]),
             None
         );
+    }
+
+    /// Given a loan that would start on 1 August 2026
+    /// When its end date is checked at 29, 30, 370 and 371 days
+    /// Then 30 and 370 days are allowed, and a day less or a day more is refused.
+    #[test]
+    fn a_loan_lasts_from_thirty_to_370_days() {
+        let start = Day::from_ymd(2026, 8, 1).unwrap();
+        let allowed = [29, 30, 370, 371].map(|days| {
+            super::parse_valid_loan_end_date(start, &start.add_days(days).to_iso()).is_ok()
+        });
+
+        assert_eq!(allowed, [false, true, true, false]);
     }
 
     /// Given a listed player, when the user bids through the contract date, then the loan registers.

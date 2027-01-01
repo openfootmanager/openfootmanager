@@ -312,6 +312,9 @@ pub(crate) struct ReaderCompetition<'a> {
     #[serde(flatten)]
     league: ReaderLeague<'a>,
     zones: crate::promotion::TableZones,
+    /// Every region that has to be followed for this competition to be: those it names, and its
+    /// own when it is domestic or regional.
+    needed_region_ids: Vec<String>,
 }
 
 pub(crate) fn competitions_for_reader<S: Serializer>(
@@ -329,6 +332,7 @@ pub(crate) fn competitions_for_reader<S: Serializer>(
         seq.serialize_element(&ReaderCompetition {
             league: ReaderLeague::of(league, &view),
             zones,
+            needed_region_ids: crate::world::competition_required_region_ids(league),
         })?;
     }
     seq.end()
@@ -817,6 +821,57 @@ mod tests {
             }),
         );
         game
+    }
+
+    /// Given a domestic league, a regional cup, a continental cup that names a region other than its
+    ///       own, and a domestic league that names its own region and another
+    /// When the game is written for the screens
+    /// Then each says every region it needs followed, sorted and once: its own only when it is
+    ///      domestic or regional
+    #[test]
+    fn a_competition_tells_a_screen_every_region_it_needs() {
+        let competition = |id: &str, scope, region: &str, named: &[&str]| League {
+            id: id.into(),
+            scope,
+            region_id: Some(region.into()),
+            required_region_ids: named.iter().map(|id| id.to_string()).collect(),
+            ..Default::default()
+        };
+        let mut game = world();
+        game.competitions = vec![
+            competition("league", CompetitionScope::Domestic, "europe", &[]),
+            competition("regional", CompetitionScope::Regional, "asia", &[]),
+            competition(
+                "continental",
+                CompetitionScope::Continental,
+                "europe",
+                &["africa"],
+            ),
+            competition(
+                "two-regions",
+                CompetitionScope::Domestic,
+                "europe",
+                &["south-america", "europe"],
+            ),
+        ];
+
+        let sent = serde_json::to_value(&game).unwrap();
+
+        let needed: Vec<_> = sent["competitions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|competition| competition["needed_region_ids"].clone())
+            .collect();
+        assert_eq!(
+            needed,
+            [
+                serde_json::json!(["europe"]),
+                serde_json::json!(["asia"]),
+                serde_json::json!(["africa"]),
+                serde_json::json!(["europe", "south-america"]),
+            ]
+        );
     }
 
     fn record_contracts(player: &mut Player) {
