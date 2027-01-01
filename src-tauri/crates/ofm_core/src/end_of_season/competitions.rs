@@ -277,7 +277,7 @@ fn finish_world_cup_cycle(game: &mut Game, year: i32) -> WorldCupCycle {
         .iter()
         .map(|competition| competition.id.clone())
         .collect();
-    game.active_competition_ids
+    game.followed_competition_ids
         .retain(|competition_id| remaining_ids.contains(competition_id));
 
     WorldCupCycle {

@@ -136,10 +136,11 @@ pub struct Game {
     pub competitions: Vec<League>,
     #[serde(default)]
     pub national_teams: Vec<NationalTeam>,
-    #[serde(default)]
-    pub active_region_ids: Vec<String>,
-    #[serde(default)]
-    pub active_competition_ids: Vec<String>,
+    // The aliases are the names these had when a save was one JSON document (`saves.db`).
+    #[serde(default, alias = "active_region_ids")]
+    pub followed_region_ids: Vec<String>,
+    #[serde(default, alias = "active_competition_ids")]
+    pub followed_competition_ids: Vec<String>,
     /// DEPRECATED (legacy, back-compat only). Superseded by `competitions`, which
     /// is the single source of truth. Retained for two reasons: loading saves
     /// written before the multi-competition system (see
@@ -358,8 +359,8 @@ impl Game {
             news: vec![],
             competitions: vec![],
             national_teams: vec![],
-            active_region_ids: vec![],
-            active_competition_ids: vec![],
+            followed_region_ids: vec![],
+            followed_competition_ids: vec![],
             league: None,
             scouting_assignments: vec![],
             youth_scouting_assignments: vec![],
@@ -693,13 +694,13 @@ impl Game {
     /// chose. It decides what the news covers, never how a match is played. An empty set follows
     /// everything, as in a world that never chose.
     pub fn competition_in_active_scope(&self, competition: &League) -> bool {
-        let region_selected = self.active_region_ids.is_empty()
+        let region_selected = self.followed_region_ids.is_empty()
             || competition
                 .region_id
                 .as_ref()
-                .is_none_or(|region_id| self.active_region_ids.contains(region_id));
-        let competition_selected = self.active_competition_ids.is_empty()
-            || self.active_competition_ids.contains(&competition.id);
+                .is_none_or(|region_id| self.followed_region_ids.contains(region_id));
+        let competition_selected = self.followed_competition_ids.is_empty()
+            || self.followed_competition_ids.contains(&competition.id);
         competition_selected && region_selected
     }
 
@@ -827,7 +828,7 @@ mod tests {
                 ],
             ),
         ];
-        game.active_competition_ids = vec!["ar-d1".to_string()];
+        game.followed_competition_ids = vec!["ar-d1".to_string()];
 
         assert_eq!(
             game.scheduled_user_fixture_on("2036-05-01"),

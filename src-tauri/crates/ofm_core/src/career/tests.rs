@@ -290,7 +290,7 @@ fn the_simulation_scope_follows_the_chosen_club() {
 
     begin(&mut game, "eng-a").expect("the career begins");
 
-    assert!(game.active_region_ids.contains(&infer_region_id("ENG")));
+    assert!(game.followed_region_ids.contains(&infer_region_id("ENG")));
     let brazilian = competitions_only_of(&game, "br-");
     assert!(
         !brazilian.is_empty(),
@@ -298,7 +298,7 @@ fn the_simulation_scope_follows_the_chosen_club() {
     );
     for id in brazilian {
         assert!(
-            !game.active_competition_ids.contains(&id),
+            !game.followed_competition_ids.contains(&id),
             "{id} should not be followed"
         );
     }
@@ -306,7 +306,7 @@ fn the_simulation_scope_follows_the_chosen_club() {
     assert!(!english.is_empty(), "the world has English competitions");
     for id in english {
         assert!(
-            game.active_competition_ids.contains(&id),
+            game.followed_competition_ids.contains(&id),
             "{id} should be followed"
         );
     }
@@ -327,7 +327,7 @@ fn a_region_the_player_asked_for_is_kept_alongside_the_clubs_own() {
     let mut without = world_awaiting_a_manager();
     begin(&mut without, "eng-a").expect("the career begins");
     assert!(
-        !without.active_region_ids.contains(&asked_for),
+        !without.followed_region_ids.contains(&asked_for),
         "{asked_for} is on anyway, so this scenario would prove nothing"
     );
 
@@ -338,8 +338,8 @@ fn a_region_the_player_asked_for_is_kept_alongside_the_clubs_own() {
     };
     begin_career(&mut game, "eng-a", scope, StatsState::default()).expect("the career begins");
 
-    assert!(game.active_region_ids.contains(&asked_for));
-    assert!(game.active_region_ids.contains(&infer_region_id("ENG")));
+    assert!(game.followed_region_ids.contains(&asked_for));
+    assert!(game.followed_region_ids.contains(&infer_region_id("ENG")));
 }
 
 // ── Scenario: the players ───────────────────────────────────────────────────

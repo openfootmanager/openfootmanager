@@ -197,7 +197,7 @@ fn a_club_in_an_unfollowed_competition_does_not_train_on_its_matchday() {
         ],
         ..Default::default()
     };
-    game.active_competition_ids = vec![active.id.clone()];
+    game.followed_competition_ids = vec![active.id.clone()];
     game.competitions = vec![active, unfollowed];
     let before = condition_of(&game, "unfollowed_home");
 

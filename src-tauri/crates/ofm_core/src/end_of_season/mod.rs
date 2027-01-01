@@ -429,20 +429,20 @@ pub fn refresh_user_competition_scope(game: &mut Game) {
     let joined: Vec<String> = clubs_competitions
         .iter()
         .map(|competition| competition.id.clone())
-        .filter(|id| !game.active_competition_ids.contains(id))
+        .filter(|id| !game.followed_competition_ids.contains(id))
         .collect();
     let mut regions: Vec<String> = clubs_competitions
         .iter()
         .flat_map(|competition| crate::world::competition_required_region_ids(competition))
-        .filter(|region| !game.active_region_ids.contains(region))
+        .filter(|region| !game.followed_region_ids.contains(region))
         .collect();
     regions.sort();
     regions.dedup();
-    if !game.active_competition_ids.is_empty() {
-        game.active_competition_ids.extend(joined);
+    if !game.followed_competition_ids.is_empty() {
+        game.followed_competition_ids.extend(joined);
     }
-    if !game.active_region_ids.is_empty() {
-        game.active_region_ids.extend(regions);
+    if !game.followed_region_ids.is_empty() {
+        game.followed_region_ids.extend(regions);
     }
 }
 

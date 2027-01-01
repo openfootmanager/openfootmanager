@@ -20,7 +20,7 @@ fn final_day(game: &mut Game) {
         .find(|f| f.counts_for_league_standings() && f.status == FixtureStatus::Scheduled)
         .unwrap();
     game.clock.current_date = Day::parse_lenient(&last.date).unwrap().noon().into();
-    game.active_competition_ids = vec!["eng-1".into()];
+    game.followed_competition_ids = vec!["eng-1".into()];
     // The jump above can leave a World Cup unplayed, which then takes the dates
     // this match was on and postpones it, so play on until the league has ended.
     for _ in 0..60 {

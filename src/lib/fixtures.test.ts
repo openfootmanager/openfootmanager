@@ -191,12 +191,12 @@ describe("the club's own matches", () => {
     ({
       manager: { team_id: "t1", career_history: [] },
       competitions: [abroad, league, cup, quiet],
-      active_competition_ids: ["ar-d1"],
+      followed_competition_ids: ["ar-d1"],
       league: null,
       ...overrides,
     }) as unknown as GameStateData;
-  const onShow = ({ competitions, active_competition_ids, manager }: GameStateData) =>
-    competitionsOnShow(competitions ?? [], active_competition_ids ?? [], manager.team_id).map(
+  const onShow = ({ competitions, followed_competition_ids, manager }: GameStateData) =>
+    competitionsOnShow(competitions ?? [], followed_competition_ids ?? [], manager.team_id).map(
       (shown) => shown.id,
     );
 
@@ -239,7 +239,7 @@ describe("the club's own matches", () => {
 
   /** Given a save from before the list of competitions, then its one league is read. */
   it("come from the legacy league of an old save", () => {
-    const old = game({ competitions: [], active_competition_ids: [], league });
+    const old = game({ competitions: [], followed_competition_ids: [], league });
 
     expect(getClubFixtures(old).map((fixture) => fixture.id)).toEqual(["league-match"]);
   });
@@ -273,7 +273,7 @@ describe("the club's own matches", () => {
     };
     const withNations = game({
       competitions: [nations, abroad, league, cup, quiet],
-      active_competition_ids: career.followed,
+      followed_competition_ids: career.followed,
     });
 
     expect(onShow(withNations)).toEqual(career.shown);

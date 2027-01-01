@@ -2311,7 +2311,7 @@ mod tests {
         let mut game = make_game("2025-08-11", FixtureStatus::Completed);
         set_current_date(&mut game, 2025, 8, 11);
         set_up_a_week_with_two_storylines(&mut game);
-        game.active_competition_ids = vec!["another-league".to_string()];
+        game.followed_competition_ids = vec!["another-league".to_string()];
 
         generate_weekly_digest_news(&mut game, "2025-08-11");
 
@@ -2339,7 +2339,7 @@ mod tests {
         game.competitions = vec![followed_half, other_half];
         let runs_in_the_news = |followed: &[&str]| {
             let mut game = game.clone();
-            game.active_competition_ids = followed.iter().map(|id| id.to_string()).collect();
+            game.followed_competition_ids = followed.iter().map(|id| id.to_string()).collect();
             generate_weekly_digest_news(&mut game, "2025-08-11");
             game.news
                 .iter()
@@ -2393,7 +2393,7 @@ mod tests {
                 .any(|article| article.id.starts_with("preseason_digest_"))
         };
         let mut unfollowed = game.clone();
-        unfollowed.active_competition_ids = vec!["another-league".to_string()];
+        unfollowed.followed_competition_ids = vec!["another-league".to_string()];
 
         generate_weekly_digest_news(&mut game, "2025-08-11");
         generate_weekly_digest_news(&mut unfollowed, "2025-08-11");

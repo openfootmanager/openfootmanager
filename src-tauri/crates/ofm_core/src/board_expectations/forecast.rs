@@ -501,7 +501,7 @@ mod tests {
     #[test]
     fn an_unfollowed_leagues_forecast_reads_the_match_engine_model() {
         let mut game = game_with_league(&[("a", Some(70)), ("b", Some(60))]);
-        game.active_competition_ids = vec!["another-competition".to_string()];
+        game.followed_competition_ids = vec!["another-competition".to_string()];
 
         issue_missing_forecasts(&mut game);
 

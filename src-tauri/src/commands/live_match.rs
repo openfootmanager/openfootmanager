@@ -2430,7 +2430,7 @@ mod tests {
     #[test]
     fn a_cup_tie_i_do_not_follow_still_protects_my_match() {
         let mut game = game_with_only_a_cup_tie_for_my_club_today();
-        game.active_competition_ids = vec!["league1".into()];
+        game.followed_competition_ids = vec!["league1".into()];
         assert_other_match_refused(game, 1, None);
     }
 

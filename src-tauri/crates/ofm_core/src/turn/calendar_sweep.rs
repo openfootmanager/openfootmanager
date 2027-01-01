@@ -372,7 +372,7 @@ mod tests {
             league(vec![fixture("league", "l1", "2033-03-10", "a", "z")]),
             cup(vec![vec![fixture("cup", "t1", "2033-03-10", "a", "b")]]),
         ];
-        game.active_competition_ids = vec!["league".to_string()];
+        game.followed_competition_ids = vec!["league".to_string()];
 
         let shown = shown_bracket_fixtures(&game);
         reconcile_calendar(&mut game, "2033-03-01", &shown);

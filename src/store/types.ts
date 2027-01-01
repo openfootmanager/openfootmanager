@@ -965,8 +965,8 @@ export interface GameStateData {
     departed_contenders?: unknown[];
     first_played_season?: number | null;
   };
-  active_region_ids?: string[];
-  active_competition_ids?: string[];
+  followed_region_ids?: string[];
+  followed_competition_ids?: string[];
   league: LeagueData | null;
   scouting_assignments: ScoutingAssignment[];
   youth_scouting_assignments?: YouthScoutingAssignment[];

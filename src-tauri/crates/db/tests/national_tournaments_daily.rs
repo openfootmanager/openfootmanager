@@ -71,11 +71,11 @@ fn tournament_game(active: bool) -> Game {
     );
     cup.region_id = Some("europe".into());
     if active {
-        game.active_competition_ids = vec![cup.id.clone()];
-        game.active_region_ids = vec!["europe".into()];
+        game.followed_competition_ids = vec![cup.id.clone()];
+        game.followed_region_ids = vec!["europe".into()];
     } else {
-        game.active_competition_ids = vec!["unrelated-league".into()];
-        game.active_region_ids = vec!["south-america".into()];
+        game.followed_competition_ids = vec!["unrelated-league".into()];
+        game.followed_region_ids = vec!["south-america".into()];
     }
     assert_eq!(game.competition_in_active_scope(&cup), active);
     assert!(!ofm_core::world_cup::is_world_cup_competition(&cup));

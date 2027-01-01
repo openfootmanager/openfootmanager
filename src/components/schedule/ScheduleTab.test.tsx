@@ -206,7 +206,7 @@ function makeGameState(withCompetition: boolean): GameStateData {
         }
       : null,
     competitions: competition,
-    active_competition_ids: withCompetition ? ["league-1"] : [],
+    followed_competition_ids: withCompetition ? ["league-1"] : [],
     scouting_assignments: [],
     board_objectives: [],
   };
@@ -465,7 +465,7 @@ describe("ScheduleTab", () => {
         standings: [],
       },
     ];
-    state.active_competition_ids = ["eng-1", "eng-2"];
+    state.followed_competition_ids = ["eng-1", "eng-2"];
 
     render(<ScheduleTab gameState={state} onSelectTeam={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /Standings/i }));
@@ -550,7 +550,7 @@ describe("ScheduleTab", () => {
     league.scope = "Domestic";
     const cup = { ...league, id: "cup", name: "City Cup", kind: "Cup", fixtures: [] };
     state.competitions = [cup, league];
-    state.active_competition_ids = ["cup", league.id];
+    state.followed_competition_ids = ["cup", league.id];
 
     render(<ScheduleTab gameState={state} onSelectTeam={vi.fn()} />);
 
@@ -579,7 +579,7 @@ describe("ScheduleTab", () => {
     league.standings = [];
     const cup = { ...league, id: "cup", name: "City Cup", kind: "Cup", fixtures: [] };
     state.competitions = [cup, league];
-    state.active_competition_ids = ["cup", league.id];
+    state.followed_competition_ids = ["cup", league.id];
 
     render(<ScheduleTab gameState={state} onSelectTeam={vi.fn()} />);
 
@@ -611,7 +611,7 @@ describe("ScheduleTab", () => {
         standings: [],
       },
     ];
-    state.active_competition_ids = ["eng-1", "bra-1"];
+    state.followed_competition_ids = ["eng-1", "bra-1"];
 
     render(<ScheduleTab gameState={state} onSelectTeam={vi.fn()} />);
 
@@ -660,7 +660,7 @@ describe("ScheduleTab", () => {
         standings: [],
       },
     ];
-    state.active_competition_ids = ["bra-1"];
+    state.followed_competition_ids = ["bra-1"];
 
     render(<ScheduleTab gameState={state} onSelectTeam={vi.fn()} />);
 
@@ -711,7 +711,7 @@ describe("ScheduleTab", () => {
         standings: [],
       },
     ];
-    state.active_competition_ids = ["ar-d3-apertura", "ar-d3-clausura"];
+    state.followed_competition_ids = ["ar-d3-apertura", "ar-d3-clausura"];
 
     render(<ScheduleTab gameState={state} onSelectTeam={vi.fn()} />);
 

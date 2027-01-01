@@ -339,7 +339,7 @@ fn a_two_match_week_in_a_dormant_competition_tapers() {
     second.date = fixture_date_in(&game, 4);
     dormant.fixtures.push(second);
 
-    game.active_competition_ids = vec![active.id.clone()];
+    game.followed_competition_ids = vec![active.id.clone()];
     game.competitions = vec![active, dormant];
     let before = p2_condition(&game);
 
@@ -372,7 +372,7 @@ fn a_match_in_a_dormant_competition_still_closes_the_training_ground() {
     dormant.fixtures[0].id = "dormant_today".to_string();
     dormant.fixtures[0].date = today;
 
-    game.active_competition_ids = vec![active.id.clone()];
+    game.followed_competition_ids = vec![active.id.clone()];
     game.competitions = vec![active, dormant];
     let before = p2_condition(&game);
 

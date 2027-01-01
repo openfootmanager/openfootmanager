@@ -721,7 +721,7 @@ fn a_fixture_in_a_dormant_competition_is_a_congested_run() {
         .league
         .expect("a league to borrow fixtures from");
     dormant.id = "dormant".to_string();
-    game.active_competition_ids = vec![active.id.clone()];
+    game.followed_competition_ids = vec![active.id.clone()];
     game.competitions = vec![active, dormant];
 
     assert_eq!(fixture_load(&game, "club"), FixtureLoad::Congested);

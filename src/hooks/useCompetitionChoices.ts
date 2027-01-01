@@ -57,7 +57,7 @@ export function useCompetitionChoices(gameState: GameStateData): CompetitionChoi
     : gameState.manager.team_id;
   const allCompetitions = competitionsView?.competitions ?? getAllCompetitions(gameState);
   const activeIds =
-    competitionsView?.active_competition_ids ?? gameState.active_competition_ids ?? [];
+    competitionsView?.followed_competition_ids ?? gameState.followed_competition_ids ?? [];
   const activeCompetitions = competitionsOnShow(allCompetitions, activeIds, userTeamId ?? null);
   const selectableCompetitions = includingPlayedCompetitions(
     activeCompetitions,

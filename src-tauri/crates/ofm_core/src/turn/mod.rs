@@ -582,7 +582,7 @@ mod tests {
             &ids,
             start.into(),
         ));
-        game.active_competition_ids = vec!["first-division".to_string()];
+        game.followed_competition_ids = vec!["first-division".to_string()];
         super::process_day(&mut game);
         let by_engine = game.board.forecasts.clone();
         let mandates = game.board.mandates.clone();

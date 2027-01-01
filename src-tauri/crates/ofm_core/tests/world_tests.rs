@@ -172,8 +172,8 @@ fn a_generated_world_promotes_and_relegates_for_three_seasons_running() {
     let mut game = production_world(2035, "eng-00");
     let (regions, competitions) =
         resolve_simulation_scope(&game, "eng-00", None, None).expect("a valid scope");
-    game.active_region_ids = regions;
-    game.active_competition_ids = competitions;
+    game.followed_region_ids = regions;
+    game.followed_competition_ids = competitions;
     let sizes = division_sizes(&game);
     let mut previous: BTreeMap<String, BTreeSet<String>> = game
         .competitions
@@ -225,7 +225,7 @@ fn a_generated_world_promotes_and_relegates_for_three_seasons_running() {
             })
             .expect("the user is registered somewhere");
         assert!(
-            game.active_competition_ids.contains(&user_division.id),
+            game.followed_competition_ids.contains(&user_division.id),
             "{label}: the user's division {} is out of scope",
             user_division.id
         );
@@ -264,8 +264,8 @@ fn a_brazilian_career_promotes_and_relegates_every_season() {
     let mut game = production_world(2035, "br-00");
     let (regions, competitions) =
         resolve_simulation_scope(&game, "br-00", None, None).expect("a valid scope");
-    game.active_region_ids = regions;
-    game.active_competition_ids = competitions;
+    game.followed_region_ids = regions;
+    game.followed_competition_ids = competitions;
 
     for rollover in 1..=3 {
         let user_last = game
@@ -347,16 +347,16 @@ fn a_job_in_another_region_brings_the_new_clubs_league_into_scope() {
     let mut game = production_world(2035, "eng-39");
     let (regions, competitions) =
         resolve_simulation_scope(&game, "eng-39", None, None).expect("a valid scope");
-    game.active_region_ids = regions;
-    game.active_competition_ids = competitions;
+    game.followed_region_ids = regions;
+    game.followed_competition_ids = competitions;
     let brazil = league_of(&game, "br-00")
         .region_id
         .clone()
         .expect("a generated league names its region");
     assert!(
-        !game.active_region_ids.contains(&brazil),
+        !game.followed_region_ids.contains(&brazil),
         "Brazil's region {brazil} starts outside the career's scope: {:?}",
-        game.active_region_ids
+        game.followed_region_ids
     );
 
     let date = game.clock.current_date.format("%Y-%m-%d").to_string();
@@ -375,8 +375,8 @@ fn a_job_brings_in_a_league_that_lists_the_club_only_in_its_table() {
     let mut game = production_world(2035, "eng-39");
     let (regions, competitions) =
         resolve_simulation_scope(&game, "eng-39", None, None).expect("a valid scope");
-    game.active_region_ids = regions;
-    game.active_competition_ids = competitions;
+    game.followed_region_ids = regions;
+    game.followed_competition_ids = competitions;
     let brazil_league = league_of(&game, "br-00").id.clone();
     let league = game
         .competitions
@@ -405,13 +405,13 @@ fn a_job_brings_in_a_league_that_lists_the_club_only_in_its_table() {
 #[test]
 fn a_job_leaves_a_scope_that_filters_nothing_as_it_was() {
     let mut game = production_world(2035, "eng-00");
-    game.active_region_ids.clear();
-    game.active_competition_ids.clear();
+    game.followed_region_ids.clear();
+    game.followed_competition_ids.clear();
 
     let date = game.clock.current_date.format("%Y-%m-%d").to_string();
     ofm_core::job_offers::switch_manager_team(&mut game, "br-00", &date).expect("br-00 is vacant");
 
-    assert!(game.active_region_ids.is_empty() && game.active_competition_ids.is_empty());
+    assert!(game.followed_region_ids.is_empty() && game.followed_competition_ids.is_empty());
 }
 
 fn by_competition_id<'a>(game: &'a Game, id: &str) -> &'a League {

@@ -126,7 +126,7 @@ fn set_back(copy: &mut Game, year: i32) {
     }
     copy.national_teams.clear();
     // Nobody follows this season. An empty list would follow all of it, with an article per match.
-    copy.active_competition_ids = vec!["none".to_string()];
+    copy.followed_competition_ids = vec!["none".to_string()];
 
     let first_of_july = Day::from(domain::age::season_midpoint(year));
     copy.clock = GameClock::at(first_of_july.noon());

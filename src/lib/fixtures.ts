@@ -106,10 +106,10 @@ export function resultsKey(gameState: Pick<GameStateData, "competitions" | "leag
  * `getClubFixtures`.
  */
 export function getActiveCompetitions(
-  gameState: Pick<GameStateData, "competitions" | "league" | "active_competition_ids">,
+  gameState: Pick<GameStateData, "competitions" | "league" | "followed_competition_ids">,
 ): LeagueData[] {
   const competitions = getAllCompetitions(gameState);
-  const activeIds = gameState.active_competition_ids ?? [];
+  const activeIds = gameState.followed_competition_ids ?? [];
   if (activeIds.length === 0) {
     return competitions;
   }
