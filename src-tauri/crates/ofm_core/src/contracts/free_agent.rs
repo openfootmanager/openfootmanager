@@ -204,8 +204,7 @@ fn accept_free_agent_offer(
     let player = &mut game.players[player_index];
     // The board waived the cap for a first-team place. The next offer must count him.
     if verdict == WagePolicyVerdict::OverPolicyToKeepSquadFloor
-        || crate::roster::young_enough_for_youth_academy(&player.date_of_birth, current_date)
-            == Some(false)
+        || crate::leaving_the_game::has_outgrown_the_academy(player, current_date.into())
     {
         player.squad_role = domain::player::SquadRole::Senior;
     }
@@ -358,6 +357,40 @@ mod tests {
 
         assert_eq!(outcome.decision, RenewalDecision::Accepted);
         assert_eq!(crate::squad_floor::senior_counts(&game, "user")[0], 4);
+    }
+
+    /// Given a released keeper on his 21st birthday,
+    /// when the manager signs him for three years, then he joins the senior squad immediately.
+    #[test]
+    fn a_keeper_signed_on_his_21st_birthday_joins_as_a_senior() {
+        use crate::squad_planning::test_fixtures::{found, world};
+        let mut game = world();
+        let mut keeper = released_keeper("keeper", 21);
+        keeper.date_of_birth = "2005-08-03".into();
+        game.players.push(keeper);
+
+        let outcome = offer_free_agent_contract(&mut game, "keeper", keeper_offer()).unwrap();
+
+        assert_eq!(outcome.decision, RenewalDecision::Accepted);
+        let signed = found(&game, "keeper");
+        assert_eq!(signed.contract_end(), Some("2029-06-30"));
+        assert_eq!(signed.squad_role, domain::player::SquadRole::Senior);
+    }
+
+    /// Given an 18-year-old released from an academy,
+    /// when the manager signs him within budget, then he stays in the academy.
+    #[test]
+    fn an_18_year_old_signed_within_budget_stays_in_the_academy() {
+        use crate::squad_planning::test_fixtures::{found, world};
+        let mut game = world();
+        game.players.push(released_keeper("keeper", 18));
+
+        let outcome = offer_free_agent_contract(&mut game, "keeper", keeper_offer()).unwrap();
+
+        assert_eq!(outcome.decision, RenewalDecision::Accepted);
+        let signed = found(&game, "keeper");
+        assert_eq!(signed.team_id.as_deref(), Some("user"));
+        assert_eq!(signed.squad_role, domain::player::SquadRole::Youth);
     }
 
     /// Given one keeper staying past June and no wage room,
