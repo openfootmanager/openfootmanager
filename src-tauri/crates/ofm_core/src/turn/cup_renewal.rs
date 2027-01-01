@@ -1,7 +1,6 @@
 //! Renewing a cup the day its edition is finished.
 //!
-//! The rollover renews every competition together, when the user's league ends. A cup is not the
-//! user's league: its last tie can be played long before the rollover, or, when the calendar
+//! A cup's last tie can be played long before the rollover, or, when the calendar
 //! postpones a tie past the league's last round, after it. Waiting for the rollover left the first
 //! idle for months and the second a whole rollover late. So a finished cup is archived and
 //! renewed by the same rule the rollover uses, but on its own day: the day its next edition is
@@ -30,7 +29,7 @@ pub(crate) fn is_continental_cup(competition: &League) -> bool {
         && competition.scope == CompetitionScope::Continental
 }
 
-fn is_domestic_cup(competition: &League) -> bool {
+pub(crate) fn is_domestic_cup(competition: &League) -> bool {
     competition.kind == CompetitionType::Cup
         && matches!(
             competition.scope,

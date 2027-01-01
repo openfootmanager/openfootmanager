@@ -333,9 +333,7 @@ the venues, giving each club 19 home matches in 38 league games.
 
 Rounds normally start a week apart. If the Apertura needs more room for a large
 division or a June World Cup, the draw shortens the gap between rounds. The
-calendar then moves games to avoid cup ties and international dates. A late
-rollover can still delay the next edition. The two halves close together, when
-the Clausura ends (see [The season's end](#the-seasons-end)).
+calendar then moves games to avoid cup ties and international dates. The two halves close together after the last domestic match, including any final (see [The season's end](#the-seasons-end)).
 
 The calendar stores the meeting count in `league_legs`. Completion and renewal
 read it through `schedule::league_table_legs`. Board forecasts and targets use
@@ -385,8 +383,8 @@ In a world with only cups there is no league season to advance.
 
 Even at zero matches left, the season waits for other divisions in the same country
 as the league that sets the calendar, one that has yet to kick off included. Only divisions
-that still have matches to play today or later can delay the end. That lets promotion and
-relegation happen together. Leagues still playing abroad keep their fixtures and standings.
+that still have matches to play today or later can delay the end. A league that exchanges clubs with a division abroad also waits for that country.
+That lets promotion and relegation happen together.
 
 When the season ends, **Continue** is disabled and Home offers **Start Next Season**.
 With no followed division, the manager can still advance but sees no league table,
@@ -745,24 +743,46 @@ last run; `expected_yearly_run` gives the day the next one is expected. Once tha
 has ended without the work, because the manager was abroad, the next run stays on its anniversary,
 also for a manager who goes home before it.
 
-**A league is renewed when its country has finished** (`closing`). At the manager's season end that
-is every country whose divisions have all ended. A country still playing is left alone, all its
-divisions together, and closes in the day loop on the day of its last match: awards, prize money,
-the clubs' budgets, promotion and relegation and the next fixtures. A country whose season starts
-and ends between two of the manager's season ends waits for the second while the manager stays in
-the country that decided the last yearly run, so nothing changes in a career that never moves. Once
-the manager has moved, such a country closes on the day of its last match too if waiting would make
-its next season start late: England, left in March for a Brazilian season that ends in December,
-still starts in August. Two countries that exchange clubs do so only when both close on one day;
-otherwise both keep the clubs they have. In careers begun before the halves of a split season
-stopped overlapping, each half closes by itself. A club gets its yearly board and budget settlement
-when its own league closes, and not again at a season end that comes before the next one kicks off.
+**Foreign leagues close on their own last day** (`closing`). The day ends after the boards
+have reviewed finished tables. Once the country has finished its leagues, playoffs and domestic
+and regional cups for that season, the game settles its leagues together. A cup already drawn
+for next season does not delay them. The cup brackets keep their own renewal dates. Countries
+that exchange clubs wait for one another. If the manager follows one of them, both wait for the
+end-of-season screen. The same rule applies while the manager is out of work.
 
-The continental cup takes its clubs from the final tables of several countries. It is renewed at the
-manager's season end when all of them have finished. Otherwise it waits until four weeks before it
-opens and takes the last season each country finished. A country already renewed counts by the
-season it finished, not by its empty new table. When several cups share berths and are drawn on
-different days, a club keeps the place it was drawn into first and is left out of the later draws.
+Each league records awards and credits managers when it enters the archive. A split division
+pays one prize after both halves. The clubs get their new budgets, promotion and relegation
+take effect and the next league fixtures are drawn for the usual opening dates, at least 28
+days away. An older save with a finished country waiting closes it on the first day played.
+Only the figures for the closed leagues are cleared. Career rows and season totals still turn
+over on the manager's screen. A retirement review already owed from the yearly run can finish
+when the league ends.
+
+Contracts expire on their own dates, including 30 June. Loans return on their agreed dates.
+Squad planning keeps its weekly and yearly runs. The transfer window still follows the
+manager's league.
+
+A continental cup in play keeps its field. A finished one renews at the rollover if its
+feeders have finished. Otherwise it draws four weeks before opening. When a feeder has
+restarted, its last finished table and cup winner still decide places. A club drawn into
+one cup keeps that place when another cup sharing its berths draws later.
+
+### World Cup
+
+The draw uses the year the next league season opens. A December finish in Brazil
+can therefore draw the following June's World Cup. A manager out of work follows
+the same league as on the season screen. The first match is on 1 June or two days
+after the draw, whichever comes later.
+
+A move can skip both Brazil's December screen and England's spring screen. In that
+case the old country's season end or the yearly run can draw the coming summer's
+finals. The yearly work keeps its own date. A tournament already on the calendar
+keeps its draw. After the final, the champion's record prevents a second draw.
+
+Before the draw, the game plays any remaining qualifiers and playoffs to decide
+the field. A career without a qualifying campaign uses squad strength and regional
+places. Club fixtures move clear of the whole tournament, including
+the knockout rounds that have yet to be drawn.
 
 ## Player development and retirement
 

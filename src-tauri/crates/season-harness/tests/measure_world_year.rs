@@ -7,18 +7,17 @@
 //!   seasons.
 //! * `leaves-in-march`: Brazil from December 2025, England from 1 January 2026, then Brazil again from
 //!   1 March 2027, in the last weeks of an English season that began after England's last season
-//!   end; 3 seasons. It is the move that would leave England idle from April to December. A March
-//!   move in a career that opens in England is not: Brazil waits for England's season end there, so
-//!   it plays from May to February, and in March its season ends on the day of the move.
+//!   end, for a total of 3 seasons.
+//! * `brazil`: a manager in Brazil for 4 seasons.
 //! * `argentina`: a manager in Argentina who never moves, whose rollovers come in the middle of
 //!   Europe's season; 4 seasons. Open it in 2033 with `OFM_MEASURE_YEAR`.
 //! * `no-club`: a manager out of work from the first day, 3 seasons.
 //!
 //! It also logs each day the yearly work was done, and holds the run to three rules. After a move each
 //! of those days is within 30 days of the anniversary of the one before, with the career's first day
-//! counted as one and only the first run allowed to be earlier. A country in play at a rollover is
-//! renewed on the day it ends. And while the manager is not in the country that decided the last
-//! yearly run, no country stands idle past the day its next season should open.
+//! counted as one and only the first run allowed to be earlier. A foreign country closes when
+//! it finishes and must not miss its next opener. LEAGUE records each finished division or half,
+//! COUNTRY the full season across them, and WORLDCUP the dates and matches played in the finals.
 //!
 //! `OFM_MEASURE_RUN` picks the career (`stays`), `OFM_MEASURE_WORLD` the world (`shipped`, or
 //! `gate`, which has no Brazil), `OFM_MEASURE_YEAR` the year it opens (2026), `OFM_MEASURE_SEED`
@@ -59,6 +58,7 @@ fn career(run: &str) -> Career {
     };
     match run {
         "stays" => stays("ENG", 4),
+        "brazil" => stays("BR", 4),
         "argentina" => stays("AR", 4),
         "no-club" => Career {
             without_a_club: true,
@@ -77,7 +77,7 @@ fn career(run: &str) -> Career {
             ..stays("BR", 4)
         },
         other => panic!(
-            "OFM_MEASURE_RUN is stays, to-brazil, to-england, leaves-in-march, argentina or no-club, \
+            "OFM_MEASURE_RUN is stays, to-brazil, to-england, leaves-in-march, brazil, argentina or no-club, \
              not {other}"
         ),
     }
@@ -94,6 +94,57 @@ fn setting<T: FromStr>(name: &str, default: T) -> T {
 
 fn managers_club(game: &Game) -> &str {
     game.manager.team_id.as_deref().unwrap_or("none")
+}
+
+#[derive(Default)]
+struct LeagueDates(std::collections::BTreeMap<(String, u32), (String, String)>);
+
+impl LeagueDates {
+    fn record<'a>(
+        &mut self,
+        country: &str,
+        season: u32,
+        fixtures: &'a [domain::league::Fixture],
+    ) -> Option<(&'a str, &'a str)> {
+        let dates = fixtures
+            .iter()
+            .filter(|f| f.counts_for_league_standings())
+            .map(|f| f.date.as_str());
+        let (first, last) = (dates.clone().min()?, dates.max()?);
+        self.0
+            .entry((country.to_string(), season))
+            .and_modify(|(from, to)| {
+                if first < from.as_str() {
+                    first.clone_into(from);
+                }
+                if last > to.as_str() {
+                    last.clone_into(to);
+                }
+            })
+            .or_insert_with(|| (first.to_string(), last.to_string()));
+        Some((first, last))
+    }
+
+    fn print(game: &Game) {
+        let mut dates = Self::default();
+        for edition in game.edition_archive.iter() {
+            let id = &edition.competition_id;
+            let Some(league) = game.competition_by_id(id) else {
+                continue;
+            };
+            if !ofm_core::world::ladder::is_ladder_table(league) {
+                continue;
+            }
+            let country = league.country_id.as_deref().unwrap_or(id);
+            let year = edition.season;
+            if let Some((from, to)) = dates.record(country, year, &edition.fixtures) {
+                eprintln!("LEAGUE country={country} season={year} id={id} from={from} to={to}");
+            }
+        }
+        for ((country, year), (from, to)) in dates.0 {
+            eprintln!("COUNTRY country={country} season={year} from={from} to={to}");
+        }
+    }
 }
 
 /// Prints each rollover as it happens, so a run that stops early has shown what came before.
@@ -199,6 +250,7 @@ fn the_worlds_yearly_work_at_each_rollover() {
     let summary = run_seasons(&mut game, options, &mut printing)
         .unwrap_or_else(|error| panic!("{run}, seed {seed}: {error}"));
 
+    LeagueDates::print(&game);
     assert_eq!(
         summary.moves as usize, planned,
         "a planned move was not made"
@@ -211,4 +263,32 @@ fn the_worlds_yearly_work_at_each_rollover() {
         let broken = printing.log.years_not_turned_once(opened_on, now);
         assert!(broken.is_empty(), "not once a year: {broken:?}");
     }
+}
+
+/// Given two halves and a preseason friendly, when the country dates are collected,
+/// then both halves count and the friendly does not.
+#[test]
+fn the_country_dates_cover_only_league_matches() {
+    use domain::league::{Fixture, FixtureCompetition};
+    let mut dates = LeagueDates::default();
+    let fixture = |day: &str| Fixture {
+        date: day.into(),
+        ..Default::default()
+    };
+    let mut friendly = fixture("2034-01-10");
+    friendly.competition = FixtureCompetition::Friendly;
+    assert!(
+        dates
+            .record("AR", 2034, &[friendly, fixture("2034-02-01")])
+            .is_some()
+    );
+    assert!(
+        dates
+            .record("AR", 2034, &[fixture("2034-11-04"), fixture("2034-07-01")])
+            .is_some()
+    );
+    assert_eq!(
+        dates.0[&("AR".to_string(), 2034)],
+        ("2034-02-01".into(), "2034-11-04".into())
+    );
 }
