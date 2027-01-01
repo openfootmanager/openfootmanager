@@ -1,4 +1,5 @@
-//! What a player settles for when the club that wants to keep him may not pay what he asks.
+//! What a player settles for when the club that wants to keep him may not pay what he asks, and when
+//! a club in debt lets him go because somebody cheaper takes his place.
 
 use std::collections::VecDeque;
 
@@ -6,7 +7,8 @@ use domain::date::Day;
 use domain::player::Player;
 use domain::team::Team;
 
-use super::{MINIMUM_DEFAULT_WAGE, RENEWAL_HORIZON_DAYS, remaining_contract_days};
+use super::{MINIMUM_DEFAULT_WAGE, RENEWAL_HORIZON_DAYS, remaining_contract_days, renewal_ask};
+use crate::club_books::ClubBooks;
 use crate::contract_wage_policy::ClubWageFacts;
 use crate::game::Game;
 use crate::squad_planning::{PlanningBooks, has_an_open_place, minimum_signings, sign};
@@ -32,7 +34,7 @@ pub(crate) fn wage_he_settles_for(
     ask: u32,
     current_date: Day,
 ) -> Option<u32> {
-    if remaining_contract_days(player, current_date) > DAYS_LEFT_AT_THE_LAST_REVIEW {
+    if !is_at_his_last_review(player, current_date) {
         return None;
     }
     facts
@@ -106,9 +108,18 @@ impl Replacements {
     }
 }
 
+/// What a club in debt does about a player it wants to keep.
+pub(crate) enum AnswerInDebt {
+    Pays(u32),
+    /// Somebody on the minimum has taken his place: he goes when his contract ends.
+    Replaced,
+    /// No offer this week, and none at all if this was the last review of his contract.
+    OffersNothing,
+}
+
 /// Earlier reviews can wait for planning. At the last one a rival could still sign the
 /// replacement before planning, so the club must secure him before passing up a renewal.
-pub(crate) fn wage_at_a_club_in_debt(
+pub(crate) fn answer_of_a_club_in_debt(
     game: &mut Game,
     cached: &mut Option<ClubWageFacts>,
     team: &Team,
@@ -116,47 +127,93 @@ pub(crate) fn wage_at_a_club_in_debt(
     ask: u32,
     books: &mut PlanningBooks,
     replacements: &mut Replacements,
-) -> Option<u32> {
+) -> AnswerInDebt {
+    let today = game.clock.today();
     let facts = cached.get_or_insert_with(|| ClubWageFacts::of(game, team, books.clubs()));
     let player = &game.players[player_index];
-    if facts.allows(team, player, ask) {
-        return Some(ask);
+    if let Some(wage) = wage_within_the_limit(facts, team, player, ask, today) {
+        return AnswerInDebt::Pays(wage);
     }
     let group = player.position.to_group_position();
-    let is_last_review =
-        remaining_contract_days(player, game.clock.today()) <= DAYS_LEFT_AT_THE_LAST_REVIEW;
-    let no_more = no_more_than_today(player, ask);
-    if is_last_review
-        && let Some(wage) = facts
-            .most_it_may_pay(team, player, ask)
-            .or_else(|| no_more.filter(|&wage| facts.allows(team, player, wage)))
-    {
-        return Some(wage);
-    }
     if !has_an_open_place(game, team, &group, books.clubs()) {
-        return None;
+        return AnswerInDebt::OffersNothing;
     }
+    let is_last_review = is_at_his_last_review(player, today);
     let needed = facts.needs_him_for_the_floor(team, player);
+    let no_more = no_more_than_today(player, ask);
     if is_last_review && !needed && replacements.already_signed(game, team, player, books) {
-        return None;
+        return AnswerInDebt::Replaced;
     }
     let candidates = replacements.candidates_for(&group, || {
         minimum_signings(game, team, &group, books.clubs())
     });
     if !is_last_review && !candidates.is_empty() {
-        return None;
+        return AnswerInDebt::OffersNothing;
     }
     while let Some(index) = candidates.pop_front() {
         if sign(game, team, index, MINIMUM_DEFAULT_WAGE as u32, books).is_some() {
             replacements.claimed.push(index);
             *cached = None;
-            return None;
+            return AnswerInDebt::Replaced;
         }
     }
-    if needed {
+    let wage = if needed {
+        Some(ask)
+    } else {
+        no_more.filter(|_| is_last_review)
+    };
+    wage.map_or(AnswerInDebt::OffersNothing, AnswerInDebt::Pays)
+}
+
+/// The wage a player who asks for `ask` stays for with no exception to the club's limit: his ask,
+/// or at the last review the most that fits.
+fn wage_within_the_limit(
+    facts: &ClubWageFacts,
+    team: &Team,
+    player: &Player,
+    ask: u32,
+    today: Day,
+) -> Option<u32> {
+    if facts.allows(team, player, ask) {
         return Some(ask);
     }
-    no_more.filter(|_| is_last_review)
+    if !is_at_his_last_review(player, today) {
+        return None;
+    }
+    facts.most_it_may_pay(team, player, ask).or_else(|| {
+        no_more_than_today(player, ask).filter(|&wage| facts.allows(team, player, wage))
+    })
+}
+
+fn is_at_his_last_review(player: &Player, today: Day) -> bool {
+    remaining_contract_days(player, today) <= DAYS_LEFT_AT_THE_LAST_REVIEW
+}
+
+/// Where in `waiting` the player stands who goes instead of `replaced`. The better players are
+/// reviewed first, so the one replacement a club finds would otherwise cost it the better of two and
+/// leave it the other. None when `replaced` goes all the same: the replacement took the last open
+/// place, or nobody waiting plays in his group, is at his last review and asks for more than fits.
+pub(crate) fn who_goes_instead(
+    game: &Game,
+    cached: &mut Option<ClubWageFacts>,
+    team: &Team,
+    replaced: usize,
+    waiting: &[usize],
+    books: &ClubBooks,
+) -> Option<usize> {
+    let group = game.players[replaced].position.to_group_position();
+    if !has_an_open_place(game, team, &group, books) {
+        return None;
+    }
+    let today = game.clock.today();
+    let facts = cached.get_or_insert_with(|| ClubWageFacts::of(game, team, books));
+    waiting.iter().rposition(|&index| {
+        let player = &game.players[index];
+        let ask = renewal_ask(player, team, today);
+        player.position.to_group_position() == group
+            && is_at_his_last_review(player, today)
+            && wage_within_the_limit(facts, team, player, ask, today).is_none()
+    })
 }
 
 /// What `player` asks, or what he has now if that is less. None where that is less than anyone is paid.
@@ -250,6 +307,90 @@ mod tests {
             ["ai_Goalkeeper0", "free_keeper", "second"]
         );
         assert_eq!(found(&game, "second").wage(), 500);
+    }
+
+    /// The club of [`club_in_debt_short_without_him`] with two wanted keepers who have `days_left`,
+    /// "keeper" of 80 and "other" of 70, and one free keeper.
+    fn two_keepers_and_one_replacement(days_left: i64) -> Game {
+        let mut game = club_in_debt_short_without_him(days_left, 365);
+        let best = game.players.iter_mut().find(|p| p.id == "keeper");
+        best.unwrap().ovr = 80;
+        game.players.push(player(
+            "other",
+            "ai",
+            Position::Goalkeeper,
+            70,
+            26,
+            days_left,
+        ));
+        game
+    }
+
+    fn keepers_after_the_last_review(mut game: Game) -> Vec<String> {
+        apply_ai_contract_decisions(&mut game, review_day());
+        finish_loans_and_contracts(&mut game);
+        let mut keepers = keepers_of(&game, "ai");
+        keepers.sort();
+        keepers
+    }
+
+    /// Given two keepers a club in debt can't pay, of 80 and 70, and one replacement for 500,
+    /// when it reviews them for the last time, then the better one stays, whoever is listed first.
+    #[test]
+    fn the_better_of_two_keepers_stays_when_there_is_one_replacement() {
+        let game = two_keepers_and_one_replacement(6);
+        let mut reversed = game.clone();
+        reversed.players.reverse();
+
+        let expected = ["ai_Goalkeeper0", "free_keeper", "keeper"];
+        assert_eq!(keepers_after_the_last_review(game), expected);
+        assert_eq!(keepers_after_the_last_review(reversed), expected);
+    }
+
+    /// Given the same two keepers, and the replacement signed by the planning of the week before,
+    /// when the club reviews them for the last time, then the better one stays.
+    #[test]
+    fn the_better_of_two_keepers_stays_when_the_replacement_came_last_week() {
+        let mut game = two_keepers_and_one_replacement(13);
+        apply_ai_contract_decisions(&mut game, review_day());
+        apply_ai_squad_planning(&mut game, review_day());
+        assert_eq!(found(&game, "free_keeper").team_id.as_deref(), Some("ai"));
+        game.clock.advance_days(7);
+
+        assert_eq!(
+            keepers_after_the_last_review(game),
+            ["ai_Goalkeeper0", "free_keeper", "keeper"]
+        );
+    }
+
+    /// Given the same two keepers, the weaker of them on 500,
+    /// when the club reviews them for the last time, then the better one goes: nobody costs less than
+    /// the weaker one.
+    #[test]
+    fn a_keeper_on_500_does_not_go_instead_of_a_better_one() {
+        let mut game = two_keepers_and_one_replacement(6);
+        let other = game.players.iter_mut().find(|p| p.id == "other");
+        other.unwrap().stage_wage(500);
+
+        assert_eq!(
+            keepers_after_the_last_review(game),
+            ["ai_Goalkeeper0", "free_keeper", "other"]
+        );
+    }
+
+    /// Given the same two keepers at a club that has two others on long contracts,
+    /// when the replacement takes the one open place, then both go.
+    #[test]
+    fn nobody_goes_instead_when_the_replacement_takes_the_last_place() {
+        let mut game = two_keepers_and_one_replacement(6);
+        let mut second = player("second", "ai", Position::Goalkeeper, 60, 26, 1_000);
+        second.stage_wage(0);
+        game.players.push(second);
+
+        assert_eq!(
+            keepers_after_the_last_review(game),
+            ["ai_Goalkeeper0", "free_keeper", "second"]
+        );
     }
 
     /// What 110% of the club's wage budget comes to in these tests.
