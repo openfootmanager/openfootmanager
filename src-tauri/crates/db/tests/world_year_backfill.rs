@@ -11,7 +11,11 @@ use domain::{
     stats::StatsState,
     team::Team,
 };
-use ofm_core::{clock::GameClock, end_of_season::WorldYear, game::Game};
+use ofm_core::{
+    clock::GameClock,
+    end_of_season::{WorldYear, expected_yearly_run},
+    game::Game,
+};
 
 const ENGLISH_CLUB: &str = "eng-club";
 const BRAZILIAN_CLUB: &str = "bra-club";
@@ -371,6 +375,82 @@ fn a_season_end_without_the_yearly_work_is_not_taken_for_it_on_load() {
 
     assert_eq!(loaded.last_season_rollover_on, None);
     assert_eq!(loaded.world_year, game.world_year);
+}
+
+/// A career begun in England whose manager moved to Brazil in June, before the world's first yearly
+/// work was due. Brazil had finished a season in December, without him.
+fn moved_after_brazils_season_end(counts_from: Option<&str>) -> Game {
+    let mut game = career(BRAZILIAN_CLUB);
+    game.clock.current_date = Day::from_ymd(2027, 6, 20).unwrap().noon();
+    game.edition_archive
+        .push(finished("bra-1", BRAZILIAN_CLUB, 2026, "2026-12-05"));
+    game.world_year = WorldYear {
+        decided_by: Some("ENG".into()),
+        counts_from: counts_from.map(str::to_string),
+        known: true,
+        ..WorldYear::default()
+    };
+    game
+}
+
+/// Given a manager who moved in the first season to a country whose season had already ended
+/// When the career is saved and loaded
+/// Then that season end is not taken for a yearly run, and the first is due on the same day.
+#[test]
+fn a_season_end_from_before_the_move_is_not_taken_for_a_yearly_run_on_load() {
+    let game = moved_after_brazils_season_end(Some("2026-07-01"));
+
+    let loaded = saved_and_loaded(&game);
+
+    assert_eq!(loaded.last_season_rollover_on, None);
+    assert_eq!(loaded.world_year, game.world_year);
+    assert_eq!(expected_yearly_run(&loaded), expected_yearly_run(&game));
+}
+
+/// Given the same move in a career whose record was worked out from an older save, in its first
+///       season, and says no day to count from
+/// When it is saved and loaded
+/// Then that season end is not taken for a yearly run there either.
+#[test]
+fn a_record_worked_out_from_an_older_save_takes_no_season_end_from_before_the_move() {
+    let game = moved_after_brazils_season_end(None);
+
+    let loaded = saved_and_loaded(&game);
+
+    assert_eq!(loaded.last_season_rollover_on, None);
+    assert_eq!(loaded.world_year, game.world_year);
+}
+
+/// Given a career opened without a club, whose manager has since taken one whose league had ended a
+///       season in December
+/// When it is saved and loaded
+/// Then that season end is not taken for a yearly run: the record was kept from the first day.
+#[test]
+fn a_first_club_taken_late_does_not_bring_a_yearly_run_to_a_kept_record() {
+    let mut game = moved_after_brazils_season_end(Some("2026-07-01"));
+    game.manager.career_history.remove(0);
+
+    let loaded = saved_and_loaded(&game);
+
+    assert_eq!(loaded.last_season_rollover_on, None);
+    assert_eq!(loaded.world_year, game.world_year);
+}
+
+/// Given a record worked out from an older save whose manager had never had a club, and who has
+///       since taken one whose league had ended a season in December
+/// When the career is saved and loaded
+/// Then that season end gives the day of the last run, which the record could not know.
+#[test]
+fn a_managers_first_club_still_tells_an_older_save_its_last_season_end() {
+    let mut game = moved_after_brazils_season_end(None);
+    game.manager.career_history.remove(0);
+
+    let loaded = saved_and_loaded(&game);
+
+    assert_eq!(
+        loaded.last_season_rollover_on.as_deref(),
+        Some("2026-12-05")
+    );
 }
 
 fn saved_and_loaded(game: &Game) -> Game {
