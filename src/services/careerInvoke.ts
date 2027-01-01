@@ -14,7 +14,6 @@ export const SCREEN_WRITE_COMMANDS = [
   "advance_time_with_mode",
   "skip_to_match_day",
   "advance_one_day",
-  "advance_to_next_event",
   "save_custom_tactic",
   "save_current_tactic",
   "apply_custom_tactic",

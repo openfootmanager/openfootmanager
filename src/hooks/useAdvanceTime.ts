@@ -287,10 +287,9 @@ export function useAdvanceTime(
       } else if (result.action === "blocked") {
         stopReason = { kind: "blocked", blockers: result.blockers };
       } else {
-        stopReason =
-          result.reached_match_day === false
-            ? { kind: "no_match", days: result.days_skipped }
-            : { kind: "match_day" };
+        stopReason = !result.reached_match_day
+          ? { kind: "no_match", days: result.days_skipped }
+          : { kind: "match_day" };
       }
       showStaticDigest(merged, stopReason);
     } catch (err) {

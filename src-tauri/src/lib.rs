@@ -201,7 +201,6 @@ macro_rules! app_commands {
             prewarm_player_portraits,
             delete_save,
             skip_to_match_day,
-            advance_to_next_event,
             advance_one_day,
             check_blocking_actions,
             apply_team_talk,

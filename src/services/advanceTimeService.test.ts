@@ -70,7 +70,14 @@ describe("advanceTimeService", () => {
   });
 
   it("calls the skip-to-match-day backend command", async () => {
-    const response = { action: "arrived", days_skipped: 3, game: {}, results: [] };
+    const response = {
+      action: "arrived",
+      date: "2026-07-05",
+      days_skipped: 3,
+      reached_match_day: true,
+      game: {},
+      results: [],
+    };
     mockedInvoke.mockResolvedValueOnce(response);
 
     await expect(skipToMatchDay()).resolves.toBe(response);
