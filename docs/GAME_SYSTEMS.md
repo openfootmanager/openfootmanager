@@ -851,8 +851,8 @@ qualify, all of them play and the clubs of highest reputation in the cup's regio
 first edition of a generated world's cup has no results to read: it takes the two clubs of highest
 reputation from each region.
 
-Whoever qualified, the draw lists them by reputation. That order decides byes, first-round ties
-and groups.
+The draw lists the clubs that qualified by reputation, then the clubs that fill the field, also by
+reputation. That order decides byes, first-round ties and groups.
 
 ### World Cup
 

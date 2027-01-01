@@ -1239,38 +1239,62 @@ mod tests {
 
     /// Given one place behind the champions, a cup winner who finished fourth in the league and is
     ///       better known than every runner-up, and a champion less known than them all
-    /// When the cup is drawn, with berths and without
+    /// When the cup is drawn
     /// Then the cup winner gets the place for the cup it won, and the champion keeps its own
     #[test]
     fn a_fourth_placed_club_that_wins_its_cup_counts_as_a_runner_up() {
-        let mut game = cup_fed_by(4, &ONE_PLACE_BEHIND_THE_CHAMPIONS);
-        let champion = game.teams.iter_mut().find(|team| team.id == "fr-1");
-        champion.expect("France has a champion").reputation = 500;
-        let game = with_a_national_cup(game, "ENG", "eng-4");
-        let expected = ["eng-1", "es-1", "eng-4", "fr-1"];
-
-        assert_eq!(field_at_a_seasons_end(&game), expected);
-        let game = without_berths(game);
         assert_eq!(
-            continental_qualified_entrants(&game, &game.competitions[0]),
-            expected
+            field_at_a_seasons_end(&fourth_placed_cup_winner()),
+            ["eng-1", "es-1", "eng-4", "fr-1"]
         );
     }
 
+    /// Given the same clubs in a package whose competitions have no berths
+    /// When the cup is drawn
+    /// Then the cup winner still gets the place for the cup it won
+    #[test]
+    fn a_fourth_placed_cup_winner_counts_as_a_runner_up_without_berths() {
+        let game = without_berths(fourth_placed_cup_winner());
+
+        assert_eq!(
+            continental_qualified_entrants(&game, &game.competitions[0]),
+            ["eng-1", "es-1", "eng-4", "fr-1"]
+        );
+    }
+
+    /// England's fourth has won the national cup, and France's champion is the least known club.
+    fn fourth_placed_cup_winner() -> Game {
+        let mut game = cup_fed_by(4, &ONE_PLACE_BEHIND_THE_CHAMPIONS);
+        let champion = game.teams.iter_mut().find(|team| team.id == "fr-1");
+        champion.expect("France has a champion").reputation = 500;
+        with_a_national_cup(game, "ENG", "eng-4")
+    }
+
     /// Given four little-known champions, one of whom won his cup too, and better-known runners-up
-    /// When the cup is drawn, with berths and without
+    /// When the cup is drawn
     /// Then he still counts as a champion
     #[test]
     fn a_champion_that_wins_its_cup_too_still_counts_as_a_champion() {
         let game = cup_fed_by(4, &LITTLE_KNOWN_CHAMPIONS);
         let game = with_a_national_cup(game, "ENG", "eng-1");
-        let expected = ["it-1", "fr-1", "es-1", "eng-1"];
 
-        assert_eq!(field_at_a_seasons_end(&game), expected);
-        let game = without_berths(game);
+        assert_eq!(
+            field_at_a_seasons_end(&game),
+            ["it-1", "fr-1", "es-1", "eng-1"]
+        );
+    }
+
+    /// Given the same clubs in a package whose competitions have no berths
+    /// When the cup is drawn
+    /// Then he still counts as a champion
+    #[test]
+    fn a_champion_that_wins_its_cup_too_counts_as_one_without_berths() {
+        let game = cup_fed_by(4, &LITTLE_KNOWN_CHAMPIONS);
+        let game = without_berths(with_a_national_cup(game, "ENG", "eng-1"));
+
         assert_eq!(
             continental_qualified_entrants(&game, &game.competitions[0]),
-            expected
+            ["it-1", "fr-1", "es-1", "eng-1"]
         );
     }
 
@@ -1382,18 +1406,32 @@ mod tests {
     }
 
     /// Given a career whose cup was all European last season
-    /// When the next edition is drawn, at a season's end and on a day between them
+    /// When the next edition is drawn at a season's end
     /// Then South America has its two places again
     #[test]
     fn a_continent_gets_back_the_places_it_lost_in_a_running_career() {
+        assert_eq!(
+            field_at_a_seasons_end(&all_european_last_season()),
+            ["eng-1", "es-1", "br-1", "br-2"]
+        );
+    }
+
+    /// Given the same career with its next league season drawn
+    /// When the next edition is drawn on a day between two seasons' ends
+    /// Then South America has its two places again
+    #[test]
+    fn a_continent_gets_back_its_places_on_a_day_between_seasons_ends() {
+        let game = with_the_next_season_drawn(all_european_last_season());
+
+        assert_eq!(field_on_a_day(&game), ["eng-1", "es-1", "br-1", "br-2"]);
+    }
+
+    fn all_european_last_season() -> Game {
         let mut game = cup_fed_by(4, &EUROPE_BETTER_KNOWN);
         game.competitions[0].participant_ids = ["eng-1", "eng-2", "eng-3", "es-1"]
             .map(String::from)
             .to_vec();
-        let expected = ["eng-1", "es-1", "br-1", "br-2"];
-
-        assert_eq!(field_at_a_seasons_end(&game), expected);
-        assert_eq!(field_on_a_day(&with_the_next_season_drawn(game)), expected);
+        game
     }
 
     /// Given two continents, one of which has a single qualified club for its two places
