@@ -217,17 +217,6 @@ export function competitionsOnShow(
   );
 }
 
-/** `competitionsOnShow` for the career in `gameState`. */
-export function getCompetitionsOnShow(
-  gameState: Pick<GameStateData, "competitions" | "league" | "active_competition_ids" | "manager">,
-): LeagueData[] {
-  return competitionsOnShow(
-    getAllCompetitions(gameState),
-    gameState.active_competition_ids ?? [],
-    gameState.manager?.team_id ?? null,
-  );
-}
-
 export function getUserNextFixture(
   gameState: Pick<GameStateData, "competitions" | "league" | "manager">,
 ): FixtureData | null {

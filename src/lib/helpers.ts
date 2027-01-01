@@ -4,7 +4,6 @@ export {
   findNextFixture,
   getActiveCompetitions,
   getClubFixtures,
-  getCompetitionsOnShow,
   getCompetitiveFixtures,
   getFixtureCompetitionName,
   getFixtureDisplayLabel,

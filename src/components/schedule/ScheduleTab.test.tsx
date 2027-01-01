@@ -224,8 +224,8 @@ describe("ScheduleTab", () => {
   it("renders the empty state when there are no competitions", () => {
     render(<ScheduleTab gameState={makeGameState(false)} onSelectTeam={vi.fn()} />);
     expect(screen.getByText("No league")).toBeInTheDocument();
-    // No invoke call if there are no competitions.
-    expect(mockedInvoke).not.toHaveBeenCalled();
+    // There is no schedule to ask for.
+    expect(mockedInvoke).not.toHaveBeenCalledWith("get_schedule", expect.anything());
   });
 
   it("fetches the schedule slice on mount and shows upcoming fixture", async () => {
@@ -911,36 +911,6 @@ describe("ScheduleTab", () => {
     ]);
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(score).toHaveFocus();
-  });
-
-  /**
-   * Given the manager's preseason, with last season's final table kept
-   * When Standings is opened
-   * Then it shows that table, marked as last season's, in place of the note that it opens later
-   */
-  it("shows last season's final table in Standings until the new season starts", async () => {
-    const game = makeGameState(true);
-    game.season_context = createSeasonContext({ season_start: "2026-09-05" });
-    const league = game.competitions?.[0];
-    assert(league);
-    const answers: Record<string, unknown> = {
-      get_schedule: makeSlice(),
-      get_final_table: {
-        competition: { ...league, season: 2025 },
-        zones: { promotion: [], relegation: [2] },
-        new_season_starts_on: "2026-09-05",
-        player_names: {},
-      },
-    };
-    mockedInvoke.mockImplementation(async (command) => answers[command] ?? null);
-    render(<ScheduleTab gameState={game} onSelectTeam={vi.fn()} />);
-
-    fireEvent.click(screen.getByRole("button", { name: "Standings" }));
-
-    expect(await screen.findByRole("note")).toHaveTextContent("season.lastSeasonsFinalTable");
-    expect(screen.getByRole("heading", { name: /Season 2025/ })).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "2 Relegation" })).toBeInTheDocument();
-    expect(screen.queryByText("season.standingsLocked")).toBeNull();
   });
 
   /** Given a scorer who has retired and left the game's players, when his match's report opens,

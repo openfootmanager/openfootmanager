@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { Calendar as CalendarIcon, Globe, TableProperties, Trophy } from "lucide-react";
 
 import {
-  getCompetitionsOnShow,
   getNationalTeamFixtures,
   getNationalTeamName,
   getTeamName,
@@ -13,13 +12,10 @@ import {
   getUserCalledUpPlayers,
   nationalTeamDisplayName,
 } from "../../lib/helpers";
-import {
-  clubCompetitionFromGame,
-  getAllCompetitions,
-  includingPlayedCompetitions,
-} from "../../lib/fixtures";
+import { clubCompetitionFromGame } from "../../lib/fixtures";
 import { competitionDisplayName } from "../../lib/competitionName";
 import { sortedStandings } from "../../lib/standings";
+import { useCompetitionChoices } from "../../hooks/useCompetitionChoices";
 import { useFinalTable } from "../../hooks/useFinalTable";
 import type { GameStateData, LeagueData } from "../../store/gameStore";
 import {
@@ -81,8 +77,8 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
   const groupRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   const userTeamId = gameState.manager.team_id;
-  const competitionsOnShow = getCompetitionsOnShow(gameState);
-  const choices = includingPlayedCompetitions(competitionsOnShow, getAllCompetitions(gameState));
+  const { activeCompetitions: competitionsOnShow, selectableCompetitions: choices } =
+    useCompetitionChoices(gameState);
   const userCompetitions = competitionsOnShow.filter((c) =>
     c.participant_ids?.includes(userTeamId ?? ""),
   );

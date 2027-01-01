@@ -4,10 +4,17 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 
 import i18n, { i18nReady } from "../../i18n";
 import type { FinalTableData } from "../../services/competitionsService";
-import type { FixtureData, GameStateData, LeagueData } from "../../store/gameStore";
-import { createSeasonContext, createTeam } from "../../test-utils/factories";
-import { matchReport, retiredName } from "../../test-utils/matchReport";
-import { createGameState } from "../transfers/TransfersTab.testFixtures";
+import type { GameStateData } from "../../store/gameStore";
+import { createSeasonContext } from "../../test-utils/factories";
+import {
+  career,
+  finalTable,
+  match,
+  renewed,
+  row,
+  viewOf,
+} from "../../test-utils/finalTableFixtures";
+import { matchReport } from "../../test-utils/matchReport";
 import TournamentsTab from "./TournamentsTab";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -29,129 +36,24 @@ beforeEach(() => {
   mockedInvoke.mockReset();
 });
 
-function row(team_id: string, won: number) {
-  const lost = 2 - won;
-  return {
-    team_id,
-    played: 2,
-    won,
-    drawn: 0,
-    lost,
-    goals_for: won,
-    goals_against: lost,
-    points: won * 3,
+type Answers = Record<string, (args: Record<string, unknown>) => unknown>;
+
+/** The backend for `game`, whose leagues named in `tables` show a final table. */
+function answer(game: GameStateData, tables: Record<string, FinalTableData>, more: Answers = {}) {
+  const answers: Answers = {
+    get_competitions_view: () => viewOf(game, Object.keys(tables)),
+    get_final_table: ({ competitionId }) => tables[competitionId as string] ?? null,
+    get_match_report: () => matchReport("retired"),
+    ...more,
   };
+  mockedInvoke.mockImplementation(
+    async (command, args) => answers[command]?.(args as Record<string, unknown>) ?? null,
+  );
 }
 
-function match(over: Partial<FixtureData>): FixtureData {
-  return {
-    competitive: true,
-    advancing_team_id: null,
-    id: "new-opener",
-    matchday: 1,
-    date: "2027-04-15",
-    home_team_id: "east",
-    away_team_id: "west",
-    competition: "League",
-    status: "Scheduled",
-    result: null,
-    ...over,
-  };
-}
-
-/** A league of East Borough and West Town drawn up for its 2027 season, with nothing played. */
-function renewed(id: string, name: string): LeagueData {
-  return {
-    id,
-    name,
-    season: 2027,
-    kind: "League",
-    participant_ids: ["east", "west"],
-    fixtures: [match({})],
-    standings: [
-      { ...row("east", 0), played: 0, lost: 0, goals_against: 0 },
-      { ...row("west", 0), played: 0, lost: 0, goals_against: 0 },
-    ],
-  };
-}
-
-/** Its 2026 season: West Town won both matches and East Borough went down. */
-function finalTable(id: string, name: string): FinalTableData {
-  return {
-    competition: {
-      ...renewed(id, name),
-      season: 2026,
-      standings: [row("west", 2), row("east", 0)],
-      fixtures: [
-        match({
-          id: "last-match",
-          matchday: 2,
-          date: "2026-12-04",
-          status: "Completed",
-          result: {
-            home_goals: 0,
-            away_goals: 1,
-            home_scorers: [],
-            away_scorers: [{ player_id: "retired", minute: 14 }],
-          },
-        }),
-      ],
-    },
-    zones: { promotion: [], relegation: [2] },
-    new_season_starts_on: "2027-04-15",
-    player_names: { retired: retiredName("Ana Gol") },
-  };
-}
-
-const ownLeague: LeagueData = {
-  id: "own",
-  name: "Premier League",
-  season: 2026,
-  kind: "League",
-  participant_ids: ["team-1", "team-2"],
-  fixtures: [],
-  standings: [row("team-1", 1), row("team-2", 1)],
-};
-
-/** The career follows `ownLeague` alone; `others` are the rest of the world's leagues. */
-function career(others: LeagueData[], own = ownLeague): GameStateData {
-  const game = createGameState();
-  game.career_token = 7;
-  game.manager.team_id = "team-1";
-  game.teams = [
-    createTeam({ id: "team-1", name: "Alpha FC" }),
-    createTeam({ id: "team-2", name: "Beta FC" }),
-    createTeam({ id: "east", name: "East Borough" }),
-    createTeam({ id: "west", name: "West Town" }),
-  ];
-  game.season_context = createSeasonContext({ phase: "InSeason" });
-  game.league = own;
-  game.competitions = [own, ...others];
-  game.active_competition_ids = [own.id];
-  return game;
-}
-
-/** Opens Tournaments on `game`, where the backend gives the leagues of `tables` a final table. */
 function openTournaments(game: GameStateData, tables: Record<string, FinalTableData>) {
-  mockedInvoke.mockImplementation(async (command, args) => {
-    if (command === "get_competitions_view") {
-      return {
-        competitions: game.competitions,
-        team_names: Object.fromEntries(game.teams.map((team) => [team.id, team.name])),
-        player_names: {},
-        manager_team_id: "team-1",
-        user_competition_id: "own",
-        active_competition_ids: ["own"],
-        final_table_competition_ids: Object.keys(tables),
-      };
-    }
-    if (command === "get_final_table") {
-      return tables[(args as { competitionId: string }).competitionId] ?? null;
-    }
-    if (command === "get_match_report") return matchReport("retired");
-    return null;
-  });
-  render(<TournamentsTab gameState={game} onSelectTeam={vi.fn()} />);
+  answer(game, tables);
+  return render(<TournamentsTab gameState={game} onSelectTeam={vi.fn()} />);
 }
 
 async function choose(league: string) {
