@@ -7,6 +7,7 @@ use crate::types::{Position, Side, Zone};
 use super::MatchContext;
 use super::snap_player;
 
+/// A foul in midfield or the attacking third; `resolution::box_foul_stops_shot` has those in the box.
 /// `fouled_snap` is the player who was fouled; `fouler_snap` committed the foul.
 /// `fouling_side` is the side that committed the foul.
 /// `tactics_mod` is a pre-computed multiplier from the fouling team's pressing/marking settings.
@@ -42,17 +43,7 @@ pub(super) fn maybe_foul<R: Rng>(
 
     let att_side = fouling_side.opposite();
 
-    if zone.is_box_for(att_side) && rng.random_range(0.0..1.0f64) < ctx.config.penalty_probability {
-        ctx.emit(MatchEvent::new(
-            minute,
-            EventType::PenaltyAwarded,
-            att_side,
-            zone,
-        ));
-        resolve_penalty(ctx, minute, att_side, rng);
-    } else {
-        ctx.emit(MatchEvent::new(minute, EventType::FreeKick, att_side, zone));
-    }
+    ctx.emit(MatchEvent::new(minute, EventType::FreeKick, att_side, zone));
 
     maybe_card(ctx, minute, fouling_side, &fouler_snap.id, zone, rng);
 

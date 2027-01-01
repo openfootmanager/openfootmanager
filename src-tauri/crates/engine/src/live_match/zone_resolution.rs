@@ -446,6 +446,7 @@ impl LiveMatchState {
     // Foul / card / penalty
     // -----------------------------------------------------------------------
 
+    // A foul in midfield or the attacking third; `box_foul_stops_shot` has those in the box.
     // Mirrors `engine::fouls::maybe_foul` — foul resolution needs the full context
     // (who, whom, where, when, tactics, RNG), so the argument count is inherent.
     #[allow(clippy::too_many_arguments)]
@@ -481,19 +482,9 @@ impl LiveMatchState {
 
         let att_side = fouling_side.opposite();
 
-        if zone.is_box_for(att_side)
-            && rng.random_range(0.0..1.0f64) < self.config.penalty_probability
-        {
-            let evt = MatchEvent::new(minute, EventType::PenaltyAwarded, att_side, zone);
-            self.events.push(evt.clone());
-            events.push(evt);
-            let pen_events = self.resolve_in_match_penalty(minute, att_side, rng);
-            events.extend(pen_events);
-        } else {
-            let evt = MatchEvent::new(minute, EventType::FreeKick, att_side, zone);
-            self.events.push(evt.clone());
-            events.push(evt);
-        }
+        let evt = MatchEvent::new(minute, EventType::FreeKick, att_side, zone);
+        self.events.push(evt.clone());
+        events.push(evt);
 
         let card_events = self.maybe_card(minute, fouling_side, &fouler.id, zone, rng);
         events.extend(card_events);
