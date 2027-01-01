@@ -263,6 +263,8 @@ describe("MatchLive", () => {
     const { onFullTime, onImportantEvent } = renderLive();
 
     await act(() => vi.advanceTimersByTimeAsync(10_000));
+    // A hand-over timer starts only once the first `act` has drawn the abandoned match.
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
 
     expect(onImportantEvent).toHaveBeenCalledWith(ABANDONED);
     expect(onFullTime).not.toHaveBeenCalled();
