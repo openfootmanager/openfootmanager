@@ -5,4 +5,10 @@ export type PlayerSeasonStats = { appearances: number, goals: number, assists: n
  * Matches that fed `avg_rating`; appearances below the rating threshold
  * and matches from before ratings existed are not among them.
  */
-rated_appearances: number, minutes_played: number, shots: number, shots_on_target: number, passes_completed: number, passes_attempted: number, tackles_won: number, interceptions: number, fouls_committed: number, };
+rated_appearances: number, minutes_played: number, shots: number, shots_on_target: number, passes_completed: number, passes_attempted: number, tackles_won: number, interceptions: number, fouls_committed: number, 
+/**
+ * The club he last played for in these matches, which for a player on loan is the club that
+ * borrowed him. Kept for one league's matches, whose awards name it (#1669). `None` in his
+ * totals over every competition, and in a save from before it was kept.
+ */
+last_club_id?: string | null, };
