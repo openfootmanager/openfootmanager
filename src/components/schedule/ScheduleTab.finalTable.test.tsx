@@ -56,8 +56,9 @@ describe("Schedule between two seasons", () => {
   });
 
   /**
-   * Given a club promoted to the Premier League between two seasons, and the backend naming the
-   *       Second Division it finished in as the competition to open on, for its final table
+   * Given a career that follows both leagues, a club promoted to the Premier League between two
+   *       seasons, and the backend naming the Second Division it finished in as the competition to
+   *       open on, for its final table
    * When Schedule is opened
    * Then it opens on the Premier League, whose calendar has the club's next matches
    */
@@ -69,7 +70,11 @@ describe("Schedule between two seasons", () => {
     const game = career([renewed("old", "Second Division")], newLeague);
     mockedInvoke.mockImplementation(async (command) =>
       command === "get_competitions_view"
-        ? { ...viewOf(game, ["old"]), user_competition_id: "old" }
+        ? {
+            ...viewOf(game, ["old"]),
+            active_competition_ids: ["own", "old"],
+            user_competition_id: "old",
+          }
         : null,
     );
 
