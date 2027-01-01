@@ -686,8 +686,9 @@ fn a_package_career_keeps_the_cups_it_was_validated_with_on_every_roll_and_after
         .unwrap();
         (world, authored)
     };
-    let by_directory =
-        || super::load_world_data(Some(dir.to_string_lossy().as_ref()), &sources).unwrap();
+    let by_directory = || {
+        super::load_world_data(Some(dir.to_string_lossy().as_ref()), Some(2031), &sources).unwrap()
+    };
 
     for (route, load) in [
         ("package id", &by_id as &dyn Fn() -> _),
@@ -751,7 +752,7 @@ fn a_package_career_records_the_seed_its_world_was_built_from() {
         "/../docs/modding/examples/classic-sixteen"
     );
     let sources = ofm_core::generator::DefinitionSources::embedded_only();
-    let load = || super::load_world_data_from_package(dir, &sources).unwrap();
+    let load = || super::load_world_data_from_package(dir, Some(2031), &sources).unwrap();
 
     let (world, authored) = load();
     let seed = world

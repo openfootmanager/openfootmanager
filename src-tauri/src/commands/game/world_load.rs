@@ -38,6 +38,7 @@ pub(super) type LoadedWorld = (ofm_core::generator::WorldData, AuthoredReputatio
 /// refuses a world with no clubs as that path does.
 pub(super) fn load_world_data_from_package(
     dir: &str,
+    opening_year: Option<u32>,
     sources: &ofm_core::generator::DefinitionSources,
 ) -> Result<LoadedWorld, String> {
     let (package, errors) =
@@ -48,7 +49,7 @@ pub(super) fn load_world_data_from_package(
     let world = ofm_core::generator::build_world_from_package_seeded(
         ofm_core::seed::fresh_seed(),
         &package,
-        None,
+        opening_year,
         sources,
     )?;
     if world.teams.is_empty() {
@@ -99,27 +100,29 @@ fn pinned_world_seed() -> Option<u64> {
 /// A random world: from `pinned` when the suite pins one, else from a fresh seed.
 fn random_world(
     pinned: Option<u64>,
+    opening_year: Option<u32>,
     sources: &ofm_core::generator::DefinitionSources,
 ) -> ofm_core::generator::WorldData {
-    match pinned {
-        Some(seed) => ofm_core::generator::generate_world_data_seeded(seed, sources),
-        None => ofm_core::generator::generate_world_data(sources),
-    }
+    let seed = pinned.unwrap_or_else(ofm_core::seed::fresh_seed);
+    let mut config = ofm_core::generator::WorldGenConfig::standard_from(sources);
+    config.opening_year = opening_year;
+    ofm_core::generator::generate_world_data_seeded_with(seed, &config, sources)
 }
 
 pub(super) fn load_world_data(
     world_source: Option<&str>,
+    opening_year: Option<u32>,
     sources: &ofm_core::generator::DefinitionSources,
 ) -> Result<LoadedWorld, String> {
     match world_source {
         None | Some("random") => Ok((
-            random_world(pinned_world_seed(), sources),
+            random_world(pinned_world_seed(), opening_year, sources),
             AuthoredReputations::new(),
         )),
         Some(source) => {
             let raw = source.strip_prefix("file:").unwrap_or(source);
             if std::path::Path::new(raw).is_dir() {
-                load_world_data_from_package(raw, sources)
+                load_world_data_from_package(raw, opening_year, sources)
             } else {
                 Ok((
                     load_world_data_from_path(source)?,
@@ -272,12 +275,67 @@ mod tests {
     fn a_pinned_seed_is_the_one_the_random_world_is_drawn_from() {
         let sources = ofm_core::generator::DefinitionSources::embedded_only();
 
-        let pinned = random_world(Some(7), &sources);
-        let unpinned = random_world(None, &sources);
+        let pinned = random_world(Some(7), Some(2031), &sources);
+        let unpinned = random_world(None, Some(2031), &sources);
 
         assert_eq!(pinned.generation_seed, Some(7));
         assert!(unpinned.generation_seed.is_some());
         assert_ne!(unpinned.generation_seed, Some(7));
+    }
+
+    /// Given the UI suite's seed, when replayed in another era, then dates shift with the opening year.
+    #[test]
+    fn a_pinned_world_keeps_its_players_and_ages_across_eras() {
+        let sources = ofm_core::generator::DefinitionSources::embedded_only();
+        let seed = Some(20_261_202);
+        let past = random_world(seed, Some(1962), &sources);
+        let future = random_world(seed, Some(2040), &sources);
+
+        assert!(!past.players.is_empty());
+        assert_eq!(past.players.len(), future.players.len());
+        for (before, after) in past.players.iter().zip(&future.players) {
+            assert_eq!(before.id, after.id);
+            assert_eq!(before.squad_role, after.squad_role);
+            let birth = |dob: &str| dob[..4].parse::<i32>().unwrap();
+            assert_eq!(
+                birth(&after.date_of_birth) - birth(&before.date_of_birth),
+                78
+            );
+        }
+    }
+
+    /// Given a package directory with one written birthday, when opened in 1962,
+    /// then only the generated players need their dates drawn for that year.
+    #[test]
+    fn a_package_directory_dates_its_backfill_for_the_career_and_keeps_written_birthdays() {
+        let dir = base_database_dir("dated-backfill");
+        std::fs::write(
+            dir.join("player.yaml"),
+            "schema: player\nid: written\nclub: base-fc\ndateOfBirth: '1931-04-02'\n",
+        )
+        .unwrap();
+        let (world, _) = load_world_data(
+            Some(dir.to_str().unwrap()),
+            Some(1962),
+            &ofm_core::generator::DefinitionSources::embedded_only(),
+        )
+        .unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+
+        assert_eq!(
+            world
+                .players
+                .iter()
+                .find(|p| p.id == "written")
+                .unwrap()
+                .date_of_birth,
+            "1931-04-02"
+        );
+        assert!(world.players.len() > 1);
+        assert!(world
+            .players
+            .iter()
+            .all(|p| p.date_of_birth.as_str() < "1962-01-01"));
     }
 
     /// A patch package directory that signs a player for a club no package defines.
@@ -435,6 +493,7 @@ mod tests {
 
         let result = super::load_world_data(
             Some(dir.to_string_lossy().as_ref()),
+            None,
             &ofm_core::generator::DefinitionSources::embedded_only(),
         );
         std::fs::remove_dir_all(&dir).ok();
@@ -493,6 +552,7 @@ mod tests {
 
         let (world, authored) = super::load_world_data(
             Some(dir.to_string_lossy().as_ref()),
+            None,
             &ofm_core::generator::DefinitionSources::embedded_only(),
         )
         .expect("package loads");
