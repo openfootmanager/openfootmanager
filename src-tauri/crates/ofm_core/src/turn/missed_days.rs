@@ -13,8 +13,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
-use chrono::{DateTime, NaiveDate, Utc};
-use domain::date::Day;
+use domain::date::{Day, Moment};
 use domain::league::{Fixture, FixtureStatus};
 use domain::message::InboxMessage;
 use domain::news::NewsArticle;
@@ -342,7 +341,7 @@ impl AsTheyCame {
 /// What a match writes that the missed days must leave alone, kept out of its reach while they are
 /// played.
 struct SetAside {
-    now: DateTime<Utc>,
+    now: Moment,
     messages: Vec<InboxMessage>,
     news: Vec<NewsArticle>,
     emitted_events: BTreeSet<String>,
@@ -352,7 +351,7 @@ struct SetAside {
 impl SetAside {
     fn take(game: &mut Game) -> Self {
         Self {
-            now: game.clock.current_date,
+            now: game.clock.now(),
             messages: std::mem::take(&mut game.messages),
             news: std::mem::take(&mut game.news),
             emitted_events: std::mem::take(&mut game.emitted_events),
@@ -362,12 +361,12 @@ impl SetAside {
 
     /// `date`, at the time of day the clock showed.
     fn turn_the_clock_to(&self, game: &mut Game, date: Day) {
-        let time_of_day = self.now.time();
-        game.clock.current_date = NaiveDate::from(date).and_time(time_of_day).and_utc();
+        let days_away = date.days_since(self.now.day());
+        game.clock.current_date = self.now.add_days(days_away).into();
     }
 
     fn put_back(self, game: &mut Game) {
-        game.clock.current_date = self.now;
+        game.clock.current_date = self.now.into();
         game.messages = self.messages;
         game.news = self.news;
         game.emitted_events = self.emitted_events;

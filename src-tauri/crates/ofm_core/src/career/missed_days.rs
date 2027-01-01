@@ -74,7 +74,7 @@ pub(super) fn count_missed_days_as_played(game: &mut Game, club_id: &str) -> boo
 /// Prepares the days the career missed, hands them to `spend`, and brings the boards up to what is
 /// left of each season. Does nothing, and never calls `spend`, when no match was missed.
 fn spend_missed_days(game: &mut Game, spend: impl FnOnce(&mut Game, Range<Day>)) {
-    let opening = Day::from(game.clock.current_date.date_naive());
+    let opening = game.clock.today();
     let Some(first_day) = first_missed_day(game, opening) else {
         return;
     };

@@ -15,7 +15,7 @@ use super::{
     club_league_table, is_season_complete, rollover_division, season_tables, staff_market,
 };
 use crate::game::Game;
-use domain::date::Day;
+use domain::date::{Day, Moment};
 use domain::league::FixtureStatus;
 use domain::player::CareerEntry;
 
@@ -187,7 +187,7 @@ fn first_year_began_on(game: &Game) -> Day {
 }
 
 fn first_day(game: &Game) -> Day {
-    game.clock.start_date.date_naive().into()
+    Moment::from(game.clock.start_date).day()
 }
 
 /// Leaves the next run to its anniversary once the country that decided the last one has had its

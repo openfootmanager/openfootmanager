@@ -130,7 +130,7 @@ fn set_back(copy: &mut Game, year: i32) {
 
     let first_of_july = domain::age::season_midpoint(year);
     copy.clock = GameClock::at(first_of_july.noon());
-    let opening = copy.clock.current_date;
+    let opening = copy.clock.today();
     let of_this_world: HashSet<String> = copy.competitions.iter().map(|c| c.id.clone()).collect();
     crate::world::rebuild_competitions_for_management_date(copy, opening);
     // It adds the state championships a world with Brazilian clubs is missing. This one has none.

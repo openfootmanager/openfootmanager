@@ -6,7 +6,7 @@
 //! The Tauri layer and the season harness both build their games here, so a world a player starts
 //! and a world a test plays are assembled by the same code.
 
-use chrono::Datelike;
+use domain::date::{Day, Moment};
 use domain::league::League;
 use domain::manager::Manager;
 use domain::stats::StatsState;
@@ -57,7 +57,7 @@ pub fn build_game_from_imported_world_with_progress(
     reputation_basis: ReputationBasis<'_>,
     on_progress: &mut (dyn FnMut(Progress) + Send),
 ) -> (Game, StatsState) {
-    let opening_year = u32::try_from(clock.start_date.year())
+    let opening_year = u32::try_from(Moment::from(clock.start_date).day().year())
         .unwrap_or_else(|_| crate::generator::default_opening_year());
     crate::generator::normalize_imported_world_for_career_start(&mut world, opening_year);
     build_game_from_world_data_with_progress(
@@ -101,7 +101,7 @@ pub fn build_game_from_world_data_with_progress(
     // Resolve any authored competition definitions while we still hold the
     // world (validation already passed at load). These replace the auto-built
     // foundation competitions.
-    let game_start = clock.start_date;
+    let game_start = Moment::from(clock.start_date);
     // The game's seed: the world's own when it was generated from one, a fresh draw for a world
     // nothing seeded (an import, a package).
     let seed = world
@@ -116,7 +116,7 @@ pub fn build_game_from_world_data_with_progress(
                 &world,
                 reputation_basis,
                 crate::world::preseason_league_year(&clock),
-                game_start.date_naive().into(),
+                game_start.day(),
             )
         })
         .unwrap_or_default();
@@ -387,10 +387,9 @@ mod tests {
     }
 
     fn assert_windows(game: &Game, country: &str, year: i32) {
-        use chrono::NaiveDate;
-        let date = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        let date = |y, m, d| Day::from_ymd(y, m, d).unwrap();
         let [opening, closing] = halves(game, country);
-        let dates = |half: &League, first: NaiveDate, last: NaiveDate| {
+        let dates = |half: &League, first: Day, last: Day| {
             let end = half.calendar.as_ref().unwrap().season.window_end.unwrap();
             assert_eq!((end.month, end.day), (last.month() as u8, last.day() as u8));
             assert_eq!(
@@ -403,7 +402,7 @@ mod tests {
                 .iter()
                 .filter(|f| f.counts_for_league_standings())
             {
-                let day = NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").unwrap();
+                let day = Day::parse_lenient(&fixture.date).unwrap();
                 assert!(
                     (first..=last).contains(&day),
                     "{} on {day} outside {first} to {last}",
@@ -432,7 +431,7 @@ mod tests {
             assert!(cup.participant_ids.contains(&club));
             assert!(!cup.fixtures.is_empty());
         }
-        let today = game.clock.current_date.date_naive().into();
+        let today = game.clock.today();
         let blackout = crate::national_team::international_blackout_around(game, today);
         assert!(!blackout.is_empty());
         for half in halves(game, country) {
@@ -441,7 +440,7 @@ mod tests {
                 .iter()
                 .filter(|f| f.counts_for_league_standings())
             {
-                let day = domain::date::Day::parse_strict(&fixture.date).unwrap();
+                let day = Day::parse_strict(&fixture.date).unwrap();
                 assert!(!blackout.contains(&day), "{} on {day:?}", half.id);
             }
         }

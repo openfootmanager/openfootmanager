@@ -206,9 +206,9 @@ fn opening_a_brazilian_career_dates_no_contract_after_the_opening_date() {
 
     date_opening_contracts(&mut game, Some("br-a"));
 
-    let opening = game.clock.current_date.date_naive();
+    let opening = game.clock.today();
     assert_eq!(
-        opening.to_string(),
+        opening.to_iso(),
         "2031-12-15",
         "the clock should have been aligned to the Brazilian club's season"
     );

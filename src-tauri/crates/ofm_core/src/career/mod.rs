@@ -90,7 +90,7 @@ fn align_clock_to_club_season(game: &mut Game, team_id: &str) {
     {
         game.clock.current_date = actual_start.into();
         game.clock.start_date = actual_start.into();
-        rebuild_competitions_for_management_date(game, actual_start.into());
+        rebuild_competitions_for_management_date(game, actual_start.day());
         game.national_teams.clear();
         // Noted on the date the world was built on, which is after the one the career opens on.
         for player in &mut game.players {

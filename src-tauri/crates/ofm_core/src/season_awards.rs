@@ -222,7 +222,7 @@ fn build_player_award_contexts<'a>(
     game: &'a Game,
     division: Option<&League>,
 ) -> Vec<PlayerAwardContext<'a>> {
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     let matches_played_by_club = matches_played_by_club(game, division);
     let division_clubs = division.map(division_team_ids);
     let context = |player_id: &'a str,
