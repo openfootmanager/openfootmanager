@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -129,6 +129,22 @@ describe("the nationality list with the keyboard", () => {
     expect(screen.getByText("menu.noResults")).toBeInTheDocument();
     expect(submit).not.toHaveBeenCalled();
     expect(await search()).toHaveFocus();
+  });
+
+  /**
+   * Given text being composed in the search field, as in Chinese
+   * When Enter confirms it, marked by isComposing or by the older keyCode 229
+   * Then the key is left to the input method and no country is chosen
+   */
+  it("leaves Enter to the input method while text is composed", async () => {
+    await openWithKeyboard();
+    const searchField = await search();
+
+    // fireEvent answers false when a handler prevented the key's default.
+    expect(fireEvent.keyDown(searchField, { key: "Enter", isComposing: true })).toBe(true);
+    expect(fireEvent.keyDown(searchField, { key: "Enter", keyCode: 229 })).toBe(true);
+
+    expect(list()).toBeInTheDocument();
   });
 
   /**

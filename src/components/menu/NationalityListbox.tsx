@@ -72,11 +72,7 @@ export function NationalityListbox({
             onSearch(event.target.value);
             setActive(0);
           }}
-          onKeyDown={(event) => {
-            // The field sits in the career form, which Enter would submit when no country matches.
-            if (event.key === "Enter") event.preventDefault();
-            onKeyDown(event);
-          }}
+          onKeyDown={onKeyDown}
           className={`w-full rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900 transition-colors placeholder:text-gray-400 focus:border-primary-500 dark:border-navy-600 dark:bg-navy-800 dark:text-white dark:placeholder:text-gray-500 ${PANEL_FOCUS_RING}`}
         />
       </div>
