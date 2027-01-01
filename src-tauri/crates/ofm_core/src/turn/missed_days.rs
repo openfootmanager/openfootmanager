@@ -361,8 +361,7 @@ impl SetAside {
 
     /// `date`, at the time of day the clock showed.
     fn turn_the_clock_to(&self, game: &mut Game, date: Day) {
-        let days_away = date.days_since(self.now.day());
-        game.clock.current_date = self.now.add_days(days_away);
+        game.clock.current_date = self.now.on_day(date);
     }
 
     fn put_back(self, game: &mut Game) {

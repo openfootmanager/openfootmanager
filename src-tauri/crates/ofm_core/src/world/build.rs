@@ -6,7 +6,6 @@
 //! The Tauri layer and the season harness both build their games here, so a world a player starts
 //! and a world a test plays are assembled by the same code.
 
-use domain::date::Day;
 use domain::league::League;
 use domain::manager::Manager;
 use domain::stats::StatsState;
@@ -240,6 +239,7 @@ mod tests {
     use super::*;
     use crate::generator::{DefinitionSources, WorldGenConfig, generate_world_data_seeded_with};
     use crate::world::start_date_for_year;
+    use domain::date::Day;
 
     fn manager() -> Manager {
         Manager::new(

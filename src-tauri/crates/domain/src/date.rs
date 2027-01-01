@@ -200,6 +200,12 @@ impl Moment {
         self.0.timestamp()
     }
 
+    /// The same time of day on `day`. Not a shift by days: that turns a leap second into another
+    /// second, and can land on the day after.
+    pub fn on_day(self, day: Day) -> Self {
+        Self(day.0.and_time(self.0.time()).and_utc())
+    }
+
     /// Panics on overflow, as advancing the game clock always has.
     pub fn add_days(self, days: i64) -> Self {
         Self(self.0 + Duration::days(days))
@@ -480,6 +486,19 @@ mod tests {
                 let json = format!(r#""{text}""#);
                 assert_eq!(serde_json::from_str::<Moment>(&json).unwrap(), value);
                 assert_eq!(serde_json::to_string(&value).unwrap(), format!(r#""{z}""#));
+            }
+        }
+    }
+
+    /// Given the last second of a day, a leap second too, when put on another day, then it keeps its time.
+    #[test]
+    fn another_day_keeps_the_time_to_the_leap_second() {
+        for time in ["00:00:00", "23:59:59.999", "23:59:60"] {
+            let at = Moment::parse_rfc3339(&format!("2016-12-31T{time}Z")).unwrap();
+            for other in ["2016-12-29", "2017-01-02"] {
+                let moved = at.on_day(day(other));
+                assert_eq!(moved.day(), day(other));
+                assert_eq!(moved.to_rfc3339_z(), format!("{other}T{time}Z"));
             }
         }
     }
