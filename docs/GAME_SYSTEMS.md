@@ -851,7 +851,8 @@ Both leave in the yearly work, and both are archived as retired.
 **A youngster of 21.** Whoever is still in an academy when the yearly work runs and is 21 by then has
 had his last season there. He becomes a senior at his club, the player's included, if his rating or
 potential is 77 or more, or if another club paid a fee for him. Every other one leaves the game, after the
-computer clubs have planned their squads and had their last chance to promote him.
+computer clubs have planned their squads and had their last chance to promote him. A youngster whose sale
+is agreed and waits for the transfer window stays too, whichever clubs made the deal.
 
 An academy season ends with the yearly work, not with a league. After a manager's move abroad that is
 the anniversary, so a season's end that does not run the work lets nobody go, and nobody is judged

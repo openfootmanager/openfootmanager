@@ -16,6 +16,7 @@ use domain::player::Player;
 
 use crate::game::Game;
 use crate::leaving_the_game::has_outgrown_the_academy;
+use crate::transfers::has_pending_transfer_registration;
 
 /// The letter comes this many days before the academy season ends.
 const NOTICE_DAYS: i64 = 90;
@@ -24,7 +25,8 @@ const NOTICE_DAYS: i64 = 90;
 const SHORTEST_NOTICE_DAYS: i64 = 30;
 
 /// Announce each youngster of the manager's club who will be too old for the academy when the world
-/// next turns a year older. Called every day; each is announced once a season.
+/// next turns a year older. One whose sale is agreed has a club already and gets no letter, unless the
+/// deal falls through in time for one. Called every day; each is announced once a season.
 pub(crate) fn announce_last_seasons(game: &mut Game) {
     let Some(club_id) = game.manager.team_id.clone() else {
         return;
@@ -42,6 +44,7 @@ pub(crate) fn announce_last_seasons(game: &mut Game) {
         .filter(|player| player.team_id.is_some())
         .filter(|player| player.contract_club_id() == Some(club_id.as_str()))
         .filter(|player| has_outgrown_the_academy(player, ends_on.into()))
+        .filter(|player| !has_pending_transfer_registration(player))
         .map(|player| last_season_letter(game, player, &club_id, today))
         .collect();
     crate::inbox::emit_all(game, letters);
@@ -130,7 +133,7 @@ fn letter(id: String, date: Day) -> InboxMessage {
 mod tests {
     use super::*;
     use crate::end_of_season::{RunAt, expected_yearly_run, run_the_worlds_year};
-    use crate::squad_planning::test_fixtures::{academy, found, world};
+    use crate::squad_planning::test_fixtures::{academy, agree_a_sale, found, world};
     use domain::player::{Position, SquadRole};
 
     /// The fixtures' career opens on 3 August 2026, and its year turns twelve months later. Someone
@@ -155,6 +158,10 @@ mod tests {
         let today = game.clock.today();
         let season = u32::try_from(today.year()).unwrap();
         run_the_worlds_year(game, today, season, RunAt::SeasonEnd);
+    }
+
+    fn find<'a>(game: &'a mut Game, id: &str) -> &'a mut Player {
+        game.players.iter_mut().find(|p| p.id == id).unwrap()
     }
 
     fn letters<'a>(game: &'a Game, subject_key: &str) -> Vec<&'a InboxMessage> {
@@ -251,8 +258,7 @@ mod tests {
         );
         go_to_days_before_the_year_turns(&mut game, 90);
         announce_last_seasons(&mut game);
-        let promoted = game.players.iter_mut().find(|p| p.id == "promoted");
-        promoted.unwrap().squad_role = SquadRole::Senior;
+        find(&mut game, "promoted").squad_role = SquadRole::Senior;
 
         a_year_turns(&mut game);
 
@@ -279,6 +285,40 @@ mod tests {
         assert_eq!(last_season_letters(&game).len(), 1);
         a_year_turns(&mut game);
         assert!(!is_in_the_game(&game, "youngster"));
+    }
+
+    /// Given a youngster the manager was told about, and then agreed to sell when the window opens
+    /// When the year turns
+    /// Then he is still in the academy: the deal waits for him
+    #[test]
+    fn a_youngster_the_manager_has_agreed_to_sell_stays_for_the_deal() {
+        let mut game = with_youngsters("user", &[("youngster", (50, 60), 20)]);
+        go_to_days_before_the_year_turns(&mut game, 90);
+        announce_last_seasons(&mut game);
+        assert_eq!(last_season_letters(&game).len(), 1);
+        agree_a_sale(find(&mut game, "youngster"), "ai");
+
+        a_year_turns(&mut game);
+
+        assert_eq!(found(&game, "youngster").squad_role, SquadRole::Youth);
+    }
+
+    /// Given a youngster the manager has agreed to sell, who will be 21 when the year turns
+    /// When 90 days are left, and the deal falls through with 60 left
+    /// Then no letter comes on the first day, and one comes on the second
+    #[test]
+    fn a_youngster_already_sold_gets_a_letter_only_if_the_deal_falls_through() {
+        let mut game = with_youngsters("user", &[("youngster", (50, 60), 20)]);
+        agree_a_sale(find(&mut game, "youngster"), "ai");
+
+        go_to_days_before_the_year_turns(&mut game, 90);
+        announce_last_seasons(&mut game);
+        assert!(last_season_letters(&game).is_empty());
+
+        find(&mut game, "youngster").transfer_offers.clear();
+        go_to_days_before_the_year_turns(&mut game, 60);
+        announce_last_seasons(&mut game);
+        assert_eq!(last_season_letters(&game).len(), 1);
     }
 
     /// Given a letter the manager deleted

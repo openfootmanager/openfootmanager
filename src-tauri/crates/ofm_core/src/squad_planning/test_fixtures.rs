@@ -76,6 +76,15 @@ pub(crate) fn waiting_for(days: i64, mut agent: Player) -> Player {
     agent
 }
 
+/// Has `player`'s club agree to sell him to `buyer` when the window opens.
+pub(crate) fn agree_a_sale(player: &mut Player, buyer: &str) {
+    let offer = serde_json::from_value(serde_json::json!({
+        "id": "agreed_sale", "from_team_id": buyer, "fee": 100_000, "wage_offered": 1_000,
+        "status": "PendingRegistration", "date": "2026-08-01"
+    }));
+    player.transfer_offers.push(offer.unwrap());
+}
+
 fn team(id: &str) -> Team {
     let mut team = Team::new(
         id.to_string(),

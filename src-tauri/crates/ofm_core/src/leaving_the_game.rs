@@ -15,6 +15,7 @@ use crate::end_of_season::RunAt;
 use crate::game::Game;
 use crate::player_tier::{B_TIER_MIN_RATING, is_a_tier};
 use crate::roster::YOUTH_ACADEMY_MAX_AGE;
+use crate::transfers::has_pending_transfer_registration;
 use crate::without_a_club::days_without_a_club;
 use crate::world_cup::{TOPPED_UP_POOL, nation_of};
 
@@ -41,8 +42,9 @@ pub(crate) fn before_the_clubs_plan(game: &mut Game, date: Day, season: u32, at:
 }
 
 /// The part that comes after: the youngsters who have outgrown the academy, and whom no club
-/// promoted when it planned, leave the game. The user's go only once a letter has said
-/// so, and another one says who went.
+/// promoted when it planned, leave the game. One whose sale is agreed stays: a club has picked him,
+/// and the deal only waits for the window. The user's go only once a letter has said so, and another
+/// one says who went.
 pub(crate) fn after_the_clubs_planned(game: &mut Game, date: Day, season: u32, at: RunAt) {
     let at_a_world_cup = players_at_a_world_cup(game);
     let leaving: Vec<usize> = game
@@ -51,6 +53,7 @@ pub(crate) fn after_the_clubs_planned(game: &mut Game, date: Day, season: u32, a
         .enumerate()
         .filter(|(_, player)| has_outgrown_the_academy(player, date.into()))
         .filter(|(_, player)| !moves_up_by_himself(player))
+        .filter(|(_, player)| !has_pending_transfer_registration(player))
         .filter(|(_, player)| {
             !is_the_users(game, player) || crate::last_academy_season::was_announced(game, player)
         })
@@ -156,9 +159,9 @@ mod tests {
     use super::*;
     use crate::end_of_season::run_the_worlds_year;
     use crate::squad_planning::test_fixtures::{
-        academy, found, free_agent, player, waiting_for, world,
+        academy, agree_a_sale, found, free_agent, player, waiting_for, world,
     };
-    use domain::player::{CareerEntry, PlayerMovementEntry, Position};
+    use domain::player::{CareerEntry, PlayerMovementEntry, Position, TransferOfferStatus};
 
     const SEASON: u32 = 2026;
 
@@ -268,6 +271,25 @@ mod tests {
             Some(SquadRole::Senior)
         );
         assert_eq!(after(PlayerMovementKind::LoanStart), None);
+    }
+
+    /// Given the same youngster, whom the user has agreed to buy when the window opens
+    /// When a year turns
+    /// Then he is still in the academy he comes from, and the deal still stands
+    #[test]
+    fn a_youngster_the_user_has_agreed_to_buy_stays_for_the_deal() {
+        let mut youngster = of_21((66, 72));
+        agree_a_sale(&mut youngster, "user");
+
+        let game = after_a_year(youngster);
+
+        let bought = found(&game, "youngster");
+        assert_eq!(bought.team_id.as_deref(), Some("ai"));
+        assert_eq!(bought.squad_role, SquadRole::Youth);
+        assert_eq!(
+            bought.transfer_offers[0].status,
+            TransferOfferStatus::PendingRegistration
+        );
     }
 
     /// Given a club with a gap in goal, and its keeper of 21 rated 66 with a potential of 72
