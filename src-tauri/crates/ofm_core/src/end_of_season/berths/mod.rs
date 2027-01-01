@@ -42,8 +42,13 @@ fn division_changes(competitions: &[League], timing: Timing) -> Vec<DivisionPlan
 
 /// Until both tables finish there is no movement plan to inspect. Follow declared
 /// promotion routes first so neither end loses its results before the exchange. An older save can
-/// have renewed one end alone: until that new season begins, its results are gone already.
-pub(super) fn wait_for_exchange_partners(tables: &[League], waiting: &mut HashSet<String>) {
+/// have renewed one end alone: until that new season begins, its results are gone already. In a career
+/// with `no_season_end_yet` a later season is only one that opens in the next year.
+pub(super) fn wait_for_exchange_partners(
+    tables: &[League],
+    no_season_end_yet: bool,
+    waiting: &mut HashSet<String>,
+) {
     let leagues: std::collections::HashMap<_, _> = tables
         .iter()
         .filter(|table| crate::world::ladder::is_ladder_table(table))
@@ -56,7 +61,9 @@ pub(super) fn wait_for_exchange_partners(tables: &[League], waiting: &mut HashSe
         .map(country_key)
         .collect();
     let renewed_alone = |table: &League, partner: &League| {
-        table.season > partner.season && !under_way.contains(country_key(table))
+        !no_season_end_yet
+            && table.season > partner.season
+            && !under_way.contains(country_key(table))
     };
     let divisions =
         std::cell::LazyCell::new(|| crate::world::ladder::league_divisions(tables.iter()));
@@ -178,7 +185,7 @@ mod tests {
             .berths
             .push(test_support::position_berth("last", 1, 1));
         let mut waiting = HashSet::from([String::from("last")]);
-        wait_for_exchange_partners(&[first, last], &mut waiting);
+        wait_for_exchange_partners(&[first, last], false, &mut waiting);
         assert!(!waiting.contains("first"));
     }
 }
