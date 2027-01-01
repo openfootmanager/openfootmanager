@@ -65,6 +65,34 @@ fn retired_player_creates_manager_candidate_with_deterministic_id() {
     );
 }
 
+/// Given two retirees of one ability, one with the three seasons a new world records and one with twelve
+/// When the season ends
+/// Then both start managing with the same reputation: the record is short because the world is new
+#[test]
+fn a_short_record_does_not_lower_a_retirees_standing() {
+    let mut game = make_completed_season_game();
+    for (id, seasons) in [("recent", 3), ("long", 12)] {
+        let mut player = make_retired_player(id);
+        let season = player.career[0].clone();
+        player.career = (1..=seasons)
+            .map(|year| domain::player::CareerEntry {
+                season: year,
+                ..season.clone()
+            })
+            .collect();
+        game.players.push(player);
+    }
+
+    process_end_of_season(&mut game);
+
+    let standing = |id: &str| {
+        let id = format!("mgr_retired_{id}");
+        let manager = game.managers.iter().find(|manager| manager.id == id);
+        manager.expect("he is on the market").reputation
+    };
+    assert_eq!(standing("recent"), standing("long"));
+}
+
 #[test]
 fn retired_player_creates_scout_candidate_with_deterministic_id() {
     let mut game = make_completed_season_game();
