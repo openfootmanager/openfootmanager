@@ -5980,6 +5980,138 @@ mod tests {
         );
     }
 
+    /// Given a long career saved under another name, when nobody else retires,
+    /// then the new file already holds everyone and the archive needs no write access.
+    #[test]
+    fn a_second_save_needs_no_writes_to_an_unchanged_archive() {
+        use crate::repositories::retired_player_repo;
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(dir.path()).unwrap();
+        let mut game = sample_game();
+        let veteran = archived_veteran("old", "Ada Old");
+        game.retired_players = (0..2_000)
+            .map(|n| {
+                let mut player = veteran.clone();
+                player.id = format!("old-{n:04}");
+                player
+            })
+            .collect();
+        let original = manager.create_save(&game, "Original").unwrap();
+        let loaded = manager.load_game(&original).unwrap();
+        let copy = manager.create_save(&loaded, "Copy").unwrap();
+
+        let reader = rusqlite::Connection::open(manager.save_db_path(&copy).unwrap()).unwrap();
+        assert_eq!(
+            retired_player_repo::load_retired_players(&reader).unwrap(),
+            game.retired_players
+        );
+        // Even an ignored insert or a delete matching no rows requires write access.
+        reader.pragma_update(None, "query_only", true).unwrap();
+        retired_player_repo::archive_retired_players(&reader, &loaded.retired_players).unwrap();
+    }
+
+    /// Given an old roster still listing someone already archived,
+    /// when load repairs it, then his roster row goes without another attempt to archive him.
+    #[test]
+    fn a_stale_roster_copy_is_removed_without_archiving_him_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(dir.path()).unwrap();
+        let (game, player_id) = game_with_a_retiree_on_the_roster();
+        let id = manager.create_save(&game, "Old career").unwrap();
+        let path = manager.save_db_path(&id).unwrap();
+        let original = archived_veteran(&player_id, "Original");
+        let writer = rusqlite::Connection::open(&path).unwrap();
+        writer
+            .execute(
+                "INSERT INTO retired_players (player_id, record_json) VALUES (?1, ?2)",
+                params![player_id, serde_json::to_string(&original).unwrap()],
+            )
+            .unwrap();
+        writer
+            .execute_batch(
+                "CREATE TRIGGER existing_record BEFORE INSERT ON retired_players
+             BEGIN SELECT RAISE(ABORT, 'already archived'); END;",
+            )
+            .unwrap();
+        drop(writer);
+
+        manager.load_game(&id).unwrap();
+
+        let reader = rusqlite::Connection::open(path).unwrap();
+        assert_eq!(
+            rows(
+                &reader,
+                "SELECT COUNT(*) FROM players WHERE id = ?1",
+                &player_id
+            ),
+            0
+        );
+        assert_eq!(
+            crate::repositories::retired_player_repo::load_retired_players(&reader).unwrap(),
+            vec![original]
+        );
+    }
+
+    /// Given a saved retiree and one new departure, when the career is saved again,
+    /// then only the new record is attempted and the departing player's shirt is freed.
+    #[test]
+    fn only_the_new_retiree_is_sent_to_the_archive() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(dir.path()).unwrap();
+        let mut game = sample_game();
+        game.retired_players
+            .push(archived_veteran("old", "Ada Old"));
+        let id = manager.create_save(&game, "Archive").unwrap();
+        let path = manager.save_db_path(&id).unwrap();
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE attempts (id TEXT);
+             CREATE TRIGGER count_attempts BEFORE INSERT ON retired_players
+             BEGIN INSERT INTO attempts VALUES (NEW.player_id); END;",
+            )
+            .unwrap();
+        let leaving = game.players.remove(0);
+        game.retired_players
+            .insert(0, archived_veteran(&leaving.id, "Bo New"));
+
+        manager.save_game(&game, &id).unwrap();
+
+        let reader = rusqlite::Connection::open(path).unwrap();
+        assert_eq!(
+            rows(
+                &reader,
+                "SELECT COUNT(*) FROM attempts WHERE id = ?1",
+                "old"
+            ),
+            0
+        );
+        assert_eq!(
+            rows(
+                &reader,
+                "SELECT COUNT(*) FROM attempts WHERE id = ?1",
+                &leaving.id
+            ),
+            1
+        );
+        assert_eq!(
+            rows(
+                &reader,
+                "SELECT COUNT(*) FROM players WHERE id = ?1",
+                &leaving.id
+            ),
+            0
+        );
+        assert_eq!(
+            rows(
+                &reader,
+                "SELECT COUNT(*) FROM retired_players WHERE player_id = ?1",
+                &leaving.id
+            ),
+            1
+        );
+    }
+
     /// Given a saved archive, when the career is loaded, then every field of every record survives.
     #[test]
     fn the_retired_archive_survives_save_and_load() {
