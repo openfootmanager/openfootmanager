@@ -1,8 +1,9 @@
 import { choiceContrast } from "../ui/contrast";
-import { useId } from "react";
+import { type Ref, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, Spinner } from "../ui";
 import { X, ChevronRight, Globe, Users, ArrowLeft, Trophy, Package } from "lucide-react";
+import MissedDaysBar, { type ShowMissedDays } from "../MissedDaysBar";
 import type { CareerStartPhase } from "./CreateManagerForm";
 
 // ---------------------------------------------------------------------------
@@ -87,6 +88,8 @@ function StepIndicator({ current }: { current: 2 | 3 }) {
 
 interface GenerationStepProps {
   isStarting: boolean;
+  /** Hears of each day played of the seasons before the career, and of null when they are over. */
+  showPastDays?: Ref<ShowMissedDays>;
   startYear: number;
   startPhase: CareerStartPhase;
   historyDepthYears: number;
@@ -104,6 +107,7 @@ interface GenerationStepProps {
 
 export default function GenerationStep({
   isStarting,
+  showPastDays,
   startYear,
   startPhase,
   historyDepthYears,
@@ -143,6 +147,7 @@ export default function GenerationStep({
         <button
           type="button"
           onClick={onClose}
+          aria-label={t("common.close")}
           className="text-gray-400 hover:text-gray-700 dark:hover:text-white transition-colors p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-navy-600"
         >
           <X className="w-5 h-5" />
@@ -267,6 +272,8 @@ export default function GenerationStep({
           </div>
         </div>
       )}
+
+      <MissedDaysBar ref={showPastDays} label={t("worldSelect.playingPastSeasons")} />
 
       <Button
         variant="primary"

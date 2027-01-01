@@ -81,6 +81,7 @@
     "competitionsErrorsTitle": "Этот файл турниров нельзя использовать:",
     "startCareer": "Начать карьеру",
     "creatingWorld": "Создание мира...",
+    "playingPastSeasons": "Проводятся матчи трёх последних сезонов",
     "teams": "{{count}} команд",
     "players": "{{count}} игроков",
     "randomWorld": "Случайный мир",

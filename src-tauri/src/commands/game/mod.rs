@@ -70,6 +70,9 @@ pub(crate) struct NewGameRequest {
 /// Step 1: Create manager + generate world. No team assigned yet.
 /// Returns the Game object so the frontend can show team selection.
 /// world_source: "random" (default) or a file path to a JSON world database.
+///
+/// `on_progress` hears of each day played of the seasons before the career, and nothing when the world
+/// gets no past.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn start_new_game(
@@ -83,6 +86,7 @@ pub async fn start_new_game(
     world_source: Option<String>,
     competition_definitions_json: Option<String>,
     package_ids: Option<Vec<String>>,
+    on_progress: Channel<Progress>,
 ) -> Result<Game, String> {
     let environment = StartEnvironment {
         packages_dir: app_handle
@@ -106,7 +110,7 @@ pub async fn start_new_game(
             package_ids,
         },
         &environment,
-        |_| {},
+        shown_on(on_progress, "start_new_game"),
     )
 }
 

@@ -81,6 +81,7 @@
     "competitionsErrorsTitle": "无法使用此赛事文件：",
     "startCareer": "开始生涯",
     "creatingWorld": "正在创建世界...",
+    "playingPastSeasons": "正在进行最近三个赛季的比赛",
     "teams": "{{count}} 支球队",
     "players": "{{count}} 名球员",
     "randomWorld": "随机世界",

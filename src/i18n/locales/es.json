@@ -81,6 +81,7 @@
     "competitionsErrorsTitle": "Este archivo de competiciones no se puede usar:",
     "startCareer": "Iniciar Carrera",
     "creatingWorld": "Creando Mundo...",
+    "playingPastSeasons": "Jugando las tres últimas temporadas",
     "teams": "{{count}} equipos",
     "players": "{{count}} jugadores",
     "randomWorld": "Mundo Aleatorio",

@@ -81,6 +81,7 @@
     "competitionsErrorsTitle": "This competitions file can't be used:",
     "startCareer": "Start Career",
     "creatingWorld": "Creating World...",
+    "playingPastSeasons": "Playing the last three seasons",
     "teams": "{{count}} teams",
     "players": "{{count}} players",
     "randomWorld": "Random World",
