@@ -65,8 +65,8 @@ pub enum CoachingSpecialization {
     Tactics,     // Boosts Tactical training
     Defending,   // Boosts Defending training
     Attacking,   // Boosts Attacking training
-    GoalKeeping, // Boosts GK-specific development
-    Youth,       // Boosts young player development
+    GoalKeeping, // Shown on the staff list. No training focus matches it.
+    Youth,       // Also listed at the academy. No training focus matches it.
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
