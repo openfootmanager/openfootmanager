@@ -928,6 +928,8 @@ describe("MatchLive, when the manager's side loses a player", () => {
     expect(board()).toBeInTheDocument();
 
     endTheMatch();
+    await settle();
+    // The hand-over timer starts only once the finished match is drawn.
     await play(700);
 
     expect(screen.queryByRole("dialog")).toBeNull();
