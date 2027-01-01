@@ -20,6 +20,7 @@ import {
 } from "../../lib/fixtures";
 import { competitionDisplayName } from "../../lib/competitionName";
 import { sortedStandings } from "../../lib/standings";
+import { useFinalTable } from "../../hooks/useFinalTable";
 import type { GameStateData, LeagueData } from "../../store/gameStore";
 import {
   fetchSchedule,
@@ -32,6 +33,8 @@ import { Badge, Card, CardBody, Select, StandingsLegend, StandingsPosition } fro
 import ScheduleCalendarGrid from "./ScheduleCalendarGrid";
 import FixtureRow from "../match/FixtureRow";
 import MatchReportWindow from "../match/MatchReportWindow";
+import FinalTableNote from "../tournaments/FinalTableNote";
+import PreseasonCard from "../tournaments/PreseasonCard";
 
 interface ScheduleTabProps {
   gameState: GameStateData;
@@ -104,6 +107,7 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
     careerToken,
     gameState.clock.current_date,
   );
+  const finalTable = useFinalTable(gameState, selectedCompetition?.id);
   const sliceCompetition = choices.find((c) => c.id === slice?.competition_id);
   const sliceCompetitionName = sliceCompetition
     ? competitionDisplayName(sliceCompetition, t)
@@ -164,25 +168,10 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
   return (
     <div>
       {isPreseason && (
-        <Card accent="accent" className="mb-5">
-          <CardBody>
-            <div className="flex flex-col gap-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="accent" size="sm">
-                  {t(`season.phases.${seasonContext.phase}`)}
-                </Badge>
-                <span className="text-sm font-heading font-bold text-gray-800 dark:text-gray-100">
-                  {seasonContext.season_start
-                    ? t("season.startsOn", { date: formatMatchDate(seasonContext.season_start) })
-                    : t("season.noOpener")}
-                </span>
-              </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                {t("season.standingsLocked")}
-              </p>
-            </div>
-          </CardBody>
-        </Card>
+        <PreseasonCard
+          seasonContext={seasonContext}
+          hint={finalTable ? null : t("season.standingsLocked")}
+        />
       )}
 
       <div className="mb-5 flex flex-wrap gap-2">
@@ -254,11 +243,14 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
         />
       )}
 
+      {view === "standings" && finalTable && (
+        <FinalTableNote newSeasonStartsOn={finalTable.newSeasonStartsOn} />
+      )}
       {view === "standings" && (
         <StandingsView
-          competition={selectedCompetition}
+          competition={finalTable?.league ?? selectedCompetition}
           userTeamId={userTeamId ?? null}
-          isPreseason={isPreseason}
+          isPreseason={isPreseason && !finalTable}
           seasonContext={seasonContext}
           onSelectTeam={onSelectTeam}
           buildTeamMenuItem={buildTeamMenuItem}
