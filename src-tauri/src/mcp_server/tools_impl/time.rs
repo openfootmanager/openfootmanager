@@ -5,10 +5,10 @@ use mcp_results::time::{
     YourMatch,
 };
 
-use crate::application::time_blockers::stopping_blockers;
+use crate::application::time_blockers::{stopping_blockers, TimeBlocker};
 use crate::commands::time::AdvanceOutcome;
 use crate::mcp_server::context::McpContext;
-use crate::mcp_server::tools_impl::helpers::require_game;
+use crate::mcp_server::tools_impl::helpers::{require_game, serde_label};
 use crate::SaveManagerState;
 use ofm_core::game::Game;
 use ofm_core::state::StateManager;
@@ -284,19 +284,12 @@ pub(crate) fn blockers_of(game: &Game, live_match_in_progress: bool) -> Blockers
 }
 
 /// One blocker as the screen's check words it (`application::time_blockers`), as an agent reads it.
-fn blocker_of(blocker: &serde_json::Value) -> Blocker {
-    let text = |field: &str| {
-        blocker
-            .get(field)
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or_default()
-            .to_string()
-    };
+fn blocker_of(blocker: &TimeBlocker) -> Blocker {
     Blocker {
-        id: text("id"),
-        severity: text("severity"),
-        tab: text("tab"),
-        params: blocker.get("text_params").filter(|p| !p.is_null()).cloned(),
+        id: blocker.id.to_string(),
+        severity: serde_label(&blocker.severity),
+        tab: blocker.tab.to_string(),
+        params: Some(serde_json::json!(blocker.text_params)),
     }
 }
 
@@ -306,7 +299,9 @@ fn blocker_of(blocker: &serde_json::Value) -> Blocker {
 mod tests {
     use super::{
         auto_save_if_due, skip_moved_the_game, skip_outcome, standings_update, AdvanceOutcome,
+        TimeBlocker,
     };
+    use crate::application::time_blockers::BlockerSeverity;
     use crate::commands::wrapper_testkit::WrapperApp;
     use domain::date::Day;
     use domain::league::{League, StandingEntry};
@@ -540,12 +535,13 @@ mod tests {
         let response = AdvanceOutcome {
             action: "blocked",
             days_skipped: Some(2),
-            blockers: Some(vec![serde_json::json!({
-                "id": "injured_xi",
-                "severity": "warn",
-                "tab": "Squad",
-                "text_params": { "count": "1" },
-            })]),
+            blockers: Some(vec![TimeBlocker {
+                id: "injured_xi",
+                severity: BlockerSeverity::Warn,
+                tab: "Squad",
+                text_key: "notifications.blockers.injuredXi",
+                text_params: [("count", "1".to_string())].into(),
+            }]),
             ..Default::default()
         };
 

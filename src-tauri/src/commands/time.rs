@@ -7,7 +7,7 @@ use tauri::State;
 use crate::application::auto_save;
 use crate::application::time_advancement::advance_time_with_mode as advance_time_with_mode_service;
 pub use crate::application::time_advancement::AdvanceTimeWithModeResponse;
-use crate::application::time_blockers::stopping_blockers;
+use crate::application::time_blockers::{stopping_blockers, TimeBlocker};
 use ofm_core::advance_results::{collect_advance_results, AdvanceMatchResult};
 use ofm_core::game::Game;
 use ofm_core::state::{Career, StateManager};
@@ -20,7 +20,7 @@ pub struct AdvanceOutcome {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub date: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub blockers: Option<Vec<serde_json::Value>>,
+    pub blockers: Option<Vec<TimeBlocker>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub days_skipped: Option<u32>,
     /// Whether a skip that arrived did so on the user's match day, not out of days.
@@ -134,7 +134,7 @@ where
 #[tauri::command]
 pub fn check_blocking_actions(
     state: State<'_, Arc<StateManager>>,
-) -> Result<serde_json::Value, String> {
+) -> Result<Vec<TimeBlocker>, String> {
     log::debug!("[cmd] check_blocking_actions");
     let game = state
         .get_game(|g| g.clone())
@@ -146,7 +146,7 @@ pub fn check_blocking_actions(
         game.clock.today().to_iso(),
         blockers.len()
     );
-    Ok(serde_json::json!(blockers))
+    Ok(blockers)
 }
 
 #[tauri::command]
@@ -584,7 +584,6 @@ fn event_skip_recap(
 #[cfg(test)]
 mod tests {
     use super::{advance_time_with_mode_internal, continue_reached_attention_event};
-    use crate::application::time_blockers::compute_blocking_actions;
     use domain::date::{Day, Moment};
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus};
     use domain::manager::Manager;
@@ -650,6 +649,14 @@ mod tests {
     /// A reply as the screen receives it.
     fn as_sent(reply: impl serde::Serialize) -> Value {
         serde_json::to_value(reply).expect("a reply serializes")
+    }
+
+    /// Every blocker of `game`, the ones that only inform included, as the screen would receive it.
+    fn blockers_as_sent(game: &Game) -> Vec<Value> {
+        crate::application::time_blockers::compute_blocking_actions(game)
+            .into_iter()
+            .map(as_sent)
+            .collect()
     }
 
     /// Runs `advance` on `game`, and gives the text of its reply.
@@ -1368,13 +1375,13 @@ mod tests {
             game
         };
         assert!(
-            blocker_by_id(&compute_blocking_actions(&mail_only()), "urgent_messages").is_some(),
+            blocker_by_id(&blockers_as_sent(&mail_only()), "urgent_messages").is_some(),
             "the fixture should have the informational blocker"
         );
 
         let app = WrapperApp::new(mail_only(), false);
         let listed = super::check_blocking_actions(app.state()).expect("the check answers");
-        assert_eq!(listed, serde_json::json!([]), "{listed}");
+        assert!(listed.is_empty(), "{listed:?}");
 
         let state = StateManager::new();
         state.set_game(mail_only());
@@ -1411,9 +1418,8 @@ mod tests {
         let app = WrapperApp::new(game.clone(), false);
         let ui = super::check_blocking_actions(app.state()).expect("the check answers");
         let ui: Vec<(String, String, String)> = ui
-            .as_array()
-            .unwrap()
-            .iter()
+            .into_iter()
+            .map(as_sent)
             .map(|b| {
                 let field = |name: &str| b[name].as_str().unwrap().to_string();
                 (field("id"), field("severity"), field("tab"))
@@ -1987,7 +1993,7 @@ mod tests {
     fn healthy_squad_with_no_urgent_messages_has_no_blockers() {
         let game = make_game(11);
 
-        let blockers = compute_blocking_actions(&game);
+        let blockers = blockers_as_sent(&game);
 
         assert!(blockers.is_empty());
     }
@@ -2007,7 +2013,7 @@ mod tests {
             });
         }
 
-        let blockers = compute_blocking_actions(&game);
+        let blockers = blockers_as_sent(&game);
 
         let injured = blocker_by_id(&blockers, "injured_xi").unwrap();
         assert_eq!(
@@ -2066,7 +2072,7 @@ mod tests {
             days_remaining: 14,
         });
 
-        let blockers = compute_blocking_actions(&game);
+        let blockers = blockers_as_sent(&game);
 
         assert!(blocker_by_id(&blockers, "injured_xi").is_some());
         assert!(blocker_by_id(&blockers, "incomplete_xi").is_none());
@@ -2078,7 +2084,7 @@ mod tests {
         let mut game = make_game(11);
         mark_player_let_expire(&mut game, "p11");
 
-        let blockers = compute_blocking_actions(&game);
+        let blockers = blockers_as_sent(&game);
 
         let planned_exit = blocker_by_id(&blockers, "planned_contract_exit_crisis").unwrap();
         assert_eq!(
@@ -2114,7 +2120,7 @@ mod tests {
         let mut game = make_game(12);
         mark_player_let_expire(&mut game, "p12");
 
-        let blockers = compute_blocking_actions(&game);
+        let blockers = blockers_as_sent(&game);
 
         assert!(blocker_by_id(&blockers, "planned_contract_exit_crisis").is_none());
     }
@@ -2134,7 +2140,7 @@ mod tests {
             "p8".to_string(),
         ];
 
-        let blockers = compute_blocking_actions(&game);
+        let blockers = blockers_as_sent(&game);
 
         assert!(blocker_by_id(&blockers, "injured_xi").is_none());
         assert!(blocker_by_id(&blockers, "incomplete_xi").is_none());
@@ -2150,7 +2156,7 @@ mod tests {
             make_message("high", MessagePriority::High, false),
         ];
 
-        let blockers = compute_blocking_actions(&game);
+        let blockers = blockers_as_sent(&game);
 
         assert_eq!(blockers.len(), 1);
         let urgent = blocker_by_id(&blockers, "urgent_messages").unwrap();
@@ -2195,7 +2201,7 @@ mod tests {
         second_key_player.attributes.shooting = 91;
         second_key_player.attributes.dribbling = 89;
 
-        let blockers = compute_blocking_actions(&game);
+        let blockers = blockers_as_sent(&game);
 
         let contract_blocker = blocker_by_id(&blockers, "key_contract_risk").unwrap();
         assert_eq!(
@@ -2273,7 +2279,7 @@ mod tests {
         team.starting_xi_ids.clear();
         team.slot_positions = moved;
 
-        let blockers = compute_blocking_actions(&game);
+        let blockers = blockers_as_sent(&game);
 
         let risk =
             blocker_by_id(&blockers, "key_contract_risk").expect("a selected player expires");
@@ -2306,7 +2312,7 @@ mod tests {
         second_risk.stage_contract_end(Some("2025-09-01".to_string()));
         second_risk.stage_wage(25_000);
 
-        let blockers = compute_blocking_actions(&game);
+        let blockers = blockers_as_sent(&game);
 
         let finance_blocker = blocker_by_id(&blockers, "contract_wage_risk").unwrap();
         assert_eq!(
@@ -2382,7 +2388,7 @@ mod tests {
             }),
         });
 
-        let blockers = compute_blocking_actions(&game);
+        let blockers = blockers_as_sent(&game);
 
         assert!(blocker_by_id(&blockers, "key_contract_risk").is_none());
         assert!(blocker_by_id(&blockers, "contract_wage_risk").is_none());
