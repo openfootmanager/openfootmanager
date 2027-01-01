@@ -1,8 +1,8 @@
 //! Which season each competition is in on the day a career opens.
 //!
 //! The rule: a career that opens before the date its world was built on finds a country in last
-//! year's season while one of its leagues still has a round of it to play, and every other
-//! competition in this year's.
+//! year's season while one of its leagues, or of those it exchanges clubs with, still has a round of
+//! it to play, and every other competition in this year's.
 
 use std::collections::{HashMap, HashSet};
 
@@ -12,7 +12,7 @@ use domain::league::League;
 use super::is_before_the_worlds_date;
 use super::ladder::is_ladder_table;
 use super::plan::PRESEASON_ANCHOR_BUFFER_DAYS;
-use crate::end_of_season::country_key;
+use crate::end_of_season::{ExchangeLinks, country_key};
 use crate::generator::competition_def::clamped_season_day;
 use crate::generator::{next_season_start, start_date_at_game_open};
 use crate::schedule::{LEAGUE_MATCHDAY_GAP_DAYS, league_table_legs, round_robin_matchdays};
@@ -67,17 +67,26 @@ impl<'a> SeasonsUnderWay<'a> {
             })
             .map(|&league| country_key(league))
             .collect();
+        let links = ExchangeLinks::of(competitions, |_, _| true);
         for &league in &leagues {
             let country = country_key(league);
             if in_preseason.contains(country) {
                 continue;
             }
-            if let Some(began) = last_years_season_under_way(league, opening) {
-                // A second division or a cup can open a few days before the league that is still
-                // being played.
-                let beginning = began.add_days(-PRESEASON_ANCHOR_BUFFER_DAYS);
-                let earliest = seasons.by_country.entry(country).or_insert(beginning);
-                *earliest = beginning.min(*earliest);
+            let Some(began) = last_years_season_under_way(league, opening) else {
+                continue;
+            };
+            // A second division or a cup can open a few days before the league that is still
+            // being played.
+            let beginning = began.add_days(-PRESEASON_ANCHOR_BUFFER_DAYS);
+            let mut in_that_season = HashSet::from([country.to_string()]);
+            links.spread(&mut in_that_season);
+            for &member in &leagues {
+                let country = country_key(member);
+                if in_that_season.contains(country) && !in_preseason.contains(country) {
+                    let earliest = seasons.by_country.entry(country).or_insert(beginning);
+                    *earliest = beginning.min(*earliest);
+                }
             }
         }
         for &league in &leagues {
@@ -123,7 +132,7 @@ fn last_years_season_under_way(league: &League, opening: Day) -> Option<Day> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use domain::league::{CompetitionScope, CompetitionType};
+    use domain::league::{Berth, BerthRule, CompetitionScope, CompetitionType};
 
     fn day(year: i32, month: u32, day: u32) -> Day {
         Day::from_ymd(year, month, day).unwrap()
@@ -197,6 +206,31 @@ mod tests {
                 day(2032, 7, 1),
                 day(2032, 10, 1),
             ]
+        );
+    }
+
+    /// Given a Welsh league of twelve whose last round was on 26 December, and which promotes its
+    ///       champion to an English division of twenty
+    /// When a career opens on 2 January
+    /// Then both are in the season of 2032, so that they finish it together; without that promotion
+    ///      the Welsh league waits for its next season
+    #[test]
+    fn countries_that_exchange_clubs_are_in_the_same_season() {
+        let england = league("ENG", (8, 1), 20);
+        let mut wales = league("WAL", (8, 1), 12);
+        let unlinked = [wales.clone(), england.clone()];
+        wales.berths.push(Berth {
+            target: england.id.clone(),
+            rule: BerthRule::PositionRange { from: 1, to: 1 },
+            fallback_to: None,
+        });
+        let linked = [wales, england];
+
+        let opening = day(2033, 1, 2);
+        assert_eq!(opening_days(&linked, opening), [day(2032, 8, 1); 2]);
+        assert_eq!(
+            opening_days(&unlinked, opening),
+            [day(2033, 8, 1), day(2032, 8, 1)]
         );
     }
 

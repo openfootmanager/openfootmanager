@@ -34,11 +34,11 @@ pub use world_year::{
 
 mod berths;
 pub(crate) mod season_calendar;
+pub(crate) use berths::{ExchangeLinks, field_from_last_finished, table_zones};
 pub use berths::{
     berth_qualified_entrants, competition_has_incoming_berths, continental_qualified_entrants,
     resolve_continental_fields,
 };
-pub(crate) use berths::{field_from_last_finished, table_zones};
 pub use season_calendar::next_edition_opens_on;
 
 /// The league fixtures a season of `team_count` clubs over `legs` legs holds: every club meets
