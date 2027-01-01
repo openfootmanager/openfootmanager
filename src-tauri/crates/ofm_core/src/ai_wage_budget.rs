@@ -26,7 +26,7 @@ pub(crate) fn restamp_ai_wage_budgets(game: &mut Game, clubs: &HashSet<String>, 
     let on = game.clock.today();
     let mut worth_bills: HashMap<String, i64> = HashMap::new();
     for player in game.players.iter().filter(|player| !player.retired) {
-        let age = domain::age::age_on_or_unknown(on.into(), &player.date_of_birth);
+        let age = domain::age::age_on_or_unknown(on, &player.date_of_birth);
         let worth_wage = i64::from(weekly_wage_for_worth(player_worth(
             u32::from(player.ovr),
             age,
@@ -175,7 +175,7 @@ mod tests {
     /// The player's club "user" and the AI club "ai" (reputation 500, so the world generator's rule
     /// sizes a budget at 93% usage), on 1 August 2026.
     fn game_of(players: Vec<Player>, staff: Vec<Staff>) -> Game {
-        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Una".to_string(),
@@ -336,7 +336,7 @@ mod tests {
             .map(|n| player(&format!("p{n}"), "ai", 80))
             .collect();
         let mut game = game_of(players, vec![]);
-        game.clock.start_date = Day::from_ymd(2025, 8, 1).unwrap().noon().into();
+        game.clock.start_date = Day::from_ymd(2025, 8, 1).unwrap().noon();
         game.teams[1].wage_budget = previous;
         game
     }

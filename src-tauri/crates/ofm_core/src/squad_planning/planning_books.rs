@@ -97,7 +97,7 @@ impl PlanningBooks {
             let positions = (0..game.players.len())
                 .filter(|&position| {
                     let player = &game.players[position];
-                    has_outgrown_the_academy(player, ends_on.into())
+                    has_outgrown_the_academy(player, ends_on)
                         && player
                             .team_id
                             .as_ref()

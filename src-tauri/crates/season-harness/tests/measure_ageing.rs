@@ -47,7 +47,7 @@ fn print_ageing(label: &str, report: &AgeingReport) {
 /// The seniors of `game` by single year of age: how many, their mean rating and mean ceiling.
 fn print_age_profile(label: &str, game: &ofm_core::game::Game) {
     use std::collections::BTreeMap;
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     let mut by_age: BTreeMap<i32, (usize, f64, f64)> = BTreeMap::new();
     for player in game.players.iter().filter(|player| !player.retired) {
         let age = domain::age::age_on_or_unknown(today, &player.date_of_birth);

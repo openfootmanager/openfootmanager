@@ -1,6 +1,5 @@
 //! The two clubs the renewal and planning tests play with.
 
-use chrono::{Duration, NaiveDate, TimeZone, Utc};
 use domain::date::Day;
 use domain::manager::Manager;
 use domain::player::{Player, Position, SquadRole};
@@ -12,8 +11,8 @@ use crate::test_support::uniform_attributes;
 
 pub(crate) const TODAY: (i32, u32, u32) = (2026, 8, 3);
 
-pub(crate) fn today() -> NaiveDate {
-    NaiveDate::from_ymd_opt(TODAY.0, TODAY.1, TODAY.2).unwrap()
+pub(crate) fn today() -> Day {
+    Day::from_ymd(TODAY.0, TODAY.1, TODAY.2).unwrap()
 }
 
 pub(crate) fn player(
@@ -37,11 +36,7 @@ pub(crate) fn player(
     player.team_id = Some(team_id.to_string());
     player.ovr = ovr;
     player.stage_wage(1_000);
-    player.stage_contract_end(Some(
-        (today() + Duration::days(days_left))
-            .format("%Y-%m-%d")
-            .to_string(),
-    ));
+    player.stage_contract_end(Some(today().add_days(days_left).to_iso()));
     player
 }
 
@@ -75,11 +70,7 @@ pub(crate) fn aged(years: i32, mut player: Player) -> Player {
 
 /// `agent`, who lost his club `days` before today.
 pub(crate) fn waiting_for(days: i64, mut agent: Player) -> Player {
-    agent.free_since = Some(
-        (today() - Duration::days(days))
-            .format("%Y-%m-%d")
-            .to_string(),
-    );
+    agent.free_since = Some(today().add_days(-days).to_iso());
     agent
 }
 
@@ -130,10 +121,7 @@ fn team(id: &str) -> Team {
 /// the planning margin in every group, so nobody is needed for depth unless
 /// a test says so — every contract long, rated 60, aged 26.
 pub(crate) fn world() -> Game {
-    let clock = GameClock::new(
-        Utc.with_ymd_and_hms(TODAY.0, TODAY.1, TODAY.2, 12, 0, 0)
-            .unwrap(),
-    );
+    let clock = GameClock::new(today().noon());
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Test".to_string(),

@@ -41,9 +41,9 @@ mod season_story;
 #[path = "end_of_season_tests/world_year.rs"]
 mod world_year;
 
-use chrono::{TimeZone, Utc};
 use domain::board::Stint;
 use domain::competition_calendar::CalendarMetadata;
+use domain::date::Day;
 use domain::league::{
     Berth, BerthRule, CompetitionFormat, CompetitionScope, CompetitionType, Fixture,
     FixtureCompetition, FixtureStatus, KnockoutRoundState, League, MatchResult, StandingEntry,
@@ -158,7 +158,7 @@ fn make_standing(
 
 /// Build a game with a completed season (2 teams, all fixtures done).
 fn make_completed_season_game() -> Game {
-    let date = Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2026, 5, 20).unwrap().noon();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -660,11 +660,11 @@ fn round_robin_season_game(
     let clubs: Vec<String> = (1..=club_count)
         .map(|index| format!("team{index}"))
         .collect();
-    let start = Utc.with_ymd_and_hms(2025, 8, 1, 0, 0, 0).unwrap();
+    let start = Day::from_ymd(2025, 8, 1).unwrap();
     let mut fixtures = ofm_core::schedule::build_round_robin_fixtures_with(
         "league1",
         &clubs,
-        start.date_naive().into(),
+        start,
         FixtureCompetition::League,
         legs,
         7,
@@ -1257,7 +1257,7 @@ fn season_awards_article_not_added_when_no_marquee_winners() {
 
 #[test]
 fn no_league_returns_default_summary() {
-    let date = Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2026, 5, 20).unwrap().noon();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -1491,7 +1491,7 @@ fn a_new_season_opens_a_new_finance_envelope_on_every_running_stint() {
         finance_used: used,
         ..Default::default()
     };
-    let last_day = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let last_day = game.clock.today().to_iso();
     game.board.stints = vec![
         stint(41, "team2", None, 11),
         stint(42, "team3", Some(last_day.as_str()), 9),

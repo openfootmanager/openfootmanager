@@ -176,7 +176,7 @@ fn has_league_season(league: &League, today: &str) -> bool {
 /// stay the same one from year to year: taking whichever is under way would move to a league
 /// abroad once this one is renewed, and roll the whole world over again when that one ends.
 fn world_season_table(game: &Game) -> Option<&League> {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     first_ranked_ladder_table(game, |table| has_league_season(table, &today))
 }
 
@@ -191,7 +191,7 @@ fn first_ranked_ladder_table(game: &Game, counts: impl Fn(&League) -> bool) -> O
 /// Both halves of a split season count, even when the screens still show the opening half.
 fn user_league_tables(game: &Game) -> Vec<&League> {
     let Some(user_id) = game.manager.team_id.as_deref() else {
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         return followed_club(game)
             .into_iter()
             .flat_map(|club| club_league_tables(game.matchday_competitions(), club))
@@ -255,7 +255,7 @@ pub fn is_season_complete(game: &Game) -> bool {
         .copied()
         .map(closing::country_key)
         .collect();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     !game.competitions.iter().any(|competition| {
         crate::world::ladder::is_ladder_table(competition)
             && user_countries.contains(closing::country_key(competition))
@@ -413,7 +413,7 @@ pub(crate) fn ladder_rungs(game: &Game) -> Vec<(u32, &League)> {
 /// it between divisions, and when the user takes a job at another club. Otherwise the club's own
 /// matches would make no news, and the schedule screen would leave them out.
 ///
-/// A competition is followed only when its regions are too (`Game::competition_in_active_scope`), so
+/// A competition is followed only when its regions are too (`Game::follows_competition`), so
 /// each of the club's competitions brings the regions it needs, as `resolve_simulation_scope` has it
 /// at the career's start (#1569). An empty list follows everything and is left empty.
 pub fn refresh_user_competition_scope(game: &mut Game) {
@@ -428,20 +428,20 @@ pub fn refresh_user_competition_scope(game: &mut Game) {
     let joined: Vec<String> = clubs_competitions
         .iter()
         .map(|competition| competition.id.clone())
-        .filter(|id| !game.active_competition_ids.contains(id))
+        .filter(|id| !game.followed_competition_ids.contains(id))
         .collect();
     let mut regions: Vec<String> = clubs_competitions
         .iter()
         .flat_map(|competition| crate::world::competition_required_region_ids(competition))
-        .filter(|region| !game.active_region_ids.contains(region))
+        .filter(|region| !game.followed_region_ids.contains(region))
         .collect();
     regions.sort();
     regions.dedup();
-    if !game.active_competition_ids.is_empty() {
-        game.active_competition_ids.extend(joined);
+    if !game.followed_competition_ids.is_empty() {
+        game.followed_competition_ids.extend(joined);
     }
-    if !game.active_region_ids.is_empty() {
-        game.active_region_ids.extend(regions);
+    if !game.followed_region_ids.is_empty() {
+        game.followed_region_ids.extend(regions);
     }
 }
 
@@ -599,12 +599,12 @@ use competitions::{
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{DateTime, TimeZone, Utc};
+    use domain::date::{Day, Moment};
     use domain::league::FixtureCompetition;
     use domain::manager::Manager;
 
-    pub(super) fn at(year: i32, month: u32, day: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(year, month, day, 12, 0, 0).unwrap()
+    pub(super) fn at(year: i32, month: u32, day: u32) -> Moment {
+        Day::from_ymd(year, month, day).unwrap().noon()
     }
 
     /// A competition of `kind` and `format` whose matches, all `matches`, stand as `statuses` say.
@@ -772,7 +772,7 @@ mod tests {
             "League",
             2026,
             &["away".into(), "user".into()],
-            at(2027, 5, 22).into(),
+            at(2027, 5, 22),
         );
         league.name_key = Some("league".into());
         for fixture in &mut league.fixtures {
@@ -936,7 +936,7 @@ mod tests {
         );
     }
 
-    pub(super) fn calendar_game(now: DateTime<Utc>) -> Game {
+    pub(super) fn calendar_game(now: Moment) -> Game {
         let manager = Manager::new(
             "mgr".into(),
             "A".into(),
@@ -1173,7 +1173,7 @@ mod tests {
         for (id, country) in [("alpha", "AR"), ("beta", "ENG")] {
             let clubs = ["a", "b", "c", "d"].map(|club| format!("{id}-{club}"));
             let opening = at(2027, 2, 20);
-            let mut league = crate::schedule::generate_league(id, 2026, &clubs, opening.into());
+            let mut league = crate::schedule::generate_league(id, 2026, &clubs, opening);
             league.id = id.into();
             league.country_id = Some(country.into());
             game.competitions.push(league);

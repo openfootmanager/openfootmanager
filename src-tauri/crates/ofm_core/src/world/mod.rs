@@ -52,11 +52,11 @@ fn is_before_the_worlds_date(day: Day) -> bool {
 }
 
 pub fn preseason_season_start(clock: &GameClock) -> Moment {
-    Moment::from(clock.start_date).add_days(30)
+    clock.start_date.add_days(30)
 }
 
 pub fn preseason_league_year(clock: &GameClock) -> u32 {
-    let opening = Moment::from(clock.start_date).day();
+    let opening = clock.start_date.day();
     let year = opening.year() + i32::from(opening.month() == 12);
     // Only reachable for a negative year, which the start-year floor rules out.
     u32::try_from(year).unwrap_or(MIN_START_YEAR as u32)
@@ -73,8 +73,8 @@ fn infer_team_region_id(team: &domain::team::Team) -> String {
     infer_region_id(&team.country)
 }
 
-/// The regions `competition` needs in the active scope to be followed: its own, for a
-/// domestic or regional competition, and any it names.
+/// The regions that must be followed for `competition` to be: its own, for a domestic or
+/// regional competition, and any it names.
 pub(crate) fn competition_required_region_ids(competition: &League) -> Vec<String> {
     let mut region_ids = competition.required_region_ids.clone();
     if matches!(

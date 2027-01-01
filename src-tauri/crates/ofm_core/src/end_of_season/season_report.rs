@@ -24,7 +24,7 @@ pub(super) fn prepare(game: &Game) -> Option<(SeasonReport, Option<NewsArticle>)
 
     let season = league.season;
     let league_name = league.name.clone();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     // Messages should be dated on the last match day, not on the clock date
     // (which may already be one day ahead due to process_day advancing the clock).
     let last_fixture_date = league

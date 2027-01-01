@@ -16,7 +16,7 @@
 //! keep a player for less than he asks at its last review of his contract
 //! (`contracts::keeping`).
 
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::player::Player;
 use domain::team::Team;
 
@@ -41,7 +41,7 @@ const PROSPECT_AGE_LIMIT: i32 = 23;
 
 /// Run every AI club's contract review that falls on this weekday.
 pub(crate) fn apply_ai_contract_decisions(game: &mut Game, weekday_num: u32) {
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     // Found once for every club reviewing today: a renewal changes a player's terms, never his
     // club, role, position or rating, so neither the books nor a club's squad go stale during the
     // reviews.
@@ -69,7 +69,7 @@ fn contracts_running_down(
     game: &Game,
     team_id: &str,
     books: &ClubBooks,
-    current_date: NaiveDate,
+    current_date: Day,
     squad: &SeniorSquad,
 ) -> Vec<usize> {
     let mut contracts: Vec<_> = books
@@ -80,7 +80,7 @@ fn contracts_running_down(
             let player = &game.players[position];
             player.contract_club_id() == Some(team_id)
                 && player.contract_end().is_some()
-                && remaining_contract_days(player, current_date.into()) <= RENEWAL_HORIZON_DAYS
+                && remaining_contract_days(player, current_date) <= RENEWAL_HORIZON_DAYS
         })
         .collect();
     order_renewals(
@@ -135,7 +135,7 @@ impl SeniorSquad {
 }
 
 /// Does the club want this player for another contract?
-fn keeps(squad: &SeniorSquad, team_id: &str, player: &Player, current_date: NaiveDate) -> bool {
+fn keeps(squad: &SeniorSquad, team_id: &str, player: &Player, current_date: Day) -> bool {
     needed_for_depth(squad.counts, team_id, player) || worth_keeping(squad, player, current_date)
 }
 
@@ -151,7 +151,7 @@ fn needed_for_depth(seniors: [usize; 4], team_id: &str, player: &Player) -> bool
 }
 
 /// Good enough and young enough to want.
-fn worth_keeping(squad: &SeniorSquad, player: &Player, current_date: NaiveDate) -> bool {
+fn worth_keeping(squad: &SeniorSquad, player: &Player, current_date: Day) -> bool {
     let age = domain::age::age_on_or_unknown(current_date, &player.date_of_birth);
     age <= PROSPECT_AGE_LIMIT || (age <= PEAK_AGE_LIMIT && player.ovr >= squad.median_ovr)
 }
@@ -178,16 +178,16 @@ fn renew(
     game: &mut Game,
     team: &Team,
     player_index: usize,
-    current_date: NaiveDate,
+    current_date: Day,
     books: &ClubBooks,
     facts: &mut Option<ClubWageFacts>,
 ) {
     let player = &game.players[player_index];
-    let Some(contract_years) = expected_renewal_years(player, current_date.into()) else {
+    let Some(contract_years) = expected_renewal_years(player, current_date) else {
         return;
     };
     let offer = RenewalOffer {
-        weekly_wage: renewal_ask(player, team, current_date.into()),
+        weekly_wage: renewal_ask(player, team, current_date),
         contract_years,
     };
     let club = facts.get_or_insert_with(|| ClubWageFacts::of(game, &team.id, books));
@@ -195,13 +195,13 @@ fn renew(
     let agreed_wage = if club.verdict(team, player, ask).permits() {
         Some(ask)
     } else {
-        wage_he_settles_for(club, team, player, ask, current_date.into())
+        wage_he_settles_for(club, team, player, ask, current_date)
     };
     let Some(agreed_wage) = agreed_wage else {
         return;
     };
     // Judged at what he asks: whether he will stay at all, before what he settles for.
-    let outcome = evaluate_renewal_offer(player, team, current_date.into(), &offer);
+    let outcome = evaluate_renewal_offer(player, team, current_date, &offer);
     if outcome.decision != RenewalDecision::Accepted {
         return;
     }
@@ -213,7 +213,7 @@ fn renew(
         team,
         agreed_wage,
         offer.contract_years,
-        current_date.into(),
+        current_date,
         crate::contracts::RenewalAgreedBy::Manager { round },
     ) {
         log::error!(
@@ -230,7 +230,6 @@ mod tests {
     use crate::squad_planning::test_fixtures::{
         TODAY, add_club_reviewing_with_ai, contract_end, player, review_day, today, world,
     };
-    use chrono::{Datelike, Duration, TimeZone, Utc};
     use domain::player::Position;
     use domain::staff::{Staff, StaffAttributes, StaffRole};
 
@@ -465,7 +464,7 @@ mod tests {
             game,
             team,
             player,
-            renewal_ask(player, team, today().into()),
+            renewal_ask(player, team, today()),
         )
     }
 
@@ -818,7 +817,7 @@ mod tests {
         let mut game = world();
         game.teams[1].wage_budget = BUDGET;
         let star = player("star", "ai", Position::Midfielder, 75, 27, 90);
-        let ask = renewal_ask(&star, &game.teams[1], today().into());
+        let ask = renewal_ask(&star, &game.teams[1], today());
         let raise = i64::from(ask) - i64::from(star.wage());
         game.players.push(star);
         for (id, parent, borrower) in [("lent", "ai", "user"), ("borrowed", "user", "ai")] {
@@ -862,13 +861,12 @@ mod tests {
     #[test]
     fn a_day_renews_a_key_player_whose_contract_ends_that_day_before_releasing_him() {
         let mut game = world();
-        let mut day = game.clock.current_date;
-        while day.weekday().num_days_from_monday() != review_day() {
-            day += Duration::days(1);
+        while game.clock.today().weekday_from_monday() != review_day() {
+            game.clock.advance_days(1);
         }
-        game.clock.current_date = day;
+        let day = game.clock.today().to_iso();
         let mut star = player("star", "ai", Position::Midfielder, 80, 27, 0);
-        star.stage_contract_end(Some(day.format("%Y-%m-%d").to_string()));
+        star.stage_contract_end(Some(day.clone()));
         game.players.push(star);
 
         crate::turn::process_day(&mut game);
@@ -876,7 +874,7 @@ mod tests {
         let star = game.players.iter().find(|p| p.id == "star").unwrap();
         assert_eq!(star.team_id.as_deref(), Some("ai"), "he was released");
         assert!(
-            star.contract_end() > Some(day.format("%Y-%m-%d").to_string().as_str()),
+            star.contract_end() > Some(day.as_str()),
             "his contract was not renewed"
         );
     }
@@ -965,17 +963,13 @@ mod tests {
         let mut game = world();
         for (index, player) in game.players.iter_mut().enumerate() {
             let days_left = 60 + (index as i64 * 97) % 1_400;
-            player.stage_contract_end(Some(
-                (today() + Duration::days(days_left))
-                    .format("%Y-%m-%d")
-                    .to_string(),
-            ));
+            player.stage_contract_end(Some(today().add_days(days_left).to_iso()));
             let age = 19 + (index as i32 * 5) % 15;
             player.date_of_birth = format!("{}-01-01", TODAY.0 - age);
         }
 
         for _ in 0..4 * 365 {
-            let weekday = game.clock.current_date.weekday().num_days_from_monday();
+            let weekday = game.clock.today().weekday_from_monday();
             apply_ai_contract_decisions(&mut game, weekday);
             crate::contracts::process_contract_expiries(&mut game);
             game.clock.advance_days(1);
@@ -1013,7 +1007,7 @@ mod tests {
     #[test]
     fn an_ai_renewal_chooses_the_shortest_length_that_extends() {
         let mut game = world();
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 12, 31, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 12, 31).unwrap().noon();
         game.players.retain(|p| p.id != "ai_Goalkeeper2");
         let mut keeper = player("old_keeper", "ai", Position::Goalkeeper, 50, 36, 90);
         keeper.stage_contract_end(Some("2027-06-30".to_string()));

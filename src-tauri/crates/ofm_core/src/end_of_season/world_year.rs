@@ -134,14 +134,14 @@ pub(super) fn season_label_came_twice(game: &Game) -> bool {
 /// `season` must be one no other run has had: retirements are rolled by it, and the intake's
 /// letter is sent once for it. `season_due_at_rollover` and the day loop both give the next one.
 pub fn run_the_worlds_year(game: &mut Game, date: Day, season: u32, at: RunAt) {
-    crate::aging::apply_seasonal_aging(game, date.into(), season, at);
+    crate::aging::apply_seasonal_aging(game, date, season, at);
     crate::leaving_the_game::before_the_clubs_plan(game, date, season, at);
     crate::staff_retirement::apply_staff_retirement(game, date);
     crate::ai_staff_hiring::hire_for_every_ai_club(game);
     game.last_season_rollover_on = Some(date.to_iso());
     crate::squad_planning::plan_every_ai_squad(game);
     crate::leaving_the_game::after_the_clubs_planned(game, date, season, at);
-    crate::youth_intake::apply_youth_intake(game, date.into(), season);
+    crate::youth_intake::apply_youth_intake(game, date, season);
     crate::contracts::refresh_market_values(game);
     game.world_year.season = Some(season);
 }
@@ -187,7 +187,7 @@ fn first_year_began_on(game: &Game) -> Day {
 }
 
 fn first_day(game: &Game) -> Day {
-    game.clock.start_date.date_naive().into()
+    game.clock.start_date.day()
 }
 
 /// Leaves the next run to its anniversary once the country that decided the last one has had its
@@ -536,7 +536,7 @@ mod tests {
     }
 
     fn on(game: &mut Game, today: Day) {
-        game.clock.current_date = today.noon().into();
+        game.clock.current_date = today.noon();
     }
 
     fn youngsters_of(game: &Game, club: &str) -> usize {
@@ -898,7 +898,7 @@ mod tests {
     fn a_move_in_a_world_exported_from_a_long_career_ages_nobody_at_once() {
         let mut game = a_manager_who_moved_to_brazil(day(2032, 12, 1));
         game.last_season_rollover_on = None;
-        game.clock.start_date = day(2026, 7, 1).noon().into();
+        game.clock.start_date = day(2026, 7, 1).noon();
         on(&mut game, day(2031, 11, 20));
         move_to(&mut game, "eng");
         open_world_year(&mut game);
@@ -921,7 +921,7 @@ mod tests {
         let mut game = a_manager_who_moved_to_brazil(day(2032, 12, 1));
         game.last_season_rollover_on = None;
         game.world_year = WorldYear::default();
-        game.clock.start_date = day(2026, 7, 1).noon().into();
+        game.clock.start_date = day(2026, 7, 1).noon();
         on(&mut game, day(2031, 11, 20));
         backfill_world_year(&mut game);
         game.world_year.decided_by = Some("ENG".into());
@@ -1067,7 +1067,7 @@ mod tests {
             }
         }
         game.last_season_rollover_on = None;
-        game.clock.start_date = day(2026, 8, 1).noon().into();
+        game.clock.start_date = day(2026, 8, 1).noon();
         on(&mut game, day(2026, 8, 1));
         move_to(&mut game, "eng");
         open_world_year(&mut game);

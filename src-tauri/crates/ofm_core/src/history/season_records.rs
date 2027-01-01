@@ -166,7 +166,7 @@ fn league_awards(played: &mut Game, world: &Game) -> Vec<HistoricalSeasonAwardsR
     last_days
         .into_iter()
         .map(|(index, last_day)| {
-            played.clock.current_date = last_day.noon().into();
+            played.clock.current_date = last_day.noon();
             let league = &played.competitions[index];
             let mut awards = final_season_awards(played, league);
             name_no_manager_who_was_not_there(&mut awards, world, league.season);

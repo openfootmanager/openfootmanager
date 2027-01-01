@@ -59,8 +59,8 @@ pub fn export_world_database_internal(
         competition_definitions: None,
         national_teams: game.national_teams.clone(),
         regions: Vec::new(),
-        default_active_regions: game.active_region_ids.clone(),
-        default_active_competitions: game.active_competition_ids.clone(),
+        default_followed_regions: game.followed_region_ids.clone(),
+        default_followed_competitions: game.followed_competition_ids.clone(),
         league: game.league.clone(),
         news: game.news.clone(),
         stats,
@@ -73,7 +73,7 @@ pub fn export_world_database_internal(
                 snapshot_time.unix_seconds()
             ),
             kind: ofm_core::generator::WorldDataKind::HistoricalSnapshot,
-            base_year: Some(Moment::from(game.clock.start_date).day().year()),
+            base_year: Some(game.clock.start_date.day().year()),
             snapshot_date: Some(snapshot_time.to_rfc3339_offset()),
         },
         extra_translations: game.extra_translations.clone(),
@@ -707,7 +707,7 @@ mod tests {
     }
 
     fn make_game() -> Game {
-        let clock = GameClock::at(Day::from_ymd(2026, 7, 1).unwrap().midnight());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().midnight());
         let mut manager = Manager::new(
             "mgr-1".to_string(),
             "Ada".to_string(),
@@ -752,7 +752,7 @@ mod tests {
         let state = StateManager::new();
         let mut game = make_game();
         let at = domain::date::Moment::parse_rfc3339("2027-01-01T00:00:00.125Z").unwrap();
-        game.clock.current_date = at.into();
+        game.clock.current_date = at;
         state.set_game(game);
 
         export_world_database_internal(&state, &path).unwrap();

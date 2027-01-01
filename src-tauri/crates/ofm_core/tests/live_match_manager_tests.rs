@@ -1,7 +1,7 @@
 #[path = "live_match_manager_tests/kick_off.rs"]
 mod kick_off;
 
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry};
 use domain::manager::Manager;
 use domain::player::{Player, PlayerAttributes, Position};
@@ -121,7 +121,7 @@ fn make_squad(team_id: &str) -> Vec<Player> {
 }
 
 fn make_game_with_fixture() -> Game {
-    let date = Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2025, 6, 15).unwrap().noon();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),

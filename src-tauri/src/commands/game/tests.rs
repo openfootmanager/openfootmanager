@@ -46,7 +46,7 @@ fn perf_baseline() {
     let build = t.elapsed();
 
     let competitions = game.competitions.len();
-    let active = game.active_competition_ids.len();
+    let followed = game.followed_competition_ids.len();
 
     const DAYS: u32 = 30;
     let t = Instant::now();
@@ -56,7 +56,7 @@ fn perf_baseline() {
     let days = t.elapsed();
 
     eprintln!(
-        "PERF teams={teams} players={players} competitions={competitions} active_competition_ids={active}"
+        "PERF teams={teams} players={players} competitions={competitions} followed_competition_ids={followed}"
     );
     eprintln!("PERF world-gen         = {gen:?}");
     eprintln!("PERF build-game        = {build:?}  (foundations + history)");
@@ -86,11 +86,11 @@ fn historical_snapshot_startup_preserves_league_news_history_and_stats() {
     let (game, stats_state) = build_game_from_world_data(clock, manager, &startup_options, world);
 
     assert_eq!(
-        game.clock.start_date.to_rfc3339(),
+        game.clock.start_date.to_rfc3339_offset(),
         "2031-07-01T00:00:00+00:00"
     );
     assert_eq!(
-        game.clock.current_date.to_rfc3339(),
+        game.clock.now().to_rfc3339_offset(),
         "2031-11-20T00:00:00+00:00"
     );
     assert_eq!(game.league.as_ref().map(|league| league.season), Some(2031));

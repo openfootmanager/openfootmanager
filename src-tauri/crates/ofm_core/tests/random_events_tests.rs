@@ -78,7 +78,7 @@ fn make_team(id: &str, name: &str) -> Team {
 }
 
 fn make_game() -> Game {
-    let clock = GameClock::at(Day::from_ymd(2025, 6, 15).unwrap().noon());
+    let clock = GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon());
     let mut manager = Manager::new(
         "mgr1".to_string(),
         "Test".to_string(),
@@ -1520,7 +1520,7 @@ fn unfit_players_get_more_training_injuries() {
     // We run many simulated days and compare injury message counts.
 
     fn run_days_and_count_injury_msgs(fitness: u8) -> usize {
-        let clock = GameClock::at(Day::from_ymd(2025, 1, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2025, 1, 1).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Test".to_string(),

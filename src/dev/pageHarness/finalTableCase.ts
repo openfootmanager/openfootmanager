@@ -102,7 +102,7 @@ function competitionsView(league: LeagueData): CompetitionsView {
     world_cup_champions: [],
     manager_team_id: game.manager.team_id,
     user_competition_id: league.id,
-    active_competition_ids: game.active_competition_ids ?? [],
+    followed_competition_ids: game.followed_competition_ids ?? [],
     final_table_competition_ids: [league.id],
   };
 }

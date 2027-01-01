@@ -153,7 +153,7 @@ mod tests {
     use super::*;
     use crate::clock::GameClock;
     use crate::contracts::RenewalDecision;
-    use chrono::{Duration, TimeZone, Utc};
+    use domain::date::Day;
     use domain::player::{Player, Position};
 
     fn academy(id: &str, team_id: &str, position: Position, age: i32) -> Player {
@@ -301,7 +301,7 @@ mod tests {
     }
 
     fn assert_one_veteran_signed(game: &Game, end: &str) {
-        let date = game.clock.current_date;
+        let date = game.clock.today();
         let ids = VETERANS.map(|(id, _, _)| id);
         assert_eq!(signed_by_ai(game, &ids), 1, "{date}");
         let keeper = game.players.iter().find(|p| p.id == "best").unwrap();
@@ -394,7 +394,7 @@ mod tests {
     #[test]
     fn a_december_signing_keeps_a_longer_preferred_term() {
         let mut game = world();
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 12, 30, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 12, 30).unwrap().noon();
         game.players.retain(|p| p.id != "ai_Goalkeeper2");
         let mut keeper = free_agent("keeper", Position::Goalkeeper, 80);
         keeper.date_of_birth = "1998-01-01".to_string();
@@ -672,9 +672,7 @@ mod tests {
     #[test]
     fn a_senior_whose_contract_ends_on_the_renewal_horizon_does_not_count_toward_planned_depth() {
         let mut game = world();
-        let horizon = (today() + Duration::days(RENEWAL_HORIZON_DAYS))
-            .format("%Y-%m-%d")
-            .to_string();
+        let horizon = today().add_days(RENEWAL_HORIZON_DAYS).to_iso();
         game.players
             .iter_mut()
             .find(|p| p.id == "ai_Goalkeeper2")
@@ -698,9 +696,7 @@ mod tests {
     #[test]
     fn a_senior_whose_contract_ends_a_day_past_the_horizon_counts_toward_planned_depth() {
         let mut game = world();
-        let past_horizon = (today() + Duration::days(RENEWAL_HORIZON_DAYS + 1))
-            .format("%Y-%m-%d")
-            .to_string();
+        let past_horizon = today().add_days(RENEWAL_HORIZON_DAYS + 1).to_iso();
         game.players
             .iter_mut()
             .find(|p| p.id == "ai_Goalkeeper2")

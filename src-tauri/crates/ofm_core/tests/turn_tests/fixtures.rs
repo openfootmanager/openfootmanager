@@ -223,7 +223,7 @@ pub(crate) fn add_free_agent_pool(game: &mut Game, prefix: &str) {
 
 pub(crate) fn make_game_with_match() -> Game {
     let date = Day::from_ymd(2025, 6, 15).unwrap().noon();
-    let clock = GameClock::at(date);
+    let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
         "Test".to_string(),
@@ -496,7 +496,7 @@ pub(crate) fn full_squad_report(home_goals: u8, away_goals: u8) -> MatchReport {
 
 pub(crate) fn make_round_summary_game() -> Game {
     let date = Day::from_ymd(2025, 6, 15).unwrap().noon();
-    let clock = GameClock::at(date);
+    let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
         "Test".to_string(),

@@ -134,7 +134,7 @@ impl BoardFitRows {
     /// the turn processes next: the clock moves on at the end of each day, before the observer
     /// sees it.
     fn read_the_day_that_opens(&mut self, game: &Game) {
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let fixtures: Vec<(&League, &Fixture)> = measured_leagues(game)
             .flat_map(|league| league.fixtures.iter().map(move |fixture| (league, fixture)))
             .filter(|(_, fixture)| {
@@ -303,8 +303,8 @@ impl SeasonObserver for BoardFitRows {
 #[cfg(test)]
 mod tests {
     use super::{BoardFitRows, has_match_and_edition_rows};
-    use chrono::{TimeZone, Utc};
     use domain::board::{ClubEditionForecast, Settlement, Stint};
+    use domain::date::Day;
     use domain::league::{
         CompactMatchReport, CompactTeamMatchStats, Fixture, FixtureCompetition, FixtureStatus,
         League, MatchResult,
@@ -423,7 +423,7 @@ mod tests {
     }
 
     fn game(teams: Vec<Team>, players: Vec<Player>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 9, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 9, 1).unwrap().noon());
         let manager = Manager::new(
             "mgr".to_string(),
             "A".to_string(),
@@ -504,7 +504,7 @@ mod tests {
             started_on: "2026-07-01".to_string(),
             ..Stint::default()
         });
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let mut season = league("eng-1", 1, &["home", "away"]);
         season.fixtures = vec![
             scheduled("fx-scoreline", "eng-1", &today, "home", "away"),

@@ -172,9 +172,7 @@ struct Transfers {
 /// Read before retirement removes players and regeneration replaces competition logs.
 /// A zero-fee purchase has no cash post. The ledger records it as a transfer all the same.
 fn completed_transfers(game: &Game) -> HashMap<&str, Transfers> {
-    let opening = domain::date::Moment::from(game.clock.start_date)
-        .day()
-        .to_iso();
+    let opening = game.clock.start_date.day().to_iso();
     let since = ofm_core::end_of_season::last_rollover_on(game).unwrap_or(&opening);
     let mut transfers = HashMap::<&str, Transfers>::new();
     for entry in game
@@ -420,7 +418,7 @@ mod tests {
         );
         manager.hire("user".to_string());
         let mut game = Game::new(
-            GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon()),
+            GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             manager,
             vec![team("user"), team("mate"), team("far"), team("away")],
             vec![],

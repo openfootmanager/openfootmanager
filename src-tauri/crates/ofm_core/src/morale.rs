@@ -2,7 +2,7 @@
 
 use crate::game::Game;
 use crate::training::TrainingScope;
-use chrono::{Datelike, NaiveDate, Weekday};
+use domain::date::Day;
 use domain::league::FixtureStatus;
 use domain::player::Player;
 use std::collections::HashSet;
@@ -47,8 +47,8 @@ pub fn apply_morale_change(morale: u8, delta: i16) -> u8 {
 /// month, so a squad starts the new season somewhat calmer than it ended the old one but keeps
 /// most of what it built up.
 pub(crate) fn settle_morale_weekly(game: &mut Game, scope: TrainingScope<'_>) {
-    let monday = game.clock.current_date.date_naive();
-    if monday.weekday() != Weekday::Mon {
+    let monday = game.clock.today();
+    if monday.weekday_from_monday() != 0 {
         return;
     }
     let first_of_the_month = monday.day() <= 7;
@@ -69,9 +69,9 @@ pub(crate) fn settle_morale_weekly(game: &mut Game, scope: TrainingScope<'_>) {
 
 /// The clubs that played for something in the seven days that end on `monday`. A renewed
 /// competition's fixtures are in the archive, so the editions finished in that week count too.
-fn clubs_that_played_in_the_week_to(game: &Game, monday: NaiveDate) -> HashSet<String> {
-    let today = monday.to_string();
-    let a_week_ago = (monday - chrono::Duration::days(7)).to_string();
+fn clubs_that_played_in_the_week_to(game: &Game, monday: Day) -> HashSet<String> {
+    let today = monday.to_iso();
+    let a_week_ago = monday.add_days(-7).to_iso();
     let archived = game
         .edition_archive
         .iter()
@@ -139,7 +139,6 @@ mod tests {
     use super::*;
     use crate::clock::GameClock;
     use crate::test_support::uniform_attributes;
-    use chrono::{TimeZone, Utc};
     use domain::edition_archive::CompletedEdition;
     use domain::league::{Fixture, FixtureCompetition, League};
     use domain::manager::Manager;
@@ -175,7 +174,7 @@ mod tests {
             "1980-01-01".into(),
             "ENG".into(),
         );
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, month, day, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2025, month, day).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], players, vec![], vec![]);
         game.competitions = vec![League {
             id: "league".into(),
@@ -239,7 +238,7 @@ mod tests {
         settle_morale_weekly(&mut game, TrainingScope::WHOLE_WORLD);
         assert_eq!(game.players[0].morale, 86);
 
-        game.clock.current_date += chrono::Duration::days(7);
+        game.clock.advance_days(7);
         assert_eq!(morale_after_settling(game), [86]);
     }
 
@@ -296,7 +295,7 @@ mod tests {
         );
         for _ in 0..77 {
             settle_morale_weekly(&mut game, TrainingScope::WHOLE_WORLD);
-            game.clock.current_date += chrono::Duration::days(1);
+            game.clock.advance_days(1);
         }
 
         assert_eq!(game.players[0].morale, 82);

@@ -121,7 +121,7 @@ fn award_contender(
 /// keeps the date his own movement history gives, and the season of his last career entry.
 /// Returns how many left the roster.
 pub fn archive_legacy_retirees(game: &mut Game) -> usize {
-    let fallback_date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let fallback_date = game.clock.today().to_iso();
     archive_retirees_dated_by(game, |player| {
         let retired_on = player
             .movement_history
@@ -195,7 +195,7 @@ pub fn find_retiree(game: &Game, player_id: &str) -> Option<Player> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::player::{PlayerAttributes, Position};
     use domain::retired_player::RetiredPlayer;
@@ -239,7 +239,7 @@ mod tests {
     }
 
     fn game_with(players: Vec<Player>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2040, 6, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2040, 6, 1).unwrap().noon());
         let manager = Manager::new(
             "mgr".into(),
             "Alex".into(),
@@ -289,7 +289,7 @@ mod tests {
     }
 
     fn game_with_teams(players: Vec<Player>, teams: Vec<domain::team::Team>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2040, 6, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2040, 6, 1).unwrap().noon());
         let manager = Manager::new(
             "mgr".into(),
             "Alex".into(),

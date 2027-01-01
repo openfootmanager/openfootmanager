@@ -114,7 +114,7 @@ mod tests {
 
     /// Two clubs, `alpha` and `beta`, neither naming a manager, and these managers in the world.
     fn two_clubs_and(managers: Vec<Manager>) -> Game {
-        let clock = GameClock::new(start_date_for_year(2032).expect("a valid year").into());
+        let clock = GameClock::new(start_date_for_year(2032).expect("a valid year"));
         let teams = vec![
             nation_team("alpha", "ENG", 500),
             nation_team("beta", "ENG", 400),

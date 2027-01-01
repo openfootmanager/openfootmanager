@@ -428,7 +428,7 @@ fn a_sacking_on_the_day_the_last_match_meets_the_mandate_counts_as_after_meeting
     }
     assert!(is_league_complete(&league));
     let mut game = Game::new(
-        GameClock::at("2026-11-08T20:00:00Z".parse().unwrap()),
+        GameClock::new("2026-11-08T20:00:00Z".parse().unwrap()),
         Manager::new(
             "user".to_string(),
             "Alex".to_string(),

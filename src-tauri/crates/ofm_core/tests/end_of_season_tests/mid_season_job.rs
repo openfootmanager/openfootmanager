@@ -34,7 +34,7 @@ fn squad(club: &str) -> Vec<Player> {
 fn out_of_work_as_brazil_kicks_off() -> Game {
     let mut game = sacked_from("team1");
     game.seed = 57;
-    game.clock = GameClock::new(Utc.with_ymd_and_hms(2027, 2, 6, 12, 0, 0).unwrap());
+    game.clock = GameClock::new(Day::from_ymd(2027, 2, 6).unwrap().noon());
     game.competitions.truncate(1);
     let mut in_december = make_completed_fixture("in-december", "team2", "team1", 0, 0);
     in_december.date = "2027-12-04".into();
@@ -54,7 +54,7 @@ fn out_of_work_as_brazil_kicks_off() -> Game {
         fixture.competition_id = "bra-1".into();
     }
     game.competitions.push(brazil);
-    game.active_competition_ids = vec!["eng-1".into()];
+    game.followed_competition_ids = vec!["eng-1".into()];
 
     game.teams.truncate(2);
     game.teams
@@ -141,7 +141,7 @@ fn a_league_joined_in_mid_season_gives_its_awards_for_the_whole_season() {
         .map(|fixture| fixture.date.clone())
         .expect("a matchday 20");
     let before_the_job = play_while(&mut game, |game| game.clock.today().to_iso() < arrives_on);
-    assert_eq!(game.active_competition_ids, ["eng-1"]);
+    assert_eq!(game.followed_competition_ids, ["eng-1"]);
 
     take_over_the_new_club(&mut game);
     let since_the_job = play_while(&mut game, |game| {

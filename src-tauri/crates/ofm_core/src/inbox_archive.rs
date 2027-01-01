@@ -124,7 +124,7 @@ mod tests {
     use domain::manager::Manager;
 
     fn game_on(year: i32, month: u32, day: u32) -> Game {
-        let clock = GameClock::at(Day::from_ymd(year, month, day).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(year, month, day).unwrap().noon());
         let manager = Manager::new(
             "m".into(),
             "A".into(),

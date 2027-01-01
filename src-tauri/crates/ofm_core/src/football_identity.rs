@@ -237,7 +237,7 @@ mod tests {
 
     #[test]
     fn upgrade_game_football_identities_populates_new_fields() {
-        let clock = GameClock::at(Day::from_ymd(2026, 7, 1).unwrap().midnight());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().midnight());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Ada".to_string(),
@@ -323,7 +323,7 @@ mod tests {
 
     #[test]
     fn upgrade_game_football_identities_keeps_ambiguous_gb_without_evidence() {
-        let clock = GameClock::at(Day::from_ymd(2026, 7, 1).unwrap().midnight());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().midnight());
         let manager = Manager::new(
             "mgr".to_string(),
             "Ada".to_string(),

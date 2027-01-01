@@ -208,7 +208,7 @@ mod tests {
 
     /// One Brazilian, one English and one Japanese club on the default 1 July clock.
     fn three_club_game(players: Vec<Player>) -> Game {
-        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().midnight().into());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().midnight());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),
@@ -373,7 +373,7 @@ mod tests {
         ]);
         let anchors = club_season_anchors(&game);
 
-        let chosen = Day::from_ymd(2025, 12, 15).unwrap().midnight().into();
+        let chosen = Day::from_ymd(2025, 12, 15).unwrap().midnight();
         game.clock.current_date = chosen;
         game.clock.start_date = chosen;
         record_opening_contracts(&mut game, &anchors);

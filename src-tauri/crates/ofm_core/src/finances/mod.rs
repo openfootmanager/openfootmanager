@@ -1604,7 +1604,7 @@ mod tests {
     }
 
     fn make_game() -> Game {
-        let clock = GameClock::new(Day::from_ymd(2026, 2, 16).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2026, 2, 16).unwrap().noon());
         let mut manager = Manager::new(
             "mgr-user".to_string(),
             "Alex".to_string(),
@@ -1883,7 +1883,7 @@ mod date_tests {
             ("2024-03-01", "Northstar Logistics"),
             ("2025-03-01", "Evergreen Foods"),
         ] {
-            game.clock.current_date = Day::parse_lenient(date).unwrap().noon().into();
+            game.clock.current_date = Day::parse_lenient(date).unwrap().noon();
             assert_eq!(
                 preview_sponsor_pitch(&game, "user").unwrap().sponsor_name,
                 name,

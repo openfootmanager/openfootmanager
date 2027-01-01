@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { LeagueData, TeamData, WorldRegionData } from "../../store/gameStore";
 import { createTeam } from "../../test-utils/factories";
 import {
-  activeRegionIds,
+  followedRegionIds,
   clubsInRegions,
   competitionRequiredRegions,
   competitionState,
@@ -71,7 +71,7 @@ describe("lockedRegions", () => {
   });
 });
 
-describe("activeRegionIds", () => {
+describe("followedRegionIds", () => {
   /**
    * Given a home region, a region switched on, and a switched-off one
    * When the regions simulated are worked out
@@ -81,7 +81,7 @@ describe("activeRegionIds", () => {
   it("is the locked regions and the switched-on ones, whether or not the world lists clubs there", () => {
     const draft: ScopeDraft = { ...DRAFT, regions: { western: true, asia: true, southern: false } };
 
-    expect(activeRegionIds(draft, lockedRegions("scandinavia", []))).toEqual([
+    expect(followedRegionIds(draft, lockedRegions("scandinavia", []))).toEqual([
       "asia",
       "scandinavia",
       "western",
@@ -102,7 +102,7 @@ describe("competitionState", () => {
   it("blocks a competition whose region is off, and lets the remembered choice decide once it is on", () => {
     const chosen: ScopeDraft = { ...DRAFT, competitions: { de1: true } };
 
-    const off = competitionState(de1, chosen, new Set(), new Set(activeRegionIds(chosen, locks)));
+    const off = competitionState(de1, chosen, new Set(), new Set(followedRegionIds(chosen, locks)));
     expect(off).toMatchObject({ on: false, blocked: true, missingRegionIds: ["western"] });
 
     const regionOn: ScopeDraft = { ...chosen, regions: { western: true } };
@@ -110,7 +110,7 @@ describe("competitionState", () => {
       de1,
       regionOn,
       new Set(),
-      new Set(activeRegionIds(regionOn, locks)),
+      new Set(followedRegionIds(regionOn, locks)),
     );
     expect(on).toMatchObject({ on: true, blocked: false, missingRegionIds: [] });
 

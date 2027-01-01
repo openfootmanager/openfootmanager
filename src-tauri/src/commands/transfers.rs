@@ -879,7 +879,7 @@ mod tests {
     }
 
     fn make_game() -> Game {
-        let clock = GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let mut manager = Manager::new(
             "manager-1".to_string(),
             "Test".to_string(),
@@ -924,7 +924,7 @@ mod tests {
     }
 
     fn make_bid_game() -> Game {
-        let clock = GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let mut manager = Manager::new(
             "manager-1".to_string(),
             "Test".to_string(),
@@ -1080,7 +1080,7 @@ mod tests {
     fn make_transfer_bid_internal_preserves_scheduled_registration_date() {
         let state = StateManager::new();
         let mut game = make_bid_game();
-        game.clock.current_date = Day::from_ymd(2026, 12, 20).unwrap().noon().into();
+        game.clock.current_date = Day::from_ymd(2026, 12, 20).unwrap().noon();
         game.season_context.transfer_window.status = TransferWindowStatus::Closed;
         game.season_context.transfer_window.opens_on = Some("2027-01-01".to_string());
         state.set_game(game);
@@ -1637,7 +1637,7 @@ mod tests {
     {
         let state = StateManager::new();
         let mut game = make_bid_game();
-        game.clock.current_date = Day::from_ymd(2026, 12, 20).unwrap().noon().into();
+        game.clock.current_date = Day::from_ymd(2026, 12, 20).unwrap().noon();
         game.season_context.transfer_window.status = TransferWindowStatus::Closed;
         game.season_context.transfer_window.opens_on = Some("2027-01-02".to_string());
         state.set_game(game);

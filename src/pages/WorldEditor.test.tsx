@@ -99,7 +99,7 @@ it("keeps the new manifest when copying a sample", async () => {
   await screen.findByRole("button", { name: "worldEditor.build" });
   expect(invoke).toHaveBeenCalledWith("create_world_project", {
     slug: "northshire-mini-league",
-    meta: expect.objectContaining({ defaultActiveCompetitions: ["northshire-premier"] }),
+    meta: expect.objectContaining({ defaultFollowedCompetitions: ["northshire-premier"] }),
   });
   const saveCall = vi.mocked(invoke).mock.calls.find(([name]) => name === "save_package_project");
   expect(saveCall?.[1]).toMatchObject({ request: { teams: expect.any(Array) } });

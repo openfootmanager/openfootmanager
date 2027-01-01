@@ -42,7 +42,7 @@ mod tests {
     // Every game here has a season that starts on 1 August, after the rollover, so a test that
     // passes cannot be reading the season start.
     fn game_with_report(scouted_on: &str, last_rollover: Option<&str>) -> Game {
-        let clock = GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon());
         let manager = Manager::new(
             "m1".to_string(),
             "A".to_string(),

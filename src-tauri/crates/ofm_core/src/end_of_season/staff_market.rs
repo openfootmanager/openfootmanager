@@ -40,8 +40,7 @@ const YOUNGEST_TO_STAY_IN_FOOTBALL: i32 = 23;
 
 fn left_too_young_to_teach(retiree: &RetiredPlayer) -> bool {
     Day::parse_lenient(&retiree.retired_on).is_some_and(|day| {
-        domain::age::age_on_or_unknown(day.into(), &retiree.date_of_birth)
-            < YOUNGEST_TO_STAY_IN_FOOTBALL
+        domain::age::age_on_or_unknown(day, &retiree.date_of_birth) < YOUNGEST_TO_STAY_IN_FOOTBALL
     })
 }
 

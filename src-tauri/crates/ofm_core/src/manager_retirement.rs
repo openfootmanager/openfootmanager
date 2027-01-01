@@ -17,7 +17,7 @@ const RETIREMENT_AGE: u32 = 65;
 const CEILING_PER_CLUB: usize = 4;
 
 fn age_on(manager: &Manager, today: Day) -> Option<u32> {
-    u32::try_from(domain::age::age_on(today.into(), &manager.date_of_birth)?).ok()
+    u32::try_from(domain::age::age_on(today, &manager.date_of_birth)?).ok()
 }
 
 /// Moves old and surplus unemployed managers into the archive. Returns how many moved.
@@ -96,7 +96,7 @@ mod tests {
     }
 
     fn game_in_2031() -> Game {
-        let clock = GameClock::at(Day::from_ymd(2031, 6, 30).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2031, 6, 30).unwrap().noon());
         let user = Manager::new(
             "user".into(),
             "Una".into(),

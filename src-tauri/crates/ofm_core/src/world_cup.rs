@@ -1463,7 +1463,7 @@ mod tests {
     }
 
     fn empty_game() -> Game {
-        let clock = GameClock::new(Day::from_ymd(2026, 6, 1).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2026, 6, 1).unwrap().noon());
         let manager = Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),

@@ -189,7 +189,7 @@ fn close(game: &mut Game, closing: &HashSet<String>) {
         club_records::record_results_and_pay_prizes(game, &users_club, &today.to_iso(), closing);
     // The clubs' spending still counts from the last rollover, so a new limit has to hold it.
     crate::transfers::lift_limits_by_settled_spend(game, &prizes.renewed_envelope_clubs);
-    crate::aging::hold_put_off_reviews(game, today.into(), RunAt::MidSeason);
+    crate::aging::hold_put_off_reviews(game, today, RunAt::MidSeason);
     crate::ai_wage_budget::restamp_ai_wage_budgets(game, &clubs, RunAt::MidSeason);
     player_statistics::clear_league_figures(game, closing);
 
@@ -424,7 +424,7 @@ mod tests {
         for league in &mut game.competitions {
             play_until(league, day);
         }
-        game.clock.current_date = day.noon().into();
+        game.clock.current_date = day.noon();
         close_finished_countries(game);
     }
 
@@ -484,7 +484,7 @@ mod tests {
         for league in &mut game.competitions {
             play_until(league, march(30));
         }
-        game.clock.current_date = march(31).noon().into();
+        game.clock.current_date = march(31).noon();
 
         let closing = closing_at_rollover(&game);
 
@@ -553,7 +553,7 @@ mod tests {
             for league in &mut game.competitions {
                 play_until(league, day);
             }
-            game.clock.current_date = day.add_days(1).noon().into();
+            game.clock.current_date = day.add_days(1).noon();
             (is_season_complete(&game), closing_at_rollover(&game))
         };
 
@@ -577,7 +577,7 @@ mod tests {
         for fixture in &mut game.competitions[1].fixtures {
             fixture.date = "to be decided".into();
         }
-        game.clock.current_date = march(8).noon().into();
+        game.clock.current_date = march(8).noon();
 
         assert!(is_season_complete(&game));
         assert!(closing_at_rollover(&game).contains("eng-1"));
@@ -592,7 +592,7 @@ mod tests {
         for league in &mut game.competitions {
             play_until(league, march(7));
         }
-        game.clock.current_date = march(8).noon().into();
+        game.clock.current_date = march(8).noon();
 
         let closing = closing_at_rollover(&game);
 
@@ -773,7 +773,7 @@ mod tests {
     fn a_finished_country_in_an_old_save_closes_once_on_the_first_day() {
         let mut game = brazil_before_england();
         let today = Day::from_ymd(2028, 1, 15).unwrap();
-        game.clock.current_date = today.noon().into();
+        game.clock.current_date = today.noon();
         for league in &mut game.competitions {
             play_until(league, today.add_days(-1));
         }
@@ -912,7 +912,7 @@ mod tests {
                     crate::competition_test_support::finish(competition);
                 }
             }
-            game.clock.current_date = last.noon().into();
+            game.clock.current_date = last.noon();
             close_finished_countries(&mut game);
             assert_eq!(paid_for(&game, "ar0").len(), (year - 2032) as usize);
         }
@@ -1034,7 +1034,7 @@ mod tests {
         game.world_year.last_rollover_on = None;
         end_the_day(&mut game, march(30));
 
-        game.clock.current_date = march(31).noon().into();
+        game.clock.current_date = march(31).noon();
         crate::end_of_season::process_end_of_season(&mut game);
         assert_eq!(seasons(&game), [2027, 2028]);
         assert_eq!(table(&game, "bra").season, 2029);
@@ -1374,7 +1374,7 @@ mod tests {
             for league in &mut game.competitions {
                 play_until(league, day);
             }
-            game.clock.current_date = day.noon().into();
+            game.clock.current_date = day.noon();
             closing_at_rollover(&game).contains(&id)
         };
 
@@ -1447,7 +1447,7 @@ mod tests {
         for league in &mut game.competitions {
             play_until(league, ended);
         }
-        game.clock.current_date = ended.add_days(1).noon().into();
+        game.clock.current_date = ended.add_days(1).noon();
 
         assert!(!closing_at_rollover(&game).contains("ar-second"));
     }
@@ -1478,7 +1478,7 @@ mod tests {
         for league in &mut game.competitions {
             play_until(league, last_day);
         }
-        game.clock.current_date = march(30).noon().into();
+        game.clock.current_date = march(30).noon();
         let closing = closing_at_rollover(&game);
         assert!(closing.contains("ar-opening") && closing.contains("ar-closing"));
 
@@ -1499,7 +1499,7 @@ mod tests {
         for league in &mut game.competitions {
             play_until(league, rollover);
         }
-        game.clock.current_date = rollover.noon().into();
+        game.clock.current_date = rollover.noon();
         let closing = HashSet::from(["ar-opening".to_string()]);
         close(&mut game, &closing);
         assert_eq!(halves(&game), [2028, 2027]);

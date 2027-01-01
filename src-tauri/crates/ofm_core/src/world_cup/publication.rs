@@ -11,8 +11,8 @@ pub(super) fn publish_with_history(
     let id = competition.id.clone();
     game.competitions.push(competition);
     crate::national_team::settle_drawn_tournaments(game, game.clock.today(), published);
-    if !game.active_competition_ids.is_empty() {
-        game.active_competition_ids.push(id);
+    if !game.followed_competition_ids.is_empty() {
+        game.followed_competition_ids.push(id);
     }
 }
 

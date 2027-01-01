@@ -555,7 +555,7 @@ mod tests {
         });
         let state = StateManager::new();
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             manager,
             vec![],
             vec![player],
@@ -674,7 +674,7 @@ mod tests {
         manager.team_id = Some("mine".into());
         let state = StateManager::new();
         state.set_game(ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             manager,
             vec![team("mine"), team("stranger")],
             (0..11)
@@ -750,7 +750,7 @@ mod tests {
         youth.squad_role = SquadRole::Youth;
         let state = StateManager::new();
         state.set_game(ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             {
                 let mut manager = Manager::new(
                     "m".into(),
@@ -823,7 +823,7 @@ mod tests {
             player
         };
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             Manager::new(
                 "m".into(),
                 "M".into(),
@@ -928,7 +928,7 @@ mod tests {
         );
         manager.team_id = Some("club".into());
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             manager,
             vec![],
             vec![own, free_agent],
@@ -996,7 +996,7 @@ mod tests {
         );
         manager.team_id = Some("club".into());
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             manager,
             vec![],
             vec![paid("own", Some("club")), paid("free", None)],
@@ -1055,7 +1055,7 @@ mod tests {
             player
         };
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             Manager::new(
                 "m".into(),
                 "M".into(),
@@ -1169,7 +1169,7 @@ mod tests {
     fn the_position_ratings_adapter_answers_null_for_a_player_it_cannot_find() {
         use domain::manager::Manager;
         let game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             Manager::new(
                 "m".into(),
                 "M".into(),
@@ -1200,7 +1200,7 @@ mod tests {
             Err(NO_ACTIVE_GAME.to_string())
         );
         let game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             Manager::new(
                 "m".into(),
                 "M".into(),
@@ -1253,7 +1253,7 @@ mod tests {
             "GB".into(),
         );
         state.set_game(ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             manager,
             vec![],
             vec![],
@@ -1286,7 +1286,7 @@ mod tests {
         );
         manager.satisfaction = 27;
         let game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             manager,
             vec![],
             vec![],
@@ -1332,7 +1332,7 @@ mod tests {
         );
         club.wage_budget = 1_000;
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             manager,
             vec![club],
             vec![],
@@ -1376,7 +1376,7 @@ mod tests {
             Err(NO_ACTIVE_GAME.to_string())
         );
         let game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             Manager::new(
                 "m".into(),
                 "M".into(),
@@ -1408,7 +1408,7 @@ mod tests {
     /// A career whose one competition is `league`.
     fn career_with_a_league() -> StateManager {
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             domain::manager::Manager::new(
                 "m".into(),
                 "M".into(),

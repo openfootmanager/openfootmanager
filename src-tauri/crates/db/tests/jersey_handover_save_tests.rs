@@ -72,7 +72,7 @@ fn club(id: &str) -> Team {
 /// A career with a newcomer in #16 at club X, listed first, and a leaver in
 /// #16 at club Y, the reporter's order in `game.players`.
 fn career_before_the_transfer_day() -> Game {
-    let clock = GameClock::at(Day::from_ymd(2026, 8, 16).unwrap().midnight());
+    let clock = GameClock::new(Day::from_ymd(2026, 8, 16).unwrap().midnight());
     let mut manager = Manager::new(
         "mgr-user".to_string(),
         "Pat".to_string(),

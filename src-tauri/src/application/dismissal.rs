@@ -44,7 +44,7 @@ mod tests {
         if let Some(club) = club {
             manager.hire(club.to_string());
         }
-        let clock = GameClock::at(Day::from_ymd(2036, 5, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2036, 5, 1).unwrap().noon());
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
     }
 

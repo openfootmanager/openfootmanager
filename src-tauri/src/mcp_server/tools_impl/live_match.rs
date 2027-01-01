@@ -563,7 +563,7 @@ mod tests {
 
     /// A game whose user team has just played — the precondition every press conference needs.
     fn game_after_a_match() -> ofm_core::game::Game {
-        let clock = ofm_core::clock::GameClock::at(Day::from_ymd(2026, 3, 14).unwrap().noon());
+        let clock = ofm_core::clock::GameClock::new(Day::from_ymd(2026, 3, 14).unwrap().noon());
         let mut manager = domain::manager::Manager::new(
             "mgr1".to_string(),
             "Test".to_string(),
@@ -1254,7 +1254,7 @@ mod tests {
     /// A league fixture today between team1 (home) and team2, sixteen a side, with the user
     /// managing `user_team` if it names one.
     fn game_before_a_match(user_team: Option<&str>) -> ofm_core::game::Game {
-        let clock = ofm_core::clock::GameClock::at(Day::from_ymd(2026, 3, 14).unwrap().noon());
+        let clock = ofm_core::clock::GameClock::new(Day::from_ymd(2026, 3, 14).unwrap().noon());
         let mut manager = domain::manager::Manager::new(
             "mgr1".to_string(),
             "Test".to_string(),

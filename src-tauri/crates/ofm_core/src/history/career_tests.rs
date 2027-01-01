@@ -70,11 +70,7 @@ fn built_with_progress(
     phase: StartPhase,
     on_progress: &mut (dyn FnMut(Progress) + Send),
 ) -> Game {
-    let mut clock = GameClock::new(
-        start_date_for_year(START_YEAR)
-            .expect("a valid start year")
-            .into(),
-    );
+    let mut clock = GameClock::new(start_date_for_year(START_YEAR).expect("a valid start year"));
     if phase == StartPhase::MidSeason {
         clock.advance_days(MID_SEASON_DAYS);
     }
@@ -563,7 +559,7 @@ fn play_out_brazils_leagues(game: &mut Game) {
         }
     }
     let last_match_day = Day::parse_lenient(&last_match_day).expect("Brazil has matches");
-    game.clock.current_date = last_match_day.add_days(1).midnight().into();
+    game.clock.current_date = last_match_day.add_days(1).midnight();
 }
 
 /// Given a world whose author wrote an English player's seasons up to 2032, with minutes, and a

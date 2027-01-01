@@ -225,7 +225,7 @@ mod tests {
         use ofm_core::game::Game;
 
         let db = GameDatabase::open_in_memory().unwrap();
-        let clock = GameClock::at(Day::from_ymd(2026, 2, 16).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 2, 16).unwrap().noon());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "A".to_string(),

@@ -204,7 +204,7 @@ fn accept_free_agent_offer(
     let player = &mut game.players[player_index];
     // The board waived the cap for a first-team place. The next offer must count him.
     if verdict == WagePolicyVerdict::OverPolicyToKeepSquadFloor
-        || crate::leaving_the_game::has_outgrown_the_academy(player, current_date.into())
+        || crate::leaving_the_game::has_outgrown_the_academy(player, current_date)
     {
         player.squad_role = domain::player::SquadRole::Senior;
     }

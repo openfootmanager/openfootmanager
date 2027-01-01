@@ -21,7 +21,7 @@ fn make_team(id: &str, name: &str) -> Team {
 
 fn make_game() -> Game {
     let date = Day::from_ymd(2025, 6, 16).unwrap().noon();
-    let clock = GameClock::at(date);
+    let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
         "Test".to_string(),

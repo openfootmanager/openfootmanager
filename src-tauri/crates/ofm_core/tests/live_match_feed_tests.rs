@@ -107,7 +107,7 @@ fn game_between_two_ai_clubs() -> Game {
         ..Default::default()
     };
     let mut game = Game::new(
-        GameClock::at(date),
+        GameClock::new(date),
         manager,
         vec![club("alpha"), club("bravo")],
         players,

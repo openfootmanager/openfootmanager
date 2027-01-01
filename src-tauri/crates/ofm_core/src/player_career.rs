@@ -1578,7 +1578,7 @@ mod tests {
             "1980-01-01".to_string(),
             "GB".to_string(),
         );
-        let clock = GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon());
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
     }
 

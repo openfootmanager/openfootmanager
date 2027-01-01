@@ -317,7 +317,7 @@ describe("HomeTab.helpers", (): void => {
           form: ["W", "D", "W"],
         }),
       ],
-      active_competition_ids: ["comp-domestic"],
+      followed_competition_ids: ["comp-domestic"],
       competitions: [
         {
           id: "comp-domestic",
@@ -622,7 +622,7 @@ describe("HomeTab.helpers", (): void => {
   it("reads recent results from the user's competitions, ignoring a stale league", (): void => {
     const gameState = createGameState({
       teams: [createTeam(), createTeam({ id: "team-2", name: "Beta FC" })],
-      active_competition_ids: ["comp-domestic"],
+      followed_competition_ids: ["comp-domestic"],
       competitions: [
         {
           id: "comp-domestic",
@@ -682,7 +682,7 @@ describe("HomeTab.helpers", (): void => {
    */
   it("lists results of a competition the career does not follow", (): void => {
     const gameState = createGameState({
-      active_competition_ids: ["another-league"],
+      followed_competition_ids: ["another-league"],
       competitions: [
         {
           id: "comp-domestic",

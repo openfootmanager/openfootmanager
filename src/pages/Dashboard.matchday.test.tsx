@@ -122,7 +122,7 @@ describe("Dashboard on the day of the user's match", () => {
     });
     gameState = createGameState();
     gameState.competitions = [foreignLeagueStillPlaying(), divisionWithTodaysMatch()];
-    gameState.active_competition_ids = ["ar-d1-apertura"];
+    gameState.followed_competition_ids = ["ar-d1-apertura"];
   });
 
   /**

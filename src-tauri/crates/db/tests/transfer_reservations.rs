@@ -42,7 +42,7 @@ fn agreed_transfer_reservations_survive_a_fresh_sqlite_reader() {
     next.id = "next".into();
     next.transfer_offers.clear();
     let game = Game::new(
-        GameClock::at(Day::from_ymd(2026, 1, 12).unwrap().noon()),
+        GameClock::new(Day::from_ymd(2026, 1, 12).unwrap().noon()),
         manager,
         vec![buyer, seller],
         vec![player, next],

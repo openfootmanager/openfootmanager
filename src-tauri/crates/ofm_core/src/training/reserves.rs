@@ -24,10 +24,7 @@ impl<'a> TrainingSquads<'a> {
     pub(crate) fn new(game: &Game, weekday_num: u32, scope: TrainingScope<'a>) -> Self {
         let mut squads = Self {
             scope,
-            playing_today: teams_playing_on(
-                game,
-                &game.clock.current_date.format("%Y-%m-%d").to_string(),
-            ),
+            playing_today: teams_playing_on(game, &game.clock.today().to_iso()),
             starters: HashMap::new(),
         };
         let clubs = players_by_club(&game.players);

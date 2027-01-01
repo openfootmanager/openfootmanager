@@ -4,7 +4,7 @@
 //!
 //! `cargo test --release -p season-harness --test match_injuries -- --ignored --nocapture`
 //!
-//! The world is played with every competition active, so every club fixture goes through the
+//! The world is played with every competition followed, so every club fixture goes through the
 //! engine and the production post-match path, which is where the injuries are applied.
 
 use ofm_core::end_of_season::EndOfSeasonSummary;
@@ -90,7 +90,7 @@ fn play(seed: u64) -> InjuryWatch {
     watch
 }
 
-/// Given a gate world with every competition active, played for several seasons over several
+/// Given a gate world with every competition followed, played for several seasons over several
 ///       seeds with match injuries applied,
 /// When the engine-played matches are counted,
 /// Then the engine's injury events per match are reported, and no AI club is ever short of the

@@ -487,7 +487,7 @@ mod tests {
     }
 
     fn make_game_with_round() -> Game {
-        let clock = GameClock::at(Day::from_ymd(2025, 6, 15).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Test".to_string(),
@@ -2430,7 +2430,7 @@ mod tests {
     #[test]
     fn a_cup_tie_i_do_not_follow_still_protects_my_match() {
         let mut game = game_with_only_a_cup_tie_for_my_club_today();
-        game.active_competition_ids = vec!["league1".into()];
+        game.followed_competition_ids = vec!["league1".into()];
         assert_other_match_refused(game, 1, None);
     }
 
@@ -3642,7 +3642,7 @@ mod live_session_tests {
     }
 
     fn make_game(roster_size: usize) -> Game {
-        let clock = GameClock::at(Day::from_ymd(2025, 6, 15).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Alex".to_string(),

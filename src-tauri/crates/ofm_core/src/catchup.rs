@@ -3,7 +3,7 @@
 
 use crate::game::Game;
 use crate::turn::missed_days::Progress;
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::league::{CompetitionType, Fixture, FixtureStatus, League};
 use domain::stats::StatsState;
 use std::collections::{HashMap, HashSet};
@@ -14,8 +14,8 @@ use std::collections::{HashMap, HashSet};
 pub(crate) const MAX_REPAIR_PASSES: usize = 64;
 
 /// The last day that counts as "already passed", or none when no earlier day exists.
-fn yesterday(today: NaiveDate) -> Option<NaiveDate> {
-    today.pred_opt()
+fn yesterday(today: Day) -> Option<Day> {
+    today.previous_day()
 }
 
 /// National-team football, which the club match engine never simulates — the same test
@@ -27,9 +27,9 @@ pub(crate) fn is_national_team_competition(competition: &League) -> bool {
 /// Every fixture the repair is responsible for: the competitions, **and** the window fixtures that
 /// live on `game.national_teams` rather than in `competitions` at all. Leaving the latter out of the
 /// count is how they stayed stranded — the early return saw nothing to do.
-fn count_stranded(game: &Game, today: NaiveDate) -> usize {
+fn count_stranded(game: &Game, today: Day) -> usize {
     yesterday(today).map_or(0, |on_or_before| {
-        crate::matchday::stranded_fixtures(game, on_or_before.into()).len()
+        crate::matchday::stranded_fixtures(game, on_or_before).len()
     })
 }
 
@@ -66,7 +66,7 @@ fn complete_scored_fixtures(game: &mut Game) -> usize {
 /// The national-team processors select by `date == today`, so replaying them means handing each
 /// stranded date back in turn. Oldest first because a group stage decides who is in the knockout
 /// round that follows it.
-fn stranded_international_dates(game: &Game, today: NaiveDate) -> Vec<String> {
+fn stranded_international_dates(game: &Game, today: Day) -> Vec<String> {
     let Some(on_or_before) = yesterday(today) else {
         return Vec::new();
     };
@@ -80,7 +80,7 @@ fn stranded_international_dates(game: &Game, today: NaiveDate) -> Vec<String> {
                 .iter()
                 .flat_map(|team| team.fixtures.iter()),
         )
-        .filter(|fixture| crate::matchday::is_stranded(fixture, on_or_before.into()))
+        .filter(|fixture| crate::matchday::is_stranded(fixture, on_or_before))
         .map(|fixture| fixture.date.clone())
         .collect();
     dates.sort();
@@ -96,7 +96,7 @@ fn stranded_international_dates(game: &Game, today: NaiveDate) -> Vec<String> {
 /// Replaying a past date also produces the news that date would have produced, a crowned
 /// champion included. That is correct (the player learns what happened), but it does mean a load
 /// can deliver months-old international news.
-fn replay_national_fixtures(game: &mut Game, today: NaiveDate) {
+fn replay_national_fixtures(game: &mut Game, today: Day) {
     for date in stranded_international_dates(game, today) {
         crate::national_team::process_national_team_fixtures_due(game, &date);
         crate::national_tournament::process_fixtures_due(game, &date);
@@ -143,7 +143,7 @@ pub fn repair_stranded_fixtures_with_progress(
     game: &mut Game,
     on_progress: &mut impl FnMut(Progress),
 ) -> RepairedFixtures {
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     let mut repaired = RepairedFixtures {
         count: complete_scored_fixtures(game),
         ..RepairedFixtures::default()
@@ -221,15 +221,16 @@ mod tests {
 
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::StandingEntry;
     use domain::manager::Manager;
 
     fn game_on(date: &str) -> Game {
         let parts: Vec<u32> = date.split('-').map(|p| p.parse().unwrap()).collect();
         let clock = GameClock::new(
-            Utc.with_ymd_and_hms(parts[0] as i32, parts[1], parts[2], 12, 0, 0)
-                .unwrap(),
+            Day::from_ymd(parts[0] as i32, parts[1], parts[2])
+                .unwrap()
+                .noon(),
         );
         let manager = Manager::new(
             "mgr".to_string(),
@@ -1095,12 +1096,12 @@ mod tests {
     /// Then the fixture stays Scheduled because the repair cutoff is exclusive.
     #[test]
     fn national_repair_has_no_stranded_fixture_before_the_minimum_date() {
-        let date = chrono::NaiveDate::MIN;
+        let date = Day::MIN;
         let mut game = game_with_two_national_squads("2030-09-01");
-        game.clock.current_date = date.and_hms_opt(0, 0, 0).unwrap().and_utc();
+        game.clock.current_date = date.midnight();
         game.national_teams[0].fixtures = vec![international_fixture(
             "minimum-day-friendly",
-            &date.to_string(),
+            &date.to_iso(),
             "nt-eng",
             "nt-bra",
         )];
@@ -1153,8 +1154,8 @@ mod judged_repair_tests {
     use crate::club_rating::{Availability, club_ovr};
     use crate::game::Game;
     use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
-    use chrono::{Duration, NaiveDate, TimeZone, Utc};
     use domain::board::Settlement;
+    use domain::date::Day;
     use domain::league::{ExpectedPoints, Fixture, FixtureStatus};
     use domain::manager::Manager;
 
@@ -1168,12 +1169,12 @@ mod judged_repair_tests {
             .flat_map(|(club, rating)| natural_eleven(&format!("{club}-p"), club, rating))
             .collect();
         let mut game = game_with_user_at_user(teams, players);
-        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 9, 12).unwrap().noon();
         game.competitions.push(crate::schedule::generate_league(
             "League",
             2026,
             &["a".to_string(), "b".to_string()],
-            start.into(),
+            start,
         ));
         let first = game.competitions[0]
             .fixtures
@@ -1181,9 +1182,9 @@ mod judged_repair_tests {
             .min_by(|left, right| left.date.cmp(&right.date))
             .expect("a fixture")
             .clone();
-        let first_date = NaiveDate::parse_from_str(&first.date, "%Y-%m-%d").expect("a date");
-        let today = first_date + Duration::days(1);
-        let today_text = today.to_string();
+        let first_date = Day::parse_lenient(&first.date).expect("a date");
+        let today = first_date.add_days(1);
+        let today_text = today.to_iso();
         assert_eq!(
             game.competitions[0]
                 .fixtures
@@ -1193,8 +1194,7 @@ mod judged_repair_tests {
             1,
             "only the first fixture is in the past"
         );
-        game.clock.current_date =
-            Utc.from_utc_datetime(&today.and_hms_opt(12, 0, 0).expect("noon"));
+        game.clock.current_date = today.noon();
         for club in ["a", "b"] {
             let mut manager = Manager::new(
                 format!("{club}-manager"),
@@ -1299,8 +1299,8 @@ mod judged_repair_tests {
         let (_, first) = a_league_with_a_stranded_fixture(|_| "2026-07-01".to_string());
         let home_club = first.home_team_id.clone();
         let today = {
-            let date = NaiveDate::parse_from_str(&first.date, "%Y-%m-%d").expect("a date");
-            (date + Duration::days(1)).to_string()
+            let date = Day::parse_lenient(&first.date).expect("a date");
+            date.add_days(1).to_iso()
         };
         let (mut game, _) = a_league_with_a_stranded_fixture(move |club| {
             if club == home_club {

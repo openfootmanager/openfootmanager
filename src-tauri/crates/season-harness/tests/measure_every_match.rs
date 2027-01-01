@@ -135,9 +135,7 @@ impl SeasonObserver for SeasonTimer {
         let before = self.last.unwrap_or(now);
         self.started.get_or_insert(before);
         // The driver has already moved the clock on, so the day just played is yesterday.
-        let today = (game.clock.current_date - chrono::Duration::days(1))
-            .format("%Y-%m-%d")
-            .to_string();
+        let today = game.clock.today().add_days(-1).to_iso();
         let matches_played = game
             .competitions
             .iter()
@@ -222,7 +220,7 @@ fn report(label: &str, timer: &SeasonTimer, total: Duration) {
 }
 
 /// Given the shipped world,
-/// When a season is played as a new career plays it, and again with every competition active,
+/// When a season is played as a new career plays it, and again with every competition followed,
 /// Then the fixtures per season, the season's time, the busiest matchday's time, and what playing
 ///      N pre-career history seasons at world build would cost are reported.
 #[test]

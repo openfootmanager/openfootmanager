@@ -133,7 +133,7 @@ mod tests {
     use std::collections::HashMap;
 
     fn game() -> Game {
-        let clock = GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let mut manager = Manager::new(
             "manager".into(),
             "Test".into(),

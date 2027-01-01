@@ -483,7 +483,7 @@ mod tests {
     use domain::team::Team;
 
     fn make_game(satisfaction: u8) -> Game {
-        let clock = GameClock::at(Day::from_ymd(2026, 10, 15).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 10, 15).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Alex".to_string(),
@@ -786,7 +786,7 @@ mod tests {
     /// of a split season whose first they lost and whose second has not begun, on `today`.
     fn sacked_between_the_phases_on(today: (i32, u32, u32)) -> (bool, Game) {
         let mut game = make_game(5);
-        game.clock = GameClock::at(Day::from_ymd(today.0, today.1, today.2).unwrap().noon());
+        game.clock = GameClock::new(Day::from_ymd(today.0, today.1, today.2).unwrap().noon());
         game.manager.warning_stage = STAGE_FINAL;
         game.managers = vec![
             game.manager.clone(),

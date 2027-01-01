@@ -102,7 +102,7 @@ pub(crate) mod tests {
             "1980-01-01".into(),
             "Scotland".into(),
         );
-        let clock = GameClock::new(ofm_core::world::start_date_for_year(YEAR).unwrap().into());
+        let clock = GameClock::new(ofm_core::world::start_date_for_year(YEAR).unwrap());
         let history = PastHistory {
             start_year: YEAR,
             depth_years: seasons,
@@ -137,7 +137,7 @@ pub(crate) mod tests {
     /// `game` with an offer from `team_id` in the inbox, not answered yet.
     pub(crate) fn offered_a_job(mut game: Game, team_id: &str) -> Game {
         let mut offer = choice_message(&offer_id(team_id), &["accept", "decline"]);
-        offer.date = game.clock.current_date.format("%Y-%m-%d").to_string();
+        offer.date = game.clock.today().to_iso();
         offer.context.team_id = Some(team_id.to_string());
         game.messages.push(offer);
         game

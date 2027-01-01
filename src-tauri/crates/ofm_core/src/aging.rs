@@ -4,7 +4,7 @@ use crate::end_of_season::{
     rows_behind_a_put_off_review, rows_since_the_last_run, season_has_started,
 };
 use crate::game::Game;
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::league::League;
 use domain::player::{Player, PlayerMovementEntry, PlayerMovementKind};
 use domain::team::Team;
@@ -22,11 +22,11 @@ fn seeded_value(player_id: &str, season: u32, salt: &str) -> u32 {
     (hasher.finish() % u32::MAX as u64) as u32
 }
 
-fn has_expired_contract(player: &Player, current_date: NaiveDate) -> bool {
+fn has_expired_contract(player: &Player, current_date: Day) -> bool {
     player
         .contract_end()
         .and_then(crate::contracts::parse_contract_date)
-        .is_some_and(|contract_end| contract_end < current_date.into())
+        .is_some_and(|contract_end| contract_end < current_date)
 }
 
 /// What a retirement is judged on besides age, contract and club: the year's matches.
@@ -77,12 +77,7 @@ impl YearsFigures {
     }
 }
 
-fn retirement_chance(
-    player: &Player,
-    figures: &YearsFigures,
-    age: i32,
-    current_date: NaiveDate,
-) -> u32 {
+fn retirement_chance(player: &Player, figures: &YearsFigures, age: i32, current_date: Day) -> u32 {
     if age < FIRST_RETIREMENT_AGE {
         return 0;
     }
@@ -121,7 +116,7 @@ fn should_retire(
     player: &Player,
     figures: &YearsFigures,
     age: i32,
-    current_date: NaiveDate,
+    current_date: Day,
     season: u32,
 ) -> bool {
     let chance = retirement_chance(player, figures, age, current_date);
@@ -139,7 +134,7 @@ fn should_retire(
 fn retire_from_the_game(
     player: &mut Player,
     teams: &mut [Team],
-    current_date: NaiveDate,
+    current_date: Day,
     open_season: Option<&OpenSeason>,
 ) -> Option<String> {
     if let Some(season) = open_season {
@@ -155,14 +150,14 @@ fn retire_from_the_game(
     contract_club
 }
 
-fn retire_player(player: &mut Player, current_date: NaiveDate) {
+fn retire_player(player: &mut Player, current_date: Day) {
     // Recorded first, while his club is still known. It ends the contract: the dates
     // and the wage follow it.
     record_movement(
         player,
         PlayerMovementEntry {
             from_team_id: player.contract_club_id().map(str::to_string),
-            ..PlayerMovementEntry::new(iso(current_date.into()), PlayerMovementKind::Retired)
+            ..PlayerMovementEntry::new(iso(current_date), PlayerMovementKind::Retired)
         },
     );
     player.retired = true;
@@ -220,7 +215,7 @@ fn clubs_waiting_for_league_end(game: &Game) -> HashSet<String> {
         .collect()
 }
 
-pub fn apply_seasonal_aging(game: &mut Game, current_date: NaiveDate, season: u32, at: RunAt) {
+pub fn apply_seasonal_aging(game: &mut Game, current_date: Day, season: u32, at: RunAt) {
     let waiting = clubs_waiting_for_league_end(game);
     // The finals this season end stages come after this, from the players who are left. Those an
     // earlier one staged, in another country, have their squads already.
@@ -233,10 +228,10 @@ pub fn apply_seasonal_aging(game: &mut Game, current_date: NaiveDate, season: u3
         let mut stream = crate::seed::rng_for_seed(
             world_seed,
             &format!("development/{}", player.id),
-            &iso(current_date.into()),
+            &iso(current_date),
         );
         crate::development::develop_one_season(player, age, world_seed, &mut stream);
-        crate::player_rating::refresh_player_derived(player, current_date.into());
+        crate::player_rating::refresh_player_derived(player, current_date);
 
         // A loan follows the borrower. The missed review travels with the player even
         // if his next move puts him on another unfinished calendar.
@@ -262,12 +257,12 @@ pub fn apply_seasonal_aging(game: &mut Game, current_date: NaiveDate, season: u3
 pub(crate) fn retire_players(
     game: &mut Game,
     retiring: &[usize],
-    current_date: NaiveDate,
+    current_date: Day,
     season: u32,
     at: RunAt,
 ) {
     let open_season = (at == RunAt::MidSeason).then(|| OpenSeason::of(game));
-    let today = iso(current_date.into());
+    let today = iso(current_date);
     // Each retiree and the club he was under contract to, for the agreements his career ends.
     let retirees: Vec<(usize, Option<String>)> = retiring
         .iter()
@@ -290,7 +285,7 @@ pub(crate) fn retire_players(
 /// picked for a World Cup that is still to finish waits for the next review, and so does one who
 /// has left his club since. An AI club that loses a player here fills his place the same day, as
 /// after the yearly run.
-pub(crate) fn hold_put_off_reviews(game: &mut Game, current_date: NaiveDate, at: RunAt) {
+pub(crate) fn hold_put_off_reviews(game: &mut Game, current_date: Day, at: RunAt) {
     let put_off = |player: &Player| player.season_stints.retirement_deferred;
     let Some(season) = game.world_year.season else {
         return;
@@ -353,16 +348,16 @@ mod tests {
     use super::{RunAt, YearsFigures, hold_put_off_reviews};
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{NaiveDate, TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::player::{CareerEntry, Player, PlayerAttributes, PlayerSeasonStats, Position};
     use domain::team::Team;
 
-    fn apply_seasonal_aging(game: &mut Game, on: NaiveDate, season: u32) {
+    fn apply_seasonal_aging(game: &mut Game, on: Day, season: u32) {
         super::apply_seasonal_aging(game, on, season, RunAt::SeasonEnd);
     }
 
-    fn retirement_chance(player: &Player, age: i32, on: NaiveDate) -> u32 {
+    fn retirement_chance(player: &Player, age: i32, on: Day) -> u32 {
         super::retirement_chance(player, &YearsFigures::of(player, None), age, on)
     }
 
@@ -401,7 +396,7 @@ mod tests {
     }
 
     fn make_game(players: Vec<Player>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 5, 20).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Alex".to_string(),
@@ -429,7 +424,7 @@ mod tests {
     /// Then it is the same: how good a player is does not keep him playing.
     #[test]
     fn a_star_retires_no_later_than_anyone_else_of_his_age() {
-        let current_date = NaiveDate::from_ymd_opt(2026, 5, 20).unwrap();
+        let current_date = Day::from_ymd(2026, 5, 20).unwrap();
         let mut star = make_player("star", "1990-01-01");
         star.ovr = 85;
         let mut journeyman = make_player("journeyman", "1990-01-01");
@@ -443,7 +438,7 @@ mod tests {
 
     #[test]
     fn deterministic_retirement_favors_older_out_of_contract_players() {
-        let current_date = NaiveDate::from_ymd_opt(2026, 5, 20).unwrap();
+        let current_date = Day::from_ymd(2026, 5, 20).unwrap();
         let mut player = make_player("older-pro", "1988-01-01");
         player.stage_contract_end(Some("2026-05-01".to_string()));
         player.stats = PlayerSeasonStats {
@@ -485,7 +480,7 @@ mod tests {
             player_ids: vec!["older-pro".to_string()],
         }];
         game.teams[0].match_roles.captain = Some("older-pro".to_string());
-        let current_date = game.clock.current_date.date_naive();
+        let current_date = game.clock.today();
 
         apply_seasonal_aging(&mut game, current_date, 1);
 
@@ -495,7 +490,7 @@ mod tests {
         );
         assert_eq!(game.retired_players.len(), 1);
         assert_eq!(game.retired_players[0].id, "older-pro");
-        assert_eq!(game.retired_players[0].retired_on, current_date.to_string());
+        assert_eq!(game.retired_players[0].retired_on, current_date.to_iso());
         let veteran = game.retired_players[0].to_player();
         assert!(veteran.retired);
         assert_eq!(veteran.team_id, None);
@@ -527,7 +522,7 @@ mod tests {
             ..PlayerSeasonStats::default()
         };
         let mut game = make_game(vec![veteran]);
-        let current_date = game.clock.current_date.date_naive();
+        let current_date = game.clock.today();
 
         apply_seasonal_aging(&mut game, current_date, 1);
 
@@ -546,7 +541,7 @@ mod tests {
     /// when retirement is considered, then only the age term applies.
     #[test]
     fn an_unrated_veteran_has_no_retirement_rating_modifier() {
-        let date = NaiveDate::from_ymd_opt(2026, 5, 20).unwrap();
+        let date = Day::from_ymd(2026, 5, 20).unwrap();
         let mut player = make_player("unrated-veteran", "1992-01-01");
         player.stage_contract_end(Some("2027-06-30".to_string()));
         player.stats.appearances = 20;
@@ -562,7 +557,7 @@ mod tests {
     /// then it is 0 before 33, then 12, 24, 42, 60 and 78, and certain from 38.
     #[test]
     fn the_retirement_chance_rises_with_each_year_from_33() {
-        let date = NaiveDate::from_ymd_opt(2026, 5, 20).unwrap();
+        let date = Day::from_ymd(2026, 5, 20).unwrap();
         let mut player = make_player("ageing-pro", "1990-01-01");
         player.stage_contract_end(Some("2027-06-30".to_string()));
         player.stats.appearances = 20;
@@ -599,7 +594,7 @@ mod tests {
         let loaded: Player = serde_json::from_str(&json).unwrap();
         assert_eq!(loaded.stats.avg_rating, 0.0);
         assert_eq!(
-            retirement_chance(&loaded, 34, NaiveDate::from_ymd_opt(2026, 5, 20).unwrap()),
+            retirement_chance(&loaded, 34, Day::from_ymd(2026, 5, 20).unwrap()),
             24
         );
     }
@@ -607,7 +602,7 @@ mod tests {
     /// Given a rated veteran, when retirement is considered, then established poor/good modifiers survive.
     #[test]
     fn a_rated_veteran_keeps_the_existing_retirement_modifiers() {
-        let date = NaiveDate::from_ymd_opt(2026, 5, 20).unwrap();
+        let date = Day::from_ymd(2026, 5, 20).unwrap();
         let mut player = make_player("rated-veteran", "1992-01-01");
         player.stage_contract_end(Some("2027-06-30".to_string()));
         player.stats.appearances = 20;
@@ -626,8 +621,8 @@ mod tests {
         player
     }
 
-    fn the_season_end() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 5, 20).unwrap()
+    fn the_season_end() -> Day {
+        Day::from_ymd(2026, 5, 20).unwrap()
     }
 
     /// Given two contracted 34-year-olds, one with 9 appearances and one with 10,
@@ -801,8 +796,8 @@ mod tests {
     }
 
     fn hold_reviews_in_april(game: &mut Game) {
-        game.clock.current_date = Utc.with_ymd_and_hms(2027, 4, 20, 12, 0, 0).unwrap();
-        let today = NaiveDate::from_ymd_opt(2027, 4, 20).unwrap();
+        game.clock.current_date = Day::from_ymd(2027, 4, 20).unwrap().noon();
+        let today = Day::from_ymd(2027, 4, 20).unwrap();
         hold_put_off_reviews(game, today, RunAt::MidSeason);
     }
 
@@ -842,7 +837,7 @@ mod tests {
             "League",
             2027,
             &["team1".into(), "team2".into()],
-            domain::date::Day::from_ymd(2027, 4, 1).unwrap().midnight(),
+            Day::from_ymd(2027, 4, 1).unwrap().midnight(),
         );
         league.fixtures[0].status = domain::league::FixtureStatus::Completed;
         game.competitions.push(league);
@@ -874,7 +869,7 @@ mod tests {
     #[test]
     fn a_player_picked_for_a_world_cup_is_not_reviewed_before_it() {
         let mut game = game_since(waiting_veteran("star"), "2027-02-23");
-        let kickoff = domain::date::Day::from_ymd(2027, 6, 12).unwrap();
+        let kickoff = Day::from_ymd(2027, 6, 12).unwrap();
         crate::test_support::pick_for_a_world_cup(&mut game, &["star"], kickoff);
 
         hold_reviews_in_april(&mut game);
@@ -894,10 +889,10 @@ mod tests {
         let mut game = game_since(star.clone(), "2027-02-23");
         star.id = "other".into();
         game.players.push(star);
-        let kickoff = domain::date::Day::from_ymd(2027, 6, 12).unwrap();
+        let kickoff = Day::from_ymd(2027, 6, 12).unwrap();
         crate::test_support::pick_for_a_world_cup(&mut game, &["star"], kickoff);
 
-        let in_april = NaiveDate::from_ymd_opt(2027, 4, 20).unwrap();
+        let in_april = Day::from_ymd(2027, 4, 20).unwrap();
         apply_seasonal_aging(&mut game, in_april, 2026);
 
         assert_eq!(ids(&game), ["star"]);
@@ -948,7 +943,7 @@ mod tests {
                 player.stage_contract_end(Some("2030-06-30".to_string()));
                 crate::player_rating::refresh_player_derived(
                     &mut player,
-                    chrono::NaiveDate::from_ymd_opt(2026, 5, 20).unwrap().into(),
+                    Day::from_ymd(2026, 5, 20).unwrap(),
                 );
                 player.potential = potential;
                 player
@@ -959,7 +954,7 @@ mod tests {
             .map(|p| (p.id.clone(), f64::from(p.ovr)))
             .collect();
         let mut game = make_game(players);
-        let date = game.clock.current_date.date_naive();
+        let date = game.clock.today();
 
         apply_seasonal_aging(&mut game, date, 1);
 
@@ -992,7 +987,7 @@ mod tests {
         veteran.stage_contract_end(Some("2031-06-30".to_string()));
         veteran.potential = 90;
         let mut game = make_game(vec![veteran]);
-        let date = game.clock.current_date.date_naive();
+        let date = game.clock.today();
         assert_eq!(
             game.players[0].potential, 90,
             "the save is loaded as it was"
@@ -1005,7 +1000,7 @@ mod tests {
             after.potential, after.ovr,
             "ceiling came down with the rating"
         );
-        let next = date + chrono::Months::new(12);
+        let next = date.checked_add_months(12).unwrap();
         apply_seasonal_aging(&mut game, next, 2);
         // He may retire in his second summer; if he plays on, his ceiling is still his rating.
         if let Some(after) = game.players.first() {

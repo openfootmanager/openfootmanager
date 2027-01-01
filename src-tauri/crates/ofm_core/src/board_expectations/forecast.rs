@@ -501,7 +501,7 @@ mod tests {
     #[test]
     fn an_unfollowed_leagues_forecast_reads_the_match_engine_model() {
         let mut game = game_with_league(&[("a", Some(70)), ("b", Some(60))]);
-        game.active_competition_ids = vec!["another-competition".to_string()];
+        game.followed_competition_ids = vec!["another-competition".to_string()];
 
         issue_missing_forecasts(&mut game);
 
@@ -566,7 +566,7 @@ mod tests {
             .collect();
         dates.sort();
         let second_match_day = dates[1].clone();
-        game.clock.current_date = Day::parse_lenient(&second_match_day).unwrap().noon().into();
+        game.clock.current_date = Day::parse_lenient(&second_match_day).unwrap().noon();
 
         rescore_forecasts_on_changed_settlement(&mut game);
 
@@ -608,7 +608,7 @@ mod tests {
             });
         }
         let (by_engine, by_scoreline) = (fixtures[0].id.clone(), fixtures[1].id.clone());
-        game.clock.current_date = Day::from_ymd(2027, 6, 1).unwrap().noon().into();
+        game.clock.current_date = Day::from_ymd(2027, 6, 1).unwrap().noon();
 
         rescore_forecasts_on_changed_settlement(&mut game);
 

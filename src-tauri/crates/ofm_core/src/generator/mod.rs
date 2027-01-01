@@ -47,6 +47,7 @@ pub use world_io::*;
 pub(crate) use youth::generate_youth_intake_recruit;
 pub use youth::{generate_youth_academy_recruit, generate_youth_academy_recruit_with_nationality};
 
+use domain::date::{Day, Moment};
 use domain::league::{CompetitionFormat, CompetitionScope};
 use domain::player::{Player, Position};
 use domain::staff::{Staff, StaffRole};
@@ -55,13 +56,13 @@ use domain::team::TeamColors;
 use log::info;
 use rand::RngExt;
 use std::collections::HashSet;
+use std::time::SystemTime;
 #[cfg(test)]
 use uuid::Uuid;
 
 use crate::finances::MIN_OPENING_RUNWAY_WEEKS;
 use crate::stable_hash::stable_hash;
 use crate::stadium_capacity;
-use chrono::Datelike;
 use division_spread::{DivisionPlace, DivisionSpread};
 use generation::ability::{ClubStandards, PlayerRoll};
 #[cfg(test)]
@@ -134,11 +135,11 @@ fn normalize_opening_contracts(
     opening_year: i32,
     authored_ids: &HashSet<String>,
 ) {
-    let Some(start) = chrono::NaiveDate::from_ymd_opt(opening_year, 1, 1) else {
+    let Some(start) = Day::from_ymd(opening_year, 1, 1) else {
         return;
     };
-    let Some((first_summer, second_summer)) = crate::contracts::contract_end_after(start.into(), 1)
-        .zip(crate::contracts::contract_end_after(start.into(), 2))
+    let Some((first_summer, second_summer)) = crate::contracts::contract_end_after(start, 1)
+        .zip(crate::contracts::contract_end_after(start, 2))
     else {
         return;
     };
@@ -197,10 +198,10 @@ pub const MAX_OPENING_YEAR: u32 = 2999;
 /// the date formatting cannot represent, and `generate_world_with_rng` takes
 /// this value with no clamp of its own.
 pub fn default_opening_year() -> u32 {
-    use chrono::Datelike;
     // Clamp in signed space first: casting a negative year to u32 would wrap it
     // into the far future rather than falling back to the floor.
-    chrono::Utc::now()
+    Moment::from(SystemTime::now())
+        .day()
         .year()
         .clamp(MIN_OPENING_YEAR as i32, MAX_OPENING_YEAR as i32) as u32
 }
@@ -259,7 +260,6 @@ fn seed_opening_youth_academy(players: &mut [Player], opening_year: i32) {
 }
 
 pub fn repair_opening_youth_academies(game: &mut crate::game::Game) -> bool {
-    use chrono::Duration;
     use domain::player::SquadRole;
 
     if game
@@ -270,14 +270,14 @@ pub fn repair_opening_youth_academies(game: &mut crate::game::Game) -> bool {
         return false;
     }
 
-    if game.clock.current_date > game.clock.start_date + Duration::days(30) {
+    if game.clock.now() > game.clock.start_date.add_days(30) {
         return false;
     }
 
     let team_ids: Vec<String> = game.teams.iter().map(|team| team.id.clone()).collect();
     let mut repaired = false;
 
-    let opening_year = game.clock.start_date.year();
+    let opening_year = game.clock.start_date.day().year();
 
     for team_id in team_ids {
         let mut candidate_indices: Vec<usize> = game
@@ -544,10 +544,8 @@ fn floor_imported_world_opening_cash(world: &mut WorldData) {
 /// half its size is filled. Never wipes the pool, so a candidate the player has been looking at is
 /// still there tomorrow. Returns whether the market changed.
 pub fn process_available_staff_market(game: &mut crate::game::Game) -> bool {
-    use chrono::NaiveDate;
-
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    let current_year = game.clock.current_date.year() as u32;
+    let today = game.clock.today().to_iso();
+    let current_year = game.clock.today().year() as u32;
     let available_count = available_staff_count(&game.staff);
     // The number of employed people is part of the stream's name, so a market bought out and
     // refilled on one day is a stream of its own each time (and ids are checked besides).
@@ -558,10 +556,9 @@ pub fn process_available_staff_market(game: &mut crate::game::Game) -> bool {
     let last_turnover = game
         .available_staff_market_last_activity_date
         .as_deref()
-        .and_then(|last| NaiveDate::parse_from_str(last, "%Y-%m-%d").ok());
+        .and_then(Day::parse_lenient);
     let turnover_due = last_turnover.is_some_and(|last| {
-        (game.clock.current_date.date_naive() - last).num_days()
-            >= AVAILABLE_STAFF_MARKET_TURNOVER_DAYS
+        game.clock.today().days_since(last) >= AVAILABLE_STAFF_MARKET_TURNOVER_DAYS
     });
 
     let mut changed = false;
@@ -598,7 +595,7 @@ pub fn process_available_staff_market(game: &mut crate::game::Game) -> bool {
 pub fn replenish_manager_market(game: &mut crate::game::Game) {
     // The market is topped up while a career runs, so new faces are aged against
     // the running clock rather than the year the world opened in.
-    let market_year = game.clock.current_date.year() as u32;
+    let market_year = game.clock.today().year() as u32;
     let mut rng = game.rng_today("manager-scout-market");
     let floor = market_floor(game.teams.len());
 
@@ -1614,8 +1611,8 @@ pub fn build_world_data_from_package_with_rng(
         staff,
         competition_definitions,
         regions,
-        default_active_regions: meta.default_active_regions.clone(),
-        default_active_competitions: meta.default_active_competitions.clone(),
+        default_followed_regions: meta.default_followed_regions.clone(),
+        default_followed_competitions: meta.default_followed_competitions.clone(),
         extra_translations: package.extra_translations.clone(),
         build_notices,
         anonymous_club_ids,
@@ -1748,7 +1745,6 @@ mod tests {
     mod identity;
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{TimeZone, Utc};
 
     /// Opening year for tests that need *an* era, not a specific one.
     const TEST_OPENING_YEAR: u32 = 2026;
@@ -3609,7 +3605,7 @@ mod tests {
     }
 
     fn make_staff_market_game(available_staff: Vec<Staff>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let manager = Manager::new(
             "mgr-user".to_string(),
             "Alex".to_string(),

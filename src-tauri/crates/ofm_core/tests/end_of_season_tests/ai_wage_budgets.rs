@@ -7,7 +7,7 @@ use domain::date::Day;
 
 /// What a player is paid at his worth on `on`: the wage the budget rule prices him at.
 fn worth_wage(player: &Player, on: Day) -> i64 {
-    let age = domain::age::age_on_or_unknown(on.into(), &player.date_of_birth);
+    let age = domain::age::age_on_or_unknown(on, &player.date_of_birth);
     let worth = ofm_core::contracts::player_worth(u32::from(player.ovr), age);
     i64::from(ofm_core::contracts::weekly_wage_for_worth(worth))
 }
@@ -69,7 +69,7 @@ fn the_rollover_sets_the_ai_clubs_budget_from_the_squad_it_ends_with() {
 #[test]
 fn the_rollover_trims_the_players_wage_budget_to_what_income_supports_and_the_board_says_so() {
     let mut game = make_completed_season_game();
-    game.clock.start_date = game.clock.now().add_days(-400).into();
+    game.clock.start_date = game.clock.now().add_days(-400);
     game.teams[0].wage_budget = 2_000_000;
 
     advance_to_next_season(&mut game).expect("a finished season advances");

@@ -224,7 +224,7 @@ mod tests {
     fn game() -> Game {
         let start = Day::from_ymd(2026, 6, 1).unwrap().midnight();
         Game::new(
-            GameClock::at(start),
+            GameClock::new(start),
             domain::manager::Manager::new(
                 "mgr".to_string(),
                 "Test".to_string(),
