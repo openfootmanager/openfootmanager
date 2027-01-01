@@ -152,9 +152,9 @@ fn export_wire_types(out_dir: &Path) -> Result<(), String> {
 }
 
 /// The game's rules a screen needs at hand: the limits it checks before it asks, so a field or an
-/// option never allows what the backend then refuses, the priorities that stop an advance, what
-/// makes a wonderkid, which the badge's tooltip explains, the days each schedule trains on, and the
-/// kicks each side has before sudden death.
+/// option never allows what the backend then refuses; the priorities that stop an advance; what
+/// each trait asks of a player, which its badge's tooltip explains; the days each schedule trains
+/// on; and the kicks each side has before sudden death.
 fn export_game_rules(dir: &Path) -> Result<(), String> {
     use engine::REGULATION_SHOOTOUT_KICKS;
     use ofm_core::contracts::MAX_CONTRACT_YEARS;
@@ -166,6 +166,7 @@ fn export_game_rules(dir: &Path) -> Result<(), String> {
     use openfootmanager_lib::MANAGER_NAME_MAX_LENGTH;
     let attention = attention_priorities(dir)?;
     let training_days = training_days(dir)?;
+    let trait_requirements = trait_requirements()?;
     let wonderkid_tier =
         serde_json::to_string(&WONDERKID_POTENTIAL_TIER).map_err(|e| e.to_string())?;
     let output = format!(
@@ -180,7 +181,8 @@ fn export_game_rules(dir: &Path) -> Result<(), String> {
          export const TRAINING_DAYS = {training_days};\n\
          export const REGULATION_SHOOTOUT_KICKS = {REGULATION_SHOOTOUT_KICKS};\n\
          export const MANAGER_NAME_MAX_LENGTH = {MANAGER_NAME_MAX_LENGTH};\n\
-         export const MAX_TRAINING_GROUPS = {MAX_TRAINING_GROUPS};\n"
+         export const MAX_TRAINING_GROUPS = {MAX_TRAINING_GROUPS};\n\
+         export const TRAIT_REQUIREMENTS = {trait_requirements} as const;\n"
     );
     std::fs::write(dir.join("GameRules.ts"), output).map_err(|e| e.to_string())
 }
@@ -222,6 +224,16 @@ fn training_days(dir: &Path) -> Result<String, String> {
         entries.push(format!("{name}: {:?}", schedule.training_days()));
     }
     Ok(format!("{{ {} }}", entries.join(", ")))
+}
+
+/// What each trait earned from attributes asks, as an object by trait, one to a line.
+fn trait_requirements() -> Result<String, String> {
+    let mut lines = String::new();
+    for (earned, requirements) in domain::player::TRAIT_REQUIREMENTS {
+        let requirements = serde_json::to_string(requirements).map_err(|e| e.to_string())?;
+        lines.push_str(&format!("  {earned:?}: {requirements},\n"));
+    }
+    Ok(format!("{{\n{lines}}}"))
 }
 
 fn export_package_rules(dir: &Path) -> Result<(), String> {

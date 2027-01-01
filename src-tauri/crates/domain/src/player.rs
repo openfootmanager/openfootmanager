@@ -1,6 +1,6 @@
 mod traits;
 
-pub use traits::compute_traits;
+pub use traits::{LimitOperator, TRAIT_REQUIREMENTS, TraitRequirement, compute_traits};
 
 use crate::career_stints::SeasonStints;
 use crate::negotiation::ClubMood;
@@ -938,34 +938,35 @@ pub struct ActiveLoan {
     pub development_reported_appearances: u32,
 }
 
+/// What each trait asks is in [`TRAIT_REQUIREMENTS`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 pub enum PlayerTrait {
     // Physical
-    Speedster, // pace >= 85
-    Tank,      // strength >= 85 && stamina >= 75
-    Agile,     // agility >= 85
-    Tireless,  // stamina >= 90
+    Speedster,
+    Tank,
+    Agile,
+    Tireless,
     // Technical
-    Playmaker,    // passing >= 80 && vision >= 80
-    Sharpshooter, // shooting >= 85
-    Dribbler,     // dribbling >= 85
-    BallWinner,   // tackling >= 80 && aggression >= 70
-    Rock,         // defending >= 85 && positioning >= 75
+    Playmaker,
+    Sharpshooter,
+    Dribbler,
+    BallWinner,
+    Rock,
     // Mental
-    Leader,     // leadership >= 85 && teamwork >= 75
-    CoolHead,   // composure >= 85 && decisions >= 80
-    Visionary,  // vision >= 85
-    HotHead,    // aggression >= 85 && composure < 50
-    TeamPlayer, // teamwork >= 85
+    Leader,
+    CoolHead,
+    Visionary,
+    HotHead,
+    TeamPlayer,
     // Goalkeeper-oriented. Like every trait here, earned from attributes alone, by any player:
     // `compute_traits` reads no position (#596).
-    SafeHands,       // handling >= 85
-    CatReflexes,     // reflexes >= 85
-    AerialDominance, // aerial >= 85
+    SafeHands,
+    CatReflexes,
+    AerialDominance,
     // Combo / Special
-    CompleteForward, // shooting >= 75 && dribbling >= 75 && pace >= 70 && strength >= 70
-    Engine,          // stamina >= 85 && pace >= 70 && teamwork >= 75
-    SetPieceSpecialist, // passing >= 80 && shooting >= 75 && vision >= 75
+    CompleteForward,
+    Engine,
+    SetPieceSpecialist,
     // Potential / Star
     // The stored trait uses true potential. The profile applies the same rule to the club's
     // estimate. See ofm_core::player_rating::qualifies_for_wonderkid and PotentialOpinion::of.

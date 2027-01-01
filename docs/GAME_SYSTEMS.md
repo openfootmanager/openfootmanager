@@ -260,49 +260,9 @@ Generated club staff and the unattached market receive a closed weekly wage from
 
 ## Player Traits
 
-Traits are automatically computed from a player's attributes and position by `compute_traits()` in `domain/player.rs`. They are recalculated whenever a `Player` is created via `Player::new()`.
+`compute_traits()` works out a player's traits from attributes alone, whatever the position. It runs when a `Player` is created and again when the attributes change.
 
-### 20 Defined Traits
-
-**Physical:**
-| Trait | Requirement |
-|-------|------------|
-| Speedster | pace ≥ 85 |
-| Tank | strength ≥ 85 AND stamina ≥ 75 |
-| Agile | agility ≥ 85 |
-| Tireless | stamina ≥ 90 |
-
-**Technical:**
-| Trait | Requirement |
-|-------|------------|
-| Playmaker | passing ≥ 80 AND vision ≥ 80 |
-| Sharpshooter | shooting ≥ 85 |
-| Dribbler | dribbling ≥ 85 |
-| BallWinner | tackling ≥ 80 AND aggression ≥ 70 |
-| Rock | defending ≥ 85 AND positioning ≥ 75 |
-
-**Mental:**
-| Trait | Requirement |
-|-------|------------|
-| Leader | leadership ≥ 85 AND teamwork ≥ 75 |
-| CoolHead | composure ≥ 85 AND decisions ≥ 80 |
-| Visionary | vision ≥ 85 |
-| HotHead | aggression ≥ 85 AND composure < 50 |
-| TeamPlayer | teamwork ≥ 85 |
-
-**Goalkeeper:**
-| Trait | Requirement |
-|-------|------------|
-| SafeHands | handling ≥ 85 (GK only) |
-| CatReflexes | reflexes ≥ 85 (GK only) |
-| AerialDominance | aerial ≥ 85 |
-
-**Special/Combo:**
-| Trait | Requirement |
-|-------|------------|
-| CompleteForward | Forward: shooting ≥ 75, dribbling ≥ 75, pace ≥ 70, strength ≥ 70 |
-| Engine | Midfielder: stamina ≥ 85, pace ≥ 70, teamwork ≥ 75 |
-| SetPieceSpecialist | passing ≥ 80, shooting ≥ 75, vision ≥ 75 |
+What each of the 20 traits asks is one table, `TRAIT_REQUIREMENTS` in `domain/src/player/traits.rs`. The tooltips of the badges read the same table through `src/store/generated/GameRules.ts`. A 21st, Wonderkid, goes by age and potential (`ofm_core::player_rating::qualifies_for_wonderkid`).
 
 ### Trait Effects in Simulation
 

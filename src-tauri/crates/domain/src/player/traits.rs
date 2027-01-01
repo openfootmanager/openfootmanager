@@ -1,80 +1,126 @@
+use super::AttributeKey::{self, *};
 use super::{PlayerAttributes, PlayerTrait, Position};
+use serde::Serialize;
 
-/// Derive traits purely from a player's attributes (position-independent).
+/// Which side of its limit an attribute has to be on, written by the sign the screens compare by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum LimitOperator {
+    #[serde(rename = ">=")]
+    AtLeast,
+    #[serde(rename = "<")]
+    Below,
+}
+
+/// What a trait asks of one attribute.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct TraitRequirement {
+    pub attribute: AttributeKey,
+    pub operator: LimitOperator,
+    pub value: u8,
+}
+
+impl TraitRequirement {
+    fn is_met_by(&self, attributes: &PlayerAttributes) -> bool {
+        let value = self.attribute.value_in(attributes);
+        match self.operator {
+            LimitOperator::AtLeast => value >= self.value,
+            LimitOperator::Below => value < self.value,
+        }
+    }
+}
+
+const fn at_least(attribute: AttributeKey, value: u8) -> TraitRequirement {
+    TraitRequirement {
+        attribute,
+        operator: LimitOperator::AtLeast,
+        value,
+    }
+}
+
+const fn below(attribute: AttributeKey, value: u8) -> TraitRequirement {
+    TraitRequirement {
+        attribute,
+        operator: LimitOperator::Below,
+        value,
+    }
+}
+
+/// Every trait a player earns from attributes alone, in the order a player's traits are listed,
+/// with all it asks. The badges' tooltips state the same limits, exported from here. Wonderkid is
+/// not one of them: it goes by age and potential (`ofm_core::player_rating`).
+pub const TRAIT_REQUIREMENTS: &[(PlayerTrait, &[TraitRequirement])] = &[
+    (PlayerTrait::Speedster, &[at_least(Pace, 85)]),
+    (
+        PlayerTrait::Tank,
+        &[at_least(Strength, 85), at_least(Stamina, 75)],
+    ),
+    (PlayerTrait::Agile, &[at_least(Agility, 85)]),
+    (PlayerTrait::Tireless, &[at_least(Stamina, 90)]),
+    (
+        PlayerTrait::Playmaker,
+        &[at_least(Passing, 80), at_least(Vision, 80)],
+    ),
+    (PlayerTrait::Sharpshooter, &[at_least(Shooting, 85)]),
+    (PlayerTrait::Dribbler, &[at_least(Dribbling, 85)]),
+    (
+        PlayerTrait::BallWinner,
+        &[at_least(Tackling, 80), at_least(Aggression, 70)],
+    ),
+    (
+        PlayerTrait::Rock,
+        &[at_least(Defending, 85), at_least(Positioning, 75)],
+    ),
+    (
+        PlayerTrait::Leader,
+        &[at_least(Leadership, 85), at_least(Teamwork, 75)],
+    ),
+    (
+        PlayerTrait::CoolHead,
+        &[at_least(Composure, 85), at_least(Decisions, 80)],
+    ),
+    (PlayerTrait::Visionary, &[at_least(Vision, 85)]),
+    (
+        PlayerTrait::HotHead,
+        &[at_least(Aggression, 85), below(Composure, 50)],
+    ),
+    (PlayerTrait::TeamPlayer, &[at_least(Teamwork, 85)]),
+    (PlayerTrait::SafeHands, &[at_least(Handling, 85)]),
+    (PlayerTrait::CatReflexes, &[at_least(Reflexes, 85)]),
+    (PlayerTrait::AerialDominance, &[at_least(Aerial, 85)]),
+    (
+        PlayerTrait::CompleteForward,
+        &[
+            at_least(Shooting, 75),
+            at_least(Dribbling, 75),
+            at_least(Pace, 70),
+            at_least(Strength, 70),
+        ],
+    ),
+    (
+        PlayerTrait::Engine,
+        &[
+            at_least(Stamina, 85),
+            at_least(Pace, 70),
+            at_least(Teamwork, 75),
+        ],
+    ),
+    (
+        PlayerTrait::SetPieceSpecialist,
+        &[
+            at_least(Passing, 80),
+            at_least(Shooting, 75),
+            at_least(Vision, 75),
+        ],
+    ),
+];
+
+/// The traits a player's attributes earn, whatever position the player has.
 pub fn compute_traits(attrs: &PlayerAttributes, _position: &Position) -> Vec<PlayerTrait> {
-    let mut traits = Vec::new();
-
-    // Physical
-    if attrs.pace >= 85 {
-        traits.push(PlayerTrait::Speedster);
-    }
-    if attrs.strength >= 85 && attrs.stamina >= 75 {
-        traits.push(PlayerTrait::Tank);
-    }
-    if attrs.agility >= 85 {
-        traits.push(PlayerTrait::Agile);
-    }
-    if attrs.stamina >= 90 {
-        traits.push(PlayerTrait::Tireless);
-    }
-
-    // Technical
-    if attrs.passing >= 80 && attrs.vision >= 80 {
-        traits.push(PlayerTrait::Playmaker);
-    }
-    if attrs.shooting >= 85 {
-        traits.push(PlayerTrait::Sharpshooter);
-    }
-    if attrs.dribbling >= 85 {
-        traits.push(PlayerTrait::Dribbler);
-    }
-    if attrs.tackling >= 80 && attrs.aggression >= 70 {
-        traits.push(PlayerTrait::BallWinner);
-    }
-    if attrs.defending >= 85 && attrs.positioning >= 75 {
-        traits.push(PlayerTrait::Rock);
-    }
-
-    // Mental
-    if attrs.leadership >= 85 && attrs.teamwork >= 75 {
-        traits.push(PlayerTrait::Leader);
-    }
-    if attrs.composure >= 85 && attrs.decisions >= 80 {
-        traits.push(PlayerTrait::CoolHead);
-    }
-    if attrs.vision >= 85 {
-        traits.push(PlayerTrait::Visionary);
-    }
-    if attrs.aggression >= 85 && attrs.composure < 50 {
-        traits.push(PlayerTrait::HotHead);
-    }
-    if attrs.teamwork >= 85 {
-        traits.push(PlayerTrait::TeamPlayer);
-    }
-
-    // Goalkeeper-oriented (any player with high GK stats can earn these)
-    if attrs.handling >= 85 {
-        traits.push(PlayerTrait::SafeHands);
-    }
-    if attrs.reflexes >= 85 {
-        traits.push(PlayerTrait::CatReflexes);
-    }
-    if attrs.aerial >= 85 {
-        traits.push(PlayerTrait::AerialDominance);
-    }
-
-    // Combo / Special — purely attribute-based
-    if attrs.shooting >= 75 && attrs.dribbling >= 75 && attrs.pace >= 70 && attrs.strength >= 70 {
-        traits.push(PlayerTrait::CompleteForward);
-    }
-    if attrs.stamina >= 85 && attrs.pace >= 70 && attrs.teamwork >= 75 {
-        traits.push(PlayerTrait::Engine);
-    }
-    if attrs.passing >= 80 && attrs.shooting >= 75 && attrs.vision >= 75 {
-        traits.push(PlayerTrait::SetPieceSpecialist);
-    }
-
-    traits
+    TRAIT_REQUIREMENTS
+        .iter()
+        .filter(|(_, requirements)| requirements.iter().all(|limit| limit.is_met_by(attrs)))
+        .map(|(earned, _)| earned.clone())
+        .collect()
 }
 
 #[cfg(test)]
