@@ -862,7 +862,8 @@ mod tests {
     }
 
     /// Given a league whose last round is on 7 March and whose playoff, between two of its six clubs,
-    ///       is on 14 March, and which opens again 29 days after that
+    ///       is on 14 March, which opens again 29 days after that, and which has last season's edition
+    ///       in the archive
     /// When the day of the playoff closes
     /// Then those two play no friendly before 22 March, and one between two others stays on the 15th.
     #[test]
@@ -897,10 +898,15 @@ mod tests {
         let id = league.id.clone();
         game.competitions.remove(1);
         game.competitions[0] = league;
+        game.edition_archive.push(CompletedEdition {
+            season: 2026,
+            ..finished_edition(&id, "2027-03-07")
+        });
 
         end_the_day(&mut game, today);
 
-        assert_eq!(game.edition_archive[0].completed_on, "2028-03-07");
+        let edition = game.edition_archive.last().expect("the league is archived");
+        assert_eq!(edition.completed_on, "2028-03-07");
         let first_friendly = |clubs: &[&str]| {
             let friendlies = table(&game, &id).fixtures.iter().filter(|f| {
                 f.competition == domain::league::FixtureCompetition::Friendly
