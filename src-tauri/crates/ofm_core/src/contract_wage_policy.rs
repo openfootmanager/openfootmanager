@@ -100,10 +100,11 @@ pub fn hire_wage_policy_allows(team: &Team, projected_bill: i64) -> bool {
 /// its bill may reach the budget and no further, and while it is past that the bill it has excuses no
 /// deal. Clubs that fell into debt went on spending all they earned, so nothing paid it back.
 ///
-/// Three kinds of deal go past the limit: the squad-floor exception in [`verdict_for_bills`], a
-/// recruit from the club's own youth intake on the youth minimum (`youth_intake::agreed_wage`), and
-/// an open place filled for the least anyone is paid at a club in debt
-/// ([`ClubWageFacts::may_fill_a_place`]).
+/// Four kinds of deal go past the limit: the squad-floor exception in [`verdict_for_bills`], a
+/// recruit from the club's own youth intake on the youth minimum (`youth_intake::agreed_wage`), and at
+/// a club in debt an open place filled for the least anyone is paid
+/// ([`ClubWageFacts::may_fill_a_place`]) and a player nobody replaces, kept for no more than he has now
+/// (`contracts::keeping`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct WageLimit {
     most: i64,

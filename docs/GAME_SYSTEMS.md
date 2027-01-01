@@ -775,32 +775,41 @@ them, nor are its delegated renewals.
 
 - **The budget is the limit** (`contract_wage_policy::WageLimit`). After a renewal, a signing, a
   purchase or a loan the wage bill has to fit 100% of the wage budget instead of 110%, and a wage no
-  higher than today's does not pass by itself. Two deals go past that limit besides the squad floor's:
-  a player already at the club may stay for 500 a week, since anyone else would cost as much, and a free
-  agent who joins for 500 may fill any open place in the squad
-  (`ClubWageFacts::may_fill_a_place`), whether or not somebody is about to leave it.
-- **Somebody cheaper takes his place** (`contracts::keeping::answer_of_a_club_in_debt`). A player whose
-  contract is running down and whose ask does not fit is not simply kept:
-  - If his place is filled without him, he gets no offer. A place is open while the club has fewer
-    seniors than its squad planning aims for, in his position group or in all, counting only those who
-    are still there in 183 days. Borrowed players count until their loan ends.
-  - If a free agent of his group would join for 500, the club waits, and its squad planning signs one the
-    same day. From then until the old contract ends the club pays both.
-  - If nobody would and the club would be below the squad floor without the player, it pays him what he
-    asks.
-  - At the last review before his contract ends he may stay for the most that fits. If nothing fits, the
-    club signs a replacement on the spot, for up to six days of both wages, or counts one it has signed
-    for 500 since the contract came up for review. Each replacement counts for one player. If there is
-    none, he may stay for the wage he has.
-  - Where one replacement is found for two players of a group at their last review, the better one
-    stays (`who_goes_instead`).
+  higher than today's does not pass by itself. Three deals go past that limit besides the squad
+  floor's: a player already at the club may stay for 500 a week, since anyone else would cost as much; a
+  free agent who joins for 500 may fill any open place in the squad
+  (`ClubWageFacts::may_fill_a_place`), whether or not somebody is about to leave it; and a player nobody
+  replaces at his last review may stay for no more than he has now.
+- **Somebody cheaper takes his place** (`contracts::keeping::settle_the_last_reviews`). This is decided
+  at the last weekly review before a player's contract ends, and not earlier. Until then a player whose
+  ask does not fit gets no offer, and the club's squad planning counts him as there, so nobody is signed
+  for his place.
+  - At the last review a player who fits the budget renews as at any club, for his ask or for the most
+    that fits. Besides the players it would want anyway, the club looks at everyone whose place would be
+    open without him, because several contracts can end in the same week.
+  - A player the club wants and can't pay is set aside. When every club has reviewed its contracts, the
+    clubs with somebody set aside take turns in an order drawn for the day, since they compete for the
+    same free agents. Each decides about one player at a time and counts afresh who stays. A borrowed
+    player counts until the week his loan ends.
+  - If his place is filled without him and the squad floor does not need him, he goes. A place is open
+    while the club has fewer seniors than its squad planning aims for, in his position group or in all.
+  - Otherwise, if a free agent of his group joins for 500, the club signs him, and the lowest rated of
+    those set aside in the group goes, academy players included. So the better of two players stays only
+    if there is still a place for him: where the new man takes the last one, both go.
+  - If nobody comes, he stays: for what he asks, over the budget, when the club would be below the squad
+    floor without him, and otherwise for no more than he has now, which can also be over the budget.
+  - A signing can fill the place of a borrowed player who goes back that week. If the club would then be
+    below the squad floor without the player who was to go, he stays.
 
-A replacement signs before the player he replaces leaves, so a club in debt can have more than 30
-seniors for the last weeks of a season.
+The new man signs in the last week of the old contract, so the club pays both for at most six days.
+Another club can sign the free agent first, and then the club keeps its own player.
 
-Measured over twenty seasons of the shipped world on two seeds, 5 and 4 of 440 clubs were below zero at
-the end, where 31 and 36 were without these rules. The nightly `settled_distribution` fails when more
-than ten are. `season_harness::debt` and `tests/measure_economy.rs` repeat the measurement.
+While a club in debt is sure of the squad floor until its next review, its planning pays no free agent
+more than fits the budget, except the 500 above.
+
+The nightly `settled_distribution` fails when more than ten of the 440 computer clubs are below zero
+after twenty seasons. `season_harness::debt` and `tests/measure_economy.rs` measure how clubs get into
+debt and out of it.
 
 Staff hires, youth recruits on 500 and the squad floor's emergency are as at any other club.
 
