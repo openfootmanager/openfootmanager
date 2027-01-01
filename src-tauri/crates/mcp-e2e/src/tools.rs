@@ -179,7 +179,7 @@ pub const CATALOG: &[CatalogEntry] = &[
         &["player_id"],
     ),
     ("info_season_context", &[], &[]),
-    ("info_standings", &[], &[]),
+    ("info_standings", &[("competition_id", "string")], &[]),
     (
         "info_team_match_history",
         &[("limit", "integer"), ("team_id", "string")],
@@ -737,8 +737,11 @@ impl Client {
         self.call("info_season_context", object([]))
     }
 
-    pub fn info_standings(&self) -> Reply<info::Standings> {
-        self.call("info_standings", object([]))
+    pub fn info_standings(&self, competition_id: Option<&str>) -> Reply<info::Standings> {
+        self.call(
+            "info_standings",
+            object([("competition_id", competition_id.map(|v| json!(v)))]),
+        )
     }
 
     pub fn info_team_match_history(

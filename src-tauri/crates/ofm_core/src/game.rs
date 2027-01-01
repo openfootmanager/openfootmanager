@@ -466,7 +466,7 @@ impl Game {
     /// `competitions` is the modern home for them; a save old enough to predate
     /// it has one competition sitting in `league` and nothing in the list. Any
     /// pass over the world's fixtures owes both shapes the same answer.
-    pub(crate) fn competitions_in_play(&self) -> &[League] {
+    pub fn competitions_in_play(&self) -> &[League] {
         if self.competitions.is_empty() {
             self.league.as_slice()
         } else {

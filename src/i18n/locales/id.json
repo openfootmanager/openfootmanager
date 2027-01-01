@@ -339,6 +339,8 @@
     "noOpener": "Jadwal pembuka musim belum ditentukan.",
     "standingsLocked": "Klasemen liga akan terbuka setelah pertandingan kompetitif dimulai.",
     "tournamentsPreseasonHint": "Tabel kompetisi dan perebutan penghargaan akan muncul setelah musim dimulai.",
+    "lastSeasonsFinalTable": "Klasemen akhir musim lalu",
+    "newSeasonStartsOn": "Musim baru dimulai pada {{date}}",
     "windowClosed": "Jendela transfer ditutup",
     "windowClosesToday": "Hari terakhir jendela transfer",
     "windowClosesInDays": "{{count}} hari tersisa di jendela transfer",

@@ -271,7 +271,7 @@ impl Serialize for ReaderFixtures<'_> {
 }
 
 /// `fixture`, whose result is `result`, without its report. The report is never copied.
-fn without_report(fixture: &Fixture, result: &MatchResult) -> Fixture {
+pub(crate) fn without_report(fixture: &Fixture, result: &MatchResult) -> Fixture {
     let MatchResult {
         home_goals,
         away_goals,

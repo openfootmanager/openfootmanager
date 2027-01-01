@@ -339,6 +339,8 @@
     "noOpener": "Zahajovací den zatím nebyl naplánován.",
     "standingsLocked": "Ligová tabulka se odemkne po zahájení soutěžních zápasů.",
     "tournamentsPreseasonHint": "Tabulky soutěží a žebříčky ocenění se zobrazí, jakmile se sezóna rozběhne.",
+    "lastSeasonsFinalTable": "Konečná tabulka minulé sezóny",
+    "newSeasonStartsOn": "Nová sezóna začíná {{date}}",
     "windowClosed": "Přestupové okno uzavřeno",
     "windowClosesToday": "Poslední den přestupového období",
     "windowClosesInDays": "Zbývá dní do konce přestupového okna: {{count}}",

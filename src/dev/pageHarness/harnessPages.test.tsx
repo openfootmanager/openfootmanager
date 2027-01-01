@@ -62,6 +62,11 @@ const PAGE_CONTENT: Record<HarnessPage, (view: ReturnType<typeof within>) => voi
   // The job offer it opens on, still to be answered.
   inbox: (view) =>
     expect(view.getByRole("button", { name: /^Accept the position/ })).toBeInTheDocument(),
+  // Last season's final table: its mark, and a league played to the end.
+  tournaments: (view) => {
+    expect(view.getByRole("note")).toHaveTextContent("Last season's final table");
+    expect(view.getByRole("table")).toBeInTheDocument();
+  },
 };
 
 afterEach(async () => {

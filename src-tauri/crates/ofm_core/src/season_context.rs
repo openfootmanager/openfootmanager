@@ -73,6 +73,11 @@ enum Boundary {
     End,
 }
 
+/// The day of a league's first match, played or still to come.
+pub(crate) fn league_opens_on(league: &League) -> Option<String> {
+    league_boundary_date(league, Boundary::Start).map(format_date)
+}
+
 fn league_boundary_date(league: &League, boundary: Boundary) -> Option<NaiveDate> {
     league
         .fixtures

@@ -829,6 +829,16 @@ Only the figures for the closed leagues are cleared. Career rows and season tota
 over on the manager's screen. A retirement review already owed from the yearly run can finish
 when the league ends.
 
+**A renewed league shows its final table until it kicks off** (`final_table`). Its own table is
+empty from the evening the season ends, so Tournaments, Schedule's Standings and the agents'
+`info_standings` show last season's until the new season has a result. All three ask
+`final_table_on_show`. The mark says it is last season's and gives the day the new season starts.
+Tournaments shows that season's results and scorers with it. The marked places are the clubs that
+changed division. In a split season both halves show the one that ended last. A cup shows its own
+draw. A career that kept no record of that season shows the league's own table. A club that changed
+division still has the table it finished in as its own (`clubs_table_on_show`): Tournaments opens
+on it, and `info_standings` answers with it, until the club's new league has a result.
+
 Contracts expire on their own dates, including 30 June. Loans return on their agreed dates.
 Squad planning keeps its weekly and yearly runs. The transfer window still follows the
 manager's league.

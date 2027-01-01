@@ -6,6 +6,7 @@ import { ThemeProvider } from "../../context/ThemeContext";
 import { changeAppLanguage, type SupportedLanguageCode } from "../../i18n";
 import { STYLE_GUIDE_THEME_KEY, type StyleGuideOptions } from "../styleGuide/styleGuideOptions";
 import { boardHandlers } from "./boardCases";
+import { finalTableHandlers } from "./finalTableCase";
 import { fixtureHandlers } from "./fixtureAnswers";
 import { createHarnessIpc } from "./harnessIpc";
 import { elementsPastEdge } from "./layoutProbe";
@@ -39,6 +40,7 @@ export async function mountPageHarness(
     // The board's states are Home's; any other page keeps the generated career's answers.
     ...boardHandlers(page === "home" ? board : "fixture"),
     ...(page === "inbox" ? offerHandlers(offer) : {}),
+    ...(page === "tournaments" ? finalTableHandlers() : {}),
   });
   mockWindows("main");
   mockIPC(ipc.handle, { shouldMockEvents: true });

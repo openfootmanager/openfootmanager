@@ -339,6 +339,8 @@
     "noOpener": "Açılış günü henüz planlanmadı.",
     "standingsLocked": "Lig puan durumu, resmi maçlar başladıktan sonra açılacak.",
     "tournamentsPreseasonHint": "Turnuva tabloları ve ödül yarışları sezon başladığında görünecek.",
+    "lastSeasonsFinalTable": "Geçen sezonun nihai puan durumu",
+    "newSeasonStartsOn": "Yeni sezon {{date}} tarihinde başlıyor",
     "windowClosed": "Transfer dönemi kapandı",
     "windowClosesToday": "Transfer döneminin son günü",
     "windowClosesInDays": "Transfer döneminin bitmesine {{count}} gün kaldı",

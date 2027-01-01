@@ -51,6 +51,7 @@ function slice(over: Partial<CompetitionsView> = {}): CompetitionsView {
     manager_team_id: null,
     user_competition_id: null,
     active_competition_ids: [],
+    final_table_competition_ids: [],
     ...over,
   };
 }
@@ -120,6 +121,57 @@ describe("useTournamentsData", () => {
 
     await waitFor(() => expect(result.current.teamNames["team-1"]).toBe("Alpha"));
     expect(result.current.league?.id).toBe("cup");
+  });
+
+  /**
+   * Given a manager who takes over, between seasons, a club promoted from a league the career does
+   *       not follow
+   * When the competitions view says its own table is that league's final one
+   * Then the page opens on it, and not on the league the club is in now.
+   */
+  it("opens on the final table of an unfollowed league the club finished in", async () => {
+    const competitions = [
+      competition("first", { kind: "League", participant_ids: ["team-1"] }),
+      competition("second", { kind: "League" }),
+    ];
+    mockedFetch.mockResolvedValue(
+      slice({
+        competitions,
+        manager_team_id: "team-1",
+        user_competition_id: "second",
+        active_competition_ids: ["first"],
+        final_table_competition_ids: ["first", "second"],
+      }),
+    );
+
+    const { result } = renderHook(() => useTournamentsData(gameState()));
+
+    await waitFor(() => expect(result.current.league?.id).toBe("second"));
+  });
+
+  /**
+   * Given a league the career does not follow, renewed with no result yet
+   * When the competitions view says it shows last season's final table
+   * Then the picker offers it, after the usual choices, and not the ones with nothing to show
+   */
+  it("offers an unfollowed league for its final table", async () => {
+    const competitions = [competition("league-1"), competition("abroad"), competition("elsewhere")];
+    mockedFetch.mockResolvedValue(
+      slice({
+        competitions,
+        active_competition_ids: ["league-1"],
+        final_table_competition_ids: ["abroad"],
+      }),
+    );
+
+    const { result } = renderHook(() => useTournamentsData(gameState({ competitions })));
+
+    await waitFor(() =>
+      expect(result.current.selectableCompetitions.map((c) => c.id)).toEqual([
+        "league-1",
+        "abroad",
+      ]),
+    );
   });
 
   /**
