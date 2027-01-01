@@ -82,8 +82,7 @@ pub fn interval_moment(
 pub fn post_match_moment(game: &Game) -> Option<TeamTalkMoment> {
     let team_id = game.manager.team_id.as_deref()?;
     let today = game.clock.today().to_iso();
-    // A saved leap second can put the start of the last 24 hours on today's date.
-    let yesterday = game.clock.now().add_days(-1).day().to_iso();
+    let yesterday = game.clock.today().add_days(-1).to_iso();
     let fixture = game
         .competitions
         .iter()
@@ -249,12 +248,16 @@ mod tests {
         );
     }
 
-    /// Given the last leap second of 2016, when looking back 24 hours, then a match on 30 December is too old.
+    /// Given a clock on the last leap second of 2016, when looking back a day, then the match of 30 December
+    /// still offers its talk: the clock reads as the second before.
     #[test]
-    fn a_leap_second_does_not_reopen_the_previous_days_talk() {
+    fn a_leap_second_is_still_the_day_after_yesterdays_match() {
         let mut game = game_managing("me", vec![played("f1", "2016-12-30", "me", "them", (1, 0))]);
         game.clock = crate::clock::GameClock::new("2016-12-31T23:59:60Z".parse().unwrap());
-        assert_eq!(post_match_moment(&game), None);
+        assert_eq!(
+            post_match_moment(&game).map(|moment| moment.context),
+            Some("winning")
+        );
     }
 
     /// Given a match played two days ago, one dated today with no result, and one between other

@@ -1,27 +1,31 @@
-use chrono::{
-    DateTime, Datelike, Duration, Local, Months, NaiveDate, NaiveTime, SecondsFormat, Utc,
-};
-use serde::{Deserialize, Serialize};
+use jiff::civil::{self, Date, DateTime, Time};
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Span, Timestamp};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use std::fmt;
+use std::str::FromStr;
 use std::time::SystemTime;
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct Day(NaiveDate);
+/// A day of the calendar, which runs from the year -9999 to the year 9999.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Day(Date);
 
 impl Day {
-    pub const MIN: Self = Self(NaiveDate::MIN);
-    pub const MAX: Self = Self(NaiveDate::MAX);
-    pub const UNIX_EPOCH: Self = Self(DateTime::UNIX_EPOCH.naive_utc().date());
+    pub const MIN: Self = Self(Date::MIN);
+    pub const MAX: Self = Self(Date::MAX);
+    pub const UNIX_EPOCH: Self = Self(civil::date(1970, 1, 1));
 
     pub fn from_ymd(year: i32, month: u32, day: u32) -> Option<Self> {
-        NaiveDate::from_ymd_opt(year, month, day).map(Self)
+        let year = i16::try_from(year).ok()?;
+        let month = i8::try_from(month).ok()?;
+        let day = i8::try_from(day).ok()?;
+        Date::new(year, month, day).ok().map(Self)
     }
 
     /// The day on the computer's own calendar, which can be a day off the UTC one. The caller reads
     /// the clock.
     pub fn in_local_time(time: SystemTime) -> Self {
-        Self(DateTime::<Local>::from(time).date_naive())
+        Self(TimeZone::system().to_datetime(instant_of(time)).date())
     }
 
     /// The day `text` names, only when it is spelled exactly as [`Self::to_iso`] would spell it.
@@ -32,70 +36,79 @@ impl Day {
 
     /// Older saves can omit the padding. Some package fields also check the byte length separately.
     pub fn parse_lenient(text: &str) -> Option<Self> {
-        NaiveDate::parse_from_str(text, "%Y-%m-%d").ok().map(Self)
+        let mut text = Reader(text);
+        let day = text.loose_day()?;
+        text.is_finished().then_some(day)
     }
 
     /// A rumour belongs to the day at the place it was written, even across UTC midnight.
     pub fn parse_in_own_offset(text: &str) -> Option<Self> {
-        parse_timestamp(text).map(|stamp| Self(stamp.date_naive()))
+        let (local, _) = parse_timestamp(text)?;
+        Some(Self(local.date()))
     }
 
     pub fn to_iso(self) -> String {
-        self.0.to_string()
+        self.to_string()
     }
 
     pub fn to_english_padded(self) -> String {
-        self.0.format("%d %B %Y").to_string()
+        let width = self.year_width();
+        format!("{} {:0width$}", self.0.strftime("%d %B"), self.year())
     }
 
     pub fn file_stamp(self) -> String {
-        self.0.format("%Y%m%d").to_string()
+        let width = self.year_width();
+        format!("{:0width$}{}", self.year(), self.0.strftime("%m%d"))
+    }
+
+    /// A year before zero needs room for its minus sign beside the four digits.
+    fn year_width(self) -> usize {
+        if self.year() < 0 { 5 } else { 4 }
     }
 
     pub fn year(self) -> i32 {
-        self.0.year()
+        self.0.year().into()
     }
 
     pub fn month(self) -> u32 {
-        self.0.month()
+        self.0.month() as u32
     }
 
     pub fn day(self) -> u32 {
-        self.0.day()
+        self.0.day() as u32
     }
 
     pub fn day_of_year(self) -> u32 {
-        self.0.ordinal()
+        self.0.day_of_year() as u32
     }
 
     /// Training schedules count Monday as zero.
     pub fn weekday_from_monday(self) -> u32 {
-        self.0.weekday().num_days_from_monday()
+        self.0.weekday().to_monday_zero_offset() as u32
     }
 
     /// The ISO week year and week number belong together across New Year.
     pub fn iso_week(self) -> (i32, u32) {
-        let week = self.0.iso_week();
-        (week.year(), week.week())
+        let week = self.0.iso_week_date();
+        (week.year().into(), week.week() as u32)
     }
 
     pub fn with_year(self, year: i32) -> Option<Self> {
-        self.0.with_year(year).map(Self)
+        Self::from_ymd(year, self.month(), self.day())
     }
 
     pub fn days_since(self, other: Self) -> i64 {
-        (self.0 - other.0).num_days()
+        whole_days(self.0.duration_since(other.0))
     }
 
     /// Fixed schedules have always panicked on overflow. Searches use checked_add_days instead.
     pub fn add_days(self, days: i64) -> Self {
-        Self(self.0 + Duration::days(days))
+        Self(self.0 + Span::new().days(days))
     }
 
     pub fn checked_add_days(self, days: i64) -> Option<Self> {
-        self.0
-            .checked_add_signed(Duration::try_days(days)?)
-            .map(Self)
+        let span = Span::new().try_days(days).ok()?;
+        self.0.checked_add(span).ok().map(Self)
     }
 
     pub fn checked_add_weeks(self, weeks: i64) -> Option<Self> {
@@ -104,116 +117,159 @@ impl Day {
 
     /// The same day of another month, or that month's last day when it is shorter.
     pub fn checked_add_months(self, months: i32) -> Option<Self> {
-        let span = Months::new(months.unsigned_abs());
-        if months < 0 {
-            self.0.checked_sub_months(span)
-        } else {
-            self.0.checked_add_months(span)
-        }
-        .map(Self)
+        let span = Span::new().try_months(months).ok()?;
+        self.0.checked_add(span).ok().map(Self)
     }
 
     pub fn next_day(self) -> Option<Self> {
-        self.0.succ_opt().map(Self)
+        self.0.tomorrow().ok().map(Self)
     }
 
     pub fn previous_day(self) -> Option<Self> {
-        self.0.pred_opt().map(Self)
+        self.0.yesterday().ok().map(Self)
     }
 
     pub fn midnight(self) -> Moment {
-        Moment(self.0.and_time(NaiveTime::MIN).and_utc())
+        Moment(self.0.at(0, 0, 0, 0))
     }
 
     pub fn noon(self) -> Moment {
-        Moment(self.midnight().0 + Duration::hours(12))
+        Moment(self.0.at(12, 0, 0, 0))
     }
 }
 
 /// Reads as [`Day::to_iso`], for logs and failed checks.
 impl fmt::Display for Day {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Display::fmt(&self.0, f)
+        let width = self.year_width();
+        write!(
+            f,
+            "{:0width$}-{:02}-{:02}",
+            self.year(),
+            self.month(),
+            self.day()
+        )
     }
 }
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct Moment(DateTime<Utc>);
+impl Serialize for Day {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
 
-impl std::str::FromStr for Moment {
+impl<'de> Deserialize<'de> for Day {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Self::parse_lenient(&text).ok_or_else(|| de::Error::custom("invalid date"))
+    }
+}
+
+/// A date and time in UTC. Not the library's own timestamp: that one ends 26 hours before the
+/// calendar does, so the last day would have no noon.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Moment(DateTime);
+
+impl FromStr for Moment {
     type Err = &'static str;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        text.parse::<DateTime<Utc>>()
-            .map(Self)
-            .map_err(|_| "invalid timestamp")
+        Self::parse_rfc3339(text).ok_or("invalid timestamp")
     }
 }
 
-fn parse_timestamp(text: &str) -> Option<DateTime<chrono::FixedOffset>> {
-    DateTime::parse_from_rfc3339(text).ok()
+impl Serialize for Moment {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.to_rfc3339_z())
+    }
+}
+
+impl<'de> Deserialize<'de> for Moment {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        text.parse().map_err(de::Error::custom)
+    }
 }
 
 impl Moment {
     pub fn parse_rfc3339(text: &str) -> Option<Self> {
-        let value = parse_timestamp(text)?;
-        Some(Self(value.with_timezone(&Utc)))
+        let (local, offset) = parse_timestamp(text)?;
+        local.checked_sub(offset).ok().map(Self)
     }
 
     /// Save metadata, news and mail use +00:00. Some lookups compare the exact text.
     pub fn to_rfc3339_offset(self) -> String {
-        self.0.to_rfc3339()
+        self.to_rfc3339("+00:00")
     }
 
     /// Clock JSON uses Z.
     pub fn to_rfc3339_z(self) -> String {
-        self.0.to_rfc3339_opts(SecondsFormat::AutoSi, true)
+        self.to_rfc3339("Z")
+    }
+
+    /// The fraction takes 3, 6 or 9 digits, the fewest that lose nothing. Stored text has always
+    /// had that form.
+    fn to_rfc3339(self, utc: &str) -> String {
+        let nanoseconds = self.0.subsec_nanosecond();
+        let fraction = if nanoseconds == 0 {
+            String::new()
+        } else if nanoseconds % 1_000_000 == 0 {
+            format!(".{:03}", nanoseconds / 1_000_000)
+        } else if nanoseconds % 1_000 == 0 {
+            format!(".{:06}", nanoseconds / 1_000)
+        } else {
+            format!(".{nanoseconds:09}")
+        };
+        let time = self.0.strftime("%H:%M:%S");
+        format!("{}T{time}{fraction}{utc}", self.day())
     }
 
     pub fn day(self) -> Day {
-        Day(self.0.date_naive())
+        Day(self.0.date())
     }
 
     pub fn with_year(self, year: i32) -> Option<Self> {
-        self.0.with_year(year).map(Self)
+        self.day().with_year(year).map(|day| self.on_day(day))
     }
 
     pub fn file_stamp_minutes(self) -> String {
-        self.0.format("%Y%m%d-%H%M").to_string()
+        format!("{}-{}", self.day().file_stamp(), self.0.strftime("%H%M"))
     }
 
     pub fn file_stamp_seconds(self) -> String {
-        self.0.format("%Y%m%d_%H%M%S").to_string()
+        format!("{}_{}", self.day().file_stamp(), self.0.strftime("%H%M%S"))
     }
 
     pub fn file_stamp_millis(self) -> String {
-        self.0.format("%Y%m%dT%H%M%S%.3fZ").to_string()
+        let time = self.0.strftime("%H%M%S%.3f");
+        format!("{}T{time}Z", self.day().file_stamp())
     }
 
     /// Snapshots are pruned by name, so the order of the names is the order they were taken in.
     pub fn file_stamp_snapshot(self) -> String {
-        self.0.format("%Y%m%d-%H%M%S%.3f").to_string()
+        let time = self.0.strftime("%H%M%S%.3f");
+        format!("{}-{time}", self.day().file_stamp())
     }
 
+    /// The second the moment falls in, so a fraction before 1970 belongs to the earlier second.
     pub fn unix_seconds(self) -> i64 {
-        self.0.timestamp()
+        let since_epoch = self.0.duration_since(Day::UNIX_EPOCH.midnight().0);
+        since_epoch.as_secs() - i64::from(since_epoch.subsec_nanos() < 0)
     }
 
-    /// The same time of day on `day`. Not a shift by days: that turns a leap second into another
-    /// second, and can land on the day after.
+    /// The same time of day on `day`.
     pub fn on_day(self, day: Day) -> Self {
-        Self(day.0.and_time(self.0.time()).and_utc())
+        Self(day.0.to_datetime(self.0.time()))
     }
 
     /// Panics on overflow, as advancing the game clock always has.
     pub fn add_days(self, days: i64) -> Self {
-        Self(self.0 + Duration::days(days))
+        Self(self.0 + Span::new().days(days))
     }
 
     /// Full 24-hour spans since `other`. The part of a day left over is dropped, on either side of zero.
     pub fn whole_days_since(self, other: Self) -> i64 {
-        (self.0 - other.0).num_days()
+        whole_days(self.0.duration_since(other.0))
     }
 }
 
@@ -221,7 +277,137 @@ impl Moment {
 /// crate never does. The game clock can be years away from it.
 impl From<SystemTime> for Moment {
     fn from(time: SystemTime) -> Self {
-        Self(time.into())
+        Self(TimeZone::UTC.to_datetime(instant_of(time)))
+    }
+}
+
+/// Panics past the end of the calendar, as reading the computer's clock always has.
+fn instant_of(time: SystemTime) -> Timestamp {
+    Timestamp::try_from(time).expect("the computer's clock is inside the calendar")
+}
+
+fn whole_days(duration: SignedDuration) -> i64 {
+    duration.as_hours() / 24
+}
+
+/// The date and time as written, and the offset from UTC it was written in. Read here and not by the
+/// library, which would also take a time zone name, an offset without a colon or no seconds.
+fn parse_timestamp(text: &str) -> Option<(DateTime, SignedDuration)> {
+    let mut text = Reader(text);
+    let day = text.padded_day()?;
+    text.take(&['T', 't', ' '])?;
+    let time = text.time()?;
+    let offset = text.offset()?;
+    text.is_finished()
+        .then_some((day.0.to_datetime(time), offset))
+}
+
+/// What is left of a text that is read from its start.
+struct Reader<'a>(&'a str);
+
+impl Reader<'_> {
+    fn is_finished(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    fn take(&mut self, allowed: &[char]) -> Option<char> {
+        let next = self
+            .0
+            .chars()
+            .next()
+            .filter(|next| allowed.contains(next))?;
+        self.0 = &self.0[next.len_utf8()..];
+        Some(next)
+    }
+
+    /// The digits that come next, up to `most` of them.
+    fn digits(&mut self, most: usize) -> &str {
+        let count = self
+            .0
+            .bytes()
+            .take(most)
+            .take_while(u8::is_ascii_digit)
+            .count();
+        let (digits, rest) = self.0.split_at(count);
+        self.0 = rest;
+        digits
+    }
+
+    fn padded<N: FromStr>(&mut self, length: usize) -> Option<N> {
+        let digits = self.digits(length);
+        if digits.len() < length {
+            return None;
+        }
+        digits.parse().ok()
+    }
+
+    fn padded_day(&mut self) -> Option<Day> {
+        let year = self.padded(4)?;
+        self.take(&['-'])?;
+        let month = self.padded(2)?;
+        self.take(&['-'])?;
+        let day = self.padded(2)?;
+        Day::from_ymd(year, month, day)
+    }
+
+    /// Blanks may come before each number, and a year with a sign may have any number of digits.
+    fn loose_day(&mut self) -> Option<Day> {
+        self.skip_blanks();
+        let sign = self.take(&['+', '-']);
+        let longest = if sign.is_some() { usize::MAX } else { 4 };
+        let digits: i32 = self.digits(longest).parse().ok()?;
+        let year = if sign == Some('-') { -digits } else { digits };
+        self.take(&['-'])?;
+        self.skip_blanks();
+        let month = self.digits(2).parse().ok()?;
+        self.take(&['-'])?;
+        self.skip_blanks();
+        let day = self.digits(2).parse().ok()?;
+        Day::from_ymd(year, month, day)
+    }
+
+    fn skip_blanks(&mut self) {
+        self.0 = self.0.trim_start();
+    }
+
+    fn time(&mut self) -> Option<Time> {
+        let hour = self.padded(2)?;
+        self.take(&[':'])?;
+        let minute = self.padded(2)?;
+        self.take(&[':'])?;
+        let second: i8 = self.padded(2)?;
+        let nanosecond = match self.take(&['.']) {
+            Some(_) => self.fraction()?,
+            None => 0,
+        };
+        // The calendar has no leap seconds, so one reads as the second before it.
+        let second = if second == 60 { 59 } else { second };
+        Time::new(hour, minute, second, nanosecond).ok()
+    }
+
+    /// Nanoseconds, from any number of digits. Those past the ninth are dropped.
+    fn fraction(&mut self) -> Option<i32> {
+        let digits = self.digits(usize::MAX);
+        if digits.is_empty() {
+            return None;
+        }
+        format!("{digits:0<9}")[..9].parse().ok()
+    }
+
+    fn offset(&mut self) -> Option<SignedDuration> {
+        if self.take(&['Z', 'z']).is_some() {
+            return Some(SignedDuration::ZERO);
+        }
+        // A typeset minus sign is as valid as a hyphen.
+        let east = self.take(&['+', '-', '\u{2212}'])? == '+';
+        let hours: i64 = self.padded(2)?;
+        self.take(&[':'])?;
+        let minutes: i64 = self.padded(2)?;
+        if hours > 23 || minutes > 59 {
+            return None;
+        }
+        let offset = SignedDuration::from_mins(hours * 60 + minutes);
+        Some(if east { offset } else { -offset })
     }
 }
 
@@ -503,10 +689,10 @@ mod tests {
         }
     }
 
-    /// Given the last second of a day, a leap second too, when put on another day, then it keeps its time.
+    /// Given the first or the last second of a day, when put on another day, then it keeps its time.
     #[test]
-    fn another_day_keeps_the_time_to_the_leap_second() {
-        for time in ["00:00:00", "23:59:59.999", "23:59:60"] {
+    fn another_day_keeps_the_time_to_the_millisecond() {
+        for time in ["00:00:00", "23:59:59.999"] {
             let at = Moment::parse_rfc3339(&format!("2016-12-31T{time}Z")).unwrap();
             for other in ["2016-12-29", "2017-01-02"] {
                 let moved = at.on_day(day(other));
@@ -871,6 +1057,65 @@ mod tests {
     fn an_impossible_day_in_json_is_refused() {
         assert!(serde_json::from_str::<Day>(r#""2026-02-29""#).is_err());
         assert!(serde_json::from_str::<Moment>(r#""2026-02-29T12:00:00Z""#).is_err());
+    }
+
+    fn is_written_as((text, written): (&str, &str)) {
+        let at = Moment::parse_rfc3339(text).unwrap();
+        assert_eq!(at.to_rfc3339_z(), written);
+    }
+
+    each! {
+        /// Given a leap second, when read, then it is the second before it, with the same fraction.
+        is_written_as {
+            a_leap_second_reads_as_the_second_before_it: ("2016-12-31T23:59:60Z", "2016-12-31T23:59:59Z"),
+            a_leap_second_keeps_its_fraction: ("2016-12-31T23:59:60.25Z", "2016-12-31T23:59:59.250Z"),
+        }
+    }
+
+    /// Given the two ends of the calendar, when written, then the years are -9999 and 9999.
+    #[test]
+    fn the_calendar_runs_from_minus_9999_to_9999() {
+        assert_eq!(Day::MIN.to_iso(), "-9999-01-01");
+        assert_eq!(Day::MAX.to_iso(), "9999-12-31");
+    }
+
+    each! {
+        /// Given a year just past either end, when a day is built, then there is none.
+        not_in_the_calendar {
+            the_year_10000_has_no_days: (10_000, 7, 1),
+            the_year_minus_10000_has_no_days: (-10_000, 7, 1),
+        }
+    }
+
+    each! {
+        /// Given a text with a year just past either end, when read, then there is no day.
+        no_day {
+            a_text_with_the_year_10000_is_refused: "+10000-07-01",
+            a_text_with_the_year_minus_10000_is_refused: "-10000-07-01",
+        }
+    }
+
+    /// Given the last hour of the calendar west of UTC, when read, then only the day at that place exists.
+    #[test]
+    fn a_moment_past_the_calendar_is_refused() {
+        let text = "9999-12-31T23:30:00-01:00";
+        assert_eq!(Moment::parse_rfc3339(text), None);
+        assert_eq!(Day::parse_in_own_offset(text), Some(Day::MAX));
+    }
+
+    fn no_clock_in_json(text: &str) {
+        assert!(serde_json::from_value::<Moment>(text.into()).is_err());
+    }
+
+    each! {
+        /// Given a clock in a form the game never wrote, when read from JSON, then it is refused.
+        no_clock_in_json {
+            a_json_clock_without_padding_is_refused: "2026-7-1T12:00:00Z",
+            a_json_clock_ending_in_utc_is_refused: "2026-07-01T12:00:00 UTC",
+            a_json_clock_without_a_colon_in_its_offset_is_refused: "2026-07-01T12:00:00+0000",
+            a_json_clock_with_a_blank_at_the_end_is_refused: "2026-07-01T12:00:00Z ",
+            a_json_clock_before_year_zero_is_refused: "-0001-07-01T12:00:00Z",
+        }
     }
 
     /// Given the last day in range, when a year of eligibility is added, then there is no expiry date.
