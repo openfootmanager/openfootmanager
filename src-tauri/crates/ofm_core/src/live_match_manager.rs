@@ -2058,6 +2058,11 @@ mod tests {
             if session.match_state.minute() >= 60 {
                 break;
             }
+            for side in [Side::Home, Side::Away] {
+                if let Some(order) = session.match_state.order_a_stand_in(side) {
+                    session.match_state.apply_command(order).unwrap();
+                }
+            }
             session.match_state.step_minute(&mut session.rng).unwrap();
         }
         assert_eq!(session.match_state.minute(), 60);
