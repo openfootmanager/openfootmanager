@@ -2483,6 +2483,8 @@
     "otherMatchesUnavailable": "Zusätzlicher Spielkontext ist für dieses Spiel noch nicht verfügbar.",
     "viewDetails": "Details ansehen",
     "matchDetails": "Spieldetails",
+    "reportLoadFailed": "Der Spielbericht konnte nicht geladen werden.",
+    "noReport": "Für dieses Spiel wurden keine Details gespeichert.",
     "scorers": "Torschützen",
     "noGoals": "Keine Tore erzielt.",
     "matchComplete": "Spiel beendet.",

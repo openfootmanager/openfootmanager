@@ -1,24 +1,26 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { fetchMatchReport } from "../../services/scheduleService";
+import { fetchMatchReport, type NamedMatchReport } from "../../services/scheduleService";
 import type { CompactMatchReportData } from "../../store/types";
+import { namedReport } from "../../test-utils/matchReport";
 import { matchKey, type MatchReference, useMatchReports } from "./useMatchReports";
 
 vi.mock("../../services/scheduleService", () => ({ fetchMatchReport: vi.fn() }));
 
-const reportOf = (minutes: number) => ({ total_minutes: minutes }) as CompactMatchReportData;
+const reportOf = (minutes: number) =>
+  namedReport({ total_minutes: minutes } as CompactMatchReportData);
 
 /** Leaves every request waiting. The function it returns answers the one for `match`. */
 function holdRequests() {
-  const waiting = new Map<string, (report: CompactMatchReportData) => void>();
+  const waiting = new Map<string, (report: NamedMatchReport) => void>();
   vi.mocked(fetchMatchReport).mockImplementation(
     (_careerToken, competitionId, fixtureId) =>
       new Promise((resolve) => {
         waiting.set(matchKey({ competitionId, fixtureId }), resolve);
       }),
   );
-  return async (match: MatchReference, report: CompactMatchReportData) => {
+  return async (match: MatchReference, report: NamedMatchReport) => {
     const resolve = waiting.get(matchKey(match));
     if (!resolve) throw new Error(`${matchKey(match)} was never asked for`);
     await act(async () => resolve(report));

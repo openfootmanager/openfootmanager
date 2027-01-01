@@ -2483,6 +2483,8 @@
     "otherMatchesUnavailable": "El contexto de otros partidos aún no está disponible para este encuentro.",
     "viewDetails": "Ver detalles",
     "matchDetails": "Detalles del Partido",
+    "reportLoadFailed": "No se pudo cargar el informe del partido.",
+    "noReport": "No se guardaron detalles de este partido.",
     "scorers": "Goleadores",
     "noGoals": "No se marcaron goles.",
     "matchComplete": "Partido completado.",

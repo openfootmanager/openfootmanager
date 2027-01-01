@@ -61,6 +61,8 @@ On match days, `simulate_matchday()`:
 7. Generates the match report `NewsArticle` in the competitions the career follows, and the match
    result `InboxMessage`
 
+Select a finished score in Schedule, tournament fixtures or a knockout bracket to open that match's events and statistics, even in a league the career does not follow.
+
 ### Live Match Integration
 
 When the user chooses to play a match live:

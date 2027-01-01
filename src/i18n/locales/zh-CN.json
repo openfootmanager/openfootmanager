@@ -2483,6 +2483,8 @@
     "otherMatchesUnavailable": "本场比赛暂无其他比赛信息。",
     "viewDetails": "查看详情",
     "matchDetails": "比赛详情",
+    "reportLoadFailed": "无法加载比赛报告。",
+    "noReport": "这场比赛没有保存详细记录。",
     "scorers": "进球球员",
     "noGoals": "没有进球。",
     "matchComplete": "比赛结束。",

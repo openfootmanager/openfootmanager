@@ -137,7 +137,7 @@ fn playing_the_users_matchday_leaves_nothing_due_today_unplayed() {
 fn playing_the_users_matchday_reports_the_pre_round_table() {
     // The digest's baseline has to be the table *before* the round. Taken afterwards it reports
     // every delta as zero, which is the regression #618 shipped and then had to fix: the sequence
-    // plays the round, so only a value captured at session creation can be a baseline.
+    // plays the round, so only a value captured before it can be a baseline.
     let mut game = game_before_the_users_match();
 
     let outcome = matchday::play_user_matchday_with_capture(&mut game, Some(0), 0, &mut |_| {})

@@ -2483,6 +2483,8 @@
     "otherMatchesUnavailable": "Kontext ostatních zápasů pro toto kolo není zatím k dispozici.",
     "viewDetails": "Zobrazit detaily",
     "matchDetails": "Detaily zápasu",
+    "reportLoadFailed": "Zprávu o utkání se nepodařilo načíst.",
+    "noReport": "Podrobnosti o tomto utkání nebyly uloženy.",
     "scorers": "Střelci",
     "noGoals": "Nebyly vstřeleny žádné góly.",
     "matchComplete": "Zápas je u konce.",

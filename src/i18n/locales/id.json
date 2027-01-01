@@ -2483,6 +2483,8 @@
     "otherMatchesUnavailable": "Konteks pertandingan lain belum tersedia untuk laga ini.",
     "viewDetails": "Lihat detail",
     "matchDetails": "Detail Pertandingan",
+    "reportLoadFailed": "Laporan pertandingan gagal dimuat.",
+    "noReport": "Tidak ada detail yang disimpan untuk pertandingan ini.",
     "scorers": "Pencetak Gol",
     "noGoals": "Tidak ada gol yang tercipta.",
     "matchComplete": "Pertandingan selesai.",
