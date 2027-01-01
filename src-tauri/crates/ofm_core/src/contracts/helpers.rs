@@ -525,28 +525,28 @@ mod tests {
         );
     }
 
-    /// Given an unscouted A-tier free agent who has waited half a year
+    /// Given an unscouted free agent of 27 rated 92 who has waited half a year, worth so much that he
+    ///       can only be A tier
     /// When the manager's club asks what he expects
-    /// Then the range has come down with his ask and still holds it
+    /// Then the range has come down with his ask and still holds it, all of it under his first ask
     #[test]
-    fn the_range_a_stranger_shows_comes_down_with_his_ask() {
-        let ask = expected_wage(
-            &free_for(182, 80, 80),
-            &club_of_standing(),
-            first_of_august(),
-        );
+    fn the_range_a_sure_star_shows_comes_down_with_his_ask() {
+        let asks_after = |days| {
+            let star = free_for(days, 92, 92);
+            expected_wage(&star, &club_of_standing(), first_of_august())
+        };
 
-        let range = range_shown_for(free_for(182, 80, 80));
+        let range = range_shown_for(free_for(182, 92, 92));
 
         let top = range.to.expect("a stranger's ask is a range");
-        assert!((range.from..=top).contains(&ask), "{ask} outside {range:?}");
-        assert!(top < 20_000, "{range:?}");
+        assert!((range.from..=top).contains(&asks_after(182)), "{range:?}");
+        assert!(top < asks_after(0), "{range:?}");
     }
 
     /// Given two free agents of 27 rated 65 who have waited half a year, one with a potential of 74 who
     ///       still asks 13,500 and one with 77 who asks 6,500
     /// When the manager's club, whose scouts have seen neither, asks what each expects
-    /// Then both show one range that holds both asks, and the offer to each opens at 13,250, the middle
+    /// Then both show one range that holds both asks, and the offer to each opens at 13,000, the middle
     ///      of what they ask without the discount: nothing gives the better potential away
     #[test]
     fn waiting_does_not_give_a_strangers_potential_away() {
@@ -562,9 +562,9 @@ mod tests {
 
         let range = VisibleExpectedWage {
             from: 5_500,
-            to: Some(16_000),
+            to: Some(15_500),
         };
-        assert_eq!(shown, [(range, 13_250); 2]);
+        assert_eq!(shown, [(range, 13_000); 2]);
     }
 
     /// A manager at the club of standing on 1 August 2026, with `player` in the world and no table that
