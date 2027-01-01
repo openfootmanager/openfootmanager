@@ -153,8 +153,10 @@ fn export_wire_types(out_dir: &Path) -> Result<(), String> {
 
 /// The game's rules a screen needs at hand: the limits it checks before it asks, so a field or an
 /// option never allows what the backend then refuses, the priorities that stop an advance, what
-/// makes a wonderkid, which the badge's tooltip explains, and the days each schedule trains on.
+/// makes a wonderkid, which the badge's tooltip explains, the days each schedule trains on, and the
+/// kicks each side has before sudden death.
 fn export_game_rules(dir: &Path) -> Result<(), String> {
+    use engine::REGULATION_SHOOTOUT_KICKS;
     use ofm_core::contracts::MAX_CONTRACT_YEARS;
     use ofm_core::player_rating::{
         WONDERKID_MAX_AGE, WONDERKID_MIN_GROWTH_ROOM, WONDERKID_POTENTIAL_TIER,
@@ -173,7 +175,8 @@ fn export_game_rules(dir: &Path) -> Result<(), String> {
          export const WONDERKID_MAX_AGE = {WONDERKID_MAX_AGE};\n\
          export const WONDERKID_POTENTIAL_TIER = {wonderkid_tier};\n\
          export const WONDERKID_MIN_GROWTH_ROOM = {WONDERKID_MIN_GROWTH_ROOM};\n\
-         export const TRAINING_DAYS = {training_days};\n"
+         export const TRAINING_DAYS = {training_days};\n\
+         export const REGULATION_SHOOTOUT_KICKS = {REGULATION_SHOOTOUT_KICKS};\n"
     );
     std::fs::write(dir.join("GameRules.ts"), output).map_err(|e| e.to_string())
 }

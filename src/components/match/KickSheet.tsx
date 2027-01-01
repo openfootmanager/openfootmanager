@@ -1,7 +1,8 @@
 import { Check, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { type KickCell, type KickSheet as Sheet, REGULAR_ROUNDS } from "./shootoutSheet";
+import { REGULATION_SHOOTOUT_KICKS } from "../../store/generated/GameRules";
+import type { KickCell, KickSheet as Sheet } from "./shootoutSheet";
 
 const RESULT_KEY: Record<KickCell["state"], string> = {
   scored: "match.shootout.scored",
@@ -107,8 +108,8 @@ export function KickSheet({
   awayName: string;
 }) {
   const { t } = useTranslation();
-  const regular = sheet.rows.slice(0, REGULAR_ROUNDS);
-  const suddenDeath = sheet.rows.slice(REGULAR_ROUNDS);
+  const regular = sheet.rows.slice(0, REGULATION_SHOOTOUT_KICKS);
+  const suddenDeath = sheet.rows.slice(REGULATION_SHOOTOUT_KICKS);
   const headerCell =
     "h-8 border-b border-line-strong px-3 text-left text-caption font-medium text-fg-subtle";
 
