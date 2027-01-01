@@ -2442,7 +2442,7 @@
       "putInGoal": "Mettre un joueur de champ dans les buts",
       "whoGoesInGoal": "Qui va dans les buts ?",
       "confirmInGoal": "Mettre {{player}} dans les buts",
-      "changeShape": "Changer la forme",
+      "changeShape": "Changer de formation",
       "playOnWith": "Continuer à {{players}}"
     },
     "ft": "TP",

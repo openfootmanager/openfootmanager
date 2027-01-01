@@ -2442,7 +2442,7 @@
       "putInGoal": "Poner a un jugador de campo en la portería",
       "whoGoesInGoal": "¿Quién se pone en la portería?",
       "confirmInGoal": "Poner a {{player}} en la portería",
-      "changeShape": "Cambiar la forma",
+      "changeShape": "Cambiar formación",
       "playOnWith": "Seguir con {{players}}"
     },
     "ft": "TC",
