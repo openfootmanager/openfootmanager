@@ -13,8 +13,8 @@
 //! by the same `apply_agreed_renewal` as the player's own negotiations, and
 //! paid under the same `wage_policy_verdict` — there is no AI-only copy of the
 //! wage, contract-length or wage-policy rules. What only an AI club can do is
-//! keep a player for less than he asks at its last review of his contract
-//! (`contracts::keeping`).
+//! keep a player for less than he asks at its last review of his contract, and,
+//! in debt, let one go whose place somebody cheaper takes (`contracts::keeping`).
 
 use domain::date::Day;
 use domain::player::Player;
@@ -22,7 +22,7 @@ use domain::team::Team;
 
 use crate::club_books::ClubBooks;
 use crate::contract_wage_policy::ClubWageFacts;
-use crate::contracts::keeping::wage_he_settles_for;
+use crate::contracts::keeping::{wage_at_a_club_in_debt, wage_he_settles_for};
 use crate::contracts::{
     RENEWAL_HORIZON_DAYS, RenewalDecision, RenewalOffer, apply_agreed_renewal,
     evaluate_renewal_offer, expected_renewal_years, next_renewal_round, remaining_contract_days,
@@ -139,7 +139,8 @@ fn squad_median_ovr(game: &Game, team_id: &str, books: &ClubBooks) -> u8 {
 
 /// Offer what the player expects, if the board allows the wage, and if he
 /// takes it put it into effect. Where the board does not, he may stay for less
-/// ([`wage_he_settles_for`]).
+/// ([`wage_he_settles_for`]). A club in debt looks for somebody cheaper first
+/// ([`wage_at_a_club_in_debt`]).
 fn renew(
     game: &mut Game,
     team: &Team,
@@ -158,7 +159,9 @@ fn renew(
     };
     let club = facts.get_or_insert_with(|| ClubWageFacts::of(game, team, books));
     let ask = offer.weekly_wage;
-    let agreed_wage = if club.verdict(team, player, ask).permits() {
+    let agreed_wage = if club.club_is_in_debt() {
+        wage_at_a_club_in_debt(game, club, team, player, ask, books)
+    } else if club.verdict(team, player, ask).permits() {
         Some(ask)
     } else {
         wage_he_settles_for(club, team, player, ask, current_date)

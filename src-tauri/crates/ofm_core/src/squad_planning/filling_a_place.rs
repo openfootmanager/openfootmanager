@@ -7,9 +7,11 @@ use domain::team::Team;
 
 use super::is_a_lower_club;
 use super::planning_books::PlanningBooks;
-use super::signing_terms::{wage_for_the_floor, wage_to_join};
-use crate::contract_wage_policy::ClubWageFacts;
+use super::signing_terms::{joins_for_the_minimum, wage_for_the_floor, wage_to_join};
+use crate::club_books::ClubBooks;
+use crate::contract_wage_policy::{ClubWageFacts, is_a_computer_club_in_debt};
 use crate::contracts::ContractReleaseReason;
+use crate::contracts::keeping::has_another_review_to_come;
 use crate::game::Game;
 use crate::leaving_the_game::{has_outgrown_the_academy, moves_up_by_himself};
 use crate::squad_floor::Shortage;
@@ -33,7 +35,8 @@ pub(crate) enum BroughtIn {
 /// unless the other is better now and no less promising. When neither is there,
 /// a club below the floor promotes a youngster who is too young, then pays the
 /// best man there is what he asks ([`wage_for_the_floor`]), and last of all
-/// signs a free agent who is too young.
+/// signs a free agent who is too young. A club in debt that is not there yet keeps its money while it
+/// may still keep a man of its own.
 ///
 /// The user's club comes here only in an emergency. Who is worth a place is its
 /// manager's call, so its own academy comes first, whatever the ages. The shared
@@ -65,6 +68,9 @@ pub(crate) fn bring_in_one(
     if is_short && let Some(youngster) = best_academy_player(game, &team.id, group, 0, books) {
         return Some(promote(game, youngster));
     }
+    if !is_short && can_still_keep_its_own(game, team, group, books) {
+        return None;
+    }
     if let Some(signed) = sign_the_first_at(game, team, &candidates, wage_for_the_floor, books) {
         return Some(signed);
     }
@@ -87,6 +93,28 @@ fn is_below_the_floor(game: &Game, team_id: &str, group: &Position, books: &Plan
             Shortage::Group(short_of) => short_of == group,
             Shortage::Seniors => true,
         })
+}
+
+/// Whether `team` is in debt and has a senior of `group` whose contract is running down and who can
+/// still be offered a new one in another week. Somebody else may have signed the man who was to take
+/// his place, and keeping him costs no more than a stranger at what the stranger asks.
+fn can_still_keep_its_own(
+    game: &Game,
+    team: &Team,
+    group: &Position,
+    books: &PlanningBooks,
+) -> bool {
+    let today = game.clock.today();
+    is_a_computer_club_in_debt(game, team)
+        && books
+            .clubs()
+            .registered(&game.players, &team.id)
+            .any(|(_, player)| {
+                player.squad_role == SquadRole::Senior
+                    && player.position.to_group_position() == *group
+                    && player.contract_club_id() == Some(team.id.as_str())
+                    && has_another_review_to_come(player, today)
+            })
 }
 
 fn promote(game: &mut Game, index: usize) -> BroughtIn {
@@ -189,6 +217,19 @@ pub(crate) fn has_someone_to_bring_in(
         || !who_can_be_signed(game, team, group, 0, books).is_empty()
 }
 
+/// Whether somebody without a club would take a place of `group` at `team` for the least anyone is
+/// paid.
+pub(crate) fn someone_joins_for_the_minimum(
+    game: &Game,
+    team: &Team,
+    group: &Position,
+    books: &ClubBooks,
+) -> bool {
+    let today = game.clock.today();
+    free_agents(game, group, YOUNGEST_FOR_A_PLACE, books)
+        .any(|index| joins_for_the_minimum(team, &game.players[index], today))
+}
+
 /// The club's academy player of this group it would promote first, of those at least `youngest`
 /// years old: the best rated, then the oldest, then the lowest id, so the answer does not depend
 /// on the order players are stored in.
@@ -234,25 +275,13 @@ fn who_can_be_signed(
     books: &PlanningBooks,
 ) -> Vec<usize> {
     let today = game.clock.today();
-    let is_asked_for = |player: &Player| {
-        player.position.to_group_position() == *group && is_at_least(youngest, player, today)
-    };
-    let mut candidates: Vec<usize> = books
-        .clubs()
-        .without_a_club()
-        .iter()
-        .copied()
-        .filter(|&index| {
-            let player = &game.players[index];
-            is_asked_for(player) && is_a_free_agent(player)
-        })
-        .collect();
+    let mut candidates: Vec<usize> = free_agents(game, group, youngest, books.clubs()).collect();
     if is_a_lower_club(game, team) {
         let leavers = books.academy_leavers(game);
         let rule = LastAcademySeason::of(game, team, group, leavers.ends_on, books);
         candidates.extend(leavers.positions.iter().copied().filter(|&index| {
             let player = &game.players[index];
-            is_asked_for(player) && rule.lets_the_club_take(player)
+            is_asked_for(player, group, youngest, today) && rule.lets_the_club_take(player)
         }));
     }
     // No two players share an id, so the order does not depend on which list they came from.
@@ -266,6 +295,28 @@ fn who_can_be_signed(
             .then_with(|| left.id.cmp(&right.id))
     });
     candidates
+}
+
+/// Where the players of this group and at least `youngest` years old who have no club stand.
+fn free_agents<'a>(
+    game: &'a Game,
+    group: &'a Position,
+    youngest: i32,
+    books: &'a ClubBooks,
+) -> impl Iterator<Item = usize> + 'a {
+    let today = game.clock.today();
+    books
+        .without_a_club()
+        .iter()
+        .copied()
+        .filter(move |&index| {
+            let player = &game.players[index];
+            is_asked_for(player, group, youngest, today) && is_a_free_agent(player)
+        })
+}
+
+fn is_asked_for(player: &Player, group: &Position, youngest: i32, today: Day) -> bool {
+    player.position.to_group_position() == *group && is_at_least(youngest, player, today)
 }
 
 /// Retiring archives a player at once, so no free agent should be retired; the check keeps the
@@ -418,6 +469,33 @@ mod tests {
 
         assert_eq!(found(&game, "youngster").squad_role, SquadRole::Senior);
         assert_eq!(found(&game, "free_keeper").team_id, None);
+    }
+
+    /// Given a club past its budget with two keepers, one of whom has `days_left`, and a free keeper
+    ///       who asks for far more than the minimum
+    /// When it plans its squad
+    /// Then in debt it signs him only once no review of its own keeper's contract is left: until then
+    ///      it may still keep that one. Out of debt it signs him at once
+    #[test]
+    fn a_club_in_debt_pays_no_strangers_ask_while_it_may_keep_its_own() {
+        let is_signed = |cash: i64, days_left: i64| {
+            let mut game = club_with_keepers(2);
+            let own = game.players.iter_mut().find(|p| p.id == "ai_Goalkeeper1");
+            let end = game.clock.today().add_days(days_left).to_iso();
+            own.unwrap().stage_contract_end(Some(end));
+            game.players.push(free_keeper());
+            game.teams[1].wage_budget = 1_000;
+            game.teams[1].finance = cash;
+
+            apply_ai_squad_planning(&mut game, review_day());
+
+            found(&game, "free_keeper").team_id.is_some()
+        };
+
+        assert_eq!(
+            [(-1, 183), (-1, 7), (-1, 6), (0, 183)].map(|(cash, days)| is_signed(cash, days)),
+            [false, false, true, true]
+        );
     }
 
     /// Given a gap above the squad floor, a youngster of 15, or of 16, and nobody else

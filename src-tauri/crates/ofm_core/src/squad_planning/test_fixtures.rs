@@ -168,11 +168,14 @@ pub(crate) fn review_day() -> u32 {
     crate::ai_tactics::review_weekday("ai")
 }
 
-/// A second AI club, with the same squad as "ai", that reviews on the same day.
+/// Another AI club, with the same squad as "ai", that reviews on the same day.
 pub(crate) fn add_club_reviewing_with_ai(game: &mut Game) -> String {
     let id = (0..)
         .map(|n| format!("ai{n}"))
-        .find(|id| crate::ai_tactics::review_weekday(id) == review_day())
+        .find(|id| {
+            crate::ai_tactics::review_weekday(id) == review_day()
+                && game.teams.iter().all(|team| &team.id != id)
+        })
         .unwrap();
     game.teams.push(team(&id));
     game.players.extend(squad(&id));

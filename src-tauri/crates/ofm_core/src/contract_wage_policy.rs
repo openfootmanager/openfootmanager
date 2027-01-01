@@ -100,8 +100,10 @@ pub fn hire_wage_policy_allows(team: &Team, projected_bill: i64) -> bool {
 /// its bill may reach the budget and no further, and while it is past that the bill it has excuses no
 /// deal. Clubs that fell into debt went on spending all they earned, so nothing paid it back.
 ///
-/// Two kinds of deal go past the limit: the squad-floor exception in [`verdict_for_bills`], and a
-/// recruit from the club's own youth intake on the youth minimum (`youth_intake::agreed_wage`).
+/// Three kinds of deal go past the limit: the squad-floor exception in [`verdict_for_bills`], a
+/// recruit from the club's own youth intake on the youth minimum (`youth_intake::agreed_wage`), and
+/// an open place filled for the least anyone is paid at a club in debt
+/// ([`ClubWageFacts::may_fill_a_place`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct WageLimit {
     most: i64,
@@ -110,8 +112,7 @@ pub(crate) struct WageLimit {
 
 impl WageLimit {
     pub(crate) fn of(game: &Game, team: &Team) -> Self {
-        let is_users_club = game.manager.team_id.as_deref() == Some(team.id.as_str());
-        if team.finance >= 0 || is_users_club {
+        if !is_a_computer_club_in_debt(game, team) {
             return Self::a_tenth_over_the_budget(team);
         }
         Self {
@@ -137,6 +138,11 @@ impl WageLimit {
         self.allows(current_bill, projected_bill)
             || (projected_bill <= current_bill && is_the_least_anyone_is_paid(wage))
     }
+}
+
+/// Whether `team` has less than nothing in the bank and is not the user's.
+pub(crate) fn is_a_computer_club_in_debt(game: &Game, team: &Team) -> bool {
+    team.finance < 0 && game.manager.team_id.as_deref() != Some(team.id.as_str())
 }
 
 fn is_the_least_anyone_is_paid(wage: u32) -> bool {
@@ -250,6 +256,38 @@ impl ClubWageFacts {
             .allows_at_wage(self.current_bill, projected_bill, offered_wage)
     }
 
+    /// Whether the board lets `team` fill an open place in its squad with `player` for
+    /// `offered_wage`. A club in debt always may for the least anyone is paid: it lets players go whose
+    /// places it must fill, and where its bill is past the limit nobody else would fit.
+    pub(crate) fn may_fill_a_place(
+        &self,
+        team: &Team,
+        player: &domain::player::Player,
+        offered_wage: u32,
+    ) -> bool {
+        (self.club_is_in_debt() && is_the_least_anyone_is_paid(offered_wage))
+            || self.verdict(team, player, offered_wage).permits()
+    }
+
+    /// Whether `team` pays a free agent the `ask` he comes with: a club out of debt while its bill is
+    /// within its budget, one in debt only if the bill still is with him.
+    pub(crate) fn pays_what_he_asks(
+        &self,
+        team: &Team,
+        player: &domain::player::Player,
+        ask: u32,
+    ) -> bool {
+        if self.club_is_in_debt() {
+            self.allows(team, player, ask)
+        } else {
+            !wage_bill_over_budget(self.current_bill, team.wage_budget)
+        }
+    }
+
+    pub(crate) fn club_is_in_debt(&self) -> bool {
+        self.limit.club_is_in_debt
+    }
+
     /// Whether `team` would be below the squad floor in `player`'s group without him.
     pub(crate) fn needs_him_for_the_floor(
         &self,
@@ -257,11 +295,6 @@ impl ClubWageFacts {
         player: &domain::player::Player,
     ) -> bool {
         self.staying.club_needs_him(&team.id, player)
-    }
-
-    /// Whether the club's bill is over its wage budget.
-    pub(crate) fn over_budget(&self, team: &Team) -> bool {
-        wage_bill_over_budget(self.current_bill, team.wage_budget)
     }
 
     /// The most `team` may pay `player` with its bill within its limit, however large the bill is
