@@ -62,7 +62,7 @@ pub fn play_past_seasons(
             .filter_map(|number| {
                 thread::Builder::new()
                     .name(format!("past-season-{number}"))
-                    .spawn_scoped(scope, &play_what_is_left)
+                    .spawn_scoped(scope, play_what_is_left)
                     .ok()
             })
             .collect();
