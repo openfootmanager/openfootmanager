@@ -14,7 +14,7 @@
 
 use crate::game::Game;
 use crate::squad_planning::{BroughtIn, PlanningBooks, bring_in_one, has_someone_to_bring_in};
-use chrono::{Datelike, NaiveDate};
+use domain::date::Day;
 use domain::message::{InboxMessage, MessageCategory, MessagePriority};
 use domain::player::{Player, Position, SquadRole};
 use serde::{Deserialize, Serialize};
@@ -85,27 +85,27 @@ pub(crate) fn senior_counts(game: &Game, team_id: &str) -> [usize; 4] {
 
 /// The coming 30 June: the day contracts end, and the last day of the season a decision is taken
 /// in. This year's until it has passed (30 June itself is still this year's), then next year's.
-fn coming_season_end(today: NaiveDate) -> NaiveDate {
-    let this_year = NaiveDate::from_ymd_opt(today.year(), 6, 30);
+fn coming_season_end(today: Day) -> Day {
+    let this_year = Day::from_ymd(today.year(), 6, 30);
     let year = match this_year {
         Some(end) if today <= end => today.year(),
         _ => today.year() + 1,
     };
     // A year no calendar has leaves every contract past it: nobody is counted as leaving.
-    NaiveDate::from_ymd_opt(year, 6, 30).unwrap_or(NaiveDate::MIN)
+    Day::from_ymd(year, 6, 30).unwrap_or(Day::MIN)
 }
 
 /// Whether `player` is still at his club once `season_end` has passed: a loan ends with its
 /// date, a contract with its end, both read as dates (saves keep them unpadded as well as padded,
 /// which compare differently as text). A contract with no end on record, or one that cannot be
 /// read, is an unknown, never an expiry (the ledger's rule), so he stays.
-fn stays_past(player: &Player, season_end: NaiveDate) -> bool {
+fn stays_past(player: &Player, season_end: Day) -> bool {
     let end = match &player.active_loan {
         Some(loan) => Some(loan.end_date.as_str()),
         None => player.contract_end(),
     };
     end.and_then(crate::contracts::parse_contract_date)
-        .is_none_or(|end| end > season_end.into())
+        .is_none_or(|end| end > season_end)
 }
 
 /// [`senior_counts`] of the seniors who will still be there after the coming 30 June: the club's
@@ -120,7 +120,7 @@ pub(crate) fn senior_counts_staying(
     team_id: &str,
     left_out: Option<&str>,
 ) -> [usize; 4] {
-    let season_end = coming_season_end(game.clock.current_date.date_naive());
+    let season_end = coming_season_end(game.clock.today());
     let mut seniors = [0; 4];
     for player in &game.players {
         if Some(player.id.as_str()) == left_out {
@@ -135,7 +135,7 @@ pub(crate) fn senior_counts_staying(
 
 /// Whether `player` is one of `team_id`'s seniors who will still be there after `season_end`:
 /// the one rule [`senior_counts_staying`] and [`StayingSeniors`] both count by.
-fn counts_as_staying(player: &Player, team_id: &str, season_end: NaiveDate) -> bool {
+fn counts_as_staying(player: &Player, team_id: &str, season_end: Day) -> bool {
     (holds_up_the_floor(player, team_id) && stays_past(player, season_end))
         || returns_before(player, team_id, season_end)
 }
@@ -147,7 +147,7 @@ fn counts_as_staying(player: &Player, team_id: &str, season_end: NaiveDate) -> b
 /// Valid only while nothing the count reads changes: a caller that signs, releases or renews
 /// someone drops it and builds another.
 pub(crate) struct StayingSeniors {
-    season_end: NaiveDate,
+    season_end: Day,
     counts: [usize; 4],
 }
 
@@ -155,7 +155,7 @@ impl StayingSeniors {
     /// `club` is where the players `team_id` has a stake in stand ([`crate::club_books`]): one it
     /// has lent out may be back before the season ends.
     pub(crate) fn of(game: &Game, team_id: &str, club: &[usize]) -> Self {
-        let season_end = coming_season_end(game.clock.current_date.date_naive());
+        let season_end = coming_season_end(game.clock.today());
         let mut counts = [0; 4];
         for &position in club {
             let player = &game.players[position];
@@ -185,7 +185,7 @@ impl StayingSeniors {
 /// Whether `player` is `team_id`'s own senior, out on loan to another club, whose loan ends on or
 /// before `season_end` and whose own contract runs past it: he is back with the club by then, though
 /// he is registered to his borrower today.
-fn returns_before(player: &Player, team_id: &str, season_end: NaiveDate) -> bool {
+fn returns_before(player: &Player, team_id: &str, season_end: Day) -> bool {
     let Some(loan) = &player.active_loan else {
         return false;
     };
@@ -193,11 +193,11 @@ fn returns_before(player: &Player, team_id: &str, season_end: NaiveDate) -> bool
         && player.team_id.as_deref() != Some(team_id)
         && player.squad_role == SquadRole::Senior
         && crate::contracts::parse_contract_date(&loan.end_date)
-            .is_some_and(|ends| ends <= season_end.into())
+            .is_some_and(|ends| ends <= season_end)
         && player
             .contract_end()
             .and_then(crate::contracts::parse_contract_date)
-            .is_none_or(|end| end > season_end.into())
+            .is_none_or(|end| end > season_end)
 }
 
 /// [`senior_counts`] for the two clubs of a fixture, in one pass over the world's players.
