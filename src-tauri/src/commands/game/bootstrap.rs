@@ -15,10 +15,9 @@ use ofm_core::game::Game;
 #[cfg(feature = "mcp")]
 use {
     super::{
-        build_game_from_imported_world_ranked, build_game_from_world_data, default_save_name,
-        game_clock_for_world, load_world_data_from_path, manager_identity,
-        map_save_manager_lock_error, normalize_startup_options, ManagerIdentity, RawStartupOptions,
-        StartupOptions,
+        build_game_from_imported_world_ranked, build_game_from_world_data, game_clock_for_world,
+        load_world_data_from_path, manager_identity, map_save_manager_lock_error,
+        normalize_startup_options, ManagerIdentity, RawStartupOptions, StartupOptions,
     },
     domain::manager::Manager,
     log::info,
@@ -45,13 +44,17 @@ pub(crate) fn persist_chosen_club(
         return Ok(save_id.to_string());
     }
 
-    let manager_name = format!("{} {}", game.manager.first_name, game.manager.last_name);
-    create_new_save(
-        save_manager,
-        game,
-        stats_state,
-        &super::default_save_name(&manager_name),
-    )
+    save_new_career(save_manager, game, stats_state)
+}
+
+/// Saves a career for the first time, under the name its manager is known by.
+fn save_new_career(
+    save_manager: &mut SaveManager,
+    game: &Game,
+    stats_state: &StatsState,
+) -> Result<String, String> {
+    let name = super::default_save_name(&game.manager.display_name);
+    create_new_save(save_manager, game, stats_state, &name)
 }
 
 /// Deletes a save, and forgets it as the active one if it was: the career in memory would
@@ -193,10 +196,8 @@ pub fn start_career_for_mcp(
         });
     };
 
-    let manager_name = format!("{} {}", game.manager.first_name, game.manager.last_name);
-    let save_name = default_save_name(&manager_name);
     let mut sm = map_save_manager_lock_error(save_manager_state.0.lock())?;
-    let save_id = create_new_save(&mut sm, &game, &stats_state, &save_name)?;
+    let save_id = save_new_career(&mut sm, &game, &stats_state)?;
 
     crate::application::career::install_career(
         state_manager,
@@ -253,6 +254,11 @@ fn take_or_create_manager(
         }
         if request.manager_last_name.is_some() {
             existing.last_name = named.last_name;
+        }
+        // The name the caller gives is what the manager is called, so the one the snapshot knew
+        // them by goes with the name it stood for.
+        if request.manager_first_name.is_some() || request.manager_last_name.is_some() {
+            existing.set_known_as(None);
         }
         if request.manager_nationality.is_some() {
             existing.nationality = named.nationality;
@@ -356,6 +362,24 @@ mod tests {
         assert_eq!(
             save_manager.load_game(&saved_id).unwrap().manager.team_id,
             Some("team1".to_string())
+        );
+    }
+
+    /// Given a career that has never been saved, whose manager is known as Gaffer
+    /// When the player picks a club
+    /// Then the new save is named after Gaffer
+    #[test]
+    fn a_new_save_is_named_after_the_manager_as_they_are_known() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut save_manager = SaveManager::init(dir.path()).unwrap();
+        let mut game = make_bootstrap_test_game();
+        game.manager.set_known_as(Some("Gaffer".to_string()));
+
+        persist_chosen_club(None, &mut save_manager, &game, &sample_stats_state()).unwrap();
+
+        assert_eq!(
+            save_manager.load_saves().unwrap()[0].name,
+            "be.save.defaultName?manager=Gaffer"
         );
     }
 
@@ -688,6 +712,27 @@ mod mcp_career_tests {
                 "England".to_string()
             )
         );
+    }
+
+    /// Given a snapshot whose manager Grace Hopper is known as Amazing Grace
+    /// When the caller names the manager Ada Lovelace
+    /// Then the manager is called Ada Lovelace everywhere, and by the old name nowhere
+    #[test]
+    fn a_renamed_snapshot_manager_is_called_by_the_new_name() {
+        let startup = normalize_startup_options(None).unwrap();
+        let mut world = world_with_a_snapshot_manager();
+        world.managers[0].set_known_as(Some("Amazing Grace".to_string()));
+
+        let manager = take_or_create_manager(
+            &mut world,
+            &named(Some("Ada"), Some("Lovelace"), None),
+            manager_identity("Ada", "Lovelace", "England").unwrap(),
+            &startup,
+        )
+        .unwrap();
+
+        assert_eq!(manager.known_as, None);
+        assert_eq!(manager.display_name, "Ada Lovelace");
     }
 
     /// Given a snapshot manager and a caller who names nobody

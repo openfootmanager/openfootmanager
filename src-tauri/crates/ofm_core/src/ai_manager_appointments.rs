@@ -114,7 +114,7 @@ fn appoint(game: &mut Game, team_id: &str, stand_in_id: &str, chosen_id: &str) {
     ));
     let article = crate::news::managerial_appointment_article(
         &chosen.id,
-        &chosen.full_name(),
+        &chosen.display_name,
         team_id,
         &team_name,
         &today,
@@ -282,6 +282,26 @@ mod tests {
             game.news[0].i18n_params.get("team").map(String::as_str),
             Some("c1 FC")
         );
+    }
+
+    /// Given an unemployed manager named Free Agent and known as The Gaffer
+    /// When a club appoints him
+    /// Then the news calls him The Gaffer
+    #[test]
+    fn the_news_of_an_appointment_names_the_manager_as_he_is_known() {
+        let mut game = game_on("2031-08-01");
+        add_club_covered_since(&mut game, "c1", 600, "2031-07-01");
+        add_unemployed(&mut game, "Agent", 620);
+        game.managers
+            .iter_mut()
+            .find(|manager| manager.id == "Agent")
+            .unwrap()
+            .set_known_as(Some("The Gaffer".into()));
+
+        appoint_permanent_managers(&mut game);
+
+        assert_eq!(game.news.len(), 1);
+        assert_eq!(game.news[0].i18n_params["manager"], "The Gaffer");
     }
 
     /// Given a stand-in that has covered for under a month

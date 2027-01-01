@@ -11,6 +11,8 @@ pub(crate) use calendar::{
     published_tournament_fixtures, settle_drawn_tournaments, settle_for_replay, settle_friendlies,
     settle_retained_calendar, settle_tournaments,
 };
+mod strength;
+pub(crate) use strength::{called_up, nation_strength};
 
 use std::collections::HashMap;
 
@@ -24,10 +26,6 @@ use crate::game::Game;
 
 /// Synthetic competition id used to tag national-team friendly fixtures.
 pub const INTERNATIONAL_FRIENDLY_COMPETITION_ID: &str = "international-friendlies";
-
-/// Shape a national XI is picked against. National teams carry no tactics of their own,
-/// so they line up in the same default a new club does (`Team::new`).
-const NATIONAL_TEAM_FORMATION: &str = "4-4-2";
 
 /// International break dates for a season. FIFA-style: autumn windows in
 /// September, October and November, then spring windows in March and June of
@@ -234,8 +232,8 @@ pub fn play_national_match(
         squad_positions_of(game, home_national_team_id, away_national_team_id);
     let home_xi = match_day_xi(&game.players, &home_squad);
     let away_xi = match_day_xi(&game.players, &away_squad);
-    let home_strength = squad_strength(&game.players, &home_xi);
-    let away_strength = squad_strength(&game.players, &away_xi);
+    let home_strength = xi_strength(&game.players, &home_xi);
+    let away_strength = xi_strength(&game.players, &away_xi);
     let (home_goals, away_goals) = simulate_scoreline(home_strength, away_strength, rng);
 
     let home_scorers = simulate_goal_scorers(&game.players, &home_squad, home_goals, rng);
@@ -280,27 +278,23 @@ fn squad_positions_of(
     )
 }
 
-/// The best XI of a squad, one per formation slot, as positions in `players`: a flat `ovr`
-/// ranking could field three goalkeepers and no defender. Picked the way club first-choice XIs are.
+/// The XI a squad fields ([`strength::fielded_eleven`]), as positions in `players`.
 fn match_day_xi(players: &[Player], squad_positions: &[usize]) -> Vec<usize> {
     let squad: Vec<&Player> = squad_positions.iter().map(|&p| &players[p]).collect();
     let position_of: HashMap<&str, usize> = squad_positions
         .iter()
         .map(|&p| (players[p].id.as_str(), p))
         .collect();
-    crate::turn::squad::first_choice_eleven(&squad, NATIONAL_TEAM_FORMATION)
+    strength::fielded_eleven(&squad)
         .into_iter()
         .filter_map(|player| position_of.get(player.id.as_str()).copied())
         .collect()
 }
 
-/// Average OVR of a squad's best XI (positions in `players`); used as match strength.
-fn squad_strength(players: &[Player], xi: &[usize]) -> f64 {
-    if xi.is_empty() {
-        return 50.0;
-    }
-    let total: u32 = xi.iter().map(|&p| players[p].ovr as u32).sum();
-    total as f64 / xi.len() as f64
+/// The strength a match is played at by an XI given as positions in `players`.
+fn xi_strength(players: &[Player], xi: &[usize]) -> f64 {
+    let eleven: Vec<&Player> = xi.iter().map(|&p| &players[p]).collect();
+    strength::eleven_strength(&eleven)
 }
 
 /// Derive a scoreline from the two sides' strengths.
@@ -375,8 +369,8 @@ pub fn play_national_knockout_match(
         squad_positions_of(game, home_national_team_id, away_national_team_id);
     let home_xi = match_day_xi(&game.players, &home_squad);
     let away_xi = match_day_xi(&game.players, &away_squad);
-    let home_strength = squad_strength(&game.players, &home_xi);
-    let away_strength = squad_strength(&game.players, &away_xi);
+    let home_strength = xi_strength(&game.players, &home_xi);
+    let away_strength = xi_strength(&game.players, &away_xi);
 
     let (mut home_goals, mut away_goals) = simulate_scoreline(home_strength, away_strength, rng);
     if home_goals == away_goals {
@@ -498,6 +492,7 @@ fn shuffle(items: &mut [usize], rng: &mut impl Rng) {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
+    use crate::test_support::{natural_eleven, rated_player};
 
     use domain::league::{Fixture, FixtureCompetition};
     use domain::manager::Manager;
@@ -655,6 +650,90 @@ mod tests {
             .collect();
         assert_eq!(xi.len(), 11);
         assert_eq!(keepers_in_xi, vec!["gk-best"]);
+    }
+
+    /// Eleven strikers rated `rating`, named `{prefix}0..10`.
+    fn eleven_strikers(prefix: &str, rating: u8) -> Vec<Player> {
+        (0..11)
+            .map(|n| rated_player(&format!("{prefix}{n}"), "none", Position::Forward, rating))
+            .collect()
+    }
+
+    /// The strength of the side a nation with `players` fields.
+    fn fielded_strength(players: &[Player]) -> f64 {
+        let squad: Vec<usize> = (0..players.len()).collect();
+        xi_strength(players, &match_day_xi(players, &squad))
+    }
+
+    /// Given a natural eleven and eleven strikers, all rated 80
+    /// When each side's match strength is worked out
+    /// Then the strikers are weaker: each player is rated in the slot he plays
+    #[test]
+    fn a_side_out_of_position_is_weaker_than_one_in_position() {
+        let in_position = fielded_strength(&natural_eleven("xi", "none", 80));
+        let out_of_position = fielded_strength(&eleven_strikers("st", 80));
+
+        assert!(
+            out_of_position < in_position,
+            "{out_of_position} against {in_position}"
+        );
+    }
+
+    /// Given a squad picked from a nation's players
+    /// When its match strength and the nation's strength at the World Cup draw are worked out
+    /// Then they are the same number
+    #[test]
+    fn a_nation_plays_at_the_strength_it_is_seeded_at() {
+        let mut players = natural_eleven("xi", "none", 75);
+        players.extend(eleven_strikers("st", 82));
+        let pool: Vec<&Player> = players.iter().collect();
+
+        assert_eq!(fielded_strength(&players), nation_strength(&pool));
+    }
+
+    /// The goals a nation with a natural eleven rated `rating` scores and concedes at home to a
+    /// nation with nobody, over `matches` matches. Nobody is named as a scorer for the empty side.
+    fn goals_against_a_nation_with_nobody(rating: u8, matches: u32) -> (u32, u32) {
+        let mut game = empty_game();
+        game.players = natural_eleven("home", "none", rating);
+        let squad: Vec<String> = game.players.iter().map(|p| p.id.clone()).collect();
+        let squad: Vec<&str> = squad.iter().map(String::as_str).collect();
+        game.national_teams = vec![
+            make_national_team("nt-home", "ENG", &squad),
+            make_national_team("nt-nobody", "FR", &[]),
+        ];
+        let mut rng = StdRng::seed_from_u64(11);
+        let (mut scored, mut conceded) = (0, 0);
+        for _ in 0..matches {
+            let (home, away, _, away_scorers) =
+                play_national_match(&mut game, "nt-home", "nt-nobody", &mut rng);
+            assert!(away_scorers.is_empty());
+            scored += u32::from(home);
+            conceded += u32::from(away);
+        }
+        (scored, conceded)
+    }
+
+    /// Given a side rated 90 at home to a nation with nobody
+    /// When they meet 400 times
+    /// Then it wins by an ordinary score: between two and four goals a match, and under half a goal
+    ///      against
+    #[test]
+    fn a_strong_side_beats_a_nation_with_nobody_by_an_ordinary_score() {
+        let (scored, conceded) = goals_against_a_nation_with_nobody(90, 400);
+
+        assert!((800..=1600).contains(&scored), "{scored} scored in 400");
+        assert!(conceded < 200, "{conceded} conceded in 400");
+    }
+
+    /// Given a side rated 30 at home to a nation with nobody
+    /// When they meet 400 times
+    /// Then it scores more than it concedes: an empty nation is weaker than any side with players
+    #[test]
+    fn the_weakest_side_outscores_a_nation_with_nobody() {
+        let (scored, conceded) = goals_against_a_nation_with_nobody(30, 400);
+
+        assert!(scored > conceded, "{scored} scored, {conceded} conceded");
     }
 
     /// Given two nations whose squads list players out of world order and name one player who is
