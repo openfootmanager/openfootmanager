@@ -216,7 +216,7 @@ fn advance_delegated_matchday(
         &mut |capture| captures.push(capture),
     )?;
 
-    // The baseline comes from the session, captured before the round was played;
+    // The baseline comes with the outcome, captured before the round was played;
     // reading the table now would report every delta as zero. Built after the day
     // so it describes the round the response is carrying.
     let round_summary = outcome
