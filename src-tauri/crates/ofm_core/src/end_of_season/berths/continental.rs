@@ -132,9 +132,7 @@ pub(crate) fn feeders<'a>(game: &'a Game, cup: &League) -> Vec<&'a League> {
     let regions = feeder_regions(game, cup);
     let feeds = |source: &League| {
         if by_berth {
-            source.berths.iter().any(|berth| {
-                berth.target == cup.id || berth.fallback_to.as_deref() == Some(cup.id.as_str())
-            })
+            source.berths.iter().any(|berth| leads_into(berth, cup))
         } else {
             source.scope == CompetitionScope::Domestic
                 && source
@@ -326,6 +324,44 @@ fn evaluate_berth_rule(
         BerthRule::CupWinner => results.cup_winner(game, source).into_iter().collect(),
         BerthRule::PlayoffWinner { .. } => Vec::new(),
     }
+}
+
+/// How many clubs `rule` can select from `source`. It agrees with [`evaluate_berth_rule`], where a
+/// playoff berth selects nobody.
+fn places_awarded(source: &League, rule: &BerthRule) -> usize {
+    match rule {
+        BerthRule::PositionRange { from, to } => {
+            position_range(source.participant_ids.iter(), *from, *to).count()
+        }
+        BerthRule::CupWinner => 1,
+        BerthRule::PlayoffWinner { .. } => 0,
+    }
+}
+
+/// Whether every club with a berth into the continental `cup` is sure to play in it. When the
+/// berths award more places than the cup has, [`fill_places`] leaves some of those clubs out.
+///
+/// A berth whose `fallbackTo` is the cup counts too. A club with two berths counts twice, as
+/// nobody knows before the season ends which clubs those will be.
+pub(crate) fn has_room_for_every_berth(competitions: &[League], cup: &League) -> bool {
+    let awarded: usize = competitions
+        .iter()
+        .flat_map(|source| source.berths.iter().map(move |berth| (source, berth)))
+        .filter(|(_, berth)| leads_into(berth, cup))
+        .map(|(source, berth)| places_awarded(source, &berth.rule))
+        .sum();
+    awarded <= field_size(cup)
+}
+
+/// Whether `berth` can send a club to `cup`, as its target or as its fallback.
+fn leads_into(berth: &Berth, cup: &League) -> bool {
+    berth.target == cup.id || berth.fallback_to.as_deref() == Some(cup.id.as_str())
+}
+
+/// How many clubs the next edition of the continental `cup` has: as many as this one, and never
+/// fewer than four.
+fn field_size(cup: &League) -> usize {
+    cup.participant_ids.len().max(4)
 }
 
 /// The finish of the club that is `index` places down the list `rule` selects.
@@ -608,7 +644,7 @@ fn fill_places(
     seen: std::collections::HashSet<String>,
     results: Results,
 ) -> Vec<String> {
-    let field_size = competition.participant_ids.len().max(4);
+    let field_size = field_size(competition);
     let feeder_regions = feeder_regions(game, competition);
     let drawn_elsewhere = clubs_drawn_ahead_of(game, competition, results);
     qualified.retain(|qualifier| !drawn_elsewhere.contains(qualifier.club.as_str()));
@@ -1420,5 +1456,60 @@ mod tests {
             field_at_a_seasons_end(&game),
             ["eng-1", "es-1", "br-1", "br-2"]
         );
+    }
+
+    /// Given four countries with two clubs each and a berth for each club, for a cup of eight
+    /// When the places are counted
+    /// Then there is room for everyone, though each berth reads down to fourth place
+    #[test]
+    fn a_cup_with_as_many_places_as_clubs_with_berths_has_room_for_them() {
+        let game = cup_fed_by(8, &LITTLE_KNOWN_CHAMPIONS);
+
+        assert!(has_room_for_every_berth(
+            &game.competitions,
+            &game.competitions[0]
+        ));
+    }
+
+    /// Given the same countries and a cup of seven
+    /// When the places are counted
+    /// Then there is no room for everyone
+    #[test]
+    fn a_cup_one_place_short_has_no_room_for_every_berth() {
+        let game = cup_fed_by(7, &LITTLE_KNOWN_CHAMPIONS);
+
+        assert!(!has_room_for_every_berth(
+            &game.competitions,
+            &game.competitions[0]
+        ));
+    }
+
+    /// Given a cup of eight that the eight clubs fill, and a national cup that sends its winner too
+    /// When the places are counted
+    /// Then there is no room for everyone
+    #[test]
+    fn a_cup_winners_berth_takes_a_place_as_well() {
+        let game = with_a_national_cup(cup_fed_by(8, &LITTLE_KNOWN_CHAMPIONS), "ENG", "eng-2");
+
+        assert!(!has_room_for_every_berth(
+            &game.competitions,
+            &game.competitions[0]
+        ));
+    }
+
+    /// Given a cup of seven, and two of the eight clubs with a berth that only falls back to it
+    /// When the places are counted
+    /// Then those two count, and there is no room for everyone
+    #[test]
+    fn a_berth_that_falls_back_to_the_cup_counts_like_any_other() {
+        let mut game = cup_fed_by(7, &LITTLE_KNOWN_CHAMPIONS);
+        let berth = &mut game.competitions[4].berths[0];
+        berth.target = "greater-cup".into();
+        berth.fallback_to = Some(CUP.into());
+
+        assert!(!has_room_for_every_berth(
+            &game.competitions,
+            &game.competitions[0]
+        ));
     }
 }

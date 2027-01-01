@@ -34,7 +34,9 @@ pub use world_year::{
 
 mod berths;
 pub(crate) mod season_calendar;
-pub(crate) use berths::{ExchangeLinks, field_from_last_finished, table_zones};
+pub(crate) use berths::{
+    ExchangeLinks, field_from_last_finished, has_room_for_every_berth, table_zones,
+};
 pub use berths::{
     berth_qualified_entrants, competition_has_incoming_berths, continental_qualified_entrants,
     resolve_continental_fields,

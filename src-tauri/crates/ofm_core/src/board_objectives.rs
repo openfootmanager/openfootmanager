@@ -47,16 +47,20 @@ fn expectation_label(target: u32, league_size: u32, relegation_places: u32) -> &
     }
 }
 
+/// Whether a club that finishes at `target` in `league` is sure of a place in a continental cup. A
+/// berth promises nothing when more clubs have one than the cup has places.
 fn target_earns_continental_place(game: &Game, league: &League, target: u32) -> bool {
+    let competitions = game.competitions_in_play();
     league.berths.iter().any(|berth| {
         let in_range = match berth.rule {
             BerthRule::PositionRange { from, to } => (from..=to).contains(&target),
             BerthRule::CupWinner | BerthRule::PlayoffWinner { .. } => false,
         };
         in_range
-            && game.competitions_in_play().iter().any(|competition| {
+            && competitions.iter().any(|competition| {
                 competition.id == berth.target
                     && competition.kind == CompetitionType::ContinentalClub
+                    && end_of_season::has_room_for_every_berth(competitions, competition)
             })
     })
 }
