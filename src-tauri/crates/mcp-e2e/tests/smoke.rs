@@ -4,6 +4,7 @@
 //! Every test needs a built `--features mcp` binary and a display. Reproduce one with
 //! `OFM_E2E_SEED=<seed> xvfb-run cargo test -p mcp-e2e --test smoke <scenario> -- --ignored --nocapture`.
 
+use domain::date::Day;
 use mcp_e2e::career::{self, begin, fixtures, game_state, today};
 use mcp_e2e::results::time::SkipToMatchDay;
 use mcp_e2e::{assert_refusal_changes_nothing, App, AppConfig, CallError, Mode, Snapshot};
@@ -62,13 +63,10 @@ const DAYS_TO_THE_FIRST_MATCH: usize = 60;
 /// Today's date as `YYYY-MM-DD` when my club has a match to play today, else `None`.
 fn match_day_today(app: &App) -> Option<String> {
     let summary = app.client().info_game_summary().unwrap();
-    let today = chrono::NaiveDate::parse_from_str(&summary.date, "%d %B %Y")
-        .unwrap()
-        .to_string();
-    summary
-        .next_match
-        .is_some_and(|next| next.date == today)
-        .then_some(today)
+    let match_day = summary.next_match?.date;
+    // The summary spells its date out ("15 August 2026"), a match is dated `YYYY-MM-DD`.
+    let is_today = Day::parse_strict(&match_day).unwrap().to_english_padded() == summary.date;
+    is_today.then_some(match_day)
 }
 
 /// Advances a day the way an agent does: it asks, and when a warning stops it, it reads what stands
@@ -148,11 +146,11 @@ fn assert_a_delegated_matchday_plays_everything(seed: u64) -> Vec<String> {
         stranded.is_empty(),
         "still Scheduled on or before {match_day}: {stranded:?}"
     );
-    let next_day = chrono::NaiveDate::parse_from_str(&match_day, "%Y-%m-%d")
+    let next_day = Day::parse_strict(&match_day)
         .unwrap()
-        .succ_opt()
+        .next_day()
         .unwrap()
-        .to_string();
+        .to_iso();
     assert_eq!(today(&game), next_day, "the date should move one day");
     passed
 }
