@@ -113,6 +113,7 @@ describe("Dashboard on the day of the user's match", () => {
     invokeMock.mockImplementation(async (command: string) => {
       if (command === "get_active_game") return gameState;
       if (command === "check_blocking_actions") return [];
+      if (command === "get_unread_mail") return { unread: 0, urgent: 0 };
       // What the backend answers on a match day, whatever the career follows: nothing was played.
       if (command === "advance_one_day") {
         return { action: "match_day", game: gameState, date: "2026-07-10", results: [] };

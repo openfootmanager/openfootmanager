@@ -169,9 +169,11 @@ describe("the dashboard's alerts", () => {
     reportRollover = null;
     gameState = nextGame();
     answers = {
+      check_blocking_actions: () => [],
       get_active_game: () => gameState,
       get_finance_snapshot: () => ({ snapshot: createBackendFinanceSnapshot() }),
       get_squad: () => [],
+      get_unread_mail: () => ({ unread: 0, urgent: 0 }),
     };
     invokeMock.mockReset();
     invokeMock.mockImplementation(async (command: string) => answers[command]?.() ?? null);

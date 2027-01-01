@@ -268,9 +268,9 @@ fn skip_outcome(outcome: &SkipOutcome) -> SkipToMatchDay {
         },
         SkipOutcome::Arrived {
             days_skipped,
-            reached_match_day,
+            reached_match_day: false,
             ..
-        } if *reached_match_day != Some(true) => SkipToMatchDay::Aborted {
+        } => SkipToMatchDay::Aborted {
             days_advanced: *days_skipped,
         },
         SkipOutcome::Arrived {
@@ -280,7 +280,7 @@ fn skip_outcome(outcome: &SkipOutcome) -> SkipToMatchDay {
             date, days_skipped, ..
         } => SkipToMatchDay::Skipped {
             days_advanced: *days_skipped,
-            target_date: date.clone().unwrap_or_default(),
+            target_date: date.clone(),
         },
     }
 }
@@ -493,9 +493,9 @@ mod tests {
     #[test]
     fn a_skip_that_ran_out_of_days_is_reported_as_aborted() {
         let outcome = SkipOutcome::Arrived {
-            date: Some("2030-10-31".to_string()),
+            date: "2030-10-31".to_string(),
             days_skipped: 60,
-            reached_match_day: Some(false),
+            reached_match_day: false,
         };
 
         assert_eq!(
@@ -524,9 +524,9 @@ mod tests {
     #[test]
     fn a_skip_that_reached_its_match_day_reports_the_day_it_stopped_on() {
         let outcome = SkipOutcome::Arrived {
-            date: Some("2030-09-04".to_string()),
+            date: "2030-09-04".to_string(),
             days_skipped: 3,
-            reached_match_day: Some(true),
+            reached_match_day: true,
         };
 
         assert_eq!(

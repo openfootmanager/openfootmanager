@@ -1,6 +1,5 @@
 import { create } from "zustand";
 import type { GameStateData, MessageData, TeamData } from "./types";
-import { isMessageVisible, isNewsArticleVisible } from "../utils/newsVisibility";
 import { isSnapshotNotOlder } from "./gameSnapshot";
 
 type FootballIdentityCarrier = {
@@ -59,8 +58,6 @@ interface SessionState {
   clock: GameStateData["clock"];
   manager: GameStateData["manager"];
   team: TeamData | null;
-  unread_news_count: number;
-  unread_messages_count: number;
 }
 
 function deriveSessionState(state: GameStateData): SessionState {
@@ -71,12 +68,6 @@ function deriveSessionState(state: GameStateData): SessionState {
     clock: state.clock,
     manager: state.manager,
     team,
-    unread_news_count: (state.news ?? []).filter(
-      (a) => !a.read && isNewsArticleVisible(a.date, state.clock?.current_date),
-    ).length,
-    unread_messages_count: (state.messages ?? []).filter(
-      (m) => !m.read && isMessageVisible(m.date, state.clock?.current_date),
-    ).length,
   };
 }
 
@@ -178,14 +169,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }));
   },
   // Lightweight patch for inbox-only mutations that return just the message
-  // slice (not the whole game). Patching messages here re-derives sessionState
-  // so the sidebar unread badge updates immediately, without round-tripping the
-  // entire world on every read/delete.
+  // slice (not the whole game), so a read or a delete does not round-trip the
+  // entire world.
   setMessages: (messages) => {
     const { gameState } = get();
     if (!gameState) return;
-    const next = { ...gameState, messages };
-    set({ gameState: next, sessionState: deriveSessionState(next), isDirty: true });
+    set({ gameState: { ...gameState, messages }, isDirty: true });
   },
   markClean: () => set({ isDirty: false }),
   announceSacking: (game) => {

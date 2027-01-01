@@ -165,8 +165,6 @@
     "expandSidebar": "Rozbalit boční panel",
     "alerts": {
       "exhausted": "Počet hráčů v kritické kondici (<25 %): {{count}}",
-      "injuredStartingXi": "Zranění hráči v základní sestavě: {{count}} — proveďte střídání",
-      "incompleteStartingXi": "Základní sestava není kompletní — zvolte sestavu",
       "urgentUnread": "Počet nepřečtených urgentních zpráv: {{count}}",
       "matchTodayStartingXi": "Dnes se hraje zápas! Zvolte základní sestavu",
       "financeCrisis": "Kritické finance — bilance {{balance}}, zbývá týdnů: {{weeks}}",

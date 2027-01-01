@@ -6,6 +6,7 @@ use tauri::State;
 
 use domain::message::{ActionType, InboxMessage};
 use ofm_core::inbox_archive::{ArchiveCursor, ArchivedMessagesPage};
+use ofm_core::slices::inbox::{unread_mail, UnreadMail};
 use ofm_core::state::{Career, StateManager, NO_ACTIVE_GAME_ERROR};
 
 // These commands only ever touch the inbox, so they mutate the game in place
@@ -48,6 +49,18 @@ pub fn get_archived_messages(
     limit: usize,
 ) -> Result<ArchivedMessagesPage, String> {
     get_archived_messages_internal(&state, before, limit)
+}
+
+/// How many messages in the inbox are unread, and how many of those are urgent.
+#[tauri::command]
+pub fn get_unread_mail(state: State<'_, Arc<StateManager>>) -> Result<UnreadMail, String> {
+    get_unread_mail_internal(&state)
+}
+
+pub fn get_unread_mail_internal(state: &StateManager) -> Result<UnreadMail, String> {
+    state
+        .get_game(|game| unread_mail(&game.messages, game.clock.today()))
+        .ok_or_else(|| NO_ACTIVE_GAME_ERROR.to_string())
 }
 
 #[tauri::command]
@@ -314,7 +327,7 @@ pub fn resolve_message_action_internal(
 pub(crate) mod tests {
     use super::{
         clear_old_messages_internal, delete_message_internal, delete_messages_internal,
-        get_archived_messages_internal, mark_all_messages_read_internal,
+        get_archived_messages_internal, get_unread_mail_internal, mark_all_messages_read_internal,
         mark_message_read_internal, resolve_message_action_internal,
     };
     use domain::date::Day;
@@ -743,6 +756,31 @@ pub(crate) mod tests {
             Some("Vacancy FC")
         );
         assert_eq!(response["effect"].as_str(), Some(""));
+    }
+
+    /// Given an inbox with one unread message
+    /// When it is read and the unread mail is asked for
+    /// Then none is left: the count is of the inbox as it stands
+    #[test]
+    fn the_unread_mail_follows_the_inbox() {
+        let state = StateManager::new();
+        state.set_game(make_game());
+        assert_eq!(get_unread_mail_internal(&state).unwrap().unread, 1);
+
+        mark_message_read_internal(&state, Career::Active, "keep-unread").expect("response");
+
+        assert_eq!(get_unread_mail_internal(&state).unwrap().unread, 0);
+    }
+
+    /// Given no active game
+    /// When the unread mail is asked for
+    /// Then it is an error, and not a count of none
+    #[test]
+    fn the_unread_mail_without_a_game_is_an_error() {
+        assert_eq!(
+            get_unread_mail_internal(&StateManager::new()),
+            Err("be.error.noActiveGameSession".to_string())
+        );
     }
 
     #[test]

@@ -19,8 +19,7 @@ import type { AttentionEventKind, DigestEntry } from "./advanceRecap";
 import { getCategoryIcon } from "../inbox/inboxHelpers";
 import { formatDateShort } from "../../lib/dateFormatting";
 import { formatVal } from "../../lib/valueFormatting";
-import { resolveBackendText } from "../../utils/backendI18n";
-import { getBlockerTabLabel } from "../../utils/blockerUtils";
+import { getBlockerTabLabel, getBlockerText } from "../../utils/blockerUtils";
 import { Button, Dialog, FormResultMark, Spinner, formResultOf } from "../ui";
 
 interface DashboardSimulatingModalProps {
@@ -488,7 +487,7 @@ export default function DashboardSimulatingModal({
                         className="w-full rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-left hover:bg-amber-500/10 transition-colors"
                       >
                         <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
-                          {resolveBackendText(blocker.text_key, "", blocker.text_params)}
+                          {getBlockerText(blocker)}
                         </p>
                         <p className="mt-0.5 text-[10px] font-heading uppercase tracking-widest text-amber-600/70 dark:text-amber-400/70">
                           {t("notifications.goTo")} {getBlockerTabLabel(t, blocker.tab)} →

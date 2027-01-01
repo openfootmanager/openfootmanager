@@ -4537,9 +4537,6 @@ mod live_session_tests {
     refused_advance!(one_day_advancing_during_a_live_match_is_refused, |s| {
         time::advance_one_day_internal(s, ofm_core::state::Career::Active)
     });
-    refused_advance!(event_advancing_during_a_live_match_is_refused, |s| {
-        time::advance_to_next_event_internal(s, ofm_core::state::Career::Active)
-    });
     refused_advance!(season_advancing_during_a_live_match_is_refused, |s| {
         season::advance_to_next_season_internal(s, ofm_core::state::Career::Active)
     });
