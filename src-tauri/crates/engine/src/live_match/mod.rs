@@ -274,6 +274,7 @@ struct PenaltyShootoutState {
 // LiveMatchState — the core step-by-step simulation engine
 // ---------------------------------------------------------------------------
 
+#[derive(Clone)]
 pub struct LiveMatchState {
     // Teams (owned — subs mutate the player list)
     home: TeamData,
@@ -468,7 +469,9 @@ impl LiveMatchState {
                 side,
                 player_off_id,
                 player_on_id,
-            } => self.do_substitution(side, &player_off_id, &player_on_id),
+            } => self
+                .do_substitution(side, &player_off_id, &player_on_id)
+                .map(|_| ()),
             MatchCommand::ChangeFormation { side, formation } => {
                 self.apply_formation(side, &formation);
                 Ok(())
