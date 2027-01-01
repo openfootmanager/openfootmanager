@@ -102,8 +102,9 @@ pub fn build_game_from_world_data_with_progress(
     // Squad repair needs to know which clubs play today.
     crate::squad_floor::repair_squads_on_load(&mut game);
     if starts_a_season {
-        // Even a world without a past needs a manager at every club.
+        // Whatever past the world is given, so that the game that follows does not depend on it.
         crate::world::seating::seat_managers(&mut game);
+        // Last: the past is played by the leagues, squads and managers that are there.
         crate::history::give_the_world_a_past(
             &mut game,
             history.start_year,
@@ -111,8 +112,9 @@ pub fn build_game_from_world_data_with_progress(
             on_progress,
         );
     }
-    // An export can carry stint ids that this board will issue again. Give the
-    // managers already in post fresh ids and check their dates before forecasting.
+    // An export can carry stint ids that this board will issue again, so the managers already in
+    // post get fresh ones. The reconcile comes after, so that the stints opened here are held to
+    // "never after today" too.
     crate::board_state::forget_career_stint_ids(&mut game);
     crate::board_state::open_missing_stints(&mut game);
     crate::board_state::reconcile_open_stints(&mut game);
@@ -155,7 +157,7 @@ fn assemble_world(
     game.seed = world
         .generation_seed
         .unwrap_or_else(crate::seed::fresh_seed);
-    // In place before a roster-baseline world's managers are seated below: a new one must not take
+    // In place before the caller seats a roster-baseline world's managers: a new one must not take
     // the id of someone in the archive. An exported world is seeded later, in bootstrap, which also
     // asks the archive whether a club has had a manager.
     game.retired_managers = world.retired_managers;

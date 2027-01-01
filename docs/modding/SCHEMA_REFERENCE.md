@@ -91,7 +91,7 @@ The World Editor and `ofm-cli new` write `CC0-1.0` for `license`, `0.3.0` for `g
 
 Following a competition controls news and inbox messages. These settings never change match dates, results or tables.
 
-Each id must be valid in the package or merged stack. A competition can still be missing from the built world, for example when fewer than two clubs qualify. The game ignores missing competitions and regions that no built competition has as its `regionId`. It treats a list with no remaining ids as empty.
+Each id must be valid in the package or merged stack. A competition can still be missing from the built world, for example when fewer than two clubs qualify. The game ignores missing competitions and regions that no built competition has as its `regionId`. It treats a list with no remaining ids as empty. In a stack the packages' lists are joined, so one package that suggests a competition limits what the whole stack ticks.
 
 - With both lists empty, the game ticks everything.
 - With only regions, it ticks the competitions whose `regionId` is on the list.
