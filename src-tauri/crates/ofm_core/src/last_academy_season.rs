@@ -245,8 +245,8 @@ mod tests {
         }
     }
 
-    /// Given a youngster of the manager who will be 21 when the year turns on 3 August 2027, and one
-    ///       who stayed a year longer and will be 22
+    /// Given a youngster of the manager who turns 21 in June, before the year turns on 3 August 2027, and
+    ///       one who stayed a year longer and will be 22
     /// When the letters about them come
     /// Then each gives that day and the age he will have on it
     #[test]
@@ -255,6 +255,7 @@ mod tests {
             "user",
             &[("first_time", (50, 60), 20), ("stayed", (50, 60), 21)],
         );
+        find(&mut game, "first_time").date_of_birth = "2006-06-01".to_string();
         go_to_days_before_the_year_turns(&mut game, 90);
 
         announce_last_seasons(&mut game);
