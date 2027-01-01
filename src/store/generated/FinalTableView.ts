@@ -2,6 +2,7 @@
 import type { League } from "./League";
 import type { PlayerNameEntry } from "./PlayerNameEntry";
 import type { TableZones } from "./TableZones";
+import type { TopScorer } from "./TopScorer";
 
 /**
  * A league as its last season ended, and the day its new one starts.
@@ -19,4 +20,8 @@ zones: TableZones, new_season_starts_on: string,
 /**
  * The names of the players who scored in it.
  */
-player_names: { [key in string]: PlayerNameEntry }, };
+player_names: { [key in string]: PlayerNameEntry }, 
+/**
+ * Its leading scorers, the best first.
+ */
+top_scorers: Array<TopScorer>, };

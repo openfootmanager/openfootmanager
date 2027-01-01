@@ -1,4 +1,4 @@
-import type { LeagueData, TeamData, WorldRegionData } from "../../store/gameStore";
+import type { LeagueData, WorldRegionData } from "../../store/gameStore";
 import { SCOPE_ORDER } from "../tournaments/CompetitionsOverview";
 
 /** The regions a competition needs simulated, as the backend works them out: sorted, each once. */
@@ -118,16 +118,19 @@ export function groupCompetitions(competitions: readonly LeagueData[]): Competit
     .map(([scope, grouped]) => ({ scope, competitions: grouped }));
 }
 
-/** The clubs in the regions simulated, for the dialog's footer. */
+/**
+ * How many clubs are in the regions simulated. `clubCountries` holds the country each club is listed
+ * under (`listedCountry`), one entry a club.
+ */
 export function clubsInRegions(
   regions: readonly WorldRegionData[],
   followedRegions: ReadonlySet<string>,
-  teams: readonly TeamData[],
+  clubCountries: readonly string[],
 ): number {
   const countries = new Set(
     regions
       .filter((region) => followedRegions.has(region.id))
       .flatMap((region) => region.country_codes),
   );
-  return teams.filter((team) => countries.has(team.country)).length;
+  return clubCountries.filter((country) => countries.has(country)).length;
 }

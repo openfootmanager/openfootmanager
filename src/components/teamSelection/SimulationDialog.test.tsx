@@ -321,4 +321,18 @@ describe("SimulationDialog", () => {
     const domestic = screen.getByRole("region", { name: "Domestic" });
     expect(within(domestic).getByText("teamSelect.scope.groupCount:2/3")).toBeInTheDocument();
   });
+
+  /**
+   * Given a Finnish club in the Swedish league, in a world with no Finnish competition
+   * When the footer is read with the league's region simulated
+   * Then the club is counted with its league, beside the region's other two.
+   */
+  it("counts a club from another country with the league it plays in", () => {
+    renderDialog({
+      competitions: [{ ...SE1, participant_ids: ["a", "helsinki"] }],
+      teams: [...TEAMS, createTeam({ id: "helsinki", country: "FI" })],
+    });
+
+    expect(screen.getByText("teamSelect.scope.clubs:3")).toBeInTheDocument();
+  });
 });

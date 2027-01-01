@@ -8,6 +8,8 @@ use domain::season::{SeasonContext, SeasonPhase, TransferWindowContext, Transfer
 
 const TRANSFER_WINDOW_PRESEASON_DAYS: i64 = 30;
 const TRANSFER_WINDOW_POST_START_DAYS: i64 = 30;
+/// How far into January the last match of a season can slip and still be over by the new year.
+const NEW_YEAR_SLACK_DAYS: i64 = 7;
 
 pub fn refresh_game_context(game: &mut Game) {
     game.season_context = derive_season_context(game);
@@ -40,31 +42,39 @@ pub fn derive_season_context(game: &Game) -> SeasonContext {
     });
 
     let transfer_window = derive_transfer_window_context(current_date, season_start);
+    let last_table = last_league_table(game, league);
+    let last_league_day = league_boundary_date(last_table, Boundary::End);
 
     SeasonContext {
         phase,
         season_start: season_start.map(Day::to_iso),
         season_end: season_end.map(Day::to_iso),
-        season_loan_end: last_league_day(game, league)
-            .and_then(Day::next_day)
-            .map(Day::to_iso),
+        season_loan_end: last_league_day.and_then(Day::next_day).map(Day::to_iso),
+        season_over_by_new_year: league_boundary_date(last_table, Boundary::Start)
+            .zip(last_league_day)
+            .is_some_and(|(first, last)| {
+                last.add_days(-NEW_YEAR_SLACK_DAYS).year() <= first.year()
+            }),
         days_until_season_start,
         transfer_window,
         season_complete: is_season_complete(game),
     }
 }
 
-/// The last day on the followed club's league calendar, played or still to come. A split season has
-/// two tables, and `league`, the one the screens show, may be the half already over.
-fn last_league_day(game: &Game, league: &League) -> Option<Day> {
-    let club_tables = followed_club(game)
+/// The table of the followed club that ends last, played or still to come. A split season has two,
+/// and `league`, the one the screens show, may be the half already over.
+fn last_league_table<'a>(game: &'a Game, league: &'a League) -> &'a League {
+    followed_club(game)
         .into_iter()
-        .flat_map(|club| club_league_tables(&game.competitions, club));
-
-    std::iter::once(league)
-        .chain(club_tables)
-        .filter_map(|table| league_boundary_date(table, Boundary::End))
-        .max()
+        .flat_map(|club| club_league_tables(&game.competitions, club))
+        .fold(league, |latest, table| {
+            let ends_on = |league| league_boundary_date(league, Boundary::End);
+            if ends_on(table) > ends_on(latest) {
+                table
+            } else {
+                latest
+            }
+        })
 }
 
 #[derive(Copy, Clone)]
@@ -280,6 +290,87 @@ mod tests {
         let context = derive_season_context(&game);
 
         assert_eq!(context.season_loan_end.as_deref(), Some("2026-12-07"));
+        assert!(context.season_over_by_new_year);
+    }
+
+    /// Whether a season from `first_match` to `last_match` counts as over by the new year.
+    fn over_by_new_year(first_match: &str, last_match: &str) -> bool {
+        let league = make_league(vec![
+            make_fixture("first", first_match, FixtureStatus::Scheduled, 1),
+            make_fixture("last", last_match, FixtureStatus::Scheduled, 2),
+        ]);
+        derive_season_context(&make_game((2026, 1, 10), Some(league))).season_over_by_new_year
+    }
+
+    /// Given a season from January to October, or one that ends on 31 December
+    /// When season context is derived
+    /// Then it is over by the new year
+    #[test]
+    fn a_season_that_ends_in_the_year_it_began_is_over_by_the_new_year() {
+        assert!(over_by_new_year("2026-01-28", "2026-10-14"));
+        assert!(over_by_new_year("2026-03-21", "2026-12-31"));
+    }
+
+    /// Given a season from March whose last match is on 7 January
+    /// When season context is derived
+    /// Then it is over by the new year: the first week still counts
+    #[test]
+    fn a_season_that_ends_in_the_first_week_of_january_is_over_by_the_new_year() {
+        assert!(over_by_new_year("2026-03-21", "2027-01-07"));
+    }
+
+    /// Given a season from March whose last match is on 8 January
+    /// When season context is derived
+    /// Then it is not over by the new year
+    #[test]
+    fn a_season_that_ends_after_the_first_week_of_january_is_not_over_by_the_new_year() {
+        assert!(!over_by_new_year("2026-03-21", "2027-01-08"));
+    }
+
+    /// Given a season from August to May
+    /// When season context is derived
+    /// Then it is not over by the new year
+    #[test]
+    fn a_season_from_august_to_may_is_not_over_by_the_new_year() {
+        assert!(!over_by_new_year("2026-08-01", "2027-05-23"));
+    }
+
+    /// Given a split season whose closing half ended in November, and whose next opening half, from
+    ///       February to June, is already drawn
+    /// When season context is derived
+    /// Then the season is over by the new year: it is the coming half that counts, not the two as one
+    #[test]
+    fn a_split_season_is_over_by_the_new_year_when_its_coming_half_is() {
+        let half = |id: &str, first: &str, last: &str, status: FixtureStatus| {
+            let mut league = make_league(vec![
+                make_fixture(&format!("{id}-first"), first, status.clone(), 1),
+                make_fixture(&format!("{id}-last"), last, status, 2),
+            ]);
+            league.id = id.to_string();
+            league.participant_ids = vec!["team1".to_string(), "team2".to_string()];
+            league
+        };
+        let mut game = make_game((2026, 11, 20), None);
+        game.manager.hire("team1".to_string());
+        game.competitions = vec![
+            half(
+                "clausura",
+                "2026-07-01",
+                "2026-11-04",
+                FixtureStatus::Completed,
+            ),
+            half(
+                "apertura",
+                "2027-02-01",
+                "2027-06-07",
+                FixtureStatus::Scheduled,
+            ),
+        ];
+
+        let context = derive_season_context(&game);
+
+        assert_eq!(context.season_loan_end.as_deref(), Some("2027-06-08"));
+        assert!(context.season_over_by_new_year);
     }
 
     /// Given a manager who has never had a club, and a league sitting in the legacy mirror
