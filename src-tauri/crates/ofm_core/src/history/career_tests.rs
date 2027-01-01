@@ -412,10 +412,10 @@ fn an_argentine_start_leaves_europe_two_played_seasons() {
     assert_no_open_season_is_remembered(&game);
 }
 
-/// Given an Argentine career with two past seasons, in a world where England's clubs and the
-///       Argentine ones that finished 2032 in the top four are of low repute, and the others of high
-/// When the next continental cup is drawn before Argentina finishes a season
-/// Then its four places go to Argentina's top four of 2032
+/// Given an Argentine career with two past seasons, in a world where the top two of each country's
+///       last finished season, Argentina's of 2032 and England's of 2031, are its least-known clubs
+/// When the next continental cup is drawn before either country finishes a season
+/// Then its four places go to those top twos
 #[test]
 fn an_argentine_career_draws_its_first_continental_cup_from_the_season_before_it() {
     let mut game = built(
@@ -426,19 +426,23 @@ fn an_argentine_career_draws_its_first_continental_cup_from_the_season_before_it
     generate_past_tables(&mut game, START_YEAR, 2);
     let argentine = club_of(&game, "AR");
     let mut game = begun(game, &argentine);
-    let mut top_four = BTreeSet::new();
+    let mut top_twos = BTreeSet::new();
     for team in &mut game.teams {
         let last = team.history.last().expect("a past");
-        team.reputation = match team.football_nation.as_str() {
-            "AR" if last.season == 2032 && last.league_position <= 4 => {
-                top_four.insert(team.id.clone());
-                500
-            }
-            "AR" => 900,
-            _ => 100,
+        let last_finished = if team.football_nation == "AR" {
+            2032
+        } else {
+            2031
+        };
+        assert_eq!(last.season, last_finished, "{}", team.id);
+        team.reputation = if last.league_position <= 2 {
+            top_twos.insert(team.id.clone());
+            100
+        } else {
+            900
         };
     }
-    assert_eq!(top_four.len(), 4);
+    assert_eq!(top_twos.len(), 4);
     let cup = game
         .competition_by_id("continental-champions-cup")
         .expect("the world has a continental cup");
@@ -446,7 +450,7 @@ fn an_argentine_career_draws_its_first_continental_cup_from_the_season_before_it
 
     let field = crate::end_of_season::field_from_last_finished(&game, cup);
 
-    assert_eq!(BTreeSet::from_iter(field), top_four);
+    assert_eq!(BTreeSet::from_iter(field), top_twos);
 }
 
 /// Given a world with England's league of twenty and Uruguay's, which opens on 1 March
