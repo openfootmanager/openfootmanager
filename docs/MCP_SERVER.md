@@ -80,6 +80,7 @@ In competition mode, the following tools are **completely omitted** from registr
 - `game_select_team` — team is pre-assigned via `--mcp-auto-start`
 - `game_preview_team` — it answers for the club choice above, which a competition agent does not have; what a job's board would ask is on the job itself, in `jobs_available` and `inbox_get_messages`
 - `game_load_save` — agents cannot load arbitrary saves
+- `game_delete_save` is unavailable because the shared saves folder can contain other careers and their pre-upgrade copies.
 - `game_exit` — agents cannot quit to menu
 - `game_export_world` — agents cannot export the world
 - `info_game_state` — the raw game dump holds every club's players at their exact ratings and every club's finances; a competition agent follows the same knowledge rule as a player (an unscouted player is unknown)

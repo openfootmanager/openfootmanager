@@ -491,6 +491,43 @@ fn competition_app() -> App {
     .unwrap()
 }
 
+/// Given two careers in the competition app's saves folder,
+/// when the agent asks to delete the other career by id,
+/// then the tool is absent, the call fails and both saves stay intact.
+#[test]
+#[ignore = "needs a built MCP binary and a display; run via --ignored by the nightly"]
+fn a_competition_agent_cannot_delete_another_career() {
+    let app = competition_app();
+    let directory = app.saves_dir().unwrap();
+    let mut saves = db::save_manager::SaveManager::init(&directory).unwrap();
+    let active = app
+        .client()
+        .game_list_saves()
+        .unwrap()
+        .saves
+        .pop()
+        .unwrap()
+        .id;
+    let game = saves.load_game(&active).unwrap();
+    let other = saves.create_save(&game, "Other career").unwrap();
+    assert_ne!(active, other);
+    let before = Snapshot::take(&app).unwrap();
+
+    let listed = app.client().list_tools().unwrap();
+    let outcome = app.client().game_delete_save(&other);
+
+    assert!(listed.iter().all(|tool| tool["name"] != "game_delete_save"));
+    assert!(
+        matches!(&outcome, Err(CallError::Transport(detail)) if detail.contains("tools/call")),
+        "{outcome:?}"
+    );
+    assert_eq!(Snapshot::take(&app).unwrap(), before);
+    let fresh = db::save_manager::SaveManager::init(&directory).unwrap();
+    for id in [active, other] {
+        assert!(fresh.save_db_path(&id).unwrap().is_file());
+    }
+}
+
 /// Given competition mode
 /// When tools are listed, and the lifecycle tool is called directly
 /// Then it is absent, and the direct call is an unknown-tool error with state and saves unchanged.
