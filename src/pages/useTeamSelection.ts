@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { GameStateData, LeagueData, TeamData } from "../store/gameStore";
+import type { GameStateData, TeamData } from "../store/gameStore";
+import { getAllCompetitions } from "../lib/fixtures";
 import { getFollowedCompetitions } from "../lib/helpers";
 import { useCareerStart } from "./useCareerStart";
 import { useTeamSelectionRatings } from "./useTeamSelectionRatings";
@@ -13,7 +14,8 @@ import {
   lockedRegions,
   type ScopeDraft,
 } from "../components/teamSelection/simulationScope";
-import { regionsFromCompetitions, sortCompetitions } from "./TeamSelection.helpers";
+import { domesticLeagueByClub, listedCountry } from "../components/teamSelection/clubCountry";
+import { regionByClub, regionsFromCompetitions, sortCompetitions } from "./TeamSelection.helpers";
 
 type CompetitionSelection = Record<string, boolean>;
 
@@ -49,17 +51,29 @@ export function useTeamSelection({
     navigate,
   });
   const { clubRatings, getTeamAvgOvr } = useTeamSelectionRatings(gameState);
-  const competitions = useMemo(
+  const followedCompetitions = useMemo(
     () => (gameState ? sortCompetitions(getFollowedCompetitions(gameState)) : []),
     [gameState],
   );
 
-  // The game carries no region list: the regions are the ones the competitions declare for the
-  // clubs' countries.
-  const regions = useMemo(
-    () => (gameState ? regionsFromCompetitions(t, gameState, competitions) : []),
-    [competitions, gameState, t],
+  // An exported career can follow only part of the world. Its other clubs still need a league.
+  const worldCompetitions = useMemo(
+    () => (gameState ? sortCompetitions(getAllCompetitions(gameState)) : []),
+    [gameState],
   );
+  const leagueByClub = useMemo(() => domesticLeagueByClub(worldCompetitions), [worldCompetitions]);
+
+  // The game carries no region list: the regions are the ones the competitions declare for the
+  // countries the clubs are listed under.
+  const regions = useMemo(
+    () => (gameState ? regionsFromCompetitions(t, gameState, worldCompetitions) : []),
+    [worldCompetitions, gameState, t],
+  );
+  // A country can be listed for one club's league and still have a club that no region covers.
+  const choosableTeams = useMemo(() => {
+    const clubRegions = regionByClub(gameState?.teams ?? [], worldCompetitions);
+    return (gameState?.teams ?? []).filter((team) => clubRegions.has(team.id));
+  }, [gameState, worldCompetitions]);
 
   useEffect(() => {
     if (regions.length === 0) {
@@ -108,49 +122,40 @@ export function useTeamSelection({
   }, [regionCountries, selectedCountryCode]);
 
   useEffect(() => {
-    if (competitions.length === 0) {
+    if (followedCompetitions.length === 0) {
       return;
     }
 
     setCompetitionSelection((current) =>
       Object.fromEntries(
-        competitions.map((competition) => [competition.id, current[competition.id] ?? true]),
+        followedCompetitions.map((competition) => [
+          competition.id,
+          current[competition.id] ?? true,
+        ]),
       ),
     );
-  }, [competitions]);
+  }, [followedCompetitions]);
 
-  const teams = (gameState?.teams ?? []).filter((team) => {
-    if (selectedCountryCode) {
-      return team.country === selectedCountryCode;
-    }
-    if (selectedHomeRegionId) {
-      return regionCountries.includes(team.country);
-    }
-    return true;
-  });
+  const teams =
+    selectedCountryCode || selectedHomeRegionId
+      ? choosableTeams.filter((team) => {
+          const country = listedCountry(team, leagueByClub);
+          return selectedCountryCode
+            ? country === selectedCountryCode
+            : regionCountries.includes(country);
+        })
+      : (gameState?.teams ?? []);
 
   // Group the country's clubs by their domestic league/division (strongest first), with any club
   // not in a league falling into an "other" bucket: the rail lists these, and the table shows one.
   const leagueGroups = useMemo(() => {
-    const leagueByTeam = new Map<string, LeagueData>();
-    for (const competition of competitions) {
-      if (competition.kind !== "League" || competition.scope !== "Domestic") {
-        continue;
-      }
-      for (const teamId of competition.participant_ids ?? []) {
-        if (!leagueByTeam.has(teamId)) {
-          leagueByTeam.set(teamId, competition);
-        }
-      }
-    }
-
     const groups = new Map<
       string,
       { id: string; name: string; order: number; teams: TeamData[] }
     >();
     const ungrouped: TeamData[] = [];
     for (const team of teams) {
-      const league = leagueByTeam.get(team.id);
+      const league = leagueByClub.get(team.id);
       if (!league) {
         ungrouped.push(team);
         continue;
@@ -181,7 +186,7 @@ export function useTeamSelection({
       });
     }
     return ordered;
-  }, [competitions, teams, t]);
+  }, [leagueByClub, teams, t]);
 
   // The league the table shows: the one picked in the rail, else the strongest of the country.
   const activeLeagueGroup =
@@ -212,8 +217,14 @@ export function useTeamSelection({
   // until it answers there are none.
   const selectedClubFacts = selectedTeam ? clubRatings(selectedTeam.id) : undefined;
   const clubCompetitionIds = new Set(selectedClubFacts?.competitions.map((entry) => entry.id));
-  const selectedTeamCompetitions = competitions.filter((competition) =>
+  const selectedTeamCompetitions = worldCompetitions.filter((competition) =>
     clubCompetitionIds.has(competition.id),
+  );
+  // The career always follows the club's own competitions, so they join the choice even where an
+  // exported world did not follow them.
+  const followedIds = new Set(followedCompetitions.map((competition) => competition.id));
+  const competitions = worldCompetitions.filter(
+    (competition) => followedIds.has(competition.id) || clubCompetitionIds.has(competition.id),
   );
   const mandatoryCompetitionIds = new Set(
     selectedTeamCompetitions.map((competition) => competition.id),
@@ -224,7 +235,7 @@ export function useTeamSelection({
   // on to the game.
   // The regions an untouched career simulates: those every competition switched on needs.
   const defaultRegionIds = new Set(
-    competitions
+    followedCompetitions
       .filter((competition) => competitionSelection[competition.id] !== false)
       .flatMap(competitionRequiredRegions),
   );
@@ -283,6 +294,8 @@ export function useTeamSelection({
     isConfirming,
     showMissedDays,
     competitions,
+    worldCompetitions,
+    choosableTeams,
     regions,
     followedRegionIds,
     leagueGroups,

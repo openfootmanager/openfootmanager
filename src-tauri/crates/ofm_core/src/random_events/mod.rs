@@ -140,7 +140,7 @@ pub fn check_random_events(game: &mut Game) {
         }
     }
 
-    // --- 4. International call-up (5% chance per day, only if match in next 7 days) ---
+    // --- 4. International call-up (2% daily chance if the club plays in the next 7 days) ---
     {
         if user_has_a_match_in_the_callup_window(game) && rng.random_range(0..50) == 0 {
             let eligible: Vec<&domain::player::Player> = game
@@ -218,7 +218,7 @@ pub fn check_random_events(game: &mut Game) {
         }
     }
 
-    // --- 7. Board confidence check (after 3+ consecutive losses, 100% trigger once) ---
+    // --- 7. Board confidence check (once per loss date after three straight defeats) ---
     {
         let mut completed: Vec<_> = game
             .competitions_in_play()

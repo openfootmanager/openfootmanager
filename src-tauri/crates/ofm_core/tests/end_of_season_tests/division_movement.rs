@@ -53,6 +53,9 @@ fn promoted_user_receives_a_promotion_message() {
     );
 }
 
+/// Given the first division champions
+/// When the season rolls over and the champions stay in that division
+/// Then their manager receives neither a promotion nor a relegation letter
 #[test]
 fn user_staying_in_their_division_gets_no_movement_message() {
     let mut game = make_two_division_game("team1");
@@ -63,7 +66,7 @@ fn user_staying_in_their_division_gets_no_movement_message() {
         !game
             .messages
             .iter()
-            .any(|m| m.id == "promotion_2" || m.id == "relegation_2"),
+            .any(|m| m.id.starts_with("promotion_") || m.id.starts_with("relegation_")),
         "the champion stays up and gets no movement message"
     );
 }

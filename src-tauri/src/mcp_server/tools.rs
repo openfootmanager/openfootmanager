@@ -1602,24 +1602,24 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 Ok(v) => v,
                 Err(e) => return Ok(e),
             };
-            match tools_impl::help::help_find_tool(ctx, query) {
-                Ok(value) => Ok(success(value)),
-                Err(e) => Ok(err_result(&e)),
-            }
+            Ok(success(tools_impl::help::help_find_tool(
+                &ctx.config,
+                query,
+            )))
         }
     );
 
     // help_list_categories
     if !disabled.contains(&"help_list_categories".to_string()) {
+        let categories = tools_impl::help::help_list_categories(&context.config);
         router.add_route(ToolRoute::new_dyn(
             simple_tool(
                 "help_list_categories",
                 "List all tool categories with counts",
             ),
-            |_tool_context| {
-                Box::pin(complete(async move {
-                    Ok(success(tools_impl::help::help_list_categories()))
-                }))
+            move |_tool_context| {
+                let categories = categories.clone();
+                Box::pin(complete(async move { Ok(success(categories)) }))
             },
         ));
     }

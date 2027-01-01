@@ -172,6 +172,27 @@ const CASES: GoldenCase[] = [
     },
   },
   {
+    name: "the day v0.2.0's season schedule letter saved in English words is read as a date",
+    kind: "message",
+    input: {
+      id: "season_1",
+      subject_key: "be.msg.schedule.subject",
+      body_key: "be.msg.schedule.body1",
+      sender_key: "be.sender.leagueOffice",
+      sender_role_key: "be.role.competitionSecretary",
+      i18n_params: { league: "Premier Division", start: "July 31, 2026" },
+      actions: [
+        {
+          id: "view_schedule",
+          label: "",
+          label_key: "be.msg.schedule.actionView",
+          action_type: { NavigateTo: { route: "/dashboard?tab=Schedule" } },
+          resolved: false,
+        },
+      ],
+    },
+  },
+  {
     name: "a param that is itself a key is resolved to its text",
     kind: "message",
     input: {

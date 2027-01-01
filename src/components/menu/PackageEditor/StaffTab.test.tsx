@@ -119,6 +119,7 @@ describe("StaffTab", () => {
     expect(onEdit).toHaveBeenCalledWith(2);
   });
 
+  /** Given two staff members with the same id, when the search switches between them, then each gets its own row. */
   it("keeps duplicate ids distinct when a search swaps the visible record", () => {
     renderTab({ staff: staffList(2, () => ({ id: "shared" })) });
     const search = screen.getByRole("textbox", { name: "worldEditor.searchStaff" });

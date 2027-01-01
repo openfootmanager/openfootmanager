@@ -139,6 +139,7 @@ describe("CompetitionsTab", () => {
     errors.mockRestore();
   });
 
+  /** Given two competitions with the same id, when they swap places, then the first keeps its row. */
   it("keeps each competition's row when duplicate ids change order", () => {
     const [a, b] = competitions(2).map((record) => ({ ...record, id: "shared" }));
     const view = render(tab([a, b]));

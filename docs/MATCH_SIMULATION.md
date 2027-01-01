@@ -390,16 +390,20 @@ In live mode, player condition depletes each minute based on `fatigue_per_minute
 
 ### In-match penalties
 
+Both engines rate the taker by the average of shooting and composure, the same two attributes that determine the order on the Tactics page. The goalkeeper's rating is the average of positioning and decisions. The chance of scoring is `0.75 + (taker rating - goalkeeper rating) / 300`, with a minimum of 55% and a maximum of 92%. Condition has no effect on this kick.
+
 In a live match, a penalty awarded during play is taken by the side's designated penalty taker while that player is on the pitch. Otherwise, or when the taker has been sent off, gone off injured or been substituted, it goes to a forward. With no forward left it goes to a midfielder, then a defender, and the goalkeeper takes it only when nobody else is left. The instant engine picks a forward or, if none is left, any available player. Both engines leave the stand-in out of the automatic draw while a teammate can take the kick.
 
 The card for the foul comes first. When it sends the goalkeeper off in a live match, the kick waits until somebody is in goal (`LiveMatchState::penalty_to_take`), and the side that is to take it keeps the ball. The next minute is that kick and nothing else, against the reserve goalkeeper or the outfielder who went in. Time is extended for it, as Law 10 has it: a period does not end with a penalty still to be taken. If the red card leaves the side with fewer than seven players, the match is abandoned and the kick is never taken. In the instant engine it is taken at once, against another goalkeeper if the side has one on the pitch, otherwise against the first player still on it.
 
 ### Penalty Shootout
 
+The taker's rating is still the average of shooting and composure. In a shootout the goalkeeper's rating is the average of reflexes and handling. The engine multiplies `0.75 + (taker rating - goalkeeper rating) / 300` by the taker's condition divided by 100. This multiplier can range from 0.70 to 1.00. The final chance of scoring has the same 55% minimum and 92% maximum as a penalty in play.
+
 If a match is drawn after extra time (when allowed), a penalty shootout is resolved:
 - 5 rounds of alternating penalties, home first. Within them, the shootout ends as soon as one side can no longer catch up, even mid-round: its remaining kicks, all scored, would still leave it behind (the Laws of the Game). The away side can then end one kick short
 - If still tied, sudden death rounds continue until one team leads after equal attempts: a sudden-death round is always completed
-- Each side kicks in an order fixed at the final whistle: the players still on the pitch, neither sent off nor off injured, with the designated penalty taker first, then the rest by penalty skill (shooting + composure, what the kick uses), and the goalkeeper last. Everyone kicks once before anyone kicks twice: the order carries on through sudden death and wraps to the top only after the last kicker has kicked
+- Only players still on the pitch at the final whistle can take part. The designated taker goes first. The rest follow in order of penalty skill, highest first, with the goalkeeper last. In sudden death the order continues until everyone has kicked, then starts again
 - Both sides use only as many kickers as the side with fewer players on the pitch; the side with more drops the end of its order
 - No substitutions are allowed from the final whistle of extra time, so the players who kick are the ones on the pitch when it blew
 - Before the first kick, a manager may reorder their own side with `MatchCommand::SetShootoutOrder` (every eligible player, reordered; the players past the kicker count sit out). AI managers keep the automatic order. The live session shows a manager only their own side's order (`PenaltyShootoutSnapshot.home_order` / `away_order`); the opponent's stays hidden until each kick is taken

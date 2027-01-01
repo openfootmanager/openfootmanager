@@ -28,6 +28,7 @@ season: number,
 left_on: string, 
 /**
  * How many of the players still in the game come before him in the roster. Two level on an
- * award are separated by that order, which leaving must not change.
+ * award other than those for goals and assists are separated by that order, which leaving must
+ * not change.
  */
 players_ahead: number, };

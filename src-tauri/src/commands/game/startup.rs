@@ -9,7 +9,7 @@ use std::time::SystemTime;
 
 use domain::date::{Day, Moment};
 use ofm_core::career::{StartPhase, MID_SEASON_DAYS};
-use ofm_core::world::{start_date_for_year, MIN_START_YEAR};
+use ofm_core::world::{start_date_for_year, MAX_START_YEAR, MIN_START_YEAR};
 
 /// A manager must be at least this old on the day the career opens.
 const MANAGER_MINIMUM_AGE: i32 = 30;
@@ -154,6 +154,14 @@ pub(super) fn manager_dob_error(
     Ok(manager_age_error(birth_date, opening).map(str::to_string))
 }
 
+/// Asked of the year the player types and of the one a historical world brings with it.
+pub(super) fn refuse_an_opening_too_late(year: i32) -> Result<(), String> {
+    if year > MAX_START_YEAR {
+        return Err("be.error.createManager.invalidStartYear".to_string());
+    }
+    Ok(())
+}
+
 pub(super) fn normalize_startup_options(
     raw: Option<RawStartupOptions>,
 ) -> Result<StartupOptions, String> {
@@ -162,6 +170,7 @@ pub(super) fn normalize_startup_options(
     if start_year < MIN_START_YEAR {
         return Err("be.error.createManager.startYearMin".to_string());
     }
+    refuse_an_opening_too_late(start_year)?;
 
     let start_phase = match raw.start_phase.as_deref() {
         None | Some("") => StartPhase::SeasonStart,
@@ -400,6 +409,26 @@ mod tests {
         }));
 
         assert_eq!(result.unwrap_err(), "be.error.createManager.startYearMin");
+    }
+
+    /// Given a start year, when the options are read, then the last one that leaves a career room
+    /// before the calendar ends is taken, and the next is refused.
+    #[test]
+    fn a_start_year_too_near_the_end_of_the_calendar_is_refused() {
+        let opens_in = |year: i32| {
+            normalize_startup_options(Some(RawStartupOptions {
+                start_year: Some(year),
+                start_phase: Some("seasonStart".to_string()),
+                history_depth_years: None,
+            }))
+            .map(|options| options.start_year)
+        };
+
+        assert_eq!(opens_in(2999), Ok(2999));
+        assert_eq!(
+            opens_in(3000),
+            Err("be.error.createManager.invalidStartYear".to_string())
+        );
     }
 
     #[test]

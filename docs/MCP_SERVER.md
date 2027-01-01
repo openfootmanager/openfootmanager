@@ -80,9 +80,10 @@ In competition mode, the following tools are **completely omitted** from registr
 - `game_select_team` — team is pre-assigned via `--mcp-auto-start`
 - `game_preview_team` — it answers for the club choice above, which a competition agent does not have; what a job's board would ask is on the job itself, in `jobs_available` and `inbox_get_messages`
 - `game_load_save` — agents cannot load arbitrary saves
+- `game_delete_save` is unavailable because the shared saves folder can contain other careers and their pre-upgrade copies.
 - `game_exit` — agents cannot quit to menu
 - `game_export_world` — agents cannot export the world
-- `info_game_state` — the raw game dump holds every club's players at their exact ratings and every club's finances; a competition agent follows the same knowledge rule as a player (an unscouted player is unknown)
+- `info_game_state` includes every club's finances. Competition agents can only ask for what their club knows.
 - `dev_full_game_state` — the dump's test-infrastructure twin (below); never registered in competition mode, and `--dev-full-state` together with `--mcp-mode competition` is a startup error
 - `info_match_report` — reads the match reports the dump leaves out, for any two clubs' match
 
@@ -123,7 +124,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | Tool | Description |
 |------|-------------|
 | `info_game_summary` | High-level overview: date, league position, finances, next match, unread messages |
-| `info_game_state` | Full game state as JSON (programmatic access), as the screens receive it: no player's potential (each reads 0), no wage the club doesn't know exactly (null), and a range (`market_value` to `market_value_to`) for the value of a player the club doesn't know or whose report is out of date; other clubs' matches come without their reports (`info_match_report` reads one); see `ofm_core::wire`; not available in competition mode |
+| `info_game_state` | The game as JSON, as the screens receive it. Potential reads 0 and unknown wages are null. Players the club does not know or whose reports are out of date have a value range (`market_value` to `market_value_to`). In youth reports, zero means undisclosed for ratings, attributes, condition, fitness, morale and market value. The proposed wage and contract end remain visible. Other clubs' matches come without their reports (`info_match_report` reads one). Unavailable in competition mode. |
 | `info_match_report` | One match's statistics and events. Send `competition_id` = `game.competitions[i].id` and `fixture_id` = `game.competitions[i].fixtures[j].id` from the `info_game_state` reply. `report` is null for a match that has none. It also finds a match of a finished season. Not available in competition mode |
 | `dev_full_game_state` | Test infrastructure: the whole game as JSON, true potentials included (`ofm_core::wire::truthful_value`), so the harness can compare it with a saved game. Only with `--dev-full-state`; never in competition mode |
 | `info_standings` | League table with goal difference: your own league's, or another's by `competition_id` (an unknown id is answered with the leagues there are). From the day a league's season ends until its new one has a result, it is last season's final table, as Tournaments shows it: `is_last_seasons_final_table` is true and `new_season_starts_on` has the new season's first day. Both halves of a split season answer with the half that ended last. Without an id, a club that changed division gets the league it finished in until its new one has a result |
