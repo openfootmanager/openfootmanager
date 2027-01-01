@@ -2380,6 +2380,7 @@
       "emptyGoal": "Não há ninguém no gol",
       "keeperNeeded": "A partida não pode continuar sem goleiro.",
       "noReserveKeeper": "Nenhum goleiro reserva pode entrar, então outro jogador precisa ir para o gol.",
+      "facesAPenalty": "Quem for para o gol vai encarar um pênalti logo em seguida.",
       "withoutASubstitution": "Sem uma substituição, {{players}} jogadores seguem em campo.",
       "youPlayOnWith": "{{players}} jogadores seguem em campo.",
       "noSubstitutionsLeft": "Não restam substituições: {{players}} jogadores seguem em campo.",

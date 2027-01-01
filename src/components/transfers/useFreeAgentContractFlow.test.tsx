@@ -461,6 +461,41 @@ describe("useFreeAgentContractFlow", () => {
     });
   });
 
+  /**
+   * Given talks with a free agent and a wage he could be paid
+   * When the manager offers five years, the longest the backend takes
+   * Then the offer is sent
+   */
+  it("submits an offer of five years", async () => {
+    const target = createPlayer();
+    const gameState = createGameState([target]);
+    mockedOfferFreeAgentContract.mockResolvedValue({
+      outcome: "accepted",
+      game: gameState,
+      suggested_wage: null,
+      suggested_years: null,
+      session_status: "agreed",
+      is_terminal: true,
+      feedback: null,
+    });
+
+    render(<HookHarness gameState={gameState} target={target} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    fireEvent.change(screen.getByLabelText("Wage"), { target: { value: "4000" } });
+    fireEvent.change(screen.getByLabelText("Years"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+    await waitFor(() => {
+      expect(mockedOfferFreeAgentContract).toHaveBeenCalledWith(target.id, 4000, 5);
+    });
+  });
+
+  /**
+   * Given talks with a free agent and a wage he could be paid
+   * When the manager offers six years
+   * Then nothing is sent: the length alone stops it
+   */
   it("does not submit offers longer than five years", async () => {
     const target = createPlayer();
     const gameState = createGameState([target]);
@@ -468,6 +503,7 @@ describe("useFreeAgentContractFlow", () => {
     render(<HookHarness gameState={gameState} target={target} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    fireEvent.change(screen.getByLabelText("Wage"), { target: { value: "4000" } });
     fireEvent.change(screen.getByLabelText("Years"), {
       target: { value: "6" },
     });

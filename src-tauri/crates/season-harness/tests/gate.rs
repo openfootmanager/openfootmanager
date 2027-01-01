@@ -10,6 +10,7 @@ use ofm_core::game::Game;
 use season_harness::driver::{DayPath, HarnessError, RunOptions, SeasonObserver, run_seasons};
 use season_harness::fingerprint::{Cadence, StatsLog, Trail, fingerprint, first_difference};
 use season_harness::invariants::Invariants;
+use season_harness::played::PlayedMatches;
 use season_harness::worlds::WorldSpec;
 
 const SEASONS: u32 = 2;
@@ -48,7 +49,7 @@ fn a_season_played_through_the_live_path_holds_every_invariant() {
     let mut game = WorldSpec::gate(1).build().expect("the world builds");
     let mut invariants = Invariants::new(&game);
     let mut stats = StatsLog::default();
-    let mut played = PlayedMatches::default();
+    let mut played = EngineMatches::default();
     let options = RunOptions {
         day_path: DayPath::UserMatchLive,
         ..RunOptions::seasons(1)
@@ -68,10 +69,10 @@ fn a_season_played_through_the_live_path_holds_every_invariant() {
         summary.live_days
     );
     assert!(
-        stats.captures() >= played.0,
+        stats.captures() >= played.count,
         "{} captures for {} engine matches: the live path is not handing over the player's own",
         stats.captures(),
-        played.0
+        played.count
     );
     assert!(
         invariants.is_clean(),
@@ -265,25 +266,19 @@ fn a_season_that_will_not_finish_stops_the_run_and_names_what_is_unfinished() {
     }
 }
 
-/// Counts the club matches the run played with the engine, just before the rollover replaces them.
-/// The matches from before the career are left out: they were played as it began, before the run.
+/// Counts the club matches the run played with the engine.
 #[derive(Default)]
-struct PlayedMatches(usize);
+struct EngineMatches {
+    played: PlayedMatches,
+    count: usize,
+}
 
-impl SeasonObserver for PlayedMatches {
+impl SeasonObserver for EngineMatches {
     fn on_before_rollover(&mut self, game: &Game, _season: u32) {
-        let opening = game.clock.start_date.format("%Y-%m-%d").to_string();
-        self.0 += game
-            .competitions
-            .iter()
-            .flat_map(|competition| &competition.fixtures)
-            .filter(|fixture| fixture.date >= opening)
-            .filter(|fixture| {
-                fixture
-                    .result
-                    .as_ref()
-                    .is_some_and(|result| result.report.is_some())
-            })
+        let new = self.played.since_last(game).into_iter();
+        self.count += new
+            .filter_map(|fixture| fixture.result.as_ref())
+            .filter(|result| result.report.is_some())
             .count();
     }
 }
@@ -300,7 +295,7 @@ fn the_same_seed_plays_the_same_seasons() {
         let mut game = WorldSpec::gate(1).build().expect("the world builds");
         let mut invariants = Invariants::new(&game);
         let mut trail = Trail::new(Cadence::Weekly);
-        let mut played = PlayedMatches::default();
+        let mut played = EngineMatches::default();
         // The invariants are not under test here, only that the two runs agree; but a run that
         // stopped early would agree with itself without having played the season.
         run_seasons(
@@ -309,12 +304,12 @@ fn the_same_seed_plays_the_same_seasons() {
             &mut ((&mut invariants, &mut trail), &mut played),
         )
         .expect("the season plays");
-        assert!(played.0 > 0, "the season played no engine match");
+        assert!(played.count > 0, "the season played no engine match");
         assert!(
-            trail.captures() >= played.0,
+            trail.captures() >= played.count,
             "{} captures for {} engine matches: the driver is not forwarding them",
             trail.captures(),
-            played.0
+            played.count
         );
         (trail.text(), fingerprint(&game))
     };

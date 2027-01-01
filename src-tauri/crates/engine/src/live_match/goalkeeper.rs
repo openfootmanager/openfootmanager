@@ -348,12 +348,13 @@ mod tests {
         }
     }
 
-    /// A match whose away side has its keeper and two forwards, so that the keeper is often the
-    /// one who tackles, and fouls.
+    /// A match whose away side has its keeper and ten forwards: nobody is in defence or midfield, so
+    /// any of them tackles there, the keeper too, and fouls.
     fn keeper_among_the_tacklers() -> LiveMatchState {
         let mut away = full_side("a");
-        away.players
-            .retain(|player| matches!(player.position, Position::Goalkeeper | Position::Forward));
+        for player in &mut away.players[1..] {
+            player.position = Position::Forward;
+        }
         LiveMatchState::new(
             full_side("h"),
             away,
@@ -370,11 +371,11 @@ mod tests {
     #[test]
     fn a_minute_ends_when_a_goalkeeper_is_sent_off() {
         let mut dismissals = 0;
-        for seed in 0..200 {
+        for seed in 0..600 {
             let mut state = keeper_among_the_tacklers();
             let mut rng = StdRng::seed_from_u64(seed);
             while !state.is_finished() {
-                // `step_minute` would abandon a match with a side this small.
+                // `step_minute` would refuse to go on once the other goal is empty.
                 let minute = state.play_phase(&mut rng);
                 if state.is_on_the_pitch(Side::Away, "a_gk") {
                     continue;
@@ -395,7 +396,7 @@ mod tests {
                 break;
             }
         }
-        assert!(dismissals > 100, "only {dismissals} keepers were sent off");
+        assert!(dismissals > 50, "only {dismissals} keepers were sent off");
     }
 
     /// Given a keeper sent off for a foul in his own box that gives no penalty,
@@ -404,10 +405,8 @@ mod tests {
     #[test]
     fn no_shot_is_taken_at_an_empty_goal_after_a_foul_in_the_box() {
         let mut dismissals = 0;
-        for seed in 0..1000 {
+        for seed in 0..5000 {
             let mut state = keeper_among_the_tacklers();
-            state.test_send_off("a_fwd0");
-            state.test_send_off("a_fwd1");
             state.possession = Side::Home;
             state.ball_zone = Zone::attacking_box(Side::Home);
             let mut rng = StdRng::seed_from_u64(seed);

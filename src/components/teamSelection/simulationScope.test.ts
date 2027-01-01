@@ -24,8 +24,6 @@ function competition(overrides: Partial<LeagueData>): LeagueData {
   } as LeagueData;
 }
 
-const league = competition;
-
 const REGIONS: WorldRegionData[] = [
   { id: "scandinavia", name: "Scandinavia", country_codes: ["SE", "NO"] },
   { id: "western", name: "Western Europe", country_codes: ["DE", "FR"] },
@@ -39,31 +37,19 @@ const DRAFT: ScopeDraft = {
 };
 
 describe("competitionRequiredRegions", () => {
-  it("adds the region_id for Domestic and Regional scopes", () => {
-    expect(competitionRequiredRegions(league({ scope: "Domestic", region_id: "europe" }))).toEqual([
-      "europe",
-    ]);
-    expect(competitionRequiredRegions(league({ scope: "Regional", region_id: "asia" }))).toEqual([
-      "asia",
-    ]);
-  });
+  /**
+   * Given a domestic competition in Europe that the backend says needs Africa alone
+   * When its regions are asked for
+   * Then they are the backend's, with no region of its own added here.
+   */
+  it("are the regions the backend names, whatever the competition's own region", () => {
+    const european = competition({
+      scope: "Domestic",
+      region_id: "europe",
+      needed_region_ids: ["africa"],
+    });
 
-  it("does not add the region_id for Continental/International scopes", () => {
-    expect(
-      competitionRequiredRegions(league({ scope: "Continental", region_id: "europe" })),
-    ).toEqual([]);
-  });
-
-  it("merges and de-duplicates explicit required_region_ids with the scope region, sorted", () => {
-    expect(
-      competitionRequiredRegions(
-        league({
-          scope: "Domestic",
-          region_id: "europe",
-          required_region_ids: ["south_america", "europe"],
-        }),
-      ),
-    ).toEqual(["europe", "south_america"]);
+    expect(competitionRequiredRegions(european)).toEqual(["africa"]);
   });
 });
 
@@ -75,7 +61,7 @@ describe("lockedRegions", () => {
    *      only the home region is locked.
    */
   it("locks the home region, and the regions the chosen club's competitions need", () => {
-    const cup = competition({ id: "cup", scope: "Continental", required_region_ids: ["western"] });
+    const cup = competition({ id: "cup", scope: "Continental", needed_region_ids: ["western"] });
 
     expect([...lockedRegions("scandinavia", [cup])]).toEqual([
       ["western", "yourClub"],
@@ -104,7 +90,7 @@ describe("activeRegionIds", () => {
 });
 
 describe("competitionState", () => {
-  const de1 = competition({ id: "de1", scope: "Domestic", region_id: "western" });
+  const de1 = competition({ id: "de1", scope: "Domestic", needed_region_ids: ["western"] });
   const locks = lockedRegions("scandinavia", []);
 
   /**
@@ -138,7 +124,7 @@ describe("competitionState", () => {
   });
 
   it("always simulates the chosen club's competition, whatever the draft says", () => {
-    const se1 = competition({ id: "se1", scope: "Domestic", region_id: "scandinavia" });
+    const se1 = competition({ id: "se1", scope: "Domestic", needed_region_ids: ["scandinavia"] });
 
     const state = competitionState(
       se1,
@@ -159,9 +145,9 @@ describe("enabledCompetitionIds", () => {
    * Then only the first: a blocked or unchosen competition is never sent on to the game.
    */
   it("leaves out a blocked competition and an unchosen one", () => {
-    const se1 = competition({ id: "se1", scope: "Domestic", region_id: "scandinavia" });
-    const de1 = competition({ id: "de1", scope: "Domestic", region_id: "western" });
-    const se3 = competition({ id: "se3", scope: "Domestic", region_id: "scandinavia" });
+    const se1 = competition({ id: "se1", scope: "Domestic", needed_region_ids: ["scandinavia"] });
+    const de1 = competition({ id: "de1", scope: "Domestic", needed_region_ids: ["western"] });
+    const se3 = competition({ id: "se3", scope: "Domestic", needed_region_ids: ["scandinavia"] });
     const draft: ScopeDraft = { ...DRAFT, competitions: { se1: true, de1: true, se3: false } };
 
     expect(

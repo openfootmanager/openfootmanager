@@ -3,6 +3,7 @@ import type { TransferNegotiationFeedbackData } from "../../services/transfersSe
 import { formatExactMoney } from "../../lib/helpers";
 import { formatWholeMoneyInput } from "../../lib/valueFormatting";
 import { resolveBackendError } from "../../utils/backendI18n";
+import { MAX_LOAN_DAYS, MIN_LOAN_DAYS } from "../../store/generated/GameRules";
 
 type Translate = (key: string, options?: Record<string, string | number>) => string;
 
@@ -23,8 +24,6 @@ export interface LoanPeriodOption {
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
-const MIN_LOAN_DAYS = 30;
-const MAX_LOAN_DAYS = 370;
 
 /** A fee in the player's chosen currency, as a whole number for the input: the caller converts. */
 export function formatTransferFeeInput(fee: number | null | undefined): string {

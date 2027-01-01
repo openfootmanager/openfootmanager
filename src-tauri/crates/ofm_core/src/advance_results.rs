@@ -5,9 +5,10 @@
 use crate::game::Game;
 use domain::league::FixtureStatus;
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 /// One finished match surfaced in the post-advance recap.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
 pub struct AdvanceMatchResult {
     pub date: String,
     /// Club competition name; empty for international fixtures.

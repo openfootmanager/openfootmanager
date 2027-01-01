@@ -25,6 +25,7 @@ pub use commands::finances::EnvelopeReallocationCommandResponse;
 pub use commands::jobs::JobApplicationResponse;
 pub use commands::package_editor::PackageProjectData;
 pub use commands::settings::{ClearSavesReport, KeptCareer};
+pub use commands::time::{AdvanceTimeWithModeResponse, OneDayResponse, SkipResponse};
 pub use commands::world_library::{WorldLibraryRow, WorldsLibrary};
 use commands::*;
 pub use crash::CrashNotice;
@@ -80,7 +81,6 @@ macro_rules! app_commands {
             get_messages_page,
             get_competitions_view,
             get_final_table,
-            get_session_state,
             get_club_league_standing,
             get_scouted_report,
             get_player_knowledge,
@@ -176,7 +176,6 @@ macro_rules! app_commands {
             start_youth_scouting,
             cancel_youth_scouting,
             reassign_youth_scouting,
-            check_season_complete,
             advance_to_next_season,
             get_season_awards,
             get_league_season_awards,

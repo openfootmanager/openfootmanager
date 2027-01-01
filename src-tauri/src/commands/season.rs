@@ -7,14 +7,6 @@ use domain::world_history::HistoricalSeasonAwardsRecord;
 use ofm_core::state::{Career, StateManager};
 
 #[tauri::command]
-pub fn check_season_complete(state: State<'_, Arc<StateManager>>) -> Result<bool, String> {
-    log::debug!("[cmd] check_season_complete");
-    state
-        .get_game(ofm_core::end_of_season::is_season_complete)
-        .ok_or_else(|| "be.error.noActiveGameSession".to_string())
-}
-
-#[tauri::command]
 pub fn advance_to_next_season(
     state: State<'_, Arc<StateManager>>,
     career_token: u64,

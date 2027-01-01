@@ -1,12 +1,13 @@
 use rand::{Rng, RngExt};
 
 use crate::event::{EventType, MatchEvent};
-use crate::shared::{PlayerSnap, TraitContext, pick_penalty_taker, trait_bonus};
+use crate::shared::{PlayerSnap, TraitContext, hurt_in_a_foul, pick_penalty_taker, trait_bonus};
 use crate::types::{Position, Side, Zone};
 
 use super::MatchContext;
 use super::snap_player;
 
+/// A foul in midfield or the attacking third; `resolution::box_foul_stops_shot` has those in the box.
 /// `fouled_snap` is the player who was fouled; `fouler_snap` committed the foul.
 /// `fouling_side` is the side that committed the foul.
 /// `tactics_mod` is a pre-computed multiplier from the fouling team's pressing/marking settings.
@@ -42,24 +43,20 @@ pub(super) fn maybe_foul<R: Rng>(
 
     let att_side = fouling_side.opposite();
 
-    if zone.is_box_for(att_side) && rng.random_range(0.0..1.0f64) < ctx.config.penalty_probability {
-        ctx.emit(MatchEvent::new(
-            minute,
-            EventType::PenaltyAwarded,
-            att_side,
-            zone,
-        ));
-        resolve_penalty(ctx, minute, att_side, rng);
-    } else {
-        ctx.emit(MatchEvent::new(minute, EventType::FreeKick, att_side, zone));
-    }
+    ctx.emit(MatchEvent::new(minute, EventType::FreeKick, att_side, zone));
 
     maybe_card(ctx, minute, fouling_side, &fouler_snap.id, zone, rng);
 
-    if rng.random_range(0.0..1.0f64) < ctx.config.injury_probability * fouled_snap.injury_risk {
-        ctx.emit(
-            MatchEvent::new(minute, EventType::Injury, att_side, zone).with_player(&fouled_snap.id),
-        );
+    let hurt = hurt_in_a_foul(
+        ctx.config.injury_probability,
+        (att_side, fouled_snap),
+        &ctx.home.players,
+        &ctx.away.players,
+        &ctx.sent_off,
+        rng,
+    );
+    if let Some((side, player_id)) = hurt {
+        ctx.emit(MatchEvent::new(minute, EventType::Injury, side, zone).with_player(&player_id));
     }
 
     true

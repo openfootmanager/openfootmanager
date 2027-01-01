@@ -46,6 +46,7 @@ const SE1 = comp({
   scope: "Domestic",
   kind: "League",
   region_id: "scandinavia",
+  needed_region_ids: ["scandinavia"],
   country_id: "SE",
 });
 const SE3 = comp({
@@ -54,6 +55,7 @@ const SE3 = comp({
   scope: "Domestic",
   kind: "League",
   region_id: "scandinavia",
+  needed_region_ids: ["scandinavia"],
   country_id: "SE",
 });
 const DE1 = comp({
@@ -62,6 +64,7 @@ const DE1 = comp({
   scope: "Domestic",
   kind: "League",
   region_id: "western",
+  needed_region_ids: ["western"],
   country_id: "DE",
 });
 const CUP = comp({
@@ -69,7 +72,7 @@ const CUP = comp({
   name: "Continental Cup",
   scope: "Continental",
   kind: "Cup",
-  required_region_ids: ["scandinavia", "western"],
+  needed_region_ids: ["scandinavia", "western"],
 });
 const COMPETITIONS = [SE1, SE3, DE1, CUP];
 const TEAMS: TeamData[] = [
@@ -106,7 +109,7 @@ const ASIA_CUP = comp({
   name: "Asia Cup",
   scope: "Continental",
   kind: "Cup",
-  required_region_ids: ["asia"],
+  needed_region_ids: ["asia"],
 });
 
 describe("SimulationDialog", () => {

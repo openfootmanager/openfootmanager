@@ -14,6 +14,7 @@ import {
   type FreeAgentContractResponseData,
 } from "../../services/freeAgentService";
 import type { FreeAgentOpeningOfferCommandResponse } from "../../store/generated/FreeAgentOpeningOfferCommandResponse";
+import { MAX_CONTRACT_YEARS } from "../../store/generated/GameRules";
 import type { VisibleExpectedWage } from "../../store/generated/VisibleExpectedWage";
 import { resolveBackendError } from "../../utils/backendI18n";
 import {
@@ -29,8 +30,6 @@ interface UseFreeAgentContractFlowArgs {
   gameState: GameStateData;
   onGameUpdate?: (game: GameStateData) => void;
 }
-
-const MAX_CONTRACT_YEARS = 5;
 
 interface UseFreeAgentContractFlowResult {
   freeAgentTarget: GamePlayerData | null;

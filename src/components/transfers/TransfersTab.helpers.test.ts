@@ -194,6 +194,22 @@ describe("TransfersTab.helpers", () => {
     }
   });
 
+  /**
+   * Given a loan that would start on 1 August 2026 and a contract that outlives it
+   * When the current offer ends after 29, 30, 370 or 371 days
+   * Then 30 and 370 days can be chosen, and a day less or a day more cannot.
+   */
+  it.each([
+    ["2026-08-30", true],
+    ["2026-08-31", false],
+    ["2027-08-06", false],
+    ["2027-08-07", true],
+  ])("a loan ending on %s is out of reach: %s", (endDate, disabled) => {
+    const [offer] = buildLoanPeriodOptions(dates("2026-08-01", "2029-06-30"), endDate);
+
+    expect(offer).toMatchObject({ id: "current_offer", endDate, disabled });
+  });
+
   it("preserves unmatched incoming loan offer dates as counter periods", () => {
     const options = buildLoanPeriodOptions(
       dates("2026-08-01T12:00:00Z", "2028-06-30"),

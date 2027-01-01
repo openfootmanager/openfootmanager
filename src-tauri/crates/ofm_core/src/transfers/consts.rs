@@ -67,6 +67,9 @@ pub(super) const ERR_INVALID_LOAN_BUY_OPTION: &str = "be.error.transfers.invalid
 pub(super) const ERR_NO_LOAN_BUY_OPTION: &str = "be.error.transfers.noLoanBuyOption";
 pub(super) const ERR_LOAN_BUY_OPTION_NOT_AVAILABLE: &str =
     "be.error.transfers.loanBuyOptionNotAvailable";
+/// The shortest and the longest loan, in days, both allowed.
+pub const MIN_LOAN_DAYS: i64 = 30;
+pub const MAX_LOAN_DAYS: i64 = 370;
 pub(super) const LOAN_DEVELOPMENT_REPORT_INTERVAL_DAYS: i64 = 30;
 pub(super) const OPENING_LOAN_LISTINGS_PER_AI_TEAM: usize = 2;
 pub(super) const MIN_OPENING_LOAN_CONTRACT_RUNWAY_DAYS: i64 = 90;

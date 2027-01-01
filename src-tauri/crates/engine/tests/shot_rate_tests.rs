@@ -20,7 +20,9 @@ use rand::SeedableRng;
 use rand::rngs::StdRng;
 
 mod common;
+mod play;
 use common::equal_side;
+use play::play_minute;
 
 const SEEDS: u64 = 2000;
 
@@ -69,7 +71,7 @@ fn play_equal_sides() -> Shots {
         );
         let mut rng = StdRng::seed_from_u64(seed);
         loop {
-            let minute = state.step_minute(&mut rng).unwrap();
+            let minute = play_minute(&mut state, &mut rng);
             for event in &minute.events {
                 match event.event_type {
                     EventType::Goal => shots.scored += 1,
