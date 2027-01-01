@@ -3,7 +3,8 @@ import type { FixtureData, GameStateData, LeagueData, StandingData } from "../..
 import { gameState } from "./fixture.generated";
 import { type CommandHandlers, UNANSWERED } from "./harnessIpc";
 
-const game: GameStateData = gameState;
+// TypeScript reads the generated object too narrowly: a club without some role gets `undefined` there.
+const game = gameState as unknown as GameStateData;
 
 /** One goal for each of a club's last players in turn, every 17 minutes. */
 function scorers(clubId: string, goals: number) {
