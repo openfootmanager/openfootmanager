@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { resolveBackendError } from "../../utils/backendI18n";
@@ -26,6 +26,16 @@ export function GoalkeeperPicker({ players, numberOf, onConfirm, onBack }: Goalk
   const [sending, setSending] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const chosen = players.find((player) => player.id === chosenId);
+  const choicesRef = useRef<HTMLDivElement>(null);
+
+  // Everything is disabled while the choice is sent, which drops the focus to the page. After a
+  // refusal the next thing to do is to choose again, so it goes back to the choice.
+  useEffect(() => {
+    if (!refusal || sending) return;
+    const choices = choicesRef.current;
+    const chosenRadio = choices?.querySelector<HTMLInputElement>("input:checked");
+    (chosenRadio ?? choices?.querySelector("input"))?.focus();
+  }, [refusal, sending]);
 
   async function confirm() {
     if (!chosen) return;
@@ -44,6 +54,7 @@ export function GoalkeeperPicker({ players, numberOf, onConfirm, onBack }: Goalk
   return (
     <>
       <div
+        ref={choicesRef}
         role="radiogroup"
         aria-labelledby={headingId}
         className="flex min-h-0 flex-1 flex-col gap-2"
