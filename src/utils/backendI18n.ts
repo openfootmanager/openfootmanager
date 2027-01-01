@@ -19,6 +19,7 @@ import type {
 import {
   inferLegacyDelegatedRenewalsParams,
   normalizeNewsParams,
+  readLegacyEnglishDay,
   resolveLegacyTakeoverContractReviewMessage,
   resolveLegacyDelegatedRenewalsMessage,
 } from "./backendI18n.legacy";
@@ -288,7 +289,7 @@ function resolveDateParamValue(key: string, value: string): string {
 
   // `formatDate` returns its input unchanged when it cannot parse it, so a
   // param that is not actually a date passes through untouched.
-  return formatDate(value, i18n.resolvedLanguage || i18n.language || "en");
+  return formatDate(readLegacyEnglishDay(value), i18n.resolvedLanguage || i18n.language || "en");
 }
 
 /**
