@@ -1177,7 +1177,7 @@
       "assignPlayer": "Přiřadit do skupiny",
       "removePlayer": "Odebrat ze skupiny",
       "playerCount": "Počet hráčů: {{count}}",
-      "maxGroups": "Je povoleno maximálně 5 tréninkových skupin.",
+      "maxGroups": "Je povoleno maximálně {{max}} tréninkových skupin.",
       "defaultGroupNames": {
         "0": "Obránci",
         "1": "Záložníci",
@@ -3141,6 +3141,7 @@
       "unknownTrainingFocus": "Neznámé zaměření tréninku",
       "unknownTrainingIntensity": "Neznámá intenzita tréninku",
       "unknownTrainingSchedule": "Neznámý tréninkový plán",
+      "tooManyTrainingGroups": "Klub může mít nejvýše {{max}} tréninkových skupin.",
       "unknownMatchMode": "Neznámý režim zápasu",
       "unknownTacticsValue": "Neznámé taktické nastavení",
       "competitionNotFound": "Soutěž nebyla nalezena",

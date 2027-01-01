@@ -1177,7 +1177,7 @@
       "assignPlayer": "Assigner au groupe",
       "removePlayer": "Retirer du groupe",
       "playerCount": "{{count}} joueur(s)",
-      "maxGroups": "Maximum 5 groupes d'entraînement autorisés.",
+      "maxGroups": "Maximum {{max}} groupes d'entraînement autorisés.",
       "defaultGroupNames": {
         "0": "Défenseurs",
         "1": "Milieux",
@@ -3106,6 +3106,7 @@
       "unknownTrainingFocus": "Focus d'entraînement inconnu",
       "unknownTrainingIntensity": "Intensité d’entraînement inconnue",
       "unknownTrainingSchedule": "Programme d’entraînement inconnu",
+      "tooManyTrainingGroups": "Un club peut avoir au maximum {{max}} groupes d’entraînement.",
       "unknownMatchMode": "Mode de match inconnu",
       "unknownTacticsValue": "Réglage tactique inconnu",
       "competitionNotFound": "Compétition introuvable",

@@ -106,6 +106,85 @@ describe("FinancesTab team guard", () => {
     expect(await screen.findByText("Facilities")).toBeInTheDocument();
   });
 });
+
+describe("FinancesTab sponsor pitch", () => {
+  beforeEach(() => {
+    mockedInvoke.mockReset();
+  });
+
+  /** The finances of a club whose pitch the backend would refuse with `reason`. */
+  function openRefusedPitch(reason: string) {
+    mockedInvoke.mockResolvedValueOnce(
+      wireSnapshot({}, { sponsor_pitch_refusal: `be.error.finance.${reason}` }),
+    );
+    return renderFinances(<FinancesTab gameState={createGameState()} />);
+  }
+
+  /**
+   * Given a club that has a sponsor, so the backend would refuse a pitch for it
+   * When the finances open
+   * Then the sponsor in place is the reason shown, and the button is off
+   */
+  it("says a sponsor in place is why the club cannot pitch", async () => {
+    await openRefusedPitch("sponsorPitchActiveSponsor");
+
+    expect(screen.getByText("An active sponsorship is already in place.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pitch Sponsor" })).toBeDisabled();
+  });
+
+  /**
+   * Given a club that has an offer to answer, so the backend would refuse a pitch for it
+   * When the finances open
+   * Then the offer is the reason shown, and the button is off
+   */
+  it("says an offer to answer is why the club cannot pitch", async () => {
+    await openRefusedPitch("sponsorPitchPendingOffer");
+
+    expect(screen.getByText("Review the pending offer first.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pitch Sponsor" })).toBeDisabled();
+  });
+
+  /**
+   * Given a club that is not short of money, so the backend would refuse a pitch for it
+   * When the finances open
+   * Then that is the reason shown, and the button is off
+   */
+  it("says a club in good health cannot pitch", async () => {
+    await openRefusedPitch("sponsorPitchUnavailable");
+
+    expect(
+      screen.getByText("Sponsor pitches are reserved for clubs under wage or cash pressure."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pitch Sponsor" })).toBeDisabled();
+  });
+
+  /**
+   * Given a club that has already pitched today, so the backend would refuse another pitch
+   * When the finances open
+   * Then today's pitch is the reason shown, and the button is off
+   */
+  it("says today's pitch is why the club cannot pitch again", async () => {
+    await openRefusedPitch("sponsorPitchAlreadyAttemptedToday");
+
+    expect(screen.getByText("Sponsors were already pitched today.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pitch Sponsor" })).toBeDisabled();
+  });
+
+  /**
+   * Given a club that cannot pitch because it has a sponsor
+   * When the game changes and the new figures are still on their way
+   * Then the reason stays on the screen
+   */
+  it("keeps the reason while the figures are renewed", async () => {
+    const view = await openRefusedPitch("sponsorPitchActiveSponsor");
+    mockedInvoke.mockImplementation(() => pendingPromise());
+
+    view.rerender(<FinancesTab gameState={createGameState()} />);
+
+    expect(screen.getByText("An active sponsorship is already in place.")).toBeInTheDocument();
+  });
+});
+
 describe("FinancesTab backend snapshot", () => {
   beforeEach(() => {
     mockedInvoke.mockReset();

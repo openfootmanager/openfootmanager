@@ -1,5 +1,6 @@
-/** The longest first or last name a manager may have: `MANAGER_NAME_MAX_LENGTH` in Rust. */
-export const MANAGER_NAME_MAX_LENGTH = 30;
+import { MANAGER_NAME_MAX_LENGTH } from "../store/generated/GameRules";
+
+export { MANAGER_NAME_MAX_LENGTH };
 
 /**
  * Whether Rust would refuse `name` for its length (`manager_identity`). It counts the characters of

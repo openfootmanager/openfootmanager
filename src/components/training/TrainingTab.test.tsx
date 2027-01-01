@@ -415,6 +415,27 @@ describe("TrainingTab", () => {
     },
   );
 
+  function renderSaturdayOf(schedule: "Intense" | "Balanced") {
+    const game = createGameState(true);
+    game.clock.current_date = "2026-08-15T00:00:00Z";
+    game.teams[0] = createTeam({ training_schedule: schedule });
+    render(<TrainingTab gameState={game} />);
+  }
+
+  /** Given an Intense week, when the tab opens on a Saturday, then it is a training day. */
+  it("calls a Saturday of an intense week a training day", () => {
+    renderSaturdayOf("Intense");
+
+    expect(screen.getByText("sat is a training day")).toBeInTheDocument();
+  });
+
+  /** Given a Balanced week, when the tab opens on a Saturday, then it is a rest day. */
+  it("calls a Saturday of a balanced week a rest day", () => {
+    renderSaturdayOf("Balanced");
+
+    expect(screen.getByText("sat is a rest day")).toBeInTheDocument();
+  });
+
   /** Given a balanced week, when the manager chooses Intense, then the tab forwards the new week. */
   it("updates the weekly schedule and forwards the refreshed state", async () => {
     const updatedState = createGameState(true);

@@ -25,9 +25,9 @@ export function useLoanCounterFlow({
   onGameUpdate,
   transferWindowBlocksRegistration,
 }: Input) {
-  const loanDates = (contractEnd: string | null | undefined) => ({
+  const loanDates = (latestEnd: string | null | undefined) => ({
     today: loanRegistrationDate,
-    contractEnd,
+    latestEnd,
     seasonEnd: seasonLoanEnd,
   });
   const [loanCounterTarget, setLoanCounterTarget] = useState<LoanCounterTarget | null>(null);
@@ -53,7 +53,7 @@ export function useLoanCounterFlow({
     setLoanCounterTarget({ player, offer });
     setLoanCounterPeriodId(
       getLoanPeriodIdForEndDate(
-        loanDates(player.contract_end),
+        loanDates(player.latest_loan_end),
         offer.suggested_end_date ?? offer.end_date,
       ),
     );
@@ -129,7 +129,7 @@ export function useLoanCounterFlow({
         if (response.suggested_end_date) {
           setLoanCounterPeriodId(
             getLoanPeriodIdForEndDate(
-              loanDates(loanCounterTarget.player.contract_end),
+              loanDates(loanCounterTarget.player.latest_loan_end),
               response.suggested_end_date,
             ),
           );
@@ -159,7 +159,7 @@ export function useLoanCounterFlow({
     null;
   const loanCounterPeriodOptions = loanCounterTarget
     ? buildLoanPeriodOptions(
-        loanDates(loanCounterTarget.player.contract_end),
+        loanDates(loanCounterTarget.player.latest_loan_end),
         loanCounterReferenceEndDate,
       )
     : [];

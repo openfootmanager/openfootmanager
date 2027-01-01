@@ -35,6 +35,7 @@ use ofm_core::career::begin_career_with_progress;
 pub(crate) use ofm_core::career::CareerScope;
 use ofm_core::turn::missed_days::Progress;
 use ofm_core::world::*;
+pub use startup::MANAGER_NAME_MAX_LENGTH;
 use startup::*;
 use world_build::*;
 use world_load::*;

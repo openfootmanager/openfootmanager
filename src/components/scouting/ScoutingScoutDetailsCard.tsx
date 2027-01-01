@@ -4,7 +4,8 @@ import type { GamePlayerData, ScoutingAssignment, StaffData } from "../../store/
 import { countryName } from "../../lib/countries";
 import { Badge, Card, CardBody, CardHeader, CountryFlag, ProgressBar } from "../ui";
 import { Eye } from "lucide-react";
-import { scoutAssignmentCount, scoutMaxSlots } from "./ScoutingTab.helpers";
+import { MAX_ASSIGNMENTS_PER_SCOUT } from "../../store/generated/GameRules";
+import { scoutAssignmentCount } from "./ScoutingTab.helpers";
 
 interface ScoutingScoutDetailsCardProps {
   scouts: StaffData[];
@@ -44,8 +45,7 @@ export default function ScoutingScoutDetailsCard({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {scouts.map((scout) => {
             const count = scoutAssignmentCount(assignments, scout.id);
-            const maxSlots = scoutMaxSlots(scout.attributes.judgingAbility);
-            const isFull = count >= maxSlots;
+            const isFull = count >= MAX_ASSIGNMENTS_PER_SCOUT;
             const scoutAssignments = assignments.filter(
               (assignment) => assignment.scout_id === scout.id,
             );
@@ -73,7 +73,7 @@ export default function ScoutingScoutDetailsCard({
                     </div>
                   </div>
                   <Badge variant={isFull ? "accent" : "success"} size="sm">
-                    {count}/{maxSlots} {t("scouting.slots")}
+                    {count}/{MAX_ASSIGNMENTS_PER_SCOUT} {t("scouting.slots")}
                   </Badge>
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-2">

@@ -339,6 +339,8 @@ export interface PlayerData {
    */
   contract_start?: string | null;
   contract_end: string | null;
+  /** The last day a loan of him may end; only the game state carries it. */
+  latest_loan_end?: string | null;
   wage: number;
   market_value: number;
   /** The top of the range when the club does not know him; absent or null when exact. */
@@ -355,6 +357,8 @@ export interface PlayerData {
   active_loan?: ActiveLoanData | null;
   traits: string[];
   morale_core?: PlayerMoraleCoreData;
+  /** Whether he refuses to talk about a new contract today; only the game state carries it. */
+  renewal_talks_blocked?: boolean;
   /** Position-weighted overall rating (1–99). Computed by the backend from the player's natural position. */
   ovr?: number;
   /** Player's potential ceiling (1–99). Set at generation; higher than ovr for young players. */
@@ -810,6 +814,8 @@ export interface TransferWindowContextData {
   closes_on: string | null;
   days_until_opens: number | null;
   days_remaining: number | null;
+  /** The day a deal agreed today is registered; null when none can be. */
+  deals_register_on?: string | null;
 }
 
 export interface SeasonContextData {
@@ -847,6 +853,8 @@ export interface NewsArticle {
   body_key?: string;
   source_key?: string;
   i18n_params?: Record<string, string>;
+  /** The season whose awards it presents; null for any other article. */
+  awards_season?: number | null;
 }
 
 export interface SeasonAwardEntryData {

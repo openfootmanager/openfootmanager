@@ -102,8 +102,8 @@ pub fn training_set_schedule<R: tauri::Runtime>(
 
 // ─── training_set_groups ────────────────────────────────────────────────────
 
-pub fn training_set_groups(
-    ctx: Arc<McpContext>,
+pub fn training_set_groups<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
     groups_json: String,
 ) -> Result<TrainingGroupsUpdated, String> {
     let groups: Vec<domain::team::TrainingGroup> = serde_json::from_str(&groups_json)
@@ -287,6 +287,33 @@ mod tests {
         assert_refused("be.error.unknownTrainingIntensity", |ctx| {
             training_set_focus_intensity(ctx, "Recovery".into(), "Hard".into()).map(drop)
         });
+    }
+
+    /// Given a club, when the agent asks for six training groups, then it keeps the groups it had and
+    /// nothing is announced. The count is checked against the club's own groups inside the write, which
+    /// raises the revision even when it refuses.
+    #[test]
+    fn a_sixth_training_group_never_announces_success() {
+        let group = |index: usize| {
+            serde_json::json!({
+                "id": format!("group-{index}"),
+                "name": format!("Group {index}"),
+                "focus": "Physical",
+                "player_ids": [],
+            })
+        };
+        let six: Vec<_> = (0..6).map(group).collect();
+        let groups_json = serde_json::to_string(&six).unwrap();
+        let app = training_app();
+        let before = app.game().teams[1].training_groups.len();
+
+        assert_eq!(
+            training_set_groups(app.ctx.clone(), groups_json).map(drop),
+            Err("be.error.tooManyTrainingGroups?max=5".to_string())
+        );
+
+        assert_eq!(app.game().teams[1].training_groups.len(), before);
+        assert_eq!(app.changes_announced(), 0);
     }
 
     /// Given a club, when the agent misspells the schedule, then no write or announcement occurs.

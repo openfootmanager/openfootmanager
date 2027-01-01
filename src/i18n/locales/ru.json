@@ -1177,7 +1177,7 @@
       "assignPlayer": "Назначить в группу",
       "removePlayer": "Убрать из группы",
       "playerCount": "{{count}} игроков",
-      "maxGroups": "Можно создать не больше 5 групп тренировок.",
+      "maxGroups": "Можно создать не больше {{max}} групп тренировок.",
       "defaultGroupNames": {
         "0": "Защитники",
         "1": "Полузащитники",
@@ -3141,6 +3141,7 @@
       "unknownTrainingFocus": "Неизвестный фокус тренировок",
       "unknownTrainingIntensity": "Неизвестная интенсивность тренировок",
       "unknownTrainingSchedule": "Неизвестное расписание тренировок",
+      "tooManyTrainingGroups": "У клуба может быть не больше {{max}} групп тренировок.",
       "unknownMatchMode": "Неизвестный режим матча",
       "unknownTacticsValue": "Неизвестная тактическая настройка",
       "competitionNotFound": "Соревнование не найдено",

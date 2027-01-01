@@ -11,7 +11,7 @@ use ofm_core::match_day_eligibility::validate_starting_xi;
 use ofm_core::player_rating::SLOT_POSITION_UNKNOWN_ERROR;
 use ofm_core::state::{Career, StateManager};
 use ofm_core::tactics_lineup::eleven_with_a_starter_benched;
-use ofm_core::training::SquadFitness;
+use ofm_core::training::{SquadFitness, MAX_TRAINING_GROUPS};
 
 use crate::commands::util::{mutate_active_game_for, user_team_id, user_team_mut};
 
@@ -519,6 +519,8 @@ pub fn set_training_groups(
     set_training_groups_internal(&state, Career::Token(career_token), groups)
 }
 
+/// Replaces the user's club's training groups. More than the limit is refused, except that a save
+/// that already holds more may keep as many as it has, so its groups can still be changed.
 pub fn set_training_groups_internal(
     state: &StateManager,
     career: Career,
@@ -526,6 +528,11 @@ pub fn set_training_groups_internal(
 ) -> Result<Game, String> {
     mutate_active_game_for(state, career, |game| {
         let team = user_team_mut(game)?;
+        if groups.len() > MAX_TRAINING_GROUPS.max(team.training_groups.len()) {
+            return Err(format!(
+                "be.error.tooManyTrainingGroups?max={MAX_TRAINING_GROUPS}"
+            ));
+        }
         team.training_groups = groups;
 
         Ok(())
@@ -1000,8 +1007,8 @@ mod tests {
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position, SquadRole};
     use domain::team::Team;
-    use domain::team::TrainingFocus;
     use domain::team::{PitchWidth, PlayStyle, Tempo};
+    use domain::team::{TrainingFocus, TrainingGroup};
     use ofm_core::ai_tactics::blueprint_for;
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
@@ -2282,6 +2289,74 @@ mod tests {
             club.training_schedule,
             domain::team::TrainingSchedule::Balanced
         );
+    }
+
+    fn training_groups(count: usize) -> Vec<TrainingGroup> {
+        (0..count)
+            .map(|index| TrainingGroup {
+                id: format!("group-{index}"),
+                name: format!("Group {index}"),
+                focus: TrainingFocus::Physical,
+                player_ids: vec![],
+            })
+            .collect()
+    }
+
+    /// Asks for `wanted` groups at a club that has `saved`, and returns the answer's refusal, if
+    /// any, with the number of groups the club has afterwards.
+    fn ask_for_groups(saved: usize, wanted: usize) -> (Option<String>, usize) {
+        let state = StateManager::new();
+        let mut game = make_game(make_player("1998-01-01"));
+        game.teams[0].training_groups = training_groups(saved);
+        state.set_game(game);
+        let answer =
+            super::set_training_groups_internal(&state, Career::Active, training_groups(wanted));
+        (answer.err(), stored_team(&state).training_groups.len())
+    }
+
+    /// Given a club without training groups, when it asks for five, then it has five.
+    #[test]
+    fn a_club_may_have_five_training_groups() {
+        assert_eq!(ask_for_groups(0, 5), (None, 5));
+    }
+
+    /// Given a club with five training groups, when it asks for six, then it is refused and keeps
+    /// its five.
+    #[test]
+    fn a_sixth_training_group_is_refused() {
+        let refusal = "be.error.tooManyTrainingGroups?max=5".to_string();
+        assert_eq!(ask_for_groups(5, 6), (Some(refusal), 5));
+    }
+
+    /// Given a save with seven training groups, when one of them is renamed, then the seven are
+    /// saved with the new name.
+    #[test]
+    fn a_save_with_too_many_training_groups_can_still_rename_one() {
+        let state = StateManager::new();
+        let mut game = make_game(make_player("1998-01-01"));
+        game.teams[0].training_groups = training_groups(7);
+        state.set_game(game);
+        let mut renamed = training_groups(7);
+        renamed[6].name = "Keepers".to_string();
+
+        super::set_training_groups_internal(&state, Career::Active, renamed.clone()).unwrap();
+
+        assert_eq!(stored_team(&state).training_groups, renamed);
+    }
+
+    /// Given a save with seven training groups, when one is removed, then the six left are saved.
+    #[test]
+    fn a_save_with_too_many_training_groups_can_drop_one() {
+        assert_eq!(ask_for_groups(7, 6), (None, 6));
+    }
+
+    /// Given a save with seven training groups, when an eighth is asked for, then it is refused
+    /// and the seven stay.
+    #[test]
+    fn a_save_with_too_many_training_groups_gets_no_more() {
+        let (refusal, kept) = ask_for_groups(7, 8);
+        assert!(refusal.is_some());
+        assert_eq!(kept, 7);
     }
 
     fn user_player_focus(state: &StateManager) -> Option<TrainingFocus> {

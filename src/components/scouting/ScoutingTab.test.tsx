@@ -288,6 +288,27 @@ describe("ScoutingTab", () => {
     expect(screen.getByText("No youth searches running")).toBeInTheDocument();
   });
 
+  /**
+   * Given a club with two scouts, one of them watching a player
+   * When the scouting page opens
+   * Then it counts one search of the two the club may run at once
+   */
+  it("shows how many searches the club's scouts may run at once", () => {
+    render(
+      <ScoutingTab
+        gameState={createGameState({
+          scouts: [createScout(), createScout({ id: "staff-2" })],
+          assignments: [
+            { id: "a1", scout_id: "staff-1", player_id: "player-1", days_remaining: 3 },
+          ],
+        })}
+        onGameUpdate={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("1 / 2")).toBeInTheDocument();
+  });
+
   it("sends a scout assignment and forwards the updated state", async () => {
     const updatedState = createGameState();
     const onGameUpdate = vi.fn();

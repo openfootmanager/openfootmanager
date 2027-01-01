@@ -16,6 +16,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 pub use kick_off_eleven::FieldedPlayer;
 pub(crate) use observation::AiObservation;
+pub use penalty::REGULATION_SHOOTOUT_KICKS;
 pub use short_side::{MIN_PLAYERS_ON_THE_PITCH, awarded_score};
 pub use substitution::SubstituteArrival;
 

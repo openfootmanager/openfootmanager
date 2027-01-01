@@ -57,6 +57,7 @@ use domain::league::{
     standings_in_order,
 };
 use domain::message::InboxMessage;
+use domain::news::NewsArticle;
 use domain::player::{
     ActiveLoan, CareerEntry, Footedness, Injury, LoanOffer, Player, PlayerAttributes, PlayerMedia,
     PlayerMoraleCore, PlayerMovementEntry, PlayerMovementKind, PlayerSeasonStats, PlayerTrait,
@@ -489,6 +490,31 @@ pub(crate) fn staff_for_reader<S: Serializer>(
     }))
 }
 
+/// A news article as a reader receives it: everything the game holds, and the season whose awards
+/// it presents.
+#[derive(Serialize, TS)]
+#[ts(rename = "NewsArticle")]
+pub(crate) struct ReaderNewsArticle<'a> {
+    #[serde(flatten)]
+    article: &'a NewsArticle,
+    /// The season whose awards it presents, which opens them as a ceremony; none for any other.
+    awards_season: Option<u32>,
+}
+
+/// News for a reader, in the game and in the feed. In the truthful scope, the articles as they are.
+pub(crate) fn news_for_reader<S: Serializer>(
+    news: &[NewsArticle],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    if readers_view().is_none() {
+        return news.serialize(serializer);
+    }
+    serializer.collect_seq(news.iter().map(|article| ReaderNewsArticle {
+        article,
+        awards_season: crate::news::awards_season(article),
+    }))
+}
+
 /// Someone's age as a reader receives it: whole years on `today`, or none when the date of birth
 /// cannot be read. A copy written for nobody has no day (`KnowledgeView::today`), so no ages.
 pub(crate) fn age_for_readers(today: Day, date_of_birth: &str) -> Option<i32> {
@@ -637,11 +663,15 @@ pub struct ReaderPlayer {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active_loan: Option<ActiveLoan>,
     pub morale_core: PlayerMoraleCore,
+    /// Whether he refuses to talk about a new contract with the manager today.
+    pub renewal_talks_blocked: bool,
     pub jersey_number: Option<u8>,
     pub movement_history: Vec<ReaderMovement>,
     pub wage: Option<u32>,
     pub contract_start: Option<String>,
     pub contract_end: Option<String>,
+    /// The last day a loan of him may end; none when no contract sets one.
+    pub latest_loan_end: Option<String>,
 }
 
 impl ReaderPlayer {
@@ -676,6 +706,11 @@ impl ReaderPlayer {
         };
         let contract_start = player.contract_start().map(str::to_owned);
         let contract_end = player.contract_end().map(str::to_owned);
+        let latest_loan_end = crate::transfers::latest_loan_end(&player)
+            .ok()
+            .flatten()
+            .map(Day::to_iso);
+        let renewal_talks_blocked = crate::contracts::has_active_manager_block(&player, today);
         // Every field by name, so a field added to `Player` does not compile here until the wire
         // decides what a reader receives of it.
         let Player {
@@ -763,6 +798,7 @@ impl ReaderPlayer {
             wage,
             contract_start,
             contract_end,
+            latest_loan_end,
             training_focus,
             transfer_listed,
             loan_listed,
@@ -770,6 +806,7 @@ impl ReaderPlayer {
             loan_offers,
             active_loan,
             morale_core,
+            renewal_talks_blocked,
             jersey_number,
         }
     }
@@ -880,7 +917,7 @@ mod tests {
     use domain::league::FixtureCompetition;
     use domain::manager::Manager;
     use domain::message::MessageContext;
-    use domain::player::Position;
+    use domain::player::{ContractRenewalState, Position, RenewalSessionStatus};
     use domain::staff::{StaffAttributes, StaffRole};
 
     fn player(id: &str, team_id: Option<&str>, potential: u8) -> Player {
@@ -1190,6 +1227,8 @@ mod tests {
             );
             let mut expected = serde_json::to_value(without_potential(player.clone())).unwrap();
             expected["age"] = 18.into();
+            expected["renewal_talks_blocked"] = false.into();
+            expected["latest_loan_end"] = "2029-06-30".into();
             assert_eq!(value["players"][index], expected, "{}", player.id);
         }
     }
@@ -1588,8 +1627,9 @@ mod tests {
 
     /// Given the club's own player
     /// When he is written as a reader's player and as the game holds him
-    /// Then the two are the same JSON but for his potential and the age only a reader is given: the
-    ///      wire type carries every field `Player` writes, so none is lost by mirroring it
+    /// Then the two are the same JSON but for his potential and what only a reader is given (his
+    ///      age, whether he talks about a renewal and how long he can be lent): the wire type
+    ///      carries every field `Player` writes, so none is lost by mirroring it
     #[test]
     fn a_reader_player_writes_every_field_a_player_does() {
         let own = player("own", Some("mine"), 88);
@@ -1598,6 +1638,8 @@ mod tests {
             serde_json::to_value(ReaderPlayer::of(&own, &KnowledgeView::of(&world()))).unwrap();
         let mut truth = serde_json::to_value(without_potential(own)).unwrap();
         truth["age"] = 18.into();
+        truth["renewal_talks_blocked"] = false.into();
+        truth["latest_loan_end"] = serde_json::Value::Null;
 
         assert_eq!(reader, truth);
     }
@@ -1710,11 +1752,19 @@ mod tests {
         assert_eq!(after["players"][0]["traits"], serde_json::json!([]));
     }
 
+    /// The fields of a player worked out for a reader, which the game and the save never hold.
+    const READER_ONLY: [&str; 4] = [
+        "market_value_to",
+        "age",
+        "renewal_talks_blocked",
+        "latest_loan_end",
+    ];
+
     /// Given the same world
     /// When it is written as the truthful form and as a reader's copy
     /// Then the two differ only in the potentials (his own and each season's), the Wonderkid
     ///      tags, wages, and the ratings and attributes the club does not know, which the truthful form
-    ///      gives as they are, and the ages, which only a reader is given
+    ///      gives as they are, and what only a reader is given (`READER_ONLY`)
     #[test]
     fn the_truthful_form_only_differs_in_private_player_fields() {
         let game = world();
@@ -1738,14 +1788,12 @@ mod tests {
             redacted["players"][index]["attributes"] =
                 serde_json::to_value(&player.attributes).unwrap();
             redacted["players"][index]["market_value"] = player.market_value.into();
-            redacted["players"][index]
-                .as_object_mut()
-                .unwrap()
-                .remove("market_value_to");
-            redacted["players"][index]
-                .as_object_mut()
-                .unwrap()
-                .remove("age");
+            for field in READER_ONLY {
+                redacted["players"][index]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove(field);
+            }
         }
         redacted["messages"][0]["context"]
             .as_object_mut()
@@ -2046,6 +2094,126 @@ mod tests {
         assert_eq!(saved[0].get("stage"), None);
         assert_eq!(truthful["competitions"][0]["knockout_rounds"], saved);
         assert_eq!(truthful["league"]["knockout_rounds"], saved);
+    }
+
+    fn article(id: &str) -> NewsArticle {
+        NewsArticle::new(
+            id.to_string(),
+            String::new(),
+            String::new(),
+            String::new(),
+            "2026-05-20".to_string(),
+            domain::news::NewsCategory::Editorial,
+        )
+    }
+
+    /// Given the article on the awards of season 2026 and another one
+    /// When the game is sent
+    /// Then the first names the season whose awards it presents, and the other none
+    #[test]
+    fn a_reader_receives_the_season_an_awards_article_presents() {
+        let mut game = world();
+        game.news = vec![article("season_awards_2026"), article("season_preview")];
+
+        let value = serde_json::to_value(&game).unwrap();
+
+        assert_eq!(value["news"][0]["awards_season"], 2026);
+        assert!(value["news"][1]["awards_season"].is_null());
+    }
+
+    /// Given the article on the awards of season 2026
+    /// When the news feed is sent
+    /// Then it names the season there too
+    #[test]
+    fn the_news_feed_gives_the_season_an_awards_article_presents() {
+        let mut game = world();
+        game.news = vec![article("season_awards_2026")];
+
+        let feed =
+            crate::slices::news::query_news_feed(&game, &crate::slices::news::NewsFeedQuery {});
+
+        let value = serde_json::to_value(feed).unwrap();
+        assert_eq!(value["articles"][0]["awards_season"], 2026);
+        assert_eq!(value["articles"][0]["id"], "season_awards_2026");
+    }
+
+    /// Given a player whose contract runs to 30 June 2029
+    /// When the game is sent
+    /// Then a loan of him may end that day at the latest
+    #[test]
+    fn a_loan_may_last_as_long_as_the_players_contract() {
+        let mut game = world();
+        record_contracts(&mut game.players[1]);
+
+        let value = serde_json::to_value(&game).unwrap();
+
+        assert_eq!(value["players"][1]["latest_loan_end"], "2029-06-30");
+    }
+
+    /// Given a player without a contract
+    /// When the game is sent
+    /// Then no day limits a loan of him
+    #[test]
+    fn no_day_limits_a_loan_of_a_player_without_a_contract() {
+        let value = serde_json::to_value(world()).unwrap();
+
+        assert!(value["players"][1]["latest_loan_end"].is_null());
+    }
+
+    /// Whether the screens are told that talks are blocked, on 15 September 2026, for a player whose
+    /// renewal state has this `status` and names this last day of a block.
+    fn renewal_talks_blocked(status: RenewalSessionStatus, until: Option<&str>) -> bool {
+        let mut game = world();
+        game.players[0].morale_core.renewal_state = Some(ContractRenewalState {
+            status,
+            manager_blocked_until: until.map(str::to_string),
+            ..ContractRenewalState::default()
+        });
+        let value = serde_json::to_value(&game).unwrap();
+        value["players"][0]["renewal_talks_blocked"]
+            .as_bool()
+            .unwrap()
+    }
+
+    /// Given a player who refuses to talk until today
+    /// When the game is sent
+    /// Then his talks are still blocked: the block holds through the day it names
+    #[test]
+    fn renewal_talks_are_blocked_through_the_day_the_block_ends() {
+        assert!(renewal_talks_blocked(
+            RenewalSessionStatus::Blocked,
+            Some("2026-09-15")
+        ));
+    }
+
+    /// Given a player whose refusal to talk ended yesterday
+    /// When the game is sent
+    /// Then his talks are open again
+    #[test]
+    fn renewal_talks_open_the_day_after_the_block_ends() {
+        assert!(!renewal_talks_blocked(
+            RenewalSessionStatus::Blocked,
+            Some("2026-09-14")
+        ));
+    }
+
+    /// Given a player who refuses to talk, with no day named
+    /// When the game is sent
+    /// Then his talks are blocked
+    #[test]
+    fn renewal_talks_are_blocked_when_the_block_names_no_day() {
+        assert!(renewal_talks_blocked(RenewalSessionStatus::Blocked, None));
+    }
+
+    /// Given a player in open talks, with a day in the future left over from an old block
+    /// When the game is sent
+    /// Then his talks are not blocked
+    #[test]
+    fn open_renewal_talks_are_not_blocked() {
+        assert!(!renewal_talks_blocked(
+            RenewalSessionStatus::Open,
+            Some("2099-01-01")
+        ));
     }
 
     fn scout(id: &str, date_of_birth: &str) -> Staff {

@@ -15,7 +15,8 @@ pub use event::{EventType, MatchEvent};
 pub use live_match::{
     FieldedPlayer, IncidentKind, LiveMatchState, MIN_PLAYERS_ON_THE_PITCH, MatchCommand,
     MatchIncident, MatchPhase, MatchSnapshot, MinuteResult, PenaltyShootoutSnapshot,
-    SetPieceTakers, ShootoutOrderSnapshot, SubstituteArrival, SubstitutionRecord, awarded_score,
+    REGULATION_SHOOTOUT_KICKS, SetPieceTakers, ShootoutOrderSnapshot, SubstituteArrival,
+    SubstitutionRecord, awarded_score,
 };
 pub use report::{GoalDetail, GoalSource, MatchReport, PlayerMatchStats, TeamStats};
 pub use shared::role_has_match_effect;

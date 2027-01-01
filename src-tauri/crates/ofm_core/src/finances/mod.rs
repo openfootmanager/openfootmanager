@@ -135,6 +135,8 @@ pub struct FacilityUpgradePreview {
 pub struct FinanceActionPreviews {
     pub board_support: Option<BoardSupportResult>,
     pub sponsor_pitch: Option<SponsorPitchPreview>,
+    /// The `be.error.finance.*` key a pitch would be refused with now; none when it may go ahead.
+    pub sponsor_pitch_refusal: Option<String>,
     pub marketing_campaign: Option<MarketingCampaignPreview>,
     pub facility_upgrades: Vec<FacilityUpgradePreview>,
     pub raise_wage: EnvelopeReallocationPreview,
@@ -952,25 +954,25 @@ fn sponsor_pitch_for(
     team: &Team,
     health: &FinanceHealth,
 ) -> Result<SponsorPitchPreview, String> {
-    if !sponsor_pitch_available(team, health) {
-        return Err("be.error.finance.sponsorPitchUnavailable".to_string());
-    }
-
-    if has_pending_sponsor_offer(game) {
-        return Err("be.error.finance.sponsorPitchPendingOffer".to_string());
-    }
-
-    let message_id = sponsor_pitch_message_id(game);
-    if crate::inbox::already_emitted(game, &message_id) {
-        return Err("be.error.finance.sponsorPitchAlreadyAttemptedToday".to_string());
-    }
-
     if team
         .sponsorship
         .as_ref()
         .is_some_and(|sponsorship| sponsorship.remaining_weeks > 0 && sponsorship.base_value > 0)
     {
         return Err("be.error.finance.sponsorPitchActiveSponsor".to_string());
+    }
+
+    if has_pending_sponsor_offer(game) {
+        return Err("be.error.finance.sponsorPitchPendingOffer".to_string());
+    }
+
+    if !sponsor_pitch_available(team, health) {
+        return Err("be.error.finance.sponsorPitchUnavailable".to_string());
+    }
+
+    let message_id = sponsor_pitch_message_id(game);
+    if crate::inbox::already_emitted(game, &message_id) {
+        return Err("be.error.finance.sponsorPitchAlreadyAttemptedToday".to_string());
     }
 
     let current_position = league_position(game, &team.id);
@@ -1062,10 +1064,12 @@ fn facility_upgrade_previews(
 
 pub fn finance_action_previews(game: &Game, team_id: &str) -> Option<FinanceActionPreviews> {
     let (team, health) = team_and_health(game, team_id).ok()?;
+    let sponsor_pitch = sponsor_pitch_for(game, team, &health);
 
     Some(FinanceActionPreviews {
         board_support: board_support_for(game, team, &health).ok(),
-        sponsor_pitch: sponsor_pitch_for(game, team, &health).ok(),
+        sponsor_pitch_refusal: sponsor_pitch.as_ref().err().cloned(),
+        sponsor_pitch: sponsor_pitch.ok(),
         marketing_campaign: marketing_campaign_for(team, &health, game.clock.today()).ok(),
         facility_upgrades: facility_upgrade_previews(team, &health),
         raise_wage: envelope_reallocation_preview(game, team_id, ENVELOPE_WAGE_STEP_WEEKLY),
@@ -1654,6 +1658,98 @@ mod tests {
         assert!(
             leader_pitch.weekly_amount > trailing_pitch.weekly_amount,
             "A stronger league position should improve sponsor pitch value when other club factors are equal"
+        );
+    }
+
+    fn sponsor_pitch_refusal(game: &Game) -> Option<String> {
+        super::finance_action_previews(game, "team1")
+            .unwrap()
+            .sponsor_pitch_refusal
+    }
+
+    fn without_money_trouble(mut game: Game) -> Game {
+        game.teams[0].finance = 50_000_000;
+        game.teams[0].wage_budget = 5_000_000;
+        game
+    }
+
+    fn with_a_sponsor(mut game: Game) -> Game {
+        game.teams[0].sponsorship = Some(domain::team::Sponsorship {
+            sponsor_name: "Acme Corp".to_string(),
+            base_value: 125_000,
+            remaining_weeks: 8,
+            bonus_criteria: vec![],
+        });
+        game
+    }
+
+    fn with_an_offer_to_answer(mut game: Game) -> Game {
+        game.messages
+            .push(crate::random_events::sponsor_offer_message(
+                "sponsor_2026-02-10",
+                "Alpha FC",
+                "Acme Corp",
+                100_000,
+                "2026-02-10",
+            ));
+        game
+    }
+
+    /// Given a club short of money, with no sponsor and no offer to answer
+    /// When its finances are read
+    /// Then no reason stands against a sponsor pitch
+    #[test]
+    fn nothing_refuses_a_sponsor_pitch_the_club_may_make() {
+        assert_eq!(sponsor_pitch_refusal(&make_game()), None);
+    }
+
+    /// Given a club with a sponsor already, and no money trouble either
+    /// When its finances are read
+    /// Then the reason against a pitch is the sponsor it has
+    #[test]
+    fn a_pitch_is_refused_for_the_sponsor_the_club_has() {
+        let game = with_a_sponsor(without_money_trouble(make_game()));
+
+        assert_eq!(
+            sponsor_pitch_refusal(&game).as_deref(),
+            Some("be.error.finance.sponsorPitchActiveSponsor")
+        );
+    }
+
+    /// Given a club without money trouble that has a sponsor's offer to answer
+    /// When its finances are read
+    /// Then the reason against a pitch is that offer
+    #[test]
+    fn a_pitch_is_refused_for_the_offer_still_to_answer() {
+        let game = with_an_offer_to_answer(without_money_trouble(make_game()));
+
+        assert_eq!(
+            sponsor_pitch_refusal(&game).as_deref(),
+            Some("be.error.finance.sponsorPitchPendingOffer")
+        );
+    }
+
+    /// Given a club with both a sponsor and another's offer to answer
+    /// When its finances are read
+    /// Then the sponsor it has is the reason given
+    #[test]
+    fn the_sponsor_the_club_has_comes_before_an_offer_to_answer() {
+        let game = with_an_offer_to_answer(with_a_sponsor(make_game()));
+
+        assert_eq!(
+            sponsor_pitch_refusal(&game).as_deref(),
+            Some("be.error.finance.sponsorPitchActiveSponsor")
+        );
+    }
+
+    /// Given a club without money trouble, sponsor or offer
+    /// When its finances are read
+    /// Then the reason against a pitch is that it does not need one
+    #[test]
+    fn a_pitch_is_refused_to_a_club_without_money_trouble() {
+        assert_eq!(
+            sponsor_pitch_refusal(&without_money_trouble(make_game())).as_deref(),
+            Some("be.error.finance.sponsorPitchUnavailable")
         );
     }
 

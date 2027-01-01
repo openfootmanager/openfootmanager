@@ -110,6 +110,7 @@ const REQUIRED_KEYS = [
   "be.error.unknownTrainingFocus",
   "be.error.unknownTrainingIntensity",
   "be.error.unknownTrainingSchedule",
+  "be.error.tooManyTrainingGroups",
   "be.error.unknownMatchMode",
   "be.error.unknownTacticsValue",
   "be.error.customTactic.invalidFormation",

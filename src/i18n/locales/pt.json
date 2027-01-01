@@ -1177,7 +1177,7 @@
       "assignPlayer": "Atribuir ao grupo",
       "removePlayer": "Remover do grupo",
       "playerCount": "{{count}} jogador(es)",
-      "maxGroups": "Máximo de 5 grupos de treino permitidos.",
+      "maxGroups": "Máximo de {{max}} grupos de treino permitidos.",
       "defaultGroupNames": {
         "0": "Defesas",
         "1": "Médios",
@@ -3106,6 +3106,7 @@
       "unknownTrainingFocus": "Foco do treino desconhecido",
       "unknownTrainingIntensity": "Intensidade de treino desconhecida",
       "unknownTrainingSchedule": "Plano de treino desconhecido",
+      "tooManyTrainingGroups": "Um clube pode ter no máximo {{max}} grupos de treino.",
       "unknownMatchMode": "Modo de jogo desconhecido",
       "unknownTacticsValue": "Definição tática desconhecida",
       "competitionNotFound": "Competição não encontrada",

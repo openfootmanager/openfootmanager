@@ -1177,7 +1177,7 @@
       "assignPlayer": "Zur Gruppe zuweisen",
       "removePlayer": "Aus Gruppe entfernen",
       "playerCount": "{{count}} Spieler",
-      "maxGroups": "Maximal 5 Trainingsgruppen erlaubt.",
+      "maxGroups": "Maximal {{max}} Trainingsgruppen erlaubt.",
       "defaultGroupNames": {
         "0": "Verteidiger",
         "1": "Mittelfeldspieler",
@@ -3106,6 +3106,7 @@
       "unknownTrainingFocus": "Unbekannter Trainingsfokus",
       "unknownTrainingIntensity": "Unbekannte Trainingsintensität",
       "unknownTrainingSchedule": "Unbekannter Trainingsplan",
+      "tooManyTrainingGroups": "Ein Verein kann höchstens {{max}} Trainingsgruppen haben.",
       "unknownMatchMode": "Unbekannter Spielmodus",
       "unknownTacticsValue": "Unbekannte Taktikeinstellung",
       "competitionNotFound": "Wettbewerb nicht gefunden",

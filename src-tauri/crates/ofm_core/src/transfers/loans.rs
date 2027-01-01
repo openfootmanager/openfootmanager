@@ -385,21 +385,22 @@ pub(crate) fn parse_valid_loan_end_date(current_date: Day, end_date: &str) -> Re
 
     Ok(end_date)
 }
+/// The last day a loan of `player` may end: his contract's own last day, or none when he has no
+/// contract to outlast. An error when that day cannot be read.
+pub(crate) fn latest_loan_end(player: &Player) -> Result<Option<Day>, String> {
+    player
+        .contract_end()
+        .map(|end| Day::parse_lenient(end).ok_or_else(|| ERR_INVALID_LOAN_END_DATE.to_string()))
+        .transpose()
+}
 pub(crate) fn validate_loan_end_before_contract(
-    player: &domain::player::Player,
+    player: &Player,
     loan_end_date: Day,
 ) -> Result<(), String> {
-    let Some(contract_end) = player.contract_end() else {
-        return Ok(());
-    };
-    let contract_end_date =
-        Day::parse_lenient(contract_end).ok_or_else(|| ERR_INVALID_LOAN_END_DATE.to_string())?;
-
-    if loan_end_date > contract_end_date {
-        return Err(ERR_INVALID_LOAN_END_DATE.to_string());
+    match latest_loan_end(player)? {
+        Some(latest) if loan_end_date > latest => Err(ERR_INVALID_LOAN_END_DATE.to_string()),
+        _ => Ok(()),
     }
-
-    Ok(())
 }
 fn minimum_loan_wage_contribution_pct(
     player: &Player,
