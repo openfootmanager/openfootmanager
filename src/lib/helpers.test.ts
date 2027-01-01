@@ -199,6 +199,36 @@ describe("calcAge", () => {
     });
     expect(calcAge("2000-06-01")).toBe(27);
   });
+
+  const ageOn = (today: string, dateOfBirth: string) => {
+    useGameStore.setState({
+      gameState: { clock: { current_date: today } } as unknown as GameStateData,
+    });
+    return calcAge(dateOfBirth);
+  };
+
+  /** Given a birthday today, when the age is shown, then the new age counts from the day itself. */
+  it("counts the birthday from its own day", () => {
+    expect(ageOn("2027-06-15", "2000-06-15")).toBe(27);
+  });
+
+  /** Given a birthday tomorrow, when the age is shown, then it is still the younger one. */
+  it("keeps the younger age on the eve of the birthday", () => {
+    expect(ageOn("2027-06-14", "2000-06-15")).toBe(26);
+  });
+
+  /** Given a birth on 29 February, when the year has none, then the age changes on 1 March. */
+  it("ages someone born on 29 February on 1 March in a common year", () => {
+    expect(ageOn("2027-02-28", "2000-02-29")).toBe(26);
+    expect(ageOn("2027-03-01", "2000-02-29")).toBe(27);
+    expect(ageOn("2028-02-29", "2000-02-29")).toBe(28);
+  });
+
+  /** Given a birth date nobody can read or none, when the age is shown, then it is no number. */
+  it("gives no number for a birth date that cannot be read", () => {
+    expect(ageOn("2027-06-15", "garbage")).toBeNaN();
+    expect(ageOn("2027-06-15", "")).toBeNaN();
+  });
 });
 
 describe("formatVal", () => {

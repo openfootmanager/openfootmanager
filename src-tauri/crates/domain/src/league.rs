@@ -1027,6 +1027,44 @@ mod tests {
             ["best_difference", "more_goals", "fewer_goals", "lowest"]
         );
     }
+
+    fn order_of(standings: Vec<StandingEntry>) -> Vec<String> {
+        sort_standings(standings)
+            .into_iter()
+            .map(|entry| entry.team_id)
+            .collect()
+    }
+
+    /// Given two clubs level on points, when the table is sorted, then the better goal difference
+    /// leads although the other scored more.
+    #[test]
+    fn a_tie_on_points_goes_to_the_goal_difference() {
+        let table = vec![entry("scored_more", 1, 9, 7), entry("better", 1, 4, 1)];
+        assert_eq!(order_of(table), ["better", "scored_more"]);
+    }
+
+    /// Given two clubs level on points and goal difference, when the table is sorted, then the one
+    /// that scored more leads.
+    #[test]
+    fn a_tie_on_goal_difference_goes_to_the_goals_scored() {
+        let table = vec![entry("fewer", 1, 2, 1), entry("more", 1, 5, 4)];
+        assert_eq!(order_of(table), ["more", "fewer"]);
+    }
+
+    /// Given clubs level on everything, when the table is sorted, then they keep the order they
+    /// came in, whichever that was: no name or id decides it.
+    #[test]
+    fn clubs_level_on_everything_keep_the_order_they_came_in() {
+        let level = |team| entry(team, 1, 2, 1);
+        assert_eq!(
+            order_of(vec![level("b"), level("c"), level("a")]),
+            ["b", "c", "a"]
+        );
+        assert_eq!(
+            order_of(vec![level("a"), level("b"), level("c")]),
+            ["a", "b", "c"]
+        );
+    }
 }
 
 #[cfg(test)]
