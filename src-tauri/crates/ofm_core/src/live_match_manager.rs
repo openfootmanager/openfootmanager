@@ -205,9 +205,22 @@ impl LiveMatchSession {
         // Apply AI decisions for non-user sides (only during playing phases)
         if !result.is_finished {
             self.apply_ai_decisions();
+            self.assistant_fills_the_users_goal();
         }
 
         Ok(result)
+    }
+
+    /// The user's side may not play on without a goalkeeper, and nothing asks the manager who
+    /// goes in goal yet (#1843, part 3, replaces this). Until then the assistant puts the best
+    /// outfielder there. It spends no substitution: whether the reserve keeper comes on stays the
+    /// manager's choice.
+    fn assistant_fills_the_users_goal(&mut self) {
+        if let Some(side) = self.user_side
+            && let Some(order) = self.match_state.order_a_stand_in(side)
+        {
+            self.apply_ai_command(side, order);
+        }
     }
 
     /// Everyone the minute hurt badly enough leaves the pitch, on either side and in every match.
@@ -1506,6 +1519,32 @@ mod tests {
             },
         );
         assert_substitute_keeper_role(&session);
+    }
+
+    /// Given the user's goalkeeper off injured with a reserve keeper on the bench,
+    /// When the assistant fills the goal,
+    /// Then an outfielder is in goal and the reserve keeper is still the manager's to bring on; for
+    ///      a side the user does not manage, the assistant does nothing.
+    #[test]
+    fn the_assistant_puts_an_outfielder_in_the_users_goal_and_spends_no_substitution() {
+        use engine::{Position, Side};
+        for (user_side, in_goal) in [(Side::Away, Some("away-1")), (Side::Home, None)] {
+            let mut session = formation_role_fixture();
+            session.user_side = Some(user_side);
+            session.step().unwrap();
+            let keeper = session.match_state.team(Side::Away).players[0].id.clone();
+            session.match_state.take_off_injured(Side::Away, &keeper);
+
+            session.assistant_fills_the_users_goal();
+
+            let snapshot = session.match_state.snapshot();
+            let players = &snapshot.away_team.players;
+            let now_in_goal = players
+                .iter()
+                .find(|player| player.position == Position::Goalkeeper && player.id != keeper);
+            assert_eq!(now_in_goal.map(|player| player.id.as_str()), in_goal);
+            assert!(snapshot.substitutions.is_empty());
+        }
     }
 
     /// Given the user's goalkeeper off injured and a full-back on an attacking role,

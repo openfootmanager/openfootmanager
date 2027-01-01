@@ -161,6 +161,12 @@ pub fn ai_decide<R: Rng>(
     // `MatchSnapshot`s — see `live_match::observation` for what that cost.
     let obs = match_state.observe(side);
 
+    // No substitute may come on once extra time is over, but a shootout needs somebody in goal.
+    let shootout_next = obs.phase == MatchPhase::ExtraTimeEnd && obs.goal_diff == 0;
+    if shootout_next || obs.phase == MatchPhase::PenaltyShootout {
+        return match_state.order_a_stand_in(side).into_iter().collect();
+    }
+
     // The manager is present while the match is being played and while it is
     // paused for an interval; not before the kick-off, and not once it is over.
     match obs.phase {
@@ -175,7 +181,12 @@ pub fn ai_decide<R: Rng>(
 
     let taking_stock = takes_stock(&obs, profile);
 
-    if obs.subs_made < obs.max_subs
+    if !obs.keeper_on_pitch {
+        // Nobody in goal is not a decision, it is an emergency, and it does not wait for a
+        // checkpoint or for anything else he might do with a substitution.
+        let reserve = bring_on_a_keeper(&obs, profile, rng);
+        commands.extend(reserve.or_else(|| match_state.order_a_stand_in(side)));
+    } else if obs.subs_made < obs.max_subs
         && let Some(sub_cmd) = consider_substitution(&obs, profile, taking_stock, rng)
     {
         commands.push(sub_cmd);
@@ -217,12 +228,6 @@ fn consider_substitution<R: Rng>(
         return None;
     }
 
-    // Nobody in goal is not a decision, it is an emergency, and it does not
-    // wait for a checkpoint or for anything else on this list.
-    if let Some(cmd) = put_someone_in_goal(obs, profile, rng) {
-        return Some(cmd);
-    }
-
     // A player off injured is a gap until somebody comes on for him.
     if let Some(cmd) = replace_the_injured(obs) {
         return Some(cmd);
@@ -255,22 +260,18 @@ fn chasing(obs: &AiObservation<'_>) -> bool {
     obs.goal_diff <= -2 || (obs.goal_diff == -1 && obs.minute >= CHASE_ONE_GOAL_FROM)
 }
 
-/// There is no goalkeeper left on the pitch. Somebody has to go in.
-///
-/// The AI had no branch for this at all — the exhaustion search skips
-/// goalkeepers by design, and the other two are about outfield shape — so a side
-/// that lost its keeper played out the match with `pick_goalkeeper` falling
-/// through to whoever happened to be first in the list.
+/// There is no goalkeeper left on the pitch: the reserve comes on, while the side can still make
+/// a substitution and has one on the bench.
 ///
 /// Whoever is already off injured makes way first, the keeper before anyone: it costs the side
 /// nobody. Otherwise who makes way is the same question as anywhere else, asked of a shorter
 /// list: a side down to ten and without a keeper is not taking a defender off.
-fn put_someone_in_goal<R: Rng>(
+fn bring_on_a_keeper<R: Rng>(
     obs: &AiObservation<'_>,
     profile: &AiProfile,
     rng: &mut R,
 ) -> Option<MatchCommand> {
-    if obs.keeper_on_pitch {
+    if !obs.can_substitute() {
         return None;
     }
 
@@ -1080,6 +1081,117 @@ mod serious_injury_tests {
             change_made(&state),
             Some(("h_gk".to_string(), "h_sub_gk".to_string()))
         );
+    }
+
+    /// Who the home manager orders into goal from the outfield, as he looks at the match now.
+    fn ordered_into_goal(state: &LiveMatchState) -> Option<String> {
+        let commands = ai_decide(
+            state,
+            Side::Home,
+            &manager(),
+            &mut StdRng::seed_from_u64(1843),
+        );
+        commands.into_iter().find_map(|command| match command {
+            MatchCommand::PutInGoal { player_id, .. } => Some(player_id),
+            _ => None,
+        })
+    }
+
+    /// Given the goalkeeper off, by a red card or injured, and a bench without a keeper,
+    /// When the manager looks at the match,
+    /// Then the best outfielder at keeping goal goes in, and nobody comes on before that.
+    #[test]
+    fn the_best_outfielder_goes_in_goal_without_a_reserve_keeper() {
+        for injured in [false, true] {
+            let mut home = full_side("h");
+            home.players[7].reflexes = 90;
+            let mut state = LiveMatchState::new(
+                home,
+                full_side("a"),
+                MatchConfig::default(),
+                vec![player("h_sub", Position::Midfielder)],
+                vec![],
+                false,
+            );
+            let mut rng = StdRng::seed_from_u64(1843);
+            state.step_minute(&mut rng).unwrap();
+            if injured {
+                state.take_off_injured(Side::Home, "h_gk");
+            } else {
+                state.test_send_off("h_gk");
+            }
+
+            assert_eq!(ordered_into_goal(&state), Some("h_mid2".to_string()));
+            assert_eq!(change_made(&state), None);
+        }
+    }
+
+    /// Given the goalkeeper sent off with a reserve keeper on the bench but no substitution left,
+    /// When the manager looks at the match,
+    /// Then an outfielder goes in goal.
+    #[test]
+    fn an_outfielder_goes_in_goal_when_the_reserve_keeper_cannot_come_on() {
+        let mut bench: Vec<PlayerData> = (0..5)
+            .map(|n| player(&format!("h_sub{n}"), Position::Midfielder))
+            .collect();
+        bench.push(player("h_sub_gk", Position::Goalkeeper));
+        let mut state = first_half(bench);
+        for (n, off) in ["h_mid0", "h_mid1", "h_mid2", "h_mid3", "h_fwd0"]
+            .into_iter()
+            .enumerate()
+        {
+            state
+                .apply_command(MatchCommand::Substitute {
+                    side: Side::Home,
+                    player_off_id: off.into(),
+                    player_on_id: format!("h_sub{n}"),
+                })
+                .unwrap();
+        }
+        state.test_send_off("h_gk");
+
+        assert_eq!(change_made(&state), None);
+        assert_eq!(ordered_into_goal(&state), Some("h_def0".to_string()));
+    }
+
+    /// Given a level match whose home keeper goes off in the last minute of extra time, with a
+    ///       reserve keeper on the bench,
+    /// When the manager looks at the match before the shootout, which no substitute may join,
+    /// Then an outfielder goes in goal, and kicks last, as a goalkeeper does.
+    #[test]
+    fn an_outfielder_keeps_goal_in_the_shootout_after_the_keeper_goes_off() {
+        let mut state = LiveMatchState::new(
+            full_side("h"),
+            full_side("a"),
+            MatchConfig {
+                foul_probability: 0.0,
+                penalty_probability: 0.0,
+                yellow_card_probability: 0.0,
+                ..MatchConfig::default()
+            },
+            vec![player("h_sub_gk", Position::Goalkeeper)],
+            vec![],
+            true,
+        );
+        let mut rng = StdRng::seed_from_u64(1843);
+        while state.phase() != MatchPhase::ExtraTimeEnd {
+            state.step_minute(&mut rng).unwrap();
+            state.test_set_score(0, 0);
+        }
+        state.take_off_injured(Side::Home, "h_gk");
+
+        let stand_in = ordered_into_goal(&state).expect("somebody goes in goal");
+        state
+            .apply_command(MatchCommand::PutInGoal {
+                side: Side::Home,
+                player_id: stand_in.clone(),
+            })
+            .unwrap();
+        state.step_minute(&mut rng).unwrap();
+
+        assert_eq!(state.phase(), MatchPhase::PenaltyShootout);
+        let order = state.shootout_order(Side::Home).unwrap().player_ids;
+        assert_eq!((order.len(), order.last()), (10, Some(&stand_in)));
     }
 
     /// Given the goalkeeper sent off while a defender is off injured,

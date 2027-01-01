@@ -1,6 +1,6 @@
 //! Who keeps goal for a side, and how an outfield player comes to.
 
-use super::LiveMatchState;
+use super::{LiveMatchState, MatchCommand};
 use crate::types::{PlayerData, PlayerRole, Position, Side};
 
 /// Who is in goal when a substitute comes on.
@@ -54,6 +54,27 @@ impl LiveMatchState {
         self.move_to_line(side, goal, Position::Goalkeeper);
         self.clear_formation_slots(side);
         Ok(())
+    }
+
+    /// The order that puts somebody from the outfield in goal while `side` has nobody there: the
+    /// best on handling, reflexes and positioning together, the first by id of equals. `None` with
+    /// a keeper on, or with nobody left on the pitch.
+    pub fn order_a_stand_in(&self, side: Side) -> Option<MatchCommand> {
+        if self.keeper_on_the_pitch(side).is_some() {
+            return None;
+        }
+        let in_goal = |player: &PlayerData| {
+            u16::from(player.handling) + u16::from(player.reflexes) + u16::from(player.positioning)
+        };
+        self.team_ref(side)
+            .players
+            .iter()
+            .filter(|player| self.is_on_the_pitch(side, &player.id))
+            .min_by(|a, b| in_goal(b).cmp(&in_goal(a)).then_with(|| a.id.cmp(&b.id)))
+            .map(|best| MatchCommand::PutInGoal {
+                side,
+                player_id: best.id.clone(),
+            })
     }
 
     /// `stand_in` hands the goal to the goalkeeper who has just come on at `keeper_index`, and
@@ -183,6 +204,30 @@ mod tests {
                     < kick_off().effective_midfield(Side::Home) * 0.8
             );
         }
+    }
+
+    /// Given a side without a keeper, whose best three in goal are a forward who is off injured,
+    ///       then two midfielders with the same total from different attributes,
+    /// When a stand-in is asked for,
+    /// Then it is the midfielder first by id, though the other comes first in the eleven; and with
+    ///      a keeper on, nobody.
+    #[test]
+    fn the_stand_in_is_the_best_on_the_pitch_at_keeping_goal() {
+        let ordered = |state: &LiveMatchState| match state.order_a_stand_in(Side::Home) {
+            Some(MatchCommand::PutInGoal { player_id, .. }) => Some(player_id),
+            _ => None,
+        };
+        let mut state = kick_off();
+        assert_eq!(ordered(&state), None);
+        state.home.players.swap(6, 7);
+        for (index, reflexes, handling) in [(6, 90, 70), (7, 70, 90), (9, 99, 99)] {
+            state.home.players[index].reflexes = reflexes;
+            state.home.players[index].handling = handling;
+        }
+        state.take_off_injured(Side::Home, "h_fwd0");
+        state.test_send_off("h_gk");
+
+        assert_eq!(ordered(&state), Some("h_mid1".to_string()));
     }
 
     /// Given a side whose keeper is on the pitch,
