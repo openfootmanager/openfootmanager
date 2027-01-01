@@ -895,7 +895,7 @@ mod tests {
         game.world_year.last_rollover_on = None;
         let mut partner = division(
             "eng-2",
-            "BR",
+            "FR",
             1,
             SECOND,
             Day::from_ymd(2028, 12, 5).unwrap(),
