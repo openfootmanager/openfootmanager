@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type RefObject, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../ui";
@@ -10,6 +10,8 @@ interface AbandonedMatchNoticeProps {
   awayName: string;
   /** Leaves the match screen. Only there is the notice news, so only there is it read out. */
   onContinue?: () => void;
+  /** The Continue button, for a screen that has to put the focus on it. */
+  continueRef?: RefObject<HTMLButtonElement | null>;
 }
 
 /** Why a match ended before its time, and what that did to the result. */
@@ -18,6 +20,7 @@ export function AbandonedMatchNotice({
   homeName,
   awayName,
   onContinue,
+  continueRef,
 }: AbandonedMatchNoticeProps) {
   const { t } = useTranslation();
   const [leaving, setLeaving] = useState(false);
@@ -43,6 +46,7 @@ export function AbandonedMatchNotice({
       </div>
       {onContinue && (
         <Button
+          ref={continueRef}
           type="button"
           disabled={leaving}
           onClick={() => {

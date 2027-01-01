@@ -124,13 +124,17 @@ export default function MatchLive({
   });
 
   // A dialog gives the focus back to what opened it. One that the match itself opened, or that
-  // another dialog did, has nothing to give it back to, so the speed control takes it.
+  // another dialog did, has nothing to give it back to, so the next thing to press takes it: the
+  // way on from an abandoned match, or else the speed control.
   const pauseRef = useRef<HTMLButtonElement>(null);
+  const continueRef = useRef<HTMLButtonElement>(null);
   const wasHeld = useRef(held);
   useEffect(() => {
     const released = wasHeld.current && !held;
     wasHeld.current = held;
-    if (released && document.activeElement === document.body) pauseRef.current?.focus();
+    if (released && document.activeElement === document.body) {
+      (continueRef.current ?? pauseRef.current)?.focus();
+    }
   }, [held]);
 
   return (
@@ -156,6 +160,7 @@ export default function MatchLive({
             homeName={snapshot.home_team.name}
             awayName={snapshot.away_team.name}
             onContinue={onFullTime}
+            continueRef={continueRef}
           />
         </div>
       )}

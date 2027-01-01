@@ -126,6 +126,13 @@ function renderLive(overrides: Partial<React.ComponentProps<typeof MatchLive>> =
         </ThemeProvider>,
       );
     },
+    rerenderSnapshot(snapshot: MatchSnapshot) {
+      view.rerender(
+        <ThemeProvider>
+          <MatchLive {...props} snapshot={snapshot} />
+        </ThemeProvider>,
+      );
+    },
   };
 }
 
@@ -276,6 +283,28 @@ describe("MatchLive", () => {
     fireEvent.click(within(notice).getByRole("button", { name: "match.continue" }));
 
     expect(onFullTime).toHaveBeenCalledOnce();
+  });
+
+  /**
+   * Given the substitutions open when the match is abandoned
+   * When the board closes by itself
+   * Then the focus is on the notice's Continue, not on the speed control behind it.
+   */
+  it("puts the focus on Continue when an abandoned match closes the board", () => {
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "get_live_player_status" ? { players: {} } : [],
+    );
+    const { rerenderSnapshot } = renderLive();
+    const subs = screen.getByRole("button", { name: /match\.subs/ });
+    subs.focus();
+    fireEvent.click(subs);
+    expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement);
+
+    rerenderSnapshot({ ...SNAPSHOT, phase: "Finished", events: [ABANDONED] });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const notice = screen.getByRole("alert");
+    expect(within(notice).getByRole("button", { name: "match.continue" })).toHaveFocus();
   });
 
   /** Given older plays are being read, when new plays arrive, then the reading position stays put. */
