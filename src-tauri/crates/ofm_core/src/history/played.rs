@@ -13,7 +13,8 @@ use crate::morale::NEUTRAL_MORALE;
 use crate::stable_hash::stable_hash;
 use crate::turn::missed_days::{Progress, next_unplayed_day, play_past_season};
 use domain::date::Day;
-use domain::player::{Injury, Player, PlayerMoraleCore, SquadRole};
+use domain::player::{Injury, Player, PlayerMoraleCore, Position, SquadRole};
+use std::collections::HashMap;
 use std::panic::resume_unwind;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
@@ -24,7 +25,7 @@ const LONGEST_SEASON_DAYS: i64 = 500;
 
 const ADULT_AGE: i32 = 18;
 
-/// Nobody younger on 1 July plays that season while his club has eleven others.
+/// Nobody younger on 1 July plays that season while his club has eleven others, a keeper among them.
 const LEAST_PLAYING_AGE: i32 = 16;
 
 /// What the `seasons` seasons before `start_year` leave on `world`, the oldest first. The world itself
@@ -131,6 +132,7 @@ fn set_back(copy: &mut Game, year: i32) {
         make_ready(player);
         hold_back_the_young(player, year);
     }
+    let_the_oldest_keepers_play(&mut copy.players);
     for team in &mut copy.teams {
         team.form.clear();
     }
@@ -167,6 +169,28 @@ fn hold_back_the_young(player: &mut Player, year: i32) {
     }
 }
 
+/// Heals the oldest goalkeeper of each club, who is hurt only when all its keepers were too young.
+/// Without him an outfield player would be in goal all season.
+fn let_the_oldest_keepers_play(players: &mut [Player]) {
+    let mut oldest: HashMap<&str, usize> = HashMap::new();
+    for (index, player) in players.iter().enumerate() {
+        if player.natural_position != Position::Goalkeeper {
+            continue;
+        }
+        let Some(club) = player.team_id.as_deref() else {
+            continue;
+        };
+        let keeper = oldest.entry(club).or_insert(index);
+        if player.date_of_birth < players[*keeper].date_of_birth {
+            *keeper = index;
+        }
+    }
+    let oldest: Vec<usize> = oldest.into_values().collect();
+    for index in oldest {
+        players[index].injury = None;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{play_on_a_copy, play_past_seasons};
@@ -177,7 +201,7 @@ mod tests {
     use crate::player_identity::upgrade_game_player_identities;
     use crate::schedule::league_table_legs;
     use domain::league::CompetitionType;
-    use domain::player::{PlayerAttributes, Position, SquadRole};
+    use domain::player::{Player, PlayerAttributes, Position, SquadRole};
     use std::collections::{BTreeSet, HashMap};
 
     const LAST_SEASON: i32 = START_YEAR - 1;
@@ -364,6 +388,34 @@ mod tests {
         let played = play_on_a_copy(&world, LAST_SEASON);
 
         assert_ne!(clubs_that_fielded(&played, SEVENTEEN), BTreeSet::new());
+        assert_eq!(clubs_that_fielded(&played, FOURTEEN), BTreeSet::new());
+    }
+
+    /// Given a club of grown players whose keepers were all under sixteen when the last season began,
+    ///       one of them fifteen and the others fourteen
+    /// When that season is played
+    /// Then the one of fifteen keeps goal, and no other boy plays
+    #[test]
+    fn a_club_whose_keepers_are_all_boys_plays_the_oldest() {
+        const FIFTEEN: &str = "2017-01-01";
+        let mut world = world_of_ages(100, 0);
+        let club = club_of(&world, "ENG");
+        let mut keepers: Vec<&mut Player> = world
+            .players
+            .iter_mut()
+            .filter(|player| player.team_id.as_ref() == Some(&club))
+            .filter(|player| player.natural_position == Position::Goalkeeper)
+            .collect();
+        assert!(keepers.len() > 1);
+        for keeper in &mut keepers {
+            keeper.date_of_birth = FOURTEEN.to_string();
+        }
+        keepers.last_mut().expect("a keeper").date_of_birth = FIFTEEN.to_string();
+
+        let played = play_on_a_copy(&world, LAST_SEASON);
+
+        let fielded = clubs_that_fielded(&played, FIFTEEN);
+        assert_eq!(fielded, BTreeSet::from([club.as_str()]));
         assert_eq!(clubs_that_fielded(&played, FOURTEEN), BTreeSet::new());
     }
 
