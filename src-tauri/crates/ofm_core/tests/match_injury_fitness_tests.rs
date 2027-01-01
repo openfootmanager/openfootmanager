@@ -7,7 +7,7 @@ use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, Standin
 use domain::manager::Manager;
 use domain::player::{Player, PlayerAttributes, Position};
 use domain::team::Team;
-use engine::{EventType, MatchReport, MatchSnapshot, Side};
+use engine::{EventType, MatchPhase, MatchReport, MatchSnapshot, MinuteResult, Side};
 use ofm_core::clock::GameClock;
 use ofm_core::game::Game;
 use ofm_core::live_match_manager::{self, MatchMode};
@@ -290,7 +290,8 @@ fn a_seriously_injured_players_minutes_end_when_he_is_hurt() {
 
 /// Given matches in which players are seriously hurt with a few minutes left or more,
 /// When the AI manages both sides,
-/// Then it has brought somebody on for each of them, unless it had no substitution left.
+/// Then it has brought somebody on for each of them, unless it had no substitution left when he was
+///      hurt, or spent its last ones on others off injured.
 #[test]
 fn the_ai_replaces_every_seriously_injured_player_it_can() {
     let mut replaced = 0;
@@ -307,13 +308,17 @@ fn the_ai_replaces_every_seriously_injured_player_it_can() {
                 .substitutions
                 .iter()
                 .any(|change| change.player_off_id == hurt.player_id);
-            let changes_made = match hurt.side {
-                Side::Home => look.home_subs_made,
-                Side::Away => look.away_subs_made,
-            };
+            let spent_without_him = look
+                .substitutions
+                .iter()
+                .filter(|change| change.side == hurt.side && change.player_off_id != hurt.player_id)
+                .filter(|change| {
+                    change.minute < hurt.minute || look.injured_off.contains(&change.player_off_id)
+                })
+                .count();
             assert!(
-                was_replaced || changes_made == look.max_subs,
-                "seed {seed}: nobody came on for {}",
+                was_replaced || spent_without_him == usize::from(look.max_subs),
+                "seed {seed}: nobody came on for {}, with {spent_without_him} substitutions spent",
                 hurt.player_id
             );
             replaced += u32::from(was_replaced);
@@ -322,38 +327,91 @@ fn the_ai_replaces_every_seriously_injured_player_it_can() {
     assert!(replaced > 5, "only {replaced} replaced");
 }
 
-/// Given live matches the user manages at home, and the same ones watched as a spectator,
+/// A match played in steps of more minutes than a half has: the minutes of each step, and the match
+/// at its end. In a live one the manager plays on after every loss, with an outfielder in an empty
+/// goal.
+fn played_in_long_steps(seed: u64, mode: MatchMode) -> (Vec<Vec<MinuteResult>>, MatchSnapshot) {
+    let mut session = live_match_manager::kick_off_live_match(&mut game(seed), 0, mode, false)
+        .expect("the fixture starts");
+    let mut steps = Vec::new();
+    while !session.is_finished() {
+        let order = session.match_state.order_a_stand_in(Side::Home);
+        if let Some(order) = order.filter(|_| mode == MatchMode::Live) {
+            session.apply_command(order).unwrap();
+        }
+        steps.push(session.step_many(500).unwrap());
+    }
+    (steps, session.snapshot())
+}
+
+fn is_an_interval_or_the_end(minute: &MinuteResult) -> bool {
+    minute.is_finished || minute.phase == MatchPhase::HalfTime
+}
+
+/// Given live matches the user manages at home,
 /// When each is played on in steps of more minutes than a half has,
-/// Then every step of a live one ends at the minute his side lost a player, or at a phase that
-///      needs him, and a spectator's ends at nothing else than the phase.
+/// Then every step ends in the minute a player of his own side was lost, at half-time, or with the
+///      match.
 #[test]
 fn a_long_step_stops_at_the_minute_the_manager_loses_a_player() {
-    for (mode, stops_for_losses) in [(MatchMode::Live, true), (MatchMode::Spectator, false)] {
-        let mut stopped_for_a_loss = 0;
-        for seed in 0..20 {
-            let mut session =
-                live_match_manager::kick_off_live_match(&mut game(seed), 0, mode, false)
-                    .expect("the fixture starts");
-            while !session.is_finished() {
-                let order = session.match_state.order_a_stand_in(Side::Home);
-                if let Some(order) = order.filter(|_| mode == MatchMode::Live) {
-                    session.apply_command(order).unwrap();
-                }
-                let minutes = session.step_many(500).unwrap();
-                let (last, earlier) = minutes.split_last().unwrap();
-                assert!(earlier.iter().all(|minute| minute.incidents.is_empty()));
-                stopped_for_a_loss += u32::from(!last.incidents.is_empty());
+    let mut losses = 0;
+    for seed in 0..20 {
+        for minutes in played_in_long_steps(seed, MatchMode::Live).0 {
+            let (last, earlier) = minutes.split_last().unwrap();
+            assert!(
+                earlier.iter().all(|minute| minute.incidents.is_empty()),
+                "seed {seed}: played on past a loss"
+            );
+            assert!(
+                !last.incidents.is_empty() || is_an_interval_or_the_end(last),
+                "seed {seed}: stopped at minute {} for nothing",
+                last.minute
+            );
+            for incident in &last.incidents {
+                losses += 1;
+                let his_own_loss = last.events.iter().any(|event| {
+                    event.player_id.as_ref() == Some(&incident.player_id)
+                        && event.side == Side::Home
+                        && event.minute == last.minute
+                        && matches!(
+                            event.event_type,
+                            EventType::Injury | EventType::RedCard | EventType::SecondYellow
+                        )
+                });
                 assert!(
-                    !last.incidents.is_empty()
-                        || last.is_finished
-                        || last.phase == engine::MatchPhase::HalfTime,
-                    "seed {seed}: stopped at minute {} for nothing",
-                    last.minute
+                    his_own_loss,
+                    "seed {seed}: minute {} stopped for {}",
+                    last.minute, incident.player_id
                 );
             }
         }
-        assert_eq!(stopped_for_a_loss > 0, stops_for_losses, "{mode:?}");
     }
+    assert!(losses > 0);
+}
+
+/// Given the same matches watched as a spectator, in which players are seriously hurt,
+/// When each is played on in the same steps,
+/// Then none stops for a player lost: every step ends at half-time or with the match.
+#[test]
+fn a_long_step_of_a_watched_match_stops_for_no_loss() {
+    let mut seriously_hurt = 0;
+    for seed in 0..20 {
+        let (steps, at_the_end) = played_in_long_steps(seed, MatchMode::Spectator);
+        seriously_hurt += at_the_end.injured_off.len();
+        for minutes in steps {
+            let last = minutes.last().unwrap();
+            assert!(
+                is_an_interval_or_the_end(last),
+                "seed {seed}: stopped at minute {}",
+                last.minute
+            );
+            assert!(
+                minutes.iter().all(|minute| minute.incidents.is_empty()),
+                "seed {seed}"
+            );
+        }
+    }
+    assert!(seriously_hurt > 0);
 }
 
 /// Given matches in which players are seriously hurt,
