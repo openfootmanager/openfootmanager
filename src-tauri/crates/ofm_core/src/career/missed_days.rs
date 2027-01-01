@@ -250,7 +250,7 @@ mod tests {
         CompetitionScope, CompetitionType, Fixture, FixtureStatus, League, MatchResult,
         Postponement, RescheduleReason,
     };
-    use domain::player::{Injury, Player, Position, SquadRole};
+    use domain::player::{ActiveLoan, Injury, Player, Position, SquadRole};
     use domain::stats::StatsState;
 
     /// The clubs of a league with five of its six rounds dated before the career opens.
@@ -261,6 +261,8 @@ mod tests {
     const NOT_BEGUN: [&str; 2] = ["x", "y"];
     const OPENING: &str = "2026-09-01";
     const SNAPSHOT: &str = "2027-07-01";
+    /// The goalkeeper of club "b".
+    const LOANEE: &str = "b-xi0";
 
     fn date(text: &str) -> Day {
         Day::parse_strict(text).unwrap()
@@ -679,6 +681,92 @@ mod tests {
         assert_eq!((hurt_in(&world), hurt_in(&resumed)), (Some(40), Some(40)));
         assert_eq!(begun_rows.team_matches().len(), 2 * 2);
         assert_eq!(resumed_rows.team_matches().len(), 2 * 2);
+    }
+
+    /// Lends the best player of club "b" to club "a" from `start` to `end`.
+    fn lend_the_best_of_b_to_a(game: &mut Game, start: &str, end: &str) {
+        let player = game.players.iter_mut().find(|p| p.id == LOANEE).unwrap();
+        *player = rated_player(LOANEE, "a", player.position.clone(), 90);
+        player.active_loan = Some(ActiveLoan {
+            parent_team_id: "b".to_string(),
+            loan_team_id: "a".to_string(),
+            start_date: start.to_string(),
+            end_date: end.to_string(),
+            wage_contribution_pct: 100,
+            buy_option_fee: None,
+            loan_start_minutes: 0,
+            loan_start_appearances: 0,
+            development_reported_minutes: 0,
+            development_reported_appearances: 0,
+        });
+    }
+
+    /// `game` with its manager already in charge of club "a".
+    fn managed_at_a(mut game: Game) -> Game {
+        game.manager.hire("a".to_string());
+        let club = game.teams.iter_mut().find(|team| team.id == "a");
+        club.unwrap().manager_id = Some(game.manager.id.clone());
+        game
+    }
+
+    fn loanee(game: &Game) -> &Player {
+        game.players.iter().find(|p| p.id == LOANEE).unwrap()
+    }
+
+    /// Given an exported world that opens on the last day of a loan, with a match of the borrower
+    ///       left unplayed before it
+    /// When a career begins at the borrower
+    /// Then the player played that match for it, and is at his own club on the opening day
+    #[test]
+    fn a_loan_that_ends_on_the_opening_day_is_over_when_a_career_begins() {
+        let mut game = snapshot();
+        lend_the_best_of_b_to_a(&mut game, "2027-01-15", SNAPSHOT);
+
+        begin_at(&mut game, "a");
+
+        let player = loanee(&game);
+        assert_eq!(player.stats.appearances, 1);
+        assert_eq!(player.team_id.as_deref(), Some("b"));
+        assert!(player.active_loan.is_none());
+    }
+
+    /// Given the same world, whose manager already has the borrower
+    /// When he takes his career up again
+    /// Then the player played that match for it, and is at his own club on the opening day
+    #[test]
+    fn a_loan_that_ends_on_the_opening_day_is_over_when_a_career_goes_on() {
+        let mut game = managed_at_a(snapshot());
+        lend_the_best_of_b_to_a(&mut game, "2027-01-15", SNAPSHOT);
+
+        resume_career(&mut game, StatsState::default());
+
+        let player = loanee(&game);
+        assert_eq!(player.stats.appearances, 1);
+        assert_eq!(player.team_id.as_deref(), Some("b"));
+        assert!(player.active_loan.is_none());
+    }
+
+    /// Given an exported world that opens on the day a monthly loan report is due
+    /// When a career begins in it, and when its own manager takes it up again
+    /// Then the report is made that day, with the minutes played before it, and the loan runs on
+    #[test]
+    fn a_loan_report_due_on_the_opening_day_is_made() {
+        let mut begun = snapshot();
+        lend_the_best_of_b_to_a(&mut begun, "2027-06-01", "2028-06-30");
+        let mut resumed = managed_at_a(begun.clone());
+
+        begin_at(&mut begun, "a");
+        resume_career(&mut resumed, StatsState::default());
+
+        for game in [begun, resumed] {
+            let player = loanee(&game);
+            assert!(player.stats.minutes_played > 0);
+            let loan = player.active_loan.as_ref().expect("still on loan");
+            assert_eq!(
+                loan.development_reported_minutes,
+                player.stats.minutes_played
+            );
+        }
     }
 
     /// Given an imported league that writes the date of its first round as 2026-8-1

@@ -36,6 +36,7 @@ pub use round_summary::{
     build_round_summary,
 };
 pub use squad::domain_to_engine_play_style;
+pub(crate) use squad::refill_saved_slots;
 
 /// Progress injury recovery by one day for the injured players of the clubs in `scope`.
 /// Players with 1 day remaining are cleared (fully recovered).
@@ -332,8 +333,7 @@ where
 {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
     set_the_boards_expectations_before_the_days_matches(game);
-    transfers::process_loan_development_reports(game);
-    transfers::process_loan_returns(game);
+    settle_the_new_days_loans(game);
 
     simulate_the_rest_of_the_world(game, &today, on_capture);
 
@@ -347,6 +347,18 @@ where
     debug!("[turn] process_day {}: complete, advancing clock", today);
     enter_next_day(game);
     crate::season_context::refresh_game_context(game);
+    settle_the_new_days_loans(game);
+}
+
+/// Makes the loan reports due on the day that has just arrived and ends the loans whose last day it
+/// is, so every screen and match of the day has the player at his own club, and a report counts
+/// only the football before today. After the season context, which says whether the window is open
+/// for a buy option. Loading a career calls it too, for a save from before loans ended on arrival,
+/// and so does opening one, for a loan the world file still has running.
+/// Calling it again the same day changes nothing.
+pub fn settle_the_new_days_loans(game: &mut Game) {
+    transfers::process_loan_development_reports(game);
+    transfers::process_loan_returns(game);
 }
 
 /// Complete the day after the player's own match has been played and applied.
@@ -364,8 +376,6 @@ where
 {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
     info!("[turn] finish_live_match_day: {}", today);
-    transfers::process_loan_development_reports(game);
-    transfers::process_loan_returns(game);
     generate_matchday_news(game, &today);
 
     // The rest of the world had a day too. The player's own fixture is already settled, so it is
@@ -382,6 +392,7 @@ where
     enter_next_day(game);
     game.sync_legacy_league();
     crate::season_context::refresh_game_context(game);
+    settle_the_new_days_loans(game);
 }
 
 #[cfg(test)]
@@ -819,6 +830,187 @@ mod tests {
         staff.nationality = "GB".to_string();
         staff.wage = 200;
         staff
+    }
+
+    const LOANEE: &str = "b-p9";
+
+    /// Lends one of "b"'s players to `borrower` until `days_ahead` days from today.
+    fn lend(game: &mut Game, player_id: &str, borrower: &str, days_ahead: u64) {
+        let end = game.clock.current_date.date_naive() + chrono::Days::new(days_ahead);
+        let loanee = game
+            .players
+            .iter_mut()
+            .find(|player| player.id == player_id)
+            .expect("one of b's eleven");
+        loanee.team_id = Some(borrower.to_string());
+        loanee.active_loan = Some(domain::player::ActiveLoan {
+            parent_team_id: "b".to_string(),
+            loan_team_id: borrower.to_string(),
+            start_date: "2026-07-01".to_string(),
+            end_date: end.format("%Y-%m-%d").to_string(),
+            wage_contribution_pct: 100,
+            buy_option_fee: None,
+            loan_start_minutes: 0,
+            loan_start_appearances: 0,
+            development_reported_minutes: 0,
+            development_reported_appearances: 0,
+        });
+    }
+
+    fn with_a_loan_ending(days_ahead: u64) -> Game {
+        let mut game = an_old_save_on_the_editions_opening_day();
+        lend(&mut game, LOANEE, "a", days_ahead);
+        game
+    }
+
+    fn club_of_the_loanee(game: &Game) -> Option<&str> {
+        game.players
+            .iter()
+            .find(|player| player.id == LOANEE)
+            .and_then(|player| player.team_id.as_deref())
+    }
+
+    /// Given a player on loan until tomorrow
+    /// When today is played and the clock reaches tomorrow
+    /// Then he is already back at his club, so every screen and match of that day has him there.
+    #[test]
+    fn a_loan_is_over_as_soon_as_its_last_day_arrives() {
+        let mut game = with_a_loan_ending(1);
+
+        super::process_day(&mut game);
+
+        assert_eq!(club_of_the_loanee(&game), Some("b"));
+    }
+
+    /// Given a player on loan until tomorrow, and a day whose match the manager played live
+    /// When the rest of that day is finished
+    /// Then he is back at his club on arriving at tomorrow.
+    #[test]
+    fn a_loan_is_over_on_arriving_from_a_live_match_day() {
+        let mut game = with_a_loan_ending(1);
+
+        finish_live_match_day(&mut game);
+
+        assert_eq!(club_of_the_loanee(&game), Some("b"));
+    }
+
+    /// Given a loan ending in two days
+    /// When today is played
+    /// Then the player is still with the borrower.
+    #[test]
+    fn a_loan_ending_after_tomorrow_is_left_running() {
+        let mut game = with_a_loan_ending(2);
+
+        super::process_day(&mut game);
+
+        assert_eq!(club_of_the_loanee(&game), Some("a"));
+    }
+
+    /// Given a loan ending tomorrow
+    /// When that day is reached and then played
+    /// Then the player has returned once.
+    #[test]
+    fn a_loan_returns_once() {
+        let mut game = with_a_loan_ending(1);
+
+        super::process_day(&mut game);
+        super::process_day(&mut game);
+
+        let returns = game
+            .players
+            .iter()
+            .find(|player| player.id == LOANEE)
+            .expect("the player exists")
+            .movement_history
+            .iter()
+            .filter(|entry| entry.kind == domain::player::PlayerMovementKind::LoanReturn)
+            .count();
+        assert_eq!(returns, 1);
+    }
+
+    /// The user's club with a borrowed goalkeeper in its saved eleven until tomorrow, and its own
+    /// goalkeeper in reserve.
+    fn with_a_borrowed_keeper_in_the_saved_eleven() -> Game {
+        let mut game = an_old_save_on_the_editions_opening_day();
+        game.players
+            .extend(crate::test_support::natural_eleven("user-p", "user", 65));
+        lend(&mut game, "b-p0", "user", 1);
+        let users_club = game.teams.iter_mut().find(|team| team.id == "user");
+        users_club.expect("the user's club").starting_xi_ids = std::iter::once("b-p0".to_string())
+            .chain((1..11).map(|slot| format!("user-p{slot}")))
+            .collect();
+        game
+    }
+
+    fn assert_the_reserve_keeper_took_the_empty_slot(game: &Game) {
+        let users_club = game.teams.iter().find(|team| team.id == "user");
+        let expected: Vec<String> = (0..11).map(|slot| format!("user-p{slot}")).collect();
+        assert_eq!(
+            users_club.expect("the user's club").starting_xi_ids,
+            expected
+        );
+    }
+
+    /// Given a borrowed goalkeeper in the user's saved eleven whose loan ends tomorrow
+    /// When today is played
+    /// Then the reserve goalkeeper has his slot and the other ten keep theirs.
+    #[test]
+    fn a_starter_going_back_leaves_the_other_ten_in_their_slots() {
+        let mut game = with_a_borrowed_keeper_in_the_saved_eleven();
+
+        super::process_day(&mut game);
+
+        assert_the_reserve_keeper_took_the_empty_slot(&game);
+    }
+
+    /// Given a borrowed centre-back in the user's saved eleven whose loan ends tomorrow, three other
+    ///       starters injured, and a reserve for each of the four
+    /// When today is played
+    /// Then the reserve defender has the slot, not the reserve goalkeeper.
+    #[test]
+    fn a_starter_going_back_gives_his_slot_to_a_player_of_his_line() {
+        let mut game = an_old_save_on_the_editions_opening_day();
+        let squad = crate::test_support::squad_of_fifteen("user");
+        game.players
+            .extend(squad.into_iter().filter(|player| player.id != "user-xi2"));
+        for injured in ["user-xi0", "user-xi6", "user-xi9"] {
+            let player = game.players.iter_mut().find(|p| p.id == injured).unwrap();
+            player.injury = Some(domain::player::Injury {
+                name: "common.injuries.calfStrain".to_string(),
+                days_remaining: 30,
+            });
+        }
+        lend(&mut game, "b-p2", "user", 1);
+        let eleven_with = |centre_back: &str| -> Vec<String> {
+            (0..11)
+                .map(|slot| match slot {
+                    2 => centre_back.to_string(),
+                    _ => format!("user-xi{slot}"),
+                })
+                .collect()
+        };
+        let users_club = game.teams.iter_mut().find(|team| team.id == "user");
+        users_club.unwrap().starting_xi_ids = eleven_with("b-p2");
+
+        super::process_day(&mut game);
+
+        let users_club = game.teams.iter().find(|team| team.id == "user");
+        assert_eq!(
+            users_club.unwrap().starting_xi_ids,
+            eleven_with("user-spare1")
+        );
+    }
+
+    /// Given the same, on a day whose match the manager played live
+    /// When the rest of that day is finished
+    /// Then the reserve goalkeeper has his slot and the other ten keep theirs.
+    #[test]
+    fn a_starter_going_back_after_a_live_match_leaves_the_other_ten_in_their_slots() {
+        let mut game = with_a_borrowed_keeper_in_the_saved_eleven();
+
+        finish_live_match_day(&mut game);
+
+        assert_the_reserve_keeper_took_the_empty_slot(&game);
     }
 
     #[test]
