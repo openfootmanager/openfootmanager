@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
+import { seasonsInPlayKey } from "../lib/fixtures";
 import { type FinalTableData, fetchFinalTable } from "../services/competitionsService";
 import type { GameStateData, LeagueData } from "../store/gameStore";
 import type { PlayerNameEntry } from "../store/generated/PlayerNameEntry";
@@ -32,17 +33,22 @@ export function useFinalTable(
   league: LeagueData | null,
   finalTableIds: string[] | undefined,
 ): FinalTableOnShow {
-  // The season is asked too: the end of a season can come without a new day.
   const subject = [gameState.career_token ?? 0, league?.id, league?.season].join("|");
+  // Every league's season, not this one's alone: the other half of a split season can start it.
+  const seasons = useMemo(
+    () => seasonsInPlayKey(gameState),
+    [gameState.competitions, gameState.league],
+  );
   const [last, setLast] = useState<{ subject: string; table: FinalTableData | null } | null>(null);
   const answer = useKnowledgeAnswer(
-    `final table|${subject}|${gameState.clock?.current_date}`,
-    async () => {
-      const table = league ? await fetchFinalTable(league.id) : null;
-      setLast({ subject, table });
-      return table;
-    },
+    `final table|${subject}|${gameState.clock?.current_date}|${seasons}`,
+    async () => (league ? await fetchFinalTable(league.id) : null),
   );
+  // Only an answer that was shown is kept: one that arrives after the day it was asked for is not.
+  const shown = answer.status === "answered" ? answer.value : undefined;
+  useEffect(() => {
+    if (shown !== undefined) setLast({ subject, table: shown });
+  }, [shown, subject]);
 
   if (answer.status === "answered") return { finalTable: shownAs(answer.value), pending: null };
   if (answer.status === "loading" && last?.subject === subject) {
