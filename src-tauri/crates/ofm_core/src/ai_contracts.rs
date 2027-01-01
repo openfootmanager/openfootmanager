@@ -51,7 +51,7 @@ pub(crate) fn apply_ai_contract_decisions(game: &mut Game, weekday_num: u32) {
             continue;
         };
         books.debug_assert_current(&game.players, &team_id);
-        let squad = SeniorSquad::of(game, &team_id, books.club(&team_id));
+        let squad = SeniorSquad::of(game, &team_id, &books);
         // The club's bill and who stays are found for the first verdict and again after a renewal
         // changes them, not for every player refused.
         let mut facts = None;
@@ -92,10 +92,10 @@ struct SeniorSquad {
 }
 
 impl SeniorSquad {
-    fn of(game: &Game, team_id: &str, club: &[usize]) -> Self {
+    fn of(game: &Game, team_id: &str, books: &ClubBooks) -> Self {
         Self {
-            counts: senior_counts_among(game, team_id, club),
-            median_ovr: squad_median_ovr(game, team_id, club),
+            counts: senior_counts_among(game, team_id, books.club(team_id)),
+            median_ovr: squad_median_ovr(game, team_id, books),
         }
     }
 }
@@ -124,13 +124,11 @@ fn worth_keeping(squad: &SeniorSquad, player: &Player, current_date: NaiveDate) 
 
 /// The median rating of the club's seniors, counted as the floor counts them:
 /// an academy of low-rated youngsters is not the standard a senior is held to.
-fn squad_median_ovr(game: &Game, team_id: &str, club: &[usize]) -> u8 {
-    let mut ratings: Vec<u8> = club
-        .iter()
-        .map(|&position| &game.players[position])
-        .filter(|player| player.team_id.as_deref() == Some(team_id))
-        .filter(|player| player.squad_role == domain::player::SquadRole::Senior)
-        .map(|player| player.ovr)
+fn squad_median_ovr(game: &Game, team_id: &str, books: &ClubBooks) -> u8 {
+    let mut ratings: Vec<u8> = books
+        .registered(&game.players, team_id)
+        .filter(|(_, player)| player.squad_role == domain::player::SquadRole::Senior)
+        .map(|(_, player)| player.ovr)
         .collect();
     if ratings.is_empty() {
         return 0;

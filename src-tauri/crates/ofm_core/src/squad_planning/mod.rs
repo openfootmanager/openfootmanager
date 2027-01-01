@@ -131,10 +131,8 @@ fn seniors_in(
     let current_date = game.clock.today();
     books
         .clubs()
-        .club(team_id)
-        .iter()
-        .map(|&position| &game.players[position])
-        .filter(|player| player.team_id.as_deref() == Some(team_id))
+        .registered(&game.players, team_id)
+        .map(|(_, player)| player)
         .filter(|player| player.squad_role == domain::player::SquadRole::Senior)
         // No end date is a contract the expiry sweep never ends: he stays.
         .filter(|player| {
@@ -149,7 +147,7 @@ fn seniors_in(
 mod tests {
     use super::test_fixtures::{
         DAILY, WEEKLY, assert_each_club_signs_him_some_day, assert_list_order_changes_no_signing,
-        assert_replaying_repeats_the_signings, contract_end, free_agent, review_day,
+        assert_replaying_repeats_the_signings, contract_end, free_agent, lend, review_day,
         signings_on_20_days, today, two_clubs_with_keepers, waiting_for, world,
     };
     use super::*;
@@ -262,6 +260,21 @@ mod tests {
 
         assert_eq!(club_of(&game, "another_keeper"), Some(turns[0].as_str()));
         assert_eq!(club_of(&game, "free_keeper"), Some(turns[1].as_str()));
+    }
+
+    /// Given a club whose third keeper is out on loan, and a free keeper it can afford
+    /// When it plans its squad
+    /// Then it signs him: a player it has lent out does not count as one of its own
+    #[test]
+    fn a_keeper_lent_out_leaves_a_gap_to_fill() {
+        let mut game = two_clubs_with_keepers(3);
+        let lent = game.players.iter_mut().find(|p| p.id == "ai_Goalkeeper2");
+        let ends_on = domain::date::Day::from_ymd(2027, 6, 30).unwrap();
+        lend(lent.unwrap(), "user", ends_on);
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(club_of(&game, "free_keeper"), Some("ai"));
     }
 
     fn signed_by_ai(game: &Game, ids: &[&str]) -> usize {

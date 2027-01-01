@@ -107,7 +107,8 @@ fn fixtures_to_play_next_week(game: &Game) -> impl Iterator<Item = &Fixture> {
 /// Pay every club for each home fixture it has completed and not yet been paid for.
 ///
 /// Each fixture is its own journal batch: a gate that cannot be posted leaves the rest posted and
-/// itself unpaid, so the next settlement tries it again. Returns those fixtures, still owed.
+/// itself unpaid, so the next settlement tries it again. Returns every fixture that was due and has no
+/// post, one that took nothing included.
 pub fn settle_gate_income(game: &mut Game, today: Day) -> Vec<Fixture> {
     settle_gates(game, today, |_| true)
 }

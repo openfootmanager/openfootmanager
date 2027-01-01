@@ -202,10 +202,7 @@ fn best_academy_player(
     let today = game.clock.today();
     books
         .clubs()
-        .club(team_id)
-        .iter()
-        .map(|&index| (index, &game.players[index]))
-        .filter(|(_, player)| player.team_id.as_deref() == Some(team_id))
+        .registered(&game.players, team_id)
         .filter(|(_, player)| player.squad_role == SquadRole::Youth)
         .filter(|(_, player)| player.position.to_group_position() == *group)
         .filter(|(_, player)| is_at_least(youngest, player, today))
@@ -332,10 +329,8 @@ pub(super) fn weakest_senior(
 ) -> Option<u8> {
     books
         .clubs()
-        .club(team_id)
-        .iter()
-        .map(|&index| &game.players[index])
-        .filter(|player| player.team_id.as_deref() == Some(team_id))
+        .registered(&game.players, team_id)
+        .map(|(_, player)| player)
         .filter(|player| player.squad_role == SquadRole::Senior)
         .filter(|player| player.position.to_group_position() == *group)
         .map(|player| player.ovr)

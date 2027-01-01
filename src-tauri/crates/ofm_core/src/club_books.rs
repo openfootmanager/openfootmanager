@@ -52,6 +52,19 @@ impl ClubBooks {
         self.clubs.get(team_id).map_or(&[][..], Vec::as_slice)
     }
 
+    /// The players registered to `team_id`, each with where he stands, in the order of `players`. The
+    /// club's list also holds those it has lent out, who are registered elsewhere.
+    pub(crate) fn registered<'a>(
+        &'a self,
+        players: &'a [Player],
+        team_id: &'a str,
+    ) -> impl Iterator<Item = (usize, &'a Player)> {
+        self.club(team_id)
+            .iter()
+            .map(|&position| (position, &players[position]))
+            .filter(move |(_, player)| player.team_id.as_deref() == Some(team_id))
+    }
+
     /// Where the players registered to no club stand, in the order of `game.players`.
     pub(crate) fn without_a_club(&self) -> &[usize] {
         &self.without_a_club
@@ -83,8 +96,8 @@ impl ClubBooks {
     }
 
     /// In a debug build, panics unless `team_id`'s list, and that of the players without a club, are
-    /// the ones the world gives now. Every pass asks it of each club before the club decides, so a
-    /// move nobody followed fails the tests that exercise it. A release build checks nothing.
+    /// the ones the world gives now. A pass over many clubs asks it of each before the club decides,
+    /// so a move nobody followed fails the tests that exercise it. A release build checks nothing.
     pub(crate) fn debug_assert_current(&self, players: &[Player], team_id: &str) {
         debug_assert_eq!(
             self.club(team_id),
