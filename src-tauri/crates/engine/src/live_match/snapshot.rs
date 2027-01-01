@@ -129,7 +129,13 @@ impl LiveMatchState {
             allows_extra_time: self.allows_extra_time,
             home_yellows,
             away_yellows,
-            sent_off: self.off_the_pitch.clone(),
+            sent_off: self
+                .off_the_pitch
+                .iter()
+                .filter(|id| self.was_sent_off(id))
+                .cloned()
+                .collect(),
+            injured_off: self.injured_off.keys().cloned().collect(),
             penalty_shootout,
             player_ratings,
             home_stats,

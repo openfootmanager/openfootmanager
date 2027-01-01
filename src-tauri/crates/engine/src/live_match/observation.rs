@@ -23,7 +23,7 @@
 //! long as the entries belong to the minute being played, and stops. That is a
 //! handful of events whatever the score, not a copy of the match.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use super::{LiveMatchState, MatchPhase, SubstitutionRecord};
 use crate::event::EventType;
@@ -41,6 +41,7 @@ pub(crate) struct AiObservation<'a> {
     pub(crate) team: &'a TeamData,
     pub(crate) bench: &'a [PlayerData],
     off_the_pitch: &'a HashSet<String>,
+    injured_off: &'a HashMap<String, u8>,
     /// Every substitution the match has seen, both sides. Read only to find out
     /// who has already been taken off — see [`AiObservation::available`].
     substitutions: &'a [SubstitutionRecord],
@@ -52,18 +53,21 @@ pub(crate) struct AiObservation<'a> {
     pub(crate) conceded_this_minute: bool,
     /// Somebody was sent off this minute, either side.
     pub(crate) dismissal_this_minute: bool,
+    /// One of this side's own players went off injured this minute.
+    pub(crate) injured_off_this_minute: bool,
     /// Whether this side still has a goalkeeper on the pitch — see
     /// `LiveMatchState::keeper_on_the_pitch`, which is what answers it.
     pub(crate) keeper_on_pitch: bool,
     /// Live per-minute condition, which is not what `TeamData` carries: the
     /// stored value is what the player started with.
-    conditions: &'a std::collections::HashMap<String, f64>,
+    conditions: &'a HashMap<String, f64>,
 }
 
 impl AiObservation<'_> {
     /// Can this player take part — now, or later from the bench?
     ///
-    /// Two ways to be finished with a match: sent off, or already substituted.
+    /// Two ways to be finished with a match: off the pitch (sent off or injured), or already
+    /// substituted.
     /// The second is easy to miss, because a substituted player is pushed back
     /// onto the bench list (he has to go somewhere, and the UI lists him), where
     /// a tired star still outranks every reserve. `do_substitution` refuses to
@@ -76,6 +80,19 @@ impl AiObservation<'_> {
                 .substitutions
                 .iter()
                 .any(|sub| sub.player_off_id == player.id)
+    }
+
+    /// The players of this side who went off injured and whom nobody has come on for yet.
+    pub(crate) fn injured_and_not_replaced(&self) -> impl Iterator<Item = &PlayerData> {
+        self.team
+            .players
+            .iter()
+            .filter(|player| self.injured_off.contains_key(&player.id))
+    }
+
+    /// Whether the side can still bring anyone on.
+    pub(crate) fn can_substitute(&self) -> bool {
+        self.subs_made < self.max_subs && self.bench.iter().any(|player| self.available(player))
     }
 
     /// This player's condition as the manager sees it right now.
@@ -122,6 +139,7 @@ impl LiveMatchState {
         let mut goal_this_minute = false;
         let mut conceded_this_minute = false;
         let mut dismissal_this_minute = false;
+        let mut injured_off_this_minute = false;
         for event in self
             .events
             .iter()
@@ -138,6 +156,12 @@ impl LiveMatchState {
                     conceded_this_minute |= event.side != side;
                 }
                 EventType::RedCard | EventType::SecondYellow => dismissal_this_minute = true,
+                EventType::Injury if event.side == side => {
+                    injured_off_this_minute |= event
+                        .player_id
+                        .as_ref()
+                        .is_some_and(|id| self.injured_off.contains_key(id));
+                }
                 _ => {}
             }
         }
@@ -152,6 +176,7 @@ impl LiveMatchState {
             team,
             bench: self.bench(side),
             off_the_pitch: &self.off_the_pitch,
+            injured_off: &self.injured_off,
             substitutions: &self.substitutions,
             keeper_on_pitch: self.keeper_on_the_pitch(side).is_some(),
             pressure_ticks: self
@@ -162,6 +187,7 @@ impl LiveMatchState {
             goal_this_minute,
             conceded_this_minute,
             dismissal_this_minute,
+            injured_off_this_minute,
             conditions: &self.player_conditions,
         }
     }

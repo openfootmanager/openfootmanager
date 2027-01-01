@@ -91,6 +91,7 @@ pub fn simulate_with_rng<R: Rng>(
         ctx.away_possession_ticks,
         total_minutes,
         tracked_player_ids,
+        &std::collections::HashMap::new(),
     );
     for (id, minutes) in ctx.stand_in_minutes {
         if let Some(stats) = report.player_stats.get_mut(id) {

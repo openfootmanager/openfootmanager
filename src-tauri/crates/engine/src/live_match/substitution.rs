@@ -43,8 +43,7 @@ impl LiveMatchState {
             return Err("be.error.liveMatch.noSubstitutionsForShootout".into());
         }
 
-        // Cannot substitute a player who has been sent off
-        if self.off_the_pitch.contains(player_off_id) {
+        if self.was_sent_off(player_off_id) {
             return Err("be.error.liveMatch.cannotSubstituteSentOffPlayer".into());
         }
         Ok(())

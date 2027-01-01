@@ -206,10 +206,10 @@ impl LiveMatchState {
         }
     }
 
-    /// Whether `player_id` is on `side`'s pitch: in the side's players and not sent off. A
-    /// substituted-off player is no longer in the side's players. The one test for being on the
-    /// pitch: a player who has left it leaves an empty slot in their line and their side
-    /// short-handed, so any other way of leaving it belongs here.
+    /// Whether `player_id` is on `side`'s pitch: in the side's players, not sent off and not gone
+    /// off injured. A substituted-off player is no longer in the side's players. The one test for
+    /// being on the pitch: a player who has left it leaves an empty slot in their line and their
+    /// side short-handed, so any other way of leaving it belongs here.
     pub(super) fn is_on_the_pitch(&self, side: Side, player_id: &str) -> bool {
         !self.off_the_pitch.contains(player_id)
             && self

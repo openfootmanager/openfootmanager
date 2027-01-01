@@ -1,5 +1,6 @@
 mod helpers;
 mod observation;
+mod off_the_pitch;
 mod penalty;
 mod simulation;
 mod snapshot;
@@ -184,6 +185,9 @@ pub struct MatchSnapshot {
     pub home_yellows: HashMap<String, u8>,
     pub away_yellows: HashMap<String, u8>,
     pub sent_off: HashSet<String>,
+    /// Everyone who went off injured, whether or not someone has come on for him since.
+    #[serde(default)]
+    pub injured_off: HashSet<String>,
     pub penalty_shootout: Option<PenaltyShootoutSnapshot>,
     /// Marks out of ten for everyone who played, filled once the match is over;
     /// empty while it is live so a snapshot stays cheap to build every minute.
@@ -294,6 +298,8 @@ pub struct LiveMatchState {
     /// Everyone who has left the pitch other than by a substitution, which takes him out of his
     /// side's players.
     off_the_pitch: HashSet<String>,
+    /// Those of `off_the_pitch` who were injured, and the minute each went off.
+    injured_off: HashMap<String, u8>,
 
     /// The minutes each player has stood in goal (`goalkeeper_in_goal`), for the clean sheet.
     minutes_in_goal: HashMap<String, u8>,
@@ -372,6 +378,7 @@ impl LiveMatchState {
             away_possession_ticks: 0,
             yellows: HashMap::new(),
             off_the_pitch: HashSet::new(),
+            injured_off: HashMap::new(),
             minutes_in_goal: HashMap::new(),
             home_subs_made: 0,
             away_subs_made: 0,
@@ -513,6 +520,7 @@ impl LiveMatchState {
             self.away_possession_ticks,
             self.current_minute,
             tracked_player_ids,
+            &self.injured_off,
         );
         if self.penalty_state.home_taken > 0 || self.penalty_state.away_taken > 0 {
             report.home_penalties = Some(self.penalty_state.home_scored);
