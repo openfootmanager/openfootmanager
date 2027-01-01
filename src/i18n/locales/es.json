@@ -1177,7 +1177,7 @@
       "assignPlayer": "Asignar al grupo",
       "removePlayer": "Quitar del grupo",
       "playerCount": "{{count}} jugador(es)",
-      "maxGroups": "Máximo 5 grupos de entrenamiento permitidos.",
+      "maxGroups": "Máximo {{max}} grupos de entrenamiento permitidos.",
       "defaultGroupNames": {
         "0": "Defensas",
         "1": "Centrocampistas",
@@ -3106,6 +3106,7 @@
       "unknownTrainingFocus": "Enfoque del entrenamiento desconocido",
       "unknownTrainingIntensity": "Intensidad de entrenamiento desconocida",
       "unknownTrainingSchedule": "Plan de entrenamiento desconocido",
+      "tooManyTrainingGroups": "Un club puede tener como máximo {{max}} grupos de entrenamiento.",
       "unknownMatchMode": "Modo de partido desconocido",
       "unknownTacticsValue": "Ajuste táctico desconocido",
       "competitionNotFound": "Competición no encontrada",

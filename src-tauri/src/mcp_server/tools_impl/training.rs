@@ -102,8 +102,8 @@ pub fn training_set_schedule<R: tauri::Runtime>(
 
 // ─── training_set_groups ────────────────────────────────────────────────────
 
-pub fn training_set_groups(
-    ctx: Arc<McpContext>,
+pub fn training_set_groups<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
     groups_json: String,
 ) -> Result<TrainingGroupsUpdated, String> {
     let groups: Vec<domain::team::TrainingGroup> = serde_json::from_str(&groups_json)
@@ -286,6 +286,25 @@ mod tests {
     fn a_refused_intensity_never_announces_success() {
         assert_refused("be.error.unknownTrainingIntensity", |ctx| {
             training_set_focus_intensity(ctx, "Recovery".into(), "Hard".into()).map(drop)
+        });
+    }
+
+    /// Given a club, when the agent asks for six training groups, then no write or announcement
+    /// occurs.
+    #[test]
+    fn a_sixth_training_group_never_announces_success() {
+        let group = |index: usize| {
+            serde_json::json!({
+                "id": format!("group-{index}"),
+                "name": format!("Group {index}"),
+                "focus": "Physical",
+                "player_ids": [],
+            })
+        };
+        let six: Vec<_> = (0..6).map(group).collect();
+        let groups_json = serde_json::to_string(&six).unwrap();
+        assert_refused("be.error.tooManyTrainingGroups?max=5", |ctx| {
+            training_set_groups(ctx, groups_json).map(drop)
         });
     }
 

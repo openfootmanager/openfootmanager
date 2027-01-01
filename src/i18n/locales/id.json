@@ -1177,7 +1177,7 @@
       "assignPlayer": "Tetapkan ke grup",
       "removePlayer": "Keluarkan dari grup",
       "playerCount": "{{count}} pemain",
-      "maxGroups": "Maksimal 5 grup latihan diperbolehkan.",
+      "maxGroups": "Maksimal {{max}} grup latihan diperbolehkan.",
       "defaultGroupNames": {
         "0": "Para Bek",
         "1": "Para Gelandang",
@@ -3141,6 +3141,7 @@
       "unknownTrainingFocus": "Fokus latihan tidak dikenal",
       "unknownTrainingIntensity": "Intensitas latihan tidak dikenal",
       "unknownTrainingSchedule": "Jadwal latihan tidak dikenal",
+      "tooManyTrainingGroups": "Sebuah klub hanya boleh memiliki paling banyak {{max}} grup latihan.",
       "unknownMatchMode": "Mode pertandingan tidak dikenal",
       "unknownTacticsValue": "Pengaturan taktik tidak dikenal",
       "competitionNotFound": "Kompetisi tidak ditemukan",

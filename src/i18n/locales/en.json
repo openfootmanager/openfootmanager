@@ -1177,7 +1177,7 @@
       "assignPlayer": "Assign to group",
       "removePlayer": "Remove from group",
       "playerCount": "{{count}} player(s)",
-      "maxGroups": "Maximum 5 training groups allowed.",
+      "maxGroups": "Maximum {{max}} training groups allowed.",
       "defaultGroupNames": {
         "0": "Defenders",
         "1": "Midfielders",
@@ -3141,6 +3141,7 @@
       "unknownTrainingFocus": "Unknown training focus",
       "unknownTrainingIntensity": "Unknown training intensity",
       "unknownTrainingSchedule": "Unknown training schedule",
+      "tooManyTrainingGroups": "A club can have at most {{max}} training groups.",
       "unknownMatchMode": "Unknown match mode",
       "unknownTacticsValue": "Unknown tactics setting",
       "competitionNotFound": "Competition not found",

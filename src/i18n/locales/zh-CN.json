@@ -1177,7 +1177,7 @@
       "assignPlayer": "分配到小组",
       "removePlayer": "从小组移除",
       "playerCount": "{{count}} 名球员",
-      "maxGroups": "最多允许 5 个训练小组。",
+      "maxGroups": "最多允许 {{max}} 个训练小组。",
       "defaultGroupNames": {
         "0": "后卫",
         "1": "中场",
@@ -3106,6 +3106,7 @@
       "unknownTrainingFocus": "未知的训练重点",
       "unknownTrainingIntensity": "未知的训练强度",
       "unknownTrainingSchedule": "未知的训练日程",
+      "tooManyTrainingGroups": "每家俱乐部最多只能有 {{max}} 个训练小组。",
       "unknownMatchMode": "未知的比赛模式",
       "unknownTacticsValue": "未知的战术设置",
       "competitionNotFound": "未找到赛事",

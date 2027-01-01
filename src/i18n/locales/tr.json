@@ -1177,7 +1177,7 @@
       "assignPlayer": "Gruba ata",
       "removePlayer": "Gruptan çıkar",
       "playerCount": "{{count}} oyuncu",
-      "maxGroups": "En fazla 5 antrenman grubuna izin verilir.",
+      "maxGroups": "En fazla {{max}} antrenman grubuna izin verilir.",
       "defaultGroupNames": {
         "0": "Savunmacılar",
         "1": "Orta Sahalar",
@@ -3141,6 +3141,7 @@
       "unknownTrainingFocus": "Bilinmeyen antrenman odağı",
       "unknownTrainingIntensity": "Bilinmeyen antrenman yoğunluğu",
       "unknownTrainingSchedule": "Bilinmeyen antrenman programı",
+      "tooManyTrainingGroups": "Bir kulübün en fazla {{max}} antrenman grubu olabilir.",
       "unknownMatchMode": "Bilinmeyen maç modu",
       "unknownTacticsValue": "Bilinmeyen taktik ayarı",
       "competitionNotFound": "Turnuva bulunamadı",
