@@ -97,15 +97,36 @@ pub fn build_game_from_world_data_with_progress(
     reputation_basis: ReputationBasis<'_>,
     on_progress: &mut (dyn FnMut(Progress) + Send),
 ) -> (Game, StatsState) {
-    // Resolve any authored competition definitions while we still hold the
-    // world (validation already passed at load). These replace the auto-built
-    // foundation competitions.
-    let game_start = clock.start_date;
-    // The game's seed: the world's own when it was generated from one, a fresh draw for a world
-    // nothing seeded (an import, a package).
-    let seed = world
-        .generation_seed
-        .unwrap_or_else(crate::seed::fresh_seed);
+    let starts_a_season = world.metadata.kind == WorldDataKind::RosterBaseline;
+    let (mut game, stats) = assemble_world(clock, manager, world, reputation_basis);
+    // Squad repair needs to know which clubs play today.
+    crate::squad_floor::repair_squads_on_load(&mut game);
+    if starts_a_season {
+        // Even a world without a past needs a manager at every club.
+        crate::world::seating::seat_managers(&mut game);
+        crate::history::give_the_world_a_past(
+            &mut game,
+            history.start_year,
+            history.depth_years,
+            on_progress,
+        );
+    }
+    // An export can carry stint ids that this board will issue again. Give the
+    // managers already in post fresh ids and check their dates before forecasting.
+    crate::board_state::forget_career_stint_ids(&mut game);
+    crate::board_state::open_missing_stints(&mut game);
+    crate::board_state::reconcile_open_stints(&mut game);
+    crate::board_expectations::issue_missing_forecasts(&mut game);
+    crate::board_expectations::issue_opening_mandates(&mut game);
+    (game, stats)
+}
+
+fn assemble_world(
+    clock: GameClock,
+    manager: Manager,
+    world: WorldData,
+    reputation_basis: ReputationBasis<'_>,
+) -> (Game, StatsState) {
     let defined_competitions: Vec<League> = world
         .competition_definitions
         .as_ref()
@@ -115,42 +136,30 @@ pub fn build_game_from_world_data_with_progress(
                 &world,
                 reputation_basis,
                 crate::world::preseason_league_year(&clock),
-                game_start.day(),
+                clock.start_date.day(),
             )
         })
         .unwrap_or_default();
 
-    let WorldData {
-        teams,
-        players,
-        staff,
-        managers,
-        retired_managers,
-        retired_players,
-        competitions,
-        national_teams,
-        default_followed_regions,
-        default_followed_competitions,
-        league,
-        news,
-        stats,
-        world_history,
-        metadata,
-        extra_translations,
-        ..
-    } = world;
-
-    let mut game = Game::new(clock, manager, teams, players, staff, vec![]);
+    let mut game = Game::new(
+        clock,
+        manager,
+        world.teams,
+        world.players,
+        world.staff,
+        vec![],
+    );
     // A career begun by this build owns no browser library of tactics; unmarked, it would copy in
     // the library of another career begun the same year (same manager id and start date).
     game.legacy_tactics_imported = true;
-    // Stored on the game, which is the one place the day's dice come from.
-    game.seed = seed;
+    game.seed = world
+        .generation_seed
+        .unwrap_or_else(crate::seed::fresh_seed);
     // In place before a roster-baseline world's managers are seated below: a new one must not take
     // the id of someone in the archive. An exported world is seeded later, in bootstrap, which also
     // asks the archive whether a club has had a manager.
-    game.retired_managers = retired_managers;
-    game.retired_players = retired_players;
+    game.retired_managers = world.retired_managers;
+    game.retired_players = world.retired_players;
     // A world exported before retirees had an archive still carries them among its players. Every
     // route from a world to a game goes through here, so this is where they leave the roster:
     // after the world's own archive is in (one it already holds is not archived twice), and before
@@ -167,71 +176,38 @@ pub fn build_game_from_world_data_with_progress(
 
     // Authored definitions take precedence over both the snapshot's stored
     // competitions and the auto-built foundations.
-    let competitions = if defined_competitions.is_empty() {
-        competitions
+    game.competitions = if defined_competitions.is_empty() {
+        world.competitions
     } else {
         defined_competitions
     };
 
     // Managers, rivalries and awards an author wrote, or the ones an exported world lived.
     game.managers.extend(
-        managers
+        world
+            .managers
             .into_iter()
             .filter(|existing_manager| existing_manager.id != game.manager.id),
     );
-    game.world_history = world_history;
-    let starts_a_season = metadata.kind == WorldDataKind::RosterBaseline;
-
-    let (mut game, stats) = match metadata.kind {
+    game.world_history = world.world_history;
+    game.extra_translations = world.extra_translations;
+    match world.metadata.kind {
         WorldDataKind::HistoricalSnapshot => {
-            game.competitions = competitions;
-            game.national_teams = national_teams;
-            game.followed_region_ids = default_followed_regions;
-            game.followed_competition_ids = default_followed_competitions;
-            game.league = league;
+            game.national_teams = world.national_teams;
+            game.followed_region_ids = world.default_followed_regions;
+            game.followed_competition_ids = world.default_followed_competitions;
+            game.league = world.league;
             game.promote_legacy_league();
-            game.news = news;
-            game.extra_translations = extra_translations;
+            game.news = world.news;
             crate::world::foundations::ensure_snapshot_foundations(&mut game);
             crate::season_context::refresh_game_context(&mut game);
-            (game, stats)
+            (game, world.stats)
         }
         WorldDataKind::RosterBaseline => {
-            // Authored definitions, if any, become the world's competitions;
-            // otherwise ensure_multi_competition_foundations auto-builds them.
-            game.competitions = competitions;
-            game.extra_translations = extra_translations;
             crate::world::ensure_multi_competition_foundations(&mut game);
             (game, StatsState::default())
         }
-    };
-    // Once the competitions are in place, so "does the player's club play
-    // today" has an answer. A package can leave a club thin.
-    crate::squad_floor::repair_squads_on_load(&mut game);
-    if starts_a_season {
-        // Whatever past the world is given, so that the game that follows does not depend on it.
-        crate::world::seating::seat_managers(&mut game);
-        // Once the leagues exist, whose seasons the past is made of, and every club has its squad
-        // and its manager.
-        crate::history::give_the_world_a_past(
-            &mut game,
-            history.start_year,
-            history.depth_years,
-            on_progress,
-        );
     }
-    // A world can arrive with its managers already in post (a snapshot, a package): the board
-    // adopts them here, so the first season's forecasts and stints are not missing anything.
-    // A world exported from a career keeps that career's stint ids in its records; this board
-    // hands the same ids out again, so they are forgotten and the stints already open (a seeded
-    // manager's) are named afresh.
-    // The reconcile runs last, so the stints opened here are held to "never after today" too.
-    crate::board_state::forget_career_stint_ids(&mut game);
-    crate::board_state::open_missing_stints(&mut game);
-    crate::board_state::reconcile_open_stints(&mut game);
-    crate::board_expectations::issue_missing_forecasts(&mut game);
-    crate::board_expectations::issue_opening_mandates(&mut game);
-    (game, stats)
 }
 
 #[cfg(test)]
