@@ -413,6 +413,29 @@ mod tests {
         );
     }
 
+    /// Given a slot kept for a youngster and one that is not, and an age the caller has fixed,
+    /// When a player is generated for the slot,
+    /// Then he is that age: the slot's own draw of ages is not made.
+    #[test]
+    fn a_player_whose_age_the_caller_fixed_is_that_age() {
+        let names = crate::generator::definitions::default_names_definition();
+        let mut rng = crate::seed::rng_from_u64(869);
+        for (slot, age) in [(10, 14), (10, 40), (15, 14), (15, 40)] {
+            let roll = PlayerRoll {
+                age: Some(age),
+                ..PlayerRoll::default()
+            };
+            let player =
+                generate_random_player_from_def("club", slot, "ENG", 2026, roll, &names, &mut rng);
+
+            assert_eq!(
+                birth_year_of(&player.date_of_birth),
+                Some(2026 - age),
+                "slot {slot}"
+            );
+        }
+    }
+
     /// Given a date of birth that validation would have refused, reaching generation anyway (#594).
     ///       "1990" is chosen because its first four characters read as a year: only the date check
     ///       keeps it from being stored as the date
