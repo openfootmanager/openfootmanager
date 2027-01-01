@@ -3408,6 +3408,7 @@
       "startingXiPlayerNotEligible": "Um jogador desta escalação não pode ser titular no seu clube.",
       "startingXiDuplicatePlayer": "Um jogador aparece duas vezes nesta escalação.",
       "startingXiWrongSize": "O time titular precisa ter exatamente onze jogadores, ou todos os jogadores elegíveis se o clube tiver menos.",
+      "nobodyToComeIn": "Não sobrou ninguém que possa jogar hoje para ocupar o lugar deste jogador.",
       "online": {
         "off": "Os recursos online estão desligados. Ative-os nas Configurações para usar isto."
       },

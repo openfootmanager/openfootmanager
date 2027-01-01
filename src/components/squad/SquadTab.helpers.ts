@@ -292,38 +292,6 @@ export function getPitchSlotWidth(slotCount: number): number {
 }
 
 /**
- * Order candidates for a pitch slot, best first.
- *
- * Players who can play the slot at all lead: it is one of their preferred
- * positions, or at least in the same position group. Among those, a player
- * whose natural position *is* the slot goes ahead of one merely covering it.
- * Then the higher rating, then the fresher legs, with name as a stable
- * tiebreak so the order never wobbles between renders.
- *
- * Squad and Tactics both auto-fill from this, so the precedence is a shared
- * contract, not a local preference: changing it moves players in Squad's
- * best-fit assignment and Tactics' auto-pick at the same time. Change it
- * deliberately, or not at all.
- */
-export function comparePlayersForSlot(
-  leftPlayer: PlayerData,
-  rightPlayer: PlayerData,
-  slotPosition: string,
-  positionTable: PositionTable,
-  familiarity?: FamiliarityTable,
-): number {
-  return (
-    Number(isPlayerOutOfPosition(leftPlayer, slotPosition, positionTable, familiarity)) -
-      Number(isPlayerOutOfPosition(rightPlayer, slotPosition, positionTable, familiarity)) ||
-    Number(!isPlayerExactForSlot(leftPlayer, slotPosition, familiarity)) -
-      Number(!isPlayerExactForSlot(rightPlayer, slotPosition, familiarity)) ||
-    getPlayerOvr(rightPlayer) - getPlayerOvr(leftPlayer) ||
-    rightPlayer.condition - leftPlayer.condition ||
-    leftPlayer.full_name.localeCompare(rightPlayer.full_name)
-  );
-}
-
-/**
  * What stands in a starting-eleven slot nobody fills before the backend has answered (its saved
  * starter has left the pool): no player id, so the slot draws empty and every later starter keeps
  * the slot he was saved in.
@@ -476,7 +444,7 @@ export function isPlayerOutOfPosition(
   return positionTable.groupOf(primary) !== positionTable.groupOf(slot);
 }
 
-export function isPlayerExactForSlot(
+function isPlayerExactForSlot(
   player: GamePlayerData,
   currentPos: string,
   familiarity?: FamiliarityTable,
@@ -805,40 +773,6 @@ export function buildAssignBestFitSlot(
   }
 
   return buildAssignStartingXiSlot(currentXiIds, playerId, bestSlotIndex);
-}
-
-export function buildDemoteFromStartingXi(
-  currentXiIds: string[],
-  availablePlayers: PlayerData[],
-  formation: string,
-  playerId: string,
-  positionTable: PositionTable,
-  familiarity?: FamiliarityTable,
-  lineup?: LineupPositions | null,
-): string[] | null {
-  // As for the best-fit slot: no lines known yet means no replacement that could be saved.
-  if (!lineupReady(positionTable, familiarity)) return currentXiIds;
-  const slotIndex = currentXiIds.indexOf(playerId);
-
-  if (slotIndex < 0) {
-    return currentXiIds;
-  }
-
-  const slotPosition = slotPositionsOf(formation, lineup)[slotIndex];
-  const benchCandidates = availablePlayers.filter(
-    (player) => !currentXiIds.includes(player.id) && player.id !== playerId,
-  );
-  const replacement = benchCandidates.sort((leftPlayer, rightPlayer) =>
-    comparePlayersForSlot(leftPlayer, rightPlayer, slotPosition, positionTable, familiarity),
-  )[0];
-
-  if (!replacement) {
-    return null;
-  }
-
-  const nextXiIds = [...currentXiIds];
-  nextXiIds[slotIndex] = replacement.id;
-  return nextXiIds;
 }
 
 export function applyLineupSwap(

@@ -89,6 +89,14 @@ export async function setStartingXi(playerIds: string[]): Promise<GameStateData>
   return invokeForCareer<GameStateData>("set_starting_xi", { playerIds });
 }
 
+/**
+ * Sends a starter to the bench. The backend picks who takes his slot, by the rule the match uses,
+ * and saves the eleven.
+ */
+export async function benchStarter(playerId: string): Promise<GameStateData> {
+  return invokeForCareer<GameStateData>("bench_starter", { playerId });
+}
+
 /** Moves one slot of the formation to another position of its line (`set_slot_position`). */
 export async function setSlotPosition(slotIndex: number, position: string): Promise<GameStateData> {
   return invokeForCareer<GameStateData>("set_slot_position", { slotIndex, position });

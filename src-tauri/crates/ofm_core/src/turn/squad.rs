@@ -417,11 +417,11 @@ fn select_starting_xi<'a>(
             continue;
         }
         let slot = &slots[slot_index];
-        let best = available_players
+        let unused = available_players
             .iter()
             .copied()
-            .filter(|player| !used_ids.contains(&player.id))
-            .max_by(|left, right| compare_for_the_slot(left, right, slot));
+            .filter(|player| !used_ids.contains(&player.id));
+        let best = best_for_the_slot(unused, slot);
         if let Some(player) = best {
             used_ids.insert(player.id.clone());
             *chosen_slot = Some(player);
@@ -452,6 +452,14 @@ fn compare_for_the_slot(
     })
 }
 
+/// Who of `candidates` fills `slot` best today (`compare_for_the_slot`); nobody when there are none.
+pub(crate) fn best_for_the_slot<'a>(
+    candidates: impl Iterator<Item = &'a domain::player::Player>,
+    slot: &DomainPosition,
+) -> Option<&'a domain::player::Player> {
+    candidates.max_by(|left, right| compare_for_the_slot(left, right, slot))
+}
+
 /// A natural keeper covers the goalkeeper slot before outfield rating matters.
 /// With no keeper available, retain the emergency outfielder fallback.
 fn compare_goalkeeper_fit(
@@ -473,11 +481,11 @@ fn auto_select_starting_xi<'a>(
     let mut starting_xi = Vec::with_capacity(11);
 
     for slot in slots.iter().take(11) {
-        let best_player = available_players
+        let unused = available_players
             .iter()
             .copied()
-            .filter(|player| !used_ids.contains(&player.id))
-            .max_by(|left, right| compare_for_the_slot(left, right, slot));
+            .filter(|player| !used_ids.contains(&player.id));
+        let best_player = best_for_the_slot(unused, slot);
 
         let Some(player) = best_player else {
             break;

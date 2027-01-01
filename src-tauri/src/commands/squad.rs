@@ -9,6 +9,7 @@ use ofm_core::game::Game;
 use ofm_core::match_day_eligibility::validate_starting_xi;
 use ofm_core::player_rating::SLOT_POSITION_UNKNOWN_ERROR;
 use ofm_core::state::{Career, StateManager};
+use ofm_core::tactics_lineup::eleven_with_a_starter_benched;
 use ofm_core::training::SquadFitness;
 
 use crate::commands::util::{mutate_active_game_for, user_team_id, user_team_mut};
@@ -218,10 +219,32 @@ pub fn set_starting_xi_internal(
     career: Career,
     player_ids: Vec<String>,
 ) -> Result<Game, String> {
+    save_the_eleven(state, career, |_, _| Ok(player_ids))
+}
+
+/// Sends a starter of the user's club to the bench; the match-day rule says who takes his slot
+/// (`eleven_with_a_starter_benched`), and the eleven is saved as one the manager picked.
+pub fn bench_starter_internal(
+    state: &StateManager,
+    career: Career,
+    player_id: &str,
+) -> Result<Game, String> {
+    save_the_eleven(state, career, |game, team_id| {
+        eleven_with_a_starter_benched(game, team_id, player_id)
+    })
+}
+
+/// Saves the eleven `choose` picks for the user's club (the game and the club's id).
+fn save_the_eleven(
+    state: &StateManager,
+    career: Career,
+    choose: impl FnOnce(&Game, &str) -> Result<Vec<String>, String>,
+) -> Result<Game, String> {
     // One step against a role save, a swap or a kick-off: the commit and the hand-off to the match.
     let _operation = crate::application::live_session::operation();
     let game = mutate_active_game_for(state, career, |game| {
         let team_id = user_team_id(game)?;
+        let player_ids = choose(game, &team_id)?;
         // Refused before anything is written: the screens and an MCP agent both save through here.
         validate_starting_xi(&game.players, &team_id, &player_ids)?;
 
@@ -330,6 +353,16 @@ pub fn set_starting_xi(
 ) -> Result<Game, String> {
     info!("[cmd] set_starting_xi: {} players", player_ids.len());
     set_starting_xi_internal(&state, Career::Token(career_token), player_ids)
+}
+
+#[tauri::command]
+pub fn bench_starter(
+    state: State<'_, Arc<StateManager>>,
+    player_id: String,
+    career_token: u64,
+) -> Result<Game, String> {
+    info!("[cmd] bench_starter: {player_id}");
+    bench_starter_internal(&state, Career::Token(career_token), &player_id)
 }
 
 #[tauri::command]
@@ -965,11 +998,11 @@ pub(crate) fn set_tactics_phase_internal(
 mod tests {
     use super::TacticsBlueprintStatus;
     use super::{
-        apply_tactic_preset_internal, get_condition_bands, get_rating_tiers,
-        get_squad_fitness_internal, get_tactics_blueprint_status_internal, set_formation_internal,
-        set_play_style_internal, set_player_role_internal, set_player_squad_role_internal,
-        set_player_training_focus_internal, set_starting_xi_internal, set_tactics_phase_internal,
-        TacticsPhasePatch,
+        apply_tactic_preset_internal, bench_starter_internal, get_condition_bands,
+        get_rating_tiers, get_squad_fitness_internal, get_tactics_blueprint_status_internal,
+        set_formation_internal, set_play_style_internal, set_player_role_internal,
+        set_player_squad_role_internal, set_player_training_focus_internal,
+        set_starting_xi_internal, set_tactics_phase_internal, TacticsPhasePatch,
     };
     use domain::date::Day;
     use domain::manager::Manager;
@@ -1227,6 +1260,29 @@ mod tests {
             assert_eq!(result, Err(key.to_string()));
             assert_eq!(stored_xi(&state), before);
         }
+    }
+
+    /// Given a club of twelve whose eleven is saved, and the twelfth man free
+    /// When one starter is sent to the bench, and then a player who does not start
+    /// Then the twelfth man is saved in the starter's slot with everyone else in his own, and the
+    ///      second is refused with its key and saves nothing.
+    #[test]
+    fn bench_starter_internal_saves_the_eleven_with_the_backends_pick() {
+        let state = state_with_twelve_players_and_a_rival();
+        set_starting_xi_internal(&state, Career::Active, own_ids(0..11)).expect("a valid eleven");
+        let mut expected = own_ids(0..11);
+        expected[4] = "own-11".to_string();
+
+        let saved = bench_starter_internal(&state, Career::Active, "own-4");
+        assert!(saved.is_ok());
+        assert_eq!(stored_xi(&state), expected);
+
+        let refused = bench_starter_internal(&state, Career::Active, "own-4").map(|_| ());
+        assert_eq!(
+            refused,
+            Err("be.error.liveMatch.playerNotInStartingXi".to_string())
+        );
+        assert_eq!(stored_xi(&state), expected);
     }
 
     /// A club whose manager has hand-tuned two dials away from its style's blueprint.

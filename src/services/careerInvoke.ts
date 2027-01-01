@@ -25,6 +25,7 @@ export const SCREEN_WRITE_COMMANDS = [
   "set_slot_position",
   "apply_tactic_preset",
   "set_starting_xi",
+  "bench_starter",
   "set_play_style",
   "set_team_match_roles",
   "set_training",

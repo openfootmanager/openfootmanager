@@ -3408,6 +3408,7 @@
       "startingXiPlayerNotEligible": "Hráč v této sestavě nemůže nastoupit v základu tvého klubu.",
       "startingXiDuplicatePlayer": "Jeden hráč je v této sestavě dvakrát.",
       "startingXiWrongSize": "Základní sestava musí mít přesně jedenáct hráčů, nebo všechny způsobilé hráče, pokud jich klub má méně.",
+      "nobodyToComeIn": "Nezbývá nikdo, kdo by dnes mohl hrát a zaujmout místo tohoto hráče.",
       "online": {
         "off": "Online funkce jsou vypnuté. Zapněte je v Nastavení, abyste to mohli použít."
       },

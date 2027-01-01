@@ -3408,6 +3408,7 @@
       "startingXiPlayerNotEligible": "Un giocatore di questa formazione non può essere titolare nel tuo club.",
       "startingXiDuplicatePlayer": "Un giocatore compare due volte in questa formazione.",
       "startingXiWrongSize": "L'undici titolare deve avere esattamente undici giocatori, oppure tutti i giocatori idonei se il club ne ha meno.",
+      "nobodyToComeIn": "Non resta nessuno che possa giocare oggi per prendere il posto di questo giocatore.",
       "online": {
         "off": "Le funzioni online sono disattivate. Attivale nelle Impostazioni per usare questa funzione."
       },

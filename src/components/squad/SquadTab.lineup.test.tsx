@@ -252,6 +252,69 @@ describe("SquadTab lineup changes and the club's slots", () => {
   });
 
   /**
+   * Given a starter and a player on the bench, the squad and the backend's lineup answered
+   * When "Send to bench" is chosen on the starter's row, and the backend first refuses, then saves
+   * Then the backend is asked to bench him and picks who comes in (the screen sends no eleven); the
+   *      refusal is shown, and the saved game is handed on.
+   */
+  it("leaves who comes in for a benched starter to the backend", async () => {
+    const state = makeGameState();
+    const saved = { ...state };
+    const onGameUpdate = vi.fn();
+    const answers = [() => Promise.reject("be.error.nobodyToComeIn"), () => Promise.resolve(saved)];
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_squad") return state.players;
+      if (command === "get_tactics_lineup") {
+        return {
+          formation: "4-4-2",
+          eleven: NATURALS.map(([id, position]) => ({
+            position,
+            player_id: id,
+            role: "Standard",
+            familiarity: "natural",
+            can_become: [position],
+          })),
+          slot_positions: NATURALS.map(([, position]) => position),
+          substitutes: ["dm"],
+          reserves: [],
+        };
+      }
+      if (command === "bench_starter") return answers.shift()?.();
+      return undefined;
+    });
+    render(
+      <SquadTab
+        gameState={state}
+        managerId="mgr1"
+        onSelectPlayer={vi.fn()}
+        onGameUpdate={onGameUpdate}
+      />,
+    );
+    await act(async () => {}); // the squad and the lineup have answered for this revision
+    const sendToBench = async () => {
+      const row = screen.getByText("GK1").closest("tr") as HTMLTableRowElement;
+      fireEvent.contextMenu(row);
+      await act(async () => {
+        fireEvent.click(screen.getByRole("menuitem", { name: "squad.sendToBench" }));
+      });
+    };
+
+    await sendToBench();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Nobody who may play today is left to take this player's place.",
+    );
+    expect(onGameUpdate).not.toHaveBeenCalled();
+
+    await sendToBench();
+    expect(onGameUpdate).toHaveBeenCalledWith(saved);
+    const writes = mockedInvoke.mock.calls.filter(([command]) =>
+      ["bench_starter", "set_starting_xi"].includes(command),
+    );
+    const benched = ["bench_starter", { careerToken: 0, playerId: "gk1" }];
+    expect(writes).toEqual([benched, benched]);
+  });
+
+  /**
    * Given a saved eleven of naturals, a bench defensive midfielder, and a backend lineup that has
    *       answered with him in the last slot in place of the saved second striker
    * When the squad is read through the "Starting XI" filter

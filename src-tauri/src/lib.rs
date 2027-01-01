@@ -131,6 +131,7 @@ macro_rules! app_commands {
             legacy_tactics_import_pending,
             mark_legacy_tactics_imported,
             set_starting_xi,
+            bench_starter,
             set_play_style,
             apply_tactic_preset,
             get_tactics_blueprint_status,

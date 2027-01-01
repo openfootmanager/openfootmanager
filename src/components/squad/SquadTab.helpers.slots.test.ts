@@ -4,7 +4,6 @@ import type { PlayerData } from "../../store/gameStore";
 import { cannedPositionTable } from "../../test-utils/positionTable";
 import {
   buildAssignBestFitSlot,
-  buildDemoteFromStartingXi,
   buildPitchRows,
   buildPromoteToStartingXi,
   buildRoleCoverageSummary,
@@ -195,38 +194,6 @@ describe("the club's slots, from the backend's lineup", () => {
 
     expect(without?.[5]).toBe("p10");
     expect(withMove?.[8]).toBe("p10");
-  });
-  /**
-   * Given a natural right midfielder in slot 8, a natural right midfielder and a natural defensive
-   *       midfielder on the bench, and slot 8 moved to defensive midfield
-   * When the starter is sent to the bench
-   * Then the bench player who fits the moved slot comes on (the defensive midfielder); without the
-   *      lineup it is the right midfielder.
-   */
-  it("brings on the bench player who suits the moved slot", () => {
-    const starters = FOUR_FOUR_TWO.map((position, index) => natural(`p${index}`, position));
-    const bench = [natural("b_rm", "RightMidfielder"), natural("b_dm", "DefensiveMidfielder")];
-    const ids = starters.map((player) => player.id);
-
-    const without = buildDemoteFromStartingXi(
-      ids,
-      [...starters, ...bench],
-      "4-4-2",
-      "p8",
-      cannedPositionTable(),
-    );
-    const withMove = buildDemoteFromStartingXi(
-      ids,
-      [...starters, ...bench],
-      "4-4-2",
-      "p8",
-      cannedPositionTable(),
-      undefined,
-      lineupWithSlotMoved(8, "DefensiveMidfielder"),
-    );
-
-    expect(without?.[8]).toBe("b_rm");
-    expect(withMove?.[8]).toBe("b_dm");
   });
 
   /**
