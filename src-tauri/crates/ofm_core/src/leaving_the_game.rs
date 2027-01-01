@@ -45,20 +45,7 @@ pub(crate) fn before_the_clubs_plan(game: &mut Game, date: Day, season: u32, at:
 /// promoted when it planned, leave the game, unless a move keeps them ([`a_move_keeps_him`]). The
 /// user's go only once a letter has said so, and another one says who went.
 pub(crate) fn after_the_clubs_planned(game: &mut Game, date: Day, season: u32, at: RunAt) {
-    let at_a_world_cup = players_at_a_world_cup(game);
-    let leaving: Vec<usize> = game
-        .players
-        .iter()
-        .enumerate()
-        .filter(|(_, player)| has_outgrown_the_academy(player, date.into()))
-        .filter(|(_, player)| !moves_up_by_himself(player))
-        .filter(|(_, player)| !a_move_keeps_him(game, player, date))
-        .filter(|(_, player)| {
-            !is_the_users(game, player) || crate::last_academy_season::was_announced(game, player)
-        })
-        .filter(|(_, player)| !at_a_world_cup.contains(&player.id))
-        .map(|(index, _)| index)
-        .collect();
+    let leaving = picked_by_nobody(game, date);
     if leaving.is_empty() {
         return;
     }
@@ -77,9 +64,30 @@ fn is_the_users(game: &Game, player: &Player) -> bool {
     player.team_id.is_some() && player.contract_club_id() == game.manager.team_id.as_deref()
 }
 
-/// Where the free agents who have waited too long stand in `game.players`. The longest waiting go
-/// first, and nobody goes who would leave his nation with fewer players than a World Cup squad is
-/// topped up to: the game would only make a new one in his place.
+/// Where the youngsters no club picked before they outgrew the academy stand in `game.players`, of
+/// those their nations can spare. The oldest go first: the order must not turn on who is the more
+/// promising, which a manager could read from who stayed.
+fn picked_by_nobody(game: &Game, today: Day) -> Vec<usize> {
+    let at_a_world_cup = players_at_a_world_cup(game);
+    let mut unpicked: Vec<(&str, &str, usize)> = game
+        .players
+        .iter()
+        .enumerate()
+        .filter(|(_, player)| has_outgrown_the_academy(player, today.into()))
+        .filter(|(_, player)| !moves_up_by_himself(player))
+        .filter(|(_, player)| !a_move_keeps_him(game, player, today))
+        .filter(|(_, player)| {
+            !is_the_users(game, player) || crate::last_academy_season::was_announced(game, player)
+        })
+        .filter(|(_, player)| !at_a_world_cup.contains(&player.id))
+        .map(|(index, player)| (player.date_of_birth.as_str(), player.id.as_str(), index))
+        .collect();
+    unpicked.sort_unstable();
+    spared_by_their_nations(game, unpicked.into_iter().map(|(_, _, index)| index))
+}
+
+/// Where the free agents who have waited too long stand in `game.players`, of those their nations can
+/// spare. The longest waiting go first.
 fn done_waiting(game: &Game, today: Day) -> Vec<usize> {
     let at_a_world_cup = players_at_a_world_cup(game);
     let mut waited: Vec<(Reverse<i64>, &str, usize)> = game
@@ -94,20 +102,27 @@ fn done_waiting(game: &Game, today: Day) -> Vec<usize> {
         .map(|(days, player, index)| (Reverse(days), player.id.as_str(), index))
         .collect();
     waited.sort_unstable();
+    spared_by_their_nations(game, waited.into_iter().map(|(_, _, index)| index))
+}
 
+/// Those of `going`, asked in that order, who can leave the game early: nobody does who would leave
+/// his nation with fewer players than a World Cup squad is topped up to, for the game would only make
+/// a new one in his place. Whoever stays is asked again when the next year turns.
+fn spared_by_their_nations(game: &Game, going: impl Iterator<Item = usize>) -> Vec<usize> {
     let mut left_in: HashMap<&str, usize> = HashMap::new();
     for player in game.players.iter().filter(|player| !player.retired) {
         *left_in.entry(nation_of(player)).or_default() += 1;
     }
-    let mut done = Vec::new();
-    for (_, _, index) in waited {
-        let left = left_in.entry(nation_of(&game.players[index])).or_default();
-        if *left > TOPPED_UP_POOL {
-            *left -= 1;
-            done.push(index);
-        }
-    }
-    done
+    going
+        .filter(|&index| {
+            let left = left_in.entry(nation_of(&game.players[index])).or_default();
+            let can_spare_him = *left > TOPPED_UP_POOL;
+            if can_spare_him {
+                *left -= 1;
+            }
+            can_spare_him
+        })
+        .collect()
 }
 
 fn days_he_looks_for_a_club(player: &Player) -> i64 {
@@ -480,6 +495,65 @@ mod tests {
             .filter(|p| nation_of(p) == "SMR")
             .count();
         assert_eq!(left, 18);
+    }
+
+    /// Given a nation of 19 players, two of them academy players of 21 nobody picked, the younger
+    ///       rated higher and first in the list, and a year later two players more
+    /// When the year turns, and turns again
+    /// Then only the older leaves at first, and the younger, who stayed in the academy, a year later
+    #[test]
+    fn a_nation_keeps_18_players_of_its_youngsters_too() {
+        let mut game = world();
+        for player in game.players.iter_mut().take(17) {
+            player.football_nation = "SMR".to_string();
+        }
+        for (id, ratings, born) in [
+            ("a_younger", (68, 74), "2005-06-01"),
+            ("b_older", (60, 62), "2005-02-01"),
+        ] {
+            let mut youngster = of_21(ratings);
+            youngster.id = id.to_string();
+            youngster.date_of_birth = born.to_string();
+            youngster.football_nation = "SMR".to_string();
+            game.players.push(youngster);
+        }
+        let today = game.clock.today();
+
+        after_the_clubs_planned(&mut game, today, SEASON, RunAt::SeasonEnd);
+        assert!(!is_in_the_game(&game, "b_older"));
+        assert_eq!(found(&game, "a_younger").squad_role, SquadRole::Youth);
+        let of_the_nation = game.players.iter().filter(|p| nation_of(p) == "SMR");
+        assert_eq!(of_the_nation.count(), 18);
+
+        for player in game.players.iter_mut().skip(17).take(2) {
+            player.football_nation = "SMR".to_string();
+        }
+        game.clock.advance_days(365);
+        let today = game.clock.today();
+        after_the_clubs_planned(&mut game, today, SEASON + 1, RunAt::SeasonEnd);
+        assert!(!is_in_the_game(&game, "a_younger"));
+    }
+
+    /// Given a nation of 19 players, one of them a free agent who has waited long enough and one an
+    ///       academy player of 21 nobody picked
+    /// When a year turns
+    /// Then the free agent retires and the youngster stays: both are counted against the same 18
+    #[test]
+    fn a_nation_counts_its_free_agents_and_youngsters_together() {
+        let mut game = world();
+        for player in game.players.iter_mut().take(17) {
+            player.football_nation = "SMR".to_string();
+        }
+        let agent = free_agent("agent", Position::Midfielder, 66);
+        for mut leaver in [waiting_for(700, agent), of_21((66, 72))] {
+            leaver.football_nation = "SMR".to_string();
+            game.players.push(leaver);
+        }
+
+        a_year_turns(&mut game);
+
+        assert!(!is_in_the_game(&game, "agent"));
+        assert_eq!(found(&game, "youngster").squad_role, SquadRole::Youth);
     }
 
     /// Given a free agent of 66, 165 days without a club when a year turns

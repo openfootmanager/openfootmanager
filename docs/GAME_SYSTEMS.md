@@ -863,16 +863,20 @@ twice in a year.
 The player's own youngsters leave only with notice. 90 days before the academy season ends a letter
 comes about each who will be 21 (`ofm_core::last_academy_season`), and he goes only if it has been sent.
 A manager who takes a club with fewer than 30 days left gets no letter, and the youngster stays another
-year. No letter comes either about one whose sale is agreed, or whose loan runs until that day or longer. The letter says the same about everyone, also about those who will move up by themselves, so it
-tells nothing about anyone's potential. After the yearly work a second letter names everyone who left.
+year. No letter comes either about one whose sale is agreed, or whose loan runs until that day or longer.
+The letter says the same about everyone, also about those who will move up by themselves, so it tells
+nothing about anyone's potential. After the yearly work a second letter names everyone who left.
 
 **A free agent nobody signs.** One rated under 70 retires after 600 days without a club, and one rated
 70 to 76 after 965. That is two and three whole seasons, counted in days so that a manager's move to
 another country costs nobody a season. One who is 77 or more by rating or potential never retires for
-waiting. Nobody goes who would leave his nation with fewer than 18 players: the longest waiting go first
-until it has 18. A free agent of 33 or more has the review of his age first, like everyone, and that one
+waiting. A free agent of 33 or more has the review of his age first, like everyone, and that one
 heeds neither his waiting time nor his nation. If it leaves him in the game he still goes once he has
 waited too long.
+
+Nobody of either kind goes who would leave his nation with fewer than 18 players. The longest waiting
+free agents go first, then the oldest youngsters, until it has 18. Whoever stays is judged again the next
+year; a youngster stays in the academy until then.
 
 Neither kind goes while picked for a World Cup that is on the calendar and not over yet. The next yearly
 work decides.
