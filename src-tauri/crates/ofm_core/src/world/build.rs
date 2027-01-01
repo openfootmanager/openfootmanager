@@ -1063,7 +1063,7 @@ mod tests {
         let clock = GameClock::new(start_date_for_year(2033).unwrap().into());
         let history = PastHistory {
             start_year: 2033,
-            depth_years: 2,
+            depth_years: 0,
         };
 
         let (game, _) =
