@@ -106,7 +106,7 @@
     },
     "historyDepth": {
       "label": "Historique généré",
-      "hint": "Choisissez la quantité de passé à générer. Une archive plus profonde ajoute du contexte mais prend plus de temps à créer.",
+      "hint": "Choisissez jusqu'où remontent les classements. Les trois dernières saisons sont jouées match par match, avec buteurs et récompenses ; les plus anciennes n'ont que des classements et des champions.",
       "reference": "Ce monde inclut déjà sa propre archive historique.",
       "applied": "{{count}} saisons générées",
       "none": "Sans passé généré",

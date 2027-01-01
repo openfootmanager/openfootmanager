@@ -106,7 +106,7 @@
     },
     "historyDepth": {
       "label": "Histórico gerado",
-      "hint": "Escolhe quanto passado gerar. Arquivos mais profundos dão mais contexto, mas demoram mais a criar.",
+      "hint": "Escolhe até onde recuam as classificações das ligas. As últimas três épocas são disputadas jogo a jogo, com marcadores e prémios; as mais antigas só têm classificações e campeões.",
       "reference": "Este mundo já inclui o seu próprio arquivo histórico.",
       "applied": "{{count}} épocas geradas",
       "none": "Sem passado gerado",

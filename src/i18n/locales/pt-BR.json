@@ -106,7 +106,7 @@
     },
     "historyDepth": {
       "label": "Histórico gerado",
-      "hint": "Escolha quanto passado gerar. Arquivos mais profundos adicionam contexto, mas levam mais tempo para criar.",
+      "hint": "Escolha até onde vão as tabelas das ligas. As últimas três temporadas são disputadas partida a partida, com artilheiros e prêmios; as mais antigas têm só tabelas e campeões.",
       "reference": "Este mundo já inclui seu próprio arquivo histórico.",
       "applied": "{{count}} temporadas geradas",
       "none": "Sem histórico prévio",

@@ -106,7 +106,7 @@
     },
     "historyDepth": {
       "label": "Storia generata",
-      "hint": "Scegli quanta storia generare. Archivi più profondi aggiungono contesto, ma richiedono più tempo.",
+      "hint": "Scegli fin dove risalgono le classifiche dei campionati. Le ultime tre stagioni si giocano partita per partita, con marcatori e premi; le più vecchie hanno solo classifiche e campioni.",
       "reference": "Questo mondo include già il proprio archivio storico.",
       "applied": "{{count}} stagioni generate",
       "none": "Nessun passato",

@@ -106,7 +106,7 @@
     },
     "historyDepth": {
       "label": "Üretilmiş Tarihçe",
-      "hint": "Ne kadar geçmiş üretileceğini seçin. Daha derin arşivler daha fazla bağlam sağlar ancak oluşturulması daha uzun sürer.",
+      "hint": "Lig tablolarının ne kadar geriye gideceğini seçin. Son üç sezon, golcüleri ve ödülleriyle maç maç oynanır; daha eskilerin yalnızca puan durumu ve şampiyonu vardır.",
       "reference": "Bu dünya zaten kendi tarihsel arşivini içeriyor.",
       "applied": "{{count}} üretilmiş sezon",
       "none": "Geçmiş yok",

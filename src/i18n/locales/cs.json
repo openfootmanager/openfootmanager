@@ -106,7 +106,7 @@
     },
     "historyDepth": {
       "label": "Generovaná historie",
-      "hint": "Zvolte, jak hlubokou historii chcete vygenerovat. Rozsáhlejší archivy dodají hernímu světu větší kontext, ale jejich vytvoření trvá déle.",
+      "hint": "Zvolte, jak daleko do minulosti sahají ligové tabulky. Poslední tři sezóny se odehrají zápas po zápase, se střelci a cenami; starší mají jen tabulky a mistry.",
       "reference": "Tento svět již obsahuje svůj vlastní historický archiv.",
       "applied": "{{count}} generovaných sezón",
       "none": "Bez historie",

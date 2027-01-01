@@ -106,7 +106,7 @@
     },
     "historyDepth": {
       "label": "Generierte Historie",
-      "hint": "Wähle, wie viel Vorgeschichte generiert werden soll. Tiefere Archive liefern mehr Kontext, brauchen aber länger.",
+      "hint": "Wähle, wie weit die Ligatabellen zurückreichen. Die letzten drei Saisons werden Spiel für Spiel ausgetragen, mit Torschützen und Auszeichnungen; ältere haben nur Tabellen und Meister.",
       "reference": "Diese Welt bringt bereits ein eigenes historisches Archiv mit.",
       "applied": "{{count}} generierte Saisons",
       "none": "Keine Vorgeschichte",
