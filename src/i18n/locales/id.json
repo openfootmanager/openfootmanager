@@ -3111,7 +3111,7 @@
         "fixtureNotFound": "Jadwal yang dipilih tidak dapat ditemukan.",
         "fixtureNotScheduled": "Pertandingan ini tidak lagi dijadwalkan dan tidak dapat dimainkan.",
         "fixtureNotToday": "Pertandingan ini tidak dijadwalkan untuk hari ini.",
-        "emptySquad": "Salah satu tim tidak memiliki pemain yang tersedia, sehingga pertandingan tidak dapat dimainkan.",
+        "emptySquad": "Salah satu tim tidak bisa menurunkan tujuh pemain, sehingga pertandingan tidak dapat dimainkan.",
         "maxSubstitutionsReached": "Pergantian pemain maksimum tercapai",
         "preMatchSwapTooLate": "Pergantian pra-pertandingan hanya diizinkan sebelum kick-off",
         "cannotSubstituteSentOffPlayer": "Tidak dapat mengganti pemain yang dikeluarkan",
@@ -3465,9 +3465,9 @@
           "neither": "Pertandingan Tidak Dimainkan: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
         },
         "body": {
-          "us": "Bos, kita tidak punya siapa pun untuk diturunkan melawan {{opponent}}, jadi kita kalah WO. Hasil yang dicatat: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "opponent": "Bos, {{opponent}} tidak punya siapa pun untuk diturunkan, jadi mereka kalah WO. Kemenangan milik kita: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "neither": "Bos, baik kita maupun {{opponent}} tidak punya siapa pun untuk diturunkan, jadi pertandingan tidak dimainkan. Hasil yang dicatat: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+          "us": "Bos, kita tidak bisa menurunkan tujuh pemain melawan {{opponent}}, jadi kita kalah WO. Hasil yang dicatat: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Bos, {{opponent}} tidak bisa menurunkan tujuh pemain, jadi mereka kalah WO. Kemenangan milik kita: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Bos, baik kita maupun {{opponent}} tidak bisa menurunkan tujuh pemain, jadi pertandingan tidak dimainkan. Hasil yang dicatat: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
       "matchAbandoned": {

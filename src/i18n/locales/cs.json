@@ -3111,7 +3111,7 @@
         "fixtureNotFound": "Vybrané utkání nebylo nalezeno.",
         "fixtureNotScheduled": "Tento zápas již není naplánován a nelze ho odehrát.",
         "fixtureNotToday": "Tento zápas není naplánován na dnešek.",
-        "emptySquad": "Jeden z týmů nemá k dispozici žádné hráče, takže zápas nelze odehrát.",
+        "emptySquad": "Jeden z týmů nedá dohromady sedm hráčů, takže zápas nelze odehrát.",
         "maxSubstitutionsReached": "Bylo dosaženo maximálního počtu střídání",
         "preMatchSwapTooLate": "Předzápasové změny v sestavě jsou povoleny pouze před výkopem",
         "cannotSubstituteSentOffPlayer": "Nelze střídat vyloučeného hráče",
@@ -3465,9 +3465,9 @@
           "neither": "Neodehraný zápas: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
         },
         "body": {
-          "us": "Šéfe, proti týmu {{opponent}} jsme neměli koho nasadit a zápas jsme prohráli kontumačně. Zapsaný výsledek: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "opponent": "Šéfe, tým {{opponent}} neměl koho nasadit a zápas prohrál kontumačně. Výhra je naše: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "neither": "Šéfe, my ani tým {{opponent}} jsme neměli koho nasadit, takže se zápas nehrál. Zapsaný výsledek: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+          "us": "Šéfe, proti týmu {{opponent}} jsme nedali dohromady sedm hráčů a zápas jsme prohráli kontumačně. Zapsaný výsledek: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Šéfe, tým {{opponent}} nedal dohromady sedm hráčů a zápas prohrál kontumačně. Výhra je naše: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Šéfe, my ani tým {{opponent}} jsme nedali dohromady sedm hráčů, takže se zápas nehrál. Zapsaný výsledek: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
       "matchAbandoned": {

@@ -1157,7 +1157,10 @@ fn build_session(
     let home_auto_selection = set_piece_takers_among(&starters_among(&home_xi, &home_club));
     let away_auto_selection = set_piece_takers_among(&starters_among(&away_xi, &away_club));
 
-    if home_xi.players.is_empty() || away_xi.players.is_empty() {
+    if [&home_xi, &away_xi]
+        .iter()
+        .any(|side| !crate::turn::has_enough_to_start(side.players.len()))
+    {
         return Err(LIVE_MATCH_EMPTY_SQUAD_ERROR.to_string());
     }
 

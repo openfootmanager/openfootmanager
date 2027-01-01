@@ -3076,7 +3076,7 @@
         "fixtureNotFound": "Das ausgewählte Spiel konnte nicht gefunden werden.",
         "fixtureNotScheduled": "Diese Partie ist nicht mehr angesetzt und kann nicht gespielt werden.",
         "fixtureNotToday": "Dieses Spiel ist nicht für heute angesetzt.",
-        "emptySquad": "Eine der Mannschaften hat keine verfügbaren Spieler, daher kann das Spiel nicht stattfinden.",
+        "emptySquad": "Eine der Mannschaften kann keine sieben Spieler aufstellen, daher kann das Spiel nicht stattfinden.",
         "maxSubstitutionsReached": "Maximale Anzahl an Auswechslungen erreicht",
         "preMatchSwapTooLate": "Vorab-Wechsel sind nur vor dem Anstoß erlaubt",
         "cannotSubstituteSentOffPlayer": "Ein des Feldes verwiesener Spieler kann nicht ausgewechselt werden",
@@ -3465,9 +3465,9 @@
           "neither": "Spiel nicht ausgetragen: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
         },
         "body": {
-          "us": "Boss, wir konnten gegen {{opponent}} niemanden aufstellen und haben das Spiel am grünen Tisch verloren. Gewertet wird es mit {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "opponent": "Boss, {{opponent}} konnte niemanden aufstellen und hat das Spiel am grünen Tisch verloren. Der Sieg geht an uns: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "neither": "Boss, weder wir noch {{opponent}} konnten jemanden aufstellen, deshalb wurde das Spiel nicht ausgetragen. Gewertet wird es mit {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+          "us": "Boss, wir konnten gegen {{opponent}} keine sieben Spieler aufstellen und haben das Spiel am grünen Tisch verloren. Gewertet wird es mit {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Boss, {{opponent}} konnte keine sieben Spieler aufstellen und hat das Spiel am grünen Tisch verloren. Der Sieg geht an uns: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Boss, weder wir noch {{opponent}} konnten sieben Spieler aufstellen, deshalb wurde das Spiel nicht ausgetragen. Gewertet wird es mit {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
       "matchAbandoned": {

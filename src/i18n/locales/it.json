@@ -3076,7 +3076,7 @@
         "fixtureNotFound": "Impossibile trovare la partita selezionata.",
         "fixtureNotScheduled": "Questa partita non è più in programma e non può essere giocata.",
         "fixtureNotToday": "Questa partita non è in programma oggi.",
-        "emptySquad": "Una delle squadre non ha giocatori disponibili, quindi la partita non può essere giocata.",
+        "emptySquad": "Una delle squadre non ha sette giocatori da schierare, quindi la partita non può essere giocata.",
         "maxSubstitutionsReached": "Raggiunto il numero massimo di sostituzioni",
         "preMatchSwapTooLate": "Gli scambi pre-partita sono consentiti solo prima del calcio d'inizio",
         "cannotSubstituteSentOffPlayer": "Non puoi sostituire un giocatore espulso",
@@ -3454,9 +3454,9 @@
           "neither": "Partita non disputata: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
         },
         "body": {
-          "us": "Mister, non avevamo nessuno da schierare contro {{opponent}} e abbiamo perso la partita a tavolino. Il risultato assegnato è {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "opponent": "Mister, {{opponent}} non aveva nessuno da schierare e ha perso la partita a tavolino. La vittoria è nostra: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "neither": "Mister, né noi né {{opponent}} avevamo qualcuno da schierare, quindi la partita non si è disputata. Il risultato assegnato è {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+          "us": "Mister, non avevamo sette giocatori da schierare contro {{opponent}} e abbiamo perso la partita a tavolino. Il risultato assegnato è {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Mister, {{opponent}} non aveva sette giocatori da schierare e ha perso la partita a tavolino. La vittoria è nostra: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Mister, né noi né {{opponent}} avevamo sette giocatori da schierare, quindi la partita non si è disputata. Il risultato assegnato è {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
       "matchAbandoned": {

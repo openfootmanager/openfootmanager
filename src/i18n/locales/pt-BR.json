@@ -3076,7 +3076,7 @@
         "fixtureNotFound": "Não foi possível encontrar a partida selecionada.",
         "fixtureNotScheduled": "Esta partida não está mais agendada e não pode ser disputada.",
         "fixtureNotToday": "Esta partida não está agendada para hoje.",
-        "emptySquad": "Um dos times não tem jogadores disponíveis, então a partida não pode ser disputada.",
+        "emptySquad": "Um dos times não tem sete jogadores disponíveis, então a partida não pode ser disputada.",
         "maxSubstitutionsReached": "O limite máximo de substituições foi atingido",
         "preMatchSwapTooLate": "As trocas pré-jogo só são permitidas antes do pontapé inicial",
         "cannotSubstituteSentOffPlayer": "Não é possível substituir um jogador expulso",
@@ -3465,9 +3465,9 @@
           "neither": "Partida não realizada: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
         },
         "body": {
-          "us": "Chefe, não tínhamos ninguém disponível para entrar em campo contra {{opponent}} e perdemos a partida por W.O. O placar fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "opponent": "Chefe, {{opponent}} não tinha ninguém disponível para entrar em campo e perdeu a partida por W.O. A vitória é nossa: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "neither": "Chefe, nem nós nem {{opponent}} tínhamos alguém disponível para entrar em campo, então a partida não aconteceu. O placar fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+          "us": "Chefe, não tínhamos sete jogadores disponíveis para entrar em campo contra {{opponent}} e perdemos a partida por W.O. O placar fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Chefe, {{opponent}} não tinha sete jogadores disponíveis para entrar em campo e perdeu a partida por W.O. A vitória é nossa: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Chefe, nem nós nem {{opponent}} tínhamos sete jogadores disponíveis para entrar em campo, então a partida não aconteceu. O placar fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
       "matchAbandoned": {

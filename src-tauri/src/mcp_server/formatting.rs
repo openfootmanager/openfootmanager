@@ -250,7 +250,7 @@ fn fixed_message(key: &str) -> String {
                 .to_string()
         }
         "be.error.liveMatch.emptySquad" => {
-            "One of the teams has no available players, so there is no match to open. Call \
+            "One of the teams cannot field seven players, so there is no match to open. Call \
              `time_advance`: the match is forfeited, 3-0 to the side that can play or 0-0 if \
              neither can, and the day moves on. Warnings about your own squad need \
              `continue_anyway` set to true."
@@ -317,7 +317,7 @@ mod tests {
         );
     }
 
-    /// Given a match that a side has nobody for, when its refusal is rendered for the agent, then it
+    /// Given a match that a side has too few players for, when its refusal is rendered for the agent, then it
     /// names the tool that settles the match and both scores that can be awarded.
     #[test]
     fn the_empty_squad_refusal_says_how_the_match_is_settled() {

@@ -3076,7 +3076,7 @@
         "fixtureNotFound": "Não foi possível encontrar o jogo selecionado.",
         "fixtureNotScheduled": "Este jogo já não está agendado e não pode ser disputado.",
         "fixtureNotToday": "Este jogo não está marcado para hoje.",
-        "emptySquad": "Uma das equipas não tem jogadores disponíveis, por isso o jogo não pode ser disputado.",
+        "emptySquad": "Uma das equipas não tem sete jogadores disponíveis, por isso o jogo não pode ser disputado.",
         "maxSubstitutionsReached": "Foi atingido o limite máximo de substituições",
         "preMatchSwapTooLate": "As trocas pré-jogo só são permitidas antes do pontapé de saída",
         "cannotSubstituteSentOffPlayer": "Não podes substituir um jogador expulso",
@@ -3465,9 +3465,9 @@
           "neither": "Jogo não realizado: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
         },
         "body": {
-          "us": "Mister, não tínhamos ninguém disponível para jogar contra {{opponent}} e perdemos o jogo por falta de comparência. O resultado fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "opponent": "Mister, {{opponent}} não tinha ninguém disponível para jogar e perdeu o jogo por falta de comparência. A vitória é nossa: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "neither": "Mister, nem nós nem {{opponent}} tínhamos alguém disponível para jogar, por isso o jogo não se realizou. O resultado fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+          "us": "Mister, não tínhamos sete jogadores disponíveis para jogar contra {{opponent}} e perdemos o jogo por falta de comparência. O resultado fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Mister, {{opponent}} não tinha sete jogadores disponíveis e perdeu o jogo por falta de comparência. A vitória é nossa: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Mister, nem nós nem {{opponent}} tínhamos sete jogadores disponíveis, por isso o jogo não se realizou. O resultado fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
       "matchAbandoned": {

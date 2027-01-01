@@ -26,7 +26,7 @@ use matchday_lookups::SquadsAtKickOff;
 
 // Re-export public items
 pub use cup_round_summary::{CupRoundSummary, CupTieResult, build_cup_round_summaries};
-pub(crate) use forfeit::settle_by_forfeit;
+pub(crate) use forfeit::{has_enough_to_start, settle_by_forfeit};
 pub(crate) use match_injuries::MatchInjuries;
 pub use news::generate_matchday_news;
 #[cfg(test)]

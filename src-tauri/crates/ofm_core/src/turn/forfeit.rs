@@ -1,4 +1,4 @@
-//! A match forfeited by a side with nobody to field (#806).
+//! A match forfeited by a side that cannot field the seven players a match needs (#806, #1843).
 //!
 //! The kick-off gate tops a short club up from its academy and the free agents, so this takes a
 //! world that has run out of players, which ordinary squad management exists to prevent. The day
@@ -9,14 +9,17 @@ use crate::game::Game;
 use domain::league::{FixtureStatus, MatchResult, UnplayedReason};
 use domain::message::ContextMatchResult;
 
-/// The goals awarded to a side whose opponent has nobody to field.
-const FORFEIT_GOALS: u8 = 3;
+/// Whether a side with `players` in its eleven may start a match. One that may not forfeits it, as
+/// the engine would abandon the match in its first minute.
+pub(crate) fn has_enough_to_start(players: usize) -> bool {
+    players >= engine::MIN_PLAYERS_ON_THE_PITCH
+}
 
 /// Gives fixture `idx` of the competition being played the score of a forfeit: 3-0 to the side that
 /// can be fielded, 0-0 when neither can. In a knockout tie neither can play, the home side goes
 /// through, as `MatchResult::advancing_is_home` has it for any level tie with no shootout.
 ///
-/// No board judges it: a side with nobody has no Club OVR to set an expectation from (#1509). A
+/// No board judges it: nothing was played to hold against an expectation (#1509). A
 /// match of the player's own club is told in their inbox, whichever way the day was played.
 ///
 /// Returns whether the match was settled. One already settled, and one both sides could play, are
@@ -32,13 +35,12 @@ pub(crate) fn settle_by_forfeit(game: &mut Game, idx: usize) -> bool {
         log::error!("[turn] the competition being played has no fixture {idx} still to play");
         return false;
     };
-    let (home_goals, away_goals) = match (can_be_fielded(game, &home), can_be_fielded(game, &away))
-    {
-        (true, true) => return false,
-        (true, false) => (FORFEIT_GOALS, 0),
-        (false, true) => (0, FORFEIT_GOALS),
-        (false, false) => (0, 0),
-    };
+    let (home_is_short, away_is_short) =
+        (!can_be_fielded(game, &home), !can_be_fielded(game, &away));
+    if !home_is_short && !away_is_short {
+        return false;
+    }
+    let (home_goals, away_goals) = engine::awarded_score((0, 0), home_is_short, away_is_short);
     let Some(league) = game.league.as_mut() else {
         return false;
     };
@@ -94,12 +96,14 @@ pub(super) fn tell_the_player(game: &mut Game, idx: usize) {
     crate::inbox::emit(game, message);
 }
 
-/// Whether `club_id` has anybody to line up, by the pick kick-off makes.
+/// Whether `club_id` has enough players to line up, by the pick kick-off makes.
 fn can_be_fielded(game: &Game, club_id: &str) -> bool {
     let club = crate::match_day_eligibility::club_players(&game.players, club_id);
-    !super::squad::match_day_selection(game, club_id, &club, None)
-        .eleven
-        .is_empty()
+    has_enough_to_start(
+        super::squad::match_day_selection(game, club_id, &club, None)
+            .eleven
+            .len(),
+    )
 }
 
 #[cfg(test)]

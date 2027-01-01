@@ -411,7 +411,7 @@ pub enum UnplayedReason {
     /// Its day went by in the career without it, and a load of the save settled it. Only saves from
     /// before 0.4.0 hold it: a load plays such a match now.
     MissedDay,
-    /// A side had nobody to field.
+    /// A side could not field the seven players a match needs.
     NoSideToField,
 }
 

@@ -159,7 +159,7 @@ pub fn match_result_message(
 }
 
 /// The assistant manager's word that a match of `user_team_id` was not played, because one side, or
-/// both, had nobody to field (#806). `awarded` is the match with the score it was given, which says
+/// both, could not field seven players (#806, #1843). `awarded` is the match with the score it was given, which says
 /// which side was short: the one that lost, or both when neither won.
 pub fn match_forfeited_message(
     fixture_id: &str,

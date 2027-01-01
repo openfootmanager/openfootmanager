@@ -3111,7 +3111,7 @@
         "fixtureNotFound": "The selected fixture could not be found.",
         "fixtureNotScheduled": "This fixture is no longer scheduled and cannot be played.",
         "fixtureNotToday": "This match is not scheduled for today.",
-        "emptySquad": "One of the teams has no available players, so the match cannot be played.",
+        "emptySquad": "One of the teams cannot field seven players, so the match cannot be played.",
         "maxSubstitutionsReached": "Maximum substitutions reached",
         "preMatchSwapTooLate": "Pre-match swaps are only allowed before kick-off",
         "cannotSubstituteSentOffPlayer": "Cannot substitute a sent-off player",
@@ -3465,9 +3465,9 @@
           "neither": "Match Not Played: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
         },
         "body": {
-          "us": "Boss, we had no one available to field against {{opponent}}, so we forfeited the match. It goes down as {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "opponent": "Boss, {{opponent}} had no one available to field, so they forfeited the match. The win is ours: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "neither": "Boss, neither we nor {{opponent}} had anyone available to field, so the match was not played. It goes down as {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+          "us": "Boss, we could not field seven players against {{opponent}}, so we forfeited the match. It goes down as {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Boss, {{opponent}} could not field seven players, so they forfeited the match. The win is ours: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Boss, neither we nor {{opponent}} could field seven players, so the match was not played. It goes down as {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
       "matchAbandoned": {

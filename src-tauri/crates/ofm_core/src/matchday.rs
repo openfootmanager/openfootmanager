@@ -20,7 +20,7 @@ use engine::report::MatchReport;
 /// What a played matchday hands back to the caller.
 pub struct UserMatchdayOutcome {
     /// The user's own match, for callers that persist or display it. `None` when it was forfeited,
-    /// because a side had nobody to field.
+    /// because a side had too few players to field.
     pub report: Option<MatchReport>,
     /// The user's league table and round number as they stood *before* the day, for the round
     /// digest. Captured before the match is settled, because by the time the day is finished the
@@ -112,7 +112,7 @@ pub fn fixture_allows_extra_time(game: &Game, fixture_index: usize) -> bool {
 /// makes an in-match decision. A harness mode named for this should say so, or it claims coverage of
 /// the `Live` lifecycle it does not have.
 ///
-/// A match a side has nobody to field for is forfeited, and the day goes on around it all the same
+/// A match a side has too few players for is forfeited, and the day goes on around it all the same
 /// ([`finish_forfeited_matchday_with_capture`]).
 pub fn play_user_matchday_with_capture<F>(
     game: &mut Game,
@@ -190,8 +190,8 @@ where
     })
 }
 
-/// Finishes the user's match day when their match could not kick off because a side has nobody to
-/// field: the match is forfeited by the rule every match is, and the day goes on around it.
+/// Finishes the user's match day when their match could not kick off because a side has too few
+/// players to field: the match is forfeited by the rule every match is, and the day goes on around it.
 ///
 /// For whoever kicked the match off, delegated or to be watched, once [`crate::turn::begin_day`] has
 /// run and with the competition in the legacy slot, as kick-off left it. `false`, with nothing

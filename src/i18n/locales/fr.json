@@ -3076,7 +3076,7 @@
         "fixtureNotFound": "Le match sélectionné est introuvable.",
         "fixtureNotScheduled": "Ce match n’est plus programmé et ne peut pas être joué.",
         "fixtureNotToday": "Ce match n’est pas prévu aujourd’hui.",
-        "emptySquad": "L'une des équipes n'a aucun joueur disponible, le match ne peut donc pas se jouer.",
+        "emptySquad": "L'une des équipes n'a pas sept joueurs à aligner, le match ne peut donc pas se jouer.",
         "maxSubstitutionsReached": "Nombre maximal de remplacements atteint",
         "preMatchSwapTooLate": "Les permutations d'avant-match ne sont autorisées qu'avant le coup d'envoi",
         "cannotSubstituteSentOffPlayer": "Impossible de remplacer un joueur expulsé",
@@ -3465,9 +3465,9 @@
           "neither": "Match non joué : {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
         },
         "body": {
-          "us": "Coach, nous n'avions personne à aligner contre {{opponent}} et nous avons perdu le match par forfait. Le score retenu est {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "opponent": "Coach, {{opponent}} n'avait personne à aligner et a perdu le match par forfait. La victoire est à nous : {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "neither": "Coach, ni nous ni {{opponent}} n'avions de joueurs à aligner, et le match n'a pas eu lieu. Le score retenu est {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+          "us": "Coach, nous n'avions pas sept joueurs à aligner contre {{opponent}} et nous avons perdu le match par forfait. Le score retenu est {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Coach, {{opponent}} n'avait pas sept joueurs à aligner et a perdu le match par forfait. La victoire est à nous : {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Coach, ni nous ni {{opponent}} n'avions sept joueurs à aligner, et le match n'a pas eu lieu. Le score retenu est {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
       "matchAbandoned": {
