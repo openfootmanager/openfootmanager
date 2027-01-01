@@ -104,6 +104,11 @@ impl LiveMatchState {
         );
         let takes_over_from =
             keeper_id.filter(|keeper| position == Position::Goalkeeper && keeper != player_off_id);
+        if position == Position::Goalkeeper && player_on.position != Position::Goalkeeper {
+            self.rated_as
+                .entry(player_on.id.clone())
+                .or_insert(player_on.position);
+        }
         player_on.position = position;
         player_on.role = role;
 

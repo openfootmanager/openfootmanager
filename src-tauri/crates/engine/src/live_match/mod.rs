@@ -315,8 +315,8 @@ pub struct LiveMatchState {
 
     /// The minutes each player has stood in goal, for the clean sheet.
     minutes_in_goal: HashMap<String, u8>,
-    /// The line a player is rated in, where the one he is listed in is not it: an outfielder put in
-    /// goal and the keeper he changed places with, and a player off injured whom a change of shape
+    /// The line a player is rated in, where the one he is listed in is not it: an outfielder in
+    /// goal, the keeper he changed places with, and a player off injured whom a change of shape
     /// listed in another line after he had gone.
     rated_as: HashMap<String, Position>,
     /// For a side with an outfielder in goal, who is listed in the place he left: the keeper he

@@ -593,6 +593,58 @@ mod tests {
         assert_eq!((last.off_index, last.position), (2, Position::Defender));
     }
 
+    /// Given a defender in goal for a keeper sent off, and a midfielder who then comes on for him,
+    /// When the reserve keeper comes on for a forward,
+    /// Then the midfielder was a stand-in too: the reserve has the goal, he fills the place in the
+    ///      back line, and he is rated as a midfielder.
+    #[test]
+    fn an_outfielder_who_comes_on_in_goal_is_a_stand_in() {
+        let mut state = kick_off();
+        state
+            .home_bench
+            .push(player("h_sub_mid", Position::Midfielder));
+        state.test_send_off("h_gk");
+        put_in_goal(&mut state, "h_def1").unwrap();
+        substitute(&mut state, "h_def1", "h_sub_mid");
+        assert_eq!(keepers(&state), ["h_sub_mid"]);
+
+        substitute(&mut state, "h_fwd0", "h_sub_gk");
+
+        assert_eq!(keepers(&state), ["h_sub_gk"]);
+        let filled = &state.team(Side::Home).players[2];
+        assert_eq!(
+            (filled.id.as_str(), filled.position),
+            ("h_sub_mid", Position::Defender)
+        );
+        let moved = state.players_rated_in_another_line();
+        assert_eq!(
+            super::as_he_was(&moved, filled).position,
+            Position::Midfielder
+        );
+    }
+
+    /// Given a defender in goal for a keeper sent off, and a plan that brings a midfielder on for
+    ///       him and then the reserve keeper on for a forward,
+    /// When the plan is asked about,
+    /// Then the reserve would be in goal.
+    #[test]
+    fn a_plan_knows_an_outfielder_it_brings_on_in_goal_is_a_stand_in() {
+        let mut state = kick_off();
+        state
+            .home_bench
+            .push(player("h_sub_mid", Position::Midfielder));
+        state.test_send_off("h_gk");
+        put_in_goal(&mut state, "h_def1").unwrap();
+
+        let plan = [("h_def1", "h_sub_mid"), ("h_fwd0", "h_sub_gk")];
+        let predicted = state.arrivals_in_order(Side::Home, &plan);
+
+        assert_eq!(
+            predicted[1].as_ref().unwrap().position,
+            Position::Goalkeeper
+        );
+    }
+
     /// Given a midfielder in goal for a keeper sent off, in a side that then changes to 4-3-3,
     /// When the reserve keeper comes on for a defender,
     /// Then the midfielder goes where the new shape is short, and the gap is in the back line.
