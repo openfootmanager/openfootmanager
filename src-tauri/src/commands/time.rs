@@ -6,6 +6,7 @@ use tauri::State;
 use ts_rs::TS;
 
 use crate::application::auto_save;
+use crate::application::dismissal::JobAtStart;
 use crate::application::time_advancement::advance_time_with_mode as advance_time_with_mode_service;
 pub use crate::application::time_advancement::AdvanceTimeWithModeResponse;
 use crate::application::time_blockers::{stopping_blockers, TimeBlocker};
@@ -400,12 +401,12 @@ pub fn advance_one_day_internal(
         // entry — this is the unemployed manager's only way to advance
         // time — so "fired" must mean a transition during today's
         // processing, not a dismissal from an earlier day.
-        let was_employed = game.manager.team_id.is_some();
+        let job = JobAtStart::of(game);
         ofm_core::turn::process_day_with_capture(game, &mut |capture| {
             captures.push(capture);
         });
 
-        if was_employed && game.manager.team_id.is_none() {
+        if job.was_lost(game) {
             info!("[cmd] advance_one_day: manager fired on date={}", today);
             let results = collect_advance_results(game, &today);
             return OneDayResponse::of(game, OneDayOutcome::Fired { date: today }, results);

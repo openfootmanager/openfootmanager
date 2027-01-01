@@ -2,6 +2,7 @@ use log::info;
 use std::sync::Arc;
 use tauri::State;
 
+use crate::application::dismissal::JobAtStart;
 use domain::world_history::HistoricalSeasonAwardsRecord;
 use ofm_core::state::{Career, StateManager};
 
@@ -29,12 +30,10 @@ pub fn advance_to_next_season_internal(
     info!("[cmd] advance_to_next_season");
     state
         .update_game_for(career, |game| {
-            // "fired" is a dismissal this rollover made, as advance_one_day reads it: a manager
-            // already out of work must not be shown the sacking letter again (#1208).
-            let was_employed = game.manager.team_id.is_some();
+            let job = JobAtStart::of(game);
             let summary = ofm_core::end_of_season::advance_to_next_season(game)?;
 
-            if was_employed && game.manager.team_id.is_none() {
+            if job.was_lost(game) {
                 Ok(serde_json::json!({
                     "action": "fired",
                     "game": game,
