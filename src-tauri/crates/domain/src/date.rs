@@ -1,4 +1,6 @@
-use chrono::{DateTime, Datelike, Duration, Months, NaiveDate, NaiveTime, SecondsFormat, Utc};
+use chrono::{
+    DateTime, Datelike, Duration, Local, Months, NaiveDate, NaiveTime, SecondsFormat, Utc,
+};
 use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
 
@@ -13,6 +15,12 @@ impl Day {
 
     pub fn from_ymd(year: i32, month: u32, day: u32) -> Option<Self> {
         NaiveDate::from_ymd_opt(year, month, day).map(Self)
+    }
+
+    /// The day on the computer's own calendar, which can be a day off the UTC one. The caller reads
+    /// the clock.
+    pub fn in_local_time(time: SystemTime) -> Self {
+        Self(DateTime::<Local>::from(time).date_naive())
     }
 
     /// The day `text` names, only when it is spelled exactly as [`Self::to_iso`] would spell it.
@@ -37,6 +45,10 @@ impl Day {
 
     pub fn to_english_padded(self) -> String {
         self.0.format("%d %B %Y").to_string()
+    }
+
+    pub fn file_stamp(self) -> String {
+        self.0.format("%Y%m%d").to_string()
     }
 
     pub fn year(self) -> i32 {
@@ -171,6 +183,11 @@ impl Moment {
         self.0.format("%Y%m%dT%H%M%S%.3fZ").to_string()
     }
 
+    /// Snapshots are pruned by name, so the order of the names is the order they were taken in.
+    pub fn file_stamp_snapshot(self) -> String {
+        self.0.format("%Y%m%d-%H%M%S%.3f").to_string()
+    }
+
     pub fn unix_seconds(self) -> i64 {
         self.0.timestamp()
     }
@@ -257,6 +274,36 @@ mod tests {
         assert_eq!(
             Day::UNIX_EPOCH.midnight().file_stamp_millis(),
             "19700101T000000.000Z"
+        );
+    }
+
+    /// Given a fraction of a second, when naming a save snapshot, then milliseconds are truncated.
+    #[test]
+    fn a_snapshot_name_keeps_three_fraction_digits() {
+        let at = Moment::parse_rfc3339("2024-02-29T23:59:59.009999999Z").unwrap();
+        assert_eq!(at.file_stamp_snapshot(), "20240229-235959.009");
+        assert_eq!(
+            Day::UNIX_EPOCH.midnight().file_stamp_snapshot(),
+            "19700101-000000.000"
+        );
+    }
+
+    /// Given a single digit month, day and a short year, when naming an export, then all keep their zeros.
+    #[test]
+    fn an_export_name_pads_the_whole_day() {
+        assert_eq!(day("0007-09-01").file_stamp(), "00070901");
+        assert_eq!(day("2024-02-29").file_stamp(), "20240229");
+    }
+
+    /// Given noon UTC, when read on the computer's calendar, then the day is the UTC day or the next one
+    /// (the places furthest ahead of UTC are 14 hours ahead, the furthest behind 12).
+    #[test]
+    fn the_local_day_at_noon_utc_is_never_earlier() {
+        let noon = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(12 * 3_600);
+        let local = Day::in_local_time(noon);
+        assert!(
+            (0..=1).contains(&local.days_since(Day::UNIX_EPOCH)),
+            "{local:?}"
         );
     }
 
