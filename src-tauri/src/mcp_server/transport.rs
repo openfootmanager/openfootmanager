@@ -1,6 +1,7 @@
 //! The HTTP side of the MCP server: which requests it takes, and how it stops.
 
-use std::future::Future;
+use std::future::{Future, IntoFuture};
+use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,18 +20,41 @@ fn transport_config(allowed_hosts: Vec<String>) -> StreamableHttpServerConfig {
         .enforce_origin_validation()
 }
 
-/// Serves `handler` until `shutdown` resolves.
-pub(super) async fn serve<H>(
-    listener: tokio::net::TcpListener,
-    handler: H,
+const DRAIN_LIMIT: Duration = Duration::from_secs(3);
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Shutdown {
+    Drained,
+    TimedOut,
+}
+
+pub(super) async fn serve(
+    port: u16,
+    handler: impl ServerHandler + Clone,
     allowed_hosts: Vec<String>,
-    shutdown: impl Future<Output = ()> + Send + 'static,
-) -> std::io::Result<()>
-where
-    H: ServerHandler + Clone,
-{
+    signal: impl Future<Output = io::Result<()>>,
+    exit: impl FnOnce(Shutdown),
+) -> io::Result<()> {
+    // Polling the signal future installs process-wide handlers. Leave them alone if bind fails.
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
+    log::info!(
+        "[mcp] MCP SSE server listening on {}",
+        listener.local_addr()?
+    );
+    serve_on(listener, handler, allowed_hosts, signal, exit).await
+}
+
+async fn serve_on(
+    listener: tokio::net::TcpListener,
+    handler: impl ServerHandler + Clone,
+    allowed_hosts: Vec<String>,
+    signal: impl Future<Output = io::Result<()>>,
+    exit: impl FnOnce(Shutdown),
+) -> io::Result<()> {
     let config = transport_config(allowed_hosts);
     let open_streams = config.cancellation_token.clone();
+    // Axum spawns a separate waiter. Release it even if signal registration fails.
+    let _cancel_on_drop = open_streams.drop_guard_ref();
     let service = StreamableHttpService::new(
         move || Ok(handler.clone()),
         Arc::new(LocalSessionManager::default()),
@@ -43,18 +67,44 @@ where
         }))
         .into_make_service();
 
-    axum::serve(listener, app)
-        .with_graceful_shutdown(async move {
-            shutdown.await;
-            // axum waits for every open response, and a client's event stream never ends by itself.
-            open_streams.cancel();
-        })
-        .await
+    let server = axum::serve(listener, app)
+        .with_graceful_shutdown(open_streams.clone().cancelled_owned())
+        .into_future();
+    stop_on_signal(server, signal, || open_streams.cancel(), DRAIN_LIMIT, exit).await
+}
+
+async fn stop_on_signal(
+    mut server: impl Future<Output = io::Result<()>> + Unpin,
+    signal: impl Future<Output = io::Result<()>>,
+    close_streams: impl FnOnce(),
+    limit: Duration,
+    exit: impl FnOnce(Shutdown),
+) -> io::Result<()> {
+    tokio::select! {
+        biased;
+        result = &mut server => {
+            result?;
+            return Err(io::Error::other("MCP server stopped without a signal"));
+        }
+        received = signal => received?,
+    }
+
+    // Axum waits for every response. Event streams have no natural end.
+    close_streams();
+    match tokio::time::timeout(limit, server).await {
+        Ok(result) => {
+            result?;
+            exit(Shutdown::Drained);
+        }
+        Err(_) => exit(Shutdown::TimedOut),
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use std::io::{BufRead, BufReader, Write};
+    use std::future::{pending, ready};
+    use std::io::{BufRead, BufReader, Read, Write};
     use std::net::{SocketAddr, TcpStream};
     use std::sync::mpsc;
 
@@ -77,7 +127,7 @@ mod tests {
     struct Running {
         address: SocketAddr,
         stop: tokio::sync::oneshot::Sender<()>,
-        stopped: mpsc::Receiver<()>,
+        stopped: mpsc::Receiver<Shutdown>,
     }
 
     fn start() -> Running {
@@ -97,11 +147,20 @@ mod tests {
                     let listener = tokio::net::TcpListener::from_std(listener).unwrap();
                     let shutdown = async {
                         let _ = stopping.await;
+                        Ok(())
                     };
-                    serve(listener, NoTools, vec!["127.0.0.1".into()], shutdown).await
+                    serve_on(
+                        listener,
+                        NoTools,
+                        vec!["127.0.0.1".into()],
+                        shutdown,
+                        |reason| {
+                            let _ = tell.send(reason);
+                        },
+                    )
+                    .await
                 })
                 .unwrap();
-            let _ = tell.send(());
         });
         Running {
             address,
@@ -179,9 +238,106 @@ mod tests {
         send(server, "POST", headers, &request.to_string())
     }
 
-    /// Given a client that keeps its event stream open,
-    /// when the server is told to stop,
-    /// then it stops without waiting for the client to leave.
+    /// Given no clients, when the interrupt arrives, then the idle server drains and requests exit.
+    #[tokio::test]
+    async fn an_interrupt_requests_exit_after_the_idle_server_stops() {
+        let mut exit = None;
+        serve(0, NoTools, vec![], ready(Ok(())), |reason| {
+            exit = Some(reason)
+        })
+        .await
+        .unwrap();
+        assert_eq!(exit, Some(Shutdown::Drained));
+    }
+
+    /// Given a port in use, when the server tries to start, then the game receives no exit request.
+    #[tokio::test]
+    async fn a_busy_port_leaves_the_game_running() {
+        let occupied = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = occupied.local_addr().unwrap().port();
+        let mut exit = None;
+        let mut polled = false;
+        let signal = async {
+            polled = true;
+            Ok(())
+        };
+        let result = serve(port, NoTools, vec![], signal, |reason| exit = Some(reason)).await;
+        assert_eq!(result.unwrap_err().kind(), io::ErrorKind::AddrInUse);
+        assert!(!polled);
+        assert_eq!(exit, None);
+    }
+
+    /// Given a client that never finishes, when shutdown reaches its limit,
+    /// then the streams have been cancelled and the game can exit.
+    #[tokio::test]
+    async fn a_stuck_client_cannot_hold_the_game_open() {
+        let mut cancelled = false;
+        let mut exit = None;
+        let shutdown = stop_on_signal(
+            pending(),
+            ready(Ok(())),
+            || cancelled = true,
+            Duration::ZERO,
+            |reason| exit = Some(reason),
+        );
+        tokio::time::timeout(PATIENCE, shutdown)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(cancelled);
+        assert_eq!(exit, Some(Shutdown::TimedOut));
+    }
+
+    /// Given a server that fails before any signal, when it stops,
+    /// then the failure reaches the caller without asking the game to exit.
+    #[tokio::test]
+    async fn a_server_failure_is_not_an_interrupt() {
+        let failure = ready(Err(io::Error::other("server failed")));
+        let error = stop_on_signal(
+            failure,
+            pending(),
+            || panic!("unexpected signal"),
+            Duration::ZERO,
+            |_| panic!("unexpected exit"),
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error.to_string(), "server failed");
+    }
+
+    /// Given no signal, when the server returns successfully on its own,
+    /// then the game gets no reason to exit.
+    #[tokio::test]
+    async fn a_clean_stop_without_a_signal_does_not_request_exit() {
+        let result = stop_on_signal(
+            ready(Ok(())),
+            pending(),
+            || panic!("unexpected signal"),
+            Duration::ZERO,
+            |_| panic!("unexpected exit"),
+        )
+        .await;
+        assert!(result.is_err());
+    }
+
+    /// Given a running server, when the signal handler cannot be installed,
+    /// then the error is reported without treating it as an interrupt.
+    #[tokio::test]
+    async fn a_signal_handler_error_does_not_request_exit() {
+        let signal = ready(Err(io::Error::other("handler unavailable")));
+        let result = stop_on_signal(
+            pending(),
+            signal,
+            || panic!("unexpected signal"),
+            Duration::ZERO,
+            |_| panic!("unexpected exit"),
+        )
+        .await;
+        assert_eq!(result.unwrap_err().to_string(), "handler unavailable");
+    }
+
+    /// Given an open event stream, when the interrupt arrives,
+    /// then the server finishes the response before reporting a clean stop.
     #[test]
     fn an_open_event_stream_does_not_hold_up_a_shutdown() {
         let server = start();
@@ -193,14 +349,15 @@ mod tests {
         ];
         let initialized = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
         send(&server, "POST", &in_session, &initialized.to_string());
-        let stream = send(&server, "GET", &in_session, "");
+        let mut stream = send(&server, "GET", &in_session, "");
         assert_eq!(stream.status(), "200");
 
         server.stop.send(()).unwrap();
 
-        let stopped = server.stopped.recv_timeout(PATIENCE);
-        drop(stream);
-        assert_eq!(stopped, Ok(()));
+        assert_eq!(server.stopped.recv_timeout(PATIENCE), Ok(Shutdown::Drained));
+        let mut response = Vec::new();
+        stream.body.read_to_end(&mut response).unwrap();
+        assert!(response.ends_with(b"0\r\n\r\n"), "missing final HTTP chunk");
     }
 
     /// Given a running server,
