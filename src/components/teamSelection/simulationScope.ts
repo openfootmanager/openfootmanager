@@ -43,7 +43,7 @@ export function lockedRegions(
  * The regions simulated: the locked ones and those switched on, sorted. A region need not be one
  * the world lists a club in: a competition may need one that has none, and "Add" turns it on.
  */
-export function activeRegionIds(
+export function followedRegionIds(
   draft: ScopeDraft,
   locks: ReadonlyMap<string, RegionLock>,
 ): string[] {
@@ -68,11 +68,11 @@ export function competitionState(
   competition: LeagueData,
   draft: ScopeDraft,
   yourCompetitionIds: ReadonlySet<string>,
-  active: ReadonlySet<string>,
+  followedRegions: ReadonlySet<string>,
 ): CompetitionState {
   const yours = yourCompetitionIds.has(competition.id);
   const missingRegionIds = competitionRequiredRegions(competition).filter(
-    (regionId) => !active.has(regionId),
+    (regionId) => !followedRegions.has(regionId),
   );
   const blocked = missingRegionIds.length > 0;
   return {
@@ -88,10 +88,12 @@ export function enabledCompetitionIds(
   competitions: readonly LeagueData[],
   draft: ScopeDraft,
   yourCompetitionIds: ReadonlySet<string>,
-  active: ReadonlySet<string>,
+  followedRegions: ReadonlySet<string>,
 ): string[] {
   return competitions
-    .filter((competition) => competitionState(competition, draft, yourCompetitionIds, active).on)
+    .filter(
+      (competition) => competitionState(competition, draft, yourCompetitionIds, followedRegions).on,
+    )
     .map((competition) => competition.id);
 }
 
@@ -119,11 +121,13 @@ export function groupCompetitions(competitions: readonly LeagueData[]): Competit
 /** The clubs in the regions simulated, for the dialog's footer. */
 export function clubsInRegions(
   regions: readonly WorldRegionData[],
-  activeIds: ReadonlySet<string>,
+  followedRegions: ReadonlySet<string>,
   teams: readonly TeamData[],
 ): number {
   const countries = new Set(
-    regions.filter((region) => activeIds.has(region.id)).flatMap((region) => region.country_codes),
+    regions
+      .filter((region) => followedRegions.has(region.id))
+      .flatMap((region) => region.country_codes),
   );
   return teams.filter((team) => countries.has(team.country)).length;
 }

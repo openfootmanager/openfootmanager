@@ -7,7 +7,7 @@ import { useCareerStart } from "./useCareerStart";
 import { useTeamSelectionRatings } from "./useTeamSelectionRatings";
 import { competitionDisplayName } from "../lib/competitionName";
 import {
-  activeRegionIds as scopeActiveRegionIds,
+  followedRegionIds as scopeFollowedRegionIds,
   competitionRequiredRegions,
   enabledCompetitionIds as scopeEnabledCompetitionIds,
   lockedRegions,
@@ -236,7 +236,7 @@ export function useTeamSelection({
     ),
     competitions: competitionSelection,
   };
-  const activeRegionIds = scopeActiveRegionIds(
+  const followedRegionIds = scopeFollowedRegionIds(
     scopeDraft,
     lockedRegions(selectedHomeRegionId, selectedTeamCompetitions),
   );
@@ -244,7 +244,7 @@ export function useTeamSelection({
     competitions,
     scopeDraft,
     mandatoryCompetitionIds,
-    new Set(activeRegionIds),
+    new Set(followedRegionIds),
   );
 
   /** Apply the simulation dialog's draft: where the career starts, the regions and the competitions. */
@@ -265,8 +265,8 @@ export function useTeamSelection({
     if (!selectedTeam) return;
     await startCareer({
       teamId: selectedTeam.id,
-      activeRegionIds,
-      activeCompetitionIds: enabledCompetitionIds,
+      followedRegionIds,
+      followedCompetitionIds: enabledCompetitionIds,
     });
   };
 
@@ -284,7 +284,7 @@ export function useTeamSelection({
     showMissedDays,
     competitions,
     regions,
-    activeRegionIds,
+    followedRegionIds,
     leagueGroups,
     visibleClubs,
     getTeamAvgOvr,

@@ -266,8 +266,8 @@ pub async fn select_team(
     state: State<'_, Arc<StateManager>>,
     sm_state: State<'_, Arc<SaveManagerState>>,
     team_id: String,
-    active_region_ids: Option<Vec<String>>,
-    active_competition_ids: Option<Vec<String>>,
+    followed_region_ids: Option<Vec<String>>,
+    followed_competition_ids: Option<Vec<String>>,
     on_progress: Channel<Progress>,
 ) -> Result<Game, String> {
     info!("[cmd] select_team: team_id={}", team_id);
@@ -277,8 +277,8 @@ pub async fn select_team(
         &mut sm,
         &team_id,
         CareerScope {
-            regions: active_region_ids,
-            competitions: active_competition_ids,
+            regions: followed_region_ids,
+            competitions: followed_competition_ids,
         },
         |_| Ok(()),
         shown_on(on_progress, "select_team"),
