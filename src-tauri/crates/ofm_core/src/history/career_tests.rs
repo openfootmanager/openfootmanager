@@ -39,6 +39,26 @@ pub(super) fn small_world_of(clubs: usize) -> WorldData {
     generate_world_data_seeded_with(5, &config, &sources)
 }
 
+/// A world with one league in each of `countries`, of so many clubs. A multiple of four, up to twenty.
+fn world_of(countries: &[(&str, usize)]) -> WorldData {
+    let sources = DefinitionSources::embedded_only();
+    let mut config = WorldGenConfig::standard_from(&sources);
+    config.clubs_per_division = 4;
+    config.nations = countries
+        .iter()
+        .map(|&(code, clubs)| {
+            // Not every country has a pool of clubs: one that has none borrows Argentina's.
+            let pool = |wanted: &str| config.nations.iter().find(|nation| nation.code == wanted);
+            let mut nation = pool(code).or_else(|| pool("AR")).expect("a pool").clone();
+            nation.code = code.to_string();
+            nation.tiers = clubs / config.clubs_per_division;
+            nation
+        })
+        .collect();
+    config.opening_year = Some(START_YEAR as u32);
+    generate_world_data_seeded_with(5, &config, &sources)
+}
+
 /// `world` with `past_seasons` seasons behind it, and no club chosen yet.
 pub(super) fn built(world: WorldData, past_seasons: u32, phase: StartPhase) -> Game {
     built_with_progress(world, past_seasons, phase, &mut |_| {})
@@ -361,14 +381,18 @@ fn a_brazilian_start_remembers_no_season_still_being_played() {
     assert_no_open_season_is_remembered(&game);
 }
 
-/// Given a world with three past seasons, whose English league has twenty clubs and so goes on
-///       until spring
+/// Given a world of twenty clubs with three past seasons, sixteen of them in an English league that
+///       goes on until the end of February
 /// When a career begins at an Argentine club, in the middle of England's season of 2032
 /// Then an English club's last finished season is 2031, and its players have two of the three
 ///      seasons played; the Argentine club has all three
 #[test]
 fn an_argentine_start_leaves_europe_two_played_seasons() {
-    let game = built(small_world_of(10), 3, StartPhase::SeasonStart);
+    let game = built(
+        world_of(&[("ENG", 16), ("AR", 4)]),
+        3,
+        StartPhase::SeasonStart,
+    );
     let (english, argentine) = (club_of(&game, "ENG"), club_of(&game, "AR"));
     let in_england = players_at(&game, &english);
     let in_argentina = players_at(&game, &argentine);
@@ -386,6 +410,49 @@ fn an_argentine_start_leaves_europe_two_played_seasons() {
         BTreeSet::from(PLAYED)
     );
     assert_no_open_season_is_remembered(&game);
+}
+
+/// Given a world with England's league of twenty and Uruguay's, which opens on 1 March
+/// When a career begins at a Uruguayan club
+/// Then it opens on 30 January with the club's season of 2033 ahead, and in the middle of England's
+///      of 2032: every match from before that day was played, and the rest are still to come
+#[test]
+fn a_march_league_opens_a_career_in_the_middle_of_englands_season() {
+    let game = built(
+        world_of(&[("ENG", 20), ("UY", 4)]),
+        0,
+        StartPhase::SeasonStart,
+    );
+    let club = club_of(&game, "UY");
+
+    let game = begun(game, &club);
+
+    let opening = game.clock.today().to_iso();
+    assert_eq!(opening, "2033-01-30");
+    let league_of = |country: &str| {
+        game.competitions
+            .iter()
+            .find(|league| is_ladder_table(league) && league.country_id.as_deref() == Some(country))
+            .expect("the country has a league")
+    };
+    let (english, own) = (league_of("ENG"), league_of("UY"));
+    assert_eq!((english.season, own.season), (2032, 2033));
+    let first_match = own.fixtures.iter().filter(|f| f.is_competitive());
+    assert_eq!(
+        first_match.map(|fixture| fixture.date.as_str()).min(),
+        Some("2033-03-01")
+    );
+    let (past, to_come): (Vec<_>, Vec<_>) = english
+        .fixtures
+        .iter()
+        .partition(|fixture| fixture.date < opening);
+    assert!(!past.is_empty() && !to_come.is_empty());
+    for fixture in past {
+        assert_eq!(fixture.status, FixtureStatus::Completed, "{}", fixture.date);
+    }
+    for fixture in to_come {
+        assert_eq!(fixture.status, FixtureStatus::Scheduled, "{}", fixture.date);
+    }
 }
 
 fn players_at(game: &Game, club: &str) -> BTreeSet<String> {

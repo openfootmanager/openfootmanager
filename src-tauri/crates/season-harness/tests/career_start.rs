@@ -114,6 +114,39 @@ fn a_brazilian_career_plays_the_autumn_it_missed() {
     assert_the_past_was_played(&game);
 }
 
+/// Given a generated world whose continental cup has a club of Brazil's first division in it
+/// When a career begins at a Brazilian club on 15 December, with that cup under way since October
+/// Then the club has its three friendlies before the state championships open on 11 January
+#[test]
+fn a_brazilian_career_has_its_preseason_with_a_continental_cup_under_way() {
+    let game = WorldSpec {
+        nations: ENGLAND_AND_BRAZIL,
+        user_nation: "BR",
+        ..WorldSpec::gate(1)
+    }
+    .build()
+    .expect("the career begins");
+
+    let club = game.manager.team_id.as_deref().expect("a club");
+    let division = competition(&game, "br-d1");
+    let cup = competition(&game, "continental-champions-cup");
+    assert_eq!(cup.season, 2032);
+    assert!(
+        cup.participant_ids
+            .iter()
+            .any(|entrant| division.participant_ids.contains(entrant)),
+        "a club of the division is in the cup"
+    );
+    let friendlies: Vec<&str> = division
+        .fixtures
+        .iter()
+        .filter(|fixture| !fixture.is_competitive())
+        .filter(|fixture| fixture.home_team_id == club || fixture.away_team_id == club)
+        .map(|fixture| fixture.date.as_str())
+        .collect();
+    assert_eq!(friendlies, ["2032-12-21", "2032-12-28", "2033-01-04"]);
+}
+
 fn competition<'a>(game: &'a Game, id: &str) -> &'a League {
     club_competitions(game)
         .find(|competition| competition.id == id)
