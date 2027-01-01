@@ -46,6 +46,8 @@ pub(crate) use affordability::{
 };
 pub use bids::*;
 use consts::*;
+// `pub`: the loan screen greys out a length the backend would refuse, so `wire_types` sends it these.
+pub use consts::{MAX_LOAN_DAYS, MIN_LOAN_DAYS};
 pub use execution::*;
 use lifecycle::*;
 pub use loans::*;

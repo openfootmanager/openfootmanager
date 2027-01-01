@@ -105,6 +105,7 @@ function league(overrides: Partial<LeagueData> = {}): LeagueData {
     scope: "Domestic",
     kind: "League",
     region_id: "europe",
+    needed_region_ids: ["europe"],
     country_id: "GB",
     participant_ids: ["team-1"],
     priority: 1,
