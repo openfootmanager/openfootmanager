@@ -39,6 +39,7 @@ pub(super) fn answers_for_past_season(
 /// (`managers_owed_from`), and a save from before that owes nothing.
 pub(crate) fn credit_managers_with_the_past(game: &mut Game) {
     let seated = std::mem::take(&mut game.world_history.managers_seated_by_the_world);
+    game.world_history.players_with_an_authored_career.clear();
     let Some(first_season) = game.world_history.managers_owed_from.take() else {
         return;
     };
@@ -347,18 +348,27 @@ mod tests {
         assert_eq!(manager.career_stats.trophies, 0);
     }
 
-    /// Given a world with no past to give, which remembers the managers it seated
+    /// Given a world with no past to give, which remembers the managers it seated and a player whose
+    ///       career an author wrote
     /// When a career begins
-    /// Then it no longer does: from now on they are managers like any other
+    /// Then it no longer does: from now on they are managers and players like any other
     #[test]
-    fn a_career_forgets_whom_the_world_seated() {
+    fn a_career_forgets_who_came_with_the_world() {
         let mut game = make_game();
+        game.world_history
+            .players_with_an_authored_career
+            .insert("player-1".to_string());
         crate::ai_hiring::fill_vacant_clubs(&mut game);
         assert_eq!(game.world_history.managers_seated_by_the_world.len(), 4);
 
         credit_managers_with_the_past(&mut game);
 
         assert!(game.world_history.managers_seated_by_the_world.is_empty());
+        assert!(
+            game.world_history
+                .players_with_an_authored_career
+                .is_empty()
+        );
     }
 
     /// Given a manager back at a club he left before: a closed spell there with no matches, then his

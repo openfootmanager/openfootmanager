@@ -2,7 +2,7 @@ use super::deterministic_u32;
 use super::tables::PastTable;
 use crate::game::Game;
 use domain::player::{CareerEntry, Player, PlayerSeasonStats, Position};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 fn synthesize_player_season(
     player: &Player,
@@ -96,14 +96,11 @@ fn synthesize_player_season(
 /// Youngest age at which a generated career season is recorded.
 const MIN_SENIOR_CAREER_AGE: i32 = 18;
 
-/// Adds the season to the career of every player but the `authored` ones, whose careers arrived with
-/// the world. They get no statistics either, so no award of the season is theirs.
-pub(super) fn upsert_player_career(
-    game: &mut Game,
-    season: u32,
-    tables: &[PastTable],
-    authored: &HashSet<String>,
-) {
+/// Adds the season to the career of every player but those whose careers arrived with the world
+/// (`players_with_an_authored_career`). They get no statistics either, so no award of the season is
+/// theirs.
+pub(super) fn upsert_player_career(game: &mut Game, season: u32, tables: &[PastTable]) {
+    let authored = &game.world_history.players_with_an_authored_career;
     let played_by_team: HashMap<&str, u32> = tables
         .iter()
         .flat_map(|table| {

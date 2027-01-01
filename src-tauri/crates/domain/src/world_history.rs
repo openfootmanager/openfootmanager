@@ -36,6 +36,12 @@ pub struct WorldHistoryArchive {
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     #[ts(skip)]
     pub managers_seated_by_the_world: BTreeSet<String>,
+    /// The ids of the players who came with a career when the world was given its past, until a
+    /// career begins in it. Every other player's seasons of that past are generated. No screen
+    /// reads it.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    #[ts(skip)]
+    pub players_with_an_authored_career: BTreeSet<String>,
 }
 
 /// What one league's awards need of a player who is no longer in the game when it ends.
@@ -366,15 +372,16 @@ mod tests {
         assert!(archive.season_awards.is_empty());
     }
 
-    /// Given a world that seated a manager and still owes its managers a past from 2020, and a save
-    ///       from before either was kept
+    /// Given a world that seated a manager, still owes its managers a past from 2020 and has a player
+    ///       whose career an author wrote, and a save from before any of it was kept
     /// When each is loaded
-    /// Then the first still knows both, and the second owes nothing and seated nobody
+    /// Then the first still knows all three, and the second none
     #[test]
-    fn what_the_managers_are_owed_survives_a_save() {
+    fn what_a_world_knows_of_its_past_survives_a_save() {
         let world = WorldHistoryArchive {
             managers_owed_from: Some(2020),
             managers_seated_by_the_world: BTreeSet::from(["mgr_alpha".to_string()]),
+            players_with_an_authored_career: BTreeSet::from(["striker".to_string()]),
             ..Default::default()
         };
 

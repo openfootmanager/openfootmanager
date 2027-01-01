@@ -70,6 +70,7 @@ pub fn generate_past_world_history(game: &mut Game, start_year: i32, history_dep
     let original_date = game.clock.current_date;
     let original_league = game.league.clone();
     let authored = AuthoredPast::of(game);
+    note_authored_careers(game);
     // A past season's statistics pass through the players on their way to its awards.
     let season_so_far: Vec<_> = game
         .players
@@ -95,7 +96,7 @@ pub fn generate_past_world_history(game: &mut Game, start_year: i32, history_dep
             .flat_map(|table| table.standings.iter().cloned())
             .collect();
         upsert_team_history(game, season, &tables);
-        upsert_player_career(game, season, &tables, &authored.careers);
+        upsert_player_career(game, season, &tables);
 
         game.clock.current_date = Day::from_ymd(season_year + 1, 5, 31)
             .unwrap()
@@ -132,8 +133,6 @@ pub fn generate_past_world_history(game: &mut Game, start_year: i32, history_dep
 
 /// The past a world arrived with, noted before any is added to it.
 struct AuthoredPast {
-    /// The players with a career on record. A generated season beside it could contradict it.
-    careers: HashSet<String>,
     awarded_seasons: HashSet<u32>,
     rivalries: Vec<WorldRivalry>,
 }
@@ -141,12 +140,6 @@ struct AuthoredPast {
 impl AuthoredPast {
     fn of(game: &Game) -> Self {
         Self {
-            careers: game
-                .players
-                .iter()
-                .filter(|player| !player.career.is_empty())
-                .map(|player| player.id.clone())
-                .collect(),
             awarded_seasons: game
                 .world_history
                 .season_awards
@@ -156,6 +149,17 @@ impl AuthoredPast {
             rivalries: game.world_history.rivalries.clone(),
         }
     }
+}
+
+/// Notes on `game` whose career its author wrote, before any past is added to it. Those players get no
+/// season from us, generated or played: one beside the author's could contradict it.
+fn note_authored_careers(game: &mut Game) {
+    game.world_history.players_with_an_authored_career = game
+        .players
+        .iter()
+        .filter(|player| !player.career.is_empty())
+        .map(|player| player.id.clone())
+        .collect();
 }
 
 /// Whether a club of the table `standings` already has a record of `season`. An invented table

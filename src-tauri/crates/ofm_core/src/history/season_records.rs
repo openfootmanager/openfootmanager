@@ -38,8 +38,9 @@ impl SeasonRecords {
     /// world's author wrote is left to him: a league season with a record of one of its clubs, a
     /// season with awards, and a player with a career, who wins none of these awards either.
     pub(super) fn of(mut played: Game, world: &Game, season: u32, authored: &AuthoredPast) -> Self {
+        let authored_careers = &world.world_history.players_with_an_authored_career;
         for player in &mut played.players {
-            if authored.careers.contains(&player.id) {
+            if authored_careers.contains(&player.id) {
                 player.reset_season_totals();
                 player.league_stats_by_competition.clear();
             }
@@ -149,7 +150,9 @@ mod tests {
     use crate::career::StartPhase;
     use crate::game::Game;
     use crate::history::career_tests::{START_YEAR, built, club_of, small_world, small_world_of};
-    use crate::history::{credit_managers_with_the_past, play_on_a_copy, play_past_seasons};
+    use crate::history::{
+        credit_managers_with_the_past, note_authored_careers, play_on_a_copy, play_past_seasons,
+    };
     use crate::slices::teams::league_member_ids;
     use crate::world::ladder::is_ladder_table;
     use domain::league::{League, StandingEntry};
@@ -286,6 +289,7 @@ mod tests {
                 authored.insert(player.id.clone());
             }
         }
+        note_authored_careers(&mut world);
 
         let records = last_season_of(&world);
 
