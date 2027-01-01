@@ -328,7 +328,7 @@ fn award_entry<'a>(context: &PlayerAwardContext<'a>, value: f64) -> AwardEntry {
 fn manager_award_entry<'a>(context: &ManagerAwardContext<'a>) -> ManagerAwardEntry {
     ManagerAwardEntry {
         manager_id: context.manager.id.clone(),
-        manager_name: context.manager.full_name(),
+        manager_name: context.manager.display_name.clone(),
         team_id: context.team_id.clone(),
         team_name: context.team_name.clone(),
         value: context.points as f64,
@@ -1269,6 +1269,35 @@ mod tests {
                 .iter()
                 .all(|entry| entry.player_id != "retired-star")
         );
+    }
+
+    /// Given a manager known as Pep Guardiola, whose full name is Josep Guardiola i Sala
+    /// When he wins manager of the season
+    /// Then the award calls him what every screen does.
+    #[test]
+    fn manager_of_season_goes_by_the_name_he_is_known_by() {
+        let mut champions = make_team("team1", "Alpha FC");
+        champions.manager_id = Some("mgr1".to_string());
+        champions.history.push(domain::team::TeamSeasonRecord {
+            season: 2025,
+            league_position: 1,
+            played: 38,
+            won: 25,
+            drawn: 8,
+            lost: 5,
+            goals_for: 72,
+            goals_against: 30,
+            competition_id: String::new(),
+        });
+        let mut game = make_game(vec![], vec![champions]);
+        let mut manager = make_manager("mgr1", "Josep", "Guardiola i Sala", Some("team1"));
+        manager.set_known_as(Some("Pep Guardiola".to_string()));
+        game.managers = vec![manager.clone()];
+        game.manager = manager;
+
+        let awards = compute_season_awards(&game);
+
+        assert_eq!(awards.manager_of_season[0].manager_name, "Pep Guardiola");
     }
 
     #[test]
