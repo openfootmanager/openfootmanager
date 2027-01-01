@@ -140,7 +140,11 @@ pub fn start_career_for_mcp(
         request.options.start_phase.clone(),
         request.options.history_depth_years,
     )))?;
-    let mut world = load_world_for_mcp(request.world_source, request.options.seed)?;
+    let mut world = load_world_for_mcp(
+        request.world_source,
+        request.options.seed,
+        startup_options.start_year,
+    )?;
 
     let manager = take_or_create_manager(&mut world, request, named, &startup_options)?;
     let identity = ManagerIdentity {
@@ -221,12 +225,15 @@ fn is_world_file(world_source: Option<&str>) -> bool {
 fn load_world_for_mcp(
     world_source: Option<&str>,
     seed: Option<u64>,
+    start_year: i32,
 ) -> Result<ofm_core::generator::WorldData, String> {
     if !is_world_file(world_source) {
         let seed = seed.unwrap_or_else(ofm_core::seed::fresh_seed);
+        let mut config = ofm_core::generator::WorldGenConfig::compact();
+        config.opening_year = u32::try_from(start_year).ok();
         return Ok(ofm_core::generator::generate_world_data_seeded_with(
             seed,
-            &ofm_core::generator::WorldGenConfig::compact(),
+            &config,
             &ofm_core::generator::DefinitionSources::embedded_only(),
         ));
     }
@@ -492,6 +499,34 @@ mod mcp_career_tests {
             history_depth_years: Some(0),
             ..Default::default()
         }
+    }
+
+    /// Given a seeded MCP start in 1962, when the world is installed, then its players belong to 1962.
+    #[test]
+    fn an_mcp_career_dates_the_squads_for_its_start_year() {
+        let sandbox = sandbox();
+        start(
+            &sandbox,
+            None,
+            McpCareerOptions {
+                start_year: Some(1962),
+                ..seeded(7)
+            },
+        )
+        .unwrap();
+
+        sandbox
+            .state
+            .get_game(|game| {
+                assert!(!game.players.is_empty());
+                assert!(
+                    game.players
+                        .iter()
+                        .all(|p| (1927..=1945)
+                            .contains(&p.date_of_birth[..4].parse::<i32>().unwrap()))
+                );
+            })
+            .unwrap();
     }
 
     type Identities = (Vec<String>, Vec<String>, Vec<String>, Vec<String>);
