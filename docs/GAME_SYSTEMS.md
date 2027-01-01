@@ -565,7 +565,7 @@ generate_world(data_dir)
   - DEF: high defending/tackling/strength, lower shooting
   - MID: balanced, higher passing/vision/stamina
   - FWD: high shooting/pace/dribbling, lower defending
-- **Age**: 17–35, with attribute ranges scaled by age (younger = lower ceiling, older = higher but declining)
+- **Age**: 17–35, most often 23–26 and seldom over 32; one slot per position group is kept for a player of 17–21. Attribute ranges are scaled by age (younger = lower ceiling, older = higher but declining)
 - **Condition**: Starts at 75–100
 
 ### Definition Files
@@ -977,5 +977,8 @@ season's end.
 Measured in a trial of these rules on the shipped world (440 clubs, twenty seasons, two seeds): it opens
 with about 13 900 players and stays between 13 000 and 14 500. The clubs hold about a fifth more players
 after ten seasons than at the start, and the free agents fall from 3 800 to between 1 200 and 2 300.
-`tests/squad_floor_seasons.rs` asserts wide bounds on the population of a compact world over twelve
-seasons on three seeds.
+Since a new world's ages have their peak at 23 to 26, many players retire around season ten: over eight
+seeds and twelve seasons the world then goes down to about 12 900 players and 1 050 free agents, and
+grows again. `tests/squad_floor_seasons.rs` asserts wide bounds on the population of a compact world over
+twelve seasons on three seeds, and the nightly `settled_distribution` that the shipped world never has
+fewer than two free agents per club.
