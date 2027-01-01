@@ -150,6 +150,42 @@ mod tests {
         );
     }
 
+    /// Given two level semi-finals, and the home side of each left with six players
+    /// When their reports are applied
+    /// Then the two away sides meet in the final, with no shootout
+    #[test]
+    fn the_other_side_goes_through_an_abandoned_cup_tie() {
+        let mut game = game_in_a_cup(&[]);
+        let goal = |side| {
+            engine::MatchEvent::new(20, engine::EventType::Goal, side, engine::Zone::Midfield)
+        };
+        let abandoned = engine::MatchReport::from_events(
+            vec![
+                goal(engine::Side::Home),
+                goal(engine::Side::Away),
+                engine::MatchEvent::new(
+                    88,
+                    engine::EventType::MatchAbandoned,
+                    engine::Side::Home,
+                    engine::Zone::Midfield,
+                ),
+            ],
+            50,
+            50,
+            88,
+        );
+
+        for (idx, (home, away)) in [("a", "b"), ("c", "d")].into_iter().enumerate() {
+            crate::turn::apply_match_report(&mut game, idx, home, away, &abandoned);
+        }
+
+        let final_tie = cup(&game).fixtures.get(2).expect("the final is drawn");
+        assert_eq!(
+            (&*final_tie.home_team_id, &*final_tie.away_team_id),
+            ("b", "d")
+        );
+    }
+
     /// Given a cup in which no club has anybody left
     /// When every tie is due
     /// Then each home side goes through without a made-up shootout, and the edition is complete, so

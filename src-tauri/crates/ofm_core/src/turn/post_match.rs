@@ -38,6 +38,7 @@ fn compact_match_report(report: &engine::MatchReport) -> CompactMatchReport {
                     | engine::EventType::SecondYellow
                     | engine::EventType::Injury
                     | engine::EventType::Substitution
+                    | engine::EventType::MatchAbandoned
             )
         })
         .map(|event| CompactMatchEvent {
@@ -1254,6 +1255,62 @@ mod tests {
         );
         assert_eq!(morales(&after_a_second_yellow), morales(&after_a_red));
     }
+
+    /// Given a league match the home side led through `home-9` until it was left with six players
+    ///       after 70 minutes,
+    /// When its report is applied,
+    /// Then it is lost 3-0 in the table and in both clubs' form, and the stored result says why,
+    ///      while the goal and the 70 minutes count in the scorer's season.
+    #[test]
+    fn an_abandoned_match_is_awarded_and_still_counts_for_the_players() {
+        let mut game = match_game();
+        let event = |minute, event_type| {
+            engine::MatchEvent::new(
+                minute,
+                event_type,
+                engine::Side::Home,
+                engine::Zone::Midfield,
+            )
+        };
+        let report = MatchReport::from_events_with_players(
+            vec![
+                event(10, engine::EventType::Goal).with_player("home-9"),
+                event(70, engine::EventType::MatchAbandoned),
+            ],
+            50,
+            50,
+            70,
+            vec!["home-9".into()],
+            &HashMap::new(),
+        );
+
+        apply_match_report(&mut game, 0, "home", "away", &report);
+
+        let league = game.league.as_ref().unwrap();
+        let result = league.fixtures[0].result.as_ref().unwrap();
+        assert_eq!((result.home_goals, result.away_goals), (0, 3));
+        assert_eq!(result.home_scorers.len(), 1);
+        assert_eq!(
+            result.abandonment(),
+            Some(domain::league::Abandonment {
+                minute: 70,
+                home_fell_short: true,
+                away_fell_short: false,
+            })
+        );
+        let table: Vec<(u32, u32, u32)> = league
+            .standings
+            .iter()
+            .map(|row| (row.points, row.goals_for, row.goals_against))
+            .collect();
+        assert_eq!(table, [(0, 0, 3), (3, 3, 0)]);
+        assert_eq!(game.teams[0].form, ["L"]);
+        assert_eq!(game.teams[1].form, ["W"]);
+        let scorer = game.players.iter().find(|player| player.id == "home-9");
+        let season = &scorer.unwrap().stats;
+        assert_eq!((season.goals, season.minutes_played), (1, 70));
+    }
+
     /// Given an imported league fixture with a different nonempty competition id,
     /// when its report is recorded, then its owning division receives the league statistics.
     #[test]
