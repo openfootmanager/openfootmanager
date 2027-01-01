@@ -14,7 +14,6 @@ import {
 } from "../../lib/helpers";
 import { clubCompetitionFromGame } from "../../lib/fixtures";
 import { competitionDisplayName } from "../../lib/competitionName";
-import { sortedStandings } from "../../lib/standings";
 import { useCompetitionChoices } from "../../hooks/useCompetitionChoices";
 import { useFinalTable } from "../../hooks/useFinalTable";
 import type { GameStateData, LeagueData } from "../../store/gameStore";
@@ -630,7 +629,7 @@ function StandingsView({
   gameState: GameStateData;
   t: ReturnType<typeof useTranslation>["t"];
 }) {
-  const standings = competition ? sortedStandings(competition.standings) : [];
+  const standings = competition?.standings ?? [];
   const zones = competition?.zones;
 
   if (isPreseason) {

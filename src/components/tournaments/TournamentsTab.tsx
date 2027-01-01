@@ -25,7 +25,6 @@ import { Trophy } from "lucide-react";
 import { getCompetitiveFixtures } from "../../lib/helpers";
 import { useTranslation } from "react-i18next";
 import { isSeasonComplete } from "../../lib/seasonContext";
-import { sortedStandings } from "../../lib/standings";
 
 interface TournamentsTabProps {
   gameState: GameStateData;
@@ -77,7 +76,7 @@ export default function TournamentsTab({
   // The awards are this season's, whatever table is on show.
   const shown = (view !== "awards" && finalTable?.league) || league;
   const awaitsFirstTable = isPreseason && !finalTable;
-  const standings = sortedStandings(shown.standings);
+  const standings = shown.standings;
 
   const isKnockout = isKnockoutCompetition(shown);
   const knockoutRounds = shown.knockout_rounds ?? [];

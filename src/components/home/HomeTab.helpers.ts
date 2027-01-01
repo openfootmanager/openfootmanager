@@ -7,7 +7,6 @@ import {
 } from "../../lib/helpers";
 import type { TFunction } from "i18next";
 import { hasCompetitiveStandings } from "../../lib/seasonContext";
-import { sortedStandings } from "../../lib/standings";
 import { isNewsArticleVisible } from "../../utils/newsVisibility";
 import type {
   FixtureData,
@@ -65,7 +64,7 @@ export interface HomeRecentResult {
 }
 
 export function getStandingPosition(league: LeagueData, teamId: string): number | null {
-  const index = sortedStandings(league.standings).findIndex((entry) => entry.team_id === teamId);
+  const index = league.standings.findIndex((entry) => entry.team_id === teamId);
   return index === -1 ? null : index + 1;
 }
 

@@ -2,6 +2,7 @@ use log::info;
 use std::sync::Arc;
 use tauri::State;
 
+use domain::league::League;
 use domain::world_history::HistoricalSeasonAwardsRecord;
 use ofm_core::state::{Career, StateManager};
 
@@ -93,18 +94,20 @@ pub(crate) fn get_league_season_awards_internal(
 pub fn get_followed_division(
     state: State<'_, Arc<StateManager>>,
     career_token: u64,
-) -> Result<Option<domain::league::League>, String> {
+) -> Result<Option<League>, String> {
     get_followed_division_internal(&state, Career::Token(career_token))
 }
 
 fn get_followed_division_internal(
     state: &StateManager,
     career: Career,
-) -> Result<Option<domain::league::League>, String> {
+) -> Result<Option<League>, String> {
     state
         .get_game(|game| {
             career.check(game)?;
-            Ok(ofm_core::end_of_season::user_division(game).cloned())
+            Ok(ofm_core::end_of_season::user_division(game)
+                .cloned()
+                .map(League::with_tables_in_order))
         })
         .unwrap_or_else(|| Err("be.error.noActiveGameSession".to_string()))
 }
@@ -292,6 +295,28 @@ pub(crate) mod tests {
                 .id,
             "former"
         );
+    }
+
+    /// Given a division stored with its champion last, when reading the review division, then the
+    /// champion comes first and the game keeps its own order.
+    #[test]
+    fn review_division_comes_in_table_order() {
+        let mut game = completed_checkpoint();
+        let row = |team: &str, points| StandingEntry {
+            points,
+            ..StandingEntry::new(team.into())
+        };
+        game.competitions[0].standings = vec![row("away", 0), row("home", 6)];
+        let state = StateManager::new();
+        state.set_game(game);
+
+        let division = get_followed_division_internal(&state, Career::Active)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(division.standings[0].team_id, "home");
+        let stored = state.get_game(|game| game.competitions[0].standings[0].team_id.clone());
+        assert_eq!(stored.as_deref(), Some("away"));
     }
 
     /// Given a league whose season has been rolled over, when its awards for that season are read,

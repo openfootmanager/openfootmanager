@@ -33,6 +33,9 @@
 //! third of the game's JSON, and a screen reads one only when it shows that match. A reader's copy
 //! keeps the reports of his own club's matches; another match's is asked for on its own
 //! (`slices::schedule::query_match_report`).
+//!
+//! **Tables.** A reader's copy has every table in order (`domain::league::standings_in_order`), so
+//! no screen sorts one. The game and the save keep theirs as they are.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -42,6 +45,7 @@ use domain::contract_ledger::{ContractSource, ReleaseReason};
 use domain::league::{
     Berth, CompetitionRules, CompetitionScope, CompetitionType, CompletedTransfer, Fixture,
     GroupState, KnockoutRoundState, League, MatchResult, StandingEntry, TransferRumour,
+    standings_in_order,
 };
 use domain::message::InboxMessage;
 use domain::player::{
@@ -128,7 +132,8 @@ pub(crate) fn serialize_game<S: Serializer>(game: &Game, serializer: S) -> Resul
 }
 
 /// A competition as a reader receives it: every field of [`League`], its fixtures without other
-/// clubs' match reports (`ReaderFixtures`). Borrowed, so no copy of a season's fixtures is made.
+/// clubs' match reports (`ReaderFixtures`), its tables in order. Borrowed, so no copy of a season's
+/// fixtures is made.
 #[derive(Serialize)]
 struct ReaderLeague<'a> {
     id: &'a str,
@@ -142,8 +147,8 @@ struct ReaderLeague<'a> {
     participant_ids: &'a [String],
     rules: &'a CompetitionRules,
     fixtures: ReaderFixtures<'a>,
-    standings: &'a [StandingEntry],
-    groups: &'a [GroupState],
+    standings: Vec<&'a StandingEntry>,
+    groups: Vec<ReaderGroup<'a>>,
     knockout_rounds: &'a [KnockoutRoundState],
     transfer_log: &'a [CompletedTransfer],
     transfer_rumours: &'a [TransferRumour],
@@ -202,8 +207,8 @@ impl<'a> ReaderLeague<'a> {
                 competition: league,
                 view,
             },
-            standings,
-            groups,
+            standings: standings_in_order(standings),
+            groups: groups.iter().map(ReaderGroup::of).collect(),
             knockout_rounds,
             transfer_log,
             transfer_rumours,
@@ -214,6 +219,32 @@ impl<'a> ReaderLeague<'a> {
             name_key: name_key.as_deref(),
             calendar: calendar.as_ref(),
             logo: logo.as_deref(),
+        }
+    }
+}
+
+/// A group with its table in order.
+#[derive(Serialize)]
+struct ReaderGroup<'a> {
+    id: &'a str,
+    name: &'a str,
+    team_ids: &'a [String],
+    standings: Vec<&'a StandingEntry>,
+}
+
+impl<'a> ReaderGroup<'a> {
+    fn of(group: &'a GroupState) -> Self {
+        let GroupState {
+            id,
+            name,
+            team_ids,
+            standings,
+        } = group;
+        Self {
+            id,
+            name,
+            team_ids,
+            standings: standings_in_order(standings),
         }
     }
 }
@@ -1680,5 +1711,80 @@ mod tests {
 
         let as_it_is = serde_json::to_value(game.league.as_ref().unwrap()).unwrap();
         assert_eq!(value["league"], as_it_is);
+    }
+
+    fn row(team: &str, points: u32) -> StandingEntry {
+        StandingEntry {
+            points,
+            ..StandingEntry::new(team.to_string())
+        }
+    }
+
+    /// A league and its one group, both stored with the leader last and two clubs level on
+    /// everything ahead of it, "b" before "a".
+    fn world_with_tables_out_of_order() -> Game {
+        let mut game = world_with_played_matches();
+        let stored = vec![row("b", 1), row("a", 1), row("leader", 3)];
+        for league in game.competitions.iter_mut().chain(game.league.as_mut()) {
+            league.standings = stored.clone();
+            league.groups = vec![GroupState {
+                id: "group".to_string(),
+                name: "A".to_string(),
+                team_ids: vec!["b".to_string(), "a".to_string(), "leader".to_string()],
+                standings: stored.clone(),
+            }];
+        }
+        game
+    }
+
+    fn clubs_in(table: &serde_json::Value) -> Vec<&str> {
+        let rows = table.as_array().unwrap();
+        rows.iter()
+            .map(|r| r["team_id"].as_str().unwrap())
+            .collect()
+    }
+
+    /// Given a league stored out of table order
+    /// When the game is sent
+    /// Then its table is in order, clubs level on everything as they were stored, in the
+    ///      competitions and in the legacy mirror
+    #[test]
+    fn a_reader_receives_the_league_table_in_order() {
+        let value = serde_json::to_value(world_with_tables_out_of_order()).unwrap();
+
+        for league in [&value["competitions"][0], &value["league"]] {
+            assert_eq!(clubs_in(&league["standings"]), ["leader", "b", "a"]);
+        }
+    }
+
+    /// Given a group stored out of table order
+    /// When the game is sent
+    /// Then its table is in order and the group keeps its other fields
+    #[test]
+    fn a_reader_receives_each_groups_table_in_order() {
+        let game = world_with_tables_out_of_order();
+        let value = serde_json::to_value(&game).unwrap();
+
+        for league in [&value["competitions"][0], &value["league"]] {
+            let group = &league["groups"][0];
+            assert_eq!(clubs_in(&group["standings"]), ["leader", "b", "a"]);
+            let mut stored = serde_json::to_value(&game.competitions[0].groups[0]).unwrap();
+            stored["standings"] = group["standings"].clone();
+            assert_eq!(group, &stored);
+        }
+    }
+
+    /// Given a league and a group stored out of table order
+    /// When the truthful form is written
+    /// Then both keep the order the game holds them in
+    #[test]
+    fn the_truthful_form_keeps_the_stored_order_of_a_table() {
+        let value = truthful_value(&world_with_tables_out_of_order()).unwrap();
+
+        for league in [&value["competitions"][0], &value["league"]] {
+            assert_eq!(clubs_in(&league["standings"]), ["b", "a", "leader"]);
+            let group = &league["groups"][0];
+            assert_eq!(clubs_in(&group["standings"]), ["b", "a", "leader"]);
+        }
     }
 }
