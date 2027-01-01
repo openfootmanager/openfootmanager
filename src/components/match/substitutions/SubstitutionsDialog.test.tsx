@@ -212,6 +212,29 @@ describe("SubstitutionsDialog", () => {
   });
 
   /**
+   * Given a starter who was hurt in the 30th minute and went off injured
+   * When his row is pressed
+   * Then the preview names the injury, and does not call it a knock he plays on with.
+   */
+  it("names the injury of a player who is off in the preview", () => {
+    dialog({
+      snapshot: {
+        ...snapshot(),
+        injured_off: ["d2"],
+        events: [
+          { minute: 30, event_type: "Injury", side: "Home", player_id: "d2" },
+        ] as unknown as MatchSnapshot["events"],
+      },
+    });
+
+    fireEvent.click(within(xi()).getByRole("button", { name: /Stopper/ }));
+
+    const preview = within(screen.getByRole("region", { name: "substitutions.previewTitle" }));
+    expect(preview.getByText(/match\.eventTypes\.Injury/)).toBeInTheDocument();
+    expect(preview.queryByText(/substitutions\.knockAt/)).not.toBeInTheDocument();
+  });
+
+  /**
    * Given a swap staged
    * When Confirm is pressed and the engine takes it
    * Then the engine hears it, the screen hears the snapshot, and the dialog closes.

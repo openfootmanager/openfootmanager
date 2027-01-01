@@ -90,7 +90,7 @@ export function PlayersTab(props: PlayersTabProps) {
           selected={props.selected}
           admittedRoles={view.admittedRoles[props.selected.id] ?? []}
           incoming={props.incoming}
-          sources={{ view, conditionOf, moraleOf, numberOf }}
+          sources={{ view, injuredOff, conditionOf, moraleOf, numberOf }}
           roleAfter={props.roleAfter}
           otherLine={props.otherLine}
           role={props.selectedRole}
