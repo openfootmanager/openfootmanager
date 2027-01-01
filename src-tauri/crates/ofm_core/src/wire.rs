@@ -644,6 +644,8 @@ pub struct ReaderPlayer {
     pub wage: Option<u32>,
     pub contract_start: Option<String>,
     pub contract_end: Option<String>,
+    /// The last day a loan of him may end; none when no contract sets one.
+    pub latest_loan_end: Option<String>,
 }
 
 impl ReaderPlayer {
@@ -678,6 +680,10 @@ impl ReaderPlayer {
         };
         let contract_start = player.contract_start().map(str::to_owned);
         let contract_end = player.contract_end().map(str::to_owned);
+        let latest_loan_end = crate::transfers::latest_loan_end(&player)
+            .ok()
+            .flatten()
+            .map(Day::to_iso);
         let renewal_talks_blocked = crate::contracts::has_active_manager_block(&player, today);
         // Every field by name, so a field added to `Player` does not compile here until the wire
         // decides what a reader receives of it.
@@ -766,6 +772,7 @@ impl ReaderPlayer {
             wage,
             contract_start,
             contract_end,
+            latest_loan_end,
             training_focus,
             transfer_listed,
             loan_listed,
@@ -1195,6 +1202,7 @@ mod tests {
             let mut expected = serde_json::to_value(without_potential(player.clone())).unwrap();
             expected["age"] = 18.into();
             expected["renewal_talks_blocked"] = false.into();
+            expected["latest_loan_end"] = "2029-06-30".into();
             assert_eq!(value["players"][index], expected, "{}", player.id);
         }
     }
@@ -1593,9 +1601,9 @@ mod tests {
 
     /// Given the club's own player
     /// When he is written as a reader's player and as the game holds him
-    /// Then the two are the same JSON but for his potential and what only a reader is given (his age
-    ///      and whether he talks about a renewal): the wire type carries every field `Player`
-    ///      writes, so none is lost by mirroring it
+    /// Then the two are the same JSON but for his potential and what only a reader is given (his
+    ///      age, whether he talks about a renewal and how long he can be lent): the wire type
+    ///      carries every field `Player` writes, so none is lost by mirroring it
     #[test]
     fn a_reader_player_writes_every_field_a_player_does() {
         let own = player("own", Some("mine"), 88);
@@ -1605,6 +1613,7 @@ mod tests {
         let mut truth = serde_json::to_value(without_potential(own)).unwrap();
         truth["age"] = 18.into();
         truth["renewal_talks_blocked"] = false.into();
+        truth["latest_loan_end"] = serde_json::Value::Null;
 
         assert_eq!(reader, truth);
     }
@@ -1718,7 +1727,12 @@ mod tests {
     }
 
     /// The fields of a player worked out for a reader, which the game and the save never hold.
-    const READER_ONLY: [&str; 3] = ["market_value_to", "age", "renewal_talks_blocked"];
+    const READER_ONLY: [&str; 4] = [
+        "market_value_to",
+        "age",
+        "renewal_talks_blocked",
+        "latest_loan_end",
+    ];
 
     /// Given the same world
     /// When it is written as the truthful form and as a reader's copy
@@ -2054,6 +2068,29 @@ mod tests {
         assert_eq!(saved[0].get("stage"), None);
         assert_eq!(truthful["competitions"][0]["knockout_rounds"], saved);
         assert_eq!(truthful["league"]["knockout_rounds"], saved);
+    }
+
+    /// Given a player whose contract runs to 30 June 2029
+    /// When the game is sent
+    /// Then a loan of him may end that day at the latest
+    #[test]
+    fn a_loan_may_last_as_long_as_the_players_contract() {
+        let mut game = world();
+        record_contracts(&mut game.players[1]);
+
+        let value = serde_json::to_value(&game).unwrap();
+
+        assert_eq!(value["players"][1]["latest_loan_end"], "2029-06-30");
+    }
+
+    /// Given a player without a contract
+    /// When the game is sent
+    /// Then no day limits a loan of him
+    #[test]
+    fn no_day_limits_a_loan_of_a_player_without_a_contract() {
+        let value = serde_json::to_value(world()).unwrap();
+
+        assert!(value["players"][1]["latest_loan_end"].is_null());
     }
 
     /// Whether the screens are told that talks are blocked, on 15 September 2026, for a player whose

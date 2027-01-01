@@ -339,6 +339,8 @@ export interface PlayerData {
    */
   contract_start?: string | null;
   contract_end: string | null;
+  /** The last day a loan of him may end; only the game state carries it. */
+  latest_loan_end?: string | null;
   wage: number;
   market_value: number;
   /** The top of the range when the club does not know him; absent or null when exact. */

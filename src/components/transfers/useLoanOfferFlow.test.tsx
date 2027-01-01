@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { JSX } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -104,7 +104,7 @@ describe("useLoanOfferFlow buy option fee", () => {
    */
   it("sends the euros a typed pound figure buys", async () => {
     speak("GBP");
-    const player = createPlayer({ id: "player-1", contract_end: "2028-06-30" });
+    const player = createPlayer({ id: "player-1", latest_loan_end: "2028-06-30" });
     mockedMakeLoanOffer.mockResolvedValue({
       decision: "accepted",
       offer_id: "offer-1",
@@ -140,7 +140,7 @@ describe("useLoanOfferFlow buy option fee", () => {
    */
   it("pre-fills a suggested option in the chosen currency", async () => {
     speak("GBP");
-    const player = createPlayer({ id: "player-1", contract_end: "2028-06-30" });
+    const player = createPlayer({ id: "player-1", latest_loan_end: "2028-06-30" });
     mockedMakeLoanOffer.mockResolvedValue({
       decision: "counter_offer",
       offer_id: "offer-1",
@@ -180,5 +180,32 @@ describe("useLoanOfferFlow buy option fee", () => {
         1_290_004,
       );
     });
+  });
+});
+
+/**
+ * Given a player the backend says can be lent until 15 November at the latest
+ * When his loan dialog opens on 1 August
+ * Then the three months can be chosen, and the twelve are shut because of his contract.
+ */
+it("shuts the loan lengths that run past the backend's last day", () => {
+  const player = createPlayer({ id: "player-1", latest_loan_end: "2026-11-15" });
+  const gameState = gameWith(player);
+  const { result } = renderHook(() =>
+    useLoanOfferFlow({
+      gameState,
+      loanRegistrationDate: "2026-08-01",
+      onGameUpdate: undefined,
+      transferWindowBlocksRegistration: false,
+    }),
+  );
+
+  act(() => result.current.openLoanOffer(player));
+
+  const length = (id: string) => result.current.loanPeriodOptions.find((each) => each.id === id);
+  expect(length("three_months")).toMatchObject({ disabled: false });
+  expect(length("twelve_months")).toMatchObject({
+    disabled: true,
+    disabledReasonKey: "transfers.loanPeriodUnavailableContract",
   });
 });

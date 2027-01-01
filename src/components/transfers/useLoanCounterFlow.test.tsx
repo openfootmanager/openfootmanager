@@ -116,7 +116,7 @@ describe("useLoanCounterFlow buy option fee", () => {
    */
   it("opens at the offer in pounds and sends the stored euros", async () => {
     speak("GBP");
-    const player = createPlayer({ id: "player-1", contract_end: "2028-06-30" });
+    const player = createPlayer({ id: "player-1", latest_loan_end: "2028-06-30" });
     const game = gameWith(player);
     mockedCounterLoanOffer.mockResolvedValue({
       decision: "accepted",
@@ -153,7 +153,7 @@ describe("useLoanCounterFlow buy option fee", () => {
    */
   it("sends the euros a typed pound figure buys", async () => {
     speak("GBP");
-    const player = createPlayer({ id: "player-1", contract_end: "2028-06-30" });
+    const player = createPlayer({ id: "player-1", latest_loan_end: "2028-06-30" });
     const game = gameWith(player);
     mockedCounterLoanOffer.mockResolvedValue({
       decision: "accepted",

@@ -46,4 +46,8 @@ league_stats_by_competition: { [key in string]: PlayerSeasonStats }, career: Arr
 /**
  * Whether he refuses to talk about a new contract with the manager today.
  */
-renewal_talks_blocked: boolean, jersey_number: number | null, movement_history: Array<ReaderMovement>, wage: number | null, contract_start: string | null, contract_end: string | null, };
+renewal_talks_blocked: boolean, jersey_number: number | null, movement_history: Array<ReaderMovement>, wage: number | null, contract_start: string | null, contract_end: string | null, 
+/**
+ * The last day a loan of him may end; none when no contract sets one.
+ */
+latest_loan_end: string | null, };

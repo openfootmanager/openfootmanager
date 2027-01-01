@@ -110,11 +110,11 @@ function buildLoanPeriodOption(
   labelKey: string,
   currentDate: Date,
   endDate: Date,
-  contractEnd: Date | null,
+  latestEnd: Date | null,
 ): LoanPeriodOption {
   const loanDays = daysBetween(currentDate, endDate);
   const outsideLoanRules = loanDays < MIN_LOAN_DAYS || loanDays > MAX_LOAN_DAYS;
-  const afterContractEnd = contractEnd !== null && endDate.getTime() > contractEnd.getTime();
+  const afterContractEnd = latestEnd !== null && endDate.getTime() > latestEnd.getTime();
 
   return {
     id,
@@ -133,13 +133,14 @@ function buildLoanPeriodOption(
 export interface LoanDates {
   /** The day the loan would start. */
   today: string;
-  contractEnd: string | null | undefined;
+  /** The backend's last day for a loan of this player; none when his contract sets no limit. */
+  latestEnd: string | null | undefined;
   /** The backend's end date for a season-long loan; none when it names no season. */
   seasonEnd: string | null | undefined;
 }
 
 export function buildLoanPeriodOptions(
-  { today: currentDateValue, contractEnd: contractEndValue, seasonEnd }: LoanDates,
+  { today: currentDateValue, latestEnd: latestEndValue, seasonEnd }: LoanDates,
   currentOfferEndDateValue?: string | null,
 ): LoanPeriodOption[] {
   const currentDate = parseUtcDate(currentDateValue);
@@ -147,7 +148,7 @@ export function buildLoanPeriodOptions(
     return [];
   }
 
-  const contractEnd = parseUtcDate(contractEndValue);
+  const latestEnd = parseUtcDate(latestEndValue);
   const seasonEndDate = parseUtcDate(seasonEnd);
   const presets: { id: LoanPeriodPresetId; labelKey: string; date: Date }[] = [
     {
@@ -177,7 +178,7 @@ export function buildLoanPeriodOptions(
   ];
 
   const presetOptions = presets.map((preset) =>
-    buildLoanPeriodOption(preset.id, preset.labelKey, currentDate, preset.date, contractEnd),
+    buildLoanPeriodOption(preset.id, preset.labelKey, currentDate, preset.date, latestEnd),
   );
   const currentOfferEndDate = parseUtcDate(currentOfferEndDateValue);
   if (!currentOfferEndDate) {
@@ -195,7 +196,7 @@ export function buildLoanPeriodOptions(
       "transfers.loanPeriodCurrentOffer",
       currentDate,
       currentOfferEndDate,
-      contractEnd,
+      latestEnd,
     ),
     ...presetOptions,
   ];
