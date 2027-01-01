@@ -32,6 +32,8 @@ function sponsorPitchRefusalText(refusal: string | null, t: TFunction): string |
       return t("finances.sponsorPitchActiveSponsor");
     case "be.error.finance.sponsorPitchPendingOffer":
       return t("finances.sponsorPitchPendingOffer");
+    case "be.error.finance.sponsorPitchAlreadyAttemptedToday":
+      return t("be.error.finance.sponsorPitchAlreadyAttemptedToday");
     default:
       return t("finances.sponsorPitchUnavailable");
   }

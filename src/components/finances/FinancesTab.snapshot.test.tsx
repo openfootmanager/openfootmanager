@@ -159,6 +159,18 @@ describe("FinancesTab sponsor pitch", () => {
   });
 
   /**
+   * Given a club that has already pitched today, so the backend would refuse another pitch
+   * When the finances open
+   * Then today's pitch is the reason shown, and the button is off
+   */
+  it("says today's pitch is why the club cannot pitch again", async () => {
+    await openRefusedPitch("sponsorPitchAlreadyAttemptedToday");
+
+    expect(screen.getByText("Sponsors were already pitched today.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pitch Sponsor" })).toBeDisabled();
+  });
+
+  /**
    * Given a club that cannot pitch because it has a sponsor
    * When the game changes and the new figures are still on their way
    * Then the reason stays on the screen
