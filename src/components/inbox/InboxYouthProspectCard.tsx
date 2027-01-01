@@ -24,7 +24,7 @@ interface InboxYouthProspectCardProps {
   opinion: PotentialOpinion | null;
   /**
    * His value as the club may see it (`get_youth_prospect_values`), null until the backend answers.
-   * The one his record carries is exact and would tell the rating this card never shows.
+   * The report sends zero for market_value because the original price would give away his rating.
    */
   value: VisibleValue | null;
   /** The report's choice about this prospect (sign, shortlist, discard), if it is still open. */
