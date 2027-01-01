@@ -15,13 +15,14 @@
 use std::collections::{HashMap, HashSet};
 
 use domain::league::{
-    CompactMatchReport, CompetitionType, Fixture, MATCH_ABANDONED_EVENT, MatchResult, league_points,
+    CompactMatchReport, Fixture, MATCH_ABANDONED_EVENT, MatchResult, league_points,
 };
 use domain::player::Position;
 use domain::stats::StatsState;
 use ofm_core::game::Game;
 use ofm_core::player_wear::roll_injury;
 use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
+use season_harness::played::PlayedMatches;
 use season_harness::worlds::{Scope, WorldSpec};
 
 /// An injury that keeps a player out this many days or more is serious.
@@ -29,6 +30,7 @@ const SERIOUS_DAYS: u32 = 8;
 
 #[derive(Default)]
 struct Watch {
+    played: PlayedMatches,
     matches: u64,
     goals: u64,
     injuries: u64,
@@ -288,12 +290,7 @@ impl SeasonObserver for Watch {
                 (player.id.as_str(), line)
             })
             .collect();
-        for fixture in game
-            .competitions
-            .iter()
-            .filter(|competition| competition.kind != CompetitionType::InternationalNation)
-            .flat_map(|competition| &competition.fixtures)
-        {
+        for fixture in self.played.since_last(game) {
             if let Some(result) = fixture.result.as_ref() {
                 self.note(game, &lines, fixture, result);
             }
