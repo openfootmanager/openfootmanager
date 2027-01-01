@@ -75,6 +75,7 @@ export default function PlayersListTab({
         query={query}
         onChange={patchQuery}
         statusOptions={["all", "transfer", "loan"]}
+        showValue
         trailing={
           <div className="flex items-center gap-3">
             <Select

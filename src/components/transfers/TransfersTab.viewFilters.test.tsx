@@ -1,11 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createInstance } from "i18next";
 import en from "../../i18n/locales/en.json";
 import TransfersTab from "./TransfersTab";
 import { invoke } from "@tauri-apps/api/core";
 import type { PlayersPageQuery } from "../../services/playersService";
 import type { PlayerData } from "../../store/gameStore";
+import { DEFAULT_CURRENCY, useSettingsStore } from "../../store/settingsStore";
 import {
   createGameState,
   createPlayer,
@@ -61,6 +62,8 @@ beforeEach(() => {
     command === "get_players_page" ? marketPageOf(playersOfScope(payload, answers)) : {},
   );
 });
+
+afterEach(() => useSettingsStore.setState({ currency: DEFAULT_CURRENCY }));
 
 const renderCentre = () =>
   render(
@@ -160,6 +163,68 @@ it("says nothing matches, not that nothing is listed, when a filter empties the 
 
   expect(await screen.findByText("No players match your filters.")).toBeInTheDocument();
   expect(screen.queryByText(en.transfers.noPlayersListed)).not.toBeInTheDocument();
+});
+
+const valueBox = (name: string) => screen.getByRole("spinbutton", { name });
+
+/**
+ * Given a player who reads amounts in pounds
+ * When a least and a greatest value are typed on the market
+ * Then the backend is asked for the market between the two in euros, on the first page.
+ */
+it("asks the backend for the market between the values typed", async () => {
+  useSettingsStore.setState({ currency: { code: "GBP", symbol: "£", exchange_rate: 0.86 } });
+  renderCentre();
+
+  fireEvent.change(valueBox("Min value (£)"), { target: { value: "1290000" } });
+  fireEvent.change(valueBox("Max value (£)"), { target: { value: "2580000" } });
+
+  await waitFor(() =>
+    expect(lastAsked()).toMatchObject({
+      scope: "market",
+      value_min: 1_500_000,
+      value_max: 3_000_000,
+      page: 1,
+    }),
+  );
+});
+
+/**
+ * Given a value range as the only filter on the club's list
+ * When it leaves nobody
+ * Then the list says nothing matches: the value counts as a filter like the others.
+ */
+it.each(["Min value (€)", "Max value (€)"])(
+  "says nothing matches when %s alone empties the list",
+  async (box) => {
+    renderCentre();
+    fireEvent.click(screen.getByRole("button", { name: /my transfer list/i }));
+    expect(await screen.findByText("Own Listed")).toBeInTheDocument();
+    answers.user_listed = [];
+
+    fireEvent.change(valueBox(box), { target: { value: "5" } });
+
+    expect(await screen.findByText("No players match your filters.")).toBeInTheDocument();
+    expect(screen.queryByText(en.transfers.noPlayersListed)).not.toBeInTheDocument();
+  },
+);
+
+/**
+ * Given a greatest value typed on the market
+ * When the user looks at the club's list and comes back
+ * Then the club's list had none, and the market has it as it was left.
+ */
+it("keeps the market's value range when the user comes back to it", async () => {
+  renderCentre();
+  fireEvent.change(valueBox("Max value (€)"), { target: { value: "3000000" } });
+  fireEvent.click(screen.getByRole("button", { name: /my transfer list/i }));
+  expect(await screen.findByText("Own Listed")).toBeInTheDocument();
+  expect(valueBox("Max value (€)")).toHaveValue(null);
+
+  fireEvent.click(screen.getByRole("button", { name: /^players/i }));
+
+  await waitFor(() => expect(valueBox("Max value (€)")).toHaveValue(3_000_000));
+  expect(lastAsked()).toMatchObject({ scope: "market", value_max: 3_000_000 });
 });
 
 /**
