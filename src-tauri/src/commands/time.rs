@@ -12,40 +12,92 @@ use ofm_core::advance_results::{collect_advance_results, AdvanceMatchResult};
 use ofm_core::game::Game;
 use ofm_core::state::{Career, StateManager};
 
-/// How a day, or the days a skip passed, ended. A field that says nothing about an ending is left out
-/// of its JSON.
-#[derive(Debug, Clone, Default, Serialize)]
-pub struct AdvanceOutcome {
-    pub action: &'static str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub date: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub blockers: Option<Vec<TimeBlocker>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub days_skipped: Option<u32>,
-    /// Whether a skip that arrived did so on the user's match day, not out of days.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub reached_match_day: Option<bool>,
-    pub results: Vec<AdvanceMatchResult>,
-    /// Set when a weekly auto-save was due and could not be written (#1181).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub auto_save_error: Option<String>,
+/// How one day ended.
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum OneDayOutcome {
+    /// The user has a match to play that day, which did not pass.
+    MatchDay { date: String },
+    /// Something has to be settled first, and the day did not pass.
+    Blocked {
+        date: String,
+        blockers: Vec<TimeBlocker>,
+    },
+    /// The board sacked the manager that day.
+    Fired { date: String },
+    /// The day passed.
+    Advanced { date: String },
 }
 
-/// An advance's reply: how it ended and the game as it then stood. The game is written straight to
-/// the reply's text; built as a JSON tree first it took some 400 MB with every match played.
+/// What advancing one day answers: how it ended and the game as it then stood.
 #[derive(Debug, Clone, Serialize)]
-pub struct AdvanceResponse {
+pub struct OneDayResponse {
     #[serde(flatten)]
-    pub outcome: AdvanceOutcome,
+    pub outcome: OneDayOutcome,
+    pub results: Vec<AdvanceMatchResult>,
+    /// Set when a weekly auto-save was due and could not be written (#1181): a key the screen shows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_save_error: Option<String>,
+    // Written straight to the reply's text, here and in `SkipResponse`: built as a JSON tree first
+    // it took some 400 MB with every match played.
     pub game: Game,
 }
 
-impl AdvanceResponse {
-    fn of(game: &Game, outcome: AdvanceOutcome) -> Self {
+impl OneDayResponse {
+    fn of(game: &Game, outcome: OneDayOutcome, results: Vec<AdvanceMatchResult>) -> Self {
         Self {
             outcome,
+            results,
+            auto_save_error: None,
             game: game.clone(),
+        }
+    }
+}
+
+/// How the days a skip passed ended.
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum SkipOutcome {
+    /// Something has to be settled before another day passes.
+    Blocked {
+        blockers: Vec<TimeBlocker>,
+        days_skipped: u32,
+    },
+    /// The board sacked the manager on the way.
+    Fired { days_skipped: u32 },
+    /// The skip came to what it was looking for, or ran out of days.
+    Arrived {
+        /// The day a skip to the match day stopped on. A Continue to the next event leaves it out.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        date: Option<String>,
+        days_skipped: u32,
+        /// Whether a skip to the match day stopped on one, not out of days. A Continue to the next
+        /// event leaves it out.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        reached_match_day: Option<bool>,
+    },
+}
+
+/// What a skip answers: how it ended and the game as it then stood.
+#[derive(Debug, Clone, Serialize)]
+pub struct SkipResponse {
+    #[serde(flatten)]
+    pub outcome: SkipOutcome,
+    pub results: Vec<AdvanceMatchResult>,
+    /// Set when a weekly auto-save was due and could not be written (#1181): a key the screen shows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub auto_save_error: Option<String>,
+    pub game: Game,
+}
+
+impl SkipResponse {
+    /// `game` as the skip leaves it, with the matches played since `start_date`.
+    fn of(game: Game, outcome: SkipOutcome, start_date: Day) -> Self {
+        Self {
+            outcome,
+            results: collect_advance_results(&game, &start_date.to_iso()),
+            auto_save_error: None,
+            game,
         }
     }
 }
@@ -155,7 +207,7 @@ pub async fn skip_to_match_day<R: tauri::Runtime>(
     saves: State<'_, Arc<crate::SaveManagerState>>,
     app_handle: tauri::AppHandle<R>,
     career_token: u64,
-) -> Result<AdvanceResponse, String> {
+) -> Result<SkipResponse, String> {
     let state = state.inner().clone();
     let saves = saves.inner().clone();
     run_off_thread(move || {
@@ -163,7 +215,7 @@ pub async fn skip_to_match_day<R: tauri::Runtime>(
         let before = auto_save::game_date(&state);
         let mut response = skip_to_match_day_internal(&state, career)?;
         let enabled = || crate::commands::settings::auto_save_enabled(&app_handle);
-        response.outcome.auto_save_error =
+        response.auto_save_error =
             auto_save::save_if_a_new_week(&state, &saves.0, enabled, before, career).error();
         Ok(response)
     })
@@ -181,7 +233,7 @@ fn skip_start(state: &StateManager) -> Result<(String, Day), String> {
 pub fn skip_to_match_day_internal(
     state: &StateManager,
     career: Career,
-) -> Result<AdvanceResponse, String> {
+) -> Result<SkipResponse, String> {
     let _operation = crate::application::live_session::idle_operation(state)?;
     let (user_team_id, start_date) = skip_start(state)?;
     info!(
@@ -207,20 +259,17 @@ pub fn skip_to_match_day_internal(
         days_skipped,
         game.clock.today().to_iso()
     );
-    let outcome = AdvanceOutcome {
-        action: "arrived",
-        reached_match_day: Some(arrived_on_the_match_day(&game)),
+    let outcome = SkipOutcome::Arrived {
         date: Some(game.clock.today().to_iso()),
-        days_skipped: Some(days_skipped),
-        results: collect_advance_results(&game, &start_date.to_iso()),
-        ..Default::default()
+        days_skipped,
+        reached_match_day: Some(arrived_on_the_match_day(&game)),
     };
-    Ok(AdvanceResponse { outcome, game })
+    Ok(SkipResponse::of(game, outcome, start_date))
 }
 
 enum MatchDaySkipStep {
     MatchDay,
-    Terminal(Box<AdvanceResponse>),
+    Terminal(Box<SkipResponse>),
     Advanced,
 }
 
@@ -242,15 +291,13 @@ fn skip_match_day_step(
             game.clock.today().to_iso(),
             blockers.len()
         );
-        Some(MatchDaySkipStep::Terminal(Box::new(AdvanceResponse::of(
-            game,
-            AdvanceOutcome {
-                action: "blocked",
-                blockers: Some(blockers),
-                days_skipped: Some(days_skipped),
-                results: collect_advance_results(game, &start_date.to_iso()),
-                ..Default::default()
+        Some(MatchDaySkipStep::Terminal(Box::new(SkipResponse::of(
+            game.clone(),
+            SkipOutcome::Blocked {
+                blockers,
+                days_skipped,
             },
+            start_date,
         ))))
     };
     let mut captures = Vec::new();
@@ -276,14 +323,12 @@ fn skip_match_day_step(
         let advanced = days_skipped + 1;
         if game.manager.team_id.is_none() {
             info!("[cmd] skip_to_match_day: manager fired after {advanced} days");
-            return MatchDaySkipStep::Terminal(Box::new(AdvanceResponse::of(
-                game,
-                AdvanceOutcome {
-                    action: "fired",
-                    days_skipped: Some(advanced),
-                    results: collect_advance_results(game, &start_date.to_iso()),
-                    ..Default::default()
+            return MatchDaySkipStep::Terminal(Box::new(SkipResponse::of(
+                game.clone(),
+                SkipOutcome::Fired {
+                    days_skipped: advanced,
                 },
+                start_date,
             )));
         }
         blocked(game, advanced).unwrap_or(MatchDaySkipStep::Advanced)
@@ -314,7 +359,7 @@ fn arrived_on_the_match_day(game: &Game) -> bool {
 pub fn advance_one_day_internal(
     state: &StateManager,
     career: Career,
-) -> Result<AdvanceResponse, String> {
+) -> Result<OneDayResponse, String> {
     let _operation = crate::application::live_session::idle_operation(state)?;
     // The whole check-process-respond sequence runs under the game lock
     // (update_game) so a concurrent GUI/MCP write is never clobbered by a
@@ -326,14 +371,7 @@ pub fn advance_one_day_internal(
 
         if game.user_has_scheduled_match_on(&today) {
             info!("[cmd] advance_one_day: match_day={}", today);
-            return AdvanceResponse::of(
-                game,
-                AdvanceOutcome {
-                    action: "match_day",
-                    date: Some(today),
-                    ..Default::default()
-                },
-            );
+            return OneDayResponse::of(game, OneDayOutcome::MatchDay { date: today }, Vec::new());
         }
 
         let blockers = stopping_blockers(game);
@@ -343,14 +381,13 @@ pub fn advance_one_day_internal(
                 today,
                 blockers.len()
             );
-            return AdvanceResponse::of(
+            return OneDayResponse::of(
                 game,
-                AdvanceOutcome {
-                    action: "blocked",
-                    date: Some(today),
-                    blockers: Some(blockers),
-                    ..Default::default()
+                OneDayOutcome::Blocked {
+                    date: today,
+                    blockers,
                 },
+                Vec::new(),
             );
         }
 
@@ -366,15 +403,7 @@ pub fn advance_one_day_internal(
         if was_employed && game.manager.team_id.is_none() {
             info!("[cmd] advance_one_day: manager fired on date={}", today);
             let results = collect_advance_results(game, &today);
-            return AdvanceResponse::of(
-                game,
-                AdvanceOutcome {
-                    action: "fired",
-                    date: Some(today),
-                    results,
-                    ..Default::default()
-                },
-            );
+            return OneDayResponse::of(game, OneDayOutcome::Fired { date: today }, results);
         }
 
         let results = collect_advance_results(game, &today);
@@ -383,15 +412,7 @@ pub fn advance_one_day_internal(
             today,
             game.clock.today().to_iso()
         );
-        AdvanceResponse::of(
-            game,
-            AdvanceOutcome {
-                action: "advanced",
-                date: Some(today),
-                results,
-                ..Default::default()
-            },
-        )
+        OneDayResponse::of(game, OneDayOutcome::Advanced { date: today }, results)
     })?;
     for capture in captures {
         state.append_stats_state(capture);
@@ -405,7 +426,7 @@ pub async fn advance_one_day<R: tauri::Runtime>(
     saves: State<'_, Arc<crate::SaveManagerState>>,
     app_handle: tauri::AppHandle<R>,
     career_token: u64,
-) -> Result<AdvanceResponse, String> {
+) -> Result<OneDayResponse, String> {
     let state = state.inner().clone();
     let saves = saves.inner().clone();
     run_off_thread(move || {
@@ -413,7 +434,7 @@ pub async fn advance_one_day<R: tauri::Runtime>(
         let before = auto_save::game_date(&state);
         let mut response = advance_one_day_internal(&state, career)?;
         let enabled = || crate::commands::settings::auto_save_enabled(&app_handle);
-        response.outcome.auto_save_error =
+        response.auto_save_error =
             auto_save::save_if_a_new_week(&state, &saves.0, enabled, before, career).error();
         Ok(response)
     })
@@ -450,7 +471,7 @@ fn continue_reached_attention_event(
 pub async fn advance_to_next_event(
     state: State<'_, Arc<StateManager>>,
     career_token: u64,
-) -> Result<AdvanceResponse, String> {
+) -> Result<SkipResponse, String> {
     let state = state.inner().clone();
     run_off_thread(move || advance_to_next_event_internal(&state, Career::Token(career_token)))
         .await
@@ -464,7 +485,7 @@ pub async fn advance_to_next_event(
 pub fn advance_to_next_event_internal(
     state: &StateManager,
     career: Career,
-) -> Result<AdvanceResponse, String> {
+) -> Result<SkipResponse, String> {
     let _operation = crate::application::live_session::idle_operation(state)?;
     info!("[cmd] advance_to_next_event");
     let (_, start_date) = skip_start(state)?;
@@ -474,7 +495,7 @@ pub fn advance_to_next_event_internal(
         /// Stop before processing: it's the user's match day.
         MatchDay,
         /// The skip ends here with this response (fired / blocked).
-        Terminal(Box<AdvanceResponse>),
+        Terminal(Box<SkipResponse>),
         /// Day processed and it produced an attention event: stop after it.
         AdvancedThenStop,
         /// Quiet day processed; keep going.
@@ -504,28 +525,24 @@ pub fn advance_to_next_event_internal(
             });
 
             if game.manager.team_id.is_none() {
-                return Step::Terminal(Box::new(AdvanceResponse::of(
-                    game,
-                    AdvanceOutcome {
-                        action: "fired",
-                        days_skipped: Some(days_skipped + 1),
-                        results: collect_advance_results(game, &start_date.to_iso()),
-                        ..Default::default()
+                return Step::Terminal(Box::new(SkipResponse::of(
+                    game.clone(),
+                    SkipOutcome::Fired {
+                        days_skipped: days_skipped + 1,
                     },
+                    start_date,
                 )));
             }
 
             let blockers = stopping_blockers(game);
             if !blockers.is_empty() {
-                return Step::Terminal(Box::new(AdvanceResponse::of(
-                    game,
-                    AdvanceOutcome {
-                        action: "blocked",
-                        blockers: Some(blockers),
-                        days_skipped: Some(days_skipped + 1),
-                        results: collect_advance_results(game, &start_date.to_iso()),
-                        ..Default::default()
+                return Step::Terminal(Box::new(SkipResponse::of(
+                    game.clone(),
+                    SkipOutcome::Blocked {
+                        blockers,
+                        days_skipped: days_skipped + 1,
                     },
+                    start_date,
                 )));
             }
 
@@ -563,7 +580,7 @@ fn event_skip_recap(
     state: &StateManager,
     start_date: Day,
     days_skipped: u32,
-) -> Result<AdvanceResponse, String> {
+) -> Result<SkipResponse, String> {
     let game = state
         .get_game(|g| g.clone())
         .ok_or("be.error.noActiveGameSession")?;
@@ -572,18 +589,21 @@ fn event_skip_recap(
         days_skipped,
         game.clock.today().to_iso()
     );
-    let outcome = AdvanceOutcome {
-        action: "arrived",
-        days_skipped: Some(days_skipped),
-        results: collect_advance_results(&game, &start_date.to_iso()),
-        ..Default::default()
+    let outcome = SkipOutcome::Arrived {
+        date: None,
+        days_skipped,
+        reached_match_day: None,
     };
-    Ok(AdvanceResponse { outcome, game })
+    Ok(SkipResponse::of(game, outcome, start_date))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{advance_time_with_mode_internal, continue_reached_attention_event};
+    use super::{
+        advance_time_with_mode_internal, continue_reached_attention_event, OneDayOutcome,
+        SkipOutcome,
+    };
+    use crate::application::time_advancement::ModeAdvanceOutcome;
     use domain::date::{Day, Moment};
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus};
     use domain::manager::Manager;
@@ -1258,8 +1278,17 @@ mod tests {
         ))
         .expect("the skip runs");
 
-        assert_eq!(outcome.outcome.action, "arrived");
-        assert_eq!(outcome.outcome.days_skipped, Some(1));
+        assert!(
+            matches!(
+                outcome.outcome,
+                SkipOutcome::Arrived {
+                    days_skipped: 1,
+                    ..
+                }
+            ),
+            "{:?}",
+            outcome.outcome
+        );
         assert_eq!(app.saved_game().clock.now(), monday);
     }
 
@@ -1275,8 +1304,18 @@ mod tests {
         state.set_game(game);
         let outcome =
             super::skip_to_match_day_internal(&state, ofm_core::state::Career::Active).unwrap();
-        assert_eq!(outcome.outcome.days_skipped, Some(60));
-        assert_eq!(outcome.outcome.reached_match_day, Some(false));
+        assert!(
+            matches!(
+                outcome.outcome,
+                SkipOutcome::Arrived {
+                    days_skipped: 60,
+                    reached_match_day: Some(false),
+                    ..
+                }
+            ),
+            "{:?}",
+            outcome.outcome
+        );
         assert_eq!(state.get_game(|game| game.clock.now()), Some(end));
     }
 
@@ -2638,7 +2677,10 @@ mod tests {
             advance_time_with_mode_internal(&state, ofm_core::state::Career::Active, "instant")
                 .unwrap();
 
-        assert_eq!(response.action, "advanced");
+        assert!(matches!(
+            response.outcome,
+            ModeAdvanceOutcome::Advanced { .. }
+        ));
         assert!(state.get_game(|game| game.clock.now()).unwrap() > today);
         assert!(state.with_live_match(|_| ()).is_none());
     }
@@ -2652,9 +2694,16 @@ mod tests {
             advance_time_with_mode_internal(&state, ofm_core::state::Career::Active, "live")
                 .expect("live advance response");
 
-        assert_eq!(response.action, "live_match");
-        assert_eq!(response.competition_id.as_deref(), Some("league1"));
-        assert_eq!(response.fixture_id.as_deref(), Some("fix1"));
+        let ModeAdvanceOutcome::LiveMatch {
+            competition_id,
+            fixture_id,
+            ..
+        } = response.outcome
+        else {
+            panic!("the match is opened");
+        };
+        assert_eq!(competition_id, "league1");
+        assert_eq!(fixture_id, "fix1");
         let round_summary = response.round_summary.expect("round summary");
         assert!(!round_summary.is_complete);
         assert_eq!(round_summary.pending_fixture_count, 1);
@@ -2670,7 +2719,10 @@ mod tests {
             advance_time_with_mode_internal(&state, ofm_core::state::Career::Active, "delegate")
                 .expect("delegate advance response");
 
-        assert_eq!(response.action, "advanced");
+        assert!(matches!(
+            response.outcome,
+            ModeAdvanceOutcome::Advanced { .. }
+        ));
         let round_summary = response.round_summary.expect("round summary");
         assert!(round_summary.is_complete);
         assert_eq!(round_summary.pending_fixture_count, 0);
@@ -2692,12 +2744,18 @@ mod tests {
 
         let stopped = super::advance_one_day_internal(&state, ofm_core::state::Career::Active)
             .expect("advance_one_day result");
-        assert_eq!(stopped.outcome.action, "match_day");
+        assert!(
+            matches!(stopped.outcome, OneDayOutcome::MatchDay { .. }),
+            "{:?}",
+            stopped.outcome
+        );
         let played =
             advance_time_with_mode_internal(&state, ofm_core::state::Career::Active, "live")
                 .expect("the day goes on");
 
-        let game = played.game.expect("a day that is over hands back the game");
+        let ModeAdvanceOutcome::Advanced { game, .. } = played.outcome else {
+            panic!("a day that is over hands back the game");
+        };
         assert_eq!(game.clock.now(), match_day.add_days(1));
         let result = game.competitions[0].fixtures[0].result.as_ref();
         assert_eq!(

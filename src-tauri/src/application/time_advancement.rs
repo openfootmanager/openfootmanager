@@ -1,6 +1,6 @@
 use domain::date::Day;
 use log::info;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
 use crate::commands::round_summary::{build_round_summary_dto, RoundSummaryDto};
 use ofm_core::advance_results::{collect_advance_results, AdvanceMatchResult};
@@ -9,26 +9,43 @@ use ofm_core::live_match_manager::{self, MatchMode};
 use ofm_core::state::{Career, StateManager};
 use ofm_core::turn::{build_cup_round_summaries, CupRoundSummary};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// How a day advanced in a mode ended. Both endings are sent with the same fields, and a field that
+/// only the other one fills is sent as null, which is what `()` is in JSON.
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum ModeAdvanceOutcome {
+    /// The user's match is open, and the day waits for it to be finished.
+    LiveMatch {
+        game: (),
+        snapshot: Box<engine::MatchSnapshot>,
+        fixture_index: usize,
+        competition_id: String,
+        fixture_id: String,
+        mode: String,
+    },
+    /// The day passed.
+    Advanced {
+        game: Box<Game>,
+        snapshot: (),
+        fixture_index: (),
+        competition_id: (),
+        fixture_id: (),
+        mode: (),
+    },
+}
+
+/// What advancing in a mode answers: how the day ended, and what it brought.
+#[derive(Debug, Clone, Serialize)]
 pub struct AdvanceTimeWithModeResponse {
-    pub action: String,
-    pub game: Option<Game>,
-    pub snapshot: Option<engine::MatchSnapshot>,
-    pub fixture_index: Option<usize>,
-    #[serde(default)]
-    pub competition_id: Option<String>,
-    #[serde(default)]
-    pub fixture_id: Option<String>,
-    pub mode: Option<String>,
+    #[serde(flatten)]
+    pub outcome: ModeAdvanceOutcome,
     pub round_summary: Option<RoundSummaryDto>,
     /// The user's cup ties of the day, shown beside the league round; empty on a league-only day.
-    #[serde(default)]
     pub cup_round_summaries: Vec<CupRoundSummary>,
     /// Matches finished during this advance (user's competitions + nationals).
-    #[serde(default)]
     pub results: Vec<AdvanceMatchResult>,
-    /// Set when a weekly auto-save was due and could not be written (#1181): the screen shows it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Set when a weekly auto-save was due and could not be written (#1181): a key the screen shows.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_save_error: Option<String>,
 }
 
@@ -179,13 +196,14 @@ fn advance_live_matchday(
 
     Ok((
         AdvanceTimeWithModeResponse {
-            action: "live_match".to_string(),
-            game: None,
-            snapshot: Some(snapshot),
-            fixture_index: Some(index),
-            competition_id: Some(competition_id),
-            fixture_id: Some(fixture_id),
-            mode: Some(mode.to_string()),
+            outcome: ModeAdvanceOutcome::LiveMatch {
+                game: (),
+                snapshot: Box::new(snapshot),
+                fixture_index: index,
+                competition_id,
+                fixture_id,
+                mode: mode.to_string(),
+            },
             round_summary,
             cup_round_summaries: build_cup_round_summaries(game, &today),
             results: Vec::new(),
@@ -257,13 +275,14 @@ fn advanced_day_response(
     let today = today.to_iso();
     let results = collect_advance_results(game, &today);
     AdvanceTimeWithModeResponse {
-        action: "advanced".to_string(),
-        game: Some(game.clone()),
-        snapshot: None,
-        fixture_index: None,
-        competition_id: None,
-        fixture_id: None,
-        mode: None,
+        outcome: ModeAdvanceOutcome::Advanced {
+            game: Box::new(game.clone()),
+            snapshot: (),
+            fixture_index: (),
+            competition_id: (),
+            fixture_id: (),
+            mode: (),
+        },
         round_summary,
         cup_round_summaries: build_cup_round_summaries(game, &today),
         results,
@@ -273,7 +292,7 @@ fn advanced_day_response(
 
 #[cfg(test)]
 mod tests {
-    use super::advance_time_with_mode;
+    use super::{advance_time_with_mode, ModeAdvanceOutcome};
     use domain::date::Day;
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League};
     use domain::manager::Manager;
@@ -361,7 +380,10 @@ mod tests {
         let response = advance_time_with_mode(&state, ofm_core::state::Career::Active, "live")
             .expect("the day goes on");
 
-        assert_eq!(response.action, "advanced");
+        assert!(matches!(
+            response.outcome,
+            ModeAdvanceOutcome::Advanced { .. }
+        ));
         let (today, status) = state
             .get_game(|game| {
                 (
@@ -631,8 +653,10 @@ mod tests {
         let response = advance_time_with_mode(&state, ofm_core::state::Career::Active, mode)
             .expect("the day goes on");
 
-        assert_eq!(response.action, "advanced");
-        assert!(response.game.is_some() && response.snapshot.is_none());
+        assert!(matches!(
+            response.outcome,
+            ModeAdvanceOutcome::Advanced { .. }
+        ));
         assert!(state.with_live_match(|_| ()).is_none());
         assert_eq!(
             after_the_day(&state),
