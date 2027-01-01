@@ -668,6 +668,39 @@ mod tests {
         game.competitions.push(campaign);
     }
 
+    /// Given a manager whose league ends on 5 December and opens again on 3 January
+    /// When the season is renewed on 6 December
+    /// Then the friendlies of that day are given up, and the clubs play again from 13 December.
+    #[test]
+    fn a_rollover_the_day_after_the_last_match_leaves_no_friendly_on_that_day() {
+        let mut game = calendar_game(at(2030, 9, 1));
+        add_division(&mut game, "no", "europe", at(2030, 9, 5));
+        let league = &mut game.competitions[0];
+        league.country_id = Some("NO".into());
+        league.season_start_month = 1;
+        league.season_start_day = 3;
+        crate::competition_test_support::finish(league);
+        assert_eq!(
+            league.fixtures.iter().map(|f| f.date.as_str()).max(),
+            Some("2030-12-05")
+        );
+        game.manager.hire("no-0".into());
+        game.clock.current_date = at(2030, 12, 6);
+
+        renew(&mut game, 2030, "2030-12-05");
+
+        let friendlies: std::collections::BTreeSet<&str> = game.competitions[0]
+            .fixtures
+            .iter()
+            .filter(|f| f.competition == FixtureCompetition::Friendly)
+            .map(|f| f.date.as_str())
+            .collect();
+        assert_eq!(
+            friendlies,
+            std::collections::BTreeSet::from(["2030-12-13", "2030-12-20", "2030-12-27"])
+        );
+    }
+
     fn only_finals(game: &Game) -> &League {
         let mut finals = game
             .competitions
