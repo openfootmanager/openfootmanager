@@ -75,6 +75,13 @@ export function useMatchStepping({
   heldRef.current = held;
   const handlersRef = useRef({ onHalfTime, onFullTime, onPenaltyShootout });
   handlersRef.current = { onHalfTime, onFullTime, onPenaltyShootout };
+  // Set while a step is awaiting the engine. A second one then (two quick presses of Step) would be
+  // sent before the screen has heard what the first did, and play past a minute that stops the match.
+  const stepInFlightRef = useRef(false);
+  // The timer's own step, when it came due during another: counted once that one is answered, which
+  // starts the timer again even if the answer left the minute as it was.
+  const missedTickRef = useRef(false);
+  const [missedTicks, setMissedTicks] = useState(0);
   const beginTransition = useCallback(() => {
     transitioningRef.current = true;
     setTransitioning(true);
@@ -87,7 +94,8 @@ export function useMatchStepping({
   // ofm_core/live_match_manager.rs; MINUTES_PER_TICK on this side is what makes batches possible.
   const stepMatch = useCallback(
     async (minutes: number) => {
-      if (transitioningRef.current || heldRef.current) return;
+      if (transitioningRef.current || heldRef.current || stepInFlightRef.current) return;
+      stepInFlightRef.current = true;
       try {
         const results = await stepLiveMatch(minutes);
         if (results.length > 0) {
@@ -124,6 +132,12 @@ export function useMatchStepping({
         pause();
         // The engine plays nothing while a goal is empty, and the match itself says that it is.
         await rereadMatch(onSnapshotUpdate, () => handlersRef.current.onFullTime());
+      } finally {
+        stepInFlightRef.current = false;
+        if (missedTickRef.current) {
+          missedTickRef.current = false;
+          setMissedTicks((missed) => missed + 1);
+        }
       }
     },
     [pause, beginTransition, onIncidents, onSnapshotUpdate, onImportantEvent],
@@ -150,14 +164,15 @@ export function useMatchStepping({
 
     if (isRunning && !isFinished && !held) {
       timerRef.current = setTimeout(async () => {
-        await stepMatch(MINUTES_PER_TICK[pace]);
+        if (stepInFlightRef.current) missedTickRef.current = true;
+        else await stepMatch(MINUTES_PER_TICK[pace]);
       }, SPEED_MS[pace]);
     }
 
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [isRunning, pace, currentMinute, phase, stepMatch, isFinished, held]);
+  }, [isRunning, pace, currentMinute, phase, stepMatch, isFinished, held, missedTicks]);
 
   return { stepMatch, transitioning };
 }

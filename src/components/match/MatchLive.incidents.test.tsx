@@ -777,6 +777,104 @@ describe("MatchLive, when the manager's side loses a player", () => {
     expect(screen.getByText("match.abandoned.title")).toBeInTheDocument();
   });
 
+  /** Holds back every answer to a step until the test gives it; `refusal` refuses the step. */
+  function holdBackSteps() {
+    const answer = invokeMock.getMockImplementation();
+    const waiting: ((refusal?: string) => void)[] = [];
+    invokeMock.mockImplementation((command: string, args) => {
+      if (command !== "step_live_match") return answer?.(command, args);
+      return new Promise((resolve, reject) => {
+        waiting.push((refusal) => (refusal ? reject(refusal) : resolve(answer?.(command, args))));
+      });
+    });
+    return async (refusal?: string) => {
+      waiting.shift()?.(refusal);
+      await settle();
+    };
+  }
+  const minute = (current_minute: number) => {
+    const after = { ...PLAYING, current_minute };
+    return { result: minuteOf(after), after };
+  };
+  const stepOnce = () => fireEvent.click(screen.getByRole("button", { name: "match.step1Min" }));
+
+  /**
+   * Given a paused match whose next minute costs the side a player
+   * When Step is pressed twice before the engine has answered the first
+   * Then one minute is asked for, and the prompt about that minute shows.
+   */
+  it("plays one minute for two quick presses of Step", async () => {
+    nextMinuteLoses([{ player: SCHULZ, kind: "SeriousInjury" }]);
+    backend.minutes.push(minute(32));
+    const answerStep = holdBackSteps();
+    renderMatch();
+    fireEvent.click(screen.getByRole("button", { name: /^match\.pause/ }));
+
+    stepOnce();
+    stepOnce();
+    await answerStep();
+    await answerStep();
+
+    expect(steps()).toHaveLength(1);
+    expect(prompt()).toHaveAccessibleName(/"Schulz"/);
+  });
+
+  /**
+   * Given a step answered only after the match was resumed and the next minute came due, with the
+   *       minute it plays or with a refusal that leaves the match as it was
+   * When the answer has come
+   * Then the match goes on by itself.
+   */
+  it.each([undefined, "the engine was busy"])(
+    "goes on by itself after a slow answer, refusal: %s",
+    async (refusal) => {
+      backend.minutes.push(minute(31));
+      const answerStep = holdBackSteps();
+      renderMatch();
+      const speed = () => screen.getByRole("button", { name: /^match\.(pause|resume)/ });
+      fireEvent.click(speed());
+      stepOnce();
+      fireEvent.click(speed());
+      await playAMinute();
+      expect(steps()).toHaveLength(1);
+
+      await answerStep(refusal);
+      // A refused step pauses the match, and the manager resumes it.
+      if (refusal) fireEvent.click(speed());
+      await playAMinute();
+
+      expect(steps()).toHaveLength(2);
+    },
+  );
+
+  /**
+   * Given a step whose refusal pauses the match while it is still being read again
+   * When the manager resumes before that read is answered, and it leaves the match as it was
+   * Then the match goes on by itself.
+   */
+  it("goes on by itself when it was resumed during a slow read", async () => {
+    const answer = invokeMock.getMockImplementation();
+    let answerRead = () => {};
+    invokeMock.mockImplementation((command: string, args) => {
+      if (command === "step_live_match") return Promise.reject("the engine was busy");
+      if (command !== "get_match_snapshot") return answer?.(command, args);
+      return new Promise((resolve) => {
+        answerRead = () => resolve(PLAYING);
+      });
+    });
+    renderMatch();
+    await playAMinute();
+    fireEvent.click(screen.getByRole("button", { name: /^match\.resume/ }));
+    await playAMinute();
+    expect(steps()).toHaveLength(1);
+
+    answerRead();
+    await settle();
+    await playAMinute();
+
+    expect(steps()).toHaveLength(2);
+  });
+
   /**
    * Given the last minute still being played when the manager opens the substitutions
    * When the match ends in it
