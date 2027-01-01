@@ -888,23 +888,14 @@ mod tests {
     }
 
     /// Given the user's match waiting at kick-off, with the left-back swapped for a midfielder
-    /// When the best eleven is asked for through the command, by another career and by this one
-    /// Then the first is refused; the second answers with the left-back in his slot again, and the
-    ///      saved eleven stays as it was
+    /// When the best eleven is asked for through the command
+    /// Then the answer has the left-back in his slot again, and the saved eleven stays as it was
     #[test]
     fn the_best_eleven_reaches_the_waiting_match_through_the_command() {
         let state = waiting_match_of_a_natural_442();
         swap_in_the_waiting_match(&state, &[("t1_def0", "t1_bench_cm")]);
         let saved = state.get_game(|game| game.teams[0].starting_xi_ids.clone());
 
-        let refused = super::auto_select_match_eleven_internal(
-            &state,
-            ofm_core::state::Career::Token(u64::MAX),
-        );
-        assert_eq!(
-            refused.err().as_deref(),
-            Some(ofm_core::state::CAREER_CHANGED_ERROR)
-        );
         let snapshot =
             super::auto_select_match_eleven_internal(&state, ofm_core::state::Career::Active)
                 .expect("the match waits at kick-off");
@@ -915,6 +906,33 @@ mod tests {
             state.get_game(|game| game.teams[0].starting_xi_ids.clone()),
             saved
         );
+    }
+
+    /// Given the same match, with the left-back swapped for a midfielder
+    /// When another career asks for the best eleven
+    /// Then it is refused, and neither the match nor the saved eleven changes
+    #[test]
+    fn another_careers_request_for_the_best_eleven_changes_nothing() {
+        let state = waiting_match_of_a_natural_442();
+        swap_in_the_waiting_match(&state, &[("t1_def0", "t1_bench_cm")]);
+        let in_the_match = || {
+            state
+                .with_live_match(|session| serde_json::to_value(session.snapshot()).unwrap())
+                .unwrap()
+        };
+        let saved = || state.get_game(|game| game.teams[0].starting_xi_ids.clone());
+        let before = (in_the_match(), saved());
+
+        let refused = super::auto_select_match_eleven_internal(
+            &state,
+            ofm_core::state::Career::Token(u64::MAX),
+        );
+
+        assert_eq!(
+            refused.err().as_deref(),
+            Some(ofm_core::state::CAREER_CHANGED_ERROR)
+        );
+        assert_eq!((in_the_match(), saved()), before);
     }
 
     /// Gives the waiting match's players a swap each, in order: (taken off, put on).
