@@ -126,6 +126,7 @@ describe("TeamsTab", () => {
     expect(editButtons()).toHaveLength(4);
   });
 
+  /** Given two teams with the same id, when the search switches teams, then each gets its own row. */
   it("keeps duplicate ids distinct when a search swaps the visible record", () => {
     renderTab({ teams: teams(2, () => ({ id: "shared" })) });
     const search = screen.getByRole("textbox", { name: "worldEditor.searchTeams" });
