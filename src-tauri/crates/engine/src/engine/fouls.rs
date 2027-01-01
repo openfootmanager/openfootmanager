@@ -1,7 +1,7 @@
 use rand::{Rng, RngExt};
 
 use crate::event::{EventType, MatchEvent};
-use crate::shared::{PlayerSnap, TraitContext, pick_penalty_taker, trait_bonus};
+use crate::shared::{PlayerSnap, TraitContext, hurt_in_a_foul, pick_penalty_taker, trait_bonus};
 use crate::types::{Position, Side, Zone};
 
 use super::MatchContext;
@@ -56,10 +56,16 @@ pub(super) fn maybe_foul<R: Rng>(
 
     maybe_card(ctx, minute, fouling_side, &fouler_snap.id, zone, rng);
 
-    if rng.random_range(0.0..1.0f64) < ctx.config.injury_probability * fouled_snap.injury_risk {
-        ctx.emit(
-            MatchEvent::new(minute, EventType::Injury, att_side, zone).with_player(&fouled_snap.id),
-        );
+    let hurt = hurt_in_a_foul(
+        ctx.config.injury_probability,
+        (att_side, fouled_snap),
+        &ctx.home.players,
+        &ctx.away.players,
+        &ctx.sent_off,
+        rng,
+    );
+    if let Some((side, player_id)) = hurt {
+        ctx.emit(MatchEvent::new(minute, EventType::Injury, side, zone).with_player(&player_id));
     }
 
     true

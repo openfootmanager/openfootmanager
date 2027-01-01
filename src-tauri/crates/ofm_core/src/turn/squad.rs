@@ -875,10 +875,13 @@ pub(crate) fn domain_to_engine_tactics(t: &domain::team::TacticsPhaseSettings) -
 /// (31 Oct 2026): 12,623 engine injury events with the raw table against 11,088 without it, over
 /// seeds 1 and 2 (1.1329 and 1.1440 apart). It sits above the table's average over squads' days
 /// (about 1.06), which suggests the players who are fouled are less fit than the squad as a
-/// whole. It is calibrated against today's fitness distribution (91% of club players' days at
-/// fitness 70 to 89), so measure it again with `season-harness --test measure_club_injuries`, whose
-/// header gives the procedure, if the table, the engine's injury probability, or anything that
-/// moves players' fitness (training, condition, recovery) changes.
+/// whole. Only they could be hurt then. Now anyone on the pitch can (#1843), so the true mean may
+/// be lower, and the injuries with it: by about 5% if the others are as fit as whole squads are.
+///
+/// It is calibrated against today's fitness distribution (91% of club players' days at fitness 70
+/// to 89), so measure it again with `season-harness --test measure_club_injuries`, whose header
+/// gives the procedure, if the table, the engine's injury probability, or anything that moves
+/// players' fitness (training, condition, recovery) changes.
 const CLUB_MATCH_MEAN_INJURY_MULTIPLIER: f64 = 1.1384;
 
 fn admitted_engine_roles(position: &DomainPosition) -> impl Iterator<Item = EnginePlayerRole> + '_ {

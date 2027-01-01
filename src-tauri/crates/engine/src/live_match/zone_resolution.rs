@@ -2,8 +2,8 @@ use rand::{Rng, RngExt};
 
 use crate::event::{EventDetail, EventType, MatchEvent};
 use crate::shared::{
-    PlayStylePhase, PlayerSnap, TraitContext, pick_assister, pick_shooter, play_style_modifier,
-    role_modifier, saved_shot, tactics_buildup_mod, tactics_cross_probability,
+    PlayStylePhase, PlayerSnap, TraitContext, hurt_in_a_foul, pick_assister, pick_shooter,
+    play_style_modifier, role_modifier, saved_shot, tactics_buildup_mod, tactics_cross_probability,
     tactics_defensive_conversion_mod, tactics_foul_modifier, tactics_shape_modifier,
     tactics_tempo_progression, tactics_width_versus_shape, trait_bonus,
 };
@@ -498,9 +498,17 @@ impl LiveMatchState {
         let card_events = self.maybe_card(minute, fouling_side, &fouler.id, zone, rng);
         events.extend(card_events);
 
-        if rng.random_range(0.0..1.0f64) < self.config.injury_probability * fouled.injury_risk {
+        let hurt = hurt_in_a_foul(
+            self.config.injury_probability,
+            (att_side, fouled),
+            &self.home.players,
+            &self.away.players,
+            &self.off_the_pitch,
+            rng,
+        );
+        if let Some((side, player_id)) = hurt {
             let evt =
-                MatchEvent::new(minute, EventType::Injury, att_side, zone).with_player(&fouled.id);
+                MatchEvent::new(minute, EventType::Injury, side, zone).with_player(&player_id);
             self.events.push(evt.clone());
             events.push(evt);
         }

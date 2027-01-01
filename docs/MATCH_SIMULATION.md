@@ -113,9 +113,27 @@ Fouls can occur after tackles in midfield and the attacking third:
 4. **Second yellow** → automatic red card and sending off.
 
 The card rates are calibrated against CIES Football Observatory Monthly Report n°57 (Poli, Ravenel and Besson, 2020; cited, not derived): the Big Five show 3.39 to 5.27 yellows and 0.12 to 0.27 reds a match. The shipped world shows about 4.0 and 0.21, with about 19% of matches having a red card. Without the booked player's caution, the real yellow rate would send about twice the real number of players off on a second yellow, since fouls fall on the few players in each duel. `engine/tests/card_rate_tests.rs` pins the rates.
-5. **Injury** — 3% chance per foul that the fouled player is injured.
+5. **Injury** — 3% chance per foul that somebody is injured, times his own injury risk (his match fitness, `PlayerData::injury_risk`). It may be anyone on the pitch, on either side (see [Who is hurt](#who-is-hurt)). A foul in the box injures nobody.
 
 Sent-off players are excluded from all future player selection for their team.
+
+### Who is hurt
+
+The match rolls for an injury when play stops for a foul, but most of the injuries in real football are not the fouled player's. So both engines first draw who it might be (`shared::hurt_in_a_foul`), then roll against his own risk. The number of injuries follows from the fouls, as it did when only the fouled player could be hurt.
+
+- In **21%** of cases it is the player who was fouled. In the UEFA injury study 21% of match injuries were due to foul play (Ekstrand, Hägglund and Waldén, "Injury incidence and injury patterns in professional football", 2011, [PubMed](https://pubmed.ncbi.nlm.nih.gov/19553225/); the figure is quoted from the full paper, its abstract does not give it).
+- Otherwise it is anyone on the pitch, weighted by line: goalkeeper **1.0**, defender **1.91**, midfielder **1.07**, forward **1.21**.
+
+The weights are set so that the whole comes out as the hazard ratios in a UEFA cohort of 26 clubs and 6,140 injuries: against a goalkeeper, 1.91 for a defender, 1.78 for a midfielder and 1.82 for a forward (Kristenson, Waldén, Ekstrand and Hägglund, "Lower injury rates for newcomers to professional soccer", 2013, [PubMed](https://pubmed.ncbi.nlm.nih.gov/23613443/)). Those count training as well as matches, and are taken here to hold for matches alone. In a 4-4-2 the ratios give each side 1 + 4 × 1.91 + 4 × 1.78 + 2 × 1.82 = 19.4 parts. The fouled players' 21% is 4.07 of them, and about 70% of fouls are on midfielders and 30% on forwards, so 2.85 parts are already the midfielders' and 1.22 the forwards'. That leaves 4.27 parts for four midfielders and 2.42 for two forwards.
+
+| Line (4-4-2) | Share of injuries | Injuries a match, of 0.58 |
+|---|---|---|
+| Goalkeepers | 5% | 0.03 |
+| Defenders | 39% | 0.23 |
+| Midfielders | 37% | 0.21 |
+| Forwards | 19% | 0.11 |
+
+The shares are worked out from the weights, not measured; `season-harness --test measure_injured_off` prints a season's.
 
 ### Serious injuries
 
@@ -280,7 +298,7 @@ All probabilities and multipliers are tuneable via `MatchConfig`:
 | `red_card_probability` | 0.02 | Chance a card is direct red |
 | `penalty_probability` | 0.50 | Chance a box foul is a penalty |
 | `stoppage_time_max` | 4 | Max stoppage time minutes per half |
-| `injury_probability` | 0.03 | Chance of injury per foul |
+| `injury_probability` | 0.03 | Chance of injury per foul, at an injury risk of 1.0 |
 
 ---
 
