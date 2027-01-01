@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 use crate::event::{EventType, MatchEvent};
+use crate::live_match::awarded_score;
 use crate::types::{Side, Zone};
 
 // ---------------------------------------------------------------------------
@@ -162,6 +163,8 @@ pub struct GoalDetail {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MatchReport {
+    /// The result, which is the awarded one when the match was abandoned. What was scored on the
+    /// pitch is `goals` and each side's `TeamStats::goals`.
     pub home_goals: u8,
     pub away_goals: u8,
     pub home_stats: TeamStats,
@@ -195,16 +198,19 @@ impl MatchReport {
             away_possession_ticks,
             total_minutes,
             Vec::new(),
+            &HashMap::new(),
         )
     }
 
-    /// Build the report while also assigning minutes played for tracked players.
+    /// Build the report while also assigning minutes played for tracked players. `injured_off` is
+    /// who went off injured and when: the events say only that he was hurt, not that he went off.
     pub fn from_events_with_players(
         events: Vec<MatchEvent>,
         home_possession_ticks: u32,
         away_possession_ticks: u32,
         total_minutes: u8,
         tracked_player_ids: Vec<String>,
+        injured_off: &HashMap<String, u8>,
     ) -> Self {
         let mut home_stats = TeamStats::tally(&events, Side::Home);
         let mut away_stats = TeamStats::tally(&events, Side::Away);
@@ -360,6 +366,7 @@ impl MatchReport {
             &events,
             total_minutes,
             &tracked_player_ids,
+            injured_off,
             &mut player_stats,
         );
 
@@ -370,9 +377,20 @@ impl MatchReport {
             50.0
         };
 
+        let fell_short = |side: Side| {
+            events
+                .iter()
+                .any(|event| event.event_type == EventType::MatchAbandoned && event.side == side)
+        };
+        let (home_goals, away_goals) = awarded_score(
+            (home_stats.goals, away_stats.goals),
+            fell_short(Side::Home),
+            fell_short(Side::Away),
+        );
+
         Self {
-            home_goals: home_stats.goals,
-            away_goals: away_stats.goals,
+            home_goals,
+            away_goals,
             home_stats,
             away_stats,
             events,
@@ -390,6 +408,7 @@ fn populate_minutes_played(
     events: &[MatchEvent],
     total_minutes: u8,
     tracked_player_ids: &[String],
+    injured_off: &HashMap<String, u8>,
     player_stats: &mut HashMap<String, PlayerMatchStats>,
 ) {
     let mut intervals: HashMap<String, (u8, u8)> = tracked_player_ids
@@ -426,6 +445,14 @@ fn populate_minutes_played(
         }
     }
 
+    // Last, so that whoever came on for him later does not give him the minutes in between.
+    for (player_id, &minute) in injured_off {
+        let interval = intervals
+            .entry(player_id.clone())
+            .or_insert((0, total_minutes));
+        interval.1 = interval.1.min(minute);
+    }
+
     for (player_id, (entry, exit)) in intervals {
         player_stats.entry(player_id).or_default().minutes_played = exit.saturating_sub(entry);
     }
@@ -444,8 +471,15 @@ mod tests {
     }
 
     fn reported_minutes(events: Vec<MatchEvent>, player: &str) -> u8 {
-        MatchReport::from_events_with_players(events, 0, 0, 90, vec![player.to_string()])
-            .player_stats[player]
+        MatchReport::from_events_with_players(
+            events,
+            0,
+            0,
+            90,
+            vec![player.to_string()],
+            &HashMap::new(),
+        )
+        .player_stats[player]
             .minutes_played
     }
 

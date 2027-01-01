@@ -21,7 +21,7 @@ use super::*;
 /// begins, so the player gets a pre-season (with friendlies) instead of being
 /// dropped onto matchday one. Covers the four-friendly pre-season window
 /// (earliest friendly is ~28 days out).
-const PRESEASON_ANCHOR_BUFFER_DAYS: i64 = 30;
+pub(super) const PRESEASON_ANCHOR_BUFFER_DAYS: i64 = 30;
 
 /// When a player picks SeasonStart, anchor the clock a pre-season buffer before
 /// the team's first competitive fixture so they begin in pre-season. Returns

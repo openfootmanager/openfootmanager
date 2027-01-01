@@ -26,7 +26,8 @@ use matchday_lookups::SquadsAtKickOff;
 
 // Re-export public items
 pub use cup_round_summary::{CupRoundSummary, CupTieResult, build_cup_round_summaries};
-pub(crate) use forfeit::settle_by_forfeit;
+pub(crate) use forfeit::{has_enough_to_start, settle_by_forfeit};
+pub(crate) use match_injuries::MatchInjuries;
 pub use news::generate_matchday_news;
 #[cfg(test)]
 pub(crate) use news::generate_weekly_rumours_for_test;
@@ -239,6 +240,7 @@ fn process_day_common(game: &mut Game, today: &str) {
     // After every step above that can take a player away from a club — expiry,
     // registrations and the AI market — and the loan returns that opened the day.
     crate::squad_planning::apply_ai_squad_planning(game, weekday_num);
+    crate::squad_planning::look_for_free_agents(game, weekday_num);
     crate::squad_floor::keep_squads_at_the_floor(game);
     // Before the market's upkeep, which refills a role the clubs have hired down.
     crate::ai_staff_hiring::apply_ai_staff_hiring(game, weekday_num);
@@ -251,6 +253,7 @@ fn process_day_common(game: &mut Game, today: &str) {
     crate::ai_hiring::process_vacant_ai_clubs(game);
     crate::ai_manager_appointments::appoint_permanent_managers(game);
     crate::job_offers::check_job_offers(game);
+    crate::last_academy_season::announce_last_seasons(game);
     crate::inbox_archive::archive_on_the_first_of_the_month(game);
     // After the boards' review of a season that ended today, which reads its final table.
     crate::end_of_season::close_finished_countries(game);

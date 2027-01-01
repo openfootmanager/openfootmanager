@@ -38,7 +38,7 @@ fn events(engine: Engine, home: &TeamData, seed: u64) -> Vec<MatchEvent> {
             );
             let mut events = Vec::new();
             loop {
-                let minute = state.step_minute(&mut rng);
+                let minute = state.step_minute(&mut rng).unwrap();
                 events.extend(minute.events);
                 if minute.is_finished {
                     return events;
@@ -173,7 +173,7 @@ fn a_pressing_forward_tires_faster_than_a_standard_one() {
                 false,
             );
             let mut rng = StdRng::seed_from_u64(seed);
-            while !state.step_minute(&mut rng).is_finished {}
+            while !state.step_minute(&mut rng).unwrap().is_finished {}
             let snapshot = state.snapshot();
             let condition = |id: &str| {
                 f64::from(

@@ -2425,6 +2425,30 @@
       "orderFailed": "Deine Reihenfolge konnte nicht gesetzt werden. Versuche es erneut."
     },
     "fullTime": "Vollzeit",
+    "abandoned": {
+      "title": "Spielabbruch",
+      "oneShort": "{{team}} hatte in Minute {{minute}} weniger als sieben Spieler auf dem Platz, deshalb geht der Sieg an {{opponent}}.",
+      "bothShort": "Beide Mannschaften hatten in Minute {{minute}} weniger als sieben Spieler auf dem Platz, deshalb zählt der Spielstand.",
+      "recordsCount": "Tore, Karten und Minuten zählen weiterhin für die Spieler."
+    },
+    "incident": {
+      "injured": "{{minute}}′ {{player}} ist verletzt und kann nicht weiterspielen",
+      "sentOff": "{{minute}}′ {{player}} wurde vom Platz gestellt",
+      "emptyGoal": "Niemand steht im Tor",
+      "keeperNeeded": "Ohne Torwart geht das Spiel nicht weiter.",
+      "noReserveKeeper": "Kein Ersatztorwart kann eingewechselt werden, also muss ein anderer Spieler ins Tor.",
+      "withoutASubstitution": "Ohne Wechsel geht es mit {{players}} Spielern weiter.",
+      "youPlayOnWith": "Es geht mit {{players}} Spielern weiter.",
+      "noSubstitutionsLeft": "Keine Wechsel mehr: Es geht mit {{players}} Spielern weiter.",
+      "nobodyCanComeOn": "Niemand kann eingewechselt werden: Es geht mit {{players}} Spielern weiter.",
+      "bringOn": "{{player}} einwechseln",
+      "bringOnAReserveKeeper": "Ersatztorwart einwechseln",
+      "putInGoal": "Feldspieler ins Tor stellen",
+      "whoGoesInGoal": "Wer geht ins Tor?",
+      "confirmInGoal": "{{player}} ins Tor stellen",
+      "changeShape": "Formation ändern",
+      "playOnWith": "Mit {{players}} weiterspielen"
+    },
     "ft": "VZ",
     "firstHalfEvents": "Ereignisse der 1. Halbzeit",
     "noMajorEvents": "Keine besonderen Ereignisse.",
@@ -2724,7 +2748,8 @@
       "Corner": "Ecke",
       "FreeKick": "Freistoß",
       "Foul": "Foul",
-      "PenaltyAwarded": "Elfmeter gegeben"
+      "PenaltyAwarded": "Elfmeter gegeben",
+      "MatchAbandoned": "Spielabbruch"
     },
     "commentary": {
       "Goal": {
@@ -2951,6 +2976,13 @@
           "0": "Das war's — Abpfiff!",
           "1": "Der Schiedsrichter beendet das Spiel."
         }
+      },
+      "MatchAbandoned": {
+        "headline": "SPIELABBRUCH",
+        "lines": {
+          "0": "{{team}} hat weniger als sieben Spieler übrig. Der Schiedsrichter beendet das Spiel.",
+          "1": "Der Schiedsrichter bricht das Spiel ab: {{team}} hat keine sieben Spieler mehr."
+        }
       }
     },
     "matchReport": "Spielbericht",
@@ -3080,8 +3112,9 @@
         "fixtureNotFound": "Das ausgewählte Spiel konnte nicht gefunden werden.",
         "fixtureNotScheduled": "Diese Partie ist nicht mehr angesetzt und kann nicht gespielt werden.",
         "fixtureNotToday": "Dieses Spiel ist nicht für heute angesetzt.",
-        "emptySquad": "Eine der Mannschaften hat keine verfügbaren Spieler, daher kann das Spiel nicht stattfinden.",
+        "emptySquad": "Eine der Mannschaften kann keine sieben Spieler aufstellen, daher kann das Spiel nicht stattfinden.",
         "maxSubstitutionsReached": "Maximale Anzahl an Auswechslungen erreicht",
+        "matchOver": "Das Spiel ist beendet: Änderungen sind nicht mehr möglich.",
         "preMatchSwapTooLate": "Vorab-Wechsel sind nur vor dem Anstoß erlaubt",
         "cannotSubstituteSentOffPlayer": "Ein des Feldes verwiesener Spieler kann nicht ausgewechselt werden",
         "noSubstitutionsForShootout": "Nach dem Ende der Verlängerung sind keine Wechsel mehr möglich: Das Elfmeterschießen bestreiten die Spieler, die beim Schlusspfiff auf dem Platz standen.",
@@ -3091,6 +3124,8 @@
         "notYourSide": "Du kannst nur deiner eigenen Mannschaft Anweisungen geben.",
         "shootoutOrderNotEligible": "Die Schützenreihenfolge muss jeden deiner spielberechtigten Spieler genau einmal enthalten.",
         "playerNotOnPitch": "Spieler ist nicht auf dem Platz",
+        "noKeeper": "Eine Mannschaft hat keinen Torwart auf dem Platz. Es geht weiter, sobald jemand im Tor steht.",
+        "keeperAlreadyOn": "Im Tor steht bereits ein Torwart",
         "playerAlreadySubstitutedOff": "Dieser Spieler wurde bereits ausgewechselt",
         "playerNotOnBench": "Spieler ist nicht auf der Bank",
         "playerNotInStartingXi": "Spieler ist nicht in der Startelf",
@@ -3467,9 +3502,17 @@
           "neither": "Spiel nicht ausgetragen: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
         },
         "body": {
-          "us": "Boss, wir konnten gegen {{opponent}} niemanden aufstellen und haben das Spiel am grünen Tisch verloren. Gewertet wird es mit {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "opponent": "Boss, {{opponent}} konnte niemanden aufstellen und hat das Spiel am grünen Tisch verloren. Der Sieg geht an uns: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "neither": "Boss, weder wir noch {{opponent}} konnten jemanden aufstellen, deshalb wurde das Spiel nicht ausgetragen. Gewertet wird es mit {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+          "us": "Boss, wir konnten gegen {{opponent}} keine sieben Spieler aufstellen und haben das Spiel am grünen Tisch verloren. Gewertet wird es mit {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Boss, {{opponent}} konnte keine sieben Spieler aufstellen und hat das Spiel am grünen Tisch verloren. Der Sieg geht an uns: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Boss, weder wir noch {{opponent}} konnten sieben Spieler aufstellen, deshalb wurde das Spiel nicht ausgetragen. Gewertet wird es mit {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
+      "matchAbandoned": {
+        "subject": "Spielabbruch: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+        "body": {
+          "us": "Boss, wir hatten weniger als sieben Spieler auf dem Platz, deshalb hat der Schiedsrichter das Spiel in Minute {{minute}} abgebrochen. Gewertet wird es mit {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Boss, {{opponent}} hatte weniger als sieben Spieler auf dem Platz, deshalb hat der Schiedsrichter das Spiel in Minute {{minute}} abgebrochen. Der Sieg geht an uns: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "both": "Boss, sowohl wir als auch {{opponent}} hatten weniger als sieben Spieler auf dem Platz, deshalb hat der Schiedsrichter das Spiel in Minute {{minute}} abgebrochen. Der Spielstand zählt: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
       "staffAdvice": {
@@ -4045,6 +4088,15 @@
       "staffRetiring": {
         "subject": "{{name}} hört am Ende der nächsten Saison auf",
         "body": "{{name}} ({{role}}) hört am Ende der nächsten Saison auf. Es lohnt sich, rechtzeitig einen Ersatz zu suchen."
+      },
+      "lastAcademySeason": {
+        "subject": "{{player}}: letzte Saison in der Jugend",
+        "body": "Diese Jugendsaison endet etwa am {{date}}. {{player}} ist dann {{age}} und damit zu alt für die Jugend. Nur klare Talente und von einem anderen Verein gekaufte Spieler rücken zu diesem Zeitpunkt von allein in den Profikader auf. Alle anderen verlassen den Verein und geben den Fußball auf, es sei denn, sie sind an diesem Tag verliehen. Eine Beförderung in den Profikader vor diesem Tag hält {{player}} im Verein.",
+        "actionView": "Jugend ansehen"
+      },
+      "academyLeavers": {
+        "subject": "Abgänge aus der Jugend: {{team}}",
+        "body": "Zu alt für die Jugend, nicht in den Profikader befördert und Abschied vom Fußball: {{players}}."
       }
     },
     "news": {
@@ -4064,7 +4116,8 @@
             "0": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Punkteteilung",
             "1": "{{home}} und {{away}} Teilen die Punkte",
             "2": "Patt bei {{home}}"
-          }
+          },
+          "abandoned": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Spielabbruch"
         },
         "body0": "Am Spieltag {{matchday}} endete das Spiel {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. Das Ergebnis könnte Auswirkungen auf die Tabelle im weiteren Saisonverlauf haben.\n\nTore: {{scorers}}",
         "body1": "Das Spiel endete {{home}} {{homeGoals}} - {{awayGoals}} {{away}} in einem Duell am Spieltag {{matchday}}. Beide Seiten gaben alles in einer spannenden Begegnung.\n\nTore: {{scorers}}",
@@ -4072,6 +4125,10 @@
         "body0.noScorers": "Am Spieltag {{matchday}} endete das Spiel {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. Das Ergebnis könnte Auswirkungen auf die Tabelle im weiteren Saisonverlauf haben.",
         "body1.noScorers": "Das Spiel endete {{home}} {{homeGoals}} - {{awayGoals}} {{away}} in einem Duell am Spieltag {{matchday}}. Beide Seiten gaben alles in einer spannenden Begegnung.",
         "body2.noScorers": "Spieltag {{matchday}} bot eine weitere spannende Begegnung zwischen {{home}} und {{away}} ({{homeGoals}}-{{awayGoals}}). Die Fans erlebten ein wettbewerbsfähiges Spiel.",
+        "bodyAbandoned": {
+          "oneShort": "Das Spiel zwischen {{home}} und {{away}} wurde in Minute {{minute}} abgebrochen, weil {{shortSide}} weniger als sieben Spieler auf dem Platz hatte. Gewertet wird es mit {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}",
+          "bothShort": "Das Spiel zwischen {{home}} und {{away}} wurde in Minute {{minute}} abgebrochen, weil beide Mannschaften weniger als sieben Spieler auf dem Platz hatten. Der Spielstand zählt: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}"
+        },
         "scorer": "{{player}} ({{minute}}. Min., {{team}})",
         "scorersSection": "\n\nTore: {{scorers}}",
         "reportFriendly": {

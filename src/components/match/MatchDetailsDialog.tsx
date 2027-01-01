@@ -7,6 +7,8 @@ import type {
   GameStateData,
 } from "../../store/types";
 import { Button, Dialog } from "../ui";
+import { AbandonedMatchNotice } from "./AbandonedMatchNotice";
+import { abandonmentOf, MATCH_ABANDONED } from "./abandonment";
 import { getEventDisplay, getEventTypeLabel } from "./helpers";
 import MatchEventSideBadge from "./MatchEventSideBadge";
 import { QuickStat } from "./PostMatchHelpers";
@@ -28,6 +30,9 @@ export interface MatchDetailsProps {
   scorers?: string;
   onClose: () => void;
 }
+
+/** Events whose visible text says what happened, so a screen reader needs no second label. */
+const NAMED_IN_ITS_TEXT = new Set(["PenaltyGoal", "PenaltyMiss", MATCH_ABANDONED]);
 
 export function matchPlayerName(
   players: GameStateData["players"],
@@ -135,6 +140,8 @@ function ReportContent({
         return `${primary} (${getEventTypeLabel(event.event_type, t)})`;
       case "Substitution":
         return `${primary} ${t("match.subFor", { name: playerName(secondary) })}`;
+      case MATCH_ABANDONED:
+        return getEventTypeLabel(event.event_type, t);
       default:
         return primary;
     }
@@ -147,6 +154,8 @@ function ReportContent({
   const panel = "min-w-0 rounded-xl border border-line bg-sunken p-4";
   const heading = "mb-3 text-caption font-heading font-bold text-fg-muted";
 
+  const abandonment = abandonmentOf(report.events);
+
   // Schedule rows carry only the score. The report keeps every goal, including penalties.
   const goals =
     scorers ??
@@ -157,6 +166,11 @@ function ReportContent({
 
   return (
     <div className="grid gap-5 p-5 md:grid-cols-[1.15fr_0.85fr]">
+      {abandonment && (
+        <div className="md:col-span-2">
+          <AbandonedMatchNotice abandonment={abandonment} homeName={homeName} awayName={awayName} />
+        </div>
+      )}
       <div className={panel}>
         <h4 className={heading}>{t("match.matchEvents")}</h4>
         {report.events.length > 0 ? (
@@ -172,7 +186,7 @@ function ReportContent({
                 <span aria-hidden="true">
                   {getEventDisplay({ ...event, zone: "Midfield" }).icon}
                 </span>
-                {event.event_type !== "PenaltyGoal" && event.event_type !== "PenaltyMiss" && (
+                {!NAMED_IN_ITS_TEXT.has(event.event_type) && (
                   <span className="sr-only">{getEventTypeLabel(event.event_type, t)}</span>
                 )}
                 <span className="min-w-0 flex-1 font-medium">{eventText(event)}</span>

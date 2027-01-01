@@ -2425,6 +2425,30 @@
       "orderFailed": "Sıranız ayarlanamadı. Tekrar deneyin."
     },
     "fullTime": "Maç Sonu",
+    "abandoned": {
+      "title": "Maç tatil edildi",
+      "oneShort": "{{minute}}. dakikada {{team}} takımının sahada yediden az oyuncusu kaldı, bu yüzden galibiyet {{opponent}} takımına verildi.",
+      "bothShort": "{{minute}}. dakikada iki takımın da sahada yediden az oyuncusu kaldı, bu yüzden skor geçerli.",
+      "recordsCount": "Goller, kartlar ve süreler oyuncuların hanesine yine yazılır."
+    },
+    "incident": {
+      "injured": "{{minute}}′ {{player}} sakatlandı ve devam edemiyor",
+      "sentOff": "{{minute}}′ {{player}} oyundan atıldı",
+      "emptyGoal": "Kalede kimse yok",
+      "keeperNeeded": "Maç kalecisiz devam edemez.",
+      "noReserveKeeper": "Oyuna girebilecek yedek kaleci yok, bu yüzden kaleye başka bir oyuncu geçmeli.",
+      "withoutASubstitution": "Değişiklik yapılmazsa maça {{players}} oyuncuyla devam edilecek.",
+      "youPlayOnWith": "Maça {{players}} oyuncuyla devam ediliyor.",
+      "noSubstitutionsLeft": "Değişiklik hakkı kalmadı: maça {{players}} oyuncuyla devam ediliyor.",
+      "nobodyCanComeOn": "Oyuna girebilecek kimse yok: maça {{players}} oyuncuyla devam ediliyor.",
+      "bringOn": "Oyuna al: {{player}}",
+      "bringOnAReserveKeeper": "Yedek kaleciyi oyuna al",
+      "putInGoal": "Kaleye bir saha oyuncusu geçir",
+      "whoGoesInGoal": "Kaleye kim geçecek?",
+      "confirmInGoal": "Kaleye geçir: {{player}}",
+      "changeShape": "Dizilişi değiştir",
+      "playOnWith": "{{players}} kişiyle devam et"
+    },
     "ft": "MS",
     "firstHalfEvents": "İlk Yarı Olayları",
     "noMajorEvents": "Önemli olay yok.",
@@ -2724,7 +2748,8 @@
       "Corner": "Korner",
       "FreeKick": "Serbest Vuruş",
       "Foul": "Faul",
-      "PenaltyAwarded": "Penaltı Kazanıldı"
+      "PenaltyAwarded": "Penaltı Kazanıldı",
+      "MatchAbandoned": "Maç Tatil Edildi"
     },
     "commentary": {
       "Goal": {
@@ -2951,6 +2976,13 @@
           "0": "İşte bu kadar — maç bitti!",
           "1": "Hakem maçı sona erdiriyor."
         }
+      },
+      "MatchAbandoned": {
+        "headline": "MAÇ TATİL EDİLDİ",
+        "lines": {
+          "0": "{{team}} takımının yediden az oyuncusu kaldı. Hakem maçı bitiriyor.",
+          "1": "Hakem maçı durduruyor: {{team}} takımında artık yedi oyuncu yok."
+        }
       }
     },
     "matchReport": "Maç Raporu",
@@ -3115,8 +3147,9 @@
         "fixtureNotFound": "Seçilen maç bulunamadı.",
         "fixtureNotScheduled": "Bu maç artık fikstürde yer almıyor ve oynanamaz.",
         "fixtureNotToday": "Bu maç bugün oynanacak maçlar arasında değil.",
-        "emptySquad": "Takımlardan birinin uygun oyuncusu yok, bu yüzden maç oynanamaz.",
+        "emptySquad": "Takımlardan biri sahaya yedi oyuncu çıkaramıyor, bu yüzden maç oynanamaz.",
         "maxSubstitutionsReached": "Maksimum oyuncu değişikliği sayısına ulaşıldı",
+        "matchOver": "Maç bitti: artık değişiklik yapılamaz.",
         "preMatchSwapTooLate": "Maç öncesi değişikliklere yalnızca başlama vuruşundan önce izin verilir",
         "cannotSubstituteSentOffPlayer": "Oyundan atılmış bir oyuncu değiştirilemez",
         "noSubstitutionsForShootout": "Uzatmalar bittikten sonra oyuncu değişikliği yapılamaz: penaltı atışlarını son düdükte sahada olan oyuncular kullanır.",
@@ -3126,6 +3159,8 @@
         "notYourSide": "Yalnızca kendi takımınıza talimat verebilirsiniz.",
         "shootoutOrderNotEligible": "Penaltı sırası, atış yapabilecek her oyuncunuzu tam bir kez içermelidir.",
         "playerNotOnPitch": "Oyuncu sahada değil",
+        "noKeeper": "Takımlardan birinin sahada kalecisi yok. Kaleye biri geçince oyun devam edecek.",
+        "keeperAlreadyOn": "Sahada zaten bir kaleci var",
         "playerAlreadySubstitutedOff": "Oyuncu zaten oyundan alınmış",
         "playerNotOnBench": "Oyuncu yedek kulübesinde değil",
         "playerNotInStartingXi": "Oyuncu ilk 11'de değil",
@@ -3467,9 +3502,17 @@
           "neither": "Maç Oynanmadı: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
         },
         "body": {
-          "us": "Hocam, {{opponent}} karşısında sahaya sürecek kimsemiz yoktu ve maçı hükmen kaybettik. Tescil edilen skor: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "opponent": "Hocam, {{opponent}} takımının sahaya sürecek kimsesi yoktu ve maçı hükmen kaybettiler. Galibiyet bizim: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "neither": "Hocam, ne bizim ne de {{opponent}} takımının sahaya sürecek kimsesi vardı, bu yüzden maç oynanmadı. Tescil edilen skor: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+          "us": "Hocam, {{opponent}} karşısında sahaya yedi oyuncu çıkaramadık ve maçı hükmen kaybettik. Tescil edilen skor: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Hocam, {{opponent}} takımı sahaya yedi oyuncu çıkaramadı ve maçı hükmen kaybetti. Galibiyet bizim: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Hocam, ne biz ne de {{opponent}} takımı sahaya yedi oyuncu çıkarabildi, bu yüzden maç oynanmadı. Tescil edilen skor: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
+      "matchAbandoned": {
+        "subject": "Maç Tatil Edildi: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+        "body": {
+          "us": "Hocam, sahada yediden az oyuncumuz kaldı ve hakem maçı {{minute}}. dakikada tatil etti. Tescil edilen skor: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Hocam, {{opponent}} takımının sahada yediden az oyuncusu kaldı ve hakem maçı {{minute}}. dakikada tatil etti. Galibiyet bizim: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "both": "Hocam, hem bizim hem de {{opponent}} takımının sahada yediden az oyuncusu kaldı ve hakem maçı {{minute}}. dakikada tatil etti. Skor geçerli: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
       "staffAdvice": {
@@ -4045,6 +4088,15 @@
       "staffRetiring": {
         "subject": "{{name}} gelecek sezon sonunda emekli olacak",
         "body": "{{name}} ({{role}}) gelecek sezon sonunda emekli olacak. Önceden bir yedek aramakta fayda var."
+      },
+      "lastAcademySeason": {
+        "subject": "{{player}}: altyapıdaki son sezon",
+        "body": "Bu altyapı sezonu {{date}} civarında bitecek. {{player}} o gün {{age}} yaşında olacak ve artık altyapıda kalamayacak. O gün yalnızca belirgin yetenekler ve başka bir kulüpten satın alınan oyuncular kendiliğinden A takıma çıkar. O gün kiralık olmayan diğerleri kulüpten ayrılır ve futbolu bırakır. O günden önce A takıma yükseltilmesi, {{player}} adlı oyuncuyu kulüpte tutar.",
+        "actionView": "Altyapıyı Görüntüle"
+      },
+      "academyLeavers": {
+        "subject": "Altyapıdan Ayrılanlar: {{team}}",
+        "body": "Yaşı nedeniyle, A takıma yükseltilmeden altyapıdan ayrılıp futbolu bırakanlar: {{players}}."
       }
     },
     "news": {
@@ -4064,7 +4116,8 @@
             "0": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Puanlar Paylaşıldı",
             "1": "{{home}} ile {{away}} Puanları Paylaştı",
             "2": "{{home}} Sahasında Beraberlik"
-          }
+          },
+          "abandoned": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Maç Tatil Edildi"
         },
         "body0": "{{matchday}}. hafta mücadelesinde maç {{home}} {{homeGoals}} - {{awayGoals}} {{away}} sonuçlandı. Bu sonuç, sezon ilerledikçe lig sıralamasını etkileyebilir.\n\nGoller: {{scorers}}",
         "body1": "{{matchday}}. hafta karşılaşmasında maç {{home}} {{homeGoals}} - {{awayGoals}} {{away}} sona erdi. İki taraf da keyifli mücadelede ellerinden geleni ortaya koydu.\n\nGoller: {{scorers}}",
@@ -4072,6 +4125,10 @@
         "body0.noScorers": "{{matchday}}. hafta mücadelesinde maç {{home}} {{homeGoals}} - {{awayGoals}} {{away}} sonuçlandı. Bu sonuç, sezon ilerledikçe lig sıralamasını etkileyebilir.",
         "body1.noScorers": "{{matchday}}. hafta karşılaşmasında maç {{home}} {{homeGoals}} - {{awayGoals}} {{away}} sona erdi. İki taraf da keyifli mücadelede ellerinden geleni ortaya koydu.",
         "body2.noScorers": "{{matchday}}. hafta, {{home}} ile {{away}} karşılaşırken ({{homeGoals}}-{{awayGoals}}) bir başka heyecanlı mücadeleye sahne oldu. Taraftarlar çekişmeli bir maç izledi.",
+        "bodyAbandoned": {
+          "oneShort": "{{home}} - {{away}} maçı {{minute}}. dakikada tatil edildi, çünkü {{shortSide}} takımının sahada yediden az oyuncusu kaldı. Tescil edilen skor: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}",
+          "bothShort": "{{home}} - {{away}} maçı {{minute}}. dakikada tatil edildi, çünkü iki takımın da sahada yediden az oyuncusu kaldı. Skor geçerli: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}"
+        },
         "scorer": "{{player}} ({{minute}}', {{team}})",
         "scorersSection": "\n\nGoller: {{scorers}}",
         "reportFriendly": {

@@ -146,7 +146,7 @@ drawn in the style guide.
 | a card or panel | `Card`, `CardHeader`, `CardBody` |
 | a button | `Button` |
 | a chip or label | `Badge` |
-| a modal | `Dialog` (named, focus-trapped, closes on Escape) |
+| a modal | `Dialog` (named, focus-trapped, closes on Escape); `role="alertdialog"` for one that interrupts with something to answer |
 | a drop-down | `Select` |
 | a tick box | `Checkbox`, for a choice that is submitted later |
 | an on/off setting that takes effect at once | `Switch`, a WAI-ARIA switch named by its row's label (`labelledBy`) or its own translated `label`; the state shows by more than the thumb's position |
@@ -270,6 +270,10 @@ window the game opens at) and 960×640 (its minimum).
     (`HARNESS_OFFERS`).
   - `?page=tournaments` opens the league on last season's final table, as it is until the new
     season's first match (`finalTableCase.ts`).
+  - `?page=match` opens a live match whose next minute costs the user's side a player, and `&lost=`
+    picks who goes and what is left to do: `injured` (default), `injuredNoSubs`, `sentOff`,
+    `keeperInjured` (a reserve keeper on the bench), `keeperSentOff` (none) or `goalkeeperPicker`
+    (the list of players who can go in goal) (`HARNESS_MATCHES`).
   - `?page=profile` opens a player's profile, and `&player=` picks how the club knows him: `own`
     (default), `keeper` (the club's own goalkeeper, for the Goalkeeping column), `rival` (a
     division rival), `scouted` (a scout's report), `injured` or `loaned` (the club's own players

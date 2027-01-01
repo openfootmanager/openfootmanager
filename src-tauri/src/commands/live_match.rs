@@ -1813,7 +1813,7 @@ mod tests {
 
         let mut session =
             live_match_manager::create_live_match(&game, 0, MatchMode::Instant, false).unwrap();
-        session.run_to_completion();
+        session.run_to_completion().unwrap();
 
         state.set_game(game);
         state.set_live_match(session);
@@ -1879,7 +1879,7 @@ mod tests {
         let game = make_game_with_round();
         let mut session =
             live_match_manager::create_live_match(&game, 0, MatchMode::Instant, false).unwrap();
-        session.run_to_completion();
+        session.run_to_completion().unwrap();
         // Values no rating of these squads gives, so only the session can be their source.
         let frozen = domain::league::ExpectedPoints {
             home: 2.75,
@@ -1917,7 +1917,7 @@ mod tests {
 
         let mut session =
             live_match_manager::create_live_match(&game, 0, MatchMode::Instant, false).unwrap();
-        session.run_to_completion();
+        session.run_to_completion().unwrap();
 
         state.set_game(game);
         state.set_live_match(session);
@@ -1963,7 +1963,7 @@ mod tests {
         let mut session =
             live_match_manager::create_live_match(&game, 0, MatchMode::Instant, false).unwrap();
         // Step only a few minutes — nowhere near full time.
-        session.step_many(5);
+        session.step_many(5).unwrap();
         assert!(!session.is_finished());
 
         state.set_game(game);
@@ -2009,7 +2009,7 @@ mod tests {
             .expect("start league fixture");
             state.take_live_match().unwrap()
         });
-        let remainder = session.run_to_completion();
+        let remainder = session.run_to_completion().unwrap();
         assert!(
             remainder
                 .iter()
@@ -2042,7 +2042,8 @@ mod tests {
             if session.snapshot().phase == engine::MatchPhase::FullTime {
                 return;
             }
-            session.step();
+            super::live_session_tests::fill_an_empty_goal(session);
+            session.step().unwrap();
         }
         panic!("the fixture must reach regulation full time");
     }
@@ -2075,7 +2076,7 @@ mod tests {
         assert_eq!(session.competition_id, "cup1");
         assert_eq!(session.fixture_id, "cupfix1");
         assert_eq!(session.snapshot().home_score, session.snapshot().away_score);
-        let remainder = session.run_to_completion();
+        let remainder = session.run_to_completion().unwrap();
         assert!(
             remainder
                 .iter()
@@ -3097,7 +3098,7 @@ mod tests {
         game.league = Some(cup);
         let mut session =
             live_match_manager::create_live_match(&game, 0, MatchMode::Instant, true).unwrap();
-        session.run_to_completion();
+        session.run_to_completion().unwrap();
         assert_eq!(session.competition_id, "cup1");
 
         // …then the day-start code restores the legacy mirror to the user's
@@ -3194,7 +3195,7 @@ mod tests {
         game.competitions = Vec::new();
         let mut session =
             live_match_manager::create_live_match(&game, 1, MatchMode::Instant, false).unwrap();
-        session.run_to_completion();
+        session.run_to_completion().unwrap();
 
         // The stored index no longer exists.
         game.league.as_mut().unwrap().fixtures.truncate(1);
@@ -3733,7 +3734,36 @@ mod live_session_tests {
         );
     }
 
-    /// A live match the user plays, stepped on to half-time (the step stops there for the talk).
+    /// Puts an outfielder in the user's goal when nobody is in it, as its manager has to.
+    pub(super) fn fill_an_empty_goal(session: &mut ofm_core::live_match_manager::LiveMatchSession) {
+        let order = session
+            .user_side
+            .and_then(|side| session.match_state.order_a_stand_in(side));
+        if let Some(order) = order {
+            session.apply_command(order).unwrap();
+        }
+    }
+
+    /// Plays the user's live match on until it is `there`, as a manager who plays on after losing a
+    /// player and puts an outfielder in an empty goal.
+    fn play_on_until(state: &StateManager, there: impl Fn(&engine::MatchSnapshot) -> bool) {
+        loop {
+            state.with_live_match(fill_an_empty_goal).unwrap();
+            let now = live_match::get_match_snapshot(state).unwrap();
+            if there(&now) {
+                return;
+            }
+            assert_ne!(
+                now.phase,
+                engine::MatchPhase::Finished,
+                "the match ended at minute {} before it got there",
+                now.current_minute
+            );
+            live_match::step_live_match(state, ofm_core::state::Career::Active, 1).unwrap();
+        }
+    }
+
+    /// A live match the user plays, stepped on to half-time.
     fn state_at_half_time() -> StateManager {
         let state = StateManager::new();
         state.set_game(make_game_with_matchday());
@@ -3747,7 +3777,7 @@ mod live_session_tests {
             None,
         )
         .unwrap();
-        live_match::step_live_match(&state, ofm_core::state::Career::Active, 60).unwrap();
+        play_on_until(&state, |now| now.phase == engine::MatchPhase::HalfTime);
         let snapshot = live_match::get_match_snapshot(&state).unwrap();
         assert_eq!(
             format!("{:?}", snapshot.phase),
@@ -3801,7 +3831,7 @@ mod live_session_tests {
             None,
         )
         .unwrap();
-        live_match::step_live_match(&state, ofm_core::state::Career::Active, 30).unwrap();
+        play_on_until(&state, |now| now.current_minute >= 30);
         let snapshot = live_match::get_match_snapshot(&state).unwrap();
         assert_eq!(format!("{:?}", snapshot.phase), "FirstHalf");
         assert!(state
@@ -4842,7 +4872,7 @@ mod live_session_tests {
     fn a_finished_snapshot_still_blocks_advancement_until_finish() {
         let state = state_at_minute_thirty();
         state
-            .with_live_match(|session| session.run_to_completion())
+            .with_live_match(|session| session.run_to_completion().unwrap())
             .unwrap();
         let before = checkpoint(&state);
         assert_eq!(
@@ -4899,7 +4929,7 @@ mod live_session_tests {
             None,
         )
         .unwrap();
-        live_match::step_live_match(&state, ofm_core::state::Career::Active, 60).unwrap();
+        play_on_until(&state, |now| now.phase == engine::MatchPhase::HalfTime);
         let snapshot = live_match::get_match_snapshot(&state).unwrap();
         assert_eq!(format!("{:?}", snapshot.phase), "HalfTime");
         state
@@ -5089,7 +5119,7 @@ mod live_session_tests {
     #[test]
     fn the_live_status_reads_each_players_condition_from_the_match() {
         let state = state_with_live_match("live", true);
-        live_match::step_live_match(&state, ofm_core::state::Career::Active, 30).expect("step");
+        play_on_until(&state, |now| now.current_minute >= 30);
         let (_, players) = users_players_in_match(&state);
 
         let status = crate::application::live_match::live_player_status(&state).expect("status");
@@ -5116,7 +5146,7 @@ mod live_session_tests {
     #[test]
     fn a_player_substituted_off_keeps_the_band_he_left_the_pitch_in() {
         let state = state_with_live_match("live", true);
-        live_match::step_live_match(&state, ofm_core::state::Career::Active, 30).expect("step");
+        play_on_until(&state, |now| now.current_minute >= 30);
         let (side, players) = users_players_in_match(&state);
         // The goalkeeper (p1) is left out: a midfielder taking his place is a different question.
         let (tired_id, tired_condition) = players

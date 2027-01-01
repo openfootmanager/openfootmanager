@@ -116,3 +116,28 @@ export function readHarnessWorlds(search: string): HarnessWorldLibrary | null {
     HARNESS_WORLD_LIBRARIES.find((library) => library === params.get("library")) ?? "populated"
   );
 }
+
+/**
+ * The live match at the minute the user's side loses a player, by who goes and what can still be done:
+ * an outfielder hurt, with and without a substitution left, one sent off, the goalkeeper hurt with a
+ * reserve on the bench, sent off with none, and the list of players who can go in goal.
+ */
+export const HARNESS_MATCHES = [
+  "injured",
+  "injuredNoSubs",
+  "sentOff",
+  "keeperInjured",
+  "keeperSentOff",
+  "goalkeeperPicker",
+] as const;
+export type HarnessMatch = (typeof HARNESS_MATCHES)[number];
+
+/**
+ * `?page=match&lost=keeperInjured` and the like: the live match, a route of its own and not a dashboard
+ * tab. Null for any other page; an injured outfielder when it names no case.
+ */
+export function readHarnessMatch(search: string): HarnessMatch | null {
+  const params = new URLSearchParams(search);
+  if (params.get("page") !== "match") return null;
+  return HARNESS_MATCHES.find((match) => match === params.get("lost")) ?? "injured";
+}

@@ -129,13 +129,23 @@ impl LiveMatchState {
             allows_extra_time: self.allows_extra_time,
             home_yellows,
             away_yellows,
-            sent_off: self.sent_off.clone(),
+            sent_off: self
+                .off_the_pitch
+                .iter()
+                .filter(|id| self.was_sent_off(id))
+                .cloned()
+                .collect(),
+            injured_off: self.injured_off.keys().cloned().collect(),
             penalty_shootout,
             player_ratings,
             home_stats,
             away_stats,
             home_admitted_roles: self.admitted_roles(Side::Home),
             away_admitted_roles: self.admitted_roles(Side::Away),
+            home_needs_keeper: self.needs_a_keeper(Side::Home),
+            away_needs_keeper: self.needs_a_keeper(Side::Away),
+            home_can_come_on: self.can_come_on(Side::Home),
+            away_can_come_on: self.can_come_on(Side::Away),
         }
     }
 

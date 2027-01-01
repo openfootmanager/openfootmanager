@@ -315,8 +315,13 @@ pub(crate) fn ceiling_drift_still_to_come(age: u32) -> (f64, f64) {
 /// with a small pull down. Never below the rating he has. It runs on calendar age, not curve age,
 /// because the generator narrows a young player's ceiling by the drift still to come at his
 /// calendar age (`ceiling_drift_still_to_come`): a keeper's curve is 3.5 years later, and reading
-/// it here would give him seven seasons of the widest step where the generator allowed three.
+/// it here would give him seven seasons of the widest step where the generator allowed three. For
+/// the same reason it waits until he is 16: a recruit joins an academy at 14, and the generator
+/// allows him no more drift than one of 16.
 fn drift_ceiling(player: &mut Player, age: u32, rng: &mut impl Rng) {
+    if age < FIRST_DRIFT_AGE {
+        return;
+    }
     let spread = ceiling_step_spread(age);
     if spread == 0.0 {
         return;
@@ -625,6 +630,25 @@ mod tests {
         }
         assert!(total_change / 400.0 < 0.0);
         assert!(total_change / 400.0 > -1.5);
+    }
+
+    /// Given recruits aged 14 and 15, and youngsters of 16, with a ceiling of 70
+    /// When a season of development is played for each
+    /// Then the recruits' ceilings have not moved, and some of the others' have
+    #[test]
+    fn a_ceiling_does_not_drift_before_16() {
+        let moved = |age: i32| {
+            (0..40)
+                .filter(|&seed| {
+                    let mut p = player("recruit", Position::CentralMidfielder, 40, 70);
+                    develop_one_season(&mut p, age, 5, &mut rng(seed));
+                    p.potential != 70
+                })
+                .count()
+        };
+
+        assert_eq!([moved(14), moved(15)], [0, 0]);
+        assert!(moved(16) > 10);
     }
 
     fn ceilings_after_the_drift(

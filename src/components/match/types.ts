@@ -13,6 +13,8 @@ export type {
   MatchEvent,
   EnginePlayerData,
   EngineTeamData,
+  IncidentKind,
+  MatchIncident,
   MatchSnapshot,
   MinuteResult,
   ShootoutOrder,

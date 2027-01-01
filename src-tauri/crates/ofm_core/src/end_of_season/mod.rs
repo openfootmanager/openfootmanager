@@ -15,7 +15,7 @@ mod staff_market;
 mod world_year;
 use crate::game::Game;
 pub(crate) use career_history::OpenSeason;
-pub(crate) use closing::close_finished_countries;
+pub(crate) use closing::{close_finished_countries, country_key};
 pub use closing::{closing_after_the_day, closing_at_rollover};
 pub(crate) use club_league::club_league_tables;
 pub use club_league::{club_league_table, club_league_table_in, followed_club, user_division};
@@ -36,11 +36,11 @@ pub use world_year::{
 
 mod berths;
 pub(crate) mod season_calendar;
+pub(crate) use berths::{ExchangeLinks, field_from_last_finished, table_zones};
 pub use berths::{
     berth_qualified_entrants, competition_has_incoming_berths, continental_qualified_entrants,
     resolve_continental_fields,
 };
-pub(crate) use berths::{field_from_last_finished, table_zones};
 pub use season_calendar::next_edition_opens_on;
 
 /// The league fixtures a season of `team_count` clubs over `legs` legs holds: every club meets
@@ -482,7 +482,7 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
         world_year::pass_on_to_the_anniversary(game, &closing);
     }
 
-    board::review_user_manager(game, &report);
+    board::review_user_manager(game, &report, &closing);
     season_report::publish_awards(game, shows_a_league, awards_article, &closing);
     board::close_forecasts_and_renew_budgets(game, season, &finishing_clubs);
 

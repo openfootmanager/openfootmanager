@@ -124,7 +124,7 @@ fn against(style: PlayStyle, engine: Engine) -> Against {
                 let mut state =
                     LiveMatchState::new(home, away, MatchConfig::default(), vec![], vec![], false);
                 loop {
-                    let minute = state.step_minute(&mut rng);
+                    let minute = state.step_minute(&mut rng).unwrap();
                     against.count(&minute.events);
                     if minute.is_finished {
                         break;

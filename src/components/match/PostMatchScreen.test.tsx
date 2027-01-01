@@ -231,6 +231,35 @@ describe("PostMatchScreen", (): void => {
   });
 
   /**
+   * Given a match abandoned in minute 71 because the away side fell short
+   * When the post-match screen opens
+   * Then it says so where it would say full time, and the key events name what happened
+   */
+  it("says why an abandoned match ended", (): void => {
+    const ending = { ...makeEvent("MatchAbandoned", "Away"), minute: 71, player_id: null };
+    render(
+      <ThemeProvider>
+        <PostMatchScreen
+          snapshot={{ ...makeSnapshot(), events: [ending] }}
+          gameState={makeGameState()}
+          userSide="Home"
+          isSpectator={false}
+          importantEvents={[ending]}
+          onContinue={() => {}}
+          onFinish={() => {}}
+        />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByText("match.abandoned.oneShort:Beta FC")).toBeInTheDocument();
+    expect(screen.queryByText("match.fullTime")).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: "match.matchReport" }));
+    const eventsCard = screen.getByText("match.matchEvents").parentElement as HTMLElement;
+    expect(within(eventsCard).getByText("match.eventTypes.MatchAbandoned")).toBeInTheDocument();
+  });
+
+  /**
    * Given an away club called Beta FC whose short name is BTA, not its name's first three letters
    * When the match report lists a key event of the away side
    * Then the event is badged with the club's short name, as the score header shows it.

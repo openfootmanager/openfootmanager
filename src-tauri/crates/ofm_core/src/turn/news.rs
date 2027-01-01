@@ -2,7 +2,7 @@ use crate::game::Game;
 use crate::messages;
 use crate::news;
 use domain::date::Day;
-use domain::league::{Fixture, FixtureStatus, League, StandingEntry, TransferRumour};
+use domain::league::{Fixture, FixtureStatus, League, MatchResult, StandingEntry, TransferRumour};
 use rand::seq::SliceRandom;
 use std::collections::{HashMap, HashSet};
 
@@ -822,6 +822,7 @@ pub(super) fn generate_match_news(
             goals: report.away_goals,
             scorers: &away_scorers,
         },
+        abandonment: fixture.result.as_ref().and_then(MatchResult::abandonment),
     });
     game.news.push(article);
 }

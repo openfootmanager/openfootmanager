@@ -64,6 +64,15 @@ const SEVERITY_BANDS: [SeverityBand; 4] = [
 /// days on average, against 8.5 for the flat 3-14 it replaced.
 const TRAINING_BANDS: usize = 3;
 
+/// The days out from which an injury is serious: the moderate and major bands (maintainer, 1 Nov
+/// 2026). A player this badly hurt cannot play on; one with a knock can.
+const SERIOUS_INJURY_DAYS: u32 = 8;
+
+/// Whether a player with this injury has to leave the pitch.
+pub(crate) fn is_serious(injury: &Injury) -> bool {
+    injury.days_remaining >= SERIOUS_INJURY_DAYS
+}
+
 /// Rolls one injury: a severity band by its weight, then a name and a duration within it.
 ///
 /// Shared by club matches and national-team friendlies so an injury means the same thing

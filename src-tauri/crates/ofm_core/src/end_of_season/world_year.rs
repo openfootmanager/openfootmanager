@@ -124,19 +124,23 @@ pub(super) fn season_label_came_twice(game: &Game) -> bool {
 /// The world's yearly work: the one place it happens, on `date`, under `season`.
 ///
 /// Every player grows by a year, and those due retire. A retirement waits for the league the
-/// player is in to finish, for at most one run. Staff age out here too. Several players can leave
-/// one club at once, so every AI club rebuilds immediately. The youth intake comes after that, so
-/// a club cannot promote a fifteen-year-old on the day he joins. The market values come last, from
+/// player is in to finish, for at most one run. Free agents nobody signed for too long retire with
+/// them. Staff age out here too. Several players can leave one club at once, so every AI club
+/// rebuilds immediately. That is a youngster of 21's last chance to be promoted: whoever is still in
+/// an academy then leaves the game ([`crate::leaving_the_game`]). The youth intake comes after that,
+/// so a club cannot promote a recruit on the day he joins. The market values come last, from
 /// the rating and the age each player goes on with.
 ///
 /// `season` must be one no other run has had: retirements are rolled by it, and the intake's
 /// letter is sent once for it. `season_due_at_rollover` and the day loop both give the next one.
 pub fn run_the_worlds_year(game: &mut Game, date: Day, season: u32, at: RunAt) {
     crate::aging::apply_seasonal_aging(game, date.into(), season, at);
+    crate::leaving_the_game::before_the_clubs_plan(game, date, season, at);
     crate::staff_retirement::apply_staff_retirement(game, date);
     crate::ai_staff_hiring::hire_for_every_ai_club(game);
     game.last_season_rollover_on = Some(date.to_iso());
     crate::squad_planning::plan_every_ai_squad(game);
+    crate::leaving_the_game::after_the_clubs_planned(game, date, season, at);
     crate::youth_intake::apply_youth_intake(game, date.into(), season);
     crate::contracts::refresh_market_values(game);
     game.world_year.season = Some(season);
@@ -1047,5 +1051,194 @@ mod tests {
 
             assert_eq!(expected_yearly_run(&game), Some(expected));
         }
+    }
+
+    // -- who leaves the game early, for a manager who moves ---------------------------------
+
+    /// A career opened in England on 1 August 2026, before its first yearly run. England's last match
+    /// is on 20 May 2027 and Brazil's on 1 December. Every club has two of everyone, none of them old
+    /// enough to retire, so no club has a place to fill but in goal.
+    fn a_first_year_in_england() -> Game {
+        let mut game = a_manager_who_moved_to_brazil(day(2027, 12, 1));
+        game.competitions[0] = league("ENG", 2026, ["eng", "eng-rival"], day(2027, 5, 20));
+        for club in CLUBS {
+            for mut spare in natural_eleven(&format!("{club}-spare"), club, 60) {
+                spare.date_of_birth = "2004-01-01".into();
+                game.players.push(spare);
+            }
+        }
+        game.last_season_rollover_on = None;
+        game.clock.start_date = day(2026, 8, 1).noon().into();
+        on(&mut game, day(2026, 8, 1));
+        move_to(&mut game, "eng");
+        open_world_year(&mut game);
+        game
+    }
+
+    /// An academy midfielder of `club` no club has a use for.
+    fn add_youngster(game: &mut Game, club: &str, born: &str) {
+        let mut youngster = rated_player("youngster", club, Position::Midfielder, 40);
+        youngster.potential = 50;
+        youngster.date_of_birth = born.into();
+        youngster.squad_role = SquadRole::Youth;
+        game.players.push(youngster);
+    }
+
+    /// A midfielder of 26 rated 60 who lost his club on `free_since`.
+    fn add_free_agent(game: &mut Game, free_since: &str) {
+        let mut agent = rated_player("agent", "eng", Position::Midfielder, 60);
+        agent.team_id = None;
+        agent.potential = 60;
+        agent.date_of_birth = "2000-01-01".into();
+        agent.note_without_a_club(free_since);
+        game.players.push(agent);
+    }
+
+    /// Ends each day from `from` to `to` as the day loop does: the letters, the countries that have
+    /// finished, and the anniversary.
+    fn end_the_days(game: &mut Game, from: Day, to: Day) {
+        let mut today = from;
+        while today <= to {
+            on(game, today);
+            crate::last_academy_season::announce_last_seasons(game);
+            crate::end_of_season::close_finished_countries(game);
+            turn_on_the_anniversary(game);
+            today = today.add_days(1);
+        }
+    }
+
+    /// The manager takes the Brazilian club on 1 March 2027, and England finishes without the yearly
+    /// work. The day is then 31 July, the last before twelve months of the career are over.
+    fn move_to_brazil_in_the_first_year(game: &mut Game) {
+        move_to(game, "user");
+        end_the_days(game, day(2027, 3, 1), day(2027, 5, 19));
+        play_out(&mut game.competitions[0]);
+        end_the_days(game, day(2027, 5, 20), day(2027, 7, 31));
+        assert_eq!(game.competitions[0].season, 2027, "England has closed");
+        assert_eq!(game.last_season_rollover_on, None);
+    }
+
+    fn is_in_the_game(game: &Game, id: &str) -> bool {
+        game.players.iter().any(|player| player.id == id)
+    }
+
+    fn times_retired(game: &Game, id: &str) -> usize {
+        let retired = game.retired_players.iter();
+        retired.filter(|player| player.id == id).count()
+    }
+
+    /// The days the letters about the youngster's last academy season came.
+    fn last_season_letters(game: &Game) -> Vec<&str> {
+        game.messages
+            .iter()
+            .filter(|message| message.id.starts_with("last_academy_season_youngster_"))
+            .map(|message| message.date.as_str())
+            .collect()
+    }
+
+    /// Given a manager who moves from England to Brazil in the first year, to a club with an academy
+    ///       player who turns 21 on 1 June 2027, after England's season end
+    /// When the days go by to the end of the career's twelve months on 1 August
+    /// Then the letter comes 90 days before that day, and he leaves on it and not sooner.
+    #[test]
+    fn after_a_first_year_move_the_letter_comes_90_days_before_a_youngster_leaves() {
+        let mut game = a_first_year_in_england();
+        add_youngster(&mut game, "user", "2006-06-01");
+
+        move_to_brazil_in_the_first_year(&mut game);
+        assert_eq!(last_season_letters(&game), ["2027-05-03"]);
+        assert!(is_in_the_game(&game, "youngster"));
+        end_the_days(&mut game, day(2027, 8, 1), day(2027, 8, 1));
+
+        assert!(!is_in_the_game(&game, "youngster"));
+        assert_eq!(last_season_letters(&game), ["2027-05-03"]);
+    }
+
+    /// Given an academy player of 21 at an English club, whose manager had the letter about him in
+    ///       February and moved to Brazil in March
+    /// When England's season ends in May, and the career's twelve months on 1 August
+    /// Then the first leaves him in the academy, and he leaves the game once, on the second.
+    #[test]
+    fn a_youngster_left_behind_in_england_is_judged_once_and_not_at_its_season_end() {
+        let mut game = a_first_year_in_england();
+        add_youngster(&mut game, "eng", "2006-01-10");
+        end_the_days(&mut game, day(2027, 2, 18), day(2027, 2, 28));
+        assert_eq!(last_season_letters(&game), ["2027-02-19"]);
+
+        move_to_brazil_in_the_first_year(&mut game);
+        assert!(is_in_the_game(&game, "youngster"));
+        end_the_days(&mut game, day(2027, 8, 1), day(2027, 8, 2));
+
+        assert!(!is_in_the_game(&game, "youngster"));
+        assert_eq!(times_retired(&game, "youngster"), 1);
+    }
+
+    /// Given a manager back in England after a year in Brazil, with an academy player who turns 21 in
+    ///       April 2028
+    /// When England's season ends in May 2028 without the yearly work, and the work comes on 1 August
+    /// Then the letter comes 90 days before 1 August, and he leaves on that day.
+    #[test]
+    fn a_manager_who_comes_home_has_the_letter_before_the_anniversary() {
+        let mut game = a_first_year_in_england();
+        add_youngster(&mut game, "eng", "2007-04-15");
+        move_to_brazil_in_the_first_year(&mut game);
+        end_the_days(&mut game, day(2027, 8, 1), day(2027, 8, 1));
+        assert!(is_in_the_game(&game, "youngster"), "he is 20");
+
+        move_to(&mut game, "eng");
+        game.competitions[0] = league("ENG", 2027, ["eng", "eng-rival"], day(2028, 5, 20));
+        game.competitions[1] = league("BR", 2028, ["user", "bra-rival"], day(2028, 12, 1));
+        end_the_days(&mut game, day(2028, 4, 1), day(2028, 5, 19));
+        play_out(&mut game.competitions[0]);
+        on(&mut game, day(2028, 5, 21));
+        process_end_of_season(&mut game);
+        assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-08-01"));
+        assert!(is_in_the_game(&game, "youngster"));
+
+        game.competitions[0] = league("ENG", 2028, ["eng", "eng-rival"], day(2029, 5, 20));
+        end_the_days(&mut game, day(2028, 5, 22), day(2028, 7, 31));
+        assert!(is_in_the_game(&game, "youngster"));
+        end_the_days(&mut game, day(2028, 8, 1), day(2028, 8, 1));
+
+        assert!(!is_in_the_game(&game, "youngster"));
+        assert_eq!(last_season_letters(&game), ["2028-05-03"]);
+    }
+
+    /// Given a free agent without a club since 30 June 2025, in his second season, and a manager who
+    ///       moves from England to Brazil in March 2027
+    /// When England's season ends in May, and the career's twelve months on 1 August
+    /// Then he is still there after the first and retires once, on the second.
+    #[test]
+    fn a_free_agent_in_his_second_season_retires_on_the_anniversary_after_a_move() {
+        let mut game = a_first_year_in_england();
+        add_free_agent(&mut game, "2025-06-30");
+
+        move_to_brazil_in_the_first_year(&mut game);
+        assert!(is_in_the_game(&game, "agent"));
+        end_the_days(&mut game, day(2027, 8, 1), day(2027, 8, 2));
+
+        assert!(!is_in_the_game(&game, "agent"));
+        assert_eq!(times_retired(&game, "agent"), 1);
+    }
+
+    /// Given a free agent without a club since 30 June 2026, and the same move
+    /// When the yearly work runs on 1 August 2027, and again on 1 August 2028
+    /// Then he has had one season at the first and stays, and two at the second and retires.
+    #[test]
+    fn a_free_agent_in_his_first_season_keeps_his_second_after_a_move() {
+        let mut game = a_first_year_in_england();
+        add_free_agent(&mut game, "2026-06-30");
+        move_to_brazil_in_the_first_year(&mut game);
+
+        end_the_days(&mut game, day(2027, 8, 1), day(2027, 8, 1));
+        assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-08-01"));
+        assert!(is_in_the_game(&game, "agent"));
+
+        game.competitions[1] = league("BR", 2028, ["user", "bra-rival"], day(2028, 12, 1));
+        end_the_days(&mut game, day(2028, 7, 31), day(2028, 7, 31));
+        assert!(is_in_the_game(&game, "agent"));
+        end_the_days(&mut game, day(2028, 8, 1), day(2028, 8, 1));
+
+        assert!(!is_in_the_game(&game, "agent"));
     }
 }

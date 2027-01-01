@@ -69,6 +69,19 @@ const CARD_WINDOWS = WINDOWS.filter((window) => window.scale === "normal" && win
 const WORLD_LIBRARIES = ["populated", "empty"];
 
 /**
+ * The live match as it loses a player (`?page=match`, HARNESS_MATCHES in harnessPage.ts; a test holds
+ * them equal): the prompt over it has to fit the window, whatever is left to do about it.
+ */
+const MATCHES = [
+  "injured",
+  "injuredNoSubs",
+  "sentOff",
+  "keeperInjured",
+  "keeperSentOff",
+  "goalkeeperPicker",
+];
+
+/**
  * The Tactics table's Russian labels are wider than the other locales', so it is also measured
  * in the minimum window in Russian at both scales (#1498).
  */
@@ -108,6 +121,14 @@ export const CASES = [
   ),
   ...WORLD_LIBRARIES.flatMap((library) =>
     WINDOWS.map((window) => ({ page: "worlds", library, tablesFit: true, ...window })),
+  ),
+  ...MATCHES.flatMap((lost) =>
+    WINDOWS.map((window) => ({
+      page: "match",
+      lost,
+      regionsFit: '[role="alertdialog"]',
+      ...window,
+    })),
   ),
   ...SQUAD_COLUMNS_WINDOWS.map((window) => ({
     page: "squad",
@@ -369,13 +390,14 @@ const measureExpression = (fitSelector) => `(async () => {
   });
 })()`;
 
-export function caseUrl(base, { page, player, view, columns, library, scale, lang }) {
+export function caseUrl(base, { page, player, view, columns, library, lost, scale, lang }) {
   const query = new URLSearchParams({ theme: "light", scale, lang });
   if (page) query.set("page", page);
   if (player) query.set("player", player);
   if (view) query.set("view", view);
   if (columns) query.set("columns", columns);
   if (library) query.set("library", library);
+  if (lost) query.set("lost", lost);
   return `${base}/style-guide.html?${query}`;
 }
 

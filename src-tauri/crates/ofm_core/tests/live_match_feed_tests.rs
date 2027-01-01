@@ -136,6 +136,7 @@ fn every_substitution_an_ai_manager_makes_reaches_the_minute_results() {
         while !session.is_finished() {
             reported += session
                 .step()
+                .unwrap()
                 .events
                 .iter()
                 .filter(|event| event.event_type == EventType::Substitution)

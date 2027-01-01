@@ -2058,7 +2058,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     );
 
     // match_step
-    custom_tool!("match_step", "Advance live match by up to N minutes. Stops early at half time, before a penalty shootout, and at full time, so fewer minutes may pass than requested; the response says how many did.",
+    custom_tool!("match_step", "Advance live match by up to N minutes. Stops early at half time, before a penalty shootout, at full time, and at the minute your own side has a player sent off or seriously injured, so fewer minutes may pass than requested; the response says how many did, whom you lost and what you can do. Refused while nobody is in your goal.",
         build_schema(&[("minutes", "integer", "Number of minutes to advance")], &["minutes"]),
         ctx, args, {
             let minutes = parameter!(match_minutes(args));
@@ -2071,7 +2071,9 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // match_command
     custom_tool!(
         "match_command",
-        "Apply a tactical command during a live match (substitution, formation change, etc.)",
+        "Apply a tactical command during a live match (substitution, formation change, etc.). \
+         If your side loses its goalkeeper, match_step is refused until somebody is in goal: \
+         substitute a reserve goalkeeper on, or put an outfield player there with PutInGoal",
         build_schema(
             &[(
                 "command_json",
@@ -2097,7 +2099,8 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // match_snapshot
     real_tool!(
         "match_snapshot",
-        "Get current live match state without advancing time",
+        "Get current live match state without advancing time: score, phase, possession, and who is \
+         off the pitch and why",
         tools_impl::live_match::match_snapshot
     );
 
@@ -2567,7 +2570,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ("match_start", MATCH_START_DESCRIPTION, "Live Match"),
         (
             "match_step",
-            "Advance the live match by N minutes",
+            "Advance the live match by up to N minutes; stops when your side loses a player",
             "Live Match",
         ),
         (
@@ -2577,7 +2580,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         (
             "match_snapshot",
-            "Get current match state without advancing time",
+            "Get current match state, and who is off the pitch, without advancing time",
             "Live Match",
         ),
         (

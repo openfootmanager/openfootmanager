@@ -49,7 +49,8 @@ pub(crate) fn build_foundation_competitions(game: &Game, division_size: usize) -
 
 pub fn rebuild_competitions_for_management_date(game: &mut Game, management_date: DateTime<Utc>) {
     let management_day = management_date.date_naive().into();
-    for competition in &mut game.competitions {
+    let opening_days = super::season_under_way::opening_days(&game.competitions, management_day);
+    for (competition, start) in game.competitions.iter_mut().zip(opening_days) {
         // International tournaments (the World Cup and its qualifying) own a fixed
         // calendar tied to the cup year, not the club's hemisphere. Re-anchoring
         // them against a club's season start would corrupt their dates (and
@@ -59,11 +60,6 @@ pub fn rebuild_competitions_for_management_date(game: &mut Game, management_date
         {
             continue;
         }
-        let (start, _) = crate::generator::start_date_at_game_open(
-            management_day,
-            competition.season_start_month,
-            competition.season_start_day,
-        );
         let season = start.year() as u32;
         match competition.rules.format {
             CompetitionFormat::LeagueTable => {

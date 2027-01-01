@@ -529,6 +529,66 @@ fn loan_buy_option_exercised_message_uses_i18n_keys_and_params() {
 }
 
 // ---------------------------------------------------------------------------
+// match_abandoned_message
+// ---------------------------------------------------------------------------
+
+/// The message about "Test FC" (team1) at home to "Rival FC" (team2), abandoned in minute 63 with
+/// these sides short, as the manager of `user_team_id` reads it.
+fn abandoned_in_minute_63(
+    home_fell_short: bool,
+    away_fell_short: bool,
+    user_team_id: &str,
+) -> domain::message::InboxMessage {
+    messages::match_abandoned_message(
+        "f1",
+        domain::message::ContextMatchResult {
+            home_team_id: "team1".to_string(),
+            away_team_id: "team2".to_string(),
+            home_team_name: "Test FC".to_string(),
+            away_team_name: "Rival FC".to_string(),
+            home_goals: 0,
+            away_goals: 3,
+        },
+        domain::league::Abandonment {
+            minute: 63,
+            home_fell_short,
+            away_fell_short,
+        },
+        user_team_id,
+        "2025-10-01",
+    )
+}
+
+/// Given a match abandoned because of its home side, its away side, or both,
+/// When the message is written for the home manager and for the away manager,
+/// Then it says whose players ran out from the reader's side, and in which minute
+#[test]
+fn an_abandoned_match_message_says_who_fell_short_and_when() {
+    for (home_short, away_short, reader, who) in [
+        (true, false, "team1", "us"),
+        (true, false, "team2", "opponent"),
+        (false, true, "team1", "opponent"),
+        (false, true, "team2", "us"),
+        (true, true, "team1", "both"),
+        (true, true, "team2", "both"),
+    ] {
+        let message = abandoned_in_minute_63(home_short, away_short, reader);
+        let case = format!("home short {home_short}, away short {away_short}, read by {reader}");
+
+        let expected = format!("be.msg.matchAbandoned.body.{who}");
+        assert_eq!(message.body_key, Some(expected), "{case}");
+        let text = |name: &str| message.i18n_params.get(name).map(String::as_str);
+        assert_eq!(text("minute"), Some("63"), "{case}");
+        let rival = if reader == "team1" {
+            "Rival FC"
+        } else {
+            "Test FC"
+        };
+        assert_eq!(text("opponent"), Some(rival), "{case}");
+    }
+}
+
+// ---------------------------------------------------------------------------
 // match_forfeited_message
 // ---------------------------------------------------------------------------
 

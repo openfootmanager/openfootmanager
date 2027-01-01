@@ -48,7 +48,7 @@ function pitch(overrides: Partial<ComponentProps<typeof SubsPitch>> = {}) {
   const props: ComponentProps<typeof SubsPitch> = {
     formation: "4-4-2",
     players: eleven(),
-    sentOff: [],
+    offThePitch: [],
     conditionOf: (id) => (id === "M1" ? TONES.tired : TONES.fresh),
     yellows: {},
     knocks: {},
@@ -81,7 +81,7 @@ describe("SubsPitch", () => {
    * Then he is not on it.
    */
   it("leaves a sent-off player off the pitch", () => {
-    pitch({ sentOff: ["F2"] });
+    pitch({ offThePitch: ["F2"] });
 
     expect(screen.getAllByRole("button")).toHaveLength(10);
     expect(screen.queryByRole("button", { name: /Name F2/ })).not.toBeInTheDocument();
@@ -140,7 +140,7 @@ describe("SubsPitch", () => {
       ([id, position]) => ({ id, name: `Name ${id}`, position, condition: 80 }) as EnginePlayerData,
     );
 
-    pitch({ formation: "4-2-3-1", players, sentOff: ["H1"] });
+    pitch({ formation: "4-2-3-1", players, offThePitch: ["H1"] });
 
     const topOf = (id: string) =>
       (screen.getByRole("button", { name: new RegExp(`Name ${id}`) }) as HTMLElement).style.top;

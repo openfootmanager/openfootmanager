@@ -2425,6 +2425,30 @@
       "orderFailed": "No se pudo fijar tu orden. Inténtalo de nuevo."
     },
     "fullTime": "Tiempo Completo",
+    "abandoned": {
+      "title": "Partido suspendido",
+      "oneShort": "{{team}} se quedó con menos de siete jugadores en el campo en el minuto {{minute}}, así que la victoria es para {{opponent}}.",
+      "bothShort": "Los dos equipos se quedaron con menos de siete jugadores en el campo en el minuto {{minute}}, así que se mantiene el marcador.",
+      "recordsCount": "Los goles, las tarjetas y los minutos siguen contando para los jugadores."
+    },
+    "incident": {
+      "injured": "{{minute}}′ {{player}} está lesionado y no puede seguir",
+      "sentOff": "{{minute}}′ {{player}} ha sido expulsado",
+      "emptyGoal": "No hay nadie en la portería",
+      "keeperNeeded": "El partido no puede seguir sin portero.",
+      "noReserveKeeper": "No puede entrar ningún portero suplente, así que otro jugador tiene que ponerse en la portería.",
+      "withoutASubstitution": "Sin un cambio, siguen {{players}} jugadores.",
+      "youPlayOnWith": "Siguen {{players}} jugadores.",
+      "noSubstitutionsLeft": "No quedan cambios: siguen {{players}} jugadores.",
+      "nobodyCanComeOn": "No puede entrar nadie: siguen {{players}} jugadores.",
+      "bringOn": "Dar entrada a {{player}}",
+      "bringOnAReserveKeeper": "Dar entrada a un portero suplente",
+      "putInGoal": "Poner a un jugador de campo en la portería",
+      "whoGoesInGoal": "¿Quién se pone en la portería?",
+      "confirmInGoal": "Poner a {{player}} en la portería",
+      "changeShape": "Cambiar formación",
+      "playOnWith": "Seguir con {{players}}"
+    },
     "ft": "TC",
     "firstHalfEvents": "Eventos del Primer Tiempo",
     "noMajorEvents": "Sin eventos importantes.",
@@ -2724,7 +2748,8 @@
       "Corner": "Córner",
       "FreeKick": "Tiro Libre",
       "Foul": "Falta",
-      "PenaltyAwarded": "Penalti Señalado"
+      "PenaltyAwarded": "Penalti Señalado",
+      "MatchAbandoned": "Partido Suspendido"
     },
     "commentary": {
       "Goal": {
@@ -2951,6 +2976,13 @@
           "0": "¡Y aquí termina — tiempo reglamentario!",
           "1": "El árbitro pita el final del partido."
         }
+      },
+      "MatchAbandoned": {
+        "headline": "PARTIDO SUSPENDIDO",
+        "lines": {
+          "0": "{{team}} se queda con menos de siete jugadores. El árbitro termina el partido.",
+          "1": "El árbitro detiene el partido: {{team}} ya no tiene siete jugadores."
+        }
       }
     },
     "matchReport": "Informe del partido",
@@ -3080,8 +3112,9 @@
         "fixtureNotFound": "No se pudo encontrar el partido seleccionado.",
         "fixtureNotScheduled": "Este partido ya no está programado y no se puede disputar.",
         "fixtureNotToday": "Este partido no está programado para hoy.",
-        "emptySquad": "Uno de los equipos no tiene jugadores disponibles, así que el partido no puede jugarse.",
+        "emptySquad": "Uno de los equipos no llega a siete jugadores disponibles, así que el partido no puede jugarse.",
         "maxSubstitutionsReached": "Se alcanzó el máximo de sustituciones",
+        "matchOver": "El partido ha terminado: ya no se pueden hacer cambios.",
         "preMatchSwapTooLate": "Los cambios previos al partido solo se permiten antes del saque inicial",
         "cannotSubstituteSentOffPlayer": "No se puede sustituir a un jugador expulsado",
         "noSubstitutionsForShootout": "No se permiten cambios una vez terminada la prórroga: la tanda la lanzan los jugadores que estaban en el campo al pitido final.",
@@ -3091,6 +3124,8 @@
         "notYourSide": "Solo puedes dar órdenes a tu propio equipo.",
         "shootoutOrderNotEligible": "El orden de lanzamiento debe incluir una sola vez a cada uno de tus jugadores disponibles.",
         "playerNotOnPitch": "El jugador no está en el campo",
+        "noKeeper": "Un equipo no tiene portero en el campo. El partido seguirá cuando alguien se ponga en la portería.",
+        "keeperAlreadyOn": "Ya hay un portero en el campo",
         "playerAlreadySubstitutedOff": "Ese jugador ya fue sustituido",
         "playerNotOnBench": "El jugador no está en el banquillo",
         "playerNotInStartingXi": "El jugador no está en el once inicial",
@@ -3467,9 +3502,17 @@
           "neither": "Partido no disputado: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
         },
         "body": {
-          "us": "Míster, no teníamos a nadie disponible para jugar contra {{opponent}} y perdimos el partido por incomparecencia. El resultado queda en {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "opponent": "Míster, {{opponent}} no tenía a nadie disponible para jugar y perdió el partido por incomparecencia. La victoria es nuestra: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "neither": "Míster, ni nosotros ni {{opponent}} teníamos a nadie disponible para jugar, así que el partido no se disputó. El resultado queda en {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+          "us": "Míster, no llegábamos a siete jugadores disponibles contra {{opponent}} y perdimos el partido por incomparecencia. El resultado queda en {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Míster, {{opponent}} no llegaba a siete jugadores disponibles y perdió el partido por incomparecencia. La victoria es nuestra: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Míster, ni nosotros ni {{opponent}} llegábamos a siete jugadores disponibles, así que el partido no se disputó. El resultado queda en {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
+      "matchAbandoned": {
+        "subject": "Partido suspendido: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+        "body": {
+          "us": "Míster, nos quedamos con menos de siete jugadores y el árbitro suspendió el partido en el minuto {{minute}}. El resultado queda en {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Míster, {{opponent}} se quedó con menos de siete jugadores y el árbitro suspendió el partido en el minuto {{minute}}. La victoria es nuestra: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "both": "Míster, tanto nosotros como {{opponent}} nos quedamos con menos de siete jugadores y el árbitro suspendió el partido en el minuto {{minute}}. Se mantiene el marcador: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
       "staffAdvice": {
@@ -4045,6 +4088,15 @@
       "staffRetiring": {
         "subject": "{{name}} se retirará al final de la próxima temporada",
         "body": "{{name}} ({{role}}) se retirará al final de la próxima temporada. Conviene buscar un reemplazo con tiempo."
+      },
+      "lastAcademySeason": {
+        "subject": "{{player}}: última temporada en la cantera",
+        "body": "Esta temporada de la cantera termina hacia el {{date}}. {{player}} tendrá entonces {{age}} años y ya no podrá seguir en la cantera. En ese momento, solo los talentos claros y los jugadores comprados a otro club suben por sí solos al primer equipo. Los demás dejan el club y el fútbol, salvo si ese día están cedidos. Un ascenso al primer equipo antes de ese día mantiene a {{player}} en el club.",
+        "actionView": "Ver cantera"
+      },
+      "academyLeavers": {
+        "subject": "Bajas en la cantera: {{team}}",
+        "body": "Bajas de la cantera por edad, sin ascenso al primer equipo y con adiós al fútbol: {{players}}."
       }
     },
     "news": {
@@ -4064,7 +4116,8 @@
             "0": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Empate justo",
             "1": "{{home}} y {{away}} se reparten los puntos",
             "2": "Empate en el estadio del {{home}}"
-          }
+          },
+          "abandoned": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Partido suspendido"
         },
         "body0": "En la jornada {{matchday}}, el partido terminó {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. El resultado podría tener implicaciones en la clasificación de la liga a medida que avanza la temporada.\n\nGoles: {{scorers}}",
         "body1": "El partido terminó {{home}} {{homeGoals}} - {{awayGoals}} {{away}} en un choque de la jornada {{matchday}}. Ambos equipos lo dieron todo en un encuentro muy vivo.\n\nGoles: {{scorers}}",
@@ -4072,6 +4125,10 @@
         "body0.noScorers": "En la jornada {{matchday}}, el partido terminó {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. El resultado podría tener implicaciones en la clasificación de la liga a medida que avanza la temporada.",
         "body1.noScorers": "El partido terminó {{home}} {{homeGoals}} - {{awayGoals}} {{away}} en un choque de la jornada {{matchday}}. Ambos equipos lo dieron todo en un encuentro muy vivo.",
         "body2.noScorers": "La jornada {{matchday}} deparó otro emocionante encuentro: {{home}} se midió al {{away}} ({{homeGoals}}-{{awayGoals}}). Los aficionados disfrutaron de un partido muy competitivo.",
+        "bodyAbandoned": {
+          "oneShort": "El partido entre {{home}} y {{away}} se suspendió en el minuto {{minute}} porque {{shortSide}} se quedó con menos de siete jugadores en el campo. El resultado queda en {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}",
+          "bothShort": "El partido entre {{home}} y {{away}} se suspendió en el minuto {{minute}} porque ninguno de los dos equipos tenía ya siete jugadores en el campo. Se mantiene el marcador: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}"
+        },
         "scorer": "{{player}} (min. {{minute}}, {{team}})",
         "scorersSection": "\n\nGoles: {{scorers}}",
         "reportFriendly": {

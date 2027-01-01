@@ -9,7 +9,9 @@ import {
   type TeamTalkTone,
 } from "./types";
 import MatchEventSideBadge from "./MatchEventSideBadge";
-import { getEventDisplay, getPlayerName, makeTeamFallback } from "./helpers";
+import { AbandonedMatchNotice } from "./AbandonedMatchNotice";
+import { abandonmentOf, MATCH_ABANDONED } from "./abandonment";
+import { getEventDisplay, getPlayerName, keyEventText, makeTeamFallback } from "./helpers";
 import { getTalkIcon } from "./TeamTalkIcons";
 import { MoraleValue, MoraleBar, Badge, TeamLogo, ThemeToggle } from "../ui";
 import { QuickStat, renderScorers, PlayerRatingsPanel } from "./PostMatchHelpers";
@@ -123,6 +125,7 @@ export default function PostMatchScreen({
   // The match score stays the regulation/ET score; a level tie decided on
   // penalties resolves the verdict via the shootout tally instead.
   const shootout = snapshot.penalty_shootout;
+  const abandonment = abandonmentOf(snapshot.events);
   const userPens = userSide === "Home" ? shootout?.home_scored : shootout?.away_scored;
   const oppPens = userSide === "Home" ? shootout?.away_scored : shootout?.home_scored;
 
@@ -146,6 +149,7 @@ export default function PostMatchScreen({
       "SecondYellow",
       "PenaltyMiss",
       "Injury",
+      MATCH_ABANDONED,
     ].includes(e.event_type),
   );
 
@@ -256,10 +260,10 @@ export default function PostMatchScreen({
               </span>
               <div className="text-center">
                 <p className="text-xs font-heading uppercase tracking-widest text-accent-700 dark:text-accent-400">
-                  {t("match.fullTime")}
+                  {abandonment ? t("match.abandoned.title") : t("match.fullTime")}
                 </p>
                 <p className="text-base font-heading font-bold text-gray-500 dark:text-gray-500">
-                  {t("match.ft")}
+                  {abandonment ? `${abandonment.minute}'` : t("match.ft")}
                 </p>
                 {shootout && (
                   <p className="text-sm font-heading font-bold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">
@@ -288,6 +292,15 @@ export default function PostMatchScreen({
               />
             </div>
           </div>
+          {abandonment && (
+            <div className="mx-auto mt-4 max-w-2xl">
+              <AbandonedMatchNotice
+                abandonment={abandonment}
+                homeName={snapshot.home_team.name}
+                awayName={snapshot.away_team.name}
+              />
+            </div>
+          )}
         </div>
       </header>
 
@@ -569,7 +582,7 @@ export default function PostMatchScreen({
                         </span>
                         <span>{display.icon}</span>
                         <span className={`${display.color} font-medium truncate flex-1`}>
-                          {getPlayerName(snapshot, evt.player_id)}
+                          {keyEventText(snapshot, evt, t)}
                         </span>
                         <MatchEventSideBadge
                           side={evt.side}

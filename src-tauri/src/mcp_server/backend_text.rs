@@ -373,7 +373,7 @@ const MONEY_PARAMS: [&str; 13] = [
 /// A day the backend sends as `2026-08-01`, as English reads it: `1 August 2026` (day-month-year,
 /// as `getLocale` writes English).
 fn date_param(key: &str, value: &str) -> String {
-    if key != "start" && key != "end" {
+    if !["start", "end", "date"].contains(&key) {
         return value.to_string();
     }
     let day = ofm_core::slices::news::article_day(value);
@@ -538,6 +538,26 @@ mod tests {
         assert_eq!(
             date_param("start", "2026- 7-01T00:15:00+03:00"),
             "1 July 2026"
+        );
+    }
+
+    /// Given the letter about a youngster's last academy season, with its day as the backend sends it
+    /// When it is shown in mail
+    /// Then the day reads as English writes it, and the age is the one sent
+    #[test]
+    fn the_last_academy_season_letter_writes_its_day_in_words() {
+        let letter = message_from(&json!({
+            "body_key": "be.msg.lastAcademySeason.body",
+            "i18n_params": { "player": "Ada Vale", "age": "22", "date": "2027-08-03" }
+        }));
+
+        let body = resolve_message(&letter, &ExtraTranslations::new()).body;
+
+        assert!(
+            body.starts_with(
+                "Ada Vale will be 22 when this academy season ends, around 3 August 2027"
+            ),
+            "{body}"
         );
     }
 

@@ -35,6 +35,11 @@ const FINISHED_FOLDERS = [
   "./components/teams/",
   // The penalty shootout's kick sheet (shootout redesign B, approved 31 Oct 2026).
   "./components/match/KickSheet.tsx",
+  // Why a match ended early, on the match, post-match and report screens (#1843).
+  "./components/match/AbandonedMatchNotice.tsx",
+  // The stop when the manager's side loses a player, and who goes in goal (#1843).
+  "./components/match/IncidentPrompt.tsx",
+  "./components/match/GoalkeeperPicker.tsx",
   "./components/match/PenaltyShootoutScreen.tsx",
   // Its order picker, step 1 of the same redesign.
   "./components/match/ShootoutOrderPicker.tsx",
@@ -426,7 +431,8 @@ function insetRingsWithAnOutsideOutline(path: string, source: string): string[] 
   const code = withoutComments(source);
   return [...code.matchAll(CLASS_STRING)].flatMap((match) => {
     const classes = match[2] ?? match[3] ?? "";
-    if (!/focus(?:-visible|-within)?:ring-inset\b/.test(classes)) return [];
+    // Under `has-` the focus is on a control inside, which draws the outline around itself.
+    if (!/(?<!has-)focus(?:-visible|-within)?:ring-inset\b/.test(classes)) return [];
     if (/(?<![\w-])forced-colors:focus:-outline-offset-2\b/.test(classes)) return [];
     return [`${path}:${code.slice(0, match.index).split("\n").length}: ${classes}`];
   });
@@ -438,6 +444,8 @@ it.each([
   ["focus:outline-hidden focus-visible:ring-inset forced-colors:focus:-outline-offset-2", 0],
   ["focus:outline-hidden focus-visible:ring-offset-2", 0],
   ["ring-1 ring-inset ring-line", 0],
+  ["has-focus-visible:ring-2 has-focus-visible:ring-inset", 0],
+  ["has-focus-visible:ring-inset focus-visible:ring-inset", 1],
 ])("judges the inset ring of %s", (classes, faults) => {
   expect(
     insetRingsWithAnOutsideOutline("Fixture.tsx", `<a className="${classes}" />`),

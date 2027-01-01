@@ -9,6 +9,7 @@ use ofm_core::end_of_season::is_league_complete;
 use ofm_core::game::Game;
 use ofm_core::player_identity::upgrade_game_player_identities;
 use ofm_core::season_awards::compute_division_season_awards;
+use season_harness::driver::{RunOptions, run_seasons};
 use season_harness::fingerprint::{fingerprint, first_difference};
 use season_harness::invariants::{CLUB_RESTS_BETWEEN_MATCHES, Invariants};
 use season_harness::worlds::WorldSpec;
@@ -111,6 +112,198 @@ fn a_brazilian_career_plays_the_autumn_it_missed() {
 
     assert_eq!(opening_day(&game), "2032-12-15");
     assert_the_past_was_played(&game);
+}
+
+/// Given a generated world whose continental cup has a club of Brazil's first division in it
+/// When a career begins at a Brazilian club on 15 December, with that cup under way since October
+/// Then the club has its three friendlies before the state championships open on 11 January
+#[test]
+fn a_brazilian_career_has_its_preseason_with_a_continental_cup_under_way() {
+    let game = WorldSpec {
+        nations: ENGLAND_AND_BRAZIL,
+        user_nation: "BR",
+        ..WorldSpec::gate(1)
+    }
+    .build()
+    .expect("the career begins");
+
+    let club = game.manager.team_id.as_deref().expect("a club");
+    let division = competition(&game, "br-d1");
+    let cup = competition(&game, "continental-champions-cup");
+    assert_eq!(cup.season, 2032);
+    assert!(
+        cup.participant_ids
+            .iter()
+            .any(|entrant| division.participant_ids.contains(entrant)),
+        "a club of the division is in the cup"
+    );
+    let friendlies: Vec<&str> = division
+        .fixtures
+        .iter()
+        .filter(|fixture| !fixture.is_competitive())
+        .filter(|fixture| fixture.home_team_id == club || fixture.away_team_id == club)
+        .map(|fixture| fixture.date.as_str())
+        .collect();
+    assert_eq!(friendlies, ["2032-12-21", "2032-12-28", "2033-01-04"]);
+}
+
+fn competition<'a>(game: &'a Game, id: &str) -> &'a League {
+    club_competitions(game)
+        .find(|competition| competition.id == id)
+        .unwrap_or_else(|| panic!("the world has no {id}"))
+}
+
+/// The day of the first match of `id` that is played for something.
+fn first_match<'a>(game: &'a Game, id: &str) -> &'a str {
+    competition(game, id)
+        .fixtures
+        .iter()
+        .filter(|fixture| fixture.is_competitive())
+        .map(|fixture| fixture.date.as_str())
+        .min()
+        .expect("the competition has matches")
+}
+
+fn an_argentine_career() -> Game {
+    WorldSpec {
+        nations: ENGLAND_AND_ARGENTINA,
+        user_nation: "AR",
+        ..WorldSpec::gate(1)
+    }
+    .build()
+    .expect("the career begins")
+}
+
+/// Given a new world for 2033, whose English leagues have twenty clubs
+/// When a career begins at an Argentine club, which sets the clock back to January
+/// Then England's season of 2032 is under way: every match from before that day was played, and the
+///      rest are still to come
+#[test]
+fn an_argentine_career_finds_englands_season_under_way() {
+    let game = an_argentine_career();
+
+    let opening = opening_day(&game);
+    assert_eq!(opening, "2033-01-02");
+    assert_the_past_was_played(&game);
+    for id in ["eng-d1", "eng-d2"] {
+        let league = competition(&game, id);
+        assert_eq!(league.season, 2032, "{id}");
+        assert_eq!(first_match(&game, id), "2032-08-01", "{id}");
+        let (played, to_come): (Vec<_>, Vec<_>) = league
+            .fixtures
+            .iter()
+            .partition(|fixture| fixture.date < opening);
+        assert!(played.len() > 150, "{id} played {}", played.len());
+        assert!(to_come.len() > 100, "{id} has {} to come", to_come.len());
+        assert!(
+            to_come
+                .iter()
+                .all(|fixture| fixture.status == FixtureStatus::Scheduled),
+            "{id} played a match of the days to come"
+        );
+    }
+}
+
+/// Given the same career
+/// When it begins
+/// Then the Apertura still starts on 1 February 2033, with none of it played, after the club's
+///      three friendlies
+#[test]
+fn an_argentine_career_has_its_own_season_ahead() {
+    let game = an_argentine_career();
+
+    let club = game.manager.team_id.as_deref().expect("a club");
+    let apertura = competition(&game, "ar-d1-apertura");
+    assert_eq!(apertura.season, 2033);
+    assert_eq!(first_match(&game, "ar-d1-apertura"), "2033-02-01");
+    assert!(
+        apertura
+            .fixtures
+            .iter()
+            .all(|fixture| fixture.status == FixtureStatus::Scheduled)
+    );
+    let friendlies: Vec<&str> = apertura
+        .fixtures
+        .iter()
+        .filter(|fixture| !fixture.is_competitive())
+        .filter(|fixture| fixture.home_team_id == club || fixture.away_team_id == club)
+        .map(|fixture| fixture.date.as_str())
+        .collect();
+    assert_eq!(friendlies, ["2033-01-11", "2033-01-18", "2033-01-25"]);
+}
+
+/// Given the same career
+/// When it is played to the end of Argentina's season, through the end of England's in spring
+/// Then every invariant holds, England's season of 2032 was closed once, and each of its clubs has
+///      one record of it
+#[test]
+fn englands_season_under_way_ends_once_in_an_argentine_career() {
+    let mut game = an_argentine_career();
+    let mut invariants = Invariants::new(&game);
+
+    run_seasons(&mut game, RunOptions::seasons(1), &mut invariants)
+        .unwrap_or_else(|error| panic!("{error}"));
+
+    assert!(invariants.is_clean(), "{}", invariants.report());
+    for id in ["eng-d1", "eng-d2"] {
+        let closed = game
+            .edition_archive
+            .iter()
+            .filter(|edition| edition.is_edition_of(id, 2032))
+            .count();
+        assert_eq!(closed, 1, "{id}");
+        assert_eq!(competition(&game, id).season, 2033, "{id}");
+    }
+    for team in game.teams.iter().filter(|t| t.football_nation == "ENG") {
+        let records = team.history.iter().filter(|r| r.season == 2032).count();
+        assert_eq!(records, 1, "{}", team.id);
+    }
+}
+
+/// Given a world with England and Brazil
+/// When a career begins at an English club
+/// Then it opens on 1 July, with both countries' seasons of 2033 ahead
+#[test]
+fn an_english_career_opens_as_it_always_did() {
+    let game = a_career_with_england_and_brazil("ENG");
+
+    assert_eq!(opening_day(&game), "2033-07-01");
+    assert_englands_season(&game, 2033, "2033-08-01");
+    assert_brazils_season_of_2033(&game);
+    assert_the_past_was_played(&game);
+}
+
+/// Given the same world
+/// When a career begins at a Brazilian club
+/// Then it opens on 15 December, in the middle of England's season of 2032
+#[test]
+fn a_brazilian_career_opens_as_it_always_did() {
+    let game = a_career_with_england_and_brazil("BR");
+
+    assert_eq!(opening_day(&game), "2032-12-15");
+    assert_englands_season(&game, 2032, "2032-08-01");
+    assert_brazils_season_of_2033(&game);
+    assert_the_past_was_played(&game);
+}
+
+fn a_career_with_england_and_brazil(user_nation: &'static str) -> Game {
+    WorldSpec {
+        nations: ENGLAND_AND_BRAZIL,
+        user_nation,
+        ..WorldSpec::gate(1)
+    }
+    .build()
+    .expect("the career begins")
+}
+
+fn assert_englands_season(game: &Game, season: u32, first: &str) {
+    assert_eq!(competition(game, "eng-d1").season, season);
+    assert_eq!(first_match(game, "eng-d1"), first);
+}
+
+fn assert_brazils_season_of_2033(game: &Game) {
+    assert_eq!(competition(game, "br-d1").season, 2033);
+    assert_eq!(first_match(game, "br-d1"), "2033-01-28");
 }
 
 /// Given a career that opens 120 days into the season, at a club whose league began in August
