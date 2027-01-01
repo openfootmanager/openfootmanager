@@ -319,20 +319,22 @@ impl LiveMatchState {
             self.events.push(foul_evt.clone());
             events.push(foul_evt);
 
-            if rng.random_range(0.0..1.0f64) < self.config.penalty_probability {
+            let is_penalty = rng.random_range(0.0..1.0f64) < self.config.penalty_probability;
+            if is_penalty {
                 let pen_evt = MatchEvent::new(minute, EventType::PenaltyAwarded, att_side, zone);
                 self.events.push(pen_evt.clone());
                 events.push(pen_evt);
+            }
+            // The card comes before the kick: whoever it sends off is not there for it.
+            let card_events = self.maybe_card(minute, def_side, &fouler.id, zone, rng);
+            events.extend(card_events);
+            if is_penalty {
                 let pen_events = self.resolve_in_match_penalty(minute, att_side, rng);
                 events.extend(pen_events);
-                let card_events = self.maybe_card(minute, def_side, &fouler.id, zone, rng);
-                events.extend(card_events);
                 self.ball_zone = Zone::Midfield;
                 self.possession = def_side;
                 return true;
             }
-            let card_events = self.maybe_card(minute, def_side, &fouler.id, zone, rng);
-            events.extend(card_events);
         }
         false
     }
@@ -807,5 +809,88 @@ mod stand_in_tests {
                 })
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod box_foul_tests {
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+
+    use crate::event::EventType;
+    use crate::live_match::{LiveMatchState, MinuteResult};
+    use crate::test_support::{box_fouls_see_red, full_side};
+    use crate::types::{PlayerData, Side, Zone};
+
+    /// A live match in which a player whose id starts with `fouler` has just been sent off for a
+    /// foul in the away box that gave a penalty, in `minute` of the first half; and that minute.
+    /// `gone` had been sent off before. There is no stoppage time.
+    fn sent_off_for_a_penalty(
+        fouler: &str,
+        minute: u8,
+        gone: &[&str],
+        away_bench: Vec<PlayerData>,
+    ) -> (LiveMatchState, StdRng, MinuteResult) {
+        for seed in 0..5_000 {
+            let mut state = LiveMatchState::new(
+                full_side("h"),
+                full_side("a"),
+                box_fouls_see_red(),
+                vec![],
+                away_bench.clone(),
+                false,
+            );
+            let mut rng = StdRng::seed_from_u64(seed);
+            state.step_minute(&mut rng).unwrap();
+            for player in gone {
+                state.test_send_off(player);
+            }
+            state.current_minute = minute - 1;
+            state.possession = Side::Home;
+            state.ball_zone = Zone::attacking_box(Side::Home);
+            let played = state.step_minute(&mut rng).unwrap();
+            let sent_off = played.events.iter().any(|event| {
+                event.event_type == EventType::RedCard
+                    && event
+                        .player_id
+                        .as_ref()
+                        .is_some_and(|id| id.starts_with(fouler))
+            });
+            if sent_off {
+                return (state, rng, played);
+            }
+        }
+        panic!("nobody was sent off");
+    }
+
+    fn event_types(minute: &MinuteResult) -> Vec<EventType> {
+        minute
+            .events
+            .iter()
+            .map(|event| event.event_type.clone())
+            .collect()
+    }
+
+    fn is_a_kick(event: &EventType) -> bool {
+        matches!(event, EventType::PenaltyGoal | EventType::PenaltyMiss)
+    }
+
+    /// Given a defender who gives a penalty away and is sent off for it in a live match,
+    /// When the minute is played,
+    /// Then the card comes before the kick, and the kick is taken in that minute: his side still
+    ///      has its goalkeeper.
+    #[test]
+    fn a_defender_sees_red_before_the_penalty_is_taken_live() {
+        let (_, _, minute) = sent_off_for_a_penalty("a_def", 10, &[], vec![]);
+        let events = event_types(&minute);
+        let card = events
+            .iter()
+            .position(|event| *event == EventType::RedCard)
+            .unwrap();
+        assert_eq!(
+            events[card - 2..card],
+            [EventType::Foul, EventType::PenaltyAwarded]
+        );
+        assert!(is_a_kick(&events[card + 1]));
     }
 }

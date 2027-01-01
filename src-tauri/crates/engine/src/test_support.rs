@@ -84,6 +84,15 @@ pub(crate) fn keeper_match_config() -> MatchConfig {
     }
 }
 
+/// Every foul in the box gives a penalty and a red card, and there are no others.
+pub(crate) fn box_fouls_see_red() -> MatchConfig {
+    MatchConfig {
+        yellow_card_probability: 10.0,
+        red_card_probability: 1.0,
+        ..keeper_match_config()
+    }
+}
+
 /// Plays a minute of a match nobody manages, after putting an outfielder in goal for a side whose
 /// keeper is off. The twin of `play_minute` in `tests/play`, which cannot reach this crate's own
 /// tests.
