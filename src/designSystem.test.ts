@@ -63,6 +63,7 @@ const FINISHED_FOLDERS = [
   "./components/teamSelection/",
   // Tournaments' and Schedule's notes about the time between two seasons (#1839).
   "./components/tournaments/FinalTableNote.tsx",
+  "./components/tournaments/FinalTablePending.tsx",
   "./components/tournaments/PreseasonCard.tsx",
   // The missed matches' progress, shown while a career starts or loads.
   "./components/MissedDaysBar.tsx",

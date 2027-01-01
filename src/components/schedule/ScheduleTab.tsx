@@ -30,6 +30,7 @@ import ScheduleCalendarGrid from "./ScheduleCalendarGrid";
 import FixtureRow from "../match/FixtureRow";
 import MatchReportWindow from "../match/MatchReportWindow";
 import FinalTableNote from "../tournaments/FinalTableNote";
+import FinalTablePending from "../tournaments/FinalTablePending";
 import PreseasonCard from "../tournaments/PreseasonCard";
 
 interface ScheduleTabProps {
@@ -77,8 +78,11 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
   const groupRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   const userTeamId = gameState.manager.team_id;
-  const { activeCompetitions: competitionsOnShow, selectableCompetitions: choices } =
-    useCompetitionChoices(gameState);
+  const {
+    competitionsView,
+    activeCompetitions: competitionsOnShow,
+    selectableCompetitions: choices,
+  } = useCompetitionChoices(gameState);
   const userCompetitions = competitionsOnShow.filter((c) =>
     c.participant_ids?.includes(userTeamId ?? ""),
   );
@@ -103,7 +107,11 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
     careerToken,
     gameState.clock.current_date,
   );
-  const finalTable = useFinalTable(gameState, selectedCompetition?.id);
+  const { finalTable, pending } = useFinalTable(
+    gameState,
+    selectedCompetition,
+    competitionsView?.final_table_competition_ids,
+  );
   const sliceCompetition = choices.find((c) => c.id === slice?.competition_id);
   const sliceCompetitionName = sliceCompetition
     ? competitionDisplayName(sliceCompetition, t)
@@ -166,7 +174,7 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
       {isPreseason && (
         <PreseasonCard
           seasonContext={seasonContext}
-          hint={finalTable ? null : t("season.standingsLocked")}
+          hint={finalTable || pending ? null : t("season.standingsLocked")}
         />
       )}
 
@@ -242,7 +250,8 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
       {view === "standings" && finalTable && (
         <FinalTableNote newSeasonStartsOn={finalTable.newSeasonStartsOn} />
       )}
-      {view === "standings" && (
+      {view === "standings" && pending && <FinalTablePending answer={pending} />}
+      {view === "standings" && !pending && (
         <StandingsView
           competition={finalTable?.league ?? selectedCompetition}
           userTeamId={userTeamId ?? null}

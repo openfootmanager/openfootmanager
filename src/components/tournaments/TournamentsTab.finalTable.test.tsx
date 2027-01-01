@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n, { i18nReady } from "../../i18n";
@@ -55,6 +55,8 @@ function openTournaments(game: GameStateData, tables: Record<string, FinalTableD
   answer(game, tables);
   return render(<TournamentsTab gameState={game} onSelectTeam={vi.fn()} />);
 }
+
+const neverAnswers = () => new Promise(() => {});
 
 async function choose(league: string) {
   fireEvent.click(await screen.findByRole("combobox", { name: "Competition" }));
@@ -189,5 +191,89 @@ describe("a league between its last match and its new season", () => {
     expect(await screen.findByText(/^League standings will unlock/)).toBeInTheDocument();
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  /**
+   * Given a league abroad on its final table, with a match report open from its results
+   * When a day passes and the new answer is still on its way
+   * Then the table's season and the report stay, and closing it returns to the score
+   */
+  it("keeps the final table and an open report when a day passes", async () => {
+    const tables = { abroad: finalTable("abroad", "Coastal League") };
+    const game = career([renewed("abroad", "Coastal League")]);
+    const page = openTournaments(game, tables);
+    await choose("Coastal League");
+    fireEvent.click(screen.getByRole("button", { name: "Fixtures" }));
+    const score = await screen.findByRole("button", { name: /East Borough 0 - 1 West Town/ });
+    fireEvent.click(score);
+    await screen.findByRole("dialog", { name: "Match Details" });
+
+    const nextDay = { ...game, clock: { ...game.clock, current_date: "2026-12-06T00:00:00Z" } };
+    answer(nextDay, tables, { get_final_table: neverAnswers });
+    const asked = () =>
+      mockedInvoke.mock.calls.filter(([command]) => command === "get_final_table").length;
+    const before = asked();
+    page.rerender(<TournamentsTab gameState={nextDay} onSelectTeam={vi.fn()} />);
+    await waitFor(() => expect(asked()).toBeGreaterThan(before));
+
+    const report = screen.getByRole("dialog", { name: "Match Details" });
+    expect(screen.getByText(MARK)).toBeInTheDocument();
+    fireEvent.keyDown(report, { key: "Escape" });
+    expect(score).toHaveFocus();
+  });
+
+  /**
+   * Given a league abroad that has a final table
+   * When the table is on its way, then fails, and is asked for again
+   * Then the page says it is loading, then that it couldn't load, and never shows the table of zeros
+   */
+  it("shows no table of zeros while the final table loads or after it fails", async () => {
+    const tables = { abroad: finalTable("abroad", "Coastal League") };
+    const game = career([renewed("abroad", "Coastal League")]);
+    let fail: (reason: string) => void = () => {
+      throw new Error("The final table was never asked for");
+    };
+    answer(game, tables, {
+      get_final_table: ({ competitionId }) =>
+        competitionId === "abroad" ? new Promise((_, reject) => (fail = reject)) : null,
+    });
+    render(<TournamentsTab gameState={game} onSelectTeam={vi.fn()} />);
+    await choose("Coastal League");
+    fireEvent.click(screen.getByRole("button", { name: "Standings" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Loading...");
+    expect(screen.queryByRole("table")).toBeNull();
+
+    const silenced = vi.spyOn(console, "error").mockImplementation(() => {});
+    fail("no answer");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load");
+    expect(screen.queryByRole("table")).toBeNull();
+    silenced.mockRestore();
+
+    answer(game, tables);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText(MARK)).toBeInTheDocument();
+    expect(clubsInOrder()).toEqual(["West Town", "East Borough"]);
+  });
+
+  /**
+   * Given the manager's finished league open in Tournaments
+   * When an agent ends the season, which renews the league on the same day
+   * Then the page shows the final table, marked as last season's
+   */
+  it("picks up a season ended on the same day", async () => {
+    const { competition: ended } = finalTable("own", "Premier League");
+    const game = career([], ended);
+    const page = openTournaments(game, {});
+    await waitFor(() =>
+      expect(mockedInvoke).toHaveBeenCalledWith("get_final_table", { competitionId: "own" }),
+    );
+    expect(screen.queryByText(MARK)).toBeNull();
+
+    const sameDay = career([], renewed("own", "Premier League"));
+    answer(sameDay, { own: finalTable("own", "Premier League") });
+    page.rerender(<TournamentsTab gameState={sameDay} onSelectTeam={vi.fn()} />);
+
+    expect(await screen.findByText(MARK)).toBeInTheDocument();
   });
 });

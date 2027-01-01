@@ -3,6 +3,7 @@ import MatchReportWindow from "../match/MatchReportWindow";
 import { useFinalTable } from "../../hooks/useFinalTable";
 import CompetitionsOverview from "./CompetitionsOverview";
 import FinalTableNote from "./FinalTableNote";
+import FinalTablePending from "./FinalTablePending";
 import PreseasonCard from "./PreseasonCard";
 import TournamentsAwardsGrid from "./TournamentsAwardsGrid";
 import {
@@ -50,6 +51,7 @@ export default function TournamentsTab({
     selectableCompetitions,
     setSelectedCompetitionId,
     league,
+    finalTableIds,
     currentSeason,
     worldCupChampion,
   } = useTournamentsData(gameState);
@@ -61,7 +63,7 @@ export default function TournamentsTab({
     gameState.clock?.current_date,
   );
 
-  const finalTable = useFinalTable(gameState, league?.id);
+  const { finalTable, pending } = useFinalTable(gameState, league, finalTableIds);
 
   if (!league) {
     return (
@@ -125,7 +127,7 @@ export default function TournamentsTab({
       {isPreseason && (
         <PreseasonCard
           seasonContext={seasonContext}
-          hint={finalTable ? null : t("season.tournamentsPreseasonHint")}
+          hint={finalTable || pending ? null : t("season.tournamentsPreseasonHint")}
         />
       )}
 
@@ -145,7 +147,9 @@ export default function TournamentsTab({
 
       <TournamentsViewTabs view={view} onSelectView={setView} isKnockout={isKnockout} />
 
-      {view === "overview" && (
+      {pending && view !== "awards" && <FinalTablePending answer={pending} />}
+
+      {view === "overview" && !pending && (
         <TournamentsOverview
           standings={standings}
           groups={groups}
@@ -174,7 +178,7 @@ export default function TournamentsTab({
         teams={gameState.teams}
         players={gameState.players}
       >
-        {view === "standings" && (
+        {view === "standings" && !pending && (
           <TournamentsStandingsView
             league={shown}
             standings={standings}
@@ -185,7 +189,7 @@ export default function TournamentsTab({
             teams={teams}
           />
         )}
-        {view === "fixtures" && (
+        {view === "fixtures" && !pending && (
           <TournamentsFixturesView sortedMatchdays={sortedMatchdays} teams={teams} />
         )}
       </MatchReportWindow>

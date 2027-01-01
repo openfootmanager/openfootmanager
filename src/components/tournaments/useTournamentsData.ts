@@ -18,6 +18,8 @@ interface UseTournamentsDataResult {
   selectableCompetitions: LeagueData[];
   setSelectedCompetitionId: (id: string | null) => void;
   league: LeagueData | null;
+  /** The leagues with a final table, or undefined until the slice says which. */
+  finalTableIds: string[] | undefined;
   currentSeason: number;
   worldCupChampion: WorldCupChampionData | null;
 }
@@ -98,6 +100,7 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     selectableCompetitions,
     setSelectedCompetitionId,
     league,
+    finalTableIds: competitionsView?.final_table_competition_ids,
     currentSeason,
     worldCupChampion,
   };
