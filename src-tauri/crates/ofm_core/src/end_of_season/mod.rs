@@ -484,7 +484,7 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
     season_report::publish_awards(game, shows_a_league, awards_article, &closing);
     board::close_forecasts_and_renew_budgets(game, season, &finishing_clubs);
 
-    let next_season = competitions::renew(game, season, &report.last_fixture_date);
+    let next_season = competitions::renew(game, season, &report.last_fixture_date, &closing);
     // After the competitions move on, so the warning is keyed to the season a load reads (#1555).
     crate::squad_floor::warn_users_club_after_the_rollover(game);
 
