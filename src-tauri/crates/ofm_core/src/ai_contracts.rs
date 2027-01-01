@@ -493,37 +493,51 @@ mod tests {
         assert_eq!(renewed_keepers(&game, &before), 2);
     }
 
-    /// Given the same club and its four equal keepers, listed one way and the other
+    /// Given the same club and its four equal keepers
     /// When its review day comes
     /// Then it renews the first two in the list: the club takes its contracts in the order its
     ///      players are listed
     #[test]
     fn of_equal_keepers_the_first_in_the_list_are_renewed() {
-        for (is_reversed, kept) in [
-            (false, ["expiring_gk0", "expiring_gk1"]),
-            (true, ["expiring_gk2", "expiring_gk3"]),
-        ] {
-            let mut game = club_whose_keepers_all_expire(4);
-            if is_reversed {
-                game.players.reverse();
-            }
-            let ids = (0..4).map(|i| format!("expiring_gk{i}"));
-            let ends: Vec<(String, String)> = ids
-                .map(|id| {
-                    let end = contract_end(&game, &id);
-                    (id, end)
-                })
-                .collect();
+        let game = club_whose_keepers_all_expire(4);
 
-            apply_ai_contract_decisions(&mut game, review_day());
+        assert_eq!(
+            keepers_renewed_on_review_day(game),
+            ["expiring_gk0", "expiring_gk1"]
+        );
+    }
 
-            let renewed: Vec<&str> = ends
-                .iter()
-                .filter(|(id, end)| contract_end(&game, id) > *end)
-                .map(|(id, _)| id.as_str())
-                .collect();
-            assert_eq!(renewed, kept, "reversed: {is_reversed}");
-        }
+    /// Given the same club with its players listed the other way round
+    /// When its review day comes
+    /// Then it renews the two keepers who were last before
+    #[test]
+    fn listed_the_other_way_round_the_other_keepers_are_renewed() {
+        let mut game = club_whose_keepers_all_expire(4);
+        game.players.reverse();
+
+        assert_eq!(
+            keepers_renewed_on_review_day(game),
+            ["expiring_gk2", "expiring_gk3"]
+        );
+    }
+
+    /// Which of the four keepers of [`club_whose_keepers_all_expire`] have a longer contract after
+    /// the club's review.
+    fn keepers_renewed_on_review_day(mut game: Game) -> Vec<String> {
+        let ends: Vec<(String, String)> = (0..4)
+            .map(|i| {
+                let id = format!("expiring_gk{i}");
+                let end = contract_end(&game, &id);
+                (id, end)
+            })
+            .collect();
+
+        apply_ai_contract_decisions(&mut game, review_day());
+
+        ends.into_iter()
+            .filter(|(id, end)| contract_end(&game, id) > *end)
+            .map(|(id, _)| id)
+            .collect()
     }
 
     /// Given the same club with two other keepers on long contracts
@@ -681,37 +695,43 @@ mod tests {
 
     /// Given an AI club that pays its squad, a coach, and its share of a player it has lent and of
     ///       one it has borrowed
-    /// When renewing a wanted player would take its bill exactly to its cap, or one over it
-    /// Then he is renewed in the first case only: everyone the club pays is in the bill
+    /// When renewing a wanted player would take its bill exactly to its cap
+    /// Then he is renewed
+    #[test]
+    fn a_renewal_that_takes_the_bill_to_the_cap_is_made() {
+        assert!(is_star_renewed_with_the_bill_over_the_cap_by(0));
+    }
+
+    /// Given the same club
+    /// When renewing him would take its bill one over its cap
+    /// Then he is not: everyone the club pays is in the bill
     #[test]
     fn a_renewal_is_judged_against_everyone_the_club_pays() {
+        assert!(!is_star_renewed_with_the_bill_over_the_cap_by(1));
+    }
+
+    fn is_star_renewed_with_the_bill_over_the_cap_by(excess: i64) -> bool {
         const BUDGET: i64 = 1_000_000;
         const CAP: i64 = 1_100_000;
-        for (over_the_cap, is_renewed) in [(0, true), (1, false)] {
-            let mut game = world();
-            game.teams[1].wage_budget = BUDGET;
-            let star = player("star", "ai", Position::Midfielder, 75, 27, 90);
-            let ask = renewal_ask(&star, &game.teams[1], today().into());
-            let raise = i64::from(ask) - i64::from(star.wage());
-            game.players.push(star);
-            for (id, parent, borrower) in [("lent", "ai", "user"), ("borrowed", "user", "ai")] {
-                let mut away = player(id, parent, Position::Midfielder, 60, 26, 1_000);
-                loan_out(&mut away, parent, borrower);
-                away.active_loan.as_mut().unwrap().wage_contribution_pct = 40;
-                game.players.push(away);
-            }
-            let room = CAP - crate::finances::calc_wages(&game, "ai") - raise;
-            game.staff.push(coach_on("ai", room + over_the_cap));
-            let before = contract_end(&game, "star");
-
-            apply_ai_contract_decisions(&mut game, review_day());
-
-            assert_eq!(
-                contract_end(&game, "star") > before,
-                is_renewed,
-                "{over_the_cap} over the cap"
-            );
+        let mut game = world();
+        game.teams[1].wage_budget = BUDGET;
+        let star = player("star", "ai", Position::Midfielder, 75, 27, 90);
+        let ask = renewal_ask(&star, &game.teams[1], today().into());
+        let raise = i64::from(ask) - i64::from(star.wage());
+        game.players.push(star);
+        for (id, parent, borrower) in [("lent", "ai", "user"), ("borrowed", "user", "ai")] {
+            let mut away = player(id, parent, Position::Midfielder, 60, 26, 1_000);
+            loan_out(&mut away, parent, borrower);
+            away.active_loan.as_mut().unwrap().wage_contribution_pct = 40;
+            game.players.push(away);
         }
+        let room = CAP - crate::finances::calc_wages(&game, "ai") - raise;
+        game.staff.push(coach_on("ai", room + excess));
+        let before = contract_end(&game, "star");
+
+        apply_ai_contract_decisions(&mut game, review_day());
+
+        contract_end(&game, "star") > before
     }
 
     fn coach_on(club: &str, wage: i64) -> Staff {
