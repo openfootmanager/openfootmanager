@@ -145,15 +145,28 @@ pub struct StandingRow {
 pub struct Standings {
     pub competition: String,
     pub season: u32,
+    /// Whether this is last season's final table, shown until the new season has a result.
+    #[serde(default)]
+    pub is_last_seasons_final_table: bool,
+    /// The new season's first day, with a final table only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_season_starts_on: Option<String>,
     pub rows: Vec<StandingRow>,
 }
 
 impl fmt::Display for Standings {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "## {} — Season {}\n\n", self.competition, self.season)?;
+        if self.is_last_seasons_final_table {
+            write!(f, "Last season's final table.")?;
+            if let Some(date) = &self.new_season_starts_on {
+                write!(f, " The new season starts on {date}.")?;
+            }
+            write!(f, "\n\n")?;
+        }
         write!(
             f,
-            "## {} — Season {}\n\n| # | Team | P | W | D | L | GD | Pts |\n|---|------|---|---|---|---|-----|-----|\n",
-            self.competition, self.season
+            "| # | Team | P | W | D | L | GD | Pts |\n|---|------|---|---|---|---|-----|-----|\n"
         )?;
         for row in &self.rows {
             let team = if row.is_your_team {

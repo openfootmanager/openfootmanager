@@ -12,7 +12,9 @@ use rand::SeedableRng;
 use rand::rngs::StdRng;
 
 mod common;
+mod play;
 use common::equal_side;
+use play::play_minute;
 
 const SEEDS: u64 = 2000;
 
@@ -133,7 +135,7 @@ fn play_live(home: &TeamData, seed: u64) -> MatchReport {
     );
     let mut rng = StdRng::seed_from_u64(seed);
     while !state.is_finished() {
-        state.step_minute(&mut rng).unwrap();
+        play_minute(&mut state, &mut rng);
     }
     state.into_report()
 }

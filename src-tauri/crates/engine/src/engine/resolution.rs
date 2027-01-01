@@ -2,10 +2,11 @@ use rand::{Rng, RngExt};
 
 use crate::event::{EventType, MatchEvent};
 use crate::shared::{
-    PlayStylePhase, PlayerSnap, TraitContext, home_mod, pick_assister, pick_shooter,
-    play_style_modifier, role_modifier, saved_shot, tactics_buildup_mod, tactics_cross_probability,
-    tactics_defensive_conversion_mod, tactics_foul_modifier, tactics_pressing_press,
-    tactics_shape_modifier, tactics_tempo_progression, tactics_width_versus_shape, trait_bonus,
+    BOX_FOUL_PROBABILITY, PlayStylePhase, PlayerSnap, TraitContext, box_fouler_line, home_mod,
+    pick_assister, pick_shooter, play_style_modifier, role_modifier, saved_shot,
+    tactics_buildup_mod, tactics_cross_probability, tactics_defensive_conversion_mod,
+    tactics_foul_modifier, tactics_pressing_press, tactics_shape_modifier,
+    tactics_tempo_progression, tactics_width_versus_shape, trait_bonus,
 };
 use crate::types::{Position, Side, Zone};
 
@@ -282,29 +283,31 @@ fn box_foul_stops_shot<R: Rng>(
     let def_side = att_side.opposite();
     let zone = Zone::attacking_box(att_side);
 
-    // The outfield foul setting does not apply in the box.
-    if rng.random_range(0.0..1.0f64) < 0.036 {
-        let fouler = snap_player(ctx, def_side, Position::Defender, rng);
+    if rng.random_range(0.0..1.0f64) < BOX_FOUL_PROBABILITY {
+        let fouler = snap_player(ctx, def_side, box_fouler_line(rng), rng);
         let fouled = snap_player(ctx, att_side, Position::Forward, rng);
         ctx.emit(
             MatchEvent::new(minute, EventType::Foul, def_side, zone)
                 .with_player(&fouler.id)
                 .with_secondary(&fouled.id),
         );
-        if rng.random_range(0.0..1.0f64) < ctx.config.penalty_probability {
+        let is_penalty = rng.random_range(0.0..1.0f64) < ctx.config.penalty_probability;
+        if is_penalty {
             ctx.emit(MatchEvent::new(
                 minute,
                 EventType::PenaltyAwarded,
                 att_side,
                 zone,
             ));
+        }
+        // The card comes before the kick: whoever it sends off is not there for it.
+        fouls::maybe_card(ctx, minute, def_side, &fouler.id, zone, rng);
+        if is_penalty {
             fouls::resolve_penalty(ctx, minute, att_side, rng);
-            fouls::maybe_card(ctx, minute, def_side, &fouler.id, zone, rng);
             ctx.ball_zone = Zone::Midfield;
             ctx.possession = def_side;
             return true;
         }
-        fouls::maybe_card(ctx, minute, def_side, &fouler.id, zone, rng);
     }
     false
 }
@@ -580,5 +583,75 @@ mod stand_in_tests {
         assert_eq!(stand_in.minutes_in_goal, Some(report.total_minutes));
         assert!(report.home_stats.shots > 0);
         assert_eq!(stand_in.shots, 0);
+    }
+}
+
+#[cfg(test)]
+mod box_foul_tests {
+    use super::box_foul_stops_shot;
+    use crate::engine::MatchContext;
+    use crate::event::{EventType, MatchEvent};
+    use crate::test_support::{box_fouls_see_red, full_side};
+    use crate::types::{Position, Side};
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+
+    /// The events of the first foul in the home box that `line` commits.
+    fn foul_in_the_home_box_by(line: Position) -> Vec<MatchEvent> {
+        let (home, away, config) = (full_side("h"), full_side("a"), box_fouls_see_red());
+        let fouler_is_in_line = |events: &[MatchEvent]| {
+            let fouler = events.first().and_then(|event| event.player_id.as_ref());
+            home.players
+                .iter()
+                .any(|player| player.position == line && Some(&player.id) == fouler)
+        };
+        for seed in 0..5_000 {
+            let mut ctx = MatchContext::new(&home, &away, &config);
+            box_foul_stops_shot(&mut ctx, 10, Side::Away, &mut StdRng::seed_from_u64(seed));
+            if fouler_is_in_line(&ctx.events) {
+                return ctx.events;
+            }
+        }
+        panic!("no {line:?} fouled in the box");
+    }
+
+    /// Given a goalkeeper who gives a penalty away and is sent off for it in an instant match,
+    /// When the foul is resolved,
+    /// Then the card comes before the kick, so the kick is against the man who goes in goal.
+    #[test]
+    fn a_goalkeeper_sees_red_before_the_penalty_is_taken_instant() {
+        let events = foul_in_the_home_box_by(Position::Goalkeeper);
+        let card = &events[2];
+        assert_eq!(
+            (&card.event_type, card.player_id.as_deref()),
+            (&EventType::RedCard, Some("h_gk"))
+        );
+        assert!(matches!(
+            events[3].event_type,
+            EventType::PenaltyGoal | EventType::PenaltyMiss
+        ));
+    }
+
+    /// Given a defender who gives a penalty away and is sent off for it in an instant match,
+    /// When the foul is resolved,
+    /// Then the card comes before the kick.
+    #[test]
+    fn a_defender_sees_red_before_the_penalty_is_taken_instant() {
+        let events: Vec<EventType> = foul_in_the_home_box_by(Position::Defender)
+            .into_iter()
+            .map(|event| event.event_type)
+            .collect();
+        assert_eq!(
+            events[..3],
+            [
+                EventType::Foul,
+                EventType::PenaltyAwarded,
+                EventType::RedCard
+            ]
+        );
+        assert!(matches!(
+            events[3..],
+            [EventType::PenaltyGoal | EventType::PenaltyMiss]
+        ));
     }
 }

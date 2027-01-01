@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { Calendar as CalendarIcon, Globe, TableProperties, Trophy } from "lucide-react";
 
 import {
-  getCompetitionsOnShow,
   getNationalTeamFixtures,
   getNationalTeamName,
   getTeamName,
@@ -13,13 +12,11 @@ import {
   getUserCalledUpPlayers,
   nationalTeamDisplayName,
 } from "../../lib/helpers";
-import {
-  clubCompetitionFromGame,
-  getAllCompetitions,
-  includingPlayedCompetitions,
-} from "../../lib/fixtures";
+import { clubCompetitionFromGame } from "../../lib/fixtures";
 import { competitionDisplayName } from "../../lib/competitionName";
 import { sortedStandings } from "../../lib/standings";
+import { useCompetitionChoices } from "../../hooks/useCompetitionChoices";
+import { useFinalTable } from "../../hooks/useFinalTable";
 import type { GameStateData, LeagueData } from "../../store/gameStore";
 import {
   fetchSchedule,
@@ -32,6 +29,9 @@ import { Badge, Card, CardBody, Select, StandingsLegend, StandingsPosition } fro
 import ScheduleCalendarGrid from "./ScheduleCalendarGrid";
 import FixtureRow from "../match/FixtureRow";
 import MatchReportWindow from "../match/MatchReportWindow";
+import FinalTableNote from "../tournaments/FinalTableNote";
+import FinalTablePending from "../tournaments/FinalTablePending";
+import PreseasonCard from "../tournaments/PreseasonCard";
 
 interface ScheduleTabProps {
   gameState: GameStateData;
@@ -78,8 +78,11 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
   const groupRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   const userTeamId = gameState.manager.team_id;
-  const competitionsOnShow = getCompetitionsOnShow(gameState);
-  const choices = includingPlayedCompetitions(competitionsOnShow, getAllCompetitions(gameState));
+  const {
+    competitionsView,
+    activeCompetitions: competitionsOnShow,
+    selectableCompetitions: choices,
+  } = useCompetitionChoices(gameState);
   const userCompetitions = competitionsOnShow.filter((c) =>
     c.participant_ids?.includes(userTeamId ?? ""),
   );
@@ -103,6 +106,11 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
     selectedCompetition?.id,
     careerToken,
     gameState.clock.current_date,
+  );
+  const { finalTable, pending } = useFinalTable(
+    gameState,
+    selectedCompetition,
+    competitionsView?.final_table_competition_ids,
   );
   const sliceCompetition = choices.find((c) => c.id === slice?.competition_id);
   const sliceCompetitionName = sliceCompetition
@@ -164,25 +172,10 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
   return (
     <div>
       {isPreseason && (
-        <Card accent="accent" className="mb-5">
-          <CardBody>
-            <div className="flex flex-col gap-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="accent" size="sm">
-                  {t(`season.phases.${seasonContext.phase}`)}
-                </Badge>
-                <span className="text-sm font-heading font-bold text-gray-800 dark:text-gray-100">
-                  {seasonContext.season_start
-                    ? t("season.startsOn", { date: formatMatchDate(seasonContext.season_start) })
-                    : t("season.noOpener")}
-                </span>
-              </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                {t("season.standingsLocked")}
-              </p>
-            </div>
-          </CardBody>
-        </Card>
+        <PreseasonCard
+          seasonContext={seasonContext}
+          hint={finalTable || pending ? null : t("season.standingsLocked")}
+        />
       )}
 
       <div className="mb-5 flex flex-wrap gap-2">
@@ -254,11 +247,15 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
         />
       )}
 
-      {view === "standings" && (
+      {view === "standings" && finalTable && (
+        <FinalTableNote newSeasonStartsOn={finalTable.newSeasonStartsOn} />
+      )}
+      {view === "standings" && pending && <FinalTablePending answer={pending} />}
+      {view === "standings" && !pending && (
         <StandingsView
-          competition={selectedCompetition}
+          competition={finalTable?.league ?? selectedCompetition}
           userTeamId={userTeamId ?? null}
-          isPreseason={isPreseason}
+          isPreseason={isPreseason && !finalTable}
           seasonContext={seasonContext}
           onSelectTeam={onSelectTeam}
           buildTeamMenuItem={buildTeamMenuItem}

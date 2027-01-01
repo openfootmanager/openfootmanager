@@ -601,7 +601,8 @@ pub struct MatchConfig {
     pub penalty_probability: f64,
     /// Minutes of stoppage time per half (0 = none).
     pub stoppage_time_max: u8,
-    /// Probability of an injury per foul event.
+    /// Probability of an injury per foul event, for a player whose `injury_risk` is 1.0. Anybody on
+    /// the pitch may be the one hurt (`shared::hurt_in_a_foul`).
     pub injury_probability: f64,
 }
 

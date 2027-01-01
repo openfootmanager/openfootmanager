@@ -6,12 +6,11 @@ import { CountryFlag } from "../../ui/CountryFlag";
 import { RatingChip } from "../../ui/RatingChip";
 import { isValidCountryCode, normaliseNationality } from "../../../lib/countries";
 import PlayerListFilters from "../../players/PlayerListFilters";
-import { RangeInput } from "../../players/RangeInput";
 import { PLAYERS_OPENING_QUERY } from "../../players/playersOpeningQuery";
 import type { PlayersPageQuery } from "../../../services/playersService";
 import { useAssetDataUrl } from "../../../hooks/useAssetDataUrl";
 import { useRatingTiers } from "../../../hooks/useRatingTiers";
-import { displayCurrencySymbol, formatVal, localDateIso } from "../../../lib/valueFormatting";
+import { formatVal, localDateIso } from "../../../lib/valueFormatting";
 import { useSettingsStore } from "../../../store/settingsStore";
 import { entityRowKey, repeatedIds } from "./helpers";
 import {
@@ -276,7 +275,6 @@ export function PlayersTab({
   const today = localDateIso();
   // Values are shown and filtered in this currency, which can load after the list is on screen.
   const currency = useSettingsStore((state) => state.currency);
-  const currencySymbol = displayCurrencySymbol();
   const addButton = useRef<HTMLButtonElement>(null);
 
   const teamNames = useMemo(() => buildTeamNameMap(teams), [teams]);
@@ -322,24 +320,7 @@ export function PlayersTab({
                 onChange: setBroadOnly,
               }}
               foldRanges
-              foldedExtra={
-                <>
-                  <RangeInput
-                    fill
-                    unit={currencySymbol}
-                    label={t("players.filterValueMin")}
-                    value={query.value_min}
-                    onChange={(value_min) => change({ value_min })}
-                  />
-                  <RangeInput
-                    fill
-                    unit={currencySymbol}
-                    label={t("players.filterValueMax")}
-                    value={query.value_max}
-                    onChange={(value_max) => change({ value_max })}
-                  />
-                </>
-              }
+              showValue
               trailing={exportButton}
             />
           )

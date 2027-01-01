@@ -79,6 +79,7 @@ macro_rules! app_commands {
             get_news_feed,
             get_messages_page,
             get_competitions_view,
+            get_final_table,
             get_club_league_standing,
             get_scouted_report,
             get_player_knowledge,

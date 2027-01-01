@@ -245,6 +245,86 @@ describe("PlayerListFilters", () => {
     expect(onChange).toHaveBeenLastCalledWith({ ovr_max: 100 });
   });
 
+  /**
+   * Given a screen that offers the value range
+   * When a minimum and then a maximum value are typed
+   * Then each is reported as typed, in the box that names the player's currency.
+   */
+  it("reports the value bounds as typed", () => {
+    const onChange = renderFilters({}, { showValue: true });
+
+    fireEvent.change(screen.getByRole("spinbutton", { name: "players.filterValueMin (€)" }), {
+      target: { value: "1500000" },
+    });
+    expect(onChange).toHaveBeenLastCalledWith({ value_min: 1_500_000 });
+
+    fireEvent.change(screen.getByRole("spinbutton", { name: "players.filterValueMax (€)" }), {
+      target: { value: "3000000" },
+    });
+    expect(onChange).toHaveBeenLastCalledWith({ value_max: 3_000_000 });
+  });
+
+  /**
+   * Given a screen that offers the value range
+   * When a figure longer than the backend can read as a whole number is typed in either box
+   * Then it is held at the longest one it can, so the page request still goes through.
+   */
+  it.each([
+    ["players.filterValueMin (€)", "value_min"],
+    ["players.filterValueMax (€)", "value_max"],
+  ])("holds %s at a figure the backend can read", (name, bound) => {
+    const onChange = renderFilters({}, { showValue: true });
+
+    fireEvent.change(screen.getByRole("spinbutton", { name }), { target: { value: "1e30" } });
+
+    expect(onChange).toHaveBeenLastCalledWith({ [bound]: Number.MAX_SAFE_INTEGER });
+  });
+
+  /**
+   * Given a maximum already set, for age and for value
+   * When a higher minimum is typed for each
+   * Then only the minimum is reported both times: neither range corrects the other end.
+   */
+  it("leaves the other end alone when the minimum goes above the maximum", () => {
+    const onChange = renderFilters({ age_max: 20, value_max: 5 }, { showValue: true });
+
+    fireEvent.change(screen.getByLabelText("players.filterAgeMin"), { target: { value: "30" } });
+    expect(onChange).toHaveBeenLastCalledWith({ age_min: 30 });
+
+    fireEvent.change(screen.getByRole("spinbutton", { name: "players.filterValueMin (€)" }), {
+      target: { value: "9" },
+    });
+    expect(onChange).toHaveBeenLastCalledWith({ value_min: 9 });
+  });
+
+  /**
+   * Given an age and a value already typed
+   * When the filters are drawn
+   * Then each box still has its name beside it: a number alone does not say what it bounds.
+   */
+  it("keeps each range box's name in sight once a number is typed", () => {
+    renderFilters({ age_min: 21, value_min: 5 }, { showValue: true });
+
+    for (const name of ["players.filterAgeMin", "players.filterValueMin (€)"]) {
+      const label = screen.getByText(name);
+      expect(label).toBeVisible();
+      expect(label).toHaveAttribute("for", screen.getByRole("spinbutton", { name }).id);
+    }
+  });
+
+  /**
+   * Given a screen that does not ask for the value range, as the squad does not
+   * When the filters are drawn
+   * Then there is no value box: the screen would ignore what is typed in it.
+   */
+  it("offers no value range unless asked", () => {
+    renderFilters();
+
+    expect(
+      screen.queryByRole("spinbutton", { name: /^players\.filterValue/ }),
+    ).not.toBeInTheDocument();
+  });
+
   it("reports an emptied range bound as null", () => {
     const cleared = renderFilters({ age_min: 21 });
     fireEvent.change(screen.getByLabelText("players.filterAgeMin"), { target: { value: "" } });
@@ -320,16 +400,16 @@ describe("PlayerListFilters", () => {
   });
 
   /**
-   * Given folded ranges, with a box of the screen's own among them
+   * Given folded ranges, the value range among them
    * When Filters is pressed, then pressed again
    * Then the boxes come and go together and the button says which.
    */
   it("keeps folded ranges behind the Filters button", () => {
-    renderFilters({}, { foldRanges: true, foldedExtra: <input aria-label="extra bound" /> });
+    renderFilters({}, { foldRanges: true, showValue: true });
     const button = screen.getByRole("button", { name: "players.filters" });
     const boxes = () => [
       screen.queryByRole("spinbutton", { name: "players.filterAgeMin" }),
-      screen.queryByRole("textbox", { name: "extra bound" }),
+      screen.queryByRole("spinbutton", { name: "players.filterValueMin (€)" }),
     ];
     expect(button).toHaveAttribute("aria-expanded", "false");
     expect(boxes()).toEqual([null, null]);

@@ -87,6 +87,20 @@ export function getAllCompetitions(
 }
 
 /**
+ * Names the season each competition is in and how many results it has. It changes when a season ends
+ * and with every match played, and either can come without a new day: an agent can end a season, or
+ * start a match, while a page is open.
+ */
+export function resultsKey(gameState: Pick<GameStateData, "competitions" | "league">): string {
+  return getAllCompetitions(gameState)
+    .map(({ id, season, fixtures }) => {
+      const results = fixtures.filter((fixture) => fixture.result).length;
+      return `${id} ${season} ${results}`;
+    })
+    .join("|");
+}
+
+/**
  * The competitions the career follows: whose matches make the news. Never ask it for the club's own
  * matches, which are the player's whether he follows their competition or not: that is
  * `getClubFixtures`.
@@ -217,17 +231,6 @@ export function competitionsOnShow(
   );
 }
 
-/** `competitionsOnShow` for the career in `gameState`. */
-export function getCompetitionsOnShow(
-  gameState: Pick<GameStateData, "competitions" | "league" | "active_competition_ids" | "manager">,
-): LeagueData[] {
-  return competitionsOnShow(
-    getAllCompetitions(gameState),
-    gameState.active_competition_ids ?? [],
-    gameState.manager?.team_id ?? null,
-  );
-}
-
 export function getUserNextFixture(
   gameState: Pick<GameStateData, "competitions" | "league" | "manager">,
 ): FixtureData | null {
@@ -239,14 +242,22 @@ export function getUserNextFixture(
   return findNextFixture(getClubFixtures(gameState), teamId) ?? null;
 }
 
-/** Keep the usual choices first. A result elsewhere can be read without following its league. */
-export function includingPlayedCompetitions(usual: LeagueData[], all: LeagueData[]): LeagueData[] {
+/**
+ * Keep the usual choices first. A result elsewhere can be read without following its league, and so
+ * can last season's final table (`finalTableIds`), which a renewed league shows with no result.
+ */
+export function includingPlayedCompetitions(
+  usual: LeagueData[],
+  all: LeagueData[],
+  finalTableIds: string[] = [],
+): LeagueData[] {
   const listed = new Set(usual.map((competition) => competition.id));
   const others = all.filter(
     (competition) =>
       !listed.has(competition.id) &&
       competition.kind !== "InternationalNation" &&
-      competition.fixtures.some((fixture) => fixture.status === "Completed" && fixture.result),
+      (finalTableIds.includes(competition.id) ||
+        competition.fixtures.some((fixture) => fixture.status === "Completed" && fixture.result)),
   );
   return [...usual, ...others];
 }

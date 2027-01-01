@@ -13,7 +13,7 @@
 //! club. When no source has anyone, the gap is reported, not papered over.
 
 use crate::game::Game;
-use crate::squad_planning::{BroughtIn, bring_in_one, has_someone_to_bring_in};
+use crate::squad_planning::{BroughtIn, PlanningBooks, bring_in_one, has_someone_to_bring_in};
 use chrono::{Datelike, NaiveDate};
 use domain::message::{InboxMessage, MessageCategory, MessagePriority};
 use domain::player::{Player, Position, SquadRole};
@@ -152,10 +152,13 @@ pub(crate) struct StayingSeniors {
 }
 
 impl StayingSeniors {
-    pub(crate) fn of(game: &Game, team_id: &str) -> Self {
+    /// `club` is where the players `team_id` has a stake in stand ([`crate::club_books`]): one it
+    /// has lent out may be back before the season ends.
+    pub(crate) fn of(game: &Game, team_id: &str, club: &[usize]) -> Self {
         let season_end = coming_season_end(game.clock.current_date.date_naive());
         let mut counts = [0; 4];
-        for player in &game.players {
+        for &position in club {
+            let player = &game.players[position];
             if counts_as_staying(player, team_id, season_end) {
                 counts[group_index(&player.position)] += 1;
             }
@@ -234,6 +237,16 @@ pub(crate) fn senior_counts_among(game: &Game, team_id: &str, club: &[usize]) ->
 /// needed once every group is at its minimum. Empty when the club is sound.
 pub fn squad_shortfall(game: &Game, team_id: &str) -> Vec<(Shortage, usize)> {
     shortfall_of(senior_counts(game, team_id))
+}
+
+/// [`squad_shortfall`] for a club whose players are already found: `club` is where they stand in
+/// `game.players`.
+pub(crate) fn squad_shortfall_among(
+    game: &Game,
+    team_id: &str,
+    club: &[usize],
+) -> Vec<(Shortage, usize)> {
+    shortfall_of(senior_counts_among(game, team_id, club))
 }
 
 /// The shortfall for a club with `seniors` per group.
@@ -341,22 +354,16 @@ pub(crate) fn club_needs_him_given(
     !can_spare_one(seniors, &player.position)
 }
 
-/// Seniors of this player's group registered to `team_id`, him excluded.
-pub(crate) fn others_in_his_group(game: &Game, team_id: &str, player: &Player) -> usize {
-    let group = player.position.to_group_position();
-    game.players
-        .iter()
-        .filter(|other| other.id != player.id && holds_up_the_floor(other, team_id))
-        .filter(|other| other.position.to_group_position() == group)
-        .count()
-}
-
-/// Seniors registered to `team_id`, this player excluded.
-pub(crate) fn other_seniors(game: &Game, team_id: &str, player: &Player) -> usize {
-    game.players
-        .iter()
-        .filter(|other| other.id != player.id && holds_up_the_floor(other, team_id))
-        .count()
+/// The club's `seniors` per group, `player` excluded.
+pub(crate) fn seniors_besides(
+    player: &Player,
+    team_id: &str,
+    mut seniors: [usize; 4],
+) -> [usize; 4] {
+    if holds_up_the_floor(player, team_id) {
+        seniors[group_index(&player.position)] -= 1;
+    }
+    seniors
 }
 
 /// [`departure_would_leave_short`] as the refusal a sale, loan or release
@@ -749,18 +756,21 @@ pub(crate) fn restore_minimum_squad(game: &mut Game, team_id: &str) -> TopUp {
     };
 
     let mut top_up = TopUp::default();
+    let mut books = PlanningBooks::of(game);
     for (shortage, missing) in &shortfall {
         for filled in 0..*missing {
             let groups = match shortage {
                 Shortage::Group(group) => vec![group.clone()],
-                Shortage::Seniors => groups_thinnest_first(game, team_id),
+                Shortage::Seniors => {
+                    groups_thinnest_first(game, team_id, books.clubs().club(team_id))
+                }
             };
             let brought = groups
                 .iter()
-                .find_map(|group| bring_in_one(game, &team, group));
+                .find_map(|group| bring_in_one(game, &team, group, &mut books));
             match brought {
                 Some(BroughtIn::Promoted(id)) => top_up.promoted.push(id),
-                Some(BroughtIn::Signed { id, .. }) => top_up.signed.push(id),
+                Some(BroughtIn::Signed(id)) => top_up.signed.push(id),
                 None => {
                     top_up.unfilled.push((shortage.clone(), missing - filled));
                     break;
@@ -779,10 +789,10 @@ pub(crate) fn restore_minimum_squad(game: &mut Game, team_id: &str) -> TopUp {
 
 /// The club's position groups by [`thinnest_first`] against the floor: any
 /// still below its minimum first, deepest first, then the one with least to
-/// spare — where an extra senior helps most.
-pub(crate) fn groups_thinnest_first(game: &Game, team_id: &str) -> Vec<Position> {
+/// spare — where an extra senior helps most. `club` is where its players stand in `game.players`.
+pub(crate) fn groups_thinnest_first(game: &Game, team_id: &str, club: &[usize]) -> Vec<Position> {
     thinnest_first(
-        senior_counts(game, team_id),
+        senior_counts_among(game, team_id, club),
         MIN_PLAYERS_PER_GROUP.map(|(_, floor)| floor),
     )
 }
@@ -814,9 +824,14 @@ pub(crate) fn a_kick_off_may_bring_someone_in(game: &Game, team_id: &str) -> boo
     let Some(team) = game.teams.iter().find(|team| team.id == team_id) else {
         return false;
     };
-    squad_shortfall(game, team_id).iter().any(|(shortage, _)| {
+    let shortfall = squad_shortfall(game, team_id);
+    if shortfall.is_empty() {
+        return false;
+    }
+    let books = PlanningBooks::of(game);
+    shortfall.iter().any(|(shortage, _)| {
         MIN_PLAYERS_PER_GROUP.iter().any(|(group, _)| {
-            is_short_in(shortage, group) && has_someone_to_bring_in(game, team, group)
+            is_short_in(shortage, group) && has_someone_to_bring_in(game, team, group, &books)
         })
     })
 }
@@ -1369,7 +1384,8 @@ mod tests {
         let mut answers = std::collections::HashSet::new();
         for shape in [[1, 5, 5, 3], [2, 5, 5, 3], [3, 5, 5, 3], [4, 6, 6, 4]] {
             let game = club_of_every_kind(shape);
-            let staying = StayingSeniors::of(&game, "club");
+            let books = crate::club_books::ClubBooks::of(&game);
+            let staying = StayingSeniors::of(&game, "club", books.club("club"));
             for player in &game.players {
                 let one_at_a_time = club_needs_him_for_the_floor(&game, "club", player);
                 assert_eq!(
@@ -1551,6 +1567,26 @@ mod tests {
 
         assert_eq!(top_up.promoted, vec!["academy_def".to_string()]);
         assert!(squad_shortfall(&game, "club").is_empty());
+    }
+
+    /// Given thirteen seniors at 2/4/4/3, two free keepers and two free defenders
+    /// When the club restores its minimum squad
+    /// Then it signs one of each: with the first signed, his group is no longer the thinnest
+    #[test]
+    fn each_place_goes_to_the_group_that_is_thinnest_by_then() {
+        let mut game = club_with([2, 4, 4, 3]);
+        for (id, group) in [
+            ("keeper_a", Position::Goalkeeper),
+            ("keeper_b", Position::Goalkeeper),
+            ("defender_a", Position::Defender),
+            ("defender_b", Position::Defender),
+        ] {
+            game.players.push(free_agent(id, group, 60));
+        }
+
+        let top_up = restore_minimum_squad(&mut game, "club");
+
+        assert_eq!(top_up.signed, ["keeper_a", "defender_a"]);
     }
 
     #[test]

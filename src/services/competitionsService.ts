@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { FinalTableView } from "../store/generated/FinalTableView";
 import type { PlayerNameEntry } from "../store/generated/PlayerNameEntry";
 import type { LeagueData, SeasonAwardsData, WorldCupChampionData } from "../store/types";
 
@@ -14,10 +15,25 @@ export interface CompetitionsView {
   manager_team_id: string | null;
   user_competition_id: string | null;
   active_competition_ids: string[];
+  /** The leagues `fetchFinalTable` has an answer for today. */
+  final_table_competition_ids: string[];
+}
+
+/** The generated league types a report event's side as any string; the screens need the two it can be. */
+export interface FinalTableData extends Omit<FinalTableView, "competition"> {
+  competition: LeagueData;
 }
 
 export async function fetchCompetitionsView(): Promise<CompetitionsView> {
   return invoke<CompetitionsView>("get_competitions_view", { query: {} });
+}
+
+/**
+ * A league's final table, from the day its season ended until its new one has a result. Null when
+ * the league shows its own table.
+ */
+export async function fetchFinalTable(competitionId: string): Promise<FinalTableData | null> {
+  return invoke<FinalTableData | null>("get_final_table", { competitionId });
 }
 
 export async function fetchSeasonAwards(): Promise<SeasonAwardsData> {

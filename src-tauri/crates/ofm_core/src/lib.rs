@@ -25,6 +25,7 @@ pub mod career_stage;
 pub mod catchup;
 pub mod clock;
 pub mod club;
+mod club_books;
 pub mod club_rating;
 pub mod competition_completion;
 mod competition_results;

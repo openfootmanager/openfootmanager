@@ -1,17 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 
-import {
-  clubCompetitionFromGame,
-  competitionsOnShow,
-  includingPlayedCompetitions,
-} from "../../lib/fixtures";
+import { useCompetitionChoices } from "../../hooks/useCompetitionChoices";
+import { clubCompetitionFromGame } from "../../lib/fixtures";
 import type { GameStateData, LeagueData } from "../../store/gameStore";
 import type { SeasonContextData, WorldCupChampionData } from "../../store/types";
-import {
-  fetchCompetitionsView,
-  type CompetitionsView,
-  type PlayerNameEntry,
-} from "../../services/competitionsService";
+import type { PlayerNameEntry } from "../../services/competitionsService";
 
 interface UseTournamentsDataResult {
   teamNames: Record<string, string>;
@@ -25,6 +18,8 @@ interface UseTournamentsDataResult {
   selectableCompetitions: LeagueData[];
   setSelectedCompetitionId: (id: string | null) => void;
   league: LeagueData | null;
+  /** The leagues with a final table, or undefined until the slice says which. */
+  finalTableIds: string[] | undefined;
   currentSeason: number;
   worldCupChampion: WorldCupChampionData | null;
 }
@@ -38,32 +33,9 @@ interface UseTournamentsDataResult {
  * the screen populated on first paint instead of flashing an empty table.
  */
 export function useTournamentsData(gameState: GameStateData): UseTournamentsDataResult {
-  const careerToken = gameState.career_token ?? 0;
-  const [read, setRead] = useState<{ token: number; view: CompetitionsView } | null>(null);
-  const competitionsView = read?.token === careerToken ? read.view : null;
+  const { competitionsView, userTeamId, activeIds, activeCompetitions, selectableCompetitions } =
+    useCompetitionChoices(gameState);
   const [selectedCompetitionId, setSelectedCompetitionId] = useState<string | null>(null);
-
-  const currentDate = gameState.clock?.current_date;
-  // An agent can take a job for the player while this page is open, on the same day.
-  const managedClubId = gameState.manager.team_id;
-
-  useEffect(() => {
-    let cancelled = false;
-    fetchCompetitionsView()
-      .then((view) => {
-        if (!cancelled) setRead({ token: careerToken, view });
-      })
-      // A failed slice fetch is not fatal: every field below falls back to
-      // gameState, so the screen still renders from the world already in
-      // memory. The answer from before goes, since it may be for another club.
-      // Worth surfacing once the screen has somewhere to show it.
-      .catch(() => {
-        if (!cancelled) setRead(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [currentDate, managedClubId, careerToken]);
 
   // Fall back to name maps built from gameState while the slice loads. Each is
   // a separate binding, so its initializer runs on every render whether or not
@@ -85,20 +57,9 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
   // the world, and the component only needs it once a competition is on show.
   const playerNames = competitionsView?.player_names ?? {};
 
-  const userTeamId = competitionsView
-    ? competitionsView.manager_team_id
-    : gameState.manager.team_id;
   const seasonContext = gameState.season_context;
   const isPreseason = seasonContext.phase === "Preseason";
 
-  // The competitions on show come from the slice; fall back to gameState while loading.
-  const gsLeague = gameState.league ? [gameState.league] : [];
-  const allCompetitions = competitionsView?.competitions ?? gameState.competitions ?? gsLeague;
-  const activeIds =
-    competitionsView?.active_competition_ids ?? gameState.active_competition_ids ?? [];
-  const activeCompetitions = competitionsOnShow(allCompetitions, activeIds, userTeamId ?? null);
-
-  const selectableCompetitions = includingPlayedCompetitions(activeCompetitions, allCompetitions);
   const selected = selectableCompetitions.find((c) => c.id === selectedCompetitionId);
   const clubCompetitionId = competitionsView
     ? competitionsView.user_competition_id
@@ -107,9 +68,15 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     clubCompetitionId && (activeIds.length === 0 || activeIds.includes(clubCompetitionId))
       ? activeCompetitions.find((c) => c.id === clubCompetitionId)
       : undefined;
+  const finalTableIds = competitionsView?.final_table_competition_ids;
+  // A new manager's club can have finished in a league the career never followed.
+  const clubsFinalTable = selectableCompetitions.find(
+    (c) => c.id === clubCompetitionId && finalTableIds?.includes(c.id),
+  );
   const league =
     selected ??
     followedClubCompetition ??
+    clubsFinalTable ??
     activeCompetitions.find((c) => userTeamId && c.participant_ids?.includes(userTeamId)) ??
     activeCompetitions[0] ??
     selectableCompetitions[0] ??
@@ -139,6 +106,7 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     selectableCompetitions,
     setSelectedCompetitionId,
     league,
+    finalTableIds,
     currentSeason,
     worldCupChampion,
   };

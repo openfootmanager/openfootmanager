@@ -1,4 +1,5 @@
 pub mod competitions;
+pub mod final_table;
 pub mod inbox;
 pub mod managers;
 pub mod news;

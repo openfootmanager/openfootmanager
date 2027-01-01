@@ -205,6 +205,7 @@ mod tests {
     use crate::ai::{AiPersonality, AiProfile, ai_decide};
     use crate::live_match::LiveMatchState;
     use crate::live_match::snapshot::SNAPSHOTS_BUILT;
+    use crate::test_support::play_minute;
     use crate::types::{
         MatchConfig, PlayStyle, PlayerData, PlayerRole, Position, Side, TacticsConfig, TeamData,
     };
@@ -333,7 +334,7 @@ mod tests {
         // Late in the match, where the event log a snapshot carries is longest
         // and the manager has the most to weigh.
         while state.minute() < 85 && !state.is_finished() {
-            state.step_minute(&mut rng).unwrap();
+            play_minute(&mut state, &mut rng);
         }
 
         let built = snapshots_built_during(|| {
@@ -359,7 +360,7 @@ mod tests {
 
         let built = snapshots_built_during(|| {
             loop {
-                if state.step_minute(&mut rng).unwrap().is_finished {
+                if play_minute(&mut state, &mut rng).is_finished {
                     break;
                 }
                 let minute = state.minute();

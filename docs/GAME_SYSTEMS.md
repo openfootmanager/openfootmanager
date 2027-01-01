@@ -829,6 +829,16 @@ Only the figures for the closed leagues are cleared. Career rows and season tota
 over on the manager's screen. A retirement review already owed from the yearly run can finish
 when the league ends.
 
+**A renewed league shows its final table until it kicks off** (`final_table`). Its own table is
+empty from the evening the season ends, so Tournaments, Schedule's Standings and the agents'
+`info_standings` show last season's until the new season has a result. All three ask
+`final_table_on_show`. The mark says it is last season's and gives the day the new season starts.
+Tournaments shows that season's results and scorers with it. The marked places are the clubs that
+changed division. In a split season both halves show the one that ended last. A cup shows its own
+draw. A career that kept no record of that season shows the league's own table. A club that changed
+division still has the table it finished in as its own (`clubs_table_on_show`): Tournaments opens
+on it, and `info_standings` answers with it, until the club's new league has a result.
+
 Contracts expire on their own dates, including 30 June. Loans return on their agreed dates.
 Squad planning keeps its weekly and yearly runs. The transfer window still follows the
 manager's league.
@@ -845,8 +855,17 @@ that league and that one season count, and they stop at the first place nobody i
 taken. No past cup winner is kept, so a berth for one stays empty. A world with no past has
 no such records, and its league sends nobody by results.
 
-Clubs with a place by results are ranked by reputation and cut to the size of the cup. If they
-are too few, the clubs of highest reputation in its regions fill it.
+When more clubs qualify than the cup has places, each region whose results feed the cup gets an
+even share of them: two for Europe and two for South America in the generated world. A share goes
+by league finish, champions first. A cup winner counts as a runner-up unless it finished higher in
+a qualifying place. Reputation only decides between clubs with the same finish. Places that do not
+divide evenly, or that a region cannot fill, go to the best finishers left. When fewer clubs
+qualify, all of them play and the clubs of highest reputation in the cup's regions fill it. The
+first edition of a generated world's cup has no results to read: it takes the two clubs of highest
+reputation from each region.
+
+The draw lists the clubs that qualified by reputation, then the clubs that fill the field, also by
+reputation. That order decides byes, first-round ties and groups.
 
 ### World Cup
 

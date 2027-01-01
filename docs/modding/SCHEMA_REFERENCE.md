@@ -624,6 +624,8 @@ A `positionRange` berth from one half to the other still lets the target share t
 
 In an existing career, the game skips the exchange at every rollover while feeder rosters partially overlap. This includes halves that have already drifted apart. The game leaves their rosters intact and logs the leagues and the reason each time. It also skips the exchange whenever a returning club is already registered in a feeder.
 
+When berths award more places in a continental cup than the cup has, each region that awards them gets an even share of the field. A share goes by finish: first places, then second places, and so on. The winner of a cup counts as second. Only the finish counts and not the division, so the winner of a second division with a berth ranks with the other champions. Reputation decides between clubs with the same finish. Places that do not divide evenly, or that a region cannot fill, go to the best finishers left. A competition's region is its `regionId`, or its country's region if it has none. A competition with neither gets no share of its own, and the clubs it sends count for the region of their own country. When the berths award too few places, the clubs of highest reputation in the cup's regions fill the field.
+
 Regional groups feeding one Central League:
 
 ```json

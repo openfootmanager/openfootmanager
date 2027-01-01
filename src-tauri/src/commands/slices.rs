@@ -15,6 +15,7 @@ use ofm_core::player_knowledge::{
 use ofm_core::position_ratings::{position_ratings, PositionRatings};
 use ofm_core::potential_opinion::PotentialOpinion;
 use ofm_core::slices::competitions::{query_competitions, CompetitionsQuery, CompetitionsView};
+use ofm_core::slices::final_table::{query_final_table, FinalTableView};
 use ofm_core::slices::inbox::{query_messages, MessagesQuery};
 use ofm_core::slices::managers::{query_managers_page, ManagersPage, ManagersStatus};
 use ofm_core::slices::news::{query_news_feed, NewsFeed, NewsFeedQuery};
@@ -169,6 +170,25 @@ pub async fn get_competitions_view(
     state
         .get_game(|game| query_competitions(game, &query))
         .ok_or_else(|| NO_ACTIVE_GAME.to_string())
+}
+
+/// A league's final table, from the day its season ended until its new one has a result. Null when
+/// the league shows its own table, and for a career that kept no record of that season.
+#[tauri::command]
+pub async fn get_final_table(
+    state: State<'_, Arc<StateManager>>,
+    competition_id: String,
+) -> Result<Option<FinalTableView>, String> {
+    get_final_table_internal(&state, &competition_id)
+}
+
+pub fn get_final_table_internal(
+    state: &StateManager,
+    competition_id: &str,
+) -> Result<Option<FinalTableView>, String> {
+    state
+        .get_game(|game| query_final_table(game, competition_id))
+        .unwrap_or_else(|| Err(NO_ACTIVE_GAME.to_string()))
 }
 
 #[tauri::command]
@@ -1442,6 +1462,43 @@ mod tests {
         assert_eq!(
             schedule_of(&career_with_a_league(), "league"),
             Ok("league".to_string())
+        );
+    }
+
+    /// Given a career whose league was renewed the evening its season ended, and then no game
+    /// When the league's final table is asked for
+    /// Then last season's is answered, and without a game it is refused with the no-session key
+    #[test]
+    fn the_final_table_adapter_answers_the_active_careers_league() {
+        let season_of = |state: &StateManager| {
+            get_final_table_internal(state, "league")
+                .map(|table| table.map(|table| table.competition.season))
+        };
+        let mut game = career_with_a_league().get_game(Clone::clone).unwrap();
+        game.competitions[0].participant_ids = vec!["a".into(), "b".into()];
+        game.competitions[0].fixtures = vec![domain::league::Fixture {
+            date: "2026-10-03".into(),
+            ..Default::default()
+        }];
+        game.edition_archive = vec![domain::edition_archive::CompletedEdition {
+            competition_id: "league".into(),
+            season: 2025,
+            completed_on: "2026-05-20".into(),
+            champion_id: "a".into(),
+            participant_ids: vec!["a".into(), "b".into()],
+            standings: vec![],
+            groups: vec![],
+            knockout_rounds: vec![],
+            fixtures: vec![],
+        }]
+        .into();
+        let state = StateManager::new();
+        state.set_game(game);
+
+        assert_eq!(season_of(&state), Ok(Some(2025)));
+        assert_eq!(
+            season_of(&StateManager::new()),
+            Err(NO_ACTIVE_GAME.to_string())
         );
     }
 
