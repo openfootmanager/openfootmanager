@@ -423,7 +423,7 @@ Each completed fixture stores a `MatchResult`: the goals and scorers, the shooto
 
 ## Inbox Messages
 
-The inbox system provides contextual communication from in-game characters. Message *text* is built by `ofm_core/messages.rs` and its siblings; the generators that decide when to send live across the game modules (`turn/`, `player_events/`, `random_events/`, `finances.rs`, `end_of_season/`, `world_cup.rs`, and more). Every one of them sends through `ofm_core/inbox.rs`.
+The inbox system provides contextual communication from in-game characters. Message *text* is built by `ofm_core/messages.rs` and its siblings; the generators that decide when to send live across the game modules (`turn/`, `player_events/`, `random_events/`, `finances.rs`, `end_of_season/`, `world_cup.rs`, and more). Which of them send through `ofm_core/inbox.rs` is under [The sent-ledger](#the-sent-ledger).
 
 ### Message Categories
 
