@@ -74,4 +74,41 @@ mod tests {
             "2026-08-20"
         ));
     }
+
+    /// Given a read message, two unread ones, and an unread one dated tomorrow
+    /// When the unread messages are counted
+    /// Then there are two: tomorrow's is not in the inbox yet
+    #[test]
+    fn only_unread_messages_already_in_the_inbox_are_counted() {
+        let manager = domain::manager::Manager::new(
+            "m".into(),
+            "A".into(),
+            "B".into(),
+            "1980-01-01".into(),
+            "GB".into(),
+        );
+        let today = domain::date::Day::from_ymd(2026, 8, 20).unwrap();
+        let clock = crate::clock::GameClock::new(today.noon().into());
+        let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
+        game.messages = [
+            ("read", "2026-08-19", true),
+            ("yesterday", "2026-08-19", false),
+            ("today", "2026-08-20", false),
+            ("tomorrow", "2026-08-21", false),
+        ]
+        .map(|(id, date, read)| {
+            let mut message = InboxMessage::new(
+                id.into(),
+                String::new(),
+                String::new(),
+                String::new(),
+                date.into(),
+            );
+            message.read = read;
+            message
+        })
+        .into();
+
+        assert_eq!(unread_count(&game), 2);
+    }
 }

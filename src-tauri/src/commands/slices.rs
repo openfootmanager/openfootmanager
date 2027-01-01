@@ -23,7 +23,6 @@ use ofm_core::slices::schedule::{
     query_match_report, query_schedule, NamedMatchReport, ScheduleQuery, ScheduleSlice,
 };
 use ofm_core::slices::scouted_report::{query_scouted_report, ScoutedReportView};
-use ofm_core::slices::session::{project_session, SessionState, SessionStateQuery};
 use ofm_core::slices::squad::{query_squad, SquadPlayer};
 use ofm_core::slices::staff::{query_staff, StaffSlice};
 use ofm_core::slices::team_selection::{query_team_selection, TeamSelectionRatings};
@@ -169,16 +168,6 @@ pub async fn get_competitions_view(
 ) -> Result<CompetitionsView, String> {
     state
         .get_game(|game| query_competitions(game, &query))
-        .ok_or_else(|| NO_ACTIVE_GAME.to_string())
-}
-
-#[tauri::command]
-pub async fn get_session_state(
-    state: State<'_, Arc<StateManager>>,
-    _query: SessionStateQuery,
-) -> Result<SessionState, String> {
-    state
-        .get_game(project_session)
         .ok_or_else(|| NO_ACTIVE_GAME.to_string())
 }
 
