@@ -13,7 +13,7 @@ use crate::world::ladder::is_ladder_table;
 use crate::world::start_date_for_year;
 use domain::board::MandateKind;
 use domain::date::Day;
-use domain::league::{FixtureStatus, MatchResult};
+use domain::league::{CompetitionType, FixtureStatus, MatchResult};
 use domain::manager::{Manager, ManagerCareerEntry};
 use domain::player::{CareerEntry, Player};
 use serde_json::Value;
@@ -413,7 +413,8 @@ fn an_argentine_start_leaves_europe_two_played_seasons() {
 }
 
 /// Given an Argentine career with two past seasons, in a world where the top two of each country's
-///       last finished season, Argentina's of 2032 and England's of 2031, are its least-known clubs
+///       last finished season, Argentina's of 2032 and England's of 2031, are less known than every
+///       other club but the winners of the national cups, which count as runners-up
 /// When the next continental cup is drawn before either country finishes a season
 /// Then its four places go to those top twos
 #[test]
@@ -426,6 +427,12 @@ fn an_argentine_career_draws_its_first_continental_cup_from_the_season_before_it
     generate_past_tables(&mut game, START_YEAR, 2);
     let argentine = club_of(&game, "AR");
     let mut game = begun(game, &argentine);
+    let cup_winners: BTreeSet<String> = game
+        .competitions
+        .iter()
+        .filter(|competition| competition.kind == CompetitionType::Cup)
+        .filter_map(crate::world_cup::world_cup_champion)
+        .collect();
     let mut top_twos = BTreeSet::new();
     for team in &mut game.teams {
         let last = team.history.last().expect("a past");
@@ -438,6 +445,8 @@ fn an_argentine_career_draws_its_first_continental_cup_from_the_season_before_it
         team.reputation = if last.league_position <= 2 {
             top_twos.insert(team.id.clone());
             100
+        } else if cup_winners.contains(&team.id) {
+            50
         } else {
             900
         };

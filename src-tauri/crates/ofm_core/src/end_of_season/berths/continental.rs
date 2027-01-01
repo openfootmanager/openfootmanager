@@ -1528,24 +1528,23 @@ mod tests {
         game
     }
 
-    /// Given a South American cup of four, fed by four leagues and by a continental cup that names
-    ///       no region, which a well-known Brazilian club won
+    /// Given a cup of four fed by two South American leagues, an African one whose clubs are less
+    ///       known, and a continental cup that names no region, which a Brazilian club won
     /// When the cup is drawn
-    /// Then no place is kept for Europe, and the four champions play in it
+    /// Then the places are shared between two continents, and not with Europe as a third
     #[test]
     fn a_feeding_cup_without_a_region_gives_europe_no_share() {
         let game = cup_fed_by(
             4,
             &[
-                ("BR", &[("br-1", 400)]),
+                ("BR", &[("br-1", 400), ("br-2", 390)]),
                 ("AR", &[("ar-1", 300)]),
-                ("UY", &[("uy-1", 200)]),
-                ("CL", &[("cl-1", 100)]),
+                ("EG", &[("eg-1", 100), ("eg-2", 50)]),
             ],
         );
-        let game = with_a_cup_of_no_region(game, "BR", "title-holder", 900);
+        let game = with_a_cup_of_no_region(game, "BR", "title-holder", 10);
 
-        assert_eq!(field_on_a_day(&game), ["br-1", "ar-1", "uy-1", "cl-1"]);
+        assert_eq!(field_on_a_day(&game), ["br-1", "ar-1", "eg-1", "eg-2"]);
     }
 
     /// Given a cup of four fed by two continents and by a cup that names no region, which a
