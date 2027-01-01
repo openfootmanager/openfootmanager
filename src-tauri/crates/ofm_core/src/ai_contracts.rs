@@ -64,8 +64,7 @@ pub(crate) fn apply_ai_contract_decisions(game: &mut Game, weekday_num: u32) {
 }
 
 /// Where the players stand whose contracts with `team_id` are running down, those it has lent out
-/// included. Each renewal spends room the next one may need, so protect the squad
-/// minimum first, then depth, then the strongest players. Equal claims go by id.
+/// included.
 fn contracts_running_down(
     game: &Game,
     team_id: &str,
@@ -73,8 +72,6 @@ fn contracts_running_down(
     current_date: NaiveDate,
     squad: &SeniorSquad,
 ) -> Vec<usize> {
-    use std::cmp::Reverse;
-
     let mut contracts: Vec<_> = books
         .club(team_id)
         .iter()
@@ -86,19 +83,39 @@ fn contracts_running_down(
                 && remaining_contract_days(player, current_date.into()) <= RENEWAL_HORIZON_DAYS
         })
         .collect();
+    order_renewals(
+        game,
+        team_id,
+        books.club(team_id),
+        squad.counts,
+        &mut contracts,
+    );
+    contracts
+}
+
+/// Each renewal spends room the next one may need, so protect the squad
+/// minimum first, then depth, then the strongest players. Equal claims go by id.
+pub(crate) fn order_renewals(
+    game: &Game,
+    team_id: &str,
+    club: &[usize],
+    seniors: [usize; 4],
+    contracts: &mut [usize],
+) {
+    use std::cmp::Reverse;
+
     if contracts.len() > 1 {
-        let staying = crate::squad_floor::StayingSeniors::of(game, team_id, books.club(team_id));
+        let staying = crate::squad_floor::StayingSeniors::of(game, team_id, club);
         contracts.sort_unstable_by_key(|&index| {
             let player = &game.players[index];
             (
                 !staying.club_needs_him(team_id, player),
-                !needed_for_depth(squad.counts, team_id, player),
+                !needed_for_depth(seniors, team_id, player),
                 Reverse(player.ovr),
                 player.id.as_str(),
             )
         });
     }
-    contracts
 }
 
 /// What a club's review asks of the seniors registered to it, counted as the floor counts them.
