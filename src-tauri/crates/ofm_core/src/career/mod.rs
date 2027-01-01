@@ -20,6 +20,7 @@ use crate::contracts::{
 use crate::game::Game;
 use crate::player_identity::{rate_unrated_players, upgrade_game_player_identities};
 use crate::turn::missed_days::{Mode, Progress};
+use crate::turn::settle_the_new_days_loans;
 use crate::world::{
     ensure_multi_competition_foundations, rebuild_competitions_for_management_date,
     resolve_simulation_scope, team_season_anchor,
@@ -91,6 +92,10 @@ fn align_clock_to_club_season(game: &mut Game, team_id: &str) {
         game.clock.start_date = actual_start.into();
         rebuild_competitions_for_management_date(game, actual_start.into());
         game.national_teams.clear();
+        // Noted on the date the world was built on, which is after the one the career opens on.
+        for player in &mut game.players {
+            player.free_since = None;
+        }
         ensure_multi_competition_foundations(game);
         // The spells and stints opened on the date the world was built on would start after the
         // career opens.
@@ -154,7 +159,10 @@ pub struct CareerScope {
 /// 7. player positions are made granular, so they are right now rather than after
 ///    the first save and reload, players without a rating get theirs, and an author's prices are
 ///    then noted against what the players are worth ([`settle_opening_values`]);
-/// 8. the world's yearly work is set to follow the club's country
+/// 8. the loans that end on the opening day end, and the loan reports due on it are made
+///    ([`settle_the_new_days_loans`]): no day has arrived to do it. After the ratings, which a buy
+///    option and the player's eleven go by, and before the board looks at the squad;
+/// 9. the world's yearly work is set to follow the club's country
 ///    ([`crate::end_of_season::WorldYear`]).
 ///
 /// `game` is changed in place; on an error after step 1 it may be partly changed,
@@ -224,6 +232,7 @@ fn begin_career_spending_missed_days(
     date_opening_contracts(game, Some(team_id));
     let opening = game.clock.current_date;
     pay_gates_from_the_opening(game);
+    crate::without_a_club::note_who_is_free(game);
 
     let (regions, competitions) =
         resolve_simulation_scope(game, team_id, scope.regions, scope.competitions)?;
@@ -243,6 +252,7 @@ fn begin_career_spending_missed_days(
     );
 
     settle_opening_values(game);
+    settle_the_new_days_loans(game);
     // The career's opening is the board's: a game put together from a world without the world
     // build's last steps (the season harness's) has no forecast or mandate yet, and an edition
     // already under way would otherwise never get one. After a world build this issues only the
@@ -260,11 +270,13 @@ fn begin_career_spending_missed_days(
 pub fn resume_career(game: &mut Game, stats_state: StatsState) -> StatsState {
     date_opening_contracts(game, None);
     pay_gates_from_the_opening(game);
+    crate::without_a_club::note_who_is_free(game);
     crate::ai_hiring::seed_ai_managers(game);
     let stats_state = play_missed_days(game, stats_state, Mode::MatchesOnly, &mut |_| {});
     crate::history::credit_managers_with_the_past(game);
     settle_opening_values(game);
     crate::season_context::refresh_game_context(game);
+    settle_the_new_days_loans(game);
     crate::transfers::seed_opening_ai_loan_market(game);
     crate::end_of_season::open_world_year(game);
     stats_state

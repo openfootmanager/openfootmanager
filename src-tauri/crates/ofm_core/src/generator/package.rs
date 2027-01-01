@@ -6314,6 +6314,51 @@ colors:
         crate::generator::load_world_from_json(&json).expect("the exported world reloads");
     }
 
+    /// Given a package with a club of five authored players and one authored player without a club
+    /// When the world is built and the rest of the club's squad is generated
+    /// Then only those six are marked
+    #[test]
+    fn players_the_game_adds_to_a_package_are_not_marked() {
+        let author = |id: &str, club: &str| -> super::super::PlayerDef {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "firstName": "Authored", "lastName": id, "club": club,
+                "nationality": "ENG", "position": "Midfielder", "overall": 66,
+                "dateOfBirth": "2000-05-01"
+            }))
+            .unwrap()
+        };
+        let mut players: Vec<_> = (0..5).map(|n| author(&format!("own-{n}"), "a")).collect();
+        players.push(author("unattached", ""));
+        let package = WorldPackage {
+            teams: vec![
+                fixture_club("a", "ENG", [500, 500]),
+                fixture_club("b", "ENG", [500, 500]),
+            ],
+            players,
+            ..Default::default()
+        };
+
+        let world = crate::generator::build_world_data_from_package_with_rng(
+            &package,
+            Some(2026),
+            &embedded(),
+            &mut crate::seed::rng_from_u64(597),
+        );
+
+        let mut marked: Vec<&str> = world
+            .players
+            .iter()
+            .filter(|player| player.protected_from_leaving)
+            .map(|player| player.id.as_str())
+            .collect();
+        marked.sort_unstable();
+        assert_eq!(
+            marked,
+            ["own-0", "own-1", "own-2", "own-3", "own-4", "unattached"]
+        );
+        assert!(world.players.len() > 30, "both squads were filled");
+    }
+
     /// Given a package that replaces the generated coach and appends a second authored coach
     /// When the world is built
     /// Then the club's wage cap and cash runway cover the five-person bill, including both coaches.

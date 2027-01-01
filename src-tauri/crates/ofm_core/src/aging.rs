@@ -221,15 +221,13 @@ fn clubs_waiting_for_league_end(game: &Game) -> HashSet<String> {
 }
 
 pub fn apply_seasonal_aging(game: &mut Game, current_date: NaiveDate, season: u32, at: RunAt) {
-    let open_season = (at == RunAt::MidSeason).then(|| OpenSeason::of(game));
     let waiting = clubs_waiting_for_league_end(game);
     // The finals this season end stages come after this, from the players who are left. Those an
     // earlier one staged, in another country, have their squads already.
     let at_a_world_cup = players_at_a_world_cup(game);
     let earlier = rows_since_the_last_run(game);
     let world_seed = game.seed;
-    // Each retiree and the club he was under contract to, for the agreements his career ends.
-    let mut retirees: Vec<(usize, Option<String>)> = Vec::new();
+    let mut retiring = Vec::new();
     for (index, player) in game.players.iter_mut().enumerate() {
         let age = domain::age::age_on_or_unknown(current_date, &player.date_of_birth);
         let mut stream = crate::seed::rng_for_seed(
@@ -253,13 +251,38 @@ pub fn apply_seasonal_aging(game: &mut Game, current_date: NaiveDate, season: u3
         }
         let figures = YearsFigures::of(player, earlier.as_ref());
         if should_retire(player, &figures, age, current_date, season) {
-            let contract_club =
-                retire_from_the_game(player, &mut game.teams, current_date, open_season.as_ref());
-            retirees.push((index, contract_club));
+            retiring.push(index);
         }
     }
-    cancel_retirees_agreements(game, &retirees, &iso(current_date.into()));
-    crate::retirees::archive_retired_players(game, &iso(current_date.into()), season);
+    retire_players(game, &retiring, current_date, season, at);
+}
+
+/// Ends the careers of the players who stand at `retiring` in `game.players` and archives them under
+/// `season`. Those left behind them may stand elsewhere in the list afterwards.
+pub(crate) fn retire_players(
+    game: &mut Game,
+    retiring: &[usize],
+    current_date: NaiveDate,
+    season: u32,
+    at: RunAt,
+) {
+    let open_season = (at == RunAt::MidSeason).then(|| OpenSeason::of(game));
+    let today = iso(current_date.into());
+    // Each retiree and the club he was under contract to, for the agreements his career ends.
+    let retirees: Vec<(usize, Option<String>)> = retiring
+        .iter()
+        .map(|&index| {
+            let contract_club = retire_from_the_game(
+                &mut game.players[index],
+                &mut game.teams,
+                current_date,
+                open_season.as_ref(),
+            );
+            (index, contract_club)
+        })
+        .collect();
+    cancel_retirees_agreements(game, &retirees, &today);
+    crate::retirees::archive_retired_players(game, &today, season);
 }
 
 /// Decides the retirements the last yearly run put off because the player's league was still being
@@ -278,14 +301,13 @@ pub(crate) fn hold_put_off_reviews(game: &mut Game, current_date: NaiveDate, at:
     let waiting = clubs_waiting_for_league_end(game);
     let at_a_world_cup = players_at_a_world_cup(game);
     let earlier = rows_behind_a_put_off_review(game);
-    let open_season = (at == RunAt::MidSeason).then(|| OpenSeason::of(game));
     let is_due = |player: &Player| {
         let finished = |club: &String| !waiting.contains(club);
         put_off(player)
             && player.team_id.as_ref().is_some_and(finished)
             && !at_a_world_cup.contains(&player.id)
     };
-    let mut retirees: Vec<(usize, Option<String>)> = Vec::new();
+    let mut retiring = Vec::new();
     let mut clubs_left: HashSet<String> = HashSet::new();
     for (index, player) in game.players.iter_mut().enumerate() {
         if !is_due(player) {
@@ -296,24 +318,21 @@ pub(crate) fn hold_put_off_reviews(game: &mut Game, current_date: NaiveDate, at:
         let figures = YearsFigures::of(player, earlier.as_ref());
         if should_retire(player, &figures, age, current_date, season) {
             clubs_left.extend(player.team_id.clone());
-            let contract_club =
-                retire_from_the_game(player, &mut game.teams, current_date, open_season.as_ref());
-            retirees.push((index, contract_club));
+            retiring.push(index);
         }
     }
-    if retirees.is_empty() {
+    if retiring.is_empty() {
         return;
     }
-    let today = iso(current_date.into());
-    cancel_retirees_agreements(game, &retirees, &today);
-    crate::retirees::archive_retired_players(game, &today, season);
+    retire_players(game, &retiring, current_date, season, at);
     // The yearly run has already turned its own retirees into coaches and scouts.
     crate::end_of_season::offer_the_days_retirees(game);
     crate::squad_planning::plan_squads_after_departures(game, &clubs_left);
 }
 
-/// The players in a squad for World Cup finals with matches still to come.
-fn players_at_a_world_cup(game: &Game) -> HashSet<String> {
+/// The players in a squad for World Cup finals with matches still to come. Whoever decides who leaves
+/// the game lets them play those first.
+pub(crate) fn players_at_a_world_cup(game: &Game) -> HashSet<String> {
     let today = game.clock.today().to_iso();
     let nations: HashSet<&str> = game
         .competitions
@@ -849,31 +868,14 @@ mod tests {
         assert!(game.managers.iter().any(|m| m.id == "mgr_retired_waiting"));
     }
 
-    /// Has `player` picked for a World Cup that opens on 12 June 2027.
-    fn pick_for_a_world_cup(game: &mut Game, player: &str) {
-        let mut nation =
-            domain::national_team::NationalTeam::new("nt".into(), "nt".into(), "NT".into(), None);
-        nation.squad_player_ids.push(player.to_string());
-        game.national_teams.push(nation);
-        let mut cup = crate::schedule::generate_league(
-            "World Cup",
-            2027,
-            &["nt".into(), "other".into()],
-            domain::date::Day::from_ymd(2027, 6, 12).unwrap().midnight(),
-        );
-        cup.id = "world-cup-2027".to_string();
-        cup.kind = domain::league::CompetitionType::InternationalNation;
-        cup.scope = domain::league::CompetitionScope::International;
-        game.competitions.push(cup);
-    }
-
     /// Given a player whose league has ended, picked for a World Cup that is still to be played
     /// When the put-off reviews are held
     /// Then he is still in the game, and his review is still owed.
     #[test]
     fn a_player_picked_for_a_world_cup_is_not_reviewed_before_it() {
         let mut game = game_since(waiting_veteran("star"), "2027-02-23");
-        pick_for_a_world_cup(&mut game, "star");
+        let kickoff = domain::date::Day::from_ymd(2027, 6, 12).unwrap();
+        crate::test_support::pick_for_a_world_cup(&mut game, &["star"], kickoff);
 
         hold_reviews_in_april(&mut game);
 
@@ -892,7 +894,8 @@ mod tests {
         let mut game = game_since(star.clone(), "2027-02-23");
         star.id = "other".into();
         game.players.push(star);
-        pick_for_a_world_cup(&mut game, "star");
+        let kickoff = domain::date::Day::from_ymd(2027, 6, 12).unwrap();
+        crate::test_support::pick_for_a_world_cup(&mut game, &["star"], kickoff);
 
         let in_april = NaiveDate::from_ymd_opt(2027, 4, 20).unwrap();
         apply_seasonal_aging(&mut game, in_april, 2026);

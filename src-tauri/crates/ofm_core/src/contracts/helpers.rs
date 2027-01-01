@@ -3,7 +3,9 @@
 //! from the original contracts.rs.
 
 use super::*;
-use crate::player_knowledge::{KnowledgeView, VisibleExpectedWage};
+use crate::player_knowledge::{KnowledgeView, VisibleExpectedWage, VisibleValue};
+use crate::player_tier::A_TIER_MIN_RATING;
+use std::ops::RangeInclusive;
 
 /// The manager's club: the one a contract the manager offers is with.
 pub(crate) fn managed_team(game: &Game) -> Result<&Team, String> {
@@ -68,19 +70,21 @@ pub(crate) fn backend_text_with_param(key: &str, param_name: &str, param_value: 
 
 /// What a player asks a week to be kept or signed: the wage his worth now implies (rating and age,
 /// never the wage he has, so asking again after a renewal gives the same ask) with what his
-/// situation adds or takes off: his age, his morale and the club's standing, rounded to the nearest
-/// 500. It can be lower than his wage today.
+/// situation adds or takes off: his age, his morale, the club's standing and how long he has waited
+/// for a club ([`share_still_asked`]), rounded to the nearest 500. It can be lower than his wage today.
 ///
 /// There is no premium for how important he is or for how little of his contract is left. The
 /// generator prices a player at his worth with neither, so a premium on each renewal re-priced every
 /// squad above the budget set from it (#1535), and rounding up added about 4% to an average wage.
 pub(crate) fn expected_wage(player: &Player, team: &Team, current_date: Day) -> u32 {
     let worth = worth_on(player, current_date);
-    wage_asked_at_worth(worth, player, team, current_date)
+    let share = share_still_asked(player, current_date);
+    wage_asked_at_worth(worth, share, player, team, current_date)
 }
 
 /// [`expected_wage`] as far as the manager's club can tell. The range runs between the asks at the
-/// two ends of the range his worth falls in, so it tells the club nothing that range does not.
+/// two ends of the range his worth falls in, so it tells the club nothing that range does not. Where
+/// the club cannot tell whether waiting brings his ask down, the range holds both answers.
 ///
 /// A current report supplies the rating. An author's price never enters a wage request.
 pub(crate) fn visible_expected_wage(
@@ -90,16 +94,67 @@ pub(crate) fn visible_expected_wage(
 ) -> VisibleExpectedWage {
     let today = game.clock.today();
     let worth = KnowledgeView::of(game).visible_worth(player);
-    let asked_at = |worth| wage_asked_at_worth(worth, player, team, today);
+    let shares = visible_shares(worth, player, today);
+    let asked_at = |worth, share| wage_asked_at_worth(worth, share, player, team, today);
+    VisibleExpectedWage {
+        from: asked_at(worth.from, *shares.start()),
+        to: worth.to.map(|top| asked_at(top, *shares.end())),
+    }
+}
+
+/// The wage an offer to a free agent opens at: the middle of what he may ask if he holds to as much of
+/// it as the club must allow for. Few of those still waiting have come down, because those who do are
+/// soon signed.
+pub(crate) fn opening_wage(game: &Game, player: &Player, team: &Team) -> u32 {
+    let today = game.clock.today();
+    let worth = KnowledgeView::of(game).visible_worth(player);
+    let share = *visible_shares(worth, player, today).end();
+    let asked_at = |worth| wage_asked_at_worth(worth, share, player, team, today);
     VisibleExpectedWage {
         from: asked_at(worth.from),
         to: worth.to.map(asked_at),
     }
+    .middle()
 }
 
-/// What `player` would ask if he were worth `worth`. A higher worth never asks less, so what he does
-/// ask always lies between the asks at two worths around his own.
-fn wage_asked_at_worth(worth: u64, player: &Player, team: &Team, current_date: Day) -> u32 {
+/// The least and the most of his ask a player may hold to, for a club that sees his worth as `worth`.
+/// An A-tier potential brings an ask down, and the club must not learn of one from it.
+fn visible_shares(worth: VisibleValue, player: &Player, today: Day) -> RangeInclusive<f32> {
+    if worth.to.is_none() {
+        let share = share_still_asked(player, today);
+        return share..=share;
+    }
+    let after_waiting = share_after_waiting(player, today);
+    let is_surely_a_tier = worth.from >= worth_at_rating(player, today, A_TIER_MIN_RATING);
+    after_waiting..=if is_surely_a_tier { after_waiting } else { 1.0 }
+}
+
+/// How long an A-tier free agent waits before he asks for no more than the least anyone is paid.
+const DAYS_TO_THE_LEAST_ASK: i64 = 365;
+
+/// The share of his ask a player holds to. An A-tier free agent, by rating or potential, comes down
+/// in a straight line from the day he lost his club; everyone else holds to all of it.
+fn share_still_asked(player: &Player, current_date: Day) -> f32 {
+    if !crate::player_tier::is_a_tier(player) {
+        return 1.0;
+    }
+    share_after_waiting(player, current_date)
+}
+
+fn share_after_waiting(player: &Player, current_date: Day) -> f32 {
+    let waited = crate::without_a_club::days_without_a_club(player, current_date);
+    1.0 - waited.min(DAYS_TO_THE_LEAST_ASK) as f32 / DAYS_TO_THE_LEAST_ASK as f32
+}
+
+/// What `player` would ask if he were worth `worth` and held to `share` of his ask. More of either never
+/// asks less, so what he does ask always lies between the asks at two worths around his own.
+fn wage_asked_at_worth(
+    worth: u64,
+    share: f32,
+    player: &Player,
+    team: &Team,
+    current_date: Day,
+) -> u32 {
     let age = domain::age::age_on_or_unknown(current_date.into(), &player.date_of_birth);
     let mut wage = weekly_wage_for_worth(worth) as f32;
 
@@ -117,7 +172,7 @@ fn wage_asked_at_worth(worth: u64, player: &Player, team: &Team, current_date: D
         wage *= 1.05;
     }
 
-    round_to_nearest_500(wage)
+    round_to_nearest_500(wage * share)
 }
 
 /// `wage` to the nearest 500, a half rounding up, and never under the least anyone is paid.
@@ -402,6 +457,114 @@ mod tests {
         };
 
         assert_eq!([ask(65), ask(80), ask(50)], [13_500, 20_000, 8_000]);
+    }
+
+    /// A free agent of 27 rated `ovr`, who has been without a club for `days` on 1 August 2026.
+    fn free_for(days: i64, ovr: u8, potential: u8) -> Player {
+        let mut agent = rated_and_paid("1999-01-01", ovr, 0);
+        agent.potential = potential;
+        agent.team_id = None;
+        agent.free_since = Some(first_of_august().add_days(-days).to_iso());
+        agent
+    }
+
+    fn asks_after(waits: [i64; 5], ovr: u8, potential: u8) -> [u32; 5] {
+        waits.map(|days| {
+            expected_wage(
+                &free_for(days, ovr, potential),
+                &club_of_standing(),
+                first_of_august(),
+            )
+        })
+    }
+
+    /// Given a free agent rated 80 who asks 20,000 on the day he loses his club
+    /// When he has waited half a year, a year less a day, a year, and two
+    /// Then he asks 10,000, and from then on the 500 anyone is paid
+    #[test]
+    fn an_a_tier_free_agent_asks_half_after_half_a_year() {
+        assert_eq!(
+            asks_after([0, 182, 364, 365, 730], 80, 80),
+            [20_000, 10_000, 500, 500, 500]
+        );
+    }
+
+    /// Given a free agent rated 65 with a potential of 77, who asks 13,500 at first
+    /// When he waits as long
+    /// Then his ask falls just the same: a good potential counts like a good rating
+    #[test]
+    fn a_free_agent_with_a_tier_potential_asks_for_less_too() {
+        assert_eq!(
+            asks_after([0, 182, 364, 365, 730], 65, 77),
+            [13_500, 6_500, 500, 500, 500]
+        );
+    }
+
+    /// Given a free agent rated 74 with a potential of 74
+    /// When a year passes, and another
+    /// Then his ask is the one he began with
+    #[test]
+    fn a_free_agent_without_a_tier_potential_keeps_his_ask() {
+        let asks = asks_after([0, 182, 364, 365, 730], 74, 74);
+
+        assert!(asks[0] > 10_000);
+        assert_eq!(asks, [asks[0]; 5]);
+    }
+
+    /// Given a free agent rated 80 whom a package author made, asking 20,000 at first
+    /// When he has waited 182 days
+    /// Then he asks 10,000: only the rules that take a player out of the game pass him by
+    #[test]
+    fn a_package_player_still_asks_for_less() {
+        let mut authored = free_for(182, 80, 80);
+        authored.protected_from_leaving = true;
+
+        assert_eq!(
+            expected_wage(&authored, &club_of_standing(), first_of_august()),
+            10_000
+        );
+    }
+
+    /// Given an unscouted free agent of 27 rated 92 who has waited half a year, worth so much that he
+    ///       can only be A tier
+    /// When the manager's club asks what he expects
+    /// Then the range has come down with his ask and still holds it, all of it under his first ask
+    #[test]
+    fn the_range_a_sure_star_shows_comes_down_with_his_ask() {
+        let asks_after = |days| {
+            let star = free_for(days, 92, 92);
+            expected_wage(&star, &club_of_standing(), first_of_august())
+        };
+
+        let range = range_shown_for(free_for(182, 92, 92));
+
+        let top = range.to.expect("a stranger's ask is a range");
+        assert!((range.from..=top).contains(&asks_after(182)), "{range:?}");
+        assert!(top < asks_after(0), "{range:?}");
+    }
+
+    /// Given two free agents of 27 rated 65 who have waited half a year, one with a potential of 74 who
+    ///       still asks 13,500 and one with 77 who asks 6,500
+    /// When the manager's club, whose scouts have seen neither, asks what each expects
+    /// Then both show one range that holds both asks, and the offer to each opens at 13,000, the middle
+    ///      of what they ask without the discount: nothing gives the better potential away
+    #[test]
+    fn waiting_does_not_give_a_strangers_potential_away() {
+        let shown = [74, 77].map(|potential| {
+            let game = a_manager_and(free_for(182, 65, potential));
+            let id = &game.players[0].id;
+            let opening = crate::contracts::free_agent_opening_offer(&game, id);
+            (
+                range_shown_for(game.players[0].clone()),
+                opening.expect("an opening offer").weekly_wage,
+            )
+        });
+
+        let range = VisibleExpectedWage {
+            from: 5_500,
+            to: Some(15_500),
+        };
+        assert_eq!(shown, [(range, 13_000); 2]);
     }
 
     /// A manager at the club of standing on 1 August 2026, with `player` in the world and no table that

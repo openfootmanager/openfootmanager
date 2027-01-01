@@ -316,6 +316,7 @@ pub(super) fn generate_player_from_def(
         attributes,
     );
     player.team_id = Some(team_id.to_string());
+    player.protected_from_leaving = true;
     // An authored photo is write-only metadata unless it is copied onto the
     // domain player: `PlayerAvatar` renders `media.face`, and the procedural
     // portrait generator stands down whenever it is set.

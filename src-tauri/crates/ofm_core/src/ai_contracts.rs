@@ -12,7 +12,9 @@
 //! the player expects, judged by the same `evaluate_renewal_offer` and applied
 //! by the same `apply_agreed_renewal` as the player's own negotiations, and
 //! paid under the same `wage_policy_verdict` — there is no AI-only copy of the
-//! wage, contract-length or wage-policy rules.
+//! wage, contract-length or wage-policy rules. What only an AI club can do is
+//! keep a player for less than he asks at its last review of his contract
+//! (`contracts::keeping`).
 
 use std::collections::HashMap;
 
@@ -21,6 +23,7 @@ use domain::player::Player;
 use domain::team::Team;
 
 use crate::contract_wage_policy::ClubWageFacts;
+use crate::contracts::keeping::wage_he_settles_for;
 use crate::contracts::{
     RENEWAL_HORIZON_DAYS, RenewalDecision, RenewalOffer, apply_agreed_renewal,
     evaluate_renewal_offer, expected_renewal_years, next_renewal_round, remaining_contract_days,
@@ -148,7 +151,8 @@ fn squad_median_ovr(game: &Game, team_id: &str) -> u8 {
 }
 
 /// Offer what the player expects, if the board allows the wage, and if he
-/// takes it put it into effect.
+/// takes it put it into effect. Where the board does not, he may stay for less
+/// ([`wage_he_settles_for`]).
 fn renew(
     game: &mut Game,
     team: &Team,
@@ -164,12 +168,17 @@ fn renew(
         weekly_wage: renewal_ask(player, team, current_date.into()),
         contract_years,
     };
-    let verdict = facts
-        .get_or_insert_with(|| ClubWageFacts::of(game, &team.id))
-        .verdict(team, player, offer.weekly_wage);
-    if !verdict.permits() {
+    let club = facts.get_or_insert_with(|| ClubWageFacts::of(game, &team.id));
+    let ask = offer.weekly_wage;
+    let agreed_wage = if club.verdict(team, player, ask).permits() {
+        Some(ask)
+    } else {
+        wage_he_settles_for(club, team, player, ask, current_date.into())
+    };
+    let Some(agreed_wage) = agreed_wage else {
         return;
-    }
+    };
+    // Judged at what he asks: whether he will stay at all, before what he settles for.
     let outcome = evaluate_renewal_offer(player, team, current_date.into(), &offer);
     if outcome.decision != RenewalDecision::Accepted {
         return;
@@ -180,7 +189,7 @@ fn renew(
     if let Err(error) = apply_agreed_renewal(
         &mut game.players[player_index],
         team,
-        offer.weekly_wage,
+        agreed_wage,
         offer.contract_years,
         current_date.into(),
         crate::contracts::RenewalAgreedBy::Manager { round },

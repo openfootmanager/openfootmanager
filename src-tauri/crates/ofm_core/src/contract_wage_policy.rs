@@ -93,7 +93,8 @@ pub fn hire_wage_policy_allows(team: &Team, projected_bill: i64) -> bool {
 /// One total for the club and the same for every club, user or AI. A club over budget used to be
 /// allowed, for each decision, 25,000 (or 3% of the budget) over the bill it had at that moment,
 /// so each renewal passed however many came before it, and a club's bill climbed to twice its
-/// budget (#1535). The squad-floor exception in [`verdict_for_bills`] is the only way past it.
+/// budget (#1535). Two of the deals it judges go past it: the squad-floor exception in [`verdict_for_bills`], and a
+/// recruit from the club's own youth intake on the youth minimum (`youth_intake::agreed_wage`).
 pub fn wage_policy_allows_projection(team: &Team, current_bill: i64, projected_bill: i64) -> bool {
     projected_bill <= wage_soft_cap(team.wage_budget).max(current_bill)
 }
@@ -181,8 +182,49 @@ impl ClubWageFacts {
     ) -> WagePolicyVerdict {
         let projected_bill = projected_bill_from(self.current_bill, &team.id, player, offered_wage);
         verdict_for_bills(team, self.current_bill, projected_bill, || {
-            self.staying.club_needs_him(&team.id, player)
+            self.needs_him_for_the_floor(team, player)
         })
+    }
+
+    /// Whether `team` would be below the squad floor in `player`'s group without him.
+    pub(crate) fn needs_him_for_the_floor(
+        &self,
+        team: &Team,
+        player: &domain::player::Player,
+    ) -> bool {
+        self.staying.club_needs_him(&team.id, player)
+    }
+
+    /// Whether the club's bill is over its wage budget.
+    pub(crate) fn over_budget(&self, team: &Team) -> bool {
+        wage_bill_over_budget(self.current_bill, team.wage_budget)
+    }
+
+    /// The most `team` may pay `player` with its bill within the cap, however large the bill is
+    /// today: no more than his `ask`, and None when not even the least anyone is paid fits.
+    pub(crate) fn most_it_may_pay(
+        &self,
+        team: &Team,
+        player: &domain::player::Player,
+        ask: u32,
+    ) -> Option<u32> {
+        let cap = wage_soft_cap(team.wage_budget);
+        let fits = |wage| projected_bill_from(self.current_bill, &team.id, player, wage) <= cap;
+        let mut most = crate::contracts::MINIMUM_DEFAULT_WAGE as u32;
+        if !fits(most) {
+            return None;
+        }
+        // Searched for, because a club pays only its share of a player out on loan.
+        let mut too_much = ask.max(most).saturating_add(1);
+        while too_much - most > 1 {
+            let between = most + (too_much - most) / 2;
+            if fits(between) {
+                most = between;
+            } else {
+                too_much = between;
+            }
+        }
+        Some(most)
     }
 }
 

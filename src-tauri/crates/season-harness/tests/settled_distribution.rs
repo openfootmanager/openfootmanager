@@ -32,7 +32,7 @@
 //! noise, not a change in what the game makes. The numbers of every seed are still printed, for
 //! diagnosis.
 //!
-//! Twenty seasons of 440 clubs take about twenty minutes a seed in release mode, so the test is
+//! Twenty seasons of 440 clubs take about forty minutes a seed in release mode, so the test is
 //! `#[ignore]`d and runs in the nightly workflow (`harness-nightly` in `nightly-e2e.yml`, its own
 //! step), not on a pull request:
 //!
@@ -113,22 +113,16 @@ fn checkpoints_outside_the_band(worlds: &[Vec<(usize, DistributionReport)>]) -> 
     outside
 }
 
-/// Given the shipped world on each of two seeds,
-/// When twenty seasons are played,
-/// Then at seasons 10, 15 and 20 the average S and A shares of the seniors with a club are inside
-///      the band and the average wonderkid share is rare.
-#[test]
-#[ignore = "nightly tier: twenty seasons of the shipped world"]
-fn the_settled_world_stays_inside_its_band() {
-    let mut worlds = Vec::new();
-    for seed in SEEDS {
-        let mut game = WorldSpec::shipped(seed).build().expect("the world builds");
-        eprintln!("seed {seed} opening: {:?}", distribution_report(&game));
-        let mut log = DistributionLog::default();
-        run_seasons(&mut game, RunOptions::seasons(20), &mut log).expect("the seasons play");
+/// Plays twenty seasons of the shipped world of `seed` and reports it at each checkpoint.
+fn settle(seed: u64) -> Vec<(usize, DistributionReport)> {
+    let mut game = WorldSpec::shipped(seed).build().expect("the world builds");
+    eprintln!("seed {seed} opening: {:?}", distribution_report(&game));
+    let mut log = DistributionLog::default();
+    run_seasons(&mut game, RunOptions::seasons(20), &mut log).expect("the seasons play");
 
-        let mut world = Vec::new();
-        for Band { season, .. } in &BANDS {
+    BANDS
+        .iter()
+        .map(|Band { season, .. }| {
             let report = log.after_each_season[season - 1];
             eprintln!(
                 "seed {seed} season {season}: with a club S {:.2}% A {:.2}%, everyone S {:.2}% \
@@ -140,10 +134,26 @@ fn the_settled_world_stays_inside_its_band() {
                 report.mean_senior_ovr,
                 report.wonderkid_share * 100.0
             );
-            world.push((*season, report));
-        }
-        worlds.push(world);
-    }
+            (*season, report)
+        })
+        .collect()
+}
+
+/// Given the shipped world on each of two seeds,
+/// When twenty seasons are played,
+/// Then at seasons 10, 15 and 20 the average S and A shares of the seniors with a club are inside
+///      the band and the average wonderkid share is rare.
+#[test]
+#[ignore = "nightly tier: twenty seasons of the shipped world"]
+fn the_settled_world_stays_inside_its_band() {
+    // At the same time: one after the other they come close to the nightly job's time limit.
+    let worlds: Vec<_> = std::thread::scope(|scope| {
+        let playing = SEEDS.map(|seed| scope.spawn(move || settle(seed)));
+        playing
+            .into_iter()
+            .map(|world| world.join().expect("the world plays to the end"))
+            .collect()
+    });
     for Band { season, .. } in &BANDS {
         eprintln!(
             "average season {season}: with a club S {:.3}% A {:.3}%, everyone S {:.3}% A {:.3}%",

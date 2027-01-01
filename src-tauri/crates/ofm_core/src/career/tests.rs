@@ -141,6 +141,40 @@ fn a_brazilian_career_opens_on_the_start_of_its_clubs_season() {
     assert_contracts_started_by_the_opening_date(&game);
 }
 
+/// Given a world with a free agent nobody ever released, in which nations short of players are
+/// given free agents of their own
+/// When a career begins in England, or in Brazil, whose season opens half a year earlier
+/// Then every free agent has been without a club since the day the career opens
+#[test]
+fn every_free_agent_waits_from_the_day_the_career_opens() {
+    for club in ["eng-a", "br-a"] {
+        let mut game = world_awaiting_a_manager();
+        let mut agent = player_at("free", "eng-a", "2033-06-30");
+        agent.stage_contract_end(None);
+        agent.team_id = None;
+        // The last anyone would sign: a match already missed can top a thin club up.
+        agent.ovr = 1;
+        game.players.push(agent);
+
+        begin(&mut game, club).expect("the career begins");
+
+        let opened = game.clock.current_date.date_naive().to_string();
+        let free: Vec<_> = game
+            .players
+            .iter()
+            .filter(|player| player.team_id.is_none())
+            .collect();
+        assert!(free.iter().any(|player| player.id == "free"));
+        for player in free {
+            assert_eq!(
+                player.without_a_club_since(),
+                Some(opened.as_str()),
+                "{club}"
+            );
+        }
+    }
+}
+
 /// Given a club whose season began before the clock, and a career that opens
 /// mid-season rather than at the start,
 /// When the career begins,

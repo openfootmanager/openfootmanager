@@ -4043,6 +4043,15 @@
       "staffRetiring": {
         "subject": "{{name}} gelecek sezon sonunda emekli olacak",
         "body": "{{name}} ({{role}}) gelecek sezon sonunda emekli olacak. Önceden bir yedek aramakta fayda var."
+      },
+      "lastAcademySeason": {
+        "subject": "{{player}}: altyapıdaki son sezon",
+        "body": "Bu altyapı sezonu {{date}} civarında bitecek. {{player}} o gün {{age}} yaşında olacak ve artık altyapıda kalamayacak. O gün yalnızca belirgin yetenekler ve başka bir kulüpten satın alınan oyuncular kendiliğinden A takıma çıkar. O gün kiralık olmayan diğerleri kulüpten ayrılır ve futbolu bırakır. O günden önce A takıma yükseltilmesi, {{player}} adlı oyuncuyu kulüpte tutar.",
+        "actionView": "Altyapıyı Görüntüle"
+      },
+      "academyLeavers": {
+        "subject": "Altyapıdan Ayrılanlar: {{team}}",
+        "body": "Yaşı nedeniyle, A takıma yükseltilmeden altyapıdan ayrılıp futbolu bırakanlar: {{players}}."
       }
     },
     "news": {

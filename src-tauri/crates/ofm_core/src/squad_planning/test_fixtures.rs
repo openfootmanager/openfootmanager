@@ -1,8 +1,9 @@
 //! The two clubs the renewal and planning tests play with.
 
 use chrono::{Duration, NaiveDate, TimeZone, Utc};
+use domain::date::Day;
 use domain::manager::Manager;
-use domain::player::{Player, Position};
+use domain::player::{Player, Position, SquadRole};
 use domain::team::Team;
 
 use crate::clock::GameClock;
@@ -50,6 +51,65 @@ pub(crate) fn free_agent(id: &str, position: Position, ovr: u8) -> Player {
     agent.stage_contract_end(None);
     agent.stage_wage(0);
     agent
+}
+
+/// An academy player with these ratings: his own and his potential.
+pub(crate) fn academy(
+    id: &str,
+    team_id: &str,
+    position: Position,
+    (ovr, potential): (u8, u8),
+    age: i32,
+) -> Player {
+    let mut youngster = player(id, team_id, position, ovr, age, 1_000);
+    youngster.squad_role = SquadRole::Youth;
+    youngster.potential = potential;
+    youngster
+}
+
+/// `player`, `years` old since the first of January.
+pub(crate) fn aged(years: i32, mut player: Player) -> Player {
+    player.date_of_birth = format!("{}-01-01", TODAY.0 - years);
+    player
+}
+
+/// `agent`, who lost his club `days` before today.
+pub(crate) fn waiting_for(days: i64, mut agent: Player) -> Player {
+    agent.free_since = Some(
+        (today() - Duration::days(days))
+            .format("%Y-%m-%d")
+            .to_string(),
+    );
+    agent
+}
+
+/// Has `player`'s club agree to sell him to `buyer` when the window opens.
+pub(crate) fn agree_a_sale(player: &mut Player, buyer: &str) {
+    let offer = serde_json::from_value(serde_json::json!({
+        "id": "agreed_sale", "from_team_id": buyer, "fee": 100_000, "wage_offered": 1_000,
+        "status": "PendingRegistration", "date": "2026-08-01"
+    }));
+    player.transfer_offers.push(offer.unwrap());
+}
+
+/// Sends `player` on loan to `borrower` until `ends_on`.
+pub(crate) fn lend(player: &mut Player, borrower: &str, ends_on: Day) {
+    let lender = player.team_id.replace(borrower.to_string());
+    let loan = serde_json::from_value(serde_json::json!({
+        "parent_team_id": lender, "loan_team_id": borrower, "start_date": "2026-08-01",
+        "end_date": ends_on.to_iso(), "wage_contribution_pct": 100
+    }));
+    player.active_loan = Some(loan.unwrap());
+}
+
+/// Has `player`'s club agree to lend him to `borrower`, until `ends_on`, when the window opens.
+pub(crate) fn agree_a_loan(player: &mut Player, borrower: &str, ends_on: Day) {
+    let offer = serde_json::from_value(serde_json::json!({
+        "id": "agreed_loan", "from_team_id": borrower, "parent_team_id": player.team_id,
+        "start_date": "2026-08-01", "end_date": ends_on.to_iso(), "wage_contribution_pct": 100,
+        "status": "PendingRegistration", "date": "2026-08-01"
+    }));
+    player.loan_offers.push(offer.unwrap());
 }
 
 fn team(id: &str) -> Team {
@@ -131,6 +191,18 @@ pub(crate) fn add_club_reviewing_with_ai(game: &mut Game) -> String {
     id
 }
 
+/// An AI club of nineteen, with this reputation: "ai" and the user's club have 500.
+pub(crate) fn add_club_of_reputation(game: &mut Game, id: &str, reputation: u32) {
+    let mut club = team(id);
+    club.reputation = reputation;
+    game.teams.push(club);
+    game.players.extend(squad(id));
+}
+
+pub(crate) fn found<'a>(game: &'a Game, id: &str) -> &'a Player {
+    game.players.iter().find(|p| p.id == id).unwrap()
+}
+
 /// "ai" and a second club that reviews on the same day, each with only `keepers` senior keepers, and
 /// one free keeper both can afford.
 pub(crate) fn two_clubs_with_keepers(keepers: usize) -> Game {
@@ -199,7 +271,8 @@ pub(crate) fn assert_each_club_signs_him_some_day(
     step: fn(&mut Game),
 ) {
     let signings = signings_on_20_days(game, days_apart, step);
-    for club in &game.teams[1..] {
+    // The user's club comes first, then the two of `two_clubs_with_keepers`.
+    for club in &game.teams[1..3] {
         assert!(signings.contains(&club.id), "{} never", club.id);
     }
 }

@@ -33,14 +33,15 @@ pub fn free_agent_expected_wage(
 }
 
 /// The terms the manager's first offer to a free agent starts from: the wage he expects as far as
-/// the club can tell, or the middle of that range, for the years a player his age expects. A player
-/// who improved since the report can ask for more, but [`offer_free_agent_contract`] never takes this
+/// the club can tell, or the middle of a range ([`opening_wage`]), for the years a player his age
+/// expects. A player who improved since the report can ask for more, but [`offer_free_agent_contract`] never takes this
 /// wage as an insult.
 pub fn free_agent_opening_offer(game: &Game, player_id: &str) -> Result<RenewalOffer, String> {
+    let team = managed_team(game)?;
     let player = free_agent(game, player_id)?;
     let today = game.clock.today();
     Ok(RenewalOffer {
-        weekly_wage: free_agent_expected_wage(game, player_id)?.middle(),
+        weekly_wage: opening_wage(game, player, team),
         contract_years: expected_contract_years(player, today),
     })
 }
@@ -83,7 +84,7 @@ pub fn offer_free_agent_contract(
     let minimum_wage = minimum_acceptable_wage(reference_wage).min(expected_wage);
     // The first offer the game itself suggests must not end the talks (the maintainer's ruling, 29 Oct
     // 2026), however much more than his report he asks today.
-    let suggested_wage = visible_expected_wage(game, &game.players[player_index], &team).middle();
+    let suggested_wage = opening_wage(game, &game.players[player_index], &team);
     let is_insulting = offer.weekly_wage < suggested_wage
         && is_insulting_wage_offer(expected_wage, offer.weekly_wage);
 
