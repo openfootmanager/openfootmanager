@@ -10,7 +10,8 @@ use ofm_core::manager_standing::{users_standing, ManagerStanding};
 use ofm_core::player_career::{player_career, PlayerCareer};
 use ofm_core::player_knowledge::{
     players_knowledge, potential_opinion, visible_wage, youth_prospect_opinions,
-    youth_prospect_values, PlayerKnowledge, VisibleValue, VisibleWage,
+    youth_prospect_values, youth_prospect_wages, PlayerKnowledge, VisibleExpectedWage,
+    VisibleValue, VisibleWage,
 };
 use ofm_core::position_ratings::{position_ratings, PositionRatings};
 use ofm_core::potential_opinion::PotentialOpinion;
@@ -468,6 +469,25 @@ fn get_youth_prospect_values_internal(
 ) -> Result<HashMap<String, VisibleValue>, String> {
     state
         .get_game(|game| youth_prospect_values(game, message_id))
+        .ok_or_else(|| NO_ACTIVE_GAME.to_string())
+}
+
+/// The weekly wage of each prospect in one youth scouting report, by prospect id, for the academy's
+/// shortlist. Empty for an id that names no such report.
+#[tauri::command]
+pub async fn get_youth_prospect_wages(
+    state: State<'_, Arc<StateManager>>,
+    message_id: String,
+) -> Result<HashMap<String, VisibleExpectedWage>, String> {
+    get_youth_prospect_wages_internal(&state, &message_id)
+}
+
+fn get_youth_prospect_wages_internal(
+    state: &StateManager,
+    message_id: &str,
+) -> Result<HashMap<String, VisibleExpectedWage>, String> {
+    state
+        .get_game(|game| youth_prospect_wages(game, message_id))
         .ok_or_else(|| NO_ACTIVE_GAME.to_string())
 }
 
@@ -1147,6 +1167,23 @@ mod tests {
             values,
             serde_json::json!({ "judged": range, "unjudged": range })
         );
+    }
+
+    /// Given a youth report on two prospects, and an id that names no message
+    /// When the youth prospect wages adapter reads each
+    /// Then the report gives a range for both prospects and the other id nothing
+    #[test]
+    fn the_youth_prospect_wages_adapter_sends_a_range_by_prospect() {
+        let state = StateManager::new();
+        state.set_game(game_with_a_youth_report());
+
+        let wages = get_youth_prospect_wages_internal(&state, "youth-scout-1").unwrap();
+
+        assert_eq!(wages.len(), 2);
+        assert!(wages.values().all(|wage| wage.to.is_some()));
+        assert!(get_youth_prospect_wages_internal(&state, "nothing")
+            .unwrap()
+            .is_empty());
     }
 
     /// Given an id that names no message

@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type { GameStateData, ScoutedPlayerView } from "../store/gameStore";
 import type { PotentialOpinion } from "../store/generated/PotentialOpinion";
+import type { VisibleExpectedWage } from "../store/generated/VisibleExpectedWage";
 import type { VisibleValue } from "../store/generated/VisibleValue";
 import { invokeForCareer } from "./careerInvoke";
 
@@ -56,6 +57,13 @@ export async function getYouthProspectValues(
   messageId: string,
 ): Promise<Record<string, VisibleValue>> {
   return invoke<Record<string, VisibleValue>>("get_youth_prospect_values", { messageId });
+}
+
+/** The weekly wage of each prospect in a youth scouting report, as a range, by prospect id. */
+export async function getYouthProspectWages(
+  messageId: string,
+): Promise<Record<string, VisibleExpectedWage>> {
+  return invoke<Record<string, VisibleExpectedWage>>("get_youth_prospect_wages", { messageId });
 }
 
 export async function getScoutedReport(playerId: string): Promise<ScoutedPlayerView | null> {

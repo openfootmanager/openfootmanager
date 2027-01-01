@@ -473,6 +473,10 @@
     }
   },
   "youthAcademy": {
+    "shortlistTitle": "Shortlist pemain muda",
+    "shortlistHint": "Pemain muda yang Anda masukkan ke shortlist, sampai Anda mengontrak atau melepasnya.",
+    "shortlistNone": "Tidak ada pemain muda di shortlist Anda.",
+    "shortlistReport": "Laporan",
     "title": "Akademi",
     "playersUnder21": "{{count}} pemain akademi",
     "recoveryTitle": "Bangun akademi kamu",

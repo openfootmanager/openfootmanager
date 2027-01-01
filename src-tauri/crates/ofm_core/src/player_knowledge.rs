@@ -319,6 +319,16 @@ pub struct VisibleExpectedWage {
 }
 
 impl VisibleExpectedWage {
+    /// The range `wage` falls in, by the steps a value is shown in.
+    fn range(wage: u32) -> Self {
+        let (from, to) = value_range(wage.into());
+        let figure = |amount| u32::try_from(amount).unwrap_or(u32::MAX);
+        Self {
+            from: figure(from),
+            to: Some(figure(to)),
+        }
+    }
+
     /// The wage an offer to him opens at: what he would ask, or the middle of the range.
     pub fn middle(self) -> u32 {
         self.to
@@ -635,6 +645,30 @@ pub fn youth_prospect_opinions(game: &Game, message_id: &str) -> HashMap<String,
 /// is not a youth report.
 pub fn youth_prospect_values(game: &Game, message_id: &str) -> HashMap<String, VisibleValue> {
     let view = KnowledgeView::of(game);
+    of_youth_prospects(game, message_id, |player| view.of_player(player).value)
+}
+
+/// The weekly wage of each prospect in the youth scouting report `message_id`, by prospect id, for
+/// a list of youngsters: a range until he joins the club, his exact wage from then on. Empty for a
+/// message that is not a youth report.
+pub fn youth_prospect_wages(game: &Game, message_id: &str) -> HashMap<String, VisibleExpectedWage> {
+    let view = KnowledgeView::of(game);
+    of_youth_prospects(game, message_id, |player| match view.knowledge(player) {
+        PlayerKnowledge::Own => VisibleExpectedWage {
+            from: player.wage(),
+            to: None,
+        },
+        _ => VisibleExpectedWage::range(player.wage()),
+    })
+}
+
+/// What `tell` says of each prospect in the youth report `message_id`, as he is now if he has joined
+/// a club since.
+fn of_youth_prospects<T>(
+    game: &Game,
+    message_id: &str,
+    tell: impl Fn(&Player) -> T,
+) -> HashMap<String, T> {
     game.messages
         .iter()
         .find(|message| message.id == message_id)
@@ -643,8 +677,7 @@ pub fn youth_prospect_values(game: &Game, message_id: &str) -> HashMap<String, V
         .flatten()
         .map(|prospect| {
             let now = game.players.iter().find(|player| player.id == prospect.id);
-            let value = view.of_player(now.unwrap_or(prospect)).value;
-            (prospect.id.clone(), value)
+            (prospect.id.clone(), tell(now.unwrap_or(prospect)))
         })
         .collect()
 }
@@ -1627,6 +1660,28 @@ mod tests {
         let values = youth_prospect_values(&game, "youth-scout-1");
 
         assert_eq!(values["prospect"], VisibleValue::exact(3_100_000));
+    }
+
+    /// Given a youth report on a prospect who would be signed on 2,380 a week
+    /// When the wages of its prospects are asked, before and after he joins the club
+    /// Then his is the range 2,000 to 3,000, and the exact wage once he is the club's own
+    #[test]
+    fn a_youth_prospects_wage_is_a_range_until_he_joins() {
+        let wages_of = |team_id| {
+            let prospect = paid(player("prospect", team_id), 2_380);
+            youth_prospect_wages(&world_with_a_youth_report(vec![prospect]), "youth-scout-1")
+        };
+
+        let range = VisibleExpectedWage {
+            from: 2_000,
+            to: Some(3_000),
+        };
+        let exact = VisibleExpectedWage {
+            from: 2_380,
+            to: None,
+        };
+        assert_eq!(wages_of(None)["prospect"], range);
+        assert_eq!(wages_of(Some(MY_CLUB))["prospect"], exact);
     }
 
     /// Given a player in another division whom a scout reported on

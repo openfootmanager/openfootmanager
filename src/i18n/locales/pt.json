@@ -473,6 +473,10 @@
     }
   },
   "youthAcademy": {
+    "shortlistTitle": "Pré-seleção da formação",
+    "shortlistHint": "Os jovens que pré-selecionaste, até os contratares ou descartares.",
+    "shortlistNone": "Nenhum jovem na tua pré-seleção.",
+    "shortlistReport": "Relatório",
     "title": "Academia de Jovens",
     "playersUnder21": "{{count}} jogadores ≤21",
     "recoveryTitle": "Construir a tua academia",

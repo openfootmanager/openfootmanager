@@ -1450,6 +1450,30 @@ fn shortlisting_a_prospect_keeps_the_scouts_opinion() {
     );
 }
 
+/// Given a youth report's prospect, put on the shortlist
+/// When the shortlist's wages are asked, and he is then signed from it
+/// Then the range holds the wage he signs on, and his entry is answered
+#[test]
+fn a_shortlisted_prospects_wage_range_holds_what_he_signs_on() {
+    let (mut game, message_id, action_id, prospect_id) = youth_report_with_a_prospect();
+    apply_youth_recruitment_response(&mut game, &message_id, &action_id, "shortlist").unwrap();
+    let shortlist_id = format!("youth-shortlist-{prospect_id}");
+    let wage = ofm_core::player_knowledge::youth_prospect_wages(&game, &shortlist_id)[&prospect_id];
+
+    apply_youth_recruitment_response(&mut game, &shortlist_id, &action_id, "sign").unwrap();
+
+    let signed = game.players.iter().find(|player| player.id == prospect_id);
+    let agreed = signed.expect("he signed").wage();
+    assert!(agreed > 0);
+    assert!(wage.from <= agreed && wage.to.is_some_and(|top| agreed < top));
+    assert!(
+        message(&game, &shortlist_id)
+            .actions
+            .iter()
+            .all(|action| action.resolved)
+    );
+}
+
 /// Given a youth report written before reports carried an opinion (its context has none)
 /// When its prospects' opinions are read, and one of them is signed
 /// Then it gives no opinion of any of them, and signing works and writes no scout report

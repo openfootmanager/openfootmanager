@@ -492,6 +492,10 @@
     }
   },
   "youthAcademy": {
+    "shortlistTitle": "Shortlist giovanile",
+    "shortlistHint": "I giovani che hai messo in lista, finché non li ingaggi o li scarti.",
+    "shortlistNone": "Nessun giovane nella tua shortlist.",
+    "shortlistReport": "Rapporto",
     "title": "Settore giovanile",
     "playersUnder21": "{{count}} giocatori ≤21",
     "recoveryTitle": "Costruisci il vivaio",
