@@ -171,9 +171,6 @@ export function getDashboardAlerts(
 ): DashboardAlert[] {
   const alerts: DashboardAlert[] = [];
   const myTeam = gameState.teams.find((team) => team.id === gameState.manager.team_id);
-  // Players in a critical state, as the backend counts them (injured players are not in the squad
-  // that can play).
-  const exhaustedCount = fitness?.critical_count ?? 0;
   const urgentUnreadCount = gameState.messages.filter((message) => {
     return (
       !message.read &&
@@ -182,10 +179,12 @@ export function getDashboardAlerts(
     );
   }).length;
 
-  if (exhaustedCount >= 3) {
+  // When the staff raise their urgent warning is the backend's rule, the one their inbox message
+  // follows; the text says how many players are in a critical state.
+  if (fitness?.warning === "Critical") {
     alerts.push({
       id: "exhausted",
-      text: t("dashboard.alerts.exhausted", { count: exhaustedCount }),
+      text: t("dashboard.alerts.exhausted", { count: fitness.critical_count }),
       tab: "Training",
       severity: "warn",
     });

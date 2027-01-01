@@ -5,6 +5,7 @@ import i18n, { i18nReady } from "../../i18n";
 import type { TimeBlocker } from "../../store/generated/TimeBlocker";
 import type { GameStateData, MessageData, PlayerData, TeamData } from "../../store/gameStore";
 import type { TeamFinanceSnapshotData } from "../../services/financeService";
+import type { SquadFitness } from "../../services/squadService";
 import {
   getDashboardAlerts,
   getDashboardSearchResults,
@@ -353,7 +354,11 @@ describe("dashboardHelpers", (): void => {
 
     // The backend counts three players in a critical state (injured ones are not in the squad that
     // can play, so they are not among them).
-    const fitness = createSquadFitness({ exhausted_count: 3, critical_count: 3 });
+    const fitness = createSquadFitness({
+      exhausted_count: 3,
+      critical_count: 3,
+      warning: "Critical",
+    });
     const alerts = getDashboardAlerts(
       gameState,
       true,
@@ -528,26 +533,36 @@ describe("dashboardHelpers", (): void => {
     expect(alertIdsFor({ value: null, settled: true }, true)).toEqual(["lineup_unavailable"]);
   });
 
+  /** The ids of the alerts for a club whose squad is as fit as `fitness` says. */
+  const fitnessAlertIds = (fitness: Partial<SquadFitness>) =>
+    getDashboardAlerts(
+      createGameState({ teams: [createTeam()] }),
+      false,
+      translateDashboardAlert,
+      null,
+      createSquadFitness(fitness),
+    ).map((alert) => alert.id);
+
   /**
-   * Given a squad with exhausted players on the injured list, for which the backend counts five
-   *       exhausted (below 40) but only one critical (below 25)
+   * Given the staff's urgent warning over two critical players, as it would be if the backend's
+   *       rule asked for two
    * When the dashboard alerts are built
-   * Then there is no exhaustion alert: it follows the backend's critical count, not the exhausted
-   *      count and not every player below 25.
+   * Then the tired squad is warned of: the dashboard has no number of its own to hold against it
    */
-  it("raises the exhaustion alert from the backend's critical count, not from the roster", (): void => {
-    const roster = ["p1", "p2", "p3"].map((id) =>
-      createPlayer({ id, condition: 20, injury: { name: "Hamstring", days_remaining: 5 } }),
+  it("warns of a tired squad when the staff do, whatever the count", (): void => {
+    expect(fitnessAlertIds({ critical_count: 2, warning: "Critical" })).toEqual(["exhausted"]);
+  });
+
+  /**
+   * Given five exhausted players, one of them critical, which the staff warn of without urgency
+   * When the dashboard alerts are built
+   * Then there is no alert: it is about players in a critical state, and the staff's milder
+   *      warning is not
+   */
+  it("leaves the staff's milder warning to the inbox", (): void => {
+    expect(fitnessAlertIds({ exhausted_count: 5, critical_count: 1, warning: "Warning" })).toEqual(
+      [],
     );
-    const gameState = createGameState({
-      teams: [createTeam({ starting_xi_ids: [] })],
-      players: roster,
-    });
-    const fitness = createSquadFitness({ exhausted_count: 5, critical_count: 1 });
-
-    const alerts = getDashboardAlerts(gameState, false, translateDashboardAlert, null, fitness);
-
-    expect(alerts.map((alert) => alert.id)).not.toContain("exhausted");
   });
 
   it("builds dashboard alerts for finance pressure", (): void => {
