@@ -751,7 +751,9 @@ wage must fit within the club's cap, and the squad-floor exception does not appl
 minimum of 500 a week, and a free agent accepts that after a year without a club. Only a club that would
 be below the floor without him pays what he asks. A free agent who is A tier by rating or potential
 asks for less every day he waits, in a straight line down to 500 after a year
-(`contracts::expected_wage`), whichever club asks, the player's included.
+(`contracts::expected_wage`), whichever club asks, the player's included. Until the player's club has a
+current report on a free agent who has waited, the wage range it is shown covers both a discount and
+none, unless his value alone proves him A tier: the discount would give a hidden potential away.
 
 **Staying for less.** When a computer club wants to keep a player and cannot pay what he asks, he
 settles at the club's last review before his contract ends (`contracts::keeping`): for the most that
