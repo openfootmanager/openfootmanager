@@ -29,10 +29,16 @@ pub(super) fn wage_he_takes(
     has_come_down_to_the_minimum(player, today).then_some(least)
 }
 
-/// Whether `player`, who has no club, would join `team` for the least anyone is paid.
-pub(super) fn joins_for_the_minimum(team: &Team, player: &Player, today: Day) -> bool {
-    has_come_down_to_the_minimum(player, today)
-        || u64::from(expected_wage(player, team, today)) <= MINIMUM_DEFAULT_WAGE
+/// The least anyone is paid, if `player` would join `team` for it.
+pub(super) fn minimum_he_joins_for(
+    _club: &ClubWageFacts,
+    team: &Team,
+    player: &Player,
+    today: Day,
+) -> Option<u32> {
+    let least = MINIMUM_DEFAULT_WAGE as u32;
+    (has_come_down_to_the_minimum(player, today) || expected_wage(player, team, today) <= least)
+        .then_some(least)
 }
 
 fn has_come_down_to_the_minimum(player: &Player, today: Day) -> bool {

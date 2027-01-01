@@ -18,11 +18,12 @@ use domain::team::Team;
 use crate::club_books::ClubBooks;
 use crate::contract_wage_policy::is_a_computer_club_in_debt;
 use crate::contracts::RENEWAL_HORIZON_DAYS;
+use crate::contracts::keeping::last_day_before_the_next_review;
 use crate::game::Game;
 use crate::squad_floor::{MIN_PLAYERS_PER_GROUP, group_floor, groups_thinnest_first};
 
 pub(crate) use filling_a_place::{
-    BroughtIn, bring_in_one, has_someone_to_bring_in, minimum_signings, sign,
+    BroughtIn, bring_in_one, has_someone_to_bring_in, sign_for_the_minimum,
 };
 pub(crate) use planning_books::PlanningBooks;
 pub(crate) use weekly_search::look_for_free_agents;
@@ -106,7 +107,8 @@ fn is_a_lower_club(game: &Game, team: &Team) -> bool {
 /// the club has had its chance to renew him, and if he is still on the old
 /// contract he may walk. Generated contracts share an end date, so several can
 /// leave a group on the same day — planning replaces them before they go, not
-/// after.
+/// after. A club in debt replaces its own at their last review instead
+/// (`contracts::keeping`), so it counts them until then.
 fn plan_squad_depth(game: &mut Game, team: &Team, books: &mut PlanningBooks) {
     for (group, floor) in MIN_PLAYERS_PER_GROUP {
         while seniors_in(game, team, books.clubs(), Some(&group))
@@ -127,8 +129,7 @@ fn plan_squad_depth(game: &mut Game, team: &Team, books: &mut PlanningBooks) {
     }
 }
 
-/// Whether the planning of `team` still looks for someone who would take the place of a senior of
-/// `group` whose contract is running down: the club is short in the group or in all without him, as
+/// Whether `team` has fewer seniors than its planning aims for, in `group` or in all, as
 /// [`plan_squad_depth`] counts.
 pub(crate) fn has_an_open_place(
     game: &Game,
@@ -140,8 +141,8 @@ pub(crate) fn has_an_open_place(
         || seniors_in(game, team, books, None) < PLANNING_TARGET_SENIORS
 }
 
-/// Seniors registered to the club who will still be under contract past the renewal horizon, in one
-/// group or in all.
+/// Seniors registered to the club, in one group or in all, who will still be under contract past the
+/// renewal horizon or, at a club in debt, still be there at its next review.
 fn seniors_in(game: &Game, team: &Team, books: &ClubBooks, group: Option<&Position>) -> usize {
     let current_date = game.clock.today();
     let in_debt = is_a_computer_club_in_debt(game, team);
@@ -154,7 +155,7 @@ fn seniors_in(game: &Game, team: &Team, books: &ClubBooks, group: Option<&Positi
             if in_debt {
                 return crate::squad_floor::stays_past(
                     player,
-                    current_date.add_days(RENEWAL_HORIZON_DAYS),
+                    last_day_before_the_next_review(current_date),
                 );
             }
             crate::contracts::contract_days_remaining(player.contract_end(), current_date)

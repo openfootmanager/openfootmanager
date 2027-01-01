@@ -1,7 +1,6 @@
 //! What one pass of squad planning looks up for club after club.
 
 use std::cell::OnceCell;
-use std::collections::HashMap;
 
 use domain::date::Day;
 use domain::player::Player;
@@ -17,7 +16,6 @@ pub(crate) struct PlanningBooks {
     clubs: ClubBooks,
     protect_matchday_squads: bool,
     academy_leavers: OnceCell<AcademyLeavers>,
-    expiries: OnceCell<HashMap<String, [Vec<Day>; 4]>>,
     leave_recruits_from: Vec<String>,
 }
 
@@ -37,7 +35,6 @@ impl PlanningBooks {
             clubs: ClubBooks::of(game),
             protect_matchday_squads: false,
             academy_leavers: OnceCell::new(),
-            expiries: OnceCell::new(),
             leave_recruits_from: Vec::new(),
         }
     }
@@ -84,42 +81,6 @@ impl PlanningBooks {
 
     pub(crate) fn clubs(&self) -> &ClubBooks {
         &self.clubs
-    }
-
-    /// A player who left after an earlier review can now be at any club. Read the
-    /// histories once, only when a minimum signing might already cover a departure.
-    pub(crate) fn recent_expiries(
-        &self,
-        game: &Game,
-        club: &str,
-        group: &domain::player::Position,
-    ) -> &[Day] {
-        let expiries = self.expiries.get_or_init(|| {
-            let since = game
-                .clock
-                .today()
-                .add_days(-crate::contracts::RENEWAL_HORIZON_DAYS);
-            let mut by_club = HashMap::<String, [Vec<Day>; 4]>::new();
-            for player in &game.players {
-                for entry in &player.movement_history {
-                    if entry.release_reason == Some(domain::contract_ledger::ReleaseReason::Expired)
-                        && let Some(parent) = &entry.from_team_id
-                        && let Some(day) = crate::contracts::parse_contract_date(&entry.date)
-                        && day >= since
-                    {
-                        let dates = by_club.entry(parent.clone()).or_default();
-                        dates[crate::squad_floor::group_index(&player.position)].push(day);
-                    }
-                }
-            }
-            for dates in by_club.values_mut().flatten() {
-                dates.sort_unstable();
-            }
-            by_club
-        });
-        expiries.get(club).map_or(&[], |dates| {
-            dates[crate::squad_floor::group_index(group)].as_slice()
-        })
     }
 
     /// Found when the first lower club asks: no other club may sign them.

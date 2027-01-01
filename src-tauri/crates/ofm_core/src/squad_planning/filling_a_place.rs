@@ -5,16 +5,15 @@ use domain::date::Day;
 use domain::player::{Player, Position, SquadRole};
 use domain::team::Team;
 
-use super::is_a_lower_club;
 use super::planning_books::PlanningBooks;
-use super::signing_terms::{joins_for_the_minimum, wage_for_the_floor, wage_to_join};
+use super::signing_terms::{minimum_he_joins_for, wage_for_the_floor, wage_to_join};
+use super::{is_a_lower_club, seniors_in};
 use crate::club_books::ClubBooks;
 use crate::contract_wage_policy::{ClubWageFacts, is_a_computer_club_in_debt};
 use crate::contracts::ContractReleaseReason;
-use crate::contracts::keeping::has_another_review_to_come;
 use crate::game::Game;
 use crate::leaving_the_game::{has_outgrown_the_academy, moves_up_by_himself};
-use crate::squad_floor::Shortage;
+use crate::squad_floor::{MIN_SENIOR_PLAYERS, Shortage, group_floor};
 
 /// A computer club promotes and signs nobody younger, unless it would otherwise be under the squad
 /// floor.
@@ -35,8 +34,8 @@ pub(crate) enum BroughtIn {
 /// unless the other is better now and no less promising. When neither is there,
 /// a club below the floor promotes a youngster who is too young, then pays the
 /// best man there is what he asks ([`wage_for_the_floor`]), and last of all
-/// signs a free agent who is too young. A club in debt that is not there yet keeps its money while it
-/// may still keep a man of its own.
+/// signs a free agent who is too young. A club in debt pays nobody what he asks before the week it
+/// would be short in.
 ///
 /// The user's club comes here only in an emergency. Who is worth a place is its
 /// manager's call, so its own academy comes first, whatever the ages. The shared
@@ -68,7 +67,7 @@ pub(crate) fn bring_in_one(
     if is_short && let Some(youngster) = best_academy_player(game, &team.id, group, 0, books) {
         return Some(promote(game, youngster));
     }
-    if !is_short && can_still_keep_its_own(game, team, group, books) {
+    if !is_short && can_wait_for_its_next_review(game, team, group, books.clubs()) {
         return None;
     }
     if let Some(signed) = sign_the_first_at(game, team, &candidates, wage_for_the_floor, books) {
@@ -95,26 +94,17 @@ fn is_below_the_floor(game: &Game, team_id: &str, group: &Position, books: &Plan
         })
 }
 
-/// Whether `team` is in debt and has a senior of `group` whose contract is running down and who can
-/// still be offered a new one in another week. Somebody else may have signed the man who was to take
-/// his place, and keeping him costs no more than a stranger at what the stranger asks.
-fn can_still_keep_its_own(
+/// Whether `team` is in debt and keeps its squad minimum until its next review. Until then it may
+/// still keep a man of its own, who costs it no more than a stranger at what the stranger asks.
+fn can_wait_for_its_next_review(
     game: &Game,
     team: &Team,
     group: &Position,
-    books: &PlanningBooks,
+    books: &ClubBooks,
 ) -> bool {
-    let today = game.clock.today();
     is_a_computer_club_in_debt(game, team)
-        && books
-            .clubs()
-            .registered(&game.players, &team.id)
-            .any(|(_, player)| {
-                player.squad_role == SquadRole::Senior
-                    && player.position.to_group_position() == *group
-                    && player.contract_club_id() == Some(team.id.as_str())
-                    && has_another_review_to_come(player, today)
-            })
+        && seniors_in(game, team, books, Some(group)) >= group_floor(group)
+        && seniors_in(game, team, books, None) >= MIN_SENIOR_PLAYERS
 }
 
 fn promote(game: &mut Game, index: usize) -> BroughtIn {
@@ -170,7 +160,7 @@ fn sign_the_first_at(
 
 /// Signs `game.players[index]` as a senior. A youngster still at another club leaves it for nothing
 /// first, and has left it even if the signing then fails.
-pub(crate) fn sign(
+pub(super) fn sign(
     game: &mut Game,
     team: &Team,
     index: usize,
@@ -217,19 +207,17 @@ pub(crate) fn has_someone_to_bring_in(
         || !who_can_be_signed(game, team, group, 0, books).is_empty()
 }
 
-/// Free agents who would take the minimum, best first as in squad planning.
-pub(crate) fn minimum_signings(
-    game: &Game,
+/// Signs the best free agent of `group` who would join `team` for the least anyone is paid.
+pub(crate) fn sign_for_the_minimum(
+    game: &mut Game,
     team: &Team,
     group: &Position,
-    books: &ClubBooks,
-) -> Vec<usize> {
-    let today = game.clock.today();
-    let mut candidates: Vec<_> = free_agents(game, group, YOUNGEST_FOR_A_PLACE, books)
-        .filter(|&index| joins_for_the_minimum(team, &game.players[index], today))
-        .collect();
+    books: &mut PlanningBooks,
+) -> Option<BroughtIn> {
+    let mut candidates: Vec<usize> =
+        free_agents(game, group, YOUNGEST_FOR_A_PLACE, books.clubs()).collect();
     rank_candidates(game, &mut candidates);
-    candidates
+    sign_the_first_at(game, team, &candidates, minimum_he_joins_for, books)
 }
 
 /// The club's academy player of this group it would promote first, of those at least `youngest`
