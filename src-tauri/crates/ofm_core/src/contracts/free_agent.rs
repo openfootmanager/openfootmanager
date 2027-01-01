@@ -193,6 +193,7 @@ fn accept_free_agent_offer(
         return Err(renewal_wage_policy_error_message(team));
     }
 
+    let shirt = crate::roster::resolve_jersey_for(game, &game.players[player_index], team);
     sign_free_agent(
         game,
         player_index,
@@ -200,6 +201,7 @@ fn accept_free_agent_offer(
         offer.weekly_wage,
         offer.contract_years,
         current_date,
+        shirt,
     )?;
     let player = &mut game.players[player_index];
     // The board waived the cap for a first-team place. The next offer must count him.
@@ -274,7 +276,8 @@ pub(crate) fn free_agent_signed_message(
 /// a club. The one way a free agent joins a club — the player's own offer and
 /// the squad-floor top-up both come through here, so a signing means the same
 /// thing whoever makes it. Whether the deal should happen at all (the wage
-/// policy, the player's demands) is the caller's question, not this one's.
+/// policy, the player's demands) and which shirt is free are the caller's
+/// questions, not this one's.
 pub(crate) fn sign_free_agent(
     game: &mut Game,
     player_index: usize,
@@ -282,15 +285,14 @@ pub(crate) fn sign_free_agent(
     weekly_wage: u32,
     contract_years: u32,
     current_date: Day,
+    jersey_number: Option<u8>,
 ) -> Result<(), String> {
     let new_contract_end = contract_end_after(current_date, contract_years)
         .ok_or(ERR_UNABLE_TO_CALCULATE_CONTRACT_END_DATE.to_string())?;
-    let resolved_jersey_number =
-        crate::roster::resolve_jersey_for(game, &game.players[player_index], team);
 
     let player = &mut game.players[player_index];
     player.team_id = Some(team.id.clone());
-    player.jersey_number = resolved_jersey_number;
+    player.jersey_number = jersey_number;
     player.transfer_listed = false;
     player.loan_listed = false;
     player.transfer_offers.clear();

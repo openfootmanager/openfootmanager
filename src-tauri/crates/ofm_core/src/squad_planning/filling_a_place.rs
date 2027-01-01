@@ -180,7 +180,12 @@ pub(super) fn sign(
             ContractReleaseReason::ManagerTermination { severance_cost: 0 },
         );
     }
-    let signed = crate::contracts::sign_free_agent(game, index, team, wage, years, today);
+    let shirts_worn = books
+        .clubs()
+        .registered(&game.players, &team.id)
+        .filter_map(|(_, player)| player.jersey_number);
+    let shirt = crate::roster::jersey_among(shirts_worn, game.players[index].jersey_number);
+    let signed = crate::contracts::sign_free_agent(game, index, team, wage, years, today, shirt);
     books.find_again(&game.players, index);
     let player = &mut game.players[index];
     if let Err(error) = signed {
@@ -428,6 +433,29 @@ mod tests {
         assert_eq!(signed.team_id.as_deref(), Some("ai"));
         assert_eq!(signed.squad_role, SquadRole::Senior);
         assert_eq!(found(&game, "youngster").squad_role, SquadRole::Youth);
+    }
+
+    /// Given a club with one keeper, who wears number 1, and two free keepers who wore it at their clubs
+    /// When it signs them both on one day
+    /// Then they get numbers 2 and 3
+    #[test]
+    fn two_keepers_signed_on_one_day_get_shirts_nobody_wears() {
+        let mut game = club_with_keepers(1);
+        let second = free_agent("second", Position::Goalkeeper, 70);
+        game.players.extend([free_keeper(), second]);
+        for player in &mut game.players {
+            if player.position == Position::Goalkeeper {
+                player.jersey_number = Some(1);
+            }
+        }
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        let shirts = ["ai_Goalkeeper0", "free_keeper", "second"].map(|id| {
+            let keeper = found(&game, id);
+            (keeper.team_id.as_deref(), keeper.jersey_number)
+        });
+        assert_eq!(shirts, [1, 2, 3].map(|number| (Some("ai"), Some(number))));
     }
 
     /// Given the same gap and free keeper, and a youngster with a potential of 80, or one already
