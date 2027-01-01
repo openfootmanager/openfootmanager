@@ -43,7 +43,7 @@ pub(super) fn any_still_plays(game: &Game, countries: &BTreeSet<&str>) -> bool {
 }
 
 /// What a country is told apart by. A league of no country stands alone.
-pub(super) fn country_key(table: &League) -> &str {
+pub(crate) fn country_key(table: &League) -> &str {
     table.country_id.as_deref().unwrap_or(&table.id)
 }
 

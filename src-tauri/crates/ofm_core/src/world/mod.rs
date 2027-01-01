@@ -16,6 +16,7 @@ pub mod build;
 pub mod foundations;
 pub mod ladder;
 mod plan;
+mod season_under_way;
 pub(crate) mod seating;
 #[cfg(test)]
 pub(crate) mod test_fixtures;

@@ -330,14 +330,8 @@ fn the_days_of_the_past_are_counted_to_their_end() {
 fn a_brazilian_start_leaves_europes_players_two_played_seasons() {
     let game = built(small_world(), 3, StartPhase::SeasonStart);
     let brazilian = club_of(&game, "BR");
-    let at = |club: &str| -> BTreeSet<String> {
-        game.players
-            .iter()
-            .filter(|player| player.team_id.as_deref() == Some(club))
-            .map(|player| player.id.clone())
-            .collect()
-    };
-    let (in_england, in_brazil) = (at(&club_of(&game, "ENG")), at(&brazilian));
+    let in_england = players_at(&game, &club_of(&game, "ENG"));
+    let in_brazil = players_at(&game, &brazilian);
 
     let game = begun(game, &brazilian);
 
@@ -362,20 +356,60 @@ fn a_brazilian_start_remembers_no_season_still_being_played() {
 
     let game = begun(game, &club);
 
-    let last_season_of = |club: &str| {
-        let team = game.teams.iter().find(|team| team.id == club);
-        team.and_then(|team| team.history.last())
-            .map(|record| record.season)
-    };
-    assert_eq!(last_season_of(&club_of(&game, "ENG")), Some(2031));
-    assert_eq!(last_season_of(&club), Some(2032));
+    assert_eq!(last_season_of(&game, &club_of(&game, "ENG")), Some(2031));
+    assert_eq!(last_season_of(&game, &club), Some(2032));
+    assert_no_open_season_is_remembered(&game);
+}
+
+/// Given a world with three past seasons, whose English league has twenty clubs and so goes on
+///       until spring
+/// When a career begins at an Argentine club, in the middle of England's season of 2032
+/// Then an English club's last finished season is 2031, and its players have two of the three
+///      seasons played; the Argentine club has all three
+#[test]
+fn an_argentine_start_leaves_europe_two_played_seasons() {
+    let game = built(small_world_of(10), 3, StartPhase::SeasonStart);
+    let (english, argentine) = (club_of(&game, "ENG"), club_of(&game, "AR"));
+    let in_england = players_at(&game, &english);
+    let in_argentina = players_at(&game, &argentine);
+
+    let game = begun(game, &argentine);
+
+    assert_eq!(last_season_of(&game, &english), Some(2031));
+    assert_eq!(last_season_of(&game, &argentine), Some(2032));
+    assert_eq!(
+        seasons_of_players(&game, |player| in_england.contains(&player.id)),
+        BTreeSet::from([2030, 2031])
+    );
+    assert_eq!(
+        seasons_of_players(&game, |player| in_argentina.contains(&player.id)),
+        BTreeSet::from(PLAYED)
+    );
+    assert_no_open_season_is_remembered(&game);
+}
+
+fn players_at(game: &Game, club: &str) -> BTreeSet<String> {
+    game.players
+        .iter()
+        .filter(|player| player.team_id.as_deref() == Some(club))
+        .map(|player| player.id.clone())
+        .collect()
+}
+
+fn last_season_of(game: &Game, club: &str) -> Option<u32> {
+    let team = game.teams.iter().find(|team| team.id == club)?;
+    team.history.last().map(|record| record.season)
+}
+
+/// No club has a record, and no league awards, of a season its league is still playing.
+fn assert_no_open_season_is_remembered(game: &Game) {
     for league in game
         .competitions
         .iter()
         .filter(|competition| is_ladder_table(competition))
     {
         for club in league_member_ids(league) {
-            let last = last_season_of(club).expect("a past");
+            let last = last_season_of(game, club).expect("a past");
             assert!(last < league.season, "{club} of {}: {last}", league.id);
         }
         assert!(
