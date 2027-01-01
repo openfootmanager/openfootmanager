@@ -92,13 +92,16 @@ async fn stop_on_signal(
     // Axum waits for every response. Event streams have no natural end.
     close_streams();
     match tokio::time::timeout(limit, server).await {
+        // The signal asked the game to stop, so an error on the way out does not keep it open.
         Ok(result) => {
-            result?;
             exit(Shutdown::Drained);
+            result
         }
-        Err(_) => exit(Shutdown::TimedOut),
+        Err(_) => {
+            exit(Shutdown::TimedOut);
+            Ok(())
+        }
     }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -286,6 +289,28 @@ mod tests {
             .unwrap();
         assert!(cancelled);
         assert_eq!(exit, Some(Shutdown::TimedOut));
+    }
+
+    /// Given an interrupt, when the server fails while it closes its connections,
+    /// then the game is still asked to exit, and the failure reaches the caller.
+    #[tokio::test]
+    async fn a_failure_while_closing_does_not_keep_the_game_open() {
+        let closing = tokio::sync::Notify::new();
+        let server = Box::pin(async {
+            closing.notified().await;
+            Err(io::Error::other("server failed"))
+        });
+        let mut exit = None;
+        let result = stop_on_signal(
+            server,
+            ready(Ok(())),
+            || closing.notify_one(),
+            PATIENCE,
+            |reason| exit = Some(reason),
+        )
+        .await;
+        assert_eq!(result.unwrap_err().to_string(), "server failed");
+        assert_eq!(exit, Some(Shutdown::Drained));
     }
 
     /// Given a server that fails before any signal, when it stops,
