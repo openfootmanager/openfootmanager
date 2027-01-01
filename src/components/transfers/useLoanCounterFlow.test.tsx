@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { JSX } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -179,5 +179,36 @@ describe("useLoanCounterFlow buy option fee", () => {
         1_162_791,
       );
     });
+  });
+});
+
+/**
+ * Given a player the backend says can be lent until 15 November at the latest, whatever his contract
+ * When the counter to an offer for him opens on 1 August
+ * Then the three months can be chosen, and the twelve are shut because of his contract.
+ */
+it("shuts the loan lengths that run past the backend's last day", () => {
+  const player = createPlayer({
+    id: "player-1",
+    contract_end: "2030-06-30",
+    latest_loan_end: "2026-11-15",
+  });
+  const { result } = renderHook(() =>
+    useLoanCounterFlow({
+      loanRegistrationDate: "2026-08-01",
+      seasonLoanEnd: "2027-05-24",
+      onGameUpdate: undefined,
+      transferWindowBlocksRegistration: false,
+    }),
+  );
+
+  act(() => result.current.openLoanCounterOffer(player, OFFER));
+
+  const length = (id: string) =>
+    result.current.loanCounterPeriodOptions.find((each) => each.id === id);
+  expect(length("three_months")).toMatchObject({ disabled: false });
+  expect(length("twelve_months")).toMatchObject({
+    disabled: true,
+    disabledReasonKey: "transfers.loanPeriodUnavailableContract",
   });
 });

@@ -184,12 +184,16 @@ describe("useLoanOfferFlow buy option fee", () => {
 });
 
 /**
- * Given a player the backend says can be lent until 15 November at the latest
+ * Given a player the backend says can be lent until 15 November at the latest, whatever his contract
  * When his loan dialog opens on 1 August
  * Then the three months can be chosen, and the twelve are shut because of his contract.
  */
 it("shuts the loan lengths that run past the backend's last day", () => {
-  const player = createPlayer({ id: "player-1", latest_loan_end: "2026-11-15" });
+  const player = createPlayer({
+    id: "player-1",
+    contract_end: "2030-06-30",
+    latest_loan_end: "2026-11-15",
+  });
   const gameState = gameWith(player);
   const { result } = renderHook(() =>
     useLoanOfferFlow({

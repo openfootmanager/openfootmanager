@@ -289,8 +289,9 @@ mod tests {
         });
     }
 
-    /// Given a club, when the agent asks for six training groups, then no write or announcement
-    /// occurs.
+    /// Given a club, when the agent asks for six training groups, then it keeps the groups it had and
+    /// nothing is announced. The count is checked against the club's own groups inside the write, which
+    /// raises the revision even when it refuses.
     #[test]
     fn a_sixth_training_group_never_announces_success() {
         let group = |index: usize| {
@@ -303,9 +304,16 @@ mod tests {
         };
         let six: Vec<_> = (0..6).map(group).collect();
         let groups_json = serde_json::to_string(&six).unwrap();
-        assert_refused("be.error.tooManyTrainingGroups?max=5", |ctx| {
-            training_set_groups(ctx, groups_json).map(drop)
-        });
+        let app = training_app();
+        let before = app.game().teams[1].training_groups.len();
+
+        assert_eq!(
+            training_set_groups(app.ctx.clone(), groups_json).map(drop),
+            Err("be.error.tooManyTrainingGroups?max=5".to_string())
+        );
+
+        assert_eq!(app.game().teams[1].training_groups.len(), before);
+        assert_eq!(app.changes_announced(), 0);
     }
 
     /// Given a club, when the agent misspells the schedule, then no write or announcement occurs.
