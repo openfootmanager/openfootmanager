@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installScrollGeometry } from "../../../test-utils/scrollGeometry";
@@ -60,6 +60,12 @@ function renderTab(props: Partial<React.ComponentProps<typeof StaffTab>> = {}) {
   return { onEdit };
 }
 
+/** Two staff of a package still to be repaired: the searches below match a name, never the id. */
+const sameIdStaff = () => [
+  { ...emptyStaff(), id: "shared", firstName: "Ana", lastName: "Alves" },
+  { ...emptyStaff(), id: "shared", firstName: "Bo", lastName: "Berg" },
+];
+
 function editButtons() {
   return screen.queryAllByRole("button", { name: "worldEditor.editStaff" });
 }
@@ -119,15 +125,41 @@ describe("StaffTab", () => {
     expect(onEdit).toHaveBeenCalledWith(2);
   });
 
-  /** Given two staff members with the same id, when the search switches between them, then each gets its own row. */
-  it("keeps duplicate ids distinct when a search swaps the visible record", () => {
-    renderTab({ staff: staffList(2, () => ({ id: "shared" })) });
-    const search = screen.getByRole("textbox", { name: "worldEditor.searchStaff" });
-    fireEvent.change(search, { target: { value: "Staff 0" } });
-    const first = screen.getByText("Staff 0").closest('[role="listitem"]');
-    expect(first).not.toBeNull();
+  /**
+   * Given two staff members with the same id, and a delete asked of the first
+   * When a search hides the first and shows the second
+   * Then nothing asks to be confirmed: the question was about the first
+   */
+  it("does not carry a delete question over to another staff member with the same id", () => {
+    renderTab({ staff: sameIdStaff() });
+    const search = (text: string) =>
+      fireEvent.change(screen.getByRole("textbox", { name: "worldEditor.searchStaff" }), {
+        target: { value: text },
+      });
 
-    fireEvent.change(search, { target: { value: "Staff 1" } });
-    expect(screen.getByText("Staff 1").closest('[role="listitem"]')).not.toBe(first);
+    search("ana");
+    fireEvent.click(screen.getByRole("button", { name: "worldEditor.deleteStaff" }));
+    expect(screen.getByRole("button", { name: "common.confirmDelete" })).toBeInTheDocument();
+    search("bo");
+
+    expect(screen.getByRole("group", { name: "Bo Berg" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Ana Alves" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "common.confirmDelete" })).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given two staff members with the same id, both listed
+   * When the arrow key moves down from the first
+   * Then focus is on the second: each is a row of its own
+   */
+  it("moves between two staff members with the same id with the arrow keys", () => {
+    renderTab({ staff: sameIdStaff() });
+    const [first, second] = screen.getAllByRole("listitem");
+    first.focus();
+
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+
+    expect(within(second).getByRole("group", { name: "Bo Berg" })).toBeInTheDocument();
+    expect(second).toHaveFocus();
   });
 });

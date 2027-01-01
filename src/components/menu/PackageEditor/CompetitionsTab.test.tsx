@@ -62,6 +62,10 @@ function tab(
   );
 }
 
+/** Two competitions of a package still to be repaired. */
+const sameIdCompetitions = () =>
+  ["Alpha Cup", "Beta Cup"].map((name) => ({ ...emptyCompetition(), id: "shared", name }));
+
 const scroller = () => screen.getByRole("region", { name: "Competitions scroller" });
 const editButtons = () => screen.queryAllByRole("button", { name: "worldEditor.editCompetition" });
 
@@ -148,6 +152,40 @@ describe("CompetitionsTab", () => {
 
     view.rerender(tab([b, a]));
     expect(screen.getByText(a.name).closest('[role="listitem"]')).toBe(first);
+  });
+
+  /**
+   * Given two competitions with the same id, and a delete asked of the first
+   * When a redo deletes the first, and the second takes its place in the list
+   * Then nothing asks to be confirmed: the question was about the first
+   */
+  it("does not carry a delete question over to another competition with the same id", () => {
+    const [alpha, beta] = sameIdCompetitions();
+    const view = render(tab([alpha, beta]));
+    const [first] = screen.getAllByRole("listitem");
+    fireEvent.click(within(first).getByRole("button", { name: "worldEditor.deleteCompetition" }));
+    expect(within(first).getByRole("button", { name: "common.confirmDelete" })).toBeInTheDocument();
+
+    view.rerender(tab([beta]));
+
+    expect(screen.getByRole("group", { name: "Beta Cup" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "common.confirmDelete" })).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given two competitions with the same id, both listed
+   * When the arrow key moves down from the first
+   * Then focus is on the second: each is a row of its own
+   */
+  it("moves between two competitions with the same id with the arrow keys", () => {
+    render(tab(sameIdCompetitions()));
+    const [first, second] = screen.getAllByRole("listitem");
+    first.focus();
+
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+
+    expect(within(second).getByRole("group", { name: "Beta Cup" })).toBeInTheDocument();
+    expect(second).toHaveFocus();
   });
 });
 
