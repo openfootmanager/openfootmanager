@@ -12,7 +12,6 @@ import MissedDaysBar from "../components/MissedDaysBar";
 import SimulationDialog from "../components/teamSelection/SimulationDialog";
 import TeamSelectionStepper from "../components/teamSelection/TeamSelectionStepper";
 import { Button, ThemeToggle } from "../components/ui";
-import { shownAge } from "../lib/valueFormatting";
 import { useGameStore } from "../store/gameStore";
 import { useTeamSelection } from "./useTeamSelection";
 
@@ -158,10 +157,7 @@ export default function TeamSelection() {
             average={selectedTeam ? getTeamAvgOvr(selectedTeam.id) : null}
             facts={selectedClubFacts}
             competitions={competitions}
-            ageOf={(playerId) => {
-              const player = playersById.get(playerId);
-              return player ? shownAge(player) : null;
-            }}
+            ageOf={(playerId) => playersById.get(playerId)?.age ?? null}
             boardPreview={
               selectedTeam ? (
                 <ChosenClubBoardPreview
