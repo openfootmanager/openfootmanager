@@ -1,7 +1,7 @@
 //! The one writer of a played fixture's result (design §2 of epic #1526).
 //!
 //! Both routes a club fixture is settled by go through [`settle_fixture`]: the match engine's,
-//! watched or not, and a forfeit's (a side with nobody to field). So the fixture, its result, the
+//! watched or not, and a forfeit's (a side with too few to field). So the fixture, its result, the
 //! table, any bracket and both boards are written by one rule, once.
 
 use crate::board_judgement::BoardSteps;

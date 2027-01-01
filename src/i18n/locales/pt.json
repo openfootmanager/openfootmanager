@@ -2423,6 +2423,30 @@
       "orderFailed": "Não foi possível definir a tua ordem. Tenta outra vez."
     },
     "fullTime": "Tempo Completo",
+    "abandoned": {
+      "title": "Jogo interrompido",
+      "oneShort": "{{team}} ficou com menos de sete jogadores em campo ao minuto {{minute}}, por isso a vitória vai para {{opponent}}.",
+      "bothShort": "As duas equipas ficaram com menos de sete jogadores em campo ao minuto {{minute}}, por isso mantém-se o resultado.",
+      "recordsCount": "Os golos, os cartões e os minutos continuam a contar para os jogadores."
+    },
+    "incident": {
+      "injured": "{{minute}}′ {{player}} está lesionado e não pode continuar",
+      "sentOff": "{{minute}}′ {{player}} foi expulso",
+      "emptyGoal": "Não há ninguém na baliza",
+      "keeperNeeded": "O jogo não pode continuar sem guarda-redes.",
+      "noReserveKeeper": "Nenhum guarda-redes suplente pode entrar, por isso outro jogador tem de ir para a baliza.",
+      "withoutASubstitution": "Sem uma substituição, continuam {{players}} jogadores.",
+      "youPlayOnWith": "Continuam {{players}} jogadores.",
+      "noSubstitutionsLeft": "Não restam substituições: continuam {{players}} jogadores.",
+      "nobodyCanComeOn": "Ninguém pode entrar: continuam {{players}} jogadores.",
+      "bringOn": "Fazer entrar {{player}}",
+      "bringOnAReserveKeeper": "Fazer entrar um guarda-redes suplente",
+      "putInGoal": "Pôr um jogador de campo na baliza",
+      "whoGoesInGoal": "Quem vai para a baliza?",
+      "confirmInGoal": "Pôr {{player}} na baliza",
+      "changeShape": "Mudar a formação",
+      "playOnWith": "Continuar com {{players}}"
+    },
     "ft": "TC",
     "firstHalfEvents": "Eventos da 1ª Parte",
     "noMajorEvents": "Sem eventos importantes.",
@@ -2722,7 +2746,8 @@
       "Corner": "Canto",
       "FreeKick": "Livre",
       "Foul": "Falta",
-      "PenaltyAwarded": "Penálti Assinalado"
+      "PenaltyAwarded": "Penálti Assinalado",
+      "MatchAbandoned": "Jogo Interrompido"
     },
     "commentary": {
       "Goal": {
@@ -2949,6 +2974,13 @@
           "0": "É isso — tempo final!",
           "1": "O árbitro encerra o encontro."
         }
+      },
+      "MatchAbandoned": {
+        "headline": "JOGO INTERROMPIDO",
+        "lines": {
+          "0": "O {{team}} fica com menos de sete jogadores. O árbitro termina o jogo.",
+          "1": "O árbitro interrompe o jogo: o {{team}} já não tem sete jogadores."
+        }
       }
     },
     "matchReport": "Relatório do jogo",
@@ -3078,8 +3110,9 @@
         "fixtureNotFound": "Não foi possível encontrar o jogo selecionado.",
         "fixtureNotScheduled": "Este jogo já não está agendado e não pode ser disputado.",
         "fixtureNotToday": "Este jogo não está marcado para hoje.",
-        "emptySquad": "Uma das equipas não tem jogadores disponíveis, por isso o jogo não pode ser disputado.",
+        "emptySquad": "Uma das equipas não tem sete jogadores disponíveis, por isso o jogo não pode ser disputado.",
         "maxSubstitutionsReached": "Foi atingido o limite máximo de substituições",
+        "matchOver": "O jogo terminou: já não é possível fazer alterações.",
         "preMatchSwapTooLate": "As trocas pré-jogo só são permitidas antes do pontapé de saída",
         "cannotSubstituteSentOffPlayer": "Não podes substituir um jogador expulso",
         "noSubstitutionsForShootout": "Não há substituições depois do prolongamento: o desempate por penáltis é feito pelos jogadores em campo no apito final.",
@@ -3089,6 +3122,8 @@
         "notYourSide": "Só podes dar ordens à tua própria equipa.",
         "shootoutOrderNotEligible": "A ordem dos marcadores tem de incluir uma única vez cada um dos teus jogadores disponíveis.",
         "playerNotOnPitch": "O jogador não está em campo",
+        "noKeeper": "Uma das equipas não tem guarda-redes em campo. O jogo continua quando alguém for para a baliza.",
+        "keeperAlreadyOn": "Já há um guarda-redes em campo",
         "playerAlreadySubstitutedOff": "Esse jogador já foi substituído",
         "playerNotOnBench": "O jogador não está no banco",
         "playerNotInStartingXi": "O jogador não está no onze inicial",
@@ -3465,9 +3500,17 @@
           "neither": "Jogo não realizado: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
         },
         "body": {
-          "us": "Mister, não tínhamos ninguém disponível para jogar contra {{opponent}} e perdemos o jogo por falta de comparência. O resultado fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "opponent": "Mister, {{opponent}} não tinha ninguém disponível para jogar e perdeu o jogo por falta de comparência. A vitória é nossa: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "neither": "Mister, nem nós nem {{opponent}} tínhamos alguém disponível para jogar, por isso o jogo não se realizou. O resultado fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+          "us": "Mister, não tínhamos sete jogadores disponíveis para jogar contra {{opponent}} e perdemos o jogo por falta de comparência. O resultado fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Mister, {{opponent}} não tinha sete jogadores disponíveis e perdeu o jogo por falta de comparência. A vitória é nossa: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Mister, nem nós nem {{opponent}} tínhamos sete jogadores disponíveis, por isso o jogo não se realizou. O resultado fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
+      "matchAbandoned": {
+        "subject": "Jogo interrompido: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+        "body": {
+          "us": "Mister, ficámos com menos de sete jogadores e o árbitro deu o jogo por terminado ao minuto {{minute}}. O resultado fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Mister, {{opponent}} ficou com menos de sete jogadores e o árbitro deu o jogo por terminado ao minuto {{minute}}. A vitória é nossa: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "both": "Mister, tanto nós como {{opponent}} ficámos com menos de sete jogadores e o árbitro deu o jogo por terminado ao minuto {{minute}}. Mantém-se o resultado: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
       "staffAdvice": {
@@ -4071,7 +4114,8 @@
             "0": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Honras Divididas",
             "1": "{{home}} e {{away}} Repartem Pontos",
             "2": "Empate no Campo do {{home}}"
-          }
+          },
+          "abandoned": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Jogo Interrompido"
         },
         "body0": "Na acção da Jornada {{matchday}}, o jogo terminou {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. O resultado poderá ter implicações na classificação à medida que a época avança.\n\nGolos: {{scorers}}",
         "body1": "O jogo terminou {{home}} {{homeGoals}} - {{awayGoals}} {{away}} num confronto da Jornada {{matchday}}. Ambas as equipas deram tudo num encontro envolvente.\n\nGolos: {{scorers}}",
@@ -4079,6 +4123,10 @@
         "body0.noScorers": "Na acção da Jornada {{matchday}}, o jogo terminou {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. O resultado poderá ter implicações na classificação à medida que a época avança.",
         "body1.noScorers": "O jogo terminou {{home}} {{homeGoals}} - {{awayGoals}} {{away}} num confronto da Jornada {{matchday}}. Ambas as equipas deram tudo num encontro envolvente.",
         "body2.noScorers": "A Jornada {{matchday}} trouxe mais um encontro emocionante entre {{home}} e {{away}} ({{homeGoals}}-{{awayGoals}}). Os adeptos assistiram a um jogo competitivo.",
+        "bodyAbandoned": {
+          "oneShort": "O jogo entre {{home}} e {{away}} terminou ao minuto {{minute}} porque {{shortSide}} ficou com menos de sete jogadores em campo. O resultado fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}",
+          "bothShort": "O jogo entre {{home}} e {{away}} terminou ao minuto {{minute}} porque nenhuma das equipas tinha já sete jogadores em campo. Mantém-se o resultado: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}"
+        },
         "scorer": "{{player}} ({{minute}}', {{team}})",
         "scorersSection": "\n\nGolos: {{scorers}}",
         "reportFriendly": {

@@ -1,11 +1,11 @@
-use rand::Rng;
+use rand::{Rng, RngExt};
 
 use crate::event::{DangerBand, FoulSeverity, GoalContext, SaveQuality};
 use crate::shared::{
     PlayStylePhase, PlayerSnap, condition_factor, forward_press_factor, home_mod,
     play_style_modifier, role_fatigue, tactics_pressing_fatigue, tactics_pressing_press,
 };
-use crate::types::{PlayerData, Position, Side, TeamData};
+use crate::types::{Position, Side, TeamData};
 
 /// The ground each missing player adds to what the rest of a side must cover when it defends.
 const SHORT_HANDED_COST: f64 = 0.7;
@@ -30,7 +30,7 @@ impl LiveMatchState {
             .map(|p| (p, home_rate))
             .chain(self.away.players.iter().map(|p| (p, away_rate)));
         for (p, fatigue_rate) in players {
-            if self.sent_off.contains(&p.id) {
+            if self.off_the_pitch.contains(&p.id) {
                 continue;
             }
             let stamina_factor = p.stamina as f64 / 100.0;
@@ -72,7 +72,7 @@ impl LiveMatchState {
         rng: &mut R,
     ) -> PlayerSnap {
         let team = self.team_ref(side);
-        crate::shared::snap_from_squad(&team.players, &self.sent_off, preferred, rng)
+        crate::shared::snap_from_squad(&team.players, &self.off_the_pitch, preferred, rng)
             .unwrap_or_else(PlayerSnap::nobody)
     }
 
@@ -86,26 +86,22 @@ impl LiveMatchState {
             .unwrap_or_else(PlayerSnap::nobody)
     }
 
-    /// Who stands in goal for `side` right now: its goalkeeper, or with none left on the pitch
-    /// the first player who is, who keeps his own attributes but plays out of position.
-    pub(super) fn goalkeeper_in_goal(&self, side: Side) -> Option<&PlayerData> {
-        crate::shared::goalkeeper_in_goal(&self.team_ref(side).players, &self.sent_off)
+    /// The goalkeeper a shot or a penalty against `side` meets.
+    pub(super) fn goalkeeper_facing<R: Rng>(&self, side: Side, rng: &mut R) -> PlayerSnap {
+        // There is one goalkeeper to choose from. The draw is kept because every later draw of a
+        // seeded match follows it.
+        let _ = rng.random_range(0..1usize);
+        self.pick_goalkeeper(side)
     }
 
     pub(super) fn pick_goalkeeper(&self, side: Side) -> PlayerSnap {
-        match self.goalkeeper_in_goal(side) {
-            Some(keeper) if keeper.position == Position::Goalkeeper => PlayerSnap::from(keeper),
-            Some(outfielder) => PlayerSnap::playing_in(outfielder, Position::Goalkeeper),
-            // Everyone is sent off, or there is nobody at all. `create_live_match`
-            // refuses a side with no players, so the latter should not reach here —
-            // but a blank name in an event is a bug worth reporting, and indexing
-            // an empty squad is a window that stops responding.
-            None => self
-                .team_ref(side)
-                .players
-                .first()
-                .map(|p| PlayerSnap::playing_in(p, Position::Goalkeeper))
-                .unwrap_or_else(PlayerSnap::nobody),
+        match self.keeper_on_the_pitch(side) {
+            Some(keeper) if self.is_a_stand_in(&keeper.id) => PlayerSnap::standing_in(keeper),
+            Some(keeper) => PlayerSnap::from(keeper),
+            // `step_minute` plays nothing while a goal is empty, so no shot reaches here. A
+            // blank name in an event is a bug worth reporting; a panic is a window that stops
+            // responding.
+            None => PlayerSnap::nobody(),
         }
     }
 
@@ -206,25 +202,17 @@ impl LiveMatchState {
         }
     }
 
-    /// Whether `player_id` is on `side`'s pitch: in the side's players and not sent off. A
-    /// substituted-off player is no longer in the side's players. The one test for being on the
-    /// pitch: a player who has left it leaves an empty slot in their line and their side
-    /// short-handed, so any other way of leaving it belongs here.
+    /// Whether `player_id` is on `side`'s pitch: in the side's players, not sent off and not gone
+    /// off injured. A substituted-off player is no longer in the side's players. The one test for
+    /// being on the pitch: a player who has left it leaves an empty slot in their line and their
+    /// side short-handed, so any other way of leaving it belongs here.
     pub(super) fn is_on_the_pitch(&self, side: Side, player_id: &str) -> bool {
-        !self.sent_off.contains(player_id)
+        !self.off_the_pitch.contains(player_id)
             && self
                 .team_ref(side)
                 .players
                 .iter()
                 .any(|player| player.id == player_id)
-    }
-
-    /// A stand-in still leaves the side needing a substitute keeper.
-    pub(crate) fn keeper_on_the_pitch(&self, side: Side) -> Option<&PlayerData> {
-        self.team_ref(side)
-            .players
-            .iter()
-            .find(|p| p.position == Position::Goalkeeper && !self.sent_off.contains(&p.id))
     }
 
     pub(super) fn goal_context(&self, side: Side) -> GoalContext {
@@ -583,8 +571,8 @@ mod emergency_keeper_tests {
 
     /// Given a live match whose home goalkeeper has been sent off, the rest of the side
     /// defenders who are half the player in goal,
-    /// When a shot or a penalty asks for the home goalkeeper,
-    /// Then the defender who goes in plays at his goalkeeping factor.
+    /// When one is put in goal and a shot or a penalty asks for the home goalkeeper,
+    /// Then he plays at his goalkeeping factor.
     #[test]
     fn a_keeper_from_the_outfield_plays_at_his_goalkeeping_factor_in_a_live_match() {
         let mut state = LiveMatchState::new(
@@ -596,6 +584,12 @@ mod emergency_keeper_tests {
             false,
         );
         state.test_send_off("h_gk");
+        state
+            .apply_command(crate::live_match::MatchCommand::PutInGoal {
+                side: Side::Home,
+                player_id: "h_d1".into(),
+            })
+            .unwrap();
 
         let keeper = state.pick_goalkeeper(Side::Home);
 

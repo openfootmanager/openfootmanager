@@ -13,6 +13,7 @@ import { conditionWords } from "./trayLines";
 
 export interface PlayerFactsSources {
   view: SideView;
+  injuredOff: readonly string[];
   conditionOf: (playerId: string) => ConditionStatus | undefined;
   moraleOf: (playerId: string) => number | undefined;
   numberOf: (playerId: string) => number | null | undefined;
@@ -27,16 +28,18 @@ function PlayerFacts({
   sources: PlayerFactsSources;
 }) {
   const { t } = useTranslation();
-  const { view, conditionOf, moraleOf, numberOf } = sources;
+  const { view, injuredOff, conditionOf, moraleOf, numberOf } = sources;
   const number = numberOf(player.id);
   const moraleFact = useMoraleFact();
   const morale = moraleFact(moraleOf(player.id));
-  const knock = view.knocks[player.id];
+  const isInjuredOff = injuredOff.includes(player.id);
+  const knock = isInjuredOff ? undefined : view.knocks[player.id];
   const facts = [
     conditionWords(conditionOf(player.id), player.condition),
     t("common.overallRating", { value: Math.round(player.ovr) }),
     (view.yellows[player.id] ?? 0) > 0 ? t("match.eventTypes.YellowCard") : "",
     knock === undefined ? "" : t("substitutions.knockAt", { minute: knock }),
+    isInjuredOff ? t("match.eventTypes.Injury") : "",
   ].filter((fact) => fact !== "");
   return (
     <div className="flex min-w-0 max-w-full items-baseline gap-2">

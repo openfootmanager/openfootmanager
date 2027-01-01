@@ -2423,6 +2423,30 @@
       "orderFailed": "Your order couldn't be set. Try again."
     },
     "fullTime": "Full Time",
+    "abandoned": {
+      "title": "Match abandoned",
+      "oneShort": "{{team}} had fewer than seven players left on the pitch in minute {{minute}}, so the win goes to {{opponent}}.",
+      "bothShort": "Both sides had fewer than seven players left on the pitch in minute {{minute}}, so the score stands.",
+      "recordsCount": "Goals, cards and minutes still count for the players."
+    },
+    "incident": {
+      "injured": "{{minute}}′ {{player}} is injured and can't continue",
+      "sentOff": "{{minute}}′ {{player}} has been sent off",
+      "emptyGoal": "Nobody is in goal",
+      "keeperNeeded": "The match can't go on without a goalkeeper.",
+      "noReserveKeeper": "No reserve goalkeeper can come on, so somebody else has to go in goal.",
+      "withoutASubstitution": "Without a substitution, {{players}} players play on.",
+      "youPlayOnWith": "{{players}} players play on.",
+      "noSubstitutionsLeft": "No substitutions left: {{players}} players play on.",
+      "nobodyCanComeOn": "Nobody can come on: {{players}} players play on.",
+      "bringOn": "Bring on {{player}}",
+      "bringOnAReserveKeeper": "Bring on a reserve goalkeeper",
+      "putInGoal": "Put an outfielder in goal",
+      "whoGoesInGoal": "Who goes in goal?",
+      "confirmInGoal": "Put {{player}} in goal",
+      "changeShape": "Change shape",
+      "playOnWith": "Play on with {{players}}"
+    },
     "ft": "FT",
     "firstHalfEvents": "First Half Events",
     "noMajorEvents": "No major events.",
@@ -2722,7 +2746,8 @@
       "Corner": "Corner",
       "FreeKick": "Free Kick",
       "Foul": "Foul",
-      "PenaltyAwarded": "Penalty Awarded"
+      "PenaltyAwarded": "Penalty Awarded",
+      "MatchAbandoned": "Match Abandoned"
     },
     "commentary": {
       "Goal": {
@@ -2949,6 +2974,13 @@
           "0": "That's it — full time!",
           "1": "The referee brings the match to an end."
         }
+      },
+      "MatchAbandoned": {
+        "headline": "MATCH ABANDONED",
+        "lines": {
+          "0": "{{team}} have fewer than seven players left. The referee ends the match.",
+          "1": "The referee stops the match: {{team}} are down to fewer than seven players."
+        }
       }
     },
     "matchReport": "Match Report",
@@ -3113,8 +3145,9 @@
         "fixtureNotFound": "The selected fixture could not be found.",
         "fixtureNotScheduled": "This fixture is no longer scheduled and cannot be played.",
         "fixtureNotToday": "This match is not scheduled for today.",
-        "emptySquad": "One of the teams has no available players, so the match cannot be played.",
+        "emptySquad": "One of the teams cannot field seven players, so the match cannot be played.",
         "maxSubstitutionsReached": "Maximum substitutions reached",
+        "matchOver": "The match is over: no more changes can be made.",
         "preMatchSwapTooLate": "Pre-match swaps are only allowed before kick-off",
         "cannotSubstituteSentOffPlayer": "Cannot substitute a sent-off player",
         "noSubstitutionsForShootout": "No substitutions once extra time is over: the shootout is taken by the players on the pitch at the final whistle.",
@@ -3124,6 +3157,8 @@
         "notYourSide": "You can only give orders to your own team.",
         "shootoutOrderNotEligible": "The shootout order must list each of your eligible players exactly once.",
         "playerNotOnPitch": "Player not on pitch",
+        "noKeeper": "A side has no goalkeeper on the pitch. Play goes on once somebody is in goal.",
+        "keeperAlreadyOn": "Your side already has a goalkeeper on the pitch",
         "playerAlreadySubstitutedOff": "Player has already been substituted off",
         "playerNotOnBench": "Player not on bench",
         "playerNotInStartingXi": "Player not in starting XI",
@@ -3465,9 +3500,17 @@
           "neither": "Match Not Played: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
         },
         "body": {
-          "us": "Boss, we had no one available to field against {{opponent}}, so we forfeited the match. It goes down as {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "opponent": "Boss, {{opponent}} had no one available to field, so they forfeited the match. The win is ours: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "neither": "Boss, neither we nor {{opponent}} had anyone available to field, so the match was not played. It goes down as {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+          "us": "Boss, we could not field seven players against {{opponent}}, so we forfeited the match. It goes down as {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Boss, {{opponent}} could not field seven players, so they forfeited the match. The win is ours: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Boss, neither we nor {{opponent}} could field seven players, so the match was not played. It goes down as {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
+      "matchAbandoned": {
+        "subject": "Match Abandoned: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+        "body": {
+          "us": "Boss, we were left with fewer than seven players, so the referee abandoned the match in minute {{minute}}. It goes down as {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Boss, {{opponent}} were left with fewer than seven players, so the referee abandoned the match in minute {{minute}}. The win is ours: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "both": "Boss, both we and {{opponent}} were left with fewer than seven players, so the referee abandoned the match in minute {{minute}}. The score stands: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
       "staffAdvice": {
@@ -4071,7 +4114,8 @@
             "0": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Honours Even",
             "1": "{{home}} and {{away}} Share the Spoils",
             "2": "Stalemate at {{home}}'s Ground"
-          }
+          },
+          "abandoned": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Match Abandoned"
         },
         "body0": "In Matchday {{matchday}} action, the match ended {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. The result could have implications on the league standings as the season progresses.\n\nGoals: {{scorers}}",
         "body1": "The match ended {{home}} {{homeGoals}} - {{awayGoals}} {{away}} in a Matchday {{matchday}} clash. Both sides gave their all in an engaging contest.\n\nGoals: {{scorers}}",
@@ -4079,6 +4123,10 @@
         "body0.noScorers": "In Matchday {{matchday}} action, the match ended {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. The result could have implications on the league standings as the season progresses.",
         "body1.noScorers": "The match ended {{home}} {{homeGoals}} - {{awayGoals}} {{away}} in a Matchday {{matchday}} clash. Both sides gave their all in an engaging contest.",
         "body2.noScorers": "Matchday {{matchday}} delivered another exciting encounter as {{home}} faced {{away}} ({{homeGoals}}-{{awayGoals}}). The fans were treated to a competitive fixture.",
+        "bodyAbandoned": {
+          "oneShort": "The match between {{home}} and {{away}} was abandoned in minute {{minute}} because {{shortSide}} had fewer than seven players left on the pitch. It goes down as {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}",
+          "bothShort": "The match between {{home}} and {{away}} was abandoned in minute {{minute}} because neither side had seven players left on the pitch. The score stands: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}"
+        },
         "scorer": "{{player}} ({{minute}}', {{team}})",
         "scorersSection": "\n\nGoals: {{scorers}}",
         "reportFriendly": {

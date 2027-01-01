@@ -1,5 +1,5 @@
 use super::params;
-use domain::league::FixtureCompetition;
+use domain::league::{Abandonment, FixtureCompetition};
 use domain::news::*;
 use rand::RngExt;
 use serde::Serialize;
@@ -40,6 +40,8 @@ pub struct MatchReportFacts<'a> {
     pub date: &'a str,
     pub home: ReportSide<'a>,
     pub away: ReportSide<'a>,
+    /// How the match ended early, when a side ran out of players.
+    pub abandonment: Option<Abandonment>,
 }
 
 #[derive(Serialize)]
@@ -115,6 +117,63 @@ fn non_league_copy(competition: &FixtureCompetition) -> (&'static str, &'static 
     }
 }
 
+/// The report with everything but its words: the match, its clubs, its scorers and its score.
+fn untitled_report(facts: &MatchReportFacts<'_>) -> NewsArticle {
+    let (home, away) = (&facts.home, &facts.away);
+    NewsArticle::new(
+        format!("report_{}", facts.fixture_id),
+        String::new(),
+        String::new(),
+        String::new(),
+        facts.date.to_string(),
+        NewsCategory::MatchReport,
+    )
+    .with_teams(vec![home.team_id.to_string(), away.team_id.to_string()])
+    .with_players(scorer_player_ids(facts))
+    .with_score(NewsMatchScore {
+        home_team_id: home.team_id.to_string(),
+        away_team_id: away.team_id.to_string(),
+        home_goals: home.goals,
+        away_goals: away.goals,
+    })
+}
+
+/// The report of a match that ended because a side, or both, ran out of players. Worded the same in
+/// every competition: why it ended is the story.
+fn abandoned_match_article(
+    facts: &MatchReportFacts<'_>,
+    abandonment: Abandonment,
+    source_key: &str,
+) -> NewsArticle {
+    let (home, away) = (&facts.home, &facts.away);
+    let short_side = if abandonment.home_fell_short {
+        home.name
+    } else {
+        away.name
+    };
+    let body_key = if abandonment.home_fell_short && abandonment.away_fell_short {
+        "be.news.matchReport.bodyAbandoned.bothShort"
+    } else {
+        "be.news.matchReport.bodyAbandoned.oneShort"
+    };
+    untitled_report(facts).with_i18n(
+        "be.news.matchReport.headline.abandoned",
+        body_key,
+        source_key,
+        params(&[
+            ("home", home.name),
+            ("away", away.name),
+            ("homeGoals", &home.goals.to_string()),
+            ("awayGoals", &away.goals.to_string()),
+            ("minute", &abandonment.minute.to_string()),
+            ("shortSide", short_side),
+            ("scorers", ""),
+            ("scorersSection", ""),
+            ("scorersData", &scorer_params_json(facts)),
+        ]),
+    )
+}
+
 /// Generate a match report news article for a completed fixture.
 pub fn match_report_article(facts: &MatchReportFacts<'_>) -> NewsArticle {
     let home = &facts.home;
@@ -136,13 +195,10 @@ pub fn match_report_article(facts: &MatchReportFacts<'_>) -> NewsArticle {
     let src_idx = rng.random_range(0..source_keys.len());
     let source_key = source_keys[src_idx];
 
-    let player_ids = scorer_player_ids(facts);
-    let score = NewsMatchScore {
-        home_team_id: home.team_id.to_string(),
-        away_team_id: away.team_id.to_string(),
-        home_goals: home.goals,
-        away_goals: away.goals,
-    };
+    if let Some(abandonment) = facts.abandonment {
+        return abandoned_match_article(facts, abandonment, source_key);
+    }
+
     let home_goals = home.goals.to_string();
     let away_goals = away.goals.to_string();
 
@@ -166,18 +222,7 @@ pub fn match_report_article(facts: &MatchReportFacts<'_>) -> NewsArticle {
             report_params.insert("competitionCountry".to_string(), country_id.to_string());
         }
 
-        return NewsArticle::new(
-            format!("report_{}", facts.fixture_id),
-            String::new(),
-            String::new(),
-            String::new(),
-            facts.date.to_string(),
-            NewsCategory::MatchReport,
-        )
-        .with_teams(vec![home.team_id.to_string(), away.team_id.to_string()])
-        .with_players(player_ids)
-        .with_i18n(title_key, body_key, source_key, report_params)
-        .with_score(score);
+        return untitled_report(facts).with_i18n(title_key, body_key, source_key, report_params);
     }
 
     let idx = rng.random_range(0..3);
@@ -192,18 +237,7 @@ pub fn match_report_article(facts: &MatchReportFacts<'_>) -> NewsArticle {
         format!("be.news.matchReport.body{}.noScorers", idx)
     };
 
-    NewsArticle::new(
-        format!("report_{}", facts.fixture_id),
-        String::new(),
-        String::new(),
-        String::new(),
-        facts.date.to_string(),
-        NewsCategory::MatchReport,
-    )
-    .with_teams(vec![home.team_id.to_string(), away.team_id.to_string()])
-    .with_players(player_ids)
-    .with_score(score)
-    .with_i18n(
+    untitled_report(facts).with_i18n(
         &format!(
             "be.news.matchReport.headline.{}.{}",
             outcome, headline_variant
@@ -238,7 +272,7 @@ mod tests {
     use super::{
         MatchReportFacts, ReportCompetition, ReportScorer, ReportSide, match_report_article,
     };
-    use domain::league::FixtureCompetition;
+    use domain::league::{Abandonment, FixtureCompetition};
     use domain::news::NewsCategory;
 
     fn scorer(player_id: &str, name: &str, minute: u32) -> ReportScorer {
@@ -280,7 +314,57 @@ mod tests {
                 goals: goals.1,
                 scorers: scorers.1,
             },
+            abandonment: None,
         }
+    }
+
+    /// The report of a match abandoned in the 70th minute because of the home side, and of the away
+    /// side too with `away_fell_short`, says so with `body`, in a league and in a cup alike.
+    fn assert_the_report_says_why_it_ended(away_fell_short: bool, body: &str) {
+        let home = [scorer("p-alice", "Alice", 10)];
+        for competition in [FixtureCompetition::League, FixtureCompetition::Cup] {
+            let case = format!("{competition:?}");
+            let article = match_report_article(&MatchReportFacts {
+                abandonment: Some(Abandonment {
+                    minute: 70,
+                    home_fell_short: true,
+                    away_fell_short,
+                }),
+                ..facts("fix1", competition, (0, 3), (&home, &[]), 5, "2025-06-15")
+            });
+
+            assert_eq!(
+                article.headline_key.as_deref(),
+                Some("be.news.matchReport.headline.abandoned"),
+                "{case}"
+            );
+            assert_eq!(
+                article.body_key,
+                Some(format!("be.news.matchReport.bodyAbandoned.{body}")),
+                "{case}"
+            );
+            let param = |name: &str| article.i18n_params.get(name).map(String::as_str);
+            assert_eq!(param("minute"), Some("70"), "{case}");
+            assert_eq!(param("shortSide"), Some("Alpha FC"), "{case}");
+            assert!(param("scorersData").unwrap().contains("Alice"), "{case}");
+            assert_eq!(article.player_ids, ["p-alice"], "{case}");
+        }
+    }
+
+    /// Given a match awarded to the away side because the home side ran out of players,
+    /// When the report is written,
+    /// Then it says the home side ended it, and when, and still lists who scored.
+    #[test]
+    fn a_report_of_an_abandoned_match_says_who_ran_out_of_players() {
+        assert_the_report_says_why_it_ended(false, "oneShort");
+    }
+
+    /// Given a match both sides ran out of players in,
+    /// When the report is written,
+    /// Then it says that both did, and when, and still lists who scored.
+    #[test]
+    fn a_report_of_an_abandoned_match_says_when_both_sides_ran_out_of_players() {
+        assert_the_report_says_why_it_ended(true, "bothShort");
     }
 
     #[test]

@@ -123,7 +123,7 @@ fn watch_after_minute_30(
                     })
                     .expect("a change of shape is always accepted");
             }
-            let minute = state.step_minute(&mut rng);
+            let minute = state.step_minute(&mut rng).unwrap();
             if past_the_red {
                 minute.events.iter().for_each(&mut watch);
             }

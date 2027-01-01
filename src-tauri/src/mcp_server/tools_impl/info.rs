@@ -1139,6 +1139,7 @@ mod competition_mirror_tests {
                 goals: 0,
                 scorers: &[],
             },
+            abandonment: None,
         });
 
         let item = read_after_rollover(game, report);

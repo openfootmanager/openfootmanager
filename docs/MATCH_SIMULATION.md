@@ -77,7 +77,21 @@ When the ball reaches the attacking box, a shot is taken. This is every shot but
 
 The shooter is any outfield player on the pitch, weighted by the line he plays in: 1.0 for a forward, 0.25 for a midfielder, 0.09 for a defender (`SHOT_WEIGHT_*` in `shared.rs`, which gives their source and what they assume). An outfielder who has gone in goal is left out. The striker of a 4-5-1 of equals so scores about 38% of its goals, and `engine/tests/goal_share_tests.rs` pins the shares.
 
-If no goalkeeper is on the pitch, the first player still on it in lineup order stands in goal. He faces every shot, penalty and shootout kick until he leaves or a keeper comes on. If he leaves, the same rule picks his replacement. Both engines count his minutes in goal for the clean sheet. On a save, `ShotSaved` keeps the shooter as the primary player and names the stand-in as the secondary player. A regular keeper's saves keep the secondary player empty.
+#### Who stands in goal
+
+In a live match nothing goes on while a side has no goalkeeper on the pitch: no minute is played, no interval ends and no shootout begins (`LiveMatchState::needs_a_keeper`). Only a match that the final whistle has decided ends with an empty goal. `step_minute` refuses with `be.error.liveMatch.noKeeper` and changes nothing. A goalkeeper sent off in the middle of a minute ends the play of that minute. Somebody then goes in goal before the next one, either a reserve goalkeeper as a substitute or an outfielder from the pitch (`MatchCommand::PutInGoal`):
+
+- The outfielder keeps his own attributes and plays at his goalkeeping familiarity. He takes the goalkeeper's slot, and the gap is in the line he came from.
+- A reserve goalkeeper who comes on later takes the goal from him, whoever makes way. The outfielder goes back to the line and slot he left, so the gap is now where the player who made way was. If somebody has already come on in the outfielder's old place, he plays where that player did.
+- A reserve goalkeeper who comes on for an outfielder while nobody is in goal takes the goalkeeper's slot as well, and the gap is where the player who made way was.
+- Both are still rated as what they were before.
+- A reserve goalkeeper who had come on in an outfield line is no stand-in when he goes in goal: nobody takes the goal from him, no place is kept for him, and he is rated as a goalkeeper from then on. Until then he is rated in the line he plays in.
+- A computer side brings on its reserve goalkeeper while it has a substitution left, and otherwise puts in the outfielder with the most handling, reflexes and positioning together, the first by id of equals (`LiveMatchState::order_a_stand_in`).
+- The goal of the user's own side is his to fill, and the match waits for him (see [Losing a Player](#losing-a-player)). Nobody does it for him, except where nobody can ask: a match he only watches, and one that is played out without him (`LiveMatchSession::run_to_completion`), where the AI does it as for its own side.
+
+The instant engine has no manager to ask, so there the first player still on the pitch, in lineup order, stands in goal.
+
+Both engines count a stand-in's minutes in goal for the clean sheet. On a save, `ShotSaved` keeps the shooter as the primary player and names the stand-in as the secondary player. A regular keeper's saves keep the secondary player empty.
 
 The assister is a midfielder on the pitch other than the shooter, or any other teammate when there is none. A shooter left alone on the pitch has no assist.
 
@@ -102,6 +116,12 @@ The card rates are calibrated against CIES Football Observatory Monthly Report n
 5. **Injury** — 3% chance per foul that the fouled player is injured.
 
 Sent-off players are excluded from all future player selection for their team.
+
+### Serious injuries
+
+The engine only reports that a player is hurt. How badly is rolled by `ofm_core` the moment it happens (`turn/match_injuries.rs`), on the injury's own seeded stream, and the roll after the match gives the same injury again. An injury of 8 days or more is serious: the live session takes the player off (`LiveMatchState::take_off_injured`) on either side and in every match, watched or not. A lighter one lets him play on.
+
+A player off injured is off the pitch as a player sent off is (`is_on_the_pitch` is the one test), and his minutes end there. Unlike a player sent off, he can be replaced. The snapshot lists the two apart, as `sent_off` and `injured_off`.
 
 #### A player out of position
 
@@ -290,13 +310,45 @@ PreKickOff → FirstHalf → HalfTime → SecondHalf → FullTime
                                                                             PenaltyShootout → Finished
 ```
 
+Any phase of play can also go straight to `Finished`, when the match is abandoned.
+
+### Losing a Player
+
+When a player of the manager's own side goes off seriously injured or is sent off in a live match, the match stops at that minute, at every speed. The session names everyone he lost in the minute's `MinuteResult::incidents`, and `step_many` ends there however many minutes were asked for. Nothing stops for a lighter injury, for the other side, in a match he only watches, or when nothing more is to be played (a decided or an abandoned match).
+
+The match screen then asks him what to do (`IncidentPrompt.tsx`), once for everyone lost in that minute:
+
+| He lost | What he can do |
+|---|---|
+| An outfielder, injured | Make a substitution, or play on with the players left |
+| An outfielder, sent off | Make a substitution, change the shape, or continue |
+| His goalkeeper | Bring on a reserve goalkeeper, or put an outfielder in goal. When no reserve goalkeeper can come on, putting an outfielder in goal is the main button, with a substitution second |
+
+The first two can be dismissed, and the match goes on at the speed it had. The last one can't while the goal is empty. It is read from the snapshot (`home_needs_keeper`, `away_needs_keeper`) and not from the minute's result, so it is there again when the match is reopened. The snapshot also lists the bench players a substitution would bring on now (`home_can_come_on`, `away_can_come_on`), so the screen offers nothing the engine refuses. It recommends nobody.
+
+### An abandoned match
+
+A side needs seven players on the pitch (`MIN_PLAYERS_ON_THE_PITCH`, Law 3). Players sent off and players off injured both count against it. When a side has fewer, the match ends in that minute, even if the side still has a substitution left (`LiveMatchState::abandon_for_a_short_side`). It holds for every match of the live engine, watched or not, and for AI agents.
+
+- **The score.** The other side wins 3-0, or keeps its lead if that is more than three goals: 2-2 and 4-1 become 3-0, and 5-1 stays (`awarded_score`). When both sides fall short in the same minute nobody is awarded the win and the score stands.
+- **A cup tie** goes to the side awarded the win, with no extra time and no shootout. If both fell short at a level score, the home side goes through, as in a tie neither side could start.
+- **A shootout** that has begun goes on: the rule is about play. A side that falls short in the last minute before it never reaches it.
+- **The players** keep what they did. Goals, cards, minutes, ratings and clean sheets come from the match as it was played, so the scorers can differ from the score.
+
+The match ends with one `MatchAbandoned` event for each side that fell short. The stored report keeps the event, and `MatchResult::abandonment()` reads from it which side it was and when. The inbox message, the news report and the match screens all use that. The rest of the game sees a played match with the awarded score: the table, form, morale, the fans, the board and the gate money. A level score is stored with no shootout, which `competition_completion` accepts for an abandoned match.
+
+The rule draws no random number, so a match in which nobody falls short plays as it did. The instant engine does not have it; no match of a career is played there.
+
 ### Commands
+
+A match that is over (finished, or decided by a final whistle) takes no command: each is refused with `be.error.liveMatch.matchOver`, and nobody on a bench can come on.
 
 Users (and AI) can inject commands between minutes:
 
 - **Substitute** — swap a player on the pitch with a bench player (max 5 subs per match)
-- **ChangeFormation** — change the team's formation (e.g. "4-3-3" → "3-5-2"). Players stay in their line while the new shape has room for them; a line with too many passes its best-suited player one line toward the line that is short, so a back five takes its extra defender from midfield and a gap two lines away is filled through the middle. A change to the same shape moves nobody, and the eleven is regrouped back to front so player i keeps slot i.
+- **ChangeFormation** — change the team's formation (e.g. "4-3-3" → "3-5-2"). Players stay in their line while the new shape has room for them; a line with too many passes its best-suited player one line toward the line that is short, so a back five takes its extra defender from midfield and a gap two lines away is filled through the middle. A player off injured whom nobody has replaced goes to the line where the new shape still has a place, so whoever comes on for him plays there. A change to the same shape moves nobody, and the eleven is regrouped back to front so player i keeps slot i.
 - **ChangePlayStyle** — switch between the 6 play styles
+- **PutInGoal**: put an outfield player who is on the pitch in goal ([who stands in goal](#who-stands-in-goal)). Refused for a player off the pitch (`be.error.liveMatch.playerNotOnPitch`) and while the side has a goalkeeper on (`be.error.liveMatch.keeperAlreadyOn`)
 - **SetFreeKickTaker / SetCornerTaker / SetPenaltyTaker / SetCaptain** — assign set piece roles
 
 ### Stamina Depletion
@@ -305,16 +357,15 @@ In live mode, player condition depletes each minute based on `fatigue_per_minute
 
 ### In-match penalties
 
-In a live match, a penalty awarded during play is taken by the side's designated penalty taker while that player is on the pitch. Otherwise, or when the taker has been sent off or substituted off, it goes to a forward. With no forward left it goes to a midfielder, then a defender, and the goalkeeper takes it only when nobody else is left. The instant engine picks a forward or, if none is left, any available player. Both engines leave the stand-in out of the automatic draw while a teammate can take the kick.
+In a live match, a penalty awarded during play is taken by the side's designated penalty taker while that player is on the pitch. Otherwise, or when the taker has been sent off, gone off injured or been substituted, it goes to a forward. With no forward left it goes to a midfielder, then a defender, and the goalkeeper takes it only when nobody else is left. The instant engine picks a forward or, if none is left, any available player. Both engines leave the stand-in out of the automatic draw while a teammate can take the kick.
 
 ### Penalty Shootout
 
 If a match is drawn after extra time (when allowed), a penalty shootout is resolved:
 - 5 rounds of alternating penalties, home first. Within them, the shootout ends as soon as one side can no longer catch up, even mid-round: its remaining kicks, all scored, would still leave it behind (the Laws of the Game). The away side can then end one kick short
 - If still tied, sudden death rounds continue until one team leads after equal attempts: a sudden-death round is always completed
-- Each side kicks in an order fixed at the final whistle: the players on the pitch who were not sent off, with the designated penalty taker first, then the rest by penalty skill (shooting + composure, what the kick uses), and the goalkeeper last. Everyone kicks once before anyone kicks twice: the order carries on through sudden death and wraps to the top only after the last kicker has kicked
+- Each side kicks in an order fixed at the final whistle: the players still on the pitch, neither sent off nor off injured, with the designated penalty taker first, then the rest by penalty skill (shooting + composure, what the kick uses), and the goalkeeper last. Everyone kicks once before anyone kicks twice: the order carries on through sudden death and wraps to the top only after the last kicker has kicked
 - Both sides use only as many kickers as the side with fewer players on the pitch; the side with more drops the end of its order
-- A side with nobody left on the pitch does not hold the other side to nobody: the other then kicks in its full order
 - No substitutions are allowed from the final whistle of extra time, so the players who kick are the ones on the pitch when it blew
 - Before the first kick, a manager may reorder their own side with `MatchCommand::SetShootoutOrder` (every eligible player, reordered; the players past the kicker count sit out). AI managers keep the automatic order. The live session shows a manager only their own side's order (`PenaltyShootoutSnapshot.home_order` / `away_order`); the opponent's stays hidden until each kick is taken
 
@@ -354,6 +405,7 @@ immediately when the match changes under him:
 | 60' | experience ≥ 70 |
 | 113' | every manager — the last look before penalties |
 | A sending-off, either side | every manager, that minute |
+| One of his own goes off injured and nobody can come on | every manager, that minute |
 | A goal, either way | `Reactive` always; `Visionary` when it went against him |
 | Nobody left in goal | every manager, every minute, ahead of everything else |
 
@@ -364,13 +416,16 @@ starter crosses the line.
 ### What he decides
 
 **Substitutions** (one per evaluation, in this order):
-1. No available goalkeeper on the pitch — a bench keeper comes on for the most spent outfielder,
-   forwards first. He keeps `Position::Goalkeeper` rather than inheriting the vacated slot.
-2. Any starter below the fatigue threshold (55 − experience×10 from 75', 45 − experience×8 from
+1. Nobody in goal, or an outfielder standing in: a bench keeper comes on, for a player off injured
+   if there is one and otherwise for the most spent outfielder, forwards first. He goes in goal
+   rather than into the vacated slot. With no bench keeper or no substitution left, an outfielder
+   goes in goal if nobody is there.
+2. A player off injured: the best player on the bench for his line comes on, at once.
+3. Any starter below the fatigue threshold (55 − experience×10 from 75', 45 − experience×8 from
    60', otherwise 35) — replaced in kind.
-3. Chasing — two goals down at any checkpoint, one goal down from 60'. A forward comes on for the
+4. Chasing — two goals down at any checkpoint, one goal down from 60'. A forward comes on for the
    most spent defender or midfielder, never breaking up a back four below three.
-4. Protecting a lead from 80' — a defender comes on for the most spent forward, always leaving one
+5. Protecting a lead from 80' — a defender comes on for the most spent forward, always leaving one
    up front.
 
 Who comes off is whoever has least left to give. Two players within 10 condition points look
@@ -411,9 +466,9 @@ The `ofm_core/turn/` bridge is the only place the conversion is allowed to live 
    eight saved starters are still available; every other club goes through
    `ai_select_starting_xi()`, a reputation-driven policy that rotates for freshness. A club
    with too few fit players to fill the formation makes the shortfall up from its injured
-   list rather than fielding a short side. A club with nobody at all forfeits 3-0,
-   and the match goes down as 0-0 when neither has anyone (`turn/forfeit.rs`): the engine is
-   never given an empty side. When it is the player's own
+   list rather than fielding a short side. A club that still cannot field seven
+   forfeits 3-0, and the match goes down as 0-0 when neither can (`turn/forfeit.rs`): the engine
+   would [abandon](#an-abandoned-match) such a match in its first minute. When it is the player's own
    match, no live session opens and `matchday::finish_forfeited_matchday_with_capture()`
    finishes the day instead. The builder also maps
    positions, play styles, roles, the nine tactical dials, and all 19 attributes + traits.

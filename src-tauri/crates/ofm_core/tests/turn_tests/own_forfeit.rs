@@ -1,4 +1,4 @@
-//! The match of the player's own club when a side has nobody to field (#806): it is forfeited like
+//! The match of the player's own club when a side cannot field seven (#806): it is forfeited like
 //! any other, and the player is told once.
 
 use domain::league::{FixtureStatus, UnplayedReason};
@@ -78,6 +78,26 @@ fn the_players_club_forfeits_when_it_has_nobody() {
 #[test]
 fn the_players_club_is_awarded_the_match_when_the_opponent_has_nobody() {
     let mut game = match_day_with_nobody_at(&["team2"]);
+
+    turn::process_day(&mut game);
+
+    assert_own_match_forfeited(&game, (3, 0), "be.msg.matchForfeited.subject.opponent");
+}
+
+/// Given the player's match today, and six players left at the opponent
+/// When the day is processed
+/// Then the match is won 3-0 as a forfeit: it is not left standing because six can be picked
+#[test]
+fn the_players_club_is_awarded_the_match_when_the_opponent_has_six() {
+    let mut game = game_before_the_users_match();
+    let mut kept = 0;
+    game.players.retain(|player| {
+        if player.team_id.as_deref() != Some("team2") {
+            return true;
+        }
+        kept += 1;
+        kept <= 6
+    });
 
     turn::process_day(&mut game);
 

@@ -18,6 +18,8 @@ interface Labelled {
 const STAYS_OPEN = () => {};
 
 type DialogProps = (NamedBy | Labelled) & {
+  /** `alertdialog` for one that interrupts with something that has to be answered. */
+  role?: "dialog" | "alertdialog";
   /**
    * Escape, and a backdrop click when `dismissOnBackdrop`, ask for this. A refusal is the caller's.
    * Left out for a dialog that can't be closed yet (a save in flight, with `busy`): nothing to ask.
@@ -43,6 +45,7 @@ type DialogProps = (NamedBy | Labelled) & {
  * Dialogs differ in what they show, never in how they behave for a keyboard or a screen reader.
  */
 export function Dialog({
+  role = "dialog",
   labelledBy,
   label,
   describedBy,
@@ -84,9 +87,10 @@ export function Dialog({
           onClose?.();
       }}
     >
+      {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: both roles support aria-modal; the rule can't read one that is a prop. */}
       <div
         ref={panelRef}
-        role="dialog"
+        role={role}
         aria-modal="true"
         aria-labelledby={labelledBy}
         aria-label={label}

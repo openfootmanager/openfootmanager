@@ -93,6 +93,7 @@ function snapshotWithBench(bench: EnginePlayerData[]): MatchSnapshot {
     home_yellows: {},
     away_yellows: {},
     sent_off: [],
+    injured_off: [],
   } as unknown as MatchSnapshot;
 }
 

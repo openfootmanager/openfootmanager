@@ -2423,6 +2423,30 @@
       "orderFailed": "Urutanmu tidak dapat diatur. Coba lagi."
     },
     "fullTime": "Waktu Penuh",
+    "abandoned": {
+      "title": "Pertandingan dihentikan",
+      "oneShort": "Pemain {{team}} di lapangan kurang dari tujuh pada menit ke-{{minute}}, jadi kemenangan diberikan kepada {{opponent}}.",
+      "bothShort": "Pemain kedua tim di lapangan kurang dari tujuh pada menit ke-{{minute}}, jadi skor tetap berlaku.",
+      "recordsCount": "Gol, kartu, dan menit bermain tetap dihitung untuk para pemain."
+    },
+    "incident": {
+      "injured": "{{minute}}′ {{player}} cedera dan tidak bisa melanjutkan",
+      "sentOff": "{{minute}}′ {{player}} diusir dari lapangan",
+      "emptyGoal": "Tidak ada yang menjaga gawang",
+      "keeperNeeded": "Pertandingan tidak bisa dilanjutkan tanpa penjaga gawang.",
+      "noReserveKeeper": "Tidak ada penjaga gawang cadangan yang bisa masuk, jadi pemain lain harus menjaga gawang.",
+      "withoutASubstitution": "Tanpa pergantian, {{players}} pemain melanjutkan pertandingan.",
+      "youPlayOnWith": "{{players}} pemain melanjutkan pertandingan.",
+      "noSubstitutionsLeft": "Tidak ada pergantian tersisa: {{players}} pemain melanjutkan pertandingan.",
+      "nobodyCanComeOn": "Tidak ada yang bisa masuk: {{players}} pemain melanjutkan pertandingan.",
+      "bringOn": "Masukkan {{player}}",
+      "bringOnAReserveKeeper": "Masukkan penjaga gawang cadangan",
+      "putInGoal": "Tempatkan pemain lapangan di gawang",
+      "whoGoesInGoal": "Siapa yang menjaga gawang?",
+      "confirmInGoal": "Tempatkan {{player}} di gawang",
+      "changeShape": "Ubah susunan",
+      "playOnWith": "Lanjut dengan {{players}} pemain"
+    },
     "ft": "FT",
     "firstHalfEvents": "Peristiwa Babak Pertama",
     "noMajorEvents": "Tidak ada peristiwa besar.",
@@ -2722,7 +2746,8 @@
       "Corner": "Tendangan Sudut",
       "FreeKick": "Tendangan Bebas",
       "Foul": "Pelanggaran",
-      "PenaltyAwarded": "Penalti Diberikan"
+      "PenaltyAwarded": "Penalti Diberikan",
+      "MatchAbandoned": "Pertandingan Dihentikan"
     },
     "commentary": {
       "Goal": {
@@ -2949,6 +2974,13 @@
           "0": "Selesai — waktu penuh!",
           "1": "Wasit mengakhiri pertandingan."
         }
+      },
+      "MatchAbandoned": {
+        "headline": "PERTANDINGAN DIHENTIKAN",
+        "lines": {
+          "0": "Pemain {{team}} kurang dari tujuh. Wasit mengakhiri pertandingan.",
+          "1": "Wasit menghentikan pertandingan: {{team}} tidak lagi punya tujuh pemain."
+        }
       }
     },
     "matchReport": "Laporan Pertandingan",
@@ -3113,8 +3145,9 @@
         "fixtureNotFound": "Jadwal yang dipilih tidak dapat ditemukan.",
         "fixtureNotScheduled": "Pertandingan ini tidak lagi dijadwalkan dan tidak dapat dimainkan.",
         "fixtureNotToday": "Pertandingan ini tidak dijadwalkan untuk hari ini.",
-        "emptySquad": "Salah satu tim tidak memiliki pemain yang tersedia, sehingga pertandingan tidak dapat dimainkan.",
+        "emptySquad": "Salah satu tim tidak bisa menurunkan tujuh pemain, sehingga pertandingan tidak dapat dimainkan.",
         "maxSubstitutionsReached": "Pergantian pemain maksimum tercapai",
+        "matchOver": "Pertandingan sudah selesai: tidak ada lagi perubahan yang bisa dilakukan.",
         "preMatchSwapTooLate": "Pergantian pra-pertandingan hanya diizinkan sebelum kick-off",
         "cannotSubstituteSentOffPlayer": "Tidak dapat mengganti pemain yang dikeluarkan",
         "noSubstitutionsForShootout": "Tidak ada pergantian pemain setelah babak tambahan selesai: adu penalti diambil oleh pemain yang ada di lapangan saat peluit akhir.",
@@ -3124,6 +3157,8 @@
         "notYourSide": "Kamu hanya bisa memberi instruksi kepada timmu sendiri.",
         "shootoutOrderNotEligible": "Urutan penendang harus memuat setiap pemainmu yang berhak menendang tepat satu kali.",
         "playerNotOnPitch": "Pemain tidak berada di lapangan",
+        "noKeeper": "Salah satu tim tidak punya penjaga gawang di lapangan. Pertandingan berlanjut setelah ada yang menjaga gawang.",
+        "keeperAlreadyOn": "Sudah ada penjaga gawang di lapangan",
         "playerAlreadySubstitutedOff": "Pemain sudah diganti",
         "playerNotOnBench": "Pemain tidak berada di bangku cadangan",
         "playerNotInStartingXi": "Pemain tidak berada di Starting XI",
@@ -3465,9 +3500,17 @@
           "neither": "Pertandingan Tidak Dimainkan: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
         },
         "body": {
-          "us": "Bos, kita tidak punya siapa pun untuk diturunkan melawan {{opponent}}, jadi kita kalah WO. Hasil yang dicatat: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "opponent": "Bos, {{opponent}} tidak punya siapa pun untuk diturunkan, jadi mereka kalah WO. Kemenangan milik kita: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "neither": "Bos, baik kita maupun {{opponent}} tidak punya siapa pun untuk diturunkan, jadi pertandingan tidak dimainkan. Hasil yang dicatat: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+          "us": "Bos, kita tidak bisa menurunkan tujuh pemain melawan {{opponent}}, jadi kita kalah WO. Hasil yang dicatat: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Bos, {{opponent}} tidak bisa menurunkan tujuh pemain, jadi mereka kalah WO. Kemenangan milik kita: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Bos, baik kita maupun {{opponent}} tidak bisa menurunkan tujuh pemain, jadi pertandingan tidak dimainkan. Hasil yang dicatat: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
+      "matchAbandoned": {
+        "subject": "Pertandingan Dihentikan: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+        "body": {
+          "us": "Bos, pemain kita di lapangan kurang dari tujuh, jadi wasit menghentikan pertandingan pada menit ke-{{minute}}. Hasil yang dicatat: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Bos, pemain {{opponent}} di lapangan kurang dari tujuh, jadi wasit menghentikan pertandingan pada menit ke-{{minute}}. Kemenangan milik kita: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "both": "Bos, pemain kita maupun {{opponent}} di lapangan kurang dari tujuh, jadi wasit menghentikan pertandingan pada menit ke-{{minute}}. Skor tetap berlaku: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
       "staffAdvice": {
@@ -4071,7 +4114,8 @@
             "0": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Imbang",
             "1": "{{home}} dan {{away}} Berbagi Poin",
             "2": "Kebuntuan di Kandang {{home}}"
-          }
+          },
+          "abandoned": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Pertandingan Dihentikan"
         },
         "body0": "Dalam aksi Pekan {{matchday}}, pertandingan berakhir {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. Hasil ini dapat berdampak pada klasemen liga seiring berjalannya musim.\n\nGol: {{scorers}}",
         "body1": "Pertandingan berakhir {{home}} {{homeGoals}} - {{awayGoals}} {{away}} dalam laga Pekan {{matchday}}. Kedua tim tampil maksimal dalam pertarungan yang menarik.\n\nGol: {{scorers}}",
@@ -4079,6 +4123,10 @@
         "body0.noScorers": "Dalam aksi Pekan {{matchday}}, pertandingan berakhir {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. Hasil ini dapat berdampak pada klasemen liga seiring berjalannya musim.",
         "body1.noScorers": "Pertandingan berakhir {{home}} {{homeGoals}} - {{awayGoals}} {{away}} dalam laga Pekan {{matchday}}. Kedua tim tampil maksimal dalam pertarungan yang menarik.",
         "body2.noScorers": "Pekan {{matchday}} menyuguhkan duel seru lainnya saat {{home}} menghadapi {{away}} ({{homeGoals}}-{{awayGoals}}). Para suporter disuguhi pertandingan yang kompetitif.",
+        "bodyAbandoned": {
+          "oneShort": "Pertandingan {{home}} melawan {{away}} dihentikan pada menit ke-{{minute}} karena pemain {{shortSide}} di lapangan kurang dari tujuh. Hasil yang dicatat: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}",
+          "bothShort": "Pertandingan {{home}} melawan {{away}} dihentikan pada menit ke-{{minute}} karena pemain kedua tim di lapangan kurang dari tujuh. Skor tetap berlaku: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}"
+        },
         "scorer": "{{player}} ({{minute}}', {{team}})",
         "scorersSection": "\n\nGol: {{scorers}}",
         "reportFriendly": {

@@ -137,7 +137,12 @@ fn session_at_the_shootout(managed: Option<&str>) -> LiveMatchSession {
         ) {
             session.match_state.test_set_score(0, 0);
         }
-        session.step();
+        if let Some(side) = session.user_side
+            && let Some(order) = session.match_state.order_a_stand_in(side)
+        {
+            session.apply_command(order).unwrap();
+        }
+        session.step().unwrap();
     }
     session
 }

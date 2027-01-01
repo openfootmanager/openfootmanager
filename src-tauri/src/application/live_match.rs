@@ -73,7 +73,10 @@ pub fn finish_observed_live_match(
     // report always describes a completed match.
     if !session.is_finished() {
         info!("[cmd] finish_live_match: match not finished, running to completion");
-        session.play_out_unmanaged();
+        if let Err(refusal) = session.play_out_unmanaged() {
+            state.set_live_match(session);
+            return Err(refusal);
+        }
     }
 
     let fixture_index = session.fixture_index;
@@ -433,9 +436,9 @@ pub fn step_live_match(
                     return Ok::<_, String>(None);
                 }
                 Ok(Some(if minutes <= 1 {
-                    vec![session.step()]
+                    vec![session.step()?]
                 } else {
-                    session.step_many(minutes)
+                    session.step_many(minutes)?
                 }))
             })
             .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())??;
@@ -573,18 +576,19 @@ pub fn live_roles_after_substitutions(
 
 /// Sets the order the user's own side takes its shootout kicks in, for a caller that names no side
 /// and so can only ever set its own. Refused if another career is active. Only the MCP tool asks:
-/// the screen sends its order as a match command.
+/// the screen sends its order as a match command. Answers with that side too, read at the same
+/// moment: a match finished right after would turn an order already taken into an error.
 #[cfg(feature = "mcp")]
 pub fn set_own_shootout_order(
     state: &StateManager,
     career: Career,
     player_ids: Vec<String>,
-) -> Result<engine::MatchSnapshot, String> {
+) -> Result<(engine::MatchSnapshot, Option<engine::Side>), String> {
     state
         .with_live_match(|session| {
             career.check_token(session.career_token)?;
             session.set_own_shootout_order(player_ids)?;
-            Ok::<engine::MatchSnapshot, String>(session.snapshot())
+            Ok::<_, String>((session.snapshot(), session.user_side))
         })
         .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())?
 }
@@ -601,6 +605,18 @@ pub fn get_match_snapshot(state: &StateManager) -> Result<engine::MatchSnapshot,
     );
 
     Ok(snapshot)
+}
+
+/// The match in progress and the side the user manages in it, as [`live_match_user_side`] has it,
+/// read at the same moment. An agent's tool that read them one after the other could find the match
+/// finished in between, and would answer a step already played with an error.
+#[cfg(feature = "mcp")]
+pub fn snapshot_with_user_side(
+    state: &StateManager,
+) -> Result<(engine::MatchSnapshot, Option<engine::Side>), String> {
+    state
+        .with_live_match(|session| (session.snapshot(), session.user_side))
+        .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())
 }
 
 /// The side the user manages in the match in progress, or `None` for one the user only watches (a

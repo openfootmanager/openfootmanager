@@ -25,7 +25,8 @@ it("highlights the managed side's formation and play style", () => {
       isRunning
       transitioning={false}
       isFinished={false}
-      showSubPanel={false}
+      held={false}
+      pauseRef={{ current: null }}
       subsClosed={false}
       onTogglePause={vi.fn()}
       onSelectPace={vi.fn()}
@@ -46,4 +47,44 @@ it("highlights the managed side's formation and play style", () => {
       "forced-colors:bg-[ButtonFace]",
     );
   }
+});
+
+/** Given a match abandoned by the away side, when key events are listed, then that is one of them. */
+it("lists that the match was abandoned among the key events", () => {
+  render(
+    <MatchSidebar
+      snapshot={makeSnapshot()}
+      userSide={null}
+      isSpectator
+      importantEvents={[
+        {
+          minute: 71,
+          event_type: "MatchAbandoned",
+          side: "Away",
+          zone: "Midfield",
+          player_id: null,
+          secondary_player_id: null,
+        },
+      ]}
+      homeTeam={{ name: "Alpha FC", short_name: "ALP" }}
+      awayTeam={{ name: "Beta FC", short_name: "BET" }}
+      pace="normal"
+      isRunning={false}
+      transitioning
+      isFinished
+      held={false}
+      pauseRef={{ current: null }}
+      subsClosed={false}
+      onTogglePause={vi.fn()}
+      onSelectPace={vi.fn()}
+      onStep={vi.fn()}
+      onToggleSubPanel={vi.fn()}
+      onFormationChange={vi.fn()}
+      onPlayStyleChange={vi.fn()}
+      shapeFailure={null}
+    />,
+  );
+
+  const list = screen.getByRole("region", { name: "match.keyEvents" });
+  expect(list).toHaveTextContent("71'match.eventTypes.MatchAbandonedBET");
 });
