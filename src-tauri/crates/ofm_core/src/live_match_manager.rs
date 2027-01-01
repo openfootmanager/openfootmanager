@@ -868,7 +868,7 @@ impl LiveMatchSession {
                 // reads it: a reserve keeper going in goal for an outfielder takes the
                 // goalkeeper's slot, not the outfielder's.
                 let slot = slots
-                    .get(arrival.off_index)
+                    .get(arrival.slot_index)
                     .map(|slot| slot_at_simulated_line(slot, arrival.position));
                 Some(match slot {
                     Some(slot) => self.intended_role_at(on, &slot),

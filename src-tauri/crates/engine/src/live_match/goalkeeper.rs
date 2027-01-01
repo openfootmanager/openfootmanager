@@ -535,9 +535,13 @@ mod tests {
             })
             .unwrap();
         let players = &state.team(Side::Home).players;
-        let arrived = players.iter().find(|player| player.id == on).unwrap();
-        assert_eq!(predicted[0].as_ref().unwrap().position, arrived.position);
-        arrived.position
+        let slot = players.iter().position(|player| player.id == on).unwrap();
+        let predicted = predicted[0].as_ref().unwrap();
+        assert_eq!(
+            (predicted.slot_index, predicted.position),
+            (slot, players[slot].position)
+        );
+        players[slot].position
     }
 
     fn keepers(state: &LiveMatchState) -> Vec<&str> {
@@ -609,7 +613,7 @@ mod tests {
         }
 
         let last = predicted[1].as_ref().unwrap();
-        assert_eq!((last.off_index, last.position), (1, Position::Defender));
+        assert_eq!((last.slot_index, last.position), (1, Position::Defender));
         let made = &state.team(Side::Home).players[1];
         assert_eq!(
             (made.id.as_str(), made.position),
@@ -631,6 +635,20 @@ mod tests {
 
             assert_eq!(keepers(&state), ["h_sub_gk"], "for {off}");
         }
+    }
+
+    /// Given an injured keeper whose goal is still empty,
+    /// When the reserve keeper comes on for a forward,
+    /// Then he takes the keeper's slot, and the answer asked beforehand names it.
+    #[test]
+    fn a_reserve_keeper_for_a_forward_is_told_he_takes_the_empty_goal() {
+        let mut state = kick_off();
+        state.take_off_injured(Side::Home, "h_gk");
+
+        let plays = substitute(&mut state, "h_fwd0", "h_sub_gk");
+
+        assert_eq!(plays, Position::Goalkeeper);
+        assert_eq!(state.team(Side::Home).players[0].id, "h_sub_gk");
     }
 
     /// Given a defender in goal for a keeper who is off, by a red card or injured,
@@ -684,7 +702,7 @@ mod tests {
         let predicted = state.arrivals_in_order(Side::Home, &plan);
 
         let last = predicted[1].as_ref().unwrap();
-        assert_eq!((last.off_index, last.position), (2, Position::Defender));
+        assert_eq!((last.slot_index, last.position), (2, Position::Defender));
     }
 
     /// Given a defender in goal for a keeper sent off, and a midfielder who then comes on for him,

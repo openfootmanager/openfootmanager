@@ -8,7 +8,7 @@ use super::{LiveMatchState, MatchPhase, SubstitutionRecord};
 /// the position he plays there and the role he keeps in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SubstituteArrival {
-    pub off_index: usize,
+    pub slot_index: usize,
     pub position: Position,
     pub role: PlayerRole,
 }
@@ -171,8 +171,15 @@ impl LiveMatchState {
         } += 1;
 
         self.record_substitution(side, player_off_id, player_on_id);
+        // Asked last: a goalkeeper who takes the goal over has changed places since he came on.
+        let slot_index = self
+            .team_ref(side)
+            .players
+            .iter()
+            .position(|player| player.id == player_on_id)
+            .unwrap_or(off_idx);
         Ok(SubstituteArrival {
-            off_index: off_idx,
+            slot_index,
             position,
             role,
         })
