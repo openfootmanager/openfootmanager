@@ -17,7 +17,7 @@ use super::{LiveMatchState, MatchPhase, MinuteResult};
 impl LiveMatchState {
     /// Whether the match goes on from here: not once it is finished, nor at a final whistle that
     /// has decided it.
-    pub(super) fn has_more_to_play(&self) -> bool {
+    pub fn has_more_to_play(&self) -> bool {
         let level = self.home_score == self.away_score;
         match self.phase {
             MatchPhase::Finished => false,
@@ -47,6 +47,7 @@ impl LiveMatchState {
             possession: Side::Home,
             ball_zone: Zone::Midfield,
             is_finished: false,
+            incidents: Vec::new(),
         }
     }
 
@@ -76,6 +77,7 @@ impl LiveMatchState {
             possession: Side::Away,
             ball_zone: Zone::Midfield,
             is_finished: false,
+            incidents: Vec::new(),
         }
     }
 
@@ -103,6 +105,7 @@ impl LiveMatchState {
             possession: Side::Home,
             ball_zone: Zone::Midfield,
             is_finished: false,
+            incidents: Vec::new(),
         }
     }
 
@@ -129,6 +132,7 @@ impl LiveMatchState {
                 possession: Side::Home,
                 ball_zone: Zone::Midfield,
                 is_finished: false,
+                incidents: Vec::new(),
             }
         } else {
             // Match decided in normal time
@@ -160,6 +164,7 @@ impl LiveMatchState {
                 possession: self.possession,
                 ball_zone: Zone::Midfield,
                 is_finished: false,
+                incidents: Vec::new(),
             }
         } else {
             self.phase = MatchPhase::Finished;
@@ -255,6 +260,7 @@ impl LiveMatchState {
             possession: self.possession,
             ball_zone: self.ball_zone,
             is_finished: self.phase == MatchPhase::Finished,
+            incidents: Vec::new(),
         }
     }
 
@@ -317,6 +323,7 @@ impl LiveMatchState {
             possession: self.possession,
             ball_zone: self.ball_zone,
             is_finished: true,
+            incidents: Vec::new(),
         }
     }
 }

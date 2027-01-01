@@ -165,6 +165,24 @@ pub struct MinuteResult {
     pub possession: Side,
     pub ball_zone: Zone,
     pub is_finished: bool,
+    /// The players the manager lost this minute and has to answer for, when the match goes on.
+    /// Filled by the host, which knows whose side is managed and how bad an injury is: the engine
+    /// leaves it empty.
+    #[serde(default)]
+    pub incidents: Vec<MatchIncident>,
+}
+
+/// A player of the manager's own side who has left the pitch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MatchIncident {
+    pub kind: IncidentKind,
+    pub player_id: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum IncidentKind {
+    SeriousInjury,
+    SentOff,
 }
 
 // ---------------------------------------------------------------------------

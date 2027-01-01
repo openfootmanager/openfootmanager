@@ -322,6 +322,40 @@ fn the_ai_replaces_every_seriously_injured_player_it_can() {
     assert!(replaced > 5, "only {replaced} replaced");
 }
 
+/// Given live matches the user manages at home, and the same ones watched as a spectator,
+/// When each is played on in steps of more minutes than a half has,
+/// Then every step of a live one ends at the minute his side lost a player, or at a phase that
+///      needs him, and a spectator's ends at nothing else than the phase.
+#[test]
+fn a_long_step_stops_at_the_minute_the_manager_loses_a_player() {
+    for (mode, stops_for_losses) in [(MatchMode::Live, true), (MatchMode::Spectator, false)] {
+        let mut stopped_for_a_loss = 0;
+        for seed in 0..20 {
+            let mut session =
+                live_match_manager::kick_off_live_match(&mut game(seed), 0, mode, false)
+                    .expect("the fixture starts");
+            while !session.is_finished() {
+                let order = session.match_state.order_a_stand_in(Side::Home);
+                if let Some(order) = order.filter(|_| mode == MatchMode::Live) {
+                    session.apply_command(order).unwrap();
+                }
+                let minutes = session.step_many(500).unwrap();
+                let (last, earlier) = minutes.split_last().unwrap();
+                assert!(earlier.iter().all(|minute| minute.incidents.is_empty()));
+                stopped_for_a_loss += u32::from(!last.incidents.is_empty());
+                assert!(
+                    !last.incidents.is_empty()
+                        || last.is_finished
+                        || last.phase == engine::MatchPhase::HalfTime,
+                    "seed {seed}: stopped at minute {} for nothing",
+                    last.minute
+                );
+            }
+        }
+        assert_eq!(stopped_for_a_loss > 0, stops_for_losses, "{mode:?}");
+    }
+}
+
 /// Given matches in which players are seriously hurt,
 /// When each is played unwatched, and again watched ten minutes at a time,
 /// Then the two reports are the same.

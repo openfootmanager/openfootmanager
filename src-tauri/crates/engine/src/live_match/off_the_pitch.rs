@@ -21,8 +21,13 @@ impl LiveMatchState {
         true
     }
 
+    /// Whether `player_id` has been taken off the pitch injured.
+    pub fn went_off_injured(&self, player_id: &str) -> bool {
+        self.injured_off.contains_key(player_id)
+    }
+
     pub(super) fn was_sent_off(&self, player_id: &str) -> bool {
-        self.off_the_pitch.contains(player_id) && !self.injured_off.contains_key(player_id)
+        self.off_the_pitch.contains(player_id) && !self.went_off_injured(player_id)
     }
 }
 

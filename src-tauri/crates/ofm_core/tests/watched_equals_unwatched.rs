@@ -222,6 +222,10 @@ fn scripted_live_match(
             .min(until_next_command)
             .max(1);
         session.step_many(budget).unwrap();
+        // The user's own goal is his to fill.
+        if let Some(order) = session.match_state.order_a_stand_in(Side::Home) {
+            session.apply_command(order).unwrap();
+        }
     }
     played(session)
 }

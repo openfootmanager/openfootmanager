@@ -26,8 +26,8 @@ use domain::player::{Player, Position as DomainPosition};
 use domain::team::{MatchRoles, PlayerRole as DomainPlayerRole};
 use engine::ai::{self, AiPersonality, AiProfile};
 use engine::{
-    EventType, LiveMatchState, MatchCommand, MatchConfig, MatchEvent, MatchPhase, MatchReport,
-    MatchSnapshot, MinuteResult, Side, TeamData,
+    EventType, IncidentKind, LiveMatchState, MatchCommand, MatchConfig, MatchEvent, MatchIncident,
+    MatchPhase, MatchReport, MatchSnapshot, MinuteResult, Side, TeamData,
 };
 
 const LIVE_MATCH_NO_LEAGUE_ERROR: &str = "be.error.liveMatch.noLeague";
@@ -223,11 +223,13 @@ impl LiveMatchSession {
         }
     }
 
-    /// `minute` with everyone it hurt badly off the pitch. It is the last of the match when that, or
-    /// a red card, leaves a side too short to play on: nobody on the touchline has a say first.
+    /// `minute` with everyone it hurt badly off the pitch, and whom the manager lost in it. It is
+    /// the last of the match when that, or a red card, leaves a side too short to play on: nobody
+    /// on the touchline has a say first.
     fn end_the_minute(&mut self, mut minute: MinuteResult) -> MinuteResult {
         self.take_off_the_seriously_injured(&minute.events);
         let Some(mut abandoned) = self.match_state.abandon_for_a_short_side() else {
+            minute.incidents = self.incidents_for_the_manager(&minute.events);
             return minute;
         };
         minute.events.append(&mut abandoned.events);
@@ -235,6 +237,39 @@ impl LiveMatchSession {
             events: minute.events,
             ..abandoned
         }
+    }
+
+    /// Whom the manager's side lost in a minute with these `events`, in the order it happened: what
+    /// the match stops for, so nobody when it does not go on. Only a live match has a side of his
+    /// (`user_side_of`).
+    fn incidents_for_the_manager(&self, events: &[MatchEvent]) -> Vec<MatchIncident> {
+        let mut incidents: Vec<MatchIncident> = Vec::new();
+        if !self.match_state.has_more_to_play() {
+            return incidents;
+        }
+        for event in events
+            .iter()
+            .filter(|event| Some(event.side) == self.user_side)
+        {
+            let Some(player_id) = event.player_id.as_deref() else {
+                continue;
+            };
+            let kind = match event.event_type {
+                EventType::RedCard | EventType::SecondYellow => IncidentKind::SentOff,
+                EventType::Injury if self.match_state.went_off_injured(player_id) => {
+                    IncidentKind::SeriousInjury
+                }
+                _ => continue,
+            };
+            // He can be hurt twice in the minute he goes off.
+            if incidents.iter().all(|other| other.player_id != player_id) {
+                incidents.push(MatchIncident {
+                    kind,
+                    player_id: player_id.to_string(),
+                });
+            }
+        }
+        incidents
     }
 
     /// Everyone the minute hurt badly enough leaves the pitch, on either side and in every match.
@@ -259,7 +294,8 @@ impl LiveMatchSession {
     /// Callers decide what to do from the last result, so batching straight through half time
     /// would leave the last result reading "second half" and the half-time team talk would never
     /// be offered. Stopping on the transition means a caller sees the same sequence of decision
-    /// points it would have seen stepping a minute at a time.
+    /// points it would have seen stepping a minute at a time. For the same reason it stops after a
+    /// minute in which the manager's side lost a player (`MinuteResult::incidents`).
     ///
     /// A minute the engine refuses ends the call too. The minutes played before it are returned, or
     /// the caller would never hear of them; the refusal is the answer to the next call.
@@ -278,7 +314,8 @@ impl LiveMatchSession {
                 Err(refusal) => return Err(refusal),
             };
             let finished = result.is_finished;
-            let needs_manager = result.phase != starting_phase && phase_needs_manager(result.phase);
+            let needs_manager = !result.incidents.is_empty()
+                || (result.phase != starting_phase && phase_needs_manager(result.phase));
             results.push(result);
             if finished || needs_manager {
                 break;
@@ -1614,6 +1651,7 @@ mod tests {
             possession: snapshot.possession,
             ball_zone: snapshot.ball_zone,
             is_finished: false,
+            incidents: Vec::new(),
         }
     }
 
@@ -1649,6 +1687,98 @@ mod tests {
         );
         assert!(last.is_finished && session.match_state.is_finished());
         assert_eq!((last.home_score, last.away_score), (3, 0));
+    }
+
+    /// Who was lost in `minute`, and how.
+    fn lost(minute: &engine::MinuteResult) -> Vec<(engine::IncidentKind, &str)> {
+        minute
+            .incidents
+            .iter()
+            .map(|incident| (incident.kind, incident.player_id.as_str()))
+            .collect()
+    }
+
+    /// The first of `side`'s players an injury in this match takes off, and the first it does not.
+    fn badly_and_slightly_hurt(
+        session: &super::LiveMatchSession,
+        side: engine::Side,
+    ) -> (String, String) {
+        let players = session.match_state.team(side).players.iter();
+        let (badly, slightly): (Vec<String>, Vec<String>) = players
+            .map(|player| player.id.clone())
+            .partition(|id| session.injuries.end_the_match_of(id));
+        (badly[0].clone(), slightly[0].clone())
+    }
+
+    /// Given a live match the user manages at home,
+    /// When in one minute a player of his is badly hurt twice over, another takes a knock, a third
+    ///      is sent off and one of the other side is badly hurt,
+    /// Then the minute reports the injured one and then the man sent off, each once, and nobody
+    ///      else.
+    #[test]
+    fn a_minute_reports_everyone_the_managers_side_lost() {
+        use engine::{EventType, IncidentKind, Side};
+        let mut session = formation_role_fixture();
+        session.user_side = Some(Side::Home);
+        session.step().unwrap();
+        let (badly, slightly) = badly_and_slightly_hurt(&session, Side::Home);
+        let (theirs, _) = badly_and_slightly_hurt(&session, Side::Away);
+        let hurt = [
+            (Side::Home, badly.as_str()),
+            (Side::Away, theirs.as_str()),
+            (Side::Home, badly.as_str()),
+            (Side::Home, slightly.as_str()),
+        ];
+        let mut minute = minute_hurting(&session, &hurt);
+        let players = &session.match_state.team(Side::Home).players;
+        let dismissed = players
+            .iter()
+            .map(|player| player.id.clone())
+            .find(|id| *id != badly && *id != slightly)
+            .unwrap();
+        session.match_state.test_send_off(&dismissed);
+        minute.events.push(
+            engine::MatchEvent::new(1, EventType::RedCard, Side::Home, engine::Zone::Midfield)
+                .with_player(&dismissed),
+        );
+
+        let minute = session.end_the_minute(minute);
+
+        assert_eq!(
+            lost(&minute),
+            [
+                (IncidentKind::SeriousInjury, badly.as_str()),
+                (IncidentKind::SentOff, dismissed.as_str()),
+            ]
+        );
+    }
+
+    /// Given a match the user manages that full time has decided, or that is abandoned in that
+    ///       minute, or one he only watches,
+    /// When a player of his side is badly hurt,
+    /// Then the minute reports nobody: there is nothing for him to do about it.
+    #[test]
+    fn a_minute_reports_nobody_when_the_manager_has_nothing_to_decide() {
+        use engine::{MatchPhase, Side};
+        for case in ["decided", "abandoned", "watched"] {
+            let mut session = formation_role_fixture();
+            session.user_side = (case != "watched").then_some(Side::Home);
+            session.step().unwrap();
+            let hurt = if case == "abandoned" {
+                leave_seven_with_one_to_be_hurt(&mut session, Side::Home)
+            } else {
+                badly_and_slightly_hurt(&session, Side::Home).0
+            };
+            if case == "decided" {
+                session.match_state.test_set_phase(MatchPhase::FullTime);
+            }
+            let minute = minute_hurting(&session, &[(Side::Home, &hurt)]);
+
+            let minute = session.end_the_minute(minute);
+
+            assert!(session.match_state.went_off_injured(&hurt), "{case}");
+            assert!(lost(&minute).is_empty(), "{case}");
+        }
     }
 
     /// Given two sides with seven left each,
