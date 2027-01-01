@@ -24,19 +24,22 @@ const CUP_WINNER_FINISH: u32 = 2;
 
 /// A club with a place in a continental cup by its results.
 #[derive(Debug)]
-struct Qualifier {
+struct Qualifier<'a> {
     club: String,
+    /// The competition whose results earned the place.
+    source: &'a League,
     /// Its position in the final table, the champion's being 1, or [`CUP_WINNER_FINISH`].
     finish: u32,
 }
 
 /// Adds `qualifier` to `qualified`. A club that qualifies twice keeps its better finish.
-fn add_with_best_finish(qualified: &mut Vec<Qualifier>, qualifier: Qualifier) {
+fn add_with_best_finish<'a>(qualified: &mut Vec<Qualifier<'a>>, qualifier: Qualifier<'a>) {
     match qualified
         .iter_mut()
         .find(|known| known.club == qualifier.club)
     {
-        Some(known) => known.finish = known.finish.min(qualifier.finish),
+        Some(known) if qualifier.finish < known.finish => *known = qualifier,
+        Some(_) => {}
         None => qualified.push(qualifier),
     }
 }
@@ -183,7 +186,7 @@ fn inferred_field(game: &Game, competition: &League, results: Results) -> Vec<St
             .is_some_and(|region| feeder_regions.contains(region))
     };
 
-    let mut qualified: Vec<Qualifier> = Vec::new();
+    let mut qualified: Vec<Qualifier<'_>> = Vec::new();
 
     // The first division of each feeder country is its lowest-priority league.
     let mut first_division: BTreeMap<&str, &League> = BTreeMap::new();
@@ -199,12 +202,17 @@ fn inferred_field(game: &Game, competition: &League, results: Results) -> Vec<St
         };
         first_division.entry(country).or_insert(competition);
     }
-    for league in first_division.values() {
+    for &source in first_division.values() {
         for (finish, club) in (1..)
-            .zip(results.final_order(game, league))
+            .zip(results.final_order(game, source))
             .take(CONTINENTAL_LEAGUE_SLOTS)
         {
-            add_with_best_finish(&mut qualified, Qualifier { club, finish });
+            let qualifier = Qualifier {
+                club,
+                source,
+                finish,
+            };
+            add_with_best_finish(&mut qualified, qualifier);
         }
     }
 
@@ -217,8 +225,12 @@ fn inferred_field(game: &Game, competition: &League, results: Results) -> Vec<St
             continue;
         }
         if let Some(club) = results.cup_winner(game, competition) {
-            let finish = CUP_WINNER_FINISH;
-            add_with_best_finish(&mut qualified, Qualifier { club, finish });
+            let qualifier = Qualifier {
+                club,
+                source: competition,
+                finish: CUP_WINNER_FINISH,
+            };
+            add_with_best_finish(&mut qualified, qualifier);
         }
     }
 
@@ -226,7 +238,7 @@ fn inferred_field(game: &Game, competition: &League, results: Results) -> Vec<St
     fill_places(game, competition, qualified, seen, results)
 }
 
-fn clubs_of(qualified: &[Qualifier]) -> std::collections::HashSet<String> {
+fn clubs_of(qualified: &[Qualifier<'_>]) -> std::collections::HashSet<String> {
     qualified
         .iter()
         .map(|qualifier| qualifier.club.clone())
@@ -325,7 +337,7 @@ fn finish_by_rule(rule: &BerthRule, index: usize) -> u32 {
 }
 
 /// The clubs a single competition's results award to `target` via its berths.
-fn berth_winners(game: &Game, source: &League, target_id: &str) -> Vec<Qualifier> {
+fn berth_winners<'a>(game: &Game, source: &'a League, target_id: &str) -> Vec<Qualifier<'a>> {
     let mut winners = Vec::new();
     for berth in source
         .berths
@@ -334,8 +346,11 @@ fn berth_winners(game: &Game, source: &League, target_id: &str) -> Vec<Qualifier
     {
         let clubs = evaluate_berth_rule(game, source, &berth.rule, Results::SeasonEnding);
         for (index, club) in clubs.into_iter().enumerate() {
-            let finish = finish_by_rule(&berth.rule, index);
-            winners.push(Qualifier { club, finish });
+            winners.push(Qualifier {
+                club,
+                source,
+                finish: finish_by_rule(&berth.rule, index),
+            });
         }
     }
     winners
@@ -345,7 +360,7 @@ fn berth_winners(game: &Game, source: &League, target_id: &str) -> Vec<Qualifier
 /// winners for this target, then give out the places as the inferred path does,
 /// so a thin field still fills its bracket.
 pub fn berth_qualified_entrants(game: &Game, target: &League) -> Vec<String> {
-    let mut qualified: Vec<Qualifier> = Vec::new();
+    let mut qualified: Vec<Qualifier<'_>> = Vec::new();
     for source in &game.competitions {
         for winner in berth_winners(game, source, &target.id) {
             add_with_best_finish(&mut qualified, winner);
@@ -362,6 +377,8 @@ struct EarnedPlace {
     /// Index among the targets, the most prestigious first.
     target: usize,
     finish: u32,
+    /// Index of the competition whose results earned it.
+    source: usize,
 }
 
 pub(super) struct BerthFieldOptions<'a, S, E> {
@@ -412,9 +429,13 @@ where
         .collect();
 
     let mut best: HashMap<String, EarnedPlace> = HashMap::new();
-    let mut consider = |club: &str, target: &str, finish: u32| {
+    let mut consider = |club: &str, target: &str, finish: u32, source: usize| {
         if let Some(&target) = rank.get(target) {
-            let place = EarnedPlace { target, finish };
+            let place = EarnedPlace {
+                target,
+                finish,
+                source,
+            };
             let slot = best.entry(club.to_string()).or_insert(place);
             *slot = (*slot).min(place);
         }
@@ -431,11 +452,11 @@ where
             let clubs = winners(index, source, &berth.rule);
             for (rank_in_rule, winner) in clubs.into_iter().enumerate() {
                 let finish = finish_by_rule(&berth.rule, rank_in_rule);
-                consider(&winner, &berth.target, finish);
+                consider(&winner, &berth.target, finish, index);
                 if options.follow_fallback
                     && let Some(fallback) = &berth.fallback_to
                 {
-                    consider(&winner, fallback, finish);
+                    consider(&winner, fallback, finish, index);
                 }
                 if emitted.insert(winner.clone()) {
                     order.push(winner);
@@ -444,12 +465,16 @@ where
         }
     }
 
-    let mut raw: HashMap<String, Vec<Qualifier>> = HashMap::new();
+    let mut raw: HashMap<String, Vec<Qualifier<'_>>> = HashMap::new();
     for club in order {
-        if let Some(&EarnedPlace { target, finish }) = best.get(&club) {
-            raw.entry(targets[target].id.clone())
+        if let Some(&place) = best.get(&club) {
+            raw.entry(targets[place.target].id.clone())
                 .or_default()
-                .push(Qualifier { club, finish });
+                .push(Qualifier {
+                    club,
+                    source: &competitions[place.source],
+                    finish: place.finish,
+                });
         }
     }
 
@@ -579,7 +604,7 @@ fn clubs_drawn_ahead_of<'a>(
 fn fill_places(
     game: &Game,
     competition: &League,
-    mut qualified: Vec<Qualifier>,
+    mut qualified: Vec<Qualifier<'_>>,
     seen: std::collections::HashSet<String>,
     results: Results,
 ) -> Vec<String> {
@@ -594,7 +619,11 @@ fn fill_places(
         .map(|team| (team.id.as_str(), team.reputation))
         .collect();
     if qualified.len() > field_size {
-        qualified = best_by_finish(qualified, field_size, &reputations);
+        let regions: std::collections::HashSet<String> = feeders(game, competition)
+            .into_iter()
+            .map(|source| region_of(game, source))
+            .collect();
+        qualified = best_by_finish(game, qualified, field_size, &regions, &reputations);
     }
     let mut field: Vec<String> = qualified
         .into_iter()
@@ -633,20 +662,46 @@ fn by_reputation(
     reputation(b).cmp(&reputation(a)).then_with(|| a.cmp(b))
 }
 
-/// The clubs that get the `places` of a cup more have qualified for: champions first, then
-/// runners-up, and so on. Reputation only decides between clubs with the same finish.
-fn best_by_finish(
-    mut qualified: Vec<Qualifier>,
+/// The region `source` sends clubs from: its own or, when its author gave it none, its country's.
+fn region_of(game: &Game, source: &League) -> String {
+    source.region_id.clone().unwrap_or_else(|| {
+        game.region_for_country(source.country_id.as_deref().unwrap_or_default())
+    })
+}
+
+/// The clubs that get the `places` of a cup more have qualified for.
+///
+/// Each of the `regions` whose results lead into the cup has an even share of the places, so no
+/// continent takes them all. The shares come from the results that feed the cup and not from the
+/// clubs in its last edition, which can have left a continent out. In each region the champions
+/// come first, then the runners-up, and so on; reputation only decides between clubs with the same
+/// finish. The places left over, because they do not divide evenly or a region has too few clubs,
+/// go to the best of the rest in the same order.
+fn best_by_finish<'a>(
+    game: &Game,
+    mut qualified: Vec<Qualifier<'a>>,
     places: usize,
+    regions: &std::collections::HashSet<String>,
     reputations: &std::collections::HashMap<&str, u32>,
-) -> Vec<Qualifier> {
+) -> Vec<Qualifier<'a>> {
     qualified.sort_by(|a, b| {
         a.finish
             .cmp(&b.finish)
             .then_with(|| by_reputation(reputations, &a.club, &b.club))
     });
-    qualified.truncate(places);
-    qualified
+
+    let share = places / regions.len().max(1);
+    let mut considered: std::collections::HashMap<String, usize> = Default::default();
+    let (mut chosen, rest): (Vec<_>, Vec<_>) = qualified.into_iter().partition(|qualifier| {
+        let of_the_region = considered
+            .entry(region_of(game, qualifier.source))
+            .or_default();
+        *of_the_region += 1;
+        *of_the_region <= share
+    });
+    let left_over = places.saturating_sub(chosen.len());
+    chosen.extend(rest.into_iter().take(left_over));
+    chosen
 }
 
 #[cfg(test)]
@@ -1223,6 +1278,145 @@ mod tests {
         assert_eq!(
             field_at_a_seasons_end(&game),
             ["br-2", "eng-2", "eng-3", "eng-1", "br-1", "best-known"]
+        );
+    }
+
+    /// Two European countries with all the best-known clubs, and Brazil.
+    const EUROPE_BETTER_KNOWN: [FinalTable<'static>; 3] = [
+        ("ENG", &[("eng-1", 950), ("eng-2", 940), ("eng-3", 930)]),
+        ("ES", &[("es-1", 920), ("es-2", 910), ("es-3", 900)]),
+        ("BR", &[("br-1", 300), ("br-2", 200), ("br-3", 100)]),
+    ];
+
+    /// Given a cup of four fed by two continents, one of which has all the best-known clubs
+    /// When a season's end draws it
+    /// Then each continent has two clubs in it, its best finishers
+    #[test]
+    fn each_continent_keeps_its_places() {
+        let game = cup_fed_by(4, &EUROPE_BETTER_KNOWN);
+
+        assert_eq!(
+            field_at_a_seasons_end(&game),
+            ["eng-1", "es-1", "br-1", "br-2"]
+        );
+    }
+
+    /// Given the same countries, each drawn for its next season already
+    /// When the cup is drawn on a day between season ends
+    /// Then each continent has two clubs in it
+    #[test]
+    fn each_continent_keeps_its_places_in_a_cup_drawn_on_a_day() {
+        let game = with_the_next_season_drawn(cup_fed_by(4, &EUROPE_BETTER_KNOWN));
+
+        assert_eq!(field_on_a_day(&game), ["eng-1", "es-1", "br-1", "br-2"]);
+    }
+
+    /// Given the same countries in a package whose leagues have no berths
+    /// When a season's end draws the cup
+    /// Then each continent has two clubs in it
+    #[test]
+    fn each_continent_keeps_its_places_in_a_cup_without_berths() {
+        let game = without_berths(cup_fed_by(4, &EUROPE_BETTER_KNOWN));
+
+        assert_eq!(
+            continental_qualified_entrants(&game, &game.competitions[0]),
+            ["eng-1", "es-1", "br-1", "br-2"]
+        );
+    }
+
+    /// Given a career whose cup was all European last season
+    /// When the next edition is drawn, at a season's end and on a day between them
+    /// Then South America has its two places again
+    #[test]
+    fn a_continent_gets_back_the_places_it_lost_in_a_running_career() {
+        let mut game = cup_fed_by(4, &EUROPE_BETTER_KNOWN);
+        game.competitions[0].participant_ids = ["eng-1", "eng-2", "eng-3", "es-1"]
+            .map(String::from)
+            .to_vec();
+        let expected = ["eng-1", "es-1", "br-1", "br-2"];
+
+        assert_eq!(field_at_a_seasons_end(&game), expected);
+        assert_eq!(field_on_a_day(&with_the_next_season_drawn(game)), expected);
+    }
+
+    /// Given two continents, one of which has a single qualified club for its two places
+    /// When the cup is drawn
+    /// Then the best club left of the other continent gets the free place
+    #[test]
+    fn a_continent_with_too_few_clubs_leaves_its_place_to_the_other() {
+        let game = cup_fed_by(
+            4,
+            &[
+                ("ENG", &[("eng-1", 900), ("eng-2", 700)]),
+                ("ES", &[("es-1", 850), ("es-2", 800), ("es-3", 999)]),
+                ("BR", &[("br-1", 100)]),
+            ],
+        );
+
+        assert_eq!(
+            field_at_a_seasons_end(&game),
+            ["eng-1", "es-1", "es-2", "br-1"]
+        );
+    }
+
+    /// Given five places for two continents, which do not divide evenly
+    /// When the cup is drawn
+    /// Then each has two, and the fifth goes to the best finisher left: Europe's third champion,
+    ///      before its better-known runners-up
+    #[test]
+    fn an_odd_place_goes_to_the_best_finisher_left() {
+        let game = cup_fed_by(
+            5,
+            &[
+                ("ENG", &[("eng-1", 950), ("eng-2", 940)]),
+                ("ES", &[("es-1", 920), ("es-2", 910)]),
+                ("FR", &[("fr-1", 500), ("fr-2", 490)]),
+                ("BR", &[("br-1", 300), ("br-2", 200), ("br-3", 100)]),
+            ],
+        );
+
+        assert_eq!(
+            field_at_a_seasons_end(&game),
+            ["eng-1", "es-1", "fr-1", "br-1", "br-2"]
+        );
+    }
+
+    /// Given a cup of six fed by Europe and South America, in a world where Asia has a league that
+    ///       sends it nobody
+    /// When the cup is drawn
+    /// Then the two continents have three places each
+    #[test]
+    fn a_continent_that_does_not_feed_the_cup_has_no_share_of_it() {
+        let mut game = cup_fed_by(
+            6,
+            &[
+                ("ENG", &[("eng-1", 950), ("eng-2", 940), ("eng-3", 930)]),
+                ("ES", &[("es-1", 920), ("es-2", 910), ("es-3", 900)]),
+                ("BR", &[("br-1", 300), ("br-2", 200), ("br-3", 100)]),
+                ("JP", &[("jp-1", 999), ("jp-2", 998)]),
+            ],
+        );
+        game.competitions[4].berths.clear();
+
+        assert_eq!(
+            field_at_a_seasons_end(&game),
+            ["eng-1", "eng-2", "es-1", "br-1", "br-2", "br-3"]
+        );
+    }
+
+    /// Given a package whose leagues name their countries and no region
+    /// When the cup is drawn
+    /// Then each continent has its two places all the same
+    #[test]
+    fn a_league_without_a_region_counts_for_its_countrys_continent() {
+        let mut game = cup_fed_by(4, &EUROPE_BETTER_KNOWN);
+        for league in &mut game.competitions {
+            league.region_id = None;
+        }
+
+        assert_eq!(
+            field_at_a_seasons_end(&game),
+            ["eng-1", "es-1", "br-1", "br-2"]
         );
     }
 }
