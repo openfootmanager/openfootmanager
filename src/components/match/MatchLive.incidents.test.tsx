@@ -21,8 +21,11 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({
-    t: (key: string, options?: Record<string, unknown>) =>
-      options && !("defaultValue" in options) ? `${key} ${JSON.stringify(options)}` : key,
+    // The second argument is a default text where a screen passes a string.
+    t: (key: string, options?: Record<string, unknown> | string) =>
+      typeof options === "object" && !("defaultValue" in options)
+        ? `${key} ${JSON.stringify(options)}`
+        : key,
     i18n: { language: "en" },
   }),
 }));
