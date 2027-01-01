@@ -159,7 +159,7 @@ pub fn match_set_shootout_order<R: tauri::Runtime>(
     ctx: Arc<McpContext<R>>,
     player_ids: Vec<String>,
 ) -> Result<MatchSnapshot, String> {
-    let snapshot = crate::application::live_match::set_own_shootout_order(
+    let (snapshot, own_side) = crate::application::live_match::set_own_shootout_order(
         &ctx.state_manager,
         ofm_core::state::Career::Active,
         player_ids,
@@ -170,7 +170,6 @@ pub fn match_set_shootout_order<R: tauri::Runtime>(
         let _ = ctx.app_handle.emit("game-state-changed", ());
     }
 
-    let own_side = crate::application::live_match::live_match_user_side(&ctx.state_manager)?;
     Ok(snapshot_view(&snapshot, own_side))
 }
 

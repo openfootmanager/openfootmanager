@@ -576,18 +576,19 @@ pub fn live_roles_after_substitutions(
 
 /// Sets the order the user's own side takes its shootout kicks in, for a caller that names no side
 /// and so can only ever set its own. Refused if another career is active. Only the MCP tool asks:
-/// the screen sends its order as a match command.
+/// the screen sends its order as a match command. Answers with that side too, read at the same
+/// moment: a match finished right after would turn an order already taken into an error.
 #[cfg(feature = "mcp")]
 pub fn set_own_shootout_order(
     state: &StateManager,
     career: Career,
     player_ids: Vec<String>,
-) -> Result<engine::MatchSnapshot, String> {
+) -> Result<(engine::MatchSnapshot, Option<engine::Side>), String> {
     state
         .with_live_match(|session| {
             career.check_token(session.career_token)?;
             session.set_own_shootout_order(player_ids)?;
-            Ok::<engine::MatchSnapshot, String>(session.snapshot())
+            Ok::<_, String>((session.snapshot(), session.user_side))
         })
         .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())?
 }
