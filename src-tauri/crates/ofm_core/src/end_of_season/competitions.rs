@@ -159,23 +159,22 @@ fn needs_world_cup_draw(game: &Game, year: i32) -> bool {
             .any(|cup| crate::world_cup::is_world_cup_finals(cup) && cup.season == year as u32)
 }
 
-/// Whether this year's qualifying is on file and its finals were never drawn. An older version drew
-/// them only for the year a season ended in, so a December season end left the next summer's out.
-fn owes_this_years_finals(game: &Game) -> bool {
-    let year = game.clock.today().year();
-    needs_world_cup_draw(game, year)
-        && game.competitions.iter().any(|campaign| {
-            crate::world_cup::is_world_cup_qualifying(campaign) && campaign.season == year as u32
-        })
+/// The year, this one or one before it, whose qualifying is on file and whose finals were never
+/// drawn. An older version drew them only for the year a season ended in, so a December season end
+/// left the next summer's out. A season that ends on 31 December is renewed a year after them.
+fn owed_finals_year(game: &Game) -> Option<i32> {
+    let this_year = game.clock.today().year();
+    game.competitions
+        .iter()
+        .filter(|campaign| crate::world_cup::is_world_cup_qualifying(campaign))
+        .filter_map(|campaign| i32::try_from(campaign.season).ok())
+        .filter(|year| *year <= this_year && needs_world_cup_draw(game, *year))
+        .max()
 }
 
-/// The year whose finals a draw today is for: this one while its finals are owed, else `next`.
+/// The year whose finals a draw today is for: the one whose finals are owed, else `next`.
 fn finals_year(game: &Game, next: i32) -> i32 {
-    if owes_this_years_finals(game) {
-        game.clock.today().year()
-    } else {
-        next
-    }
+    owed_finals_year(game).unwrap_or(next)
 }
 
 /// A move can skip both the December and spring screens. The old country's
@@ -192,10 +191,10 @@ pub(super) fn draw_after_move(game: &mut Game, closing: &HashSet<String>) {
 ///
 /// The manager's own season end draws them when it comes by August, the last month in which a new
 /// career stages finals, and so does that of a country he has left. From September they wait for
-/// the next season end, and are played after it.
+/// the next season end, and are played after it, in the new year too.
 pub(crate) fn draw_overdue_finals(game: &mut Game) {
     let today = game.clock.today();
-    if today.month() > LAST_SUMMER_MONTH || !owes_this_years_finals(game) {
+    if today.month() > LAST_SUMMER_MONTH || owed_finals_year(game) != Some(today.year()) {
         return;
     }
     let left = game.world_year.decided_by.clone();
@@ -244,9 +243,8 @@ fn finish_world_cup_cycle(game: &mut Game, year: i32) -> WorldCupCycle {
         // out; settle whatever remains (the last matchday, the playoff) so the
         // field is derived from a finished campaign, not a truncated one.
         // Seeded per year so a reloaded save settles to the same field.
-        crate::world_cup::settle_outstanding_qualifying(game);
         let host = crate::world_cup::host_for_year(game, year);
-        crate::world_cup::qualified_field_from_game(
+        crate::world_cup::field_of_outstanding_qualifying(
             game,
             crate::world_cup::FORMAT_48.field,
             host.as_deref(),
@@ -668,6 +666,146 @@ mod tests {
         game.competitions.push(campaign);
     }
 
+    /// Eleven players for each of the four entrants of [`add_unfinished_qualifying`].
+    fn add_entrants_squads(game: &mut Game) {
+        for code in ["ES", "FR", "DE", "ENG"] {
+            let id = format!("nt-{}", code.to_lowercase());
+            let eleven =
+                crate::test_support::natural_eleven(&format!("entrant-{code}-"), "abroad", 70);
+            let mut team =
+                domain::national_team::NationalTeam::new(id.clone(), id, code.to_string(), None);
+            team.squad_player_ids = eleven.iter().map(|player| player.id.clone()).collect();
+            game.national_teams.push(team);
+            game.players.extend(eleven);
+        }
+    }
+
+    /// Condition, fitness, morale and days out of each of the entrants' players.
+    fn entrants_state(game: &Game) -> Vec<(u8, u8, u8, Option<u32>)> {
+        let entrants = game.players.iter().filter(|p| p.id.starts_with("entrant-"));
+        entrants
+            .map(|p| {
+                let days_out = p.injury.as_ref().map(|injury| injury.days_remaining);
+                (p.condition, p.fitness, p.morale, days_out)
+            })
+            .collect()
+    }
+
+    /// Given a season that ends in December with three days of qualifiers left for March
+    /// When the season end plays them to draw the finals
+    /// Then the players are as they were, and the rankings are those of matches played in March.
+    #[test]
+    fn qualifiers_settled_before_their_day_do_not_reach_the_players() {
+        let mut game = brazil_in_december();
+        add_unfinished_qualifying(&mut game);
+        add_entrants_squads(&mut game);
+        let before = entrants_state(&game);
+        assert_eq!(before.len(), 44);
+        let mut in_march = game.clone();
+        for date in ["2030-03-24", "2030-03-27", "2030-03-30"] {
+            crate::world_cup::process_world_cup_fixtures_due(&mut in_march, date);
+        }
+        assert_ne!(entrants_state(&in_march), before, "the matches are played");
+
+        renew(&mut game, 2029, "2029-12-05");
+
+        assert_eq!(entrants_state(&game), before);
+        let rankings = |game: &Game| {
+            ["ES", "FR", "DE", "ENG"].map(|code| game.world_history.ranking_points(code))
+        };
+        assert_eq!(rankings(&game), rankings(&in_march));
+    }
+
+    /// Given qualifiers on 24 March, today, and on the two matchdays after it
+    /// When the finals are drawn today
+    /// Then the players carry today's match and neither of the other two.
+    #[test]
+    fn a_qualifier_on_the_day_of_the_draw_still_tires_its_players() {
+        let mut game = calendar_game(at(2030, 3, 24));
+        add_unfinished_qualifying(&mut game);
+        add_entrants_squads(&mut game);
+        let mut only_today = game.clone();
+        crate::world_cup::process_world_cup_fixtures_due(&mut only_today, "2030-03-24");
+
+        draw_finals(&mut game, 2030, &HashSet::new());
+
+        assert_eq!(entrants_state(&game), entrants_state(&only_today));
+    }
+
+    /// Given the first season of a two-season campaign, which ends in May with three days of
+    ///       qualifiers left for June
+    /// When the season end plays them and carries the campaign into the next season
+    /// Then the players are as they were, and the rankings are those of matches played in June.
+    #[test]
+    fn qualifiers_settled_in_the_middle_of_a_campaign_do_not_reach_the_players() {
+        let mut game = calendar_game(at(2029, 5, 20));
+        add_division(&mut game, "eng", "europe", at(2028, 8, 1));
+        add_unfinished_qualifying(&mut game);
+        let campaign = game.competitions.last_mut().unwrap();
+        for fixture in &mut campaign.fixtures {
+            fixture.date = fixture.date.replace("2030-03-", "2029-06-");
+        }
+        add_entrants_squads(&mut game);
+        let before = entrants_state(&game);
+        let mut in_june = game.clone();
+        for date in ["2029-06-24", "2029-06-27", "2029-06-30"] {
+            crate::world_cup::process_world_cup_fixtures_due(&mut in_june, date);
+        }
+        assert_ne!(entrants_state(&in_june), before, "the matches are played");
+
+        renew(&mut game, 2028, "2029-05-19");
+
+        let campaign = game
+            .competitions
+            .iter()
+            .find(|c| crate::world_cup::is_world_cup_qualifying(c))
+            .expect("the campaign goes on");
+        assert!(
+            campaign
+                .fixtures
+                .iter()
+                .all(|f| f.status == FixtureStatus::Completed)
+        );
+        assert_eq!(entrants_state(&game), before);
+        let rankings = |game: &Game| {
+            ["ES", "FR", "DE", "ENG"].map(|code| game.world_history.ranking_points(code))
+        };
+        assert_eq!(rankings(&game), rankings(&in_june));
+    }
+
+    /// Given a manager whose league ends on 5 December and opens again on 3 January
+    /// When the season is renewed on 6 December
+    /// Then the friendlies of that day are given up, and the clubs play again from 13 December.
+    #[test]
+    fn a_rollover_the_day_after_the_last_match_leaves_no_friendly_on_that_day() {
+        let mut game = calendar_game(at(2030, 9, 1));
+        add_division(&mut game, "no", "europe", at(2030, 9, 5));
+        let league = &mut game.competitions[0];
+        league.country_id = Some("NO".into());
+        league.season_start_month = 1;
+        league.season_start_day = 3;
+        crate::competition_test_support::finish(league);
+        assert_eq!(
+            league.fixtures.iter().map(|f| f.date.as_str()).max(),
+            Some("2030-12-05")
+        );
+        game.manager.hire("no-0".into());
+        game.clock.current_date = at(2030, 12, 6);
+
+        renew(&mut game, 2030, "2030-12-05");
+
+        let friendlies: std::collections::BTreeSet<&str> = game.competitions[0]
+            .fixtures
+            .iter()
+            .filter(|f| f.competition == FixtureCompetition::Friendly)
+            .map(|f| f.date.as_str())
+            .collect();
+        assert_eq!(
+            friendlies,
+            std::collections::BTreeSet::from(["2030-12-13", "2030-12-20", "2030-12-27"])
+        );
+    }
+
     fn only_finals(game: &Game) -> &League {
         let mut finals = game
             .competitions
@@ -945,6 +1083,19 @@ mod tests {
         assert_eq!(first_day_of_finals(&game), "2031-01-01");
         assert_eq!(only_finals(&game).season, 2030);
         assert_eq!(only_finals(&game).name, "World Cup 2030");
+    }
+
+    /// Given finals still owed by a career whose league ends on 31 December,
+    /// When the season is renewed on New Year's Day,
+    /// Then they are drawn then, as the finals of the year before.
+    #[test]
+    fn finals_owed_across_new_year_follow_the_season_end() {
+        let mut game = finals_never_drawn("2030-12-31");
+        crate::competition_test_support::finish(&mut game.competitions[0]);
+        game.clock.current_date = at(2031, 1, 1);
+        renew(&mut game, 2030, "2030-12-31");
+        assert_eq!(first_day_of_finals(&game), "2031-01-03");
+        assert_eq!(only_finals(&game).season, 2030);
     }
 
     /// Given a country the manager has left, whose next season opens on the day the finals do,
