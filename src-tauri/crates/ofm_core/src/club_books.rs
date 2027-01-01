@@ -224,6 +224,20 @@ mod tests {
         }
     }
 
+    /// Given a player on loan who is registered to neither side of it
+    /// When the clubs with a stake in him are read
+    /// Then they are the club he is registered to, the lender and the borrower
+    #[test]
+    fn both_sides_of_a_loan_have_a_stake_in_a_player_registered_elsewhere() {
+        let mut away = player("away", "lender", Position::Midfielder, 60, 26, 1_000);
+        lend(&mut away, "borrower", Day::from_ymd(2027, 6, 30).unwrap());
+        away.team_id = Some("elsewhere".to_string());
+
+        let clubs: Vec<&str> = clubs_with_a_stake_in(&away).collect();
+
+        assert_eq!(clubs, ["elsewhere", "lender", "borrower"]);
+    }
+
     /// Given the books of a world, when a player changes club and nobody finds him again, then a
     /// debug build refuses the list of the club he left.
     #[cfg(debug_assertions)]
