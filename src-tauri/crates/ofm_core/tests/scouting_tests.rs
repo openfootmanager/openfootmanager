@@ -1474,6 +1474,28 @@ fn a_shortlisted_prospects_wage_range_holds_what_he_signs_on() {
     );
 }
 
+/// Given a shortlisted prospect whose own offer has run out, and was far under his worth
+/// When the shortlist's wages are asked, and he is then signed
+/// Then the range holds the club's standard wage he signs on, not the offer that ran out
+#[test]
+fn a_prospect_signed_late_is_on_a_wage_inside_his_range() {
+    let (mut game, message_id, action_id, prospect_id) = youth_report_with_a_prospect();
+    apply_youth_recruitment_response(&mut game, &message_id, &action_id, "shortlist").unwrap();
+    let shortlist_id = format!("youth-shortlist-{prospect_id}");
+    let letter = game.messages.iter_mut().find(|one| one.id == shortlist_id);
+    let prospects = letter.unwrap().context.youth_prospects.as_mut().unwrap();
+    prospects[0].stage_wage(20);
+    prospects[0].stage_contract_end(Some("2020-06-30".to_string()));
+    let wage = ofm_core::player_knowledge::youth_prospect_wages(&game, &shortlist_id)[&prospect_id];
+
+    apply_youth_recruitment_response(&mut game, &shortlist_id, &action_id, "sign").unwrap();
+
+    let signed = game.players.iter().find(|player| player.id == prospect_id);
+    let agreed = signed.expect("he signed").wage();
+    assert!(agreed > 20, "he signed on standard terms: {agreed}");
+    assert!(wage.from <= agreed && wage.to.is_some_and(|top| agreed < top));
+}
+
 /// Given a youth report written before reports carried an opinion (its context has none)
 /// When its prospects' opinions are read, and one of them is signed
 /// Then it gives no opinion of any of them, and signing works and writes no scout report

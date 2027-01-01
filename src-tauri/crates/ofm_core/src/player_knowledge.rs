@@ -649,16 +649,25 @@ pub fn youth_prospect_values(game: &Game, message_id: &str) -> HashMap<String, V
 }
 
 /// The weekly wage of each prospect in the youth scouting report `message_id`, by prospect id, for
-/// a list of youngsters: a range until he joins the club, his exact wage from then on. Empty for a
-/// message that is not a youth report.
+/// a list of youngsters: the range of what he would sign on today until he joins the club, his exact
+/// wage from then on. Empty for a message that is not a youth report.
 pub fn youth_prospect_wages(game: &Game, message_id: &str) -> HashMap<String, VisibleExpectedWage> {
     let view = KnowledgeView::of(game);
+    let club = game
+        .teams
+        .iter()
+        .find(|team| Some(&team.id) == game.manager.team_id.as_ref());
+    let today = game.clock.today();
     of_youth_prospects(game, message_id, |player| match view.knowledge(player) {
         PlayerKnowledge::Own => VisibleExpectedWage {
             from: player.wage(),
             to: None,
         },
-        _ => VisibleExpectedWage::range(player.wage()),
+        _ => {
+            let terms =
+                club.and_then(|team| crate::scouting::recruitment_terms(player, team, today));
+            VisibleExpectedWage::range(terms.map_or(player.wage(), |(wage, _)| wage))
+        }
     })
 }
 
