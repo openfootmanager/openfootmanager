@@ -2,8 +2,8 @@ interface RangeInputProps {
   label: string;
   value: number | null;
   onChange: (value: number | null) => void;
-  /** A bound typed beyond it is held there; without one, any whole number from zero up is taken. */
-  max?: number;
+  /** A bound typed beyond it is held there. */
+  max: number;
   /** What the number counts (a currency's symbol), shown in the box and said with its name. */
   unit?: string;
   /** Takes the width it is given, rather than the usual one of a row of boxes. */
@@ -38,7 +38,7 @@ export function RangeInput({ label, value, onChange, max, unit, fill }: RangeInp
         aria-label={unit ? `${label} (${unit})` : label}
         placeholder={label}
         value={value ?? ""}
-        onChange={(event) => onChange(toRangeBound(event.target.value, max ?? Infinity))}
+        onChange={(event) => onChange(toRangeBound(event.target.value, max))}
         className="w-full min-w-0 bg-transparent py-1.5 text-fg focus:outline-hidden placeholder:text-fg-subtle"
       />
     </span>
