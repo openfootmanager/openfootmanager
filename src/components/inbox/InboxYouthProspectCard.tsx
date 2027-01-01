@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import type { JSX } from "react";
 
-import { calcAge, formatDateFull, formatMarketValue, formatWeeklyWage } from "../../lib/helpers";
+import { formatDateFull, formatMarketValue, formatWeeklyWage } from "../../lib/helpers";
 import { countryName } from "../../lib/countries";
 import { visibleTraits } from "../../lib/playerKnowledge";
 import { naturalPositionOf } from "../../lib/positions";
@@ -16,6 +16,7 @@ import { isChooseOptionAction } from "./inboxHelpers";
 
 interface InboxYouthProspectCardProps {
   prospect: GamePlayerData;
+  age: number;
   /**
    * The scout's opinion of his potential (`get_youth_prospect_opinions`); null when the report
    * gave none. His rating and true potential are never shown: the club has only seen a report.
@@ -41,6 +42,7 @@ interface InboxYouthProspectCardProps {
 /** One prospect in a youth scouting report: who he is, the scout's opinion of him, and the choice. */
 export default function InboxYouthProspectCard({
   prospect,
+  age,
   opinion,
   value,
   action,
@@ -79,7 +81,7 @@ export default function InboxYouthProspectCard({
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-500 dark:text-gray-400">
               <span>{t(`common.positions.${prospectPosition}`)}</span>
               <span>
-                {t("common.age")} {calcAge(prospect.date_of_birth)}
+                {t("common.age")} {age}
               </span>
               <span className="inline-flex items-center gap-1">
                 <CountryFlag

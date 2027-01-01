@@ -22,7 +22,7 @@ import { TraitList } from "../TraitBadge";
 import { Card, CardBody, CardGrid, CardHeader, ConditionMeter, ViewSwitch } from "../ui";
 import YouthProspectsTable from "./YouthProspectsTable";
 
-export type YouthProspect = Omit<GamePlayerData, "ovr"> & { age: number; ovr: number };
+export type YouthProspect = Omit<GamePlayerData, "age" | "ovr"> & { age: number; ovr: number };
 
 interface YouthProspectsProps {
   gameState: GameStateData | null;

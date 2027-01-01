@@ -5,7 +5,7 @@ import type { MouseEventHandler } from "react";
 import type { GamePlayerData, LoanOfferData, TransferOfferData } from "../../store/gameStore";
 import { Badge, CountryFlag, PlayerAvatar } from "../ui";
 import ContextMenu from "../ContextMenu";
-import { calcAge, formatMarketValue, formatWeeklyWage, getTeamName } from "../../lib/helpers";
+import { formatMarketValue, formatWeeklyWage, getTeamName, shownAge } from "../../lib/helpers";
 import { type VisibleFigures, visibleRatingText, visibleWageText } from "../../lib/playerKnowledge";
 import { countryName } from "../../lib/countries";
 import {
@@ -246,7 +246,7 @@ export function transferPlayerRowModel(
     visibleOf,
   } = state;
 
-  const age = calcAge(player.date_of_birth);
+  const age = shownAge(player);
   const transferOffersForThisPlayer = getRelevantTransferOffers(player, userTeamId);
   const loanOffersForThisPlayer = getRelevantLoanOffers(player, userTeamId);
   const hasOffersForThisPlayer =

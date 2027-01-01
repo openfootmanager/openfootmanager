@@ -4,7 +4,6 @@ export {
   findNextFixture,
   getActiveCompetitions,
   getClubFixtures,
-  getCompetitionsOnShow,
   getCompetitiveFixtures,
   getFixtureCompetitionName,
   getFixtureDisplayLabel,
@@ -30,7 +29,6 @@ export {
   getContractYearsRemaining,
 } from "./contractUtils";
 export {
-  calcAge,
   formatExactMoney,
   formatFigureOrRange,
   formatMarketValue,
@@ -39,4 +37,5 @@ export {
   formatWeeklyAmount,
   formatWeeklyWage,
   formatWeeklyWageOrRange,
+  shownAge,
 } from "./valueFormatting";

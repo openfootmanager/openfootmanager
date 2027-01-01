@@ -29,9 +29,12 @@ pub fn get_retired_player_internal(
     player_id: &str,
 ) -> Result<ReaderPlayer, String> {
     state
-        .get_game(|game| ofm_core::retirees::find_retiree(game, player_id))
+        .get_game(|game| {
+            let today = game.clock.today();
+            ofm_core::retirees::find_retiree(game, player_id)
+                .map(|player| ReaderPlayer::archived(player, today))
+        })
         .ok_or_else(|| NO_ACTIVE_GAME.to_string())?
-        .map(ReaderPlayer::archived)
         .ok_or_else(|| PLAYER_NOT_FOUND.to_string())
 }
 
@@ -85,6 +88,27 @@ mod tests {
         let state = StateManager::new();
         state.set_game(game);
         state
+    }
+
+    /// Given a retiree whose birthday is today in the game, when his archive profile is read,
+    /// then his age is today's, not the one he retired at.
+    #[test]
+    fn a_retired_profile_gives_his_age_today() {
+        let state = state_with_an_archived_veteran();
+        state
+            .update_game(|game| {
+                let born = game.clock.today();
+                game.retired_players[0].date_of_birth =
+                    born.with_year(born.year() - 41).unwrap().to_iso();
+            })
+            .unwrap();
+
+        assert_eq!(
+            get_retired_player_internal(&state, "p-veteran")
+                .unwrap()
+                .age,
+            Some(41)
+        );
     }
 
     /// Given a retiree with a paid contract, when his archive profile is read,

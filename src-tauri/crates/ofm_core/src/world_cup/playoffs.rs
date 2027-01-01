@@ -1,6 +1,7 @@
 //! World Cup inter-confederation playoff qualification and its two parallel finals.
 
 use super::*;
+use crate::knockout_stage::KnockoutStage;
 
 /// Resolve a single playoff tie through the national-team knockout engine
 /// (regulation → extra time → penalties); returns the advancing nation code.
@@ -153,7 +154,7 @@ pub(super) fn advance_world_cup_playoff(cup: &mut League) {
     if cup.knockout_rounds.len() > rounds_before
         && let Some(finals) = cup.knockout_rounds.last_mut()
     {
-        finals.name = "Final".to_string();
+        finals.name = KnockoutStage::Final.to_string();
     }
 }
 
@@ -269,7 +270,7 @@ fn build_playoff(game: &Game, year: u32, playoff_date: &str, ranked: &[String]) 
         FixtureCompetition::InternationalNation,
     );
     if let Some(preliminaries) = cup.knockout_rounds.last_mut() {
-        preliminaries.name = "Semifinal".to_string();
+        preliminaries.name = KnockoutStage::Semifinal.to_string();
     }
 
     cup

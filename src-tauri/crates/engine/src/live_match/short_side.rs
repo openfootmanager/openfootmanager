@@ -62,10 +62,18 @@ impl LiveMatchState {
             away_is_short,
         );
         self.phase = MatchPhase::Finished;
+        self.penalty_to_take = None;
         Some(MinuteResult {
             events,
             ..self.make_result(true)
         })
+    }
+
+    /// Whether the match cannot go on: nothing more is played, though it is over only once
+    /// `abandon_for_a_short_side` has said so. A match is not started with a side this short, so
+    /// while nobody has left the pitch there is nobody to count.
+    pub(super) fn a_side_is_short(&self) -> bool {
+        !self.off_the_pitch.is_empty() && (self.is_short(Side::Home) || self.is_short(Side::Away))
     }
 
     fn is_short(&self, side: Side) -> bool {

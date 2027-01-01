@@ -1,6 +1,9 @@
 import type { StandingData } from "../store/gameStore";
 
-/** Beta arrives first so an exact tie distinguishes input order from name or ID order. */
+/**
+ * The backend sends a table in order. The second case breaks its rule on purpose: a screen that
+ * sorts again would put Alpha first there.
+ */
 export function tableOrderCases() {
   const beta: StandingData = {
     team_id: "team-2",
@@ -12,27 +15,9 @@ export function tableOrderCases() {
     goals_against: 5,
     points: 4,
   };
-  const alpha = { ...beta, team_id: "team-1" };
+  const alpha = { ...beta, team_id: "team-1", won: 2, drawn: 0, points: 6 };
   return [
-    {
-      rule: "points before goal difference",
-      standings: [beta, { ...alpha, won: 2, drawn: 0, points: 6, goals_for: 5 }],
-      order: ["Alpha FC", "Beta FC"],
-    },
-    {
-      rule: "goal difference before goals scored",
-      standings: [beta, { ...alpha, goals_for: 4, goals_against: 2 }],
-      order: ["Alpha FC", "Beta FC"],
-    },
-    {
-      rule: "goals scored at equal points and goal difference",
-      standings: [beta, { ...alpha, goals_for: 7, goals_against: 6 }],
-      order: ["Alpha FC", "Beta FC"],
-    },
-    {
-      rule: "arrival order for an exact tie",
-      standings: [beta, alpha],
-      order: ["Beta FC", "Alpha FC"],
-    },
+    { arrival: "the leader first", standings: [alpha, beta], order: ["Alpha FC", "Beta FC"] },
+    { arrival: "the leader last", standings: [beta, alpha], order: ["Beta FC", "Alpha FC"] },
   ];
 }

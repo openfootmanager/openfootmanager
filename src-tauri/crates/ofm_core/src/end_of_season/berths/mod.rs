@@ -182,7 +182,7 @@ pub use continental::{
     berth_qualified_entrants, competition_has_incoming_berths, continental_qualified_entrants,
     resolve_continental_fields,
 };
-pub(crate) use continental::{feeders, field_from_last_finished};
+pub(crate) use continental::{feeders, field_from_last_finished, has_room_for_every_berth};
 
 #[cfg(test)]
 mod zone_tests;

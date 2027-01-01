@@ -32,14 +32,13 @@ function standing(overrides: Partial<StandingData> = {}): StandingData {
   };
 }
 
-// Deliberately out of order: the component is what has to sort them.
 function group(overrides: Partial<Group> = {}): Group {
   return {
     id: "group-a",
     name: "A",
     standings: [
-      standing({ team_id: "second", points: 6, goals_for: 5, goals_against: 4 }),
       standing({ team_id: "first", points: 9, goals_for: 8, goals_against: 2 }),
+      standing({ team_id: "second", points: 6, goals_for: 5, goals_against: 4 }),
       standing({ team_id: "third", points: 1, goals_for: 2, goals_against: 9 }),
     ],
     ...overrides,
@@ -70,16 +69,8 @@ describe("TournamentsGroupTable", () => {
     }
   });
 
-  it("orders the group by table position, not by the order it arrived in", () => {
-    renderGroup();
-
-    const names = screen.getAllByRole("button").map((button) => button.textContent);
-
-    expect(names).toEqual(["Name of first", "Name of second", "Name of third"]);
-  });
-
-  /** Given a tournament group, when it renders, then the group uses the league tiebreaks. */
-  it.each(tableOrderCases())("uses $rule in a group", ({ standings, order }) => {
+  /** Given a tournament group, when it renders, then its rows are in the order they came. */
+  it.each(tableOrderCases())("shows a group that came with $arrival", ({ standings, order }) => {
     const teams = teamLookup({
       resolveTeamName: (id) => (id === "team-1" ? "Alpha FC" : "Beta FC"),
     });

@@ -327,20 +327,99 @@ pub(crate) fn pick_shooter<R: Rng>(
                 && shot_weight(player.position) > 0.0
         })
         .collect();
-    let Some(last) = shooters.last() else {
-        return snap_from_squad(players, off_the_pitch, Position::Forward, rng);
-    };
-    let total: f64 = shooters.iter().map(|p| shot_weight(p.position)).sum();
+    match draw_by_weight(&shooters, |player| shot_weight(player.position), rng) {
+        Some(picked) => Some(PlayerSnap::playing_in(picked, picked.position)),
+        None => snap_from_squad(players, off_the_pitch, Position::Forward, rng),
+    }
+}
+
+/// One of `pool`, each as likely as his `weight`, which must be above zero. `None` from an empty
+/// pool, without a draw.
+fn draw_by_weight<'a, T, R: Rng>(
+    pool: &'a [T],
+    weight: impl Fn(&T) -> f64,
+    rng: &mut R,
+) -> Option<&'a T> {
+    let last = pool.last()?;
+    let total: f64 = pool.iter().map(&weight).sum();
     let mut left = rng.random_range(0.0..total);
-    let picked = shooters
-        .iter()
-        .find(|player| {
-            left -= shot_weight(player.position);
+    pool.iter()
+        .find(|&item| {
+            left -= weight(item);
             left < 0.0
         })
         // Rounding can leave a sliver of `left` after the last weight.
-        .unwrap_or(last);
-    Some(PlayerSnap::playing_in(picked, picked.position))
+        .or(Some(last))
+}
+
+/// The chance that a player of the defending side fouls before a shot is taken. The outfield foul
+/// setting (`MatchConfig::foul_probability`) does not apply in the box.
+pub(crate) const BOX_FOUL_PROBABILITY: f64 = 0.036;
+
+/// The share of fouls in the box that the goalkeeper commits. An assumption: no source we found
+/// counts the penalties goalkeepers give away. It is set above the 14% that the five keepers with
+/// two or more gave away in the Premier League of 2024/25 (12 of 83), which leaves out every keeper
+/// with one. `docs/MATCH_SIMULATION.md` has the sources.
+const GOALKEEPER_BOX_FOUL_SHARE: f64 = 0.20;
+
+/// The line of the player who fouls in his own box: in goal, or in defence.
+pub(crate) fn box_fouler_line<R: Rng>(rng: &mut R) -> Position {
+    if rng.random_range(0.0..1.0f64) < GOALKEEPER_BOX_FOUL_SHARE {
+        Position::Goalkeeper
+    } else {
+        Position::Defender
+    }
+}
+
+/// The share of match injuries that are the fouled player's own. The UEFA injury study puts foul
+/// play behind 21% of them (Ekstrand, Hägglund and Waldén, 2011,
+/// <https://pubmed.ncbi.nlm.nih.gov/19553225/>); the rest come from tackling, collisions, sprints
+/// and landings, which the match does not play out one by one.
+const FOULED_PLAYER_INJURY_SHARE: f64 = 0.21;
+
+/// How often a player of each line is hurt other than by being fouled, against a goalkeeper.
+///
+/// Set so that, with the fouled players added, a 4-4-2 is hurt as the UEFA cohort was: against a
+/// goalkeeper, 1.91 times as often in defence, 1.78 in midfield and 1.82 in attack (Kristenson and
+/// others, 2013, 6,140 injuries, <https://pubmed.ncbi.nlm.nih.gov/23613443/>). Midfielders and
+/// forwards weigh less than that here because they are the only ones the match fouls, midfielders
+/// in 56% of fouls and forwards in 44%. `docs/MATCH_SIMULATION.md` has the sum.
+fn injury_weight(line: Position) -> f64 {
+    match line {
+        Position::Goalkeeper => 1.0,
+        Position::Defender => 1.91,
+        Position::Midfielder => 1.21,
+        Position::Forward => 0.93,
+    }
+}
+
+/// Who is hurt when play stops for a foul on `fouled`, if anybody: him, or anyone on the pitch
+/// (`home` and `away` less those `off_the_pitch`). Whoever it might be is drawn first, so that the
+/// chance is `probability` times his own risk.
+pub(crate) fn hurt_in_a_foul<R: Rng>(
+    probability: f64,
+    (fouled_side, fouled): (Side, &PlayerSnap),
+    home: &[PlayerData],
+    away: &[PlayerData],
+    off_the_pitch: &std::collections::HashSet<String>,
+    rng: &mut R,
+) -> Option<(Side, String)> {
+    let (side, id, risk) = if rng.random_range(0.0..1.0f64) < FOULED_PLAYER_INJURY_SHARE {
+        (fouled_side, fouled.id.as_str(), fouled.injury_risk)
+    } else {
+        let on_the_pitch: Vec<(Side, &PlayerData)> = [(Side::Home, home), (Side::Away, away)]
+            .into_iter()
+            .flat_map(|(side, players)| players.iter().map(move |player| (side, player)))
+            .filter(|(_, player)| !off_the_pitch.contains(&player.id))
+            .collect();
+        let (side, player) = draw_by_weight(
+            &on_the_pitch,
+            |(_, player)| injury_weight(player.position),
+            rng,
+        )?;
+        (*side, player.id.as_str(), player.injury_risk)
+    };
+    (rng.random_range(0.0..1.0f64) < probability * risk).then(|| (side, id.to_string()))
 }
 
 /// The id of who set the shot up: a midfielder other than the shooter, or with none on the pitch
@@ -1355,5 +1434,162 @@ mod shot_pick_tests {
             let assister = pick_assister(&squad, &off(&[]), "midfielder", &mut rng);
             assert_ne!(assister.expect("three others"), "midfielder");
         }
+    }
+}
+
+#[cfg(test)]
+mod hurt_in_a_foul_tests {
+    use super::{PlayerSnap, hurt_in_a_foul};
+    use crate::test_support::full_side;
+    use crate::types::{PlayerData, Side};
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+    use std::collections::{HashMap, HashSet};
+
+    fn snap(players: &[PlayerData], id: &str) -> PlayerSnap {
+        let player = players.iter().find(|player| player.id == id).unwrap();
+        PlayerSnap::playing_in(player, player.position)
+    }
+
+    /// Who is hurt in `fouls` fouls on the home player `fouled` names for each, at `probability`,
+    /// with the home goalkeeper carrying `keeper_risk` and everyone else a risk of 1.0.
+    fn hurt_in(
+        fouls: usize,
+        probability: f64,
+        keeper_risk: f64,
+        off_the_pitch: &[&str],
+        fouled: impl Fn(usize) -> String,
+    ) -> Vec<(Side, String)> {
+        let (mut home, away) = (full_side("h").players, full_side("a").players);
+        home[0].injury_risk = keeper_risk;
+        let off: HashSet<String> = off_the_pitch.iter().map(|id| id.to_string()).collect();
+        let mut rng = StdRng::seed_from_u64(1843);
+        (0..fouls)
+            .filter_map(|foul| {
+                let fouled = snap(&home, &fouled(foul));
+                hurt_in_a_foul(
+                    probability,
+                    (Side::Home, &fouled),
+                    &home,
+                    &away,
+                    &off,
+                    &mut rng,
+                )
+            })
+            .collect()
+    }
+
+    fn on_the_first_midfielder(_: usize) -> String {
+        "h_mid0".to_string()
+    }
+
+    /// Given fouls shared as the match shares them, 56% on midfielders and 44% on forwards,
+    /// When somebody is hurt in each,
+    /// Then against a goalkeeper a defender is hurt 1.91 times as often, a midfielder 1.78 and a
+    ///      forward 1.82, as in the source. The keepers' count, about 2,060, is within 2.2% of its
+    ///      mean, so the band is over five standard errors wide.
+    #[test]
+    fn each_line_is_hurt_as_often_as_the_source_has_it() {
+        let hurt = hurt_in(40_000, 1.0, 1.0, &[], |foul| match foul % 25 {
+            0..=13 => format!("h_mid{}", foul % 4),
+            _ => format!("h_fwd{}", foul % 2),
+        });
+        let each_of = |line: &str, players: f64| {
+            hurt.iter().filter(|(_, id)| id.contains(line)).count() as f64 / players
+        };
+        let keeper = each_of("_gk", 2.0);
+        for (line, players, source) in [
+            ("_def", 8.0, 1.91),
+            ("_mid", 8.0, 1.78),
+            ("_fwd", 4.0, 1.82),
+        ] {
+            let ratio = each_of(line, players) / keeper;
+            assert!((ratio - source).abs() < 0.25, "{line}: {ratio:.2}");
+        }
+    }
+
+    /// Given fouls on one midfielder only,
+    /// When somebody is hurt in each of 10,000,
+    /// Then he is hurt 2,100 times more than the midfielder beside him, the fouled player's own
+    ///      share; the band is five standard errors either way.
+    #[test]
+    fn the_fouled_player_is_hurt_more_than_the_man_beside_him() {
+        let mut times: HashMap<String, i32> = HashMap::new();
+        for (_, id) in hurt_in(10_000, 1.0, 1.0, &[], on_the_first_midfielder) {
+            *times.entry(id).or_default() += 1;
+        }
+        let more = times["h_mid0"] - times["h_mid1"];
+        assert!((1_850..=2_350).contains(&more), "{more} more");
+    }
+
+    /// Given a goalkeeper with three times the injury risk of the other goalkeeper,
+    /// When somebody may be hurt in each foul,
+    /// Then he is hurt about three times as often, on counts near 1,030 and 340: four standard
+    ///      errors of the ratio are 0.8.
+    #[test]
+    fn a_player_who_was_not_fouled_is_weighed_by_his_own_risk() {
+        let hurt = hurt_in(40_000, 1.0 / 3.0, 3.0, &[], on_the_first_midfielder);
+        let times = |keeper: &str| hurt.iter().filter(|(_, id)| id == keeper).count() as f64;
+        let ratio = times("h_gk") / times("a_gk");
+        assert!((2.2..=3.8).contains(&ratio), "ratio {ratio:.2}");
+    }
+
+    /// Given players who all carry the match's own risk,
+    /// When somebody may be hurt in each of 20,000 fouls at 30%,
+    /// Then about 6,000 are, as when only the fouled player could be: six standard errors are 390.
+    #[test]
+    fn as_many_are_hurt_as_when_only_the_fouled_player_could_be() {
+        let hurt = hurt_in(20_000, 0.3, 1.0, &[], on_the_first_midfielder).len();
+        assert!((5_610..=6_390).contains(&hurt), "{hurt} hurt");
+    }
+
+    /// Given a goalkeeper, a defender and a forward off the pitch, one of them for the foul itself,
+    /// When somebody is hurt in each of 2,000 fouls,
+    /// Then it is never one of them.
+    #[test]
+    fn nobody_off_the_pitch_is_hurt() {
+        let off = ["h_gk", "a_def0", "a_fwd0"];
+        let hurt = hurt_in(2_000, 1.0, 1.0, &off, on_the_first_midfielder);
+        assert_eq!(hurt.len(), 2_000);
+        assert!(hurt.iter().all(|(_, id)| !off.contains(&id.as_str())));
+    }
+
+    /// Given players of both sides hurt in fouls on a home player,
+    /// When each is named,
+    /// Then the side named is his own.
+    #[test]
+    fn a_hurt_player_is_named_for_his_own_side() {
+        let hurt = hurt_in(2_000, 1.0, 1.0, &[], on_the_first_midfielder);
+        for (side, id) in &hurt {
+            let his_own = if id.starts_with("h_") {
+                Side::Home
+            } else {
+                Side::Away
+            };
+            assert_eq!(*side, his_own, "{id}");
+        }
+        assert!(hurt.iter().any(|(side, _)| *side == Side::Away));
+    }
+}
+
+#[cfg(test)]
+mod box_fouler_tests {
+    use super::box_fouler_line;
+    use crate::types::Position;
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+
+    /// Given 10,000 fouls in the box,
+    /// When the line of each fouler is drawn,
+    /// Then the goalkeeper commits about a fifth, 2,000 with a standard error of 40, and the
+    ///      defence the rest.
+    #[test]
+    fn a_fifth_of_the_fouls_in_the_box_are_the_goalkeepers() {
+        let mut rng = StdRng::seed_from_u64(1843);
+        let lines: Vec<Position> = (0..10_000).map(|_| box_fouler_line(&mut rng)).collect();
+        let by = |line: Position| lines.iter().filter(|drawn| **drawn == line).count();
+        let keepers = by(Position::Goalkeeper);
+        assert!((1_800..=2_200).contains(&keepers), "{keepers} by keepers");
+        assert_eq!(by(Position::Defender), 10_000 - keepers);
     }
 }

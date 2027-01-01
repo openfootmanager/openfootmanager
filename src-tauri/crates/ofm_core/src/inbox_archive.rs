@@ -106,11 +106,12 @@ pub fn page(game: &Game, before: Option<&ArchiveCursor>, limit: usize) -> Archiv
             date: last.date.clone(),
             id: last.id.clone(),
         });
+    let today = game.clock.today();
     ArchivedMessagesPage {
         // A copy for the screens: a youth report's prospects without potential (`crate::wire`).
         items: newest_first
             .into_iter()
-            .map(crate::wire::message_for_readers)
+            .map(|message| crate::wire::message_for_readers(message, today))
             .collect(),
         next_before,
     }

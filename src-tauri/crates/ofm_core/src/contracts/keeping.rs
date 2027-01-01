@@ -129,7 +129,8 @@ mod tests {
         let most = |room: u32| {
             let game = club_with_a_wanted_keeper(CAP - room, 1_000, 6);
             let keeper = game.players.iter().find(|p| p.id == "keeper").unwrap();
-            ClubWageFacts::of(&game, "ai").most_it_may_pay(&game.teams[1], keeper, 8_000)
+            ClubWageFacts::of(&game, "ai", &crate::club_books::ClubBooks::of(&game))
+                .most_it_may_pay(&game.teams[1], keeper, 8_000)
         };
 
         assert_eq!(

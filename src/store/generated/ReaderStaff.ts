@@ -3,7 +3,14 @@ import type { CoachingSpecialization } from "./CoachingSpecialization";
 import type { StaffAttributes } from "./StaffAttributes";
 import type { StaffRole } from "./StaffRole";
 
-export type Staff = { id: string, first_name: string, last_name: string, date_of_birth: string, nationality: string, football_nation: string, birth_country: string | null, role: StaffRole, attributes: StaffAttributes, team_id: string | null, specialization: CoachingSpecialization | null, wage: number, contract_end: string | null, 
+/**
+ * A staff member as a reader receives them: everything the game holds, and their age.
+ */
+export type ReaderStaff = { 
+/**
+ * Whole years today; none when the date of birth cannot be read.
+ */
+age: number | null, id: string, first_name: string, last_name: string, date_of_birth: string, nationality: string, football_nation: string, birth_country: string | null, role: StaffRole, attributes: StaffAttributes, team_id: string | null, specialization: CoachingSpecialization | null, wage: number, contract_end: string | null, 
 /**
  * What they are called when it differs from their name ("Pep" for Josep Guardiola i Sala).
  */

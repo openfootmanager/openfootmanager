@@ -92,6 +92,11 @@ impl KnowledgeView {
         }
     }
 
+    /// The day the view was taken on; `Day::MIN` when it is of nobody.
+    pub(crate) fn today(&self) -> Day {
+        self.today
+    }
+
     /// The strongest thing the club knows about the player (see [`player_knowledge`]).
     pub fn knowledge(&self, player: &Player) -> PlayerKnowledge {
         if self

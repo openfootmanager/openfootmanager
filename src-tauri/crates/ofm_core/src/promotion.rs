@@ -43,8 +43,8 @@ impl Direction {
     }
 }
 
-#[derive(Default, serde::Serialize, ts_rs::TS)]
-pub(crate) struct TableZones {
+#[derive(Debug, Default, serde::Serialize, ts_rs::TS)]
+pub struct TableZones {
     pub(crate) promotion: Vec<usize>,
     pub(crate) relegation: Vec<usize>,
 }

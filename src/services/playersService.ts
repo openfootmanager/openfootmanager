@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 
+import { displayMoneyToBase } from "../lib/valueFormatting";
 import type { VisibleWage } from "./scoutingService";
 
 export type PlayerSortKey = "name" | "position" | "age" | "ovr" | "value" | "team";
@@ -21,6 +22,7 @@ export interface PlayersPageQuery {
   age_max: number | null;
   ovr_min: number | null;
   ovr_max: number | null;
+  /** Both value bounds are in the currency the player chose; `fetchPlayersPage` converts them. */
   value_min: number | null;
   value_max: number | null;
   /** Only players the user's club can pay for out of cash and transfer budget. */
@@ -75,6 +77,21 @@ export interface PlayersPage {
   page_size: number;
 }
 
+/** A typed value bound as the stored amount it stands for; no bound stays none. */
+function toStoredBound(bound: number | null): number | null {
+  return bound === null ? null : displayMoneyToBase(bound);
+}
+
+/**
+ * The value bounds are converted here and not where they are typed: an amount taken to the stored
+ * currency and back can land one unit away, which would change the figure under the player's hands.
+ */
 export function fetchPlayersPage(query: PlayersPageQuery): Promise<PlayersPage> {
-  return invoke<PlayersPage>("get_players_page", { query });
+  return invoke<PlayersPage>("get_players_page", {
+    query: {
+      ...query,
+      value_min: toStoredBound(query.value_min),
+      value_max: toStoredBound(query.value_max),
+    },
+  });
 }

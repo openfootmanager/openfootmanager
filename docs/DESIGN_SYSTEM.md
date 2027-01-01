@@ -268,6 +268,8 @@ window the game opens at) and 960×640 (its minimum).
   - `?page=inbox` opens a job offer, and `&offer=` picks what the club's board would ask before the
     user takes it: `beforeSeason` (default), `midSeason` or `noTarget`, which shows no preview
     (`HARNESS_OFFERS`).
+  - `?page=tournaments` opens the league on last season's final table, as it is until the new
+    season's first match (`finalTableCase.ts`).
   - `?page=match` opens a live match whose next minute costs the user's side a player, and `&lost=`
     picks who goes and what is left to do: `injured` (default), `injuredNoSubs`, `sentOff`,
     `keeperInjured` (a reserve keeper on the bench), `keeperSentOff` (none) or `goalkeeperPicker`

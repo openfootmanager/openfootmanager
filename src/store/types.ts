@@ -3,6 +3,7 @@ import type { TrainingGroup } from "./generated/TrainingGroup";
 import type { TrainingIntensity } from "./generated/TrainingIntensity";
 import type { TrainingSchedule } from "./generated/TrainingSchedule";
 import type { ContractRenewalStateData, PlayerMovementEntry } from "./contractTypes";
+import type { KnockoutStage } from "./generated/KnockoutStage";
 import type { TableZones } from "./generated/TableZones";
 
 export type {
@@ -293,6 +294,8 @@ export interface PlayerData {
   match_name: string;
   full_name: string;
   date_of_birth: string;
+  /** Whole years on the game's date; null when the date of birth cannot be read. */
+  age?: number | null;
   nationality: string;
   football_nation?: string;
   media?: PlayerMediaData;
@@ -433,6 +436,8 @@ export interface StaffData {
   /** The name to show: the known-as name, or the full name. The backend chooses; never rebuild it. */
   display_name: string;
   date_of_birth: string;
+  /** Whole years on the game's date; null when the date of birth cannot be read. */
+  age?: number | null;
   nationality: string;
   football_nation?: string;
   birth_country?: string | null;
@@ -522,6 +527,8 @@ export interface MessageContext {
   youth_search_region?: string | null;
   youth_search_objective?: string | null;
   youth_prospects?: PlayerData[];
+  /** Each prospect's age on the game's date, by id; none for one whose date cannot be read. */
+  youth_prospect_ages?: Record<string, number> | null;
   match_result: null | {
     home_team_id: string;
     home_team_name?: string;
@@ -705,6 +712,8 @@ export interface CompetitionCalendarData {
 export interface LeagueData {
   /** One-based finishing places on a projected competition. Absent on the legacy mirror. */
   zones?: TableZones;
+  /** Every region that has to be followed for this one to be. Absent on the legacy mirror. */
+  needed_region_ids?: string[];
   season_start_month?: number;
   season_start_day?: number;
   /** Where finishing places lead (a continental cup, promotion); read by the backend only. */
@@ -751,7 +760,9 @@ export interface LeagueData {
   }[];
   knockout_rounds?: {
     id: string;
+    /** The English name it is stored under: shown only when the round has no stage. */
     name: string;
+    stage: KnockoutStage | null;
     fixture_ids: string[];
     bye_team_ids?: string[];
     completed: boolean;

@@ -18,7 +18,7 @@ import {
   GraduationCap,
   Star,
 } from "lucide-react";
-import { getTeamName, calcAge, formatWeeklyWage } from "../../lib/helpers";
+import { formatWeeklyWage, getTeamName, shownAge } from "../../lib/helpers";
 import { countryName } from "../../lib/countries";
 import { useTranslation } from "react-i18next";
 import { hireStaff, releaseStaff } from "../../services/staffService";
@@ -274,7 +274,7 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
           {filtered.map((staff) => {
             const roleIcon = ROLE_ICONS[staff.role] || ROLE_ICONS.Coach;
             const roleColor = ROLE_COLORS[staff.role] || ROLE_COLORS.Coach;
-            const age = calcAge(staff.date_of_birth);
+            const age = shownAge(staff);
             const ovr = staff.rating;
             const best = bestAttr(staff);
             const isLoading = actionLoading === staff.id;

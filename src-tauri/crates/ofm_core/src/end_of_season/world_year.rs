@@ -22,7 +22,7 @@ use domain::player::CareerEntry;
 /// How far from twelve months after the last run another country's season end may fall and still
 /// run the yearly work, in days. Seasons end on slightly different days each year.
 const SLACK_DAYS: i64 = 30;
-const DAYS_IN_A_YEAR: i64 = 365;
+pub(super) const DAYS_IN_A_YEAR: i64 = 365;
 
 /// Whether the yearly work comes with a season end, which has just written what every player did to
 /// his career, or on a day of its own while the figures are still counting.

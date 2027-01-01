@@ -21,7 +21,11 @@ import type { TransferOffer } from "./TransferOffer";
  * one in its division), his value as a range when it does not know him (`VisibleValue`), his wages
  * only when it knows them exactly (`VisibleWage`), and his potential as 0 ([`without_potential`]).
  */
-export type ReaderPlayer = { id: string, match_name: string, full_name: string, date_of_birth: string, nationality: string, football_nation: string, birth_country: string | null, media: PlayerMedia, position: Position, natural_position: Position, alternate_positions: Array<Position>, footedness: Footedness, weak_foot: number, 
+export type ReaderPlayer = { id: string, match_name: string, full_name: string, date_of_birth: string, 
+/**
+ * Whole years today; none when his date of birth cannot be read.
+ */
+age: number | null, nationality: string, football_nation: string, birth_country: string | null, media: PlayerMedia, position: Position, natural_position: Position, alternate_positions: Array<Position>, footedness: Footedness, weak_foot: number, 
 /**
  * None when the club does not know him.
  */

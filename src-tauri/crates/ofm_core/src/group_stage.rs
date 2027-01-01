@@ -4,7 +4,7 @@
 use domain::date::{Day, Moment};
 use domain::league::{
     CompetitionFormat, CompetitionRules, CompetitionScope, CompetitionType, FixtureCompetition,
-    FixtureStatus, GroupState, League, StandingEntry,
+    FixtureStatus, GroupState, League, StandingEntry, sort_standings,
 };
 
 /// Shape of a group stage at creation time.
@@ -262,14 +262,7 @@ fn build_group_cup(
 
 /// A group's table sorted by points, goal difference, then goals for.
 pub fn sorted_group_standings(group: &GroupState) -> Vec<StandingEntry> {
-    let mut sorted = group.standings.clone();
-    sorted.sort_by(|a, b| {
-        b.points
-            .cmp(&a.points)
-            .then(b.goal_difference().cmp(&a.goal_difference()))
-            .then(b.goals_for.cmp(&a.goals_for))
-    });
-    sorted
+    sort_standings(group.standings.clone())
 }
 
 fn is_knockout_fixture(league: &League, fixture_id: &str) -> bool {

@@ -1,11 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import i18n, { i18nReady } from "../i18n";
-import type { FixtureCompetition } from "../store/types";
-import type { LeagueData } from "../store/types";
+import type { FixtureCompetition, GameStateData, LeagueData } from "../store/types";
 import {
+  competitionsOnShow,
   getClubFixtures,
-  getCompetitionsOnShow,
   getFixtureCompetitionName,
   getFixtureDisplayLabel,
   getUserCompetition,
@@ -195,7 +194,11 @@ describe("the club's own matches", () => {
       active_competition_ids: ["ar-d1"],
       league: null,
       ...overrides,
-    }) as unknown as Parameters<typeof getCompetitionsOnShow>[0];
+    }) as unknown as GameStateData;
+  const onShow = ({ competitions, active_competition_ids, manager }: GameStateData) =>
+    competitionsOnShow(competitions ?? [], active_competition_ids ?? [], manager.team_id).map(
+      (shown) => shown.id,
+    );
 
   /**
    * Given a career that follows only a league abroad, and a club with a league and a cup to play
@@ -252,11 +255,7 @@ describe("the club's own matches", () => {
    * Then the followed one and the club's own two are listed, and the rest of the world is not.
    */
   it("bring their competitions onto the screens beside the followed ones", () => {
-    expect(getCompetitionsOnShow(game()).map((shown) => shown.id)).toEqual([
-      "ar-d1",
-      "eng-d2",
-      "eng-cup",
-    ]);
+    expect(onShow(game())).toEqual(["ar-d1", "eng-d2", "eng-cup"]);
   });
 
   /**
@@ -277,6 +276,6 @@ describe("the club's own matches", () => {
       active_competition_ids: career.followed,
     });
 
-    expect(getCompetitionsOnShow(withNations).map((shown) => shown.id)).toEqual(career.shown);
+    expect(onShow(withNations)).toEqual(career.shown);
   });
 });

@@ -2,7 +2,7 @@ import { MoreVertical } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { calcAge, formatWeeklyWage } from "../../lib/helpers";
+import { formatWeeklyWage, shownAge } from "../../lib/helpers";
 import { visibleRatingText } from "../../lib/playerKnowledge";
 import {
   nextSort,
@@ -56,7 +56,7 @@ function sortValueOf(
     case "role":
       return roleName(row.role);
     case "age":
-      return calcAge(row.date_of_birth);
+      return shownAge(row);
     case "rating":
       return row.rating ?? null;
     case "wage":
@@ -140,7 +140,7 @@ export default function StaffTable({ label, rows, menuItemsFor }: StaffTableProp
       header: t("common.age"),
       numeric: true,
       sortable: true,
-      cell: (row) => calcAge(row.date_of_birth),
+      cell: (row) => shownAge(row),
     },
     {
       key: "rating",

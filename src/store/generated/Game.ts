@@ -10,10 +10,10 @@ import type { NewsArticle } from "./NewsArticle";
 import type { PackageLock } from "./PackageLock";
 import type { ReaderCompetition } from "./ReaderCompetition";
 import type { ReaderPlayer } from "./ReaderPlayer";
+import type { ReaderStaff } from "./ReaderStaff";
 import type { ScoutedPlayer } from "./ScoutedPlayer";
 import type { ScoutingAssignment } from "./ScoutingAssignment";
 import type { SeasonContext } from "./SeasonContext";
-import type { Staff } from "./Staff";
 import type { Team } from "./Team";
 import type { WorldHistoryArchive } from "./WorldHistoryArchive";
 import type { YouthScoutingAssignment } from "./YouthScoutingAssignment";
@@ -23,7 +23,7 @@ export type Game = { clock: GameClock, manager: Manager, manager_id: string, man
 /**
  * Serialized without potential: the game's JSON only ever goes to a reader (`crate::wire`).
  */
-players: Array<ReaderPlayer>, staff: Array<Staff>, 
+players: Array<ReaderPlayer>, staff: Array<ReaderStaff>, 
 /**
  * Serialized with a youth report's prospects' potential left out, as `players` is.
  */

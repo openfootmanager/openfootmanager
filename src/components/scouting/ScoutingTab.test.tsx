@@ -1,6 +1,6 @@
 import { i18nReady } from "../../i18n";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
   GamePlayerData,
@@ -11,6 +11,7 @@ import type {
   YouthScoutingAssignment,
 } from "../../store/gameStore";
 import { useGameStore } from "../../store/gameStore";
+import { DEFAULT_CURRENCY, useSettingsStore } from "../../store/settingsStore";
 import { marketPageOf } from "../transfers/TransfersTab.testFixtures";
 import PlayersListTab from "../players/PlayersListTab";
 import ScoutingTab from "./ScoutingTab";
@@ -442,6 +443,35 @@ describe("ScoutingTab", () => {
   const press = (name: string) => fireEvent.click(within(header(name)).getByRole("button"));
   const lastQuery = () =>
     invokeMock.mock.calls.filter(([command]) => command === "get_players_page").pop()?.[1].query;
+
+  describe("with amounts read in pounds", () => {
+    beforeEach(() =>
+      useSettingsStore.setState({ currency: { code: "GBP", symbol: "£", exchange_rate: 0.86 } }),
+    );
+    afterEach(() => useSettingsStore.setState({ currency: DEFAULT_CURRENCY }));
+
+    /**
+     * Given the scouting search
+     * When a greatest value is typed in pounds
+     * Then the backend is asked for the scoutable players up to it, in euros.
+     */
+    it("asks the backend for the scoutable players up to the value typed", async () => {
+      render(
+        <ScoutingTab
+          gameState={createGameState({ scouts: [createScout()] })}
+          onGameUpdate={vi.fn()}
+        />,
+      );
+
+      fireEvent.change(screen.getByRole("spinbutton", { name: "players.filterValueMax (£)" }), {
+        target: { value: "2580000" },
+      });
+
+      await waitFor(() =>
+        expect(lastQuery()).toMatchObject({ scope: "scoutable", value_max: 3_000_000, page: 1 }),
+      );
+    });
+  });
 
   /**
    * Given the scouting table

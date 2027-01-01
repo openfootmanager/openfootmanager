@@ -1,11 +1,11 @@
-import type { AdvanceMatchResultData } from "../../services/advanceTimeService";
 import type { GameStateData } from "../../store/gameStore";
+import type { AdvanceMatchResult } from "../../store/generated/AdvanceMatchResult";
 import { getUserCompetition } from "../../lib/fixtures";
 import { resolveMessage, resolveNewsArticle } from "../../utils/backendI18n";
 import { needsAttention } from "../../utils/messagePriority";
 
 /** Match result enriched with the user's outcome (win/draw/loss) when they were involved. */
-export interface RecapMatch extends AdvanceMatchResultData {
+export interface RecapMatch extends AdvanceMatchResult {
   userResult?: "win" | "draw" | "loss";
 }
 
@@ -109,7 +109,7 @@ export function nextDay(day: string): string {
 export function buildAdvanceRecap(
   game: GameStateData,
   sinceDate: string,
-  matches: AdvanceMatchResultData[],
+  matches: AdvanceMatchResult[],
 ): AdvanceRecap {
   return buildRecapWindow(game, sinceDate, toDatePart(game.clock?.current_date), matches);
 }
@@ -133,7 +133,7 @@ export function buildRecapWindow(
   game: GameStateData,
   sinceDate: string,
   untilDate: string,
-  matches: AdvanceMatchResultData[],
+  matches: AdvanceMatchResult[],
 ): AdvanceRecap {
   const advancedTo = toDatePart(untilDate);
   const sinceDay = toDatePart(sinceDate);
@@ -253,7 +253,7 @@ const MAX_ENTRY_DAYS = 90;
 export function buildDigestEntries(
   game: GameStateData,
   sinceDate: string,
-  results: AdvanceMatchResultData[],
+  results: AdvanceMatchResult[],
 ): DigestEntry[] {
   // Day-normalized so a full rfc3339 timestamp still splits per day instead
   // of falling through to the catch-all.
@@ -268,7 +268,7 @@ export function buildDigestEntries(
     return [{ date, recap }];
   }
 
-  const resultsByDay = new Map<string, AdvanceMatchResultData[]>();
+  const resultsByDay = new Map<string, AdvanceMatchResult[]>();
   for (const match of results) {
     const day = toDatePart(match.date);
     const bucket = resultsByDay.get(day);

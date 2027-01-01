@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use ts_rs::TS;
 
 use crate::player::Player;
@@ -118,6 +118,10 @@ pub struct MessageContext {
     pub youth_search_objective: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub youth_prospects: Option<Vec<Player>>,
+    /// Each prospect's age today by his id, without those whose date of birth cannot be read. Only
+    /// a reader's copy has it (`ofm_core::wire`): the game and the save hold the date alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub youth_prospect_ages: Option<BTreeMap<String, i32>>,
     /// The reporting scout's opinion of each prospect's potential, written with the report. None
     /// for a report written before reports carried one: its prospects show no opinion.
     #[serde(default, skip_serializing_if = "Option::is_none")]

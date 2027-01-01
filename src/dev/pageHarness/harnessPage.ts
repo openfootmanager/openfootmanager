@@ -19,6 +19,8 @@ export const HARNESS_PAGES = {
   tactics: "Tactics",
   // The inbox opens on a job offer (HARNESS_OFFERS).
   inbox: "Inbox",
+  // The league shows last season's final table, as before a new season's first match.
+  tournaments: "Tournaments",
 } as const;
 export type HarnessPage = keyof typeof HARNESS_PAGES;
 

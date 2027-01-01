@@ -82,21 +82,24 @@ vi.mock("../store/gameStore", async () => {
 describe("EndOfSeasonScreen", () => {
   beforeEach(() => vi.mocked(invoke).mockReset());
 
-  /** Given a followed division, when the review loads, then the manager sees the final place. */
-  it.each(tableOrderCases())("uses $rule for the final place", async ({ standings, order }) => {
-    const game = createEndOfSeasonGame();
-    vi.mocked(invoke).mockResolvedValue({ ...game.league, standings });
-    render(
-      <EndOfSeasonScreen
-        gameState={game}
-        onGameUpdate={vi.fn()}
-        transition={null}
-        onTransitionChange={vi.fn()}
-      />,
-    );
+  /** Given a table as the backend sends it, when the review loads, then the place is the row's. */
+  it.each(tableOrderCases())(
+    "reads the final place from $arrival",
+    async ({ standings, order }) => {
+      const game = createEndOfSeasonGame();
+      vi.mocked(invoke).mockResolvedValue({ ...game.league, standings });
+      render(
+        <EndOfSeasonScreen
+          gameState={game}
+          onGameUpdate={vi.fn()}
+          transition={null}
+          onTransitionChange={vi.fn()}
+        />,
+      );
 
-    expect(await screen.findByText(order[0] === "Alpha FC" ? "1st" : "2nd")).toBeInTheDocument();
-  });
+      expect(await screen.findByText(order[0] === "Alpha FC" ? "1st" : "2nd")).toBeInTheDocument();
+    },
+  );
 
   /** Given a pending division read, when the review loads, then rollover waits until the read completes. */
   it("disables the next season while the division is loading", async () => {
@@ -397,8 +400,11 @@ describe("EndOfSeasonScreen", () => {
     locale.language = "ru";
     try {
       const game = createEndOfSeasonGame();
-      game.league!.standings[0]!.points = 1;
-      game.league!.standings[1]!.points = 90;
+      const [own, rival] = game.league!.standings;
+      game.league!.standings = [
+        { ...rival!, points: 90 },
+        { ...own!, points: 1 },
+      ];
       vi.mocked(invoke).mockResolvedValue(game.league);
       render(
         <EndOfSeasonScreen

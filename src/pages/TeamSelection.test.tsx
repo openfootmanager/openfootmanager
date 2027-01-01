@@ -105,6 +105,7 @@ function league(overrides: Partial<LeagueData> = {}): LeagueData {
     scope: "Domestic",
     kind: "League",
     region_id: "europe",
+    needed_region_ids: ["europe"],
     country_id: "GB",
     participant_ids: ["team-1"],
     priority: 1,
@@ -244,6 +245,33 @@ describe("TeamSelection", () => {
     const card = screen.getByRole("complementary", { name: "teamSelect.card.label" });
     expect(within(card).getByRole("heading", { name: "Alpha FC" })).toBeInTheDocument();
     expect(within(card).queryByText("teamSelect.card.emptyTitle")).toBeNull();
+  });
+
+  /**
+   * Given a club whose key player is 33 to the backend, whatever his birth date and the game's say
+   * When the club is chosen
+   * Then its card gives him as 33
+   */
+  it("shows a key player's age as the backend sends it", async () => {
+    const game = buildGameState();
+    game.players = [createPlayer({ id: "p1", team_id: "team-1", age: 33 })];
+    vi.mocked(useGameStore).mockReturnValue({
+      gameState: game,
+      setGameState: vi.fn(),
+      setGameActive: vi.fn(),
+    } as unknown as ReturnType<typeof useGameStore>);
+    const key_players = [{ player_id: "p1", name: "Ada Key", position: "Forward", ovr: 80 }];
+    vi.mocked(invoke).mockImplementation(async (command) =>
+      command === "get_team_selection_ratings"
+        ? { clubs: [{ ...CLUB_FACTS, key_players }] }
+        : undefined,
+    );
+    renderPage();
+
+    fireEvent.click(screen.getByRole("button", { name: "Alpha FC" }));
+
+    const row = (await screen.findByText("Ada Key")).closest("li");
+    expect(row).toHaveTextContent("common.age 33");
   });
 
   /**

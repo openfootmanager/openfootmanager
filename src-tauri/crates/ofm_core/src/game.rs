@@ -122,6 +122,8 @@ pub struct Game {
     #[serde(serialize_with = "crate::wire::players_for_reader")]
     #[ts(as = "Vec<crate::wire::ReaderPlayer>")]
     pub players: Vec<Player>,
+    #[serde(serialize_with = "crate::wire::staff_for_reader")]
+    #[ts(as = "Vec<crate::wire::ReaderStaff<'static>>")]
     pub staff: Vec<Staff>,
     /// Serialized with a youth report's prospects' potential left out, as `players` is.
     #[serde(serialize_with = "crate::wire::messages_for_reader")]
@@ -145,6 +147,7 @@ pub struct Game {
     /// mirrors the user's competition here). Do not add new readers; it will be
     /// removed once the save-format gate has migrated all saves off it.
     #[serde(default, serialize_with = "crate::wire::league_for_reader")]
+    #[ts(as = "Option<crate::wire::ReaderLeague<'static>>")]
     pub league: Option<League>,
     #[serde(default)]
     pub scouting_assignments: Vec<ScoutingAssignment>,
@@ -466,7 +469,7 @@ impl Game {
     /// `competitions` is the modern home for them; a save old enough to predate
     /// it has one competition sitting in `league` and nothing in the list. Any
     /// pass over the world's fixtures owes both shapes the same answer.
-    pub(crate) fn competitions_in_play(&self) -> &[League] {
+    pub fn competitions_in_play(&self) -> &[League] {
         if self.competitions.is_empty() {
             self.league.as_slice()
         } else {

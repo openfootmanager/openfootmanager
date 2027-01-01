@@ -87,6 +87,16 @@ describe("readHarnessPage", () => {
     });
   });
 
+  /**
+   * Given ?page=tournaments
+   * When it is read
+   * Then the dashboard opens on the Tournaments tab
+   */
+  it("reads the tournaments page", () => {
+    expect(readHarnessPage("?page=tournaments")).toBe("tournaments");
+    expect(HARNESS_PAGES.tournaments).toBe("Tournaments");
+  });
+
   /** Given no page, or one the harness doesn't know, then the style guide itself renders. */
   it("leaves the style guide alone otherwise", () => {
     expect(readHarnessPage("?theme=dark")).toBeNull();

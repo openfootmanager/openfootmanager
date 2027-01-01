@@ -12,6 +12,8 @@ import type {
 import { translatePositionLabel } from "../squad/SquadTab.helpers";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import type { PositionTable } from "../../lib/positionTable";
+import { displayCurrencySymbol } from "../../lib/valueFormatting";
+import { useSettingsStore } from "../../store/settingsStore";
 import { RangeInput } from "./RangeInput";
 
 const chip =
@@ -141,6 +143,45 @@ const RANGES: { key: RangeKey; labelKey: string }[] = [
   { key: "ovr_min", labelKey: "players.filterOvrMin" },
   { key: "ovr_max", labelKey: "players.filterOvrMax" },
 ];
+
+// The backend reads values as whole numbers: a longer figure would fail the whole page request.
+const MAX_VALUE_BOUND = Number.MAX_SAFE_INTEGER;
+
+interface ValueRangeProps {
+  query: PlayersPageQuery;
+  onChange: (patch: Partial<PlayersPageQuery>) => void;
+  /** Each box takes the width it is given. */
+  fill: boolean;
+}
+
+/** The two ends of the value range, typed in the currency the player chose and kept as typed. */
+function ValueRange({ query, onChange, fill }: ValueRangeProps) {
+  const { t } = useTranslation();
+  // Drawn again when the currency changes: the settings can load after the list is on screen.
+  useSettingsStore((state) => state.currency);
+  const unit = displayCurrencySymbol();
+
+  return (
+    <>
+      <RangeInput
+        fill={fill}
+        unit={unit}
+        max={MAX_VALUE_BOUND}
+        label={t("players.filterValueMin")}
+        value={query.value_min}
+        onChange={(value_min) => onChange({ value_min })}
+      />
+      <RangeInput
+        fill={fill}
+        unit={unit}
+        max={MAX_VALUE_BOUND}
+        label={t("players.filterValueMax")}
+        value={query.value_max}
+        onChange={(value_max) => onChange({ value_max })}
+      />
+    </>
+  );
+}
 
 /** How many of the bounds a Filters button hides are set, value bounds included. */
 function boundsSet(query: PlayersPageQuery): number {
@@ -317,8 +358,8 @@ interface PlayerListFiltersProps {
   positionChoice?: PositionChoice;
   /** Puts the age, rating and value boxes behind a Filters button, for a screen short of height. */
   foldRanges?: boolean;
-  /** The screen's own bounds (its value boxes), folded away with the rest. */
-  foldedExtra?: ReactNode;
+  /** Offers the value range beside age and rating, where players are looked for by price. */
+  showValue?: boolean;
 }
 
 /**
@@ -336,21 +377,26 @@ export default function PlayerListFilters({
   trailing,
   positionChoice,
   foldRanges = false,
-  foldedExtra,
+  showValue = false,
 }: PlayerListFiltersProps) {
   const { t } = useTranslation();
   const [rangesOpen, setRangesOpen] = useState(false);
   const rangesId = useId();
-  const ranges = RANGES.map(({ key, labelKey }) => (
-    <RangeInput
-      key={key}
-      label={t(labelKey)}
-      max={MAX_RANGE_BOUND}
-      fill={foldRanges}
-      value={query[key]}
-      onChange={(value) => onChange({ [key]: value })}
-    />
-  ));
+  const ranges = (
+    <>
+      {RANGES.map(({ key, labelKey }) => (
+        <RangeInput
+          key={key}
+          label={t(labelKey)}
+          max={MAX_RANGE_BOUND}
+          fill={foldRanges}
+          value={query[key]}
+          onChange={(value) => onChange({ [key]: value })}
+        />
+      ))}
+      {showValue && <ValueRange query={query} onChange={onChange} fill={foldRanges} />}
+    </>
+  );
 
   return (
     <div className="flex flex-wrap gap-3 mb-4 items-center">
@@ -382,7 +428,6 @@ export default function PlayerListFilters({
           {rangesOpen && (
             <div id={rangesId} className="grid w-full grid-cols-2 gap-1.5">
               {ranges}
-              {foldedExtra}
             </div>
           )}
         </>

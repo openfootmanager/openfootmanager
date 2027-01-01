@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { i18nReady } from "../../i18n";
 
 import type { GameStateData } from "../../store/gameStore";
-import type { AdvanceMatchResultData } from "../../services/advanceTimeService";
+import type { AdvanceMatchResult } from "../../store/generated/AdvanceMatchResult";
 import {
   buildAdvanceRecap,
   buildDigestEntries,
@@ -40,7 +40,7 @@ function createGame(overrides: Partial<GameStateData> = {}): GameStateData {
   } as unknown as GameStateData;
 }
 
-const matchOnDay: AdvanceMatchResultData = {
+const matchOnDay: AdvanceMatchResult = {
   date: "2026-07-01",
   competition: "League",
   international: false,
@@ -48,6 +48,8 @@ const matchOnDay: AdvanceMatchResultData = {
   away_team: "Rival FC",
   home_goals: 2,
   away_goals: 1,
+  home_penalties: null,
+  away_penalties: null,
   involves_user: true,
 };
 
@@ -534,7 +536,7 @@ describe("buildDigestEntries", (): void => {
         },
       ],
     } as unknown as Partial<GameStateData>);
-    const results: AdvanceMatchResultData[] = [
+    const results: AdvanceMatchResult[] = [
       matchOnDay,
       { ...matchOnDay, date: "2026-07-03", home_team: "Other FC", involves_user: false },
     ];

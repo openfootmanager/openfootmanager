@@ -33,15 +33,28 @@
 //! third of the game's JSON, and a screen reads one only when it shows that match. A reader's copy
 //! keeps the reports of his own club's matches; another match's is asked for on its own
 //! (`slices::schedule::query_match_report`).
+//!
+//! **Tables.** A reader's copy has every table in order (`domain::league::standings_in_order`), so
+//! no screen sorts one. The game and the save keep theirs as they are.
+//!
+//! **Knockout rounds.** Each goes out with the stage its stored name stands for
+//! (`KnockoutStage::named`), so no screen reads the English name. The game and the save hold the
+//! name alone.
+//!
+//! **Ages.** Every player, staff member and youth prospect goes out with his age on the game's date
+//! (`age_for_readers`), so no screen counts birthdays. The game and the save hold the date alone.
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use domain::age::age_on;
 use domain::competition_calendar::CalendarMetadata;
 use domain::contract_ledger::{ContractSource, ReleaseReason};
+use domain::date::Day;
 use domain::league::{
     Berth, CompetitionRules, CompetitionScope, CompetitionType, CompletedTransfer, Fixture,
     GroupState, KnockoutRoundState, League, MatchResult, StandingEntry, TransferRumour,
+    standings_in_order,
 };
 use domain::message::InboxMessage;
 use domain::player::{
@@ -49,12 +62,14 @@ use domain::player::{
     PlayerMoraleCore, PlayerMovementEntry, PlayerMovementKind, PlayerSeasonStats, PlayerTrait,
     Position, SquadRole, TransferOffer,
 };
+use domain::staff::Staff;
 use domain::team::TrainingFocus;
 use serde::Serialize;
 use serde::ser::{SerializeSeq, Serializer};
-use ts_rs::{Config, TS, TypeVisitor};
+use ts_rs::TS;
 
 use crate::game::Game;
+use crate::knockout_stage::KnockoutStage;
 use crate::player_knowledge::{KnowledgeView, VisibleValue, VisibleWage, knows_rating};
 
 /// Who a game's JSON is being written for.
@@ -102,10 +117,6 @@ fn current_reader() -> Option<Reader> {
     READER.with(|current| current.borrow().clone())
 }
 
-fn writes_the_truth() -> bool {
-    matches!(current_reader(), Some(Reader::Truthful))
-}
-
 /// What the reader's club knows, or `None` in the truthful scope. When nobody said who is reading
 /// it is the view of no club, so everything a club would have to know is left out.
 fn readers_view() -> Option<Rc<KnowledgeView>> {
@@ -128,9 +139,11 @@ pub(crate) fn serialize_game<S: Serializer>(game: &Game, serializer: S) -> Resul
 }
 
 /// A competition as a reader receives it: every field of [`League`], its fixtures without other
-/// clubs' match reports (`ReaderFixtures`). Borrowed, so no copy of a season's fixtures is made.
-#[derive(Serialize)]
-struct ReaderLeague<'a> {
+/// clubs' match reports (`ReaderFixtures`), its tables in order, its knockout rounds with their
+/// stages. Borrowed, so no copy of a season's fixtures is made.
+#[derive(Serialize, TS)]
+#[ts(rename = "League")]
+pub(crate) struct ReaderLeague<'a> {
     id: &'a str,
     name: &'a str,
     kind: &'a CompetitionType,
@@ -141,20 +154,34 @@ struct ReaderLeague<'a> {
     required_region_ids: &'a [String],
     participant_ids: &'a [String],
     rules: &'a CompetitionRules,
+    // A report left out is the `null` a `MatchResult` already allows.
+    #[ts(as = "Vec<Fixture>")]
     fixtures: ReaderFixtures<'a>,
-    standings: &'a [StandingEntry],
-    groups: &'a [GroupState],
-    knockout_rounds: &'a [KnockoutRoundState],
+    standings: Vec<&'a StandingEntry>,
+    #[ts(as = "Vec<GroupState>")]
+    groups: Vec<ReaderGroup<'a>>,
+    knockout_rounds: Vec<ReaderKnockoutRound<'a>>,
     transfer_log: &'a [CompletedTransfer],
     transfer_rumours: &'a [TransferRumour],
     priority: u32,
+    /// Qualification berths this competition awards, evaluated at rollover.
     berths: &'a [Berth],
+    /// Calendar month the season starts (1–12). Stored so rollover can compute
+    /// the correct next-season start date without re-reading the definition.
     season_start_month: u8,
+    /// Day of month the season starts (1–31).
     season_start_day: u8,
+    /// Optional i18n key for the competition name. When set, the frontend
+    /// translates via `t(name_key, { year })` instead of displaying `name` raw.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional = nullable)]
     name_key: Option<&'a str>,
+    /// Durable authoring identity and edition provenance. Absent in legacy saves.
     calendar: Option<&'a CalendarMetadata>,
+    /// The competition's badge, relative to the asset root: an authored package
+    /// logo, or `None` for a generated competition.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional = nullable)]
     logo: Option<&'a str>,
 }
 
@@ -202,9 +229,12 @@ impl<'a> ReaderLeague<'a> {
                 competition: league,
                 view,
             },
-            standings,
-            groups,
-            knockout_rounds,
+            standings: standings_in_order(standings),
+            groups: groups.iter().map(ReaderGroup::of).collect(),
+            knockout_rounds: knockout_rounds
+                .iter()
+                .map(ReaderKnockoutRound::of)
+                .collect(),
             transfer_log,
             transfer_rumours,
             priority: *priority,
@@ -218,30 +248,64 @@ impl<'a> ReaderLeague<'a> {
     }
 }
 
-/// `League`'s own TypeScript, since the JSON has `League`'s keys and types: a report left out is the
-/// `null` that `MatchResult::report` already allows. Written by hand because a type that borrows
-/// another's shape with `#[ts(as)]` cannot be flattened into `ReaderCompetition`.
-impl TS for ReaderLeague<'_> {
-    type WithoutGenerics = League;
-    type OptionInnerType = Self;
+/// A group with its table in order.
+#[derive(Serialize)]
+struct ReaderGroup<'a> {
+    id: &'a str,
+    name: &'a str,
+    team_ids: &'a [String],
+    standings: Vec<&'a StandingEntry>,
+}
 
-    fn name(config: &Config) -> String {
-        League::name(config)
+impl<'a> ReaderGroup<'a> {
+    fn of(group: &'a GroupState) -> Self {
+        let GroupState {
+            id,
+            name,
+            team_ids,
+            standings,
+        } = group;
+        Self {
+            id,
+            name,
+            team_ids,
+            standings: standings_in_order(standings),
+        }
     }
+}
 
-    fn inline(config: &Config) -> String {
-        League::inline(config)
-    }
+/// A knockout round with the stage its stored name stands for.
+#[derive(Serialize, TS)]
+struct ReaderKnockoutRound<'a> {
+    id: &'a str,
+    /// The English name the round is stored under: what a screen shows when `stage` is null.
+    name: &'a str,
+    /// Null for a name the game never writes, such as a world file's own.
+    stage: Option<KnockoutStage>,
+    fixture_ids: &'a [String],
+    /// Teams that advance from this round without playing (byes), used when the
+    /// entrant count is not a power of two.
+    bye_team_ids: &'a [String],
+    completed: bool,
+}
 
-    fn inline_flattened(config: &Config) -> String {
-        League::inline_flattened(config)
-    }
-
-    fn visit_dependencies(visitor: &mut impl TypeVisitor)
-    where
-        Self: 'static,
-    {
-        League::visit_dependencies(visitor);
+impl<'a> ReaderKnockoutRound<'a> {
+    fn of(round: &'a KnockoutRoundState) -> Self {
+        let KnockoutRoundState {
+            id,
+            name,
+            fixture_ids,
+            bye_team_ids,
+            completed,
+        } = round;
+        Self {
+            id,
+            name,
+            stage: KnockoutStage::named(name),
+            fixture_ids,
+            bye_team_ids,
+            completed: *completed,
+        }
     }
 }
 
@@ -271,7 +335,7 @@ impl Serialize for ReaderFixtures<'_> {
 }
 
 /// `fixture`, whose result is `result`, without its report. The report is never copied.
-fn without_report(fixture: &Fixture, result: &MatchResult) -> Fixture {
+pub(crate) fn without_report(fixture: &Fixture, result: &MatchResult) -> Fixture {
     let MatchResult {
         home_goals,
         away_goals,
@@ -312,6 +376,9 @@ pub(crate) struct ReaderCompetition<'a> {
     #[serde(flatten)]
     league: ReaderLeague<'a>,
     zones: crate::promotion::TableZones,
+    /// Every region that has to be followed for this competition to be: those it names, and its
+    /// own when it is domestic or regional.
+    needed_region_ids: Vec<String>,
 }
 
 pub(crate) fn competitions_for_reader<S: Serializer>(
@@ -329,6 +396,7 @@ pub(crate) fn competitions_for_reader<S: Serializer>(
         seq.serialize_element(&ReaderCompetition {
             league: ReaderLeague::of(league, &view),
             zones,
+            needed_region_ids: crate::world::competition_required_region_ids(league),
         })?;
     }
     seq.end()
@@ -347,6 +415,15 @@ pub(crate) fn league_for_reader<S: Serializer>(
         .as_ref()
         .map(|league| ReaderLeague::of(league, &view))
         .serialize(serializer)
+}
+
+/// A league's final table (`slices::final_table`) for a reader. Nobody's view is enough: it holds no
+/// match reports to keep for a club.
+pub(crate) fn final_table_for_reader<S: Serializer>(
+    league: &League,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    ReaderLeague::of(league, &KnowledgeView::of_nobody()).serialize(serializer)
 }
 
 /// What a reader never receives of a player: his potential, and the Wonderkid tag the game reads off
@@ -384,6 +461,38 @@ pub(crate) fn players_for_reader<S: Serializer>(
         seq.serialize_element(&ReaderPlayer::of(player, &view))?;
     }
     seq.end()
+}
+
+/// A staff member as a reader receives them: everything the game holds, and their age.
+#[derive(Serialize, TS)]
+pub(crate) struct ReaderStaff<'a> {
+    #[serde(flatten)]
+    staff: &'a Staff,
+    /// Whole years today; none when the date of birth cannot be read.
+    age: Option<i32>,
+}
+
+/// `Game.staff` for a reader. In the truthful scope, the staff as they are.
+pub(crate) fn staff_for_reader<S: Serializer>(
+    staff: &[Staff],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    let Some(view) = readers_view() else {
+        return staff.serialize(serializer);
+    };
+    serializer.collect_seq(staff.iter().map(|staff| ReaderStaff {
+        staff,
+        age: age_for_readers(view.today(), &staff.date_of_birth),
+    }))
+}
+
+/// Someone's age as a reader receives it: whole years on `today`, or none when the date of birth
+/// cannot be read. A copy written for nobody has no day (`KnowledgeView::today`), so no ages.
+pub(crate) fn age_for_readers(today: Day, date_of_birth: &str) -> Option<i32> {
+    if today == Day::MIN {
+        return None;
+    }
+    age_on(today.into(), date_of_birth)
 }
 
 /// A career as the club may see it: each season's rating (`CareerEntry::ovr`) only when the club
@@ -484,6 +593,8 @@ pub struct ReaderPlayer {
     pub match_name: String,
     pub full_name: String,
     pub date_of_birth: String,
+    /// Whole years today; none when his date of birth cannot be read.
+    pub age: Option<i32>,
     pub nationality: String,
     pub football_nation: String,
     pub birth_country: Option<String>,
@@ -535,6 +646,7 @@ impl ReaderPlayer {
         let seen = view.of_player(player);
         Self::project(
             player.clone(),
+            view.today(),
             knows_rating(&seen.knowledge),
             seen.value,
             seen.wage,
@@ -542,13 +654,14 @@ impl ReaderPlayer {
     }
 
     /// Retirement makes his final ability public. No club holds his contract any more.
-    pub fn archived(player: Player) -> Self {
+    pub fn archived(player: Player, today: Day) -> Self {
         let value = VisibleValue::exact(player.market_value);
-        Self::project(player, true, value, VisibleWage::Hidden)
+        Self::project(player, today, true, value, VisibleWage::Hidden)
     }
 
     fn project(
         player: Player,
+        today: Day,
         knows: bool,
         value: VisibleValue,
         visible_wage: VisibleWage,
@@ -612,6 +725,7 @@ impl ReaderPlayer {
             id,
             match_name,
             full_name,
+            age: age_for_readers(today, &date_of_birth),
             date_of_birth,
             nationality,
             football_nation,
@@ -659,11 +773,22 @@ impl ReaderPlayer {
 }
 
 /// `message` as a reader may receive it: a youth scouting report's prospects without their
-/// potential or the Wonderkid tag read from it. A recruit's staged terms are the offer in
-/// the report. Signing records the agreement on a separate player (`apply_youth_recruitment_response`).
-pub fn message_for_readers(message: &InboxMessage) -> InboxMessage {
+/// potential or the Wonderkid tag read from it, and with their ages `today` beside them. A
+/// recruit's staged terms are the offer in the report. Signing records the agreement on a separate
+/// player (`apply_youth_recruitment_response`).
+pub fn message_for_readers(message: &InboxMessage, today: Day) -> InboxMessage {
     let mut wire = message.clone();
-    if let Some(prospects) = wire.context.youth_prospects.as_mut() {
+    let context = &mut wire.context;
+    if let Some(prospects) = context.youth_prospects.as_mut() {
+        context.youth_prospect_ages = Some(
+            prospects
+                .iter()
+                .filter_map(|prospect| {
+                    let age = age_for_readers(today, &prospect.date_of_birth)?;
+                    Some((prospect.id.clone(), age))
+                })
+                .collect(),
+        );
         for prospect in prospects {
             redact(prospect);
         }
@@ -673,23 +798,27 @@ pub fn message_for_readers(message: &InboxMessage) -> InboxMessage {
 
 /// The inbox as a reader may receive it (`message_for_readers`): what every command that answers
 /// with the messages themselves returns, rather than the game.
-pub fn messages_for_readers(messages: &[InboxMessage]) -> Vec<InboxMessage> {
-    messages.iter().map(message_for_readers).collect()
+pub fn messages_for_readers(messages: &[InboxMessage], today: Day) -> Vec<InboxMessage> {
+    messages
+        .iter()
+        .map(|message| message_for_readers(message, today))
+        .collect()
 }
 
-/// `Game.messages` for a reader: a youth scouting report's prospects without their potential. Every
-/// other message goes as it is, uncopied. In the truthful scope, every message as it is.
+/// `Game.messages` for a reader: a youth scouting report's prospects without their potential and
+/// with their ages. Every other message goes as it is, uncopied. In the truthful scope, every
+/// message as it is.
 pub(crate) fn messages_for_reader<S: Serializer>(
     messages: &[InboxMessage],
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
-    if writes_the_truth() {
+    let Some(view) = readers_view() else {
         return messages.serialize(serializer);
-    }
+    };
     let mut seq = serializer.serialize_seq(Some(messages.len()))?;
     for message in messages {
         if message.context.youth_prospects.is_some() {
-            seq.serialize_element(&message_for_readers(message))?;
+            seq.serialize_element(&message_for_readers(message, view.today()))?;
         } else {
             seq.serialize_element(message)?;
         }
@@ -749,6 +878,7 @@ mod tests {
     use domain::manager::Manager;
     use domain::message::MessageContext;
     use domain::player::Position;
+    use domain::staff::{StaffAttributes, StaffRole};
 
     fn player(id: &str, team_id: Option<&str>, potential: u8) -> Player {
         let mut player = Player::new(
@@ -817,6 +947,57 @@ mod tests {
             }),
         );
         game
+    }
+
+    /// Given a domestic league, a regional cup, a continental cup that names a region other than its
+    ///       own, and a domestic league that names its own region and another
+    /// When the game is written for the screens
+    /// Then each says every region it needs followed, sorted and once: its own only when it is
+    ///      domestic or regional
+    #[test]
+    fn a_competition_tells_a_screen_every_region_it_needs() {
+        let competition = |id: &str, scope, region: &str, named: &[&str]| League {
+            id: id.into(),
+            scope,
+            region_id: Some(region.into()),
+            required_region_ids: named.iter().map(|id| id.to_string()).collect(),
+            ..Default::default()
+        };
+        let mut game = world();
+        game.competitions = vec![
+            competition("league", CompetitionScope::Domestic, "europe", &[]),
+            competition("regional", CompetitionScope::Regional, "asia", &[]),
+            competition(
+                "continental",
+                CompetitionScope::Continental,
+                "europe",
+                &["africa"],
+            ),
+            competition(
+                "two-regions",
+                CompetitionScope::Domestic,
+                "europe",
+                &["south-america", "europe"],
+            ),
+        ];
+
+        let sent = serde_json::to_value(&game).unwrap();
+
+        let needed: Vec<_> = sent["competitions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|competition| competition["needed_region_ids"].clone())
+            .collect();
+        assert_eq!(
+            needed,
+            [
+                serde_json::json!(["europe"]),
+                serde_json::json!(["asia"]),
+                serde_json::json!(["africa"]),
+                serde_json::json!(["europe", "south-america"]),
+            ]
+        );
     }
 
     fn record_contracts(player: &mut Player) {
@@ -965,12 +1146,9 @@ mod tests {
                 "{}",
                 player.id
             );
-            assert_eq!(
-                value["players"][index],
-                serde_json::to_value(without_potential(player.clone())).unwrap(),
-                "{}",
-                player.id
-            );
+            let mut expected = serde_json::to_value(without_potential(player.clone())).unwrap();
+            expected["age"] = 18.into();
+            assert_eq!(value["players"][index], expected, "{}", player.id);
         }
     }
 
@@ -1101,7 +1279,7 @@ mod tests {
         let mut retiree = player("retiree", None, 82);
         retiree.market_value = 2_380_517;
 
-        let archived = ReaderPlayer::archived(retiree);
+        let archived = ReaderPlayer::archived(retiree, Day::from_ymd(2026, 9, 15).unwrap());
 
         assert_eq!(archived.market_value, 2_380_517);
         assert_eq!(archived.market_value_to, None);
@@ -1368,15 +1546,16 @@ mod tests {
 
     /// Given the club's own player
     /// When he is written as a reader's player and as the game holds him
-    /// Then the two are the same JSON but for his potential: the wire type carries every field
-    ///      `Player` writes, so none is lost or added by mirroring it
+    /// Then the two are the same JSON but for his potential and the age only a reader is given: the
+    ///      wire type carries every field `Player` writes, so none is lost by mirroring it
     #[test]
     fn a_reader_player_writes_every_field_a_player_does() {
         let own = player("own", Some("mine"), 88);
 
         let reader =
             serde_json::to_value(ReaderPlayer::of(&own, &KnowledgeView::of(&world()))).unwrap();
-        let truth = serde_json::to_value(without_potential(own)).unwrap();
+        let mut truth = serde_json::to_value(without_potential(own)).unwrap();
+        truth["age"] = 18.into();
 
         assert_eq!(reader, truth);
     }
@@ -1493,7 +1672,7 @@ mod tests {
     /// When it is written as the truthful form and as a reader's copy
     /// Then the two differ only in the potentials (his own and each season's), the Wonderkid
     ///      tags, wages, and the ratings and attributes the club does not know, which the truthful form
-    ///      gives as they are
+    ///      gives as they are, and the ages, which only a reader is given
     #[test]
     fn the_truthful_form_only_differs_in_private_player_fields() {
         let game = world();
@@ -1521,7 +1700,15 @@ mod tests {
                 .as_object_mut()
                 .unwrap()
                 .remove("market_value_to");
+            redacted["players"][index]
+                .as_object_mut()
+                .unwrap()
+                .remove("age");
         }
+        redacted["messages"][0]["context"]
+            .as_object_mut()
+            .unwrap()
+            .remove("youth_prospect_ages");
         redacted["messages"][0]["context"]["youth_prospects"][0]["potential"] = 91.into();
         let true_tags = serde_json::json!(["Wonderkid"]);
         for (index, player) in game.players.iter().enumerate() {
@@ -1664,10 +1851,9 @@ mod tests {
         }
     }
 
-    /// Given a league whose matches carry no report
+    /// Given a league whose matches carry no report and which has no knockout round
     /// When it is written for a reader and as it is
-    /// Then the two are the same JSON: the reader's form is `League`'s, report apart, which is what
-    ///      its TypeScript says
+    /// Then the two are the same JSON: only the reports and the rounds' stages set them apart
     #[test]
     fn a_readers_league_has_every_key_of_the_league() {
         let mut game = world_with_played_matches();
@@ -1680,5 +1866,271 @@ mod tests {
 
         let as_it_is = serde_json::to_value(game.league.as_ref().unwrap()).unwrap();
         assert_eq!(value["league"], as_it_is);
+    }
+
+    fn row(team: &str, points: u32) -> StandingEntry {
+        StandingEntry {
+            points,
+            ..StandingEntry::new(team.to_string())
+        }
+    }
+
+    /// A league and its one group, both stored with the leader last and two clubs level on
+    /// everything ahead of it, "b" before "a".
+    fn world_with_tables_out_of_order() -> Game {
+        let mut game = world_with_played_matches();
+        let stored = vec![row("b", 1), row("a", 1), row("leader", 3)];
+        for league in game.competitions.iter_mut().chain(game.league.as_mut()) {
+            league.standings = stored.clone();
+            league.groups = vec![GroupState {
+                id: "group".to_string(),
+                name: "A".to_string(),
+                team_ids: vec!["b".to_string(), "a".to_string(), "leader".to_string()],
+                standings: stored.clone(),
+            }];
+        }
+        game
+    }
+
+    fn clubs_in(table: &serde_json::Value) -> Vec<&str> {
+        let rows = table.as_array().unwrap();
+        rows.iter()
+            .map(|r| r["team_id"].as_str().unwrap())
+            .collect()
+    }
+
+    /// Given a league stored out of table order
+    /// When the game is sent
+    /// Then its table is in order, clubs level on everything as they were stored, in the
+    ///      competitions and in the legacy mirror
+    #[test]
+    fn a_reader_receives_the_league_table_in_order() {
+        let value = serde_json::to_value(world_with_tables_out_of_order()).unwrap();
+
+        for league in [&value["competitions"][0], &value["league"]] {
+            assert_eq!(clubs_in(&league["standings"]), ["leader", "b", "a"]);
+        }
+    }
+
+    /// Given a group stored out of table order
+    /// When the game is sent
+    /// Then its table is in order and the group keeps its other fields
+    #[test]
+    fn a_reader_receives_each_groups_table_in_order() {
+        let game = world_with_tables_out_of_order();
+        let value = serde_json::to_value(&game).unwrap();
+
+        for league in [&value["competitions"][0], &value["league"]] {
+            let group = &league["groups"][0];
+            assert_eq!(clubs_in(&group["standings"]), ["leader", "b", "a"]);
+            let mut stored = serde_json::to_value(&game.competitions[0].groups[0]).unwrap();
+            stored["standings"] = group["standings"].clone();
+            assert_eq!(group, &stored);
+        }
+    }
+
+    /// Given a league and a group stored out of table order
+    /// When the truthful form is written
+    /// Then both keep the order the game holds them in
+    #[test]
+    fn the_truthful_form_keeps_the_stored_order_of_a_table() {
+        let value = truthful_value(&world_with_tables_out_of_order()).unwrap();
+
+        for league in [&value["competitions"][0], &value["league"]] {
+            assert_eq!(clubs_in(&league["standings"]), ["b", "a", "leader"]);
+            let group = &league["groups"][0];
+            assert_eq!(clubs_in(&group["standings"]), ["b", "a", "leader"]);
+        }
+    }
+
+    /// A cup, and its legacy mirror, whose rounds are read from a save that holds only these names.
+    fn world_with_rounds_named(names: &[&str]) -> Game {
+        let mut game = world_with_played_matches();
+        let rounds: Vec<KnockoutRoundState> = names
+            .iter()
+            .map(|name| serde_json::from_value(serde_json::json!({ "name": name })).unwrap())
+            .collect();
+        for league in game.competitions.iter_mut().chain(game.league.as_mut()) {
+            league.knockout_rounds = rounds.clone();
+        }
+        game
+    }
+
+    /// Given an old save's cup, whose rounds have only their English names
+    /// When the game is sent
+    /// Then each round comes with its stage, in the competitions and in the legacy mirror
+    #[test]
+    fn a_reader_receives_the_stage_of_each_knockout_round() {
+        let names = ["Round of 16", "Quarterfinal", "Semifinal", "Final"];
+        let value = serde_json::to_value(world_with_rounds_named(&names)).unwrap();
+
+        for league in [&value["competitions"][0], &value["league"]] {
+            let rounds = league["knockout_rounds"].as_array().unwrap();
+            let stages: Vec<_> = rounds.iter().map(|round| round["stage"].clone()).collect();
+            assert_eq!(
+                stages,
+                [
+                    serde_json::json!({ "kind": "round_of", "size": 16 }),
+                    serde_json::json!({ "kind": "quarterfinal" }),
+                    serde_json::json!({ "kind": "semifinal" }),
+                    serde_json::json!({ "kind": "final" }),
+                ]
+            );
+        }
+    }
+
+    /// Given a round stored under a name the game never writes
+    /// When the game is sent
+    /// Then it comes with that name and no stage
+    #[test]
+    fn a_reader_receives_the_name_of_a_round_without_a_stage() {
+        let value = serde_json::to_value(world_with_rounds_named(&["Preliminary round"])).unwrap();
+
+        let round = &value["competitions"][0]["knockout_rounds"][0];
+        assert_eq!(round["name"], "Preliminary round");
+        assert_eq!(round["stage"], serde_json::Value::Null);
+    }
+
+    /// Given a cup with a drawn round
+    /// When the round is written as the save writes it, and as the truthful form does
+    /// Then neither holds a stage
+    #[test]
+    fn a_stored_knockout_round_holds_no_stage() {
+        let game = world_with_rounds_named(&["Final"]);
+
+        let saved = serde_json::to_value(&game.competitions[0].knockout_rounds).unwrap();
+        let truthful = truthful_value(&game).unwrap();
+
+        assert_eq!(saved[0].get("stage"), None);
+        assert_eq!(truthful["competitions"][0]["knockout_rounds"], saved);
+        assert_eq!(truthful["league"]["knockout_rounds"], saved);
+    }
+
+    fn scout(id: &str, date_of_birth: &str) -> Staff {
+        Staff::new(
+            id.to_string(),
+            "Pat".to_string(),
+            "Scout".to_string(),
+            date_of_birth.to_string(),
+            StaffRole::Scout,
+            StaffAttributes {
+                coaching: 40,
+                judging_ability: 60,
+                judging_potential: 60,
+                physiotherapy: 30,
+            },
+        )
+    }
+
+    /// The world on 15 September 2026, its three players, three scouts and three prospects each with
+    /// a birthday today, a birthday tomorrow and a date of birth nobody can read, in that order.
+    fn world_of_birthdays() -> Game {
+        let births = ["2000-09-15", "2000-09-16", "not a date"];
+        let mut game = world();
+        for (player, born) in game.players.iter_mut().zip(births) {
+            player.date_of_birth = born.to_string();
+        }
+        game.staff = births.map(|born| scout(born, born)).into();
+        let prospects = births.map(|born| {
+            let mut prospect = player(born, None, 91);
+            prospect.date_of_birth = born.to_string();
+            prospect
+        });
+        game.messages[0].context.youth_prospects = Some(prospects.into());
+        game
+    }
+
+    fn ages_in(people: &serde_json::Value) -> Vec<Option<i64>> {
+        let people = people.as_array().unwrap();
+        people
+            .iter()
+            .map(|person| person.get("age").expect("the key is always sent").as_i64())
+            .collect()
+    }
+
+    /// Given players with a birthday today, one tomorrow and a date nobody can read
+    /// When the game is sent
+    /// Then each comes with his age on the game's date, and the third with none
+    #[test]
+    fn a_reader_receives_each_players_age_today() {
+        let value = serde_json::to_value(world_of_birthdays()).unwrap();
+
+        assert_eq!(ages_in(&value["players"]), [Some(26), Some(25), None]);
+    }
+
+    /// Given staff with a birthday today, one tomorrow and a date nobody can read
+    /// When the game is sent
+    /// Then each comes with their age on the game's date, the third with none, and every field the
+    ///      game holds of them
+    #[test]
+    fn a_reader_receives_each_staff_members_age_today() {
+        let game = world_of_birthdays();
+        let value = serde_json::to_value(&game).unwrap();
+
+        assert_eq!(ages_in(&value["staff"]), [Some(26), Some(25), None]);
+        let mut first = serde_json::to_value(&game.staff[0]).unwrap();
+        first["age"] = 26.into();
+        assert_eq!(value["staff"][0], first);
+    }
+
+    /// Given a youth report on prospects with a birthday today, one tomorrow and a date nobody can
+    ///       read, in the inbox and in the archive
+    /// When the game is sent, and the inbox and the archive are read
+    /// Then the report gives each prospect's age on the game's date, and none for the third
+    #[test]
+    fn a_youth_report_gives_each_prospects_age_today() {
+        let mut game = world_of_birthdays();
+        game.archived_messages = game.messages.clone();
+        let ages = BTreeMap::from([
+            ("2000-09-15".to_string(), 26),
+            ("2000-09-16".to_string(), 25),
+        ]);
+
+        let sent = serde_json::to_value(&game).unwrap();
+        let inbox =
+            crate::slices::inbox::query_messages(&game, &crate::slices::inbox::MessagesQuery {});
+        let archive = crate::inbox_archive::page(&game, None, 10);
+        let answered = messages_for_readers(&game.messages, game.clock.today());
+
+        assert_eq!(
+            sent["messages"][0]["context"]["youth_prospect_ages"],
+            serde_json::to_value(&ages).unwrap()
+        );
+        for message in [&inbox[0], &archive.items[0], &answered[0]] {
+            assert_eq!(message.context.youth_prospect_ages.as_ref(), Some(&ages));
+        }
+    }
+
+    /// Given players, staff and a youth report
+    /// When the truthful form is written
+    /// Then it carries no age: the save and the game hold the date of birth alone
+    #[test]
+    fn the_truthful_form_carries_no_ages() {
+        let value = truthful_value(&world_of_birthdays()).unwrap();
+
+        assert!(value["players"][0].get("age").is_none());
+        assert!(value["staff"][0].get("age").is_none());
+        let context = &value["messages"][0]["context"];
+        assert!(context["youth_prospects"].is_array());
+        assert!(context.get("youth_prospect_ages").is_none());
+    }
+
+    /// Given staff written through their field serializer with no reader set, so with no day
+    /// When they are serialized
+    /// Then no age is made up for them
+    #[test]
+    fn a_copy_written_for_nobody_gives_no_ages() {
+        #[derive(Serialize)]
+        struct Loose {
+            #[serde(serialize_with = "staff_for_reader")]
+            staff: Vec<Staff>,
+        }
+
+        let value = serde_json::to_value(Loose {
+            staff: world_of_birthdays().staff,
+        })
+        .unwrap();
+
+        assert_eq!(ages_in(&value["staff"]), [None, None, None]);
     }
 }

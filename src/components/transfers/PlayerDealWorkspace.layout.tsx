@@ -5,7 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { GamePlayerData, TeamData } from "../../store/gameStore";
 import { countryName } from "../../lib/countries";
-import { calcAge, formatMarketValue, formatWeeklyWage, getTeamName } from "../../lib/helpers";
+import { formatMarketValue, formatWeeklyWage, getTeamName, shownAge } from "../../lib/helpers";
 import { type VisibleFigures, visibleRatingText, visibleWageText } from "../../lib/playerKnowledge";
 import { CountryFlag, PlayerAvatar } from "../ui";
 import type { DealKind } from "./PlayerDealWorkspace";
@@ -54,7 +54,7 @@ export function DealWorkspaceHeader({
 }) {
   const { t, i18n } = useTranslation();
   const teamName = getTeamName(teams, player.team_id, t);
-  const age = calcAge(player.date_of_birth);
+  const age = shownAge(player);
   return (
     <header className="shrink-0 border-b border-gray-200 bg-white px-4 py-3 shadow-sm dark:shadow-sm dark:border-navy-600 dark:bg-navy-800">
       <div className="flex items-center gap-4">

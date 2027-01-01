@@ -129,57 +129,32 @@ fn game(seed: u64) -> Game {
     game
 }
 
-/// Fouls and injuries each side suffered over every match, home first.
-#[derive(Default)]
-struct Suffered {
-    fouls: [u32; 2],
-    injuries: [u32; 2],
-}
-
-impl Suffered {
-    /// Injuries per foul suffered, home over away.
-    fn injury_rate_ratio(&self) -> f64 {
-        let rate = |side: usize| f64::from(self.injuries[side]) / f64::from(self.fouls[side]);
-        rate(0) / rate(1)
-    }
-}
-
-fn index(side: Side) -> usize {
-    match side {
-        Side::Home => 0,
-        Side::Away => 1,
-    }
-}
-
 /// Given the user's exhausted club (match fitness 20) at home to a fit one (95), otherwise alike,
 /// When their live matches are played out, as the user's own match is,
-/// Then each foul the exhausted side suffers injures its player about 3.0 / 0.7 ≈ 4.3 times as
-/// often as a foul on the fit side: the fitness table's bottom step against its top.
+/// Then the exhausted side has about 3.0 / 0.7 ≈ 4.3 times the injuries of the fit one: the
+/// fitness table's bottom step against its top. On about 200 injuries to 50 the ratio's standard
+/// error is 16%, and the band is four of them either way.
 #[test]
 fn an_exhausted_side_is_injured_more_often_in_a_club_match_than_a_fit_one() {
-    let mut suffered = Suffered::default();
+    let (mut exhausted, mut fit) = (0u32, 0u32);
     for seed in 0..MATCHES {
         let mut session =
             live_match_manager::create_live_match(&game(seed), 0, MatchMode::Live, false)
                 .expect("the fixture starts");
         session.run_to_completion().unwrap();
         for event in session.snapshot().events {
-            match event.event_type {
-                // A foul is recorded against the side that commits it.
-                EventType::Foul => suffered.fouls[1 - index(event.side)] += 1,
-                // An injury is recorded for the side whose player is hurt.
-                EventType::Injury => suffered.injuries[index(event.side)] += 1,
-                _ => {}
+            if event.event_type == EventType::Injury {
+                match event.side {
+                    Side::Home => exhausted += 1,
+                    Side::Away => fit += 1,
+                }
             }
         }
     }
-    let ratio = suffered.injury_rate_ratio();
+    let ratio = f64::from(exhausted) / f64::from(fit);
     assert!(
-        (3.0..=6.0).contains(&ratio),
-        "injuries per foul suffered, exhausted over fit, was {ratio:.2} \
-         (fouls {:?}, injuries {:?})",
-        suffered.fouls,
-        suffered.injuries
+        (2.2..=8.2).contains(&ratio),
+        "{exhausted} injuries exhausted, {fit} fit: {ratio:.2} times"
     );
 }
 

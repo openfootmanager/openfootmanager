@@ -22,6 +22,8 @@ pub const MIN_OPENING_RUNWAY_WEEKS: i64 = 16;
 
 pub(crate) use self::board_pressure::open_new_season_envelopes;
 use self::league_position::{league_position, league_positions};
+pub(crate) use self::weekly::staff_wages_by_club;
+use crate::club_books::ClubBooks;
 use crate::game::Game;
 use domain::date::Day;
 use domain::message::*;
@@ -277,6 +279,16 @@ pub fn calc_wages(game: &Game, team_id: &str) -> i64 {
     weekly_wages(game, team_id).total
 }
 
+/// [`calc_wages`] from the club's books, which hold everyone who can cost it anything.
+pub(crate) fn wages_on_the_books(game: &Game, team_id: &str, books: &ClubBooks) -> i64 {
+    let players: i64 = books
+        .club(team_id)
+        .iter()
+        .map(|&position| player_weekly_wage_for_team(&game.players[position], team_id))
+        .sum();
+    players + books.staff_wages(team_id)
+}
+
 struct WeeklyWages {
     players: i64,
     total: i64,
@@ -482,6 +494,28 @@ fn finance_health(
     }
 }
 
+/// [`finance_health`] of one club, each input read for it alone. The weekly charge has them for
+/// every club already.
+fn finance_health_of(game: &Game, team: &Team, weekly_wage_spend: i64) -> FinanceHealth {
+    finance_health(
+        team,
+        weekly_wage_spend,
+        gate::expected_gate_next_week(game, &team.id, team.stadium_capacity),
+        commercial::weekly_commercial_income(game, &team.id),
+        league_position(game, &team.id),
+    )
+}
+
+fn team_and_health<'a>(game: &'a Game, team_id: &str) -> Result<(&'a Team, FinanceHealth), String> {
+    let team = game
+        .teams
+        .iter()
+        .find(|team| team.id == team_id)
+        .ok_or("be.error.managedTeamNotFound".to_string())?;
+    let health = finance_health_of(game, team, calc_wages(game, team_id));
+    Ok((team, health))
+}
+
 pub fn team_finance_snapshot(game: &Game, team_id: &str) -> Option<TeamFinanceSnapshot> {
     let team = game.teams.iter().find(|team| team.id == team_id)?;
     let wages = weekly_wages(game, team_id);
@@ -495,13 +529,7 @@ pub fn team_finance_snapshot(game: &Game, team_id: &str) -> Option<TeamFinanceSn
         currently_over_budget,
         wage_budget_status,
         runway_status,
-    } = finance_health(
-        team,
-        wages.total,
-        gate::expected_gate_next_week(game, team_id, team.stadium_capacity),
-        commercial::weekly_commercial_income(game, team_id),
-        league_position(game, team_id),
-    );
+    } = finance_health_of(game, team, wages.total);
     let annual_wage_bill = weekly_wage_spend;
 
     Some(TeamFinanceSnapshot {
@@ -614,29 +642,34 @@ fn marketing_campaign_message(
 /// Tells the manager, once a season per distinct set, which recovery levers are open to the club
 /// right now and takes them to the Finances tab.
 ///
-/// The levers come from `finance_action_previews`, the same verdicts the tab consumes, so the
-/// message names exactly what the tab would allow and never a lever it would refuse (board support
-/// already used this season, a sponsor already signed or a pitch pending, a campaign cooling
-/// down). Each open lever is an action; the body only introduces them. Nothing open, no message.
-fn finance_levers_message(game: &Game, team_id: &str, today: &str) -> Option<InboxMessage> {
-    let previews = finance_action_previews(game, team_id)?;
+/// The levers come from the verdicts `finance_action_previews` gives the tab, so the message names
+/// exactly what the tab would allow and never a lever it would refuse (board support already used
+/// this season, a sponsor already signed or a pitch pending, a campaign cooling down). Each open
+/// lever is an action; the body only introduces them. Nothing open, no message.
+fn finance_levers_message(
+    game: &Game,
+    team: &Team,
+    health: &FinanceHealth,
+    today: &str,
+) -> Option<InboxMessage> {
+    let team_id = team.id.as_str();
     let open: Vec<(&str, &str)> = [
         (
-            previews.board_support.is_some(),
+            board_support_for(game, team, health).is_ok(),
             (
                 "lever_board_support",
                 "be.msg.financeLevers.action.boardSupport",
             ),
         ),
         (
-            previews.sponsor_pitch.is_some(),
+            sponsor_pitch_for(game, team, health).is_ok(),
             (
                 "lever_sponsor_pitch",
                 "be.msg.financeLevers.action.sponsorPitch",
             ),
         ),
         (
-            previews.marketing_campaign.is_some(),
+            marketing_campaign_for(team, health, game.clock.today()).is_ok(),
             (
                 "lever_marketing_campaign",
                 "be.msg.financeLevers.action.marketingCampaign",
@@ -712,36 +745,36 @@ fn board_support_season(game: &Game) -> u32 {
         .unwrap_or_else(|| game.clock.today().year().max(0) as u32)
 }
 
-fn sponsor_pitch_available(snapshot: &TeamFinanceSnapshot) -> bool {
-    snapshot.currently_over_budget
-        || snapshot.currently_in_debt
+fn sponsor_pitch_available(team: &Team, health: &FinanceHealth) -> bool {
+    health.currently_over_budget
+        || team.finance < 0
         || matches!(
-            snapshot.wage_budget_status,
+            health.wage_budget_status,
             FinanceHealthLevel::Warning | FinanceHealthLevel::Critical
         )
         || matches!(
-            snapshot.runway_status,
-            FinanceHealthLevel::Warning | FinanceHealthLevel::Critical
-        )
-}
-
-fn board_support_available(snapshot: &TeamFinanceSnapshot) -> bool {
-    snapshot.currently_in_debt
-        || matches!(
-            snapshot.runway_status,
+            health.runway_status,
             FinanceHealthLevel::Warning | FinanceHealthLevel::Critical
         )
 }
 
-fn marketing_campaign_available(snapshot: &TeamFinanceSnapshot) -> bool {
-    snapshot.currently_over_budget
-        || snapshot.currently_in_debt
+fn board_support_available(team: &Team, health: &FinanceHealth) -> bool {
+    team.finance < 0
         || matches!(
-            snapshot.wage_budget_status,
+            health.runway_status,
+            FinanceHealthLevel::Warning | FinanceHealthLevel::Critical
+        )
+}
+
+fn marketing_campaign_available(team: &Team, health: &FinanceHealth) -> bool {
+    health.currently_over_budget
+        || team.finance < 0
+        || matches!(
+            health.wage_budget_status,
             FinanceHealthLevel::Warning | FinanceHealthLevel::Critical
         )
         || matches!(
-            snapshot.runway_status,
+            health.runway_status,
             FinanceHealthLevel::Warning | FinanceHealthLevel::Critical
         )
 }
@@ -767,21 +800,17 @@ fn marketing_campaign_cooldown_days_remaining(team: &Team, today: Day) -> u32 {
     }
 }
 
-fn marketing_campaign_gross_revenue(team: &Team, snapshot: &TeamFinanceSnapshot) -> i64 {
+fn marketing_campaign_gross_revenue(team: &Team, health: &FinanceHealth) -> i64 {
     let reputation_component = (team.reputation as i64) * 250;
     let stadium_component = (team.stadium_capacity as i64) * 3;
-    let pressure_component = match snapshot.overall_status {
+    let pressure_component = match health.overall() {
         FinanceHealthLevel::Stable => 0,
         FinanceHealthLevel::Watch => 10_000,
         FinanceHealthLevel::Warning => 25_000,
         FinanceHealthLevel::Critical => 40_000,
     };
-    let debt_bonus = if snapshot.currently_in_debt {
-        20_000
-    } else {
-        0
-    };
-    let wage_pressure_bonus = if snapshot.currently_over_budget {
+    let debt_bonus = if team.finance < 0 { 20_000 } else { 0 };
+    let wage_pressure_bonus = if health.currently_over_budget {
         15_000
     } else {
         0
@@ -835,7 +864,7 @@ fn sponsor_pitch_partner(team_id: &str, current_date: Day) -> String {
 
 fn sponsor_pitch_weekly_amount(
     team: &Team,
-    snapshot: &TeamFinanceSnapshot,
+    health: &FinanceHealth,
     current_position: Option<u32>,
 ) -> i64 {
     let reputation_component = team.reputation as i64 * SPONSOR_PITCH_REPUTATION_MULTIPLIER;
@@ -845,22 +874,18 @@ fn sponsor_pitch_weekly_amount(
         Some(5..=8) => 6_000,
         _ => 0,
     };
-    let pressure_component = match snapshot.overall_status {
+    let pressure_component = match health.overall() {
         FinanceHealthLevel::Stable => 0,
         FinanceHealthLevel::Watch => 5_000,
         FinanceHealthLevel::Warning => 15_000,
         FinanceHealthLevel::Critical => 25_000,
     };
-    let wage_pressure_bonus = if snapshot.currently_over_budget {
+    let wage_pressure_bonus = if health.currently_over_budget {
         15_000
     } else {
         0
     };
-    let debt_bonus = if snapshot.currently_in_debt {
-        20_000
-    } else {
-        0
-    };
+    let debt_bonus = if team.finance < 0 { 20_000 } else { 0 };
 
     (SPONSOR_PITCH_MIN_WEEKLY_AMOUNT
         + reputation_component
@@ -875,20 +900,20 @@ fn sponsor_pitch_weekly_amount(
 }
 
 pub fn preview_board_support(game: &Game, team_id: &str) -> Result<BoardSupportResult, String> {
-    let snapshot =
-        team_finance_snapshot(game, team_id).ok_or("be.error.managedTeamNotFound".to_string())?;
+    let (team, health) = team_and_health(game, team_id)?;
+    board_support_for(game, team, &health)
+}
 
-    if !board_support_available(&snapshot) {
+fn board_support_for(
+    game: &Game,
+    team: &Team,
+    health: &FinanceHealth,
+) -> Result<BoardSupportResult, String> {
+    if !board_support_available(team, health) {
         return Err("be.error.finance.boardSupportUnavailable".to_string());
     }
 
     let season = board_support_season(game);
-    let team = game
-        .teams
-        .iter()
-        .find(|team| team.id == team_id)
-        .ok_or("be.error.managedTeamNotFound".to_string())?;
-
     if team.financial_ledger.iter().any(|entry| {
         entry.kind == FinancialTransactionKind::BoardSupport
             && entry.description == board_support_description(season)
@@ -897,13 +922,12 @@ pub fn preview_board_support(game: &Game, team_id: &str) -> Result<BoardSupportR
     }
 
     let reserve_target = std::cmp::max(
-        snapshot.weekly_wage_spend * BOARD_SUPPORT_TARGET_RUNWAY_WEEKS,
+        health.weekly_wage_spend * BOARD_SUPPORT_TARGET_RUNWAY_WEEKS,
         BOARD_SUPPORT_MIN_AMOUNT,
     );
     let support_amount =
         (reserve_target - team.finance).clamp(BOARD_SUPPORT_MIN_AMOUNT, BOARD_SUPPORT_MAX_AMOUNT);
-    let transfer_budget_reduction = snapshot
-        .available_transfer_budget
+    let transfer_budget_reduction = crate::transfers::available_transfer_budget(game, team)
         .max(0)
         .min(support_amount / 2);
 
@@ -912,17 +936,23 @@ pub fn preview_board_support(game: &Game, team_id: &str) -> Result<BoardSupportR
         transfer_budget_reduction,
         satisfaction_penalty: board_pressure::board_support_charge(
             game,
-            team_id,
+            &team.id,
             BOARD_SUPPORT_SATISFACTION_PENALTY,
         ),
     })
 }
 
 pub fn preview_sponsor_pitch(game: &Game, team_id: &str) -> Result<SponsorPitchPreview, String> {
-    let snapshot =
-        team_finance_snapshot(game, team_id).ok_or("be.error.managedTeamNotFound".to_string())?;
+    let (team, health) = team_and_health(game, team_id)?;
+    sponsor_pitch_for(game, team, &health)
+}
 
-    if !sponsor_pitch_available(&snapshot) {
+fn sponsor_pitch_for(
+    game: &Game,
+    team: &Team,
+    health: &FinanceHealth,
+) -> Result<SponsorPitchPreview, String> {
+    if !sponsor_pitch_available(team, health) {
         return Err("be.error.finance.sponsorPitchUnavailable".to_string());
     }
 
@@ -935,12 +965,6 @@ pub fn preview_sponsor_pitch(game: &Game, team_id: &str) -> Result<SponsorPitchP
         return Err("be.error.finance.sponsorPitchAlreadyAttemptedToday".to_string());
     }
 
-    let team = game
-        .teams
-        .iter()
-        .find(|team| team.id == team_id)
-        .ok_or("be.error.managedTeamNotFound".to_string())?;
-
     if team
         .sponsorship
         .as_ref()
@@ -949,11 +973,11 @@ pub fn preview_sponsor_pitch(game: &Game, team_id: &str) -> Result<SponsorPitchP
         return Err("be.error.finance.sponsorPitchActiveSponsor".to_string());
     }
 
-    let current_position = league_position(game, team_id);
+    let current_position = league_position(game, &team.id);
 
     Ok(SponsorPitchPreview {
-        sponsor_name: sponsor_pitch_partner(team_id, game.clock.today()),
-        weekly_amount: sponsor_pitch_weekly_amount(team, &snapshot, current_position),
+        sponsor_name: sponsor_pitch_partner(&team.id, game.clock.today()),
+        weekly_amount: sponsor_pitch_weekly_amount(team, health, current_position),
         duration_weeks: SPONSOR_PITCH_DURATION_WEEKS,
     })
 }
@@ -962,25 +986,24 @@ pub fn preview_marketing_campaign(
     game: &Game,
     team_id: &str,
 ) -> Result<MarketingCampaignPreview, String> {
-    let snapshot =
-        team_finance_snapshot(game, team_id).ok_or("be.error.managedTeamNotFound".to_string())?;
+    let (team, health) = team_and_health(game, team_id)?;
+    marketing_campaign_for(team, &health, game.clock.today())
+}
 
-    if !marketing_campaign_available(&snapshot) {
+fn marketing_campaign_for(
+    team: &Team,
+    health: &FinanceHealth,
+    today: Day,
+) -> Result<MarketingCampaignPreview, String> {
+    if !marketing_campaign_available(team, health) {
         return Err("be.error.finance.marketingCampaignUnavailable".to_string());
     }
-
-    let today = game.clock.today();
-    let team = game
-        .teams
-        .iter()
-        .find(|team| team.id == team_id)
-        .ok_or("be.error.managedTeamNotFound".to_string())?;
 
     if marketing_campaign_cooldown_days_remaining(team, today) > 0 {
         return Err("be.error.finance.marketingCampaignCoolingDown".to_string());
     }
 
-    let gross_revenue = marketing_campaign_gross_revenue(team, &snapshot);
+    let gross_revenue = marketing_campaign_gross_revenue(team, health);
     let campaign_cost = marketing_campaign_cost(gross_revenue);
 
     Ok(MarketingCampaignPreview {
@@ -994,11 +1017,18 @@ pub fn preview_marketing_campaign(
 /// The finance-health reason a club may not upgrade any facility, shared by the preview the UI
 /// renders and the `upgrade_facility` command that enforces it.
 pub fn facility_upgrade_block_reason(snapshot: &TeamFinanceSnapshot) -> Option<&'static str> {
-    if snapshot.currently_over_budget {
+    upgrade_block_reason(snapshot.currently_over_budget, snapshot.overall_status)
+}
+
+fn upgrade_block_reason(
+    currently_over_budget: bool,
+    overall_status: FinanceHealthLevel,
+) -> Option<&'static str> {
+    if currently_over_budget {
         return Some("be.error.finance.facilityUpgradeOverBudget");
     }
     if matches!(
-        snapshot.overall_status,
+        overall_status,
         FinanceHealthLevel::Warning | FinanceHealthLevel::Critical
     ) {
         return Some("be.error.finance.facilityUpgradeCritical");
@@ -1008,9 +1038,9 @@ pub fn facility_upgrade_block_reason(snapshot: &TeamFinanceSnapshot) -> Option<&
 
 fn facility_upgrade_previews(
     team: &domain::team::Team,
-    snapshot: &TeamFinanceSnapshot,
+    health: &FinanceHealth,
 ) -> Vec<FacilityUpgradePreview> {
-    let block_reason = facility_upgrade_block_reason(snapshot);
+    let block_reason = upgrade_block_reason(health.currently_over_budget, health.overall());
 
     [
         ("Training", domain::team::FacilityType::Training),
@@ -1031,14 +1061,13 @@ fn facility_upgrade_previews(
 }
 
 pub fn finance_action_previews(game: &Game, team_id: &str) -> Option<FinanceActionPreviews> {
-    let team = game.teams.iter().find(|team| team.id == team_id)?;
-    let snapshot = team_finance_snapshot(game, team_id)?;
+    let (team, health) = team_and_health(game, team_id).ok()?;
 
     Some(FinanceActionPreviews {
-        board_support: preview_board_support(game, team_id).ok(),
-        sponsor_pitch: preview_sponsor_pitch(game, team_id).ok(),
-        marketing_campaign: preview_marketing_campaign(game, team_id).ok(),
-        facility_upgrades: facility_upgrade_previews(team, &snapshot),
+        board_support: board_support_for(game, team, &health).ok(),
+        sponsor_pitch: sponsor_pitch_for(game, team, &health).ok(),
+        marketing_campaign: marketing_campaign_for(team, &health, game.clock.today()).ok(),
+        facility_upgrades: facility_upgrade_previews(team, &health),
         raise_wage: envelope_reallocation_preview(game, team_id, ENVELOPE_WAGE_STEP_WEEKLY),
         raise_transfer: envelope_reallocation_preview(game, team_id, -ENVELOPE_WAGE_STEP_WEEKLY),
     })
@@ -1252,30 +1281,44 @@ pub fn process_weekly_finances(game: &mut Game) {
         }
     }
 
-    gate::settle_gate_income(game, post_date);
+    let owed = gate::settle_gate_income(game, post_date);
 
     // The board's charge first, so the user's message reports the charge actually made. Every
-    // club's health reads the same four inputs (wages, gates, standing income and place in the table), so they are worked out once for all of them.
+    // club's health reads the same four inputs (wages, gates, standing income and place in the
+    // table), so they are worked out once for all of them.
     let wage_bills = wage_bills_by_club(game);
-    let gates = gate::expected_gates_next_week_by_club(game);
+    let gates = gate::expected_gates_next_week_by_club(game, &owed);
     let positions = league_positions(game);
-    let overall_status = |game: &Game, club_id: &str| {
+    let health_of = |game: &Game, club_id: &str| {
         let team = game.teams.iter().find(|team| team.id == club_id)?;
         let wages = wage_bills.get(club_id).copied().unwrap_or(0);
         let gate = gates.get(club_id).copied().unwrap_or(0);
         let position = positions.get(club_id).copied();
         let commercial = commercial_by_club.get(club_id).copied().unwrap_or(0);
-        Some(finance_health(team, wages, gate, commercial, position).overall())
+        Some(finance_health(team, wages, gate, commercial, position))
     };
-    let users_charge =
-        board_pressure::charge_weekly_finances(game, &posted_clubs, post_date, overall_status);
-    generate_financial_warnings(game, &today, users_charge);
+    let users_charge = board_pressure::charge_weekly_finances(
+        game,
+        &posted_clubs,
+        post_date,
+        |game: &Game, club_id: &str| health_of(game, club_id).map(|health| health.overall()),
+    );
+    // The charge moved the board's satisfaction, which no club's health reads.
+    let users_health = game
+        .manager
+        .team_id
+        .as_deref()
+        .and_then(|club_id| health_of(game, club_id));
+    if let Some(health) = users_health {
+        generate_financial_warnings(game, &today, &health, users_charge);
+    }
 }
 
-/// Generate inbox messages warning about financial issues.
+/// Generate inbox messages warning about financial issues. `health` is the user's club's this week.
 fn generate_financial_warnings(
     game: &mut Game,
     today: &str,
+    health: &FinanceHealth,
     users_charge: Option<(FinanceHealthLevel, u8)>,
 ) {
     let user_team_id = match &game.manager.team_id {
@@ -1294,13 +1337,8 @@ fn generate_financial_warnings(
 
     let mut new_messages: Vec<InboxMessage> = Vec::new();
 
-    let snapshot = match team_finance_snapshot(game, &user_team_id) {
-        Some(snapshot) => snapshot,
-        None => return,
-    };
-
-    let weekly_wages = calc_wages(game, &user_team_id);
-    let weeks_left = snapshot.cash_runway_weeks.unwrap_or(999);
+    let weekly_wages = health.weekly_wage_spend;
+    let weeks_left = health.cash_runway_weeks.unwrap_or(999);
 
     // Critical: finances negative
     if team.finance < 0 {
@@ -1420,7 +1458,7 @@ fn generate_financial_warnings(
         }
     }
 
-    new_messages.extend(finance_levers_message(game, &user_team_id, today));
+    new_messages.extend(finance_levers_message(game, team, health, today));
 
     crate::inbox::emit_all(game, new_messages);
 }

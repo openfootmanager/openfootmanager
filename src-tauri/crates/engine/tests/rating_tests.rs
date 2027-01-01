@@ -2,6 +2,9 @@ use ::engine::*;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 
+mod play;
+use play::play_minute;
+
 fn player(id: &str, position: Position, skill: u8) -> PlayerData {
     PlayerData {
         id: id.to_string(),
@@ -136,7 +139,7 @@ fn an_unused_substitute_is_unrated() {
     );
     let mut rng = StdRng::seed_from_u64(5);
     while !live.is_finished() {
-        live.step_minute(&mut rng).unwrap();
+        play_minute(&mut live, &mut rng);
     }
     let report = live.into_report();
     let starters_rated = report
@@ -214,7 +217,7 @@ fn a_substitute_who_came_on_and_the_player_he_replaced_are_both_rated() {
     );
     let mut rng = StdRng::seed_from_u64(5);
     for _ in 0..30 {
-        live.step_minute(&mut rng).unwrap();
+        play_minute(&mut live, &mut rng);
     }
     live.apply_command(MatchCommand::Substitute {
         side: Side::Home,
@@ -223,7 +226,7 @@ fn a_substitute_who_came_on_and_the_player_he_replaced_are_both_rated() {
     })
     .expect("the substitution is legal");
     while !live.is_finished() {
-        live.step_minute(&mut rng).unwrap();
+        play_minute(&mut live, &mut rng);
     }
     let report = live.into_report();
 
@@ -247,7 +250,7 @@ fn keeper_replaced_at_85(seed: u64) -> MatchReport {
     );
     let mut rng = StdRng::seed_from_u64(seed);
     while live.minute() < 85 {
-        live.step_minute(&mut rng).unwrap();
+        play_minute(&mut live, &mut rng);
     }
     live.apply_command(MatchCommand::Substitute {
         side: Side::Home,
@@ -256,7 +259,7 @@ fn keeper_replaced_at_85(seed: u64) -> MatchReport {
     })
     .expect("the substitution is legal");
     while !live.is_finished() {
-        live.step_minute(&mut rng).unwrap();
+        play_minute(&mut live, &mut rng);
     }
     live.into_report()
 }
@@ -312,7 +315,7 @@ fn keeper_sent_off_before_kick_off(side: Side, seed: u64) -> (MatchReport, Strin
     .expect("an outfielder can go in goal");
     let mut rng = StdRng::seed_from_u64(seed);
     while !live.is_finished() {
-        live.step_minute(&mut rng).unwrap();
+        play_minute(&mut live, &mut rng);
     }
     (live.into_report(), in_goal)
 }
@@ -380,7 +383,7 @@ fn plain_match(seed: u64) -> MatchReport {
     );
     let mut rng = StdRng::seed_from_u64(seed);
     while !live.is_finished() {
-        live.step_minute(&mut rng).unwrap();
+        play_minute(&mut live, &mut rng);
     }
     live.into_report()
 }

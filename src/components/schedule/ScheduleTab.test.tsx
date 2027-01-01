@@ -70,6 +70,11 @@ vi.mock("react-i18next", () => ({
 
 const mockedInvoke = vi.mocked(invoke);
 
+/** `slice` for the schedule, and nothing else: no league shows last season's final table. */
+function answerSchedule(slice: ScheduleSlice) {
+  mockedInvoke.mockImplementation(async (command) => (command === "get_schedule" ? slice : null));
+}
+
 // ─── Helpers ────────────────────────────────────────────────────────────────
 
 function makeFixture(overrides: Partial<FixtureData> = {}): FixtureData {
@@ -213,14 +218,14 @@ describe("ScheduleTab", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     Element.prototype.scrollIntoView = vi.fn();
-    mockedInvoke.mockResolvedValue(makeSlice());
+    answerSchedule(makeSlice());
   });
 
   it("renders the empty state when there are no competitions", () => {
     render(<ScheduleTab gameState={makeGameState(false)} onSelectTeam={vi.fn()} />);
     expect(screen.getByText("No league")).toBeInTheDocument();
-    // No invoke call if there are no competitions.
-    expect(mockedInvoke).not.toHaveBeenCalled();
+    // There is no schedule to ask for.
+    expect(mockedInvoke).not.toHaveBeenCalledWith("get_schedule", expect.anything());
   });
 
   it("fetches the schedule slice on mount and shows upcoming fixture", async () => {
@@ -236,9 +241,7 @@ describe("ScheduleTab", () => {
   it("names the date a moved fixture was first scheduled for, and only on moved fixtures", async () => {
     const moved = { ...makeGroup().fixtures[0], id: "moved", rescheduled_from: "2026-09-02" };
     const unmoved = { ...makeGroup().fixtures[0], id: "unmoved", rescheduled_from: null };
-    mockedInvoke.mockResolvedValue(
-      makeSlice({ upcoming_groups: [makeGroup({ fixtures: [moved, unmoved] })] }),
-    );
+    answerSchedule(makeSlice({ upcoming_groups: [makeGroup({ fixtures: [moved, unmoved] })] }));
     render(<ScheduleTab gameState={makeGameState(true)} onSelectTeam={vi.fn()} />);
     await waitFor(() => {
       expect(screen.getByTestId("schedule-fixture-moved")).toBeInTheDocument();
@@ -281,7 +284,7 @@ describe("ScheduleTab", () => {
         }),
       ],
     });
-    mockedInvoke.mockResolvedValue(slice);
+    answerSchedule(slice);
 
     render(<ScheduleTab gameState={makeGameState(true)} onSelectTeam={vi.fn()} />);
 
@@ -298,7 +301,7 @@ describe("ScheduleTab", () => {
     competition.name = "2026 World Cup";
     competition.name_key = "tournaments.competitions.worldCup";
     competition.season = 2026;
-    mockedInvoke.mockResolvedValue(
+    answerSchedule(
       makeSlice({
         competition_name: "2026 World Cup",
         upcoming_groups: [makeGroup({ competition: "InternationalNation" })],
@@ -358,7 +361,7 @@ describe("ScheduleTab", () => {
         }),
       ],
     });
-    mockedInvoke.mockResolvedValue(slice);
+    answerSchedule(slice);
 
     render(<ScheduleTab gameState={makeGameState(true)} onSelectTeam={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /Fixtures/i }));
@@ -404,19 +407,22 @@ describe("ScheduleTab", () => {
     ).toBeInTheDocument();
   });
 
-  /** Given the active competition, when standings open, then the rows follow league order. */
-  it.each(tableOrderCases())("uses $rule in the schedule", async ({ standings, order }) => {
-    const game = makeGameState(true);
-    const league = game.competitions?.[0];
-    assert(league);
-    league.standings = standings;
-    render(<ScheduleTab gameState={game} onSelectTeam={vi.fn()} />);
+  /** Given the active competition, when standings open, then the rows are in the order they came. */
+  it.each(tableOrderCases())(
+    "shows a table that came with $arrival",
+    async ({ standings, order }) => {
+      const game = makeGameState(true);
+      const league = game.competitions?.[0];
+      assert(league);
+      league.standings = standings;
+      render(<ScheduleTab gameState={game} onSelectTeam={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Standings" }));
+      fireEvent.click(screen.getByRole("button", { name: "Standings" }));
 
-    const clubs = await screen.findAllByRole("cell", { name: /^(Alpha|Beta) FC$/ });
-    expect(clubs.map((cell) => cell.textContent)).toEqual(order);
-  });
+      const clubs = await screen.findAllByRole("cell", { name: /^(Alpha|Beta) FC$/ });
+      expect(clubs.map((cell) => cell.textContent)).toEqual(order);
+    },
+  );
 
   /** Given a mid-table berth, when standings open, then only the supplied places are marked. */
   it("draws the supplied places in the schedule table", async () => {
@@ -481,7 +487,7 @@ describe("ScheduleTab", () => {
       status: "Completed",
       result: { home_goals: 1, away_goals: 0 },
     }));
-    mockedInvoke.mockResolvedValue(makeSlice({ past_groups: [past] }));
+    answerSchedule(makeSlice({ past_groups: [past] }));
     render(<ScheduleTab gameState={makeGameState(true)} onSelectTeam={vi.fn()} />);
 
     const result = await screen.findByTestId("schedule-fixture-completed");
@@ -514,7 +520,7 @@ describe("ScheduleTab", () => {
         },
       ],
     }));
-    mockedInvoke.mockResolvedValue(makeSlice({ upcoming_groups: [], past_groups: pastGroups }));
+    answerSchedule(makeSlice({ upcoming_groups: [], past_groups: pastGroups }));
 
     render(<ScheduleTab gameState={makeGameState(true)} onSelectTeam={vi.fn()} />);
 
@@ -774,7 +780,7 @@ describe("ScheduleTab", () => {
       upcoming_groups: [makeGroup({ is_next_user_match: true })],
       next_user_match_date: "2026-09-05",
     });
-    mockedInvoke.mockResolvedValue(slice);
+    answerSchedule(slice);
 
     render(<ScheduleTab gameState={makeGameState(true)} onSelectTeam={vi.fn()} />);
 
@@ -882,6 +888,7 @@ describe("ScheduleTab", () => {
     });
     mockedInvoke.mockImplementation(async (command, args) => {
       if (command === "get_match_report") return matchReport();
+      if (command === "get_final_table") return null;
       return (args as { query: { competition_id: string } }).query.competition_id === "coast"
         ? abroad
         : own;
@@ -915,7 +922,8 @@ describe("ScheduleTab", () => {
     const game = makeGameState(true);
     const slice = makeSlice({ upcoming_groups: [], past_groups: [completedGroup("league-1")] });
     const report = matchReport("gone", { gone: retiredName("C. Alves") });
-    mockedInvoke.mockImplementation(async (cmd) => (cmd === "get_schedule" ? slice : report));
+    const answers: Record<string, unknown> = { get_schedule: slice, get_match_report: report };
+    mockedInvoke.mockImplementation(async (command) => answers[command] ?? null);
     render(<ScheduleTab gameState={game} onSelectTeam={vi.fn()} />);
 
     fireEvent.click(await screen.findByRole("button", { name: /Alpha FC 1 - 0 Beta FC/ }));
@@ -945,9 +953,7 @@ describe("ScheduleTab", () => {
 
   /** Given a played score, when the same league loads in another career, then old rows go away. */
   it("hides the previous career's scores while the new schedule loads", async () => {
-    mockedInvoke.mockResolvedValue(
-      makeSlice({ upcoming_groups: [], past_groups: [completedGroup("league-1")] }),
-    );
+    answerSchedule(makeSlice({ upcoming_groups: [], past_groups: [completedGroup("league-1")] }));
     const score = { name: /Alpha FC 1 - 0 Beta FC/ };
     const page = render(
       <ScheduleTab
@@ -973,13 +979,13 @@ describe("ScheduleTab", () => {
     group.date = "2026-08-10";
     group.fixtures[0].date = group.date;
     const upcoming = { ...group.fixtures[0], status: "Scheduled", result: null };
-    mockedInvoke.mockResolvedValue(
+    answerSchedule(
       makeSlice({ today: group.date, upcoming_groups: [{ ...group, fixtures: [upcoming] }] }),
     );
     const page = render(<ScheduleTab gameState={game} onSelectTeam={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Fixtures" }));
     expect(await screen.findByText("common.vs")).toBeInTheDocument();
-    mockedInvoke.mockResolvedValue(makeSlice({ upcoming_groups: [], past_groups: [group] }));
+    answerSchedule(makeSlice({ upcoming_groups: [], past_groups: [group] }));
 
     const clock = { ...game.clock, current_date: "2026-08-11T00:00:00Z" };
     page.rerender(<ScheduleTab gameState={{ ...game, clock }} onSelectTeam={vi.fn()} />);
