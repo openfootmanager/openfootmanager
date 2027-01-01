@@ -961,6 +961,44 @@ mod tests {
         assert_the_reserve_keeper_took_the_empty_slot(&game);
     }
 
+    /// Given a borrowed centre-back in the user's saved eleven whose loan ends tomorrow, three other
+    ///       starters injured, and a reserve for each of the four
+    /// When today is played
+    /// Then the reserve defender has the slot, not the reserve goalkeeper.
+    #[test]
+    fn a_starter_going_back_gives_his_slot_to_a_player_of_his_line() {
+        let mut game = an_old_save_on_the_editions_opening_day();
+        let squad = crate::test_support::squad_of_fifteen("user");
+        game.players
+            .extend(squad.into_iter().filter(|player| player.id != "user-xi2"));
+        for injured in ["user-xi0", "user-xi6", "user-xi9"] {
+            let player = game.players.iter_mut().find(|p| p.id == injured).unwrap();
+            player.injury = Some(domain::player::Injury {
+                name: "common.injuries.calfStrain".to_string(),
+                days_remaining: 30,
+            });
+        }
+        lend(&mut game, "b-p2", "user", 1);
+        let eleven_with = |centre_back: &str| -> Vec<String> {
+            (0..11)
+                .map(|slot| match slot {
+                    2 => centre_back.to_string(),
+                    _ => format!("user-xi{slot}"),
+                })
+                .collect()
+        };
+        let users_club = game.teams.iter_mut().find(|team| team.id == "user");
+        users_club.unwrap().starting_xi_ids = eleven_with("b-p2");
+
+        super::process_day(&mut game);
+
+        let users_club = game.teams.iter().find(|team| team.id == "user");
+        assert_eq!(
+            users_club.unwrap().starting_xi_ids,
+            eleven_with("user-spare1")
+        );
+    }
+
     /// Given the same, on a day whose match the manager played live
     /// When the rest of that day is finished
     /// Then the reserve goalkeeper has his slot and the other ten keep theirs.

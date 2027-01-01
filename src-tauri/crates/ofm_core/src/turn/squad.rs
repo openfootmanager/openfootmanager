@@ -30,6 +30,7 @@ pub fn domain_to_engine_play_style(style: &domain::team::PlayStyle) -> PlayStyle
     }
 }
 
+#[cfg(test)]
 pub(crate) fn build_team_with_bench(game: &Game, team_id: &str) -> (TeamData, Vec<PlayerData>) {
     let club = crate::match_day_eligibility::club_players(&game.players, team_id);
     build_team_with_bench_from(game, team_id, &club, None)
@@ -227,7 +228,8 @@ pub(crate) fn reconcile_user_starting_xi(game: &mut Game, team_id: &str) {
 }
 
 /// Saves `saved` as the user's eleven with each slot held by one of `gone`, who can no longer be
-/// picked, given to the player the match-day side fields there. Everyone else keeps his slot.
+/// picked, given to the player the match-day side fields there, or, when that is one of the other
+/// starters, to the best one for it who has no slot. Everyone else keeps his slot.
 pub(crate) fn refill_saved_slots(
     game: &mut Game,
     team_id: &str,
@@ -238,23 +240,23 @@ pub(crate) fn refill_saved_slots(
         return;
     };
     team.starting_xi_ids.clone_from(&saved);
-    let (side, _) = build_team_with_bench(game, team_id);
-    let side_ids: Vec<String> = side.players.into_iter().map(|p| p.id).collect();
+    let club = crate::match_day_eligibility::club_players(&game.players, team_id);
+    let side = match_day_selection(game, team_id, &club, None);
     let mut lineup = saved.clone();
-    for (slot, id) in saved.iter().enumerate() {
+    for (index, (id, slot)) in saved.iter().zip(&side.slots).enumerate() {
         if !gone.contains(id) {
             continue;
         }
-        let replacement = side_ids
-            .get(slot)
-            .filter(|candidate| !lineup.contains(candidate))
-            .or_else(|| {
-                side_ids
-                    .iter()
-                    .find(|candidate| !lineup.contains(candidate))
-            });
+        let has_no_slot = |player: &&&domain::player::Player| !lineup.contains(&player.id);
+        let replacement = side.eleven.get(index).filter(has_no_slot).or_else(|| {
+            side.eleven
+                .iter()
+                .chain(&side.bench)
+                .filter(has_no_slot)
+                .max_by(|left, right| compare_for_the_slot(left, right, slot))
+        });
         if let Some(replacement) = replacement {
-            lineup[slot] = replacement.clone();
+            lineup[index].clone_from(&replacement.id);
         }
     }
     lineup.retain(|id| !gone.contains(id));
@@ -398,13 +400,7 @@ fn select_starting_xi<'a>(
             .iter()
             .copied()
             .filter(|player| !used_ids.contains(&player.id))
-            .max_by(|left, right| {
-                compare_goalkeeper_fit(left, right, slot).then_with(|| {
-                    effective_rating_for_assignment(left, slot)
-                        .partial_cmp(&effective_rating_for_assignment(right, slot))
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                })
-            });
+            .max_by(|left, right| compare_for_the_slot(left, right, slot));
         if let Some(player) = best {
             used_ids.insert(player.id.clone());
             *chosen_slot = Some(player);
@@ -420,6 +416,19 @@ fn select_starting_xi<'a>(
     }
 
     chosen.into_iter().map(Option::unwrap).collect()
+}
+
+/// Who fills `slot` better today, in the saved eleven and in the side that kicks off alike.
+fn compare_for_the_slot(
+    left: &domain::player::Player,
+    right: &domain::player::Player,
+    slot: &DomainPosition,
+) -> std::cmp::Ordering {
+    compare_goalkeeper_fit(left, right, slot).then_with(|| {
+        effective_rating_for_assignment(left, slot)
+            .partial_cmp(&effective_rating_for_assignment(right, slot))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    })
 }
 
 /// A natural keeper covers the goalkeeper slot before outfield rating matters.
@@ -447,13 +456,7 @@ fn auto_select_starting_xi<'a>(
             .iter()
             .copied()
             .filter(|player| !used_ids.contains(&player.id))
-            .max_by(|left, right| {
-                compare_goalkeeper_fit(left, right, slot).then_with(|| {
-                    effective_rating_for_assignment(left, slot)
-                        .partial_cmp(&effective_rating_for_assignment(right, slot))
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                })
-            });
+            .max_by(|left, right| compare_for_the_slot(left, right, slot));
 
         let Some(player) = best_player else {
             break;
