@@ -8,6 +8,7 @@ import { formatExactMoney } from "../../lib/helpers";
 import { weeklyWageAmount } from "../../lib/finance";
 import type { FinanceSnapshotData } from "../../services/financeService";
 
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { resolveMessage } from "../../utils/backendI18n";
 import { DEFAULT_FACILITIES, isPendingSponsorOffer } from "./FinancesTab.helpers";
@@ -21,6 +22,19 @@ interface FinanceViewProps {
   previewsCurrent: boolean;
   onGameUpdate?: (state: GameStateData) => void;
   onSelectPlayer?: (id: string, options?: PlayerSelectionOptions) => void;
+}
+
+function sponsorPitchRefusalText(refusal: string | null, t: TFunction): string | null {
+  switch (refusal) {
+    case null:
+      return null;
+    case "be.error.finance.sponsorPitchActiveSponsor":
+      return t("finances.sponsorPitchActiveSponsor");
+    case "be.error.finance.sponsorPitchPendingOffer":
+      return t("finances.sponsorPitchPendingOffer");
+    default:
+      return t("finances.sponsorPitchUnavailable");
+  }
 }
 
 /** Prepares presentation facts and exclusion-based renewal selection. */
@@ -67,24 +81,18 @@ export function useFinanceView({
   const wageBudgetUsagePercent = financeSnapshot.wageBudgetUsagePercent;
   const weeklyWageBudget = financeSnapshot.weeklyWageBudget;
   const sponsorOffers = gameState.messages.filter(isPendingSponsorOffer).map(resolveMessage);
-  const hasPendingSponsorOffer = sponsorOffers.length > 0;
-  const hasActiveSponsor = Boolean(activeSponsorship && activeSponsorship.remaining_weeks > 0);
   // Availability is the backend's verdict alone. While the previews describe an older club state
   // (`recoveryPreviews` is null) nothing is offered, rather than a guess from the snapshot.
   const canRequestBoardSupport = Boolean(recoveryPreviews?.boardSupport);
-  const sponsorPitchOffered = Boolean(recoveryPreviews?.sponsorPitch);
+  const canRequestSponsorPitch = Boolean(recoveryPreviews?.sponsorPitch);
   const marketingCampaignOffered = Boolean(recoveryPreviews?.marketingCampaign);
-  const canRequestSponsorPitch =
-    sponsorPitchOffered && !hasPendingSponsorOffer && !hasActiveSponsor;
   const canRequestMarketingCampaign =
     marketingCampaignOffered && financeSnapshot.marketingCampaignCooldownDaysRemaining === 0;
-  const sponsorPitchDisabledReason = hasActiveSponsor
-    ? t("finances.sponsorPitchActiveSponsor")
-    : hasPendingSponsorOffer
-      ? t("finances.sponsorPitchPendingOffer")
-      : previewsCurrent && !sponsorPitchOffered
-        ? t("finances.sponsorPitchUnavailable")
-        : null;
+  // Read from the previews in hand, current or not, so the line stays put while they are renewed.
+  const sponsorPitchDisabledReason = sponsorPitchRefusalText(
+    financeData.previews.sponsorPitchRefusal,
+    t,
+  );
   const marketingCampaignDisabledReason =
     financeSnapshot.marketingCampaignCooldownDaysRemaining > 0
       ? t("finances.marketingCampaignCoolingDown", {
