@@ -697,6 +697,11 @@ pub struct PlayerSeasonStats {
     pub tackles_won: u32,
     pub interceptions: u32,
     pub fouls_committed: u32,
+    /// The club he last played for in these matches, which for a player on loan is the club that
+    /// borrowed him. Kept for one league's matches, whose awards name it (#1669). `None` in his
+    /// totals over every competition, and in a save from before it was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_club_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]

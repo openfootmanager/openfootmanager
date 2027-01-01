@@ -682,6 +682,7 @@ mod tests {
                 stats: domain::player::PlayerSeasonStats {
                     appearances: 31,
                     clean_sheets: 14,
+                    last_club_id: Some("team-1".to_string()),
                     ..Default::default()
                 },
                 season: 2031,
