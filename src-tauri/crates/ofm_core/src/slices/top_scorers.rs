@@ -168,7 +168,7 @@ mod tests {
     }
 
     /// Given two players on a goal each in a league, the second by name with an assist in it, and the
-    ///       first with an assist in a cup and another in the league's last season
+    ///       first with an assist in a cup and two in the league's last season
     /// When the league's and the cup's scorers are listed together
     /// Then the second leads the league and the first the cup: an assist counts in its own match alone
     #[test]
@@ -181,7 +181,7 @@ mod tests {
         let cup = [played("cup-1", FixtureCompetition::Cup, &["Zico", "Abel"])];
         let history = StatsState::from_records(
             vec![
-                record(("league-1", SEASON - 1), "Abel", [1, 90]),
+                record(("league-1", SEASON - 1), "Abel", [2, 90]),
                 record(("league-1", SEASON), "Abel", [0, 90]),
                 record(("league-1", SEASON), "Zico", [1, 90]),
                 record(("cup-1", SEASON), "Abel", [1, 90]),
