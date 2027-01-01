@@ -1338,6 +1338,22 @@ mod tests {
         assert_eq!(club.as_deref(), Some("home"));
     }
 
+    /// Given a player who moved from one of two clubs to the other, and who is sold abroad while
+    ///       they play each other
+    /// When the report of that match is applied
+    /// Then his league season names the club he left last.
+    #[test]
+    fn a_player_sold_while_his_two_clubs_play_is_credited_to_the_later_one() {
+        let mut game = match_game();
+        move_scorer_to(&mut game, "away", PlayerMovementKind::PermanentTransfer);
+        move_scorer_to(&mut game, "abroad", PlayerMovementKind::PermanentTransfer);
+
+        play_another_match(&mut game, FixtureCompetition::League);
+
+        let club = club_of_his_league_season(&mut game);
+        assert_eq!(club.as_deref(), Some("away"));
+    }
+
     /// Given two ascending lists that share a position, When merged, Then the result is
     /// ascending with each position once.
     #[test]
