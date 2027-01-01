@@ -13,7 +13,6 @@ import type { FilterScope } from "./SquadRosterView.state";
 import {
   buildActivePositionMap,
   buildRoleCoverageSummary,
-  buildDemoteFromStartingXi,
   EMPTY_XI_SLOT,
   getBestRoleForFormation,
   getCurrentPosition,
@@ -131,27 +130,17 @@ export function useSquadRosterLineup(
     }
   };
 
-  const planLineupChange = (playerId: string, action: "promote" | "demote") => {
-    const nextXiIds =
-      action === "promote"
-        ? buildPromoteToStartingXi(
-            startingXiIds,
-            playersById,
-            formation,
-            playerId,
-            positionTable,
-            familiarity,
-            backendLineup,
-          )
-        : buildDemoteFromStartingXi(
-            startingXiIds,
-            available,
-            formation,
-            playerId,
-            positionTable,
-            familiarity,
-            backendLineup,
-          );
+  /** The eleven with `playerId` put in it, or null when nothing would change. */
+  const planPromotion = (playerId: string) => {
+    const nextXiIds = buildPromoteToStartingXi(
+      startingXiIds,
+      playersById,
+      formation,
+      playerId,
+      positionTable,
+      familiarity,
+      backendLineup,
+    );
 
     return nextXiIds && nextXiIds.join(",") !== startingXiIds.join(",") ? nextXiIds : null;
   };
@@ -165,7 +154,7 @@ export function useSquadRosterLineup(
     canGradeLineup,
     canChangeLineup,
     benchHasCover: available.some((player) => !isStarter(player)),
-    planLineupChange,
+    planPromotion,
     deployedPositionOf,
     isStarter,
     positionRankOf: positionTable.rankOf,

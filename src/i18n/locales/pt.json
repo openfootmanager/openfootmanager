@@ -3409,6 +3409,7 @@
       "startingXiPlayerNotEligible": "Um jogador desta equipa não pode ser titular no teu clube.",
       "startingXiDuplicatePlayer": "Um jogador aparece duas vezes nesta equipa.",
       "startingXiWrongSize": "O onze inicial tem de ter exatamente onze jogadores, ou todos os jogadores elegíveis se o clube tiver menos.",
+      "nobodyToComeIn": "Não resta ninguém que possa jogar hoje para ocupar o lugar deste jogador.",
       "online": {
         "off": "As funcionalidades online estão desligadas. Liga-as nas Definições para usar isto."
       },

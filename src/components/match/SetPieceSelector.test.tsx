@@ -87,8 +87,7 @@ describe("getSetPieceStats", () => {
 
   it("penalty: weights shooting and composure", () => {
     const result = getSetPieceStats("penalty", player);
-    expect(result.score).toBe(Math.round((a.shooting + a.composure) / 2));
-    expect(result.stats).toEqual([
+    expect(result).toEqual([
       { label: "SHO", value: a.shooting },
       { label: "COM", value: a.composure },
     ]);
@@ -96,8 +95,7 @@ describe("getSetPieceStats", () => {
 
   it("freekick: weights passing, vision, and shooting support", () => {
     const result = getSetPieceStats("freekick", player);
-    expect(result.score).toBe(Math.round((a.passing + a.vision + a.shooting / 2) / 2.5));
-    expect(result.stats).toEqual([
+    expect(result).toEqual([
       { label: "PAS", value: a.passing },
       { label: "VIS", value: a.vision },
       { label: "SHO", value: a.shooting },
@@ -106,8 +104,7 @@ describe("getSetPieceStats", () => {
 
   it("corner: weights passing and vision", () => {
     const result = getSetPieceStats("corner", player);
-    expect(result.score).toBe(Math.round((a.passing + a.vision) / 2));
-    expect(result.stats).toEqual([
+    expect(result).toEqual([
       { label: "PAS", value: a.passing },
       { label: "VIS", value: a.vision },
     ]);
@@ -115,8 +112,7 @@ describe("getSetPieceStats", () => {
 
   it("captain: weights leadership and teamwork", () => {
     const result = getSetPieceStats("captain", player);
-    expect(result.score).toBe(Math.round((a.leadership + a.teamwork) / 2));
-    expect(result.stats).toEqual([
+    expect(result).toEqual([
       { label: "LDR", value: a.leadership },
       { label: "TMW", value: a.teamwork },
     ]);
@@ -124,17 +120,15 @@ describe("getSetPieceStats", () => {
 
   it("vice captain uses the same leadership profile as captain", () => {
     const result = getSetPieceStats("vicecaptain", player);
-    expect(result.score).toBe(Math.round((a.leadership + a.teamwork) / 2));
-    expect(result.stats).toEqual([
+    expect(result).toEqual([
       { label: "LDR", value: a.leadership },
       { label: "TMW", value: a.teamwork },
     ]);
   });
 
-  it("unknown role: returns score 0 and empty stats", () => {
+  it("unknown role: returns no stats", () => {
     const result = getSetPieceStats("throw_in", player);
-    expect(result.score).toBe(0);
-    expect(result.stats).toEqual([]);
+    expect(result).toEqual([]);
   });
 });
 
@@ -173,6 +167,7 @@ describe("SetPieceSelector component", () => {
         currentId={null}
         players={players}
         allSquad={allSquad}
+        ranking={undefined}
         onSelect={() => {}}
       />,
     );
@@ -190,6 +185,7 @@ describe("SetPieceSelector component", () => {
         currentId="p1"
         players={players}
         allSquad={allSquad}
+        ranking={undefined}
         onSelect={() => {}}
       />,
     );
@@ -205,6 +201,7 @@ describe("SetPieceSelector component", () => {
         currentId={null}
         players={[{ id: "cb", name: "Center Back Player", position: "Center Back" }]}
         allSquad={[makePlayer({ id: "cb", position: "Center Back" })]}
+        ranking={undefined}
         onSelect={() => {}}
       />,
     );
@@ -214,7 +211,13 @@ describe("SetPieceSelector component", () => {
     expect(screen.getByText("common.posAbbr.Defender")).toBeInTheDocument();
   });
 
-  it("expands dropdown on click and shows non-GK players sorted by score", () => {
+  /**
+   * Given the backend's order for penalties: the midfielder first, though the forward shoots better,
+   *       and no goalkeeper
+   * When the list is opened
+   * Then it is in that order with the backend's scores, and the goalkeeper is not offered.
+   */
+  it("lists who may do the job in the backend's order", () => {
     render(
       <SetPieceSelector
         label="Penalty Taker"
@@ -223,16 +226,21 @@ describe("SetPieceSelector component", () => {
         currentId={null}
         players={players}
         allSquad={allSquad}
+        ranking={[
+          { player_id: "p1", score: 66 },
+          { player_id: "p2", score: 64 },
+        ]}
         onSelect={() => {}}
       />,
     );
-    // Click to expand
-    fireEvent.click(screen.getByText("Penalty Taker"));
-    // Should see non-GK players
-    expect(screen.getByText("John Smith")).toBeInTheDocument();
-    expect(screen.getByText("Jane Doe")).toBeInTheDocument();
-    // Goalkeeper should be filtered out from dropdown
-    expect(screen.queryByText("Keeper")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Penalty Taker/ }));
+
+    const listed = screen.getAllByRole("button").slice(1);
+    expect(listed.map((row) => row.textContent)).toEqual([
+      expect.stringMatching(/^John Smith.*66$/),
+      expect.stringMatching(/^Jane Doe.*64$/),
+    ]);
   });
 
   it("renders translated stat labels in the expanded selector header", () => {
@@ -244,6 +252,7 @@ describe("SetPieceSelector component", () => {
         currentId="p1"
         players={players}
         allSquad={allSquad}
+        ranking={undefined}
         onSelect={() => {}}
       />,
     );
@@ -264,6 +273,7 @@ describe("SetPieceSelector component", () => {
         currentId={null}
         players={players}
         allSquad={allSquad}
+        ranking={undefined}
         onSelect={onSelect}
       />,
     );
@@ -283,6 +293,7 @@ describe("SetPieceSelector component", () => {
         currentId="p1"
         players={players}
         allSquad={allSquad}
+        ranking={undefined}
         onSelect={() => {}}
       />,
     );
@@ -291,23 +302,5 @@ describe("SetPieceSelector component", () => {
     const buttons = screen.getAllByRole("button");
     const p1Button = buttons.find((b) => b.textContent?.includes("John Smith") && b !== buttons[0]);
     expect(p1Button?.className).toContain("bg-primary-500/20");
-  });
-
-  it("includes goalkeepers for vice captain assignments", () => {
-    render(
-      <SetPieceSelector
-        label="Vice-captain"
-        icon={<span>VC</span>}
-        assignment="vicecaptain"
-        currentId={null}
-        players={players}
-        allSquad={allSquad}
-        onSelect={() => {}}
-      />,
-    );
-
-    fireEvent.click(screen.getByText("Vice-captain"));
-
-    expect(screen.getByText("Keeper")).toBeInTheDocument();
   });
 });

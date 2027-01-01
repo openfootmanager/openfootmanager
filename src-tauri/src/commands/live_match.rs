@@ -7,6 +7,7 @@ use crate::application::live_match::ObservedMatch;
 use crate::application::live_match::StagedSwap;
 use crate::application::live_match::{
     apply_match_command as apply_match_command_service,
+    auto_select_match_eleven as auto_select_match_eleven_service,
     finish_live_match as finish_live_match_service,
     finish_observed_live_match as finish_observed_live_match_service,
     get_match_snapshot as get_match_snapshot_service,
@@ -131,6 +132,23 @@ pub fn apply_match_command(
     career_token: u64,
 ) -> Result<engine::MatchSnapshot, String> {
     apply_match_command_service(&state, Career::Token(career_token), command)
+}
+
+pub fn auto_select_match_eleven_internal(
+    state: &StateManager,
+    career: Career,
+) -> Result<engine::MatchSnapshot, String> {
+    auto_select_match_eleven_service(state, career)
+}
+
+/// Before kick-off, field the eleven the match-day rule picks for the user's side, each player in
+/// his slot. Refused once the match has kicked off.
+#[tauri::command]
+pub fn auto_select_match_eleven(
+    state: State<'_, Arc<StateManager>>,
+    career_token: u64,
+) -> Result<engine::MatchSnapshot, String> {
+    auto_select_match_eleven_internal(&state, Career::Token(career_token))
 }
 
 /// Get current match snapshot without advancing time.
@@ -867,6 +885,54 @@ mod tests {
         .unwrap();
 
         assert_eq!(waiting_role(&state, "t1_mid2"), engine::PlayerRole::Mezzala);
+    }
+
+    /// Given the user's match waiting at kick-off, with the left-back swapped for a midfielder
+    /// When the best eleven is asked for through the command
+    /// Then the answer has the left-back in his slot again, and the saved eleven stays as it was
+    #[test]
+    fn the_best_eleven_reaches_the_waiting_match_through_the_command() {
+        let state = waiting_match_of_a_natural_442();
+        swap_in_the_waiting_match(&state, &[("t1_def0", "t1_bench_cm")]);
+        let saved = state.get_game(|game| game.teams[0].starting_xi_ids.clone());
+
+        let snapshot =
+            super::auto_select_match_eleven_internal(&state, ofm_core::state::Career::Active)
+                .expect("the match waits at kick-off");
+
+        assert_eq!(snapshot.home_team.players[1].id, "t1_def0");
+        assert_eq!(snapshot.home_team.players.len(), 11);
+        assert_eq!(
+            state.get_game(|game| game.teams[0].starting_xi_ids.clone()),
+            saved
+        );
+    }
+
+    /// Given the same match, with the left-back swapped for a midfielder
+    /// When another career asks for the best eleven
+    /// Then it is refused, and neither the match nor the saved eleven changes
+    #[test]
+    fn another_careers_request_for_the_best_eleven_changes_nothing() {
+        let state = waiting_match_of_a_natural_442();
+        swap_in_the_waiting_match(&state, &[("t1_def0", "t1_bench_cm")]);
+        let in_the_match = || {
+            state
+                .with_live_match(|session| serde_json::to_value(session.snapshot()).unwrap())
+                .unwrap()
+        };
+        let saved = || state.get_game(|game| game.teams[0].starting_xi_ids.clone());
+        let before = (in_the_match(), saved());
+
+        let refused = super::auto_select_match_eleven_internal(
+            &state,
+            ofm_core::state::Career::Token(u64::MAX),
+        );
+
+        assert_eq!(
+            refused.err().as_deref(),
+            Some(ofm_core::state::CAREER_CHANGED_ERROR)
+        );
+        assert_eq!((in_the_match(), saved()), before);
     }
 
     /// Gives the waiting match's players a swap each, in order: (taken off, put on).

@@ -269,20 +269,9 @@ fn export_tactics(module: &mut String, game: &Game, club: &str) -> Result<(), St
             "modified": team.tactics_phase != ofm_core::ai_tactics::blueprint_for(&team.play_style)
         }),
     )?;
-    let (captain, penalty_taker, free_kick_taker, corner_taker) =
-        ofm_core::live_match_manager::auto_select_set_pieces(game, &eleven);
+    let takers = ofm_core::live_match_manager::auto_select_set_pieces(game, &eleven);
     export(module, "autoSetPiecesFor", "string[]", &eleven)?;
-    export(
-        module,
-        "autoSetPieces",
-        "AutoSetPieces",
-        &json!({
-            "captain": captain,
-            "penalty_taker": penalty_taker,
-            "free_kick_taker": free_kick_taker,
-            "corner_taker": corner_taker,
-        }),
-    )
+    export(module, "autoSetPieces", "AutoSetPieces", &takers)
 }
 
 /// The world lists' answers: the Players page's first page, the Teams directory and the Staff page.
@@ -332,11 +321,12 @@ import type { BackendFinanceSnapshotResponseData } from \"../../services/finance
 import type { JobOpportunity } from \"../../services/jobService\";
 import type { PlayersPage, PlayersPageQuery } from \"../../services/playersService\";
 import type { PositionGroupEntry } from \"../../services/positionService\";
-import type { AutoSetPieces, RatingTier, SquadFitness } from \"../../services/squadService\";
+import type { RatingTier, SquadFitness } from \"../../services/squadService\";
 import type { StaffSlice } from \"../../services/staffService\";
 import type { TeamsDirectory } from \"../../services/teamsService\";
 import type { AttributeKey } from \"../../store/generated/AttributeKey\";
 import type { AttributeWeight } from \"../../store/generated/AttributeWeight\";
+import type { AutoSetPieces } from \"../../store/generated/AutoSetPieces\";
 import type { BoardExpectationView } from \"../../store/generated/BoardExpectationView\";
 import type { FamiliarityProjection } from \"../../store/generated/FamiliarityProjection\";
 import type { ManagerStanding } from \"../../store/generated/ManagerStanding\";

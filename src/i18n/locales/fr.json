@@ -3409,6 +3409,7 @@
       "startingXiPlayerNotEligible": "Un joueur de cette composition ne peut pas être titulaire dans votre club.",
       "startingXiDuplicatePlayer": "Un joueur apparaît deux fois dans cette composition.",
       "startingXiWrongSize": "Le onze de départ doit compter exactement onze joueurs, ou tous les joueurs éligibles si le club en a moins.",
+      "nobodyToComeIn": "Il ne reste personne pouvant jouer aujourd'hui pour prendre la place de ce joueur.",
       "online": {
         "off": "Les fonctionnalités en ligne sont désactivées. Activez-les dans les Paramètres pour utiliser ceci."
       },

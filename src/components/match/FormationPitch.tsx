@@ -128,6 +128,11 @@ export function buildFormationSlots(
 interface FormationPitchProps {
   formation: string;
   players: EnginePlayerData[];
+  /**
+   * The position each player plays, by id, as the match has it: a slot his manager moved is not the
+   * formation's own. The formation says only where on the pitch he is drawn.
+   */
+  slotPositions?: Record<string, string>;
   sentOff?: string[];
   selectedId?: string | null;
   subbedOnIds?: Set<string>;
@@ -154,6 +159,7 @@ interface FormationPitchProps {
 export function FormationPitch({
   formation,
   players,
+  slotPositions,
   sentOff = [],
   selectedId,
   subbedOnIds,
@@ -260,7 +266,8 @@ export function FormationPitch({
           strokeWidth="0.6"
         />
       </svg>
-      {slots.map(({ player: p, x, y, slotPosition }) => {
+      {slots.map(({ player: p, x, y, slotPosition: formationsOwn }) => {
+        const slotPosition = slotPositions?.[p.id] ?? formationsOwn;
         const descriptionId = getDescriptionId(p.id);
         const isSelected = selectedId === p.id;
         const isSubOn = subbedOnIds?.has(p.id) ?? false;

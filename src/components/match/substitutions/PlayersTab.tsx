@@ -60,8 +60,8 @@ export function PlayersTab(props: PlayersTabProps) {
         />
       </div>
       <XiTable
-        formation={view.team.formation}
         players={view.team.players}
+        slotPositions={view.slotPositions}
         sentOff={sentOff}
         injuredOff={injuredOff}
         conditionOf={conditionOf}

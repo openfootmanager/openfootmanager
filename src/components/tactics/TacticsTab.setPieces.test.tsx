@@ -280,6 +280,46 @@ describe("TacticsTab set pieces and match roles", () => {
     expect(mockedInvoke.mock.calls.filter(([c]) => c === "set_team_match_roles")).toHaveLength(0);
   });
 
+  /**
+   * Given the backend's order for corners: a full-back first, then a midfielder, and nobody else
+   * When the corner list is opened
+   * Then it lists them in that order, and no one the backend leaves out.
+   */
+  it("lists a job's candidates in the backend's order", async () => {
+    const gameState = makeGameState();
+    const roster = gameState.players.filter((p) => p.team_id === "team1");
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_squad") return roster;
+      if (command === "auto_select_set_pieces") {
+        return {
+          captain: null,
+          penalty_taker: null,
+          free_kick_taker: null,
+          corner_taker: null,
+          corner_ranking: [
+            { player_id: "d4", score: 71 },
+            { player_id: "m3", score: 70 },
+          ],
+        };
+      }
+      return gameState;
+    });
+    render(<TacticsTab gameState={gameState} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
+    const instructions = within(
+      screen.getByRole("region", { name: "tactics.instructionsPanel.title" }),
+    );
+
+    fireEvent.click(instructions.getByRole("button", { name: /preMatch\.cornerTaker/ }));
+
+    await waitFor(() => {
+      const listed = instructions.getAllByRole("button", { name: /^(GK|D|M|F)\d/ });
+      expect(listed.map((row) => row.textContent)).toEqual([
+        expect.stringMatching(/^D4.*71$/),
+        expect.stringMatching(/^M3.*70$/),
+      ]);
+    });
+  });
+
   /** Given the backend would pick takers for the unassigned roles, when the manager assigns
    * one role, then only that role is saved: the others stay null for the backend to choose. */
   it("saves only the manager's own roles on a manual assignment", async () => {

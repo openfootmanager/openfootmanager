@@ -5,6 +5,7 @@ import type {
   MatchSnapshot,
   MinuteResult,
 } from "../../store/liveMatchTypes";
+import { slotPositionsOf } from "../../components/squad/SquadTab.helpers";
 import { emptyTeamStats } from "../../test-utils/teamStats";
 import * as fixture from "./fixture.generated";
 import type { HarnessMatch } from "./harnessPage";
@@ -39,6 +40,10 @@ const OUTFIELD = [
   ...at("Forward").slice(0, 2),
 ];
 const ELEVEN = [...KEEPERS.slice(0, 1), ...OUTFIELD];
+const FORMATION = "4-4-2";
+const SLOT_POSITIONS = Object.fromEntries(
+  slotPositionsOf(FORMATION).map((position, index) => [ELEVEN[index].id, position]),
+);
 const ON_THE_PITCH = new Set(ELEVEN.map((player) => player.id));
 const OUTFIELD_BENCH = fixture.squad
   .filter((player) => groupOf(player) !== "Goalkeeper" && !ON_THE_PITCH.has(player.id))
@@ -84,7 +89,7 @@ function beforeTheLoss({ hasReserveKeeper, subsMade }: MatchCase): MatchSnapshot
     home_team: {
       id: club?.id ?? "",
       name: club?.name ?? "",
-      formation: "4-4-2",
+      formation: FORMATION,
       play_style: "Balanced",
       players: ELEVEN,
     },
@@ -113,6 +118,8 @@ function beforeTheLoss({ hasReserveKeeper, subsMade }: MatchCase): MatchSnapshot
     injured_off: [],
     home_stats: emptyTeamStats(),
     away_stats: emptyTeamStats(),
+    home_slot_positions: SLOT_POSITIONS,
+    away_slot_positions: {},
     home_needs_keeper: false,
     away_needs_keeper: false,
     home_can_come_on: subsMade < MAX_SUBS ? bench.map((player) => player.id) : [],

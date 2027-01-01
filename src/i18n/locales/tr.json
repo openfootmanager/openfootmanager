@@ -3409,6 +3409,7 @@
       "startingXiPlayerNotEligible": "Bu diziliştaki bir oyuncu kulübünde ilk 11'de yer alamaz.",
       "startingXiDuplicatePlayer": "Bir oyuncu bu dizilişte iki kez yer alıyor.",
       "startingXiWrongSize": "İlk 11 tam olarak on bir oyuncudan oluşmalıdır; kulübün oyuncusu daha azsa uygun tüm oyuncular.",
+      "nobodyToComeIn": "Bugün oynayabilecek ve bu oyuncunun yerini alabilecek kimse kalmadı.",
       "online": {
         "off": "Çevrimiçi özellikler kapalı. Bunu kullanmak için Ayarlar'dan aç."
       },
