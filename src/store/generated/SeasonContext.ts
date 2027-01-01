@@ -7,7 +7,12 @@ export type SeasonContext = { phase: SeasonPhase, season_start: string | null, s
  * The end date of a loan that runs to the end of the season: the day after the last league
  * match, because a loan's return is handled before that day's matches.
  */
-season_loan_end: string | null, days_until_season_start: number | null, transfer_window: TransferWindowContext, 
+season_loan_end: string | null, 
+/**
+ * Whether the season that loan runs to the end of is over by the new year, as where they play
+ * from spring to autumn. A loan to 1 January then ends between two seasons.
+ */
+season_over_by_new_year: boolean, days_until_season_start: number | null, transfer_window: TransferWindowContext, 
 /**
  * Whether the rollover to next season is available *now*.
  *

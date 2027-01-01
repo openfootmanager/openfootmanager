@@ -21,6 +21,7 @@ pub fn repair_loaded_calendar(game: &mut Game) -> usize {
 
     let moved = calendar_reconcile::settle_calendar(
         &mut game.competitions,
+        &game.edition_archive,
         &blackout,
         first_day_to_play,
         |_| true,

@@ -824,6 +824,104 @@ mod tests {
         assert!(renewed.fixtures.iter().all(|f| f.date > today.to_iso()));
     }
 
+    /// Given a league of six clubs that ends on 14 March and opens again 29 days later
+    /// When its last day closes
+    /// Then the friendlies of 15 March are given up, and the clubs play again from 22 March.
+    #[test]
+    fn a_league_that_opens_29_days_later_plays_no_friendly_the_day_after_its_last_match() {
+        let mut game = england_after_a_rollover_abroad();
+        let clubs = ["a", "b", "c", "d", "e", "f"].map(str::to_string);
+        let today = march(14);
+        let mut league = crate::schedule::generate_league(
+            "League",
+            2027,
+            &clubs,
+            today.add_days(-63).midnight(),
+        );
+        league.country_id = Some("ENG".into());
+        league.season_start_month = 4;
+        league.season_start_day = 12;
+        let id = league.id.clone();
+        game.competitions.remove(1);
+        game.competitions[0] = league;
+
+        end_the_day(&mut game, today);
+
+        let renewed = table(&game, &id);
+        assert_eq!(league_days(renewed).min().unwrap(), today.add_days(29));
+        let friendlies: BTreeSet<&str> = renewed
+            .fixtures
+            .iter()
+            .filter(|f| f.competition == domain::league::FixtureCompetition::Friendly)
+            .map(|f| f.date.as_str())
+            .collect();
+        assert_eq!(
+            friendlies,
+            BTreeSet::from(["2028-03-22", "2028-03-29", "2028-04-05"])
+        );
+    }
+
+    /// Given a league whose last round is on 7 March and whose playoff, between two of its six clubs,
+    ///       is on 14 March, which opens again 29 days after that, and which has last season's edition
+    ///       in the archive
+    /// When the day of the playoff closes
+    /// Then those two play no friendly before 22 March, and one between two others stays on the 15th.
+    #[test]
+    fn a_playoff_after_the_last_round_gives_its_clubs_their_rest() {
+        let mut game = england_after_a_rollover_abroad();
+        let clubs = ["a", "b", "c", "d", "e", "f"].map(str::to_string);
+        let today = march(14);
+        let mut league = crate::schedule::generate_league(
+            "League",
+            2027,
+            &clubs,
+            today.add_days(-70).midnight(),
+        );
+        league.country_id = Some("ENG".into());
+        league.season_start_month = 4;
+        league.season_start_day = 12;
+        play_until(&mut league, march(7));
+        league.fixtures.push(domain::league::Fixture {
+            id: "playoff".into(),
+            competition_id: league.id.clone(),
+            date: today.to_iso(),
+            home_team_id: "a".into(),
+            away_team_id: "b".into(),
+            competition: domain::league::FixtureCompetition::Cup,
+            status: FixtureStatus::Completed,
+            result: Some(MatchResult {
+                home_goals: 1,
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        let id = league.id.clone();
+        game.competitions.remove(1);
+        game.competitions[0] = league;
+        game.edition_archive.push(CompletedEdition {
+            season: 2026,
+            ..finished_edition(&id, "2027-03-07")
+        });
+
+        end_the_day(&mut game, today);
+
+        let edition = game.edition_archive.last().expect("the league is archived");
+        assert_eq!(edition.completed_on, "2028-03-07");
+        let first_friendly = |clubs: &[&str]| {
+            let friendlies = table(&game, &id).fixtures.iter().filter(|f| {
+                f.competition == domain::league::FixtureCompetition::Friendly
+                    && (clubs.contains(&f.home_team_id.as_str())
+                        || clubs.contains(&f.away_team_id.as_str()))
+            });
+            friendlies.map(|f| f.date.clone()).min()
+        };
+        assert_eq!(first_friendly(&["a", "b"]).as_deref(), Some("2028-03-22"));
+        assert_eq!(
+            first_friendly(&["c", "d", "e", "f"]).as_deref(),
+            Some("2028-03-15")
+        );
+    }
+
     /// Given England's cup, played out in January, when its leagues end on an ordinary day,
     /// then both divisions have their friendlies in July: three weeks of them, as four clubs have only
     /// three others to meet.

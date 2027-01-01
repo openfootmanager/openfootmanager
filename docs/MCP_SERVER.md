@@ -65,7 +65,7 @@ All MCP-related arguments are only recognized when the `mcp` feature is compiled
 | `--manager-last-name <NAME>` | No | `Manager` | Manager last name for auto-start. |
 | `--manager-nationality <NAT>` | No | `England` | Manager nationality for auto-start. |
 | `--auto-save-interval-days <N>` | No | `7` | Auto-save every N in-game days. `0` disables. |
-| `--min-tick-delay-ms <MS>` | No | `0` | Minimum delay between `time_advance` completions. Prevents agents from advancing too fast for the GUI to follow. |
+| `--min-tick-delay-ms <MS>` | No | `0` | Pause before each `time_advance`, so that an agent does not advance too fast for the GUI to follow. |
 | `--mcp-disable-tools <LIST>` | No | — | Comma-separated tool names to disable on top of mode restrictions. |
 
 \* `--mcp-auto-start` is **required** when `--mcp-mode competition` is used (the app will exit with an error otherwise). The team ID is optional — omit it if the exported world's manager already has a team assigned.
@@ -103,9 +103,9 @@ in `docs/ARCHITECTURE.md`.
 
 ## Tool Reference
 
-96 tools are available across 15 categories. Use the built-in `help_list_categories` and `help_find_tool` tools to discover tools at runtime.
+97 tools are available across 15 categories. Use the built-in `help_list_categories` and `help_find_tool` tools to discover tools at runtime.
 
-> **Adding a new tool?** Follow the checklist in `src-tauri/src/mcp_server/tools.rs` at `tool_catalog()` — register the route, add to the catalog, add the implementation, emit `game-state-changed` if it mutates state, update competition-mode disabled list if needed, and update this document.
+> **Adding a new tool?** Follow the checklist in `src-tauri/src/mcp_server/tools.rs` at `tool_catalog()`: register the route, add to the catalog, add the implementation, emit `game-state-changed` if it mutates state, update competition-mode disabled list if needed, update this document, and add the tool to the E2E client in `src-tauri/crates/mcp-e2e/src/tools.rs`.
 
 ### Results
 
@@ -118,7 +118,7 @@ Assert on the structure or the key, not on the text: wording can change.
 
 The `initialize` result's `serverInfo.version` is the package version plus the sources the binary was built from as semver build metadata (`0.3.0+<revision>`), so a test run can tell a stale binary from a current one (see `crates/mcp-e2e`).
 
-### Information (16 tools)
+### Information (17 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -208,7 +208,7 @@ The `initialize` result's `serverInfo.version` is the package version plus the s
 | `inbox_clear_old` | Clear old/processed messages |
 | `inbox_resolve_action` | Use the `message_id`, `action_id` and, for a choice, `option_id` from `inbox_get_messages`. Finish any open match before accepting a job offer. Declines and other replies still work. Missing or hidden messages and missing actions give `be.error.actionNotFound`. An answered action gives `be.error.actionAlreadyResolved`. A missing or invalid choice gives `be.error.actionOptionRequired` and stays pending. |
 
-### Club & Staff (8 tools)
+### Club (8 tools)
 
 | Tool | Description |
 |------|-------------|
@@ -247,7 +247,7 @@ Most of these are **disabled in competition mode** — agents use `--mcp-auto-st
 
 | Tool | Description |
 |------|-------------|
-| `game_new` | Create a manager and load a world from `world_source` or generate a compact one with an optional `seed`, `start_year`, `start_phase` (`seasonStart` or `midSeason`) and `history_depth_years` (0 to 24 seasons before the career, 12 by default). The last three of them are played, so the call takes longer than it did; `history_depth_years` 0 gives the world no past and no wait. Set `team_id` to start and save at a club. Omit it to choose a new manager's first club later with `game_select_team`. If the world's own manager has had a club and is out of work, the career is saved at once and the next club comes through `jobs_apply`. |
+| `game_new` | Create a manager and load a world from `world_source` or generate a compact one with an optional `seed`, `start_year`, `start_phase` (`seasonStart` or `midSeason`) and `history_depth_years` (0 to 24 seasons before the career, 12 by default). The last three of them are played, which takes time; `history_depth_years` 0 gives the world no past and no wait. Set `team_id` to start and save at a club. Omit it to choose a new manager's first club later with `game_select_team`. If the world's own manager has had a club and is out of work, the career is saved at once and the next club comes through `jobs_apply`. |
 | `game_preview_team` | What a club's board would ask if the career began there, before `game_select_team`: exactly the target `season_board_expectation` then reads (`ofm_core::board_preview`, the career start on a copy of the game, with the matches it missed counted and not played). `board_preview` is null when it would set none, or when those matches could still change it (a cup round drawn among them, or a club of that league that came short of players and could sign one). Refused as the choice itself is: for a manager who has or has had a club, or for an unknown club |
 | `game_select_team` | Choose the first club of a career and save the game. Finish any open match with `match_finish` first. After a sacking or resignation, you need a job offer or a successful application, even for a vacant club. Use `jobs_available` to find openings and `jobs_apply` to apply. |
 | `game_load_save` | Load an existing save |
@@ -357,7 +357,7 @@ Each instance gets its own port (3001–3008) and its own game state. Agents div
 
 **Note on save isolation**: By default, all Tauri instances share the same `app_data_dir/saves/` directory (and thus the same SQLite databases). On Linux the app data and config directories derive from `XDG_DATA_HOME` and `XDG_CONFIG_HOME`, so the script above isolates each agent by giving it its own pair. Alternatively, you can build with distinct app identifiers. The nightly build already has its own (`com.sturdyrobot.openfootmanager.nightly`, see `docs/SAVE_SYSTEM_DESIGN.md`), so a nightly and a stable instance never share saves.
 
-**Note on single instance**: a normal GUI launch is single-instance (a second launch exits and focuses the running window, #1486), but a launch that passes `--mcp-port` is not guarded, so the instances above run side by side. For the same reason an MCP instance without its own `XDG_DATA_HOME`/`XDG_CONFIG_HOME` is not protected from a GUI instance writing the same saves.
+**Note on single instance**: a normal GUI launch is single-instance (a second launch exits and focuses the running window), but a launch that passes `--mcp-port` is not guarded, so the instances above run side by side. For the same reason an MCP instance without its own `XDG_DATA_HOME`/`XDG_CONFIG_HOME` is not protected from a GUI instance writing the same saves.
 
 ---
 
@@ -369,24 +369,38 @@ The MCP server uses the **Streamable HTTP** transport (SSE) as defined by the MC
 - **Protocol**: JSON-RPC 2.0 over Server-Sent Events
 - **Keep-alive**: SSE keep-alive pings every 30 seconds
 - **No web pages**: a request with an `Origin` header, which browsers send, is refused with 403
-- **One connection per server**: Concurrent MCP connections are not supported. An agent that disconnects can reconnect and continue where it left off (game state persists in `StateManager`).
+- **One agent per instance**: nothing refuses a second connection, but every connection plays the same game. An agent that disconnects can reconnect and continue where it left off (game state persists in `StateManager`).
 
 ### Manual test with curl
 
 ```bash
-# Initialize session
+# Initialize a session. -i prints the headers: copy Mcp-Session-Id from them
+curl -i -X POST http://localhost:3001/mcp \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}'
+
+SESSION="<the Mcp-Session-Id of the reply>"
+
+# Say the client is ready
 curl -X POST http://localhost:3001/mcp \
   -H "Content-Type: application/json" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}'
+  -H "Accept: application/json, text/event-stream" \
+  -H "Mcp-Session-Id: $SESSION" \
+  -d '{"jsonrpc":"2.0","method":"notifications/initialized"}'
 
 # List available tools
 curl -X POST http://localhost:3001/mcp \
   -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -H "Mcp-Session-Id: $SESSION" \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
 
 # Call a tool
 curl -X POST http://localhost:3001/mcp \
   -H "Content-Type: application/json" \
+  -H "Accept: application/json, text/event-stream" \
+  -H "Mcp-Session-Id: $SESSION" \
   -d '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ping","arguments":{}}}'
 ```
 
@@ -408,7 +422,7 @@ cd src-tauri
 cargo build
 ```
 
-The `mcp` feature adds `rmcp`, `axum`, `tower`, `tokio` (with `net`), and `tokio-util` as dependencies. These are not included in normal builds.
+The `mcp` feature adds `rmcp`, `axum` and `tokio` (with `net`) as direct dependencies of the app.
 
 ---
 
@@ -416,36 +430,36 @@ The `mcp` feature adds `rmcp`, `axum`, `tower`, `tokio` (with `net`), and `tokio
 
 ```text
 ┌──────────────────────────────────────────────────┐
-│                Tauri App (one process)            │
-│                                                   │
-│  ┌──────────┐     ┌────────────────────────────┐  │
-│  │   GUI    │     │    MCP SSE Server          │  │
-│  │ (React)  │     │    (axum on :3001)         │  │
-│  └────┬─────┘     └──────────────┬─────────────┘  │
-│       │                          │                 │
-│       └──────────┬───────────────┘                 │
-│                  ▼                                 │
-│     ┌──────────────────────────────┐               │
-│     │        StateManager          │               │
-│     │  Mutex<Option<Game>>         │               │
-│     │  Mutex<Option<StatsState>>   │               │
-│     │  Mutex<Option<LiveMatch>>    │               │
-│     │  Mutex<Option<String>>       │  ← save ID   │
-│     └──────────────────────────────┘               │
-│                  │                                 │
-│     ┌──────────────────────────────┐               │
-│     │     SaveManagerState         │               │
-│     │  Mutex<SaveManager>         │               │
-│     └──────────────────────────────┘               │
-│                                                   │
-│     AppHandle → emit("game-state-changed")        │
-│       ↳ GUI fetches new state on receipt          │
+│                Tauri App (one process)           │
+│                                                  │
+│  ┌──────────┐     ┌────────────────────────────┐ │
+│  │   GUI    │     │    MCP SSE Server          │ │
+│  │ (React)  │     │    (axum on :3001)         │ │
+│  └────┬─────┘     └──────────────┬─────────────┘ │
+│       │                          │               │
+│       └──────────┬───────────────┘               │
+│                  ▼                               │
+│     ┌───────────────────────────────────┐        │
+│     │        StateManager               │        │
+│     │  Mutex<Option<Game>>              │        │
+│     │  Mutex<Option<Arc<StatsState>>>   │        │
+│     │  Mutex<Option<LiveMatch>>         │        │
+│     │  Mutex<Option<String>>            │ save ID│
+│     └───────────────────────────────────┘        │
+│                  │                               │
+│     ┌───────────────────────────────────┐        │
+│     │     SaveManagerState              │        │
+│     │  Mutex<SaveManager>               │        │
+│     └───────────────────────────────────┘        │
+│                                                  │
+│     AppHandle → emit("game-state-changed")       │
+│       ↳ GUI fetches new state on receipt         │
 └──────────────────────────────────────────────────┘
 ```
 
 - MCP tools call the same `_internal` functions used by Tauri commands — no duplicate business logic.
 - `Arc<StateManager>` and `Arc<SaveManagerState>` are shared between the GUI thread pool and the axum/tokio thread pool.
-- The **clone-inside-lock pattern** is mandatory: clone data under a Mutex lock, release the lock, process the data, re-acquire to write back.
+- A change is made **inside one lock**, on the game in place: `StateManager::update_game` or `update_game_for`. Cloning the game, changing the clone and writing it back loses whatever the GUI or an agent wrote in between.
 - `app.emit("game-state-changed", ())` is called after every state-mutating tool, enabling the GUI to auto-refresh when watching an agent play.
 
 ---
@@ -513,7 +527,7 @@ Automatically saves the game every N in-game days (default: 7). Uses a simple co
 
 - This is expected in `--no-gui` mode (window is hidden)
 - With GUI visible, the frontend listens for `game-state-changed` events and auto-refreshes
-- If the GUI seems stuck, click any tab to force a state fetch
+- Changing tab does not fetch the game again. Leaving the dashboard, for Settings for example, and coming back does
 
 ---
 
@@ -523,6 +537,7 @@ Automatically saves the game every N in-game days (default: 7). Uses a simple co
 src-tauri/src/mcp_server/
 ├── mod.rs           # axum SSE server startup
 ├── config.rs        # CLI argument parsing
+├── transport.rs     # Which HTTP requests the server takes, and how it stops
 ├── context.rs       # McpContext (shared state holder)
 ├── server.rs        # OfmMcpHandler (ServerHandler trait impl)
 ├── tools.rs         # ToolRouter builder with macro-based registration
@@ -541,7 +556,10 @@ src-tauri/src/mcp_server/
 │   ├── season.rs    # Season progression, awards, and jobs
 │   ├── game.rs      # Game lifecycle (new, load, save, exit, export)
 │   ├── live_match.rs # Live match play, team talks, press conferences
-│   └── help.rs      # Tool discovery helpers
+│   ├── help.rs      # Tool discovery helpers
+│   └── testkit.rs   # Test-only: calls a tool with the context the server hands it
+├── backend_text.rs  # English text for message and news keys (parts in backend_text/)
+├── result.rs        # How a tool call fails: text and structured error from one value
 └── formatting.rs    # Error key → human-readable translation
 ```
 

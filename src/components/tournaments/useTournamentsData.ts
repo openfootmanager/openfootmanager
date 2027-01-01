@@ -4,13 +4,12 @@ import { useCompetitionChoices } from "../../hooks/useCompetitionChoices";
 import { clubCompetitionFromGame } from "../../lib/fixtures";
 import type { GameStateData, LeagueData } from "../../store/gameStore";
 import type { SeasonContextData, WorldCupChampionData } from "../../store/types";
-import type { PlayerNameEntry } from "../../services/competitionsService";
+import { nameTopScorers, type TopScorerEntry } from "./TournamentsTab.helpers";
 
 interface UseTournamentsDataResult {
   teamNames: Record<string, string>;
   nationalTeamNames: Record<string, string>;
   nationalTeamNameKeys: Record<string, string>;
-  playerNames: Record<string, PlayerNameEntry>;
   userTeamId: string | null;
   seasonContext: SeasonContextData;
   isPreseason: boolean;
@@ -18,6 +17,8 @@ interface UseTournamentsDataResult {
   selectableCompetitions: LeagueData[];
   setSelectedCompetitionId: (id: string | null) => void;
   league: LeagueData | null;
+  /** The league's leading scorers, or null until the slice says who they are. */
+  topScorers: TopScorerEntry[] | null;
   /** The leagues with a final table, or undefined until the slice says which. */
   finalTableIds: string[] | undefined;
   currentSeason: number;
@@ -29,7 +30,7 @@ interface UseTournamentsDataResult {
  * lookups it resolves, and which competition is on show.
  *
  * The slice is the source of truth, but it arrives asynchronously, so every
- * field falls back to the equivalent on `gameState` while it loads. That keeps
+ * field but the scorers falls back to the equivalent on `gameState` while it loads. That keeps
  * the screen populated on first paint instead of flashing an empty table.
  */
 export function useTournamentsData(gameState: GameStateData): UseTournamentsDataResult {
@@ -52,10 +53,6 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
   );
   const nationalTeamNames = competitionsView?.national_team_names ?? fallbackNationalTeamNames;
   const nationalTeamNameKeys = competitionsView?.national_team_name_keys ?? {};
-
-  // The player-name fallback stays in the component: it walks every player in
-  // the world, and the component only needs it once a competition is on show.
-  const playerNames = competitionsView?.player_names ?? {};
 
   const seasonContext = gameState.season_context;
   const isPreseason = seasonContext.phase === "Preseason";
@@ -82,6 +79,10 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     selectableCompetitions[0] ??
     gameState.league ??
     null;
+  const topScorers =
+    competitionsView && league
+      ? nameTopScorers(competitionsView.top_scorers[league.id] ?? [], competitionsView.player_names)
+      : null;
   const currentSeason = league?.season ?? 0;
   const isWorldCup = league?.kind === "InternationalNation";
   const worldCupChampions =
@@ -98,7 +99,6 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     teamNames,
     nationalTeamNames,
     nationalTeamNameKeys,
-    playerNames,
     userTeamId,
     seasonContext,
     isPreseason,
@@ -106,6 +106,7 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     selectableCompetitions,
     setSelectedCompetitionId,
     league,
+    topScorers,
     finalTableIds,
     currentSeason,
     worldCupChampion,
