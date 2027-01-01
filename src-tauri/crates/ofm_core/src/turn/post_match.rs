@@ -216,7 +216,13 @@ pub(super) fn apply_match_report_in<F>(
     // A player's season stats count the matches played for something: a friendly feeds
     // neither the awards nor his development nor his valuation (#1212).
     if is_competitive {
-        apply_player_stats(game, report, &both_clubs, fixture_index);
+        apply_player_stats(
+            game,
+            report,
+            &both_clubs,
+            fixture_index,
+            [home_team_id, away_team_id],
+        );
     }
     resolve_post_match_promises(game, report, &both_clubs);
 
@@ -522,6 +528,7 @@ fn apply_player_stats(
     report: &engine::MatchReport,
     both_clubs: &[usize],
     fixture_index: usize,
+    club_ids: [&str; 2],
 ) {
     let league_competition_id = game.league.as_ref().and_then(|league| {
         league
@@ -537,13 +544,17 @@ fn apply_player_stats(
         if let Some(ps) = report.player_stats.get(&player.id) {
             add_match(&mut player.stats, ps);
             if let Some(competition_id) = league_competition_id.as_deref() {
-                add_match(
-                    player
-                        .league_stats_by_competition
-                        .entry(competition_id.to_string())
-                        .or_default(),
-                    ps,
-                );
+                let league_stats = player
+                    .league_stats_by_competition
+                    .entry(competition_id.to_string())
+                    .or_default();
+                add_match(league_stats, ps);
+                // One who has left both clubs since kick-off is at a club he did not play this for.
+                if let Some(club) = player.team_id.as_deref()
+                    && club_ids.contains(&club)
+                {
+                    league_stats.last_club_id = Some(club.to_string());
+                }
             }
         }
     }
@@ -1149,6 +1160,81 @@ mod tests {
             .map(|record| record.player_id)
             .collect();
         assert_eq!(credited, vec!["home-1"]);
+    }
+
+    /// Another match between "home" and "away", played as `competition`, in which "home-9" scores.
+    fn play_another_match(game: &mut Game, competition: FixtureCompetition) {
+        let league = game.league.as_mut().unwrap();
+        let index = league.fixtures.len();
+        league.fixtures.push(Fixture {
+            id: format!("fixture-{index}"),
+            competition,
+            ..league.fixtures[0].clone()
+        });
+        let stats = HashMap::from([(
+            "home-9".to_string(),
+            PlayerMatchStats {
+                goals: 1,
+                minutes_played: 90,
+                rating: 7.0,
+                ..Default::default()
+            },
+        )]);
+        apply_match_report(game, index, "home", "away", &report(stats));
+    }
+
+    fn scorer(game: &mut Game) -> &mut Player {
+        let mut players = game.players.iter_mut();
+        players.find(|player| player.id == "home-9").unwrap()
+    }
+
+    fn club_of_his_league_season(game: &mut Game) -> Option<String> {
+        scorer(game).league_stats_by_competition["league"]
+            .last_club_id
+            .clone()
+    }
+
+    /// Given a player on loan from a club abroad
+    /// When he plays a league match for the club that borrowed him
+    /// Then his league season names that club, not the one that owns him.
+    #[test]
+    fn a_loan_players_league_season_names_the_club_that_borrowed_him() {
+        let mut game = match_game();
+        scorer(&mut game).active_loan = Some(domain::player::ActiveLoan {
+            parent_team_id: "abroad".into(),
+            loan_team_id: "home".into(),
+            start_date: "2025-01-10".into(),
+            end_date: "2025-12-31".into(),
+            wage_contribution_pct: 100,
+            buy_option_fee: None,
+            loan_start_minutes: 0,
+            loan_start_appearances: 0,
+            development_reported_minutes: 0,
+            development_reported_appearances: 0,
+        });
+        assert_eq!(scorer(&mut game).contract_club_id(), Some("abroad"));
+
+        play_another_match(&mut game, FixtureCompetition::League);
+
+        let club = club_of_his_league_season(&mut game);
+        assert_eq!(club.as_deref(), Some("home"));
+    }
+
+    /// Given a player with a league match behind him, who leaves for a third club while his next
+    ///       one is being played
+    /// When the report of that match is applied
+    /// Then his league season does not name the third club, which he did not play it for.
+    #[test]
+    fn leaving_during_a_match_does_not_credit_it_to_the_next_club() {
+        let mut game = match_game();
+        play_another_match(&mut game, FixtureCompetition::League);
+        scorer(&mut game).team_id = Some("elsewhere".into());
+
+        play_another_match(&mut game, FixtureCompetition::League);
+
+        let league_season = &scorer(&mut game).league_stats_by_competition["league"];
+        assert_eq!(league_season.appearances, 2);
+        assert_eq!(league_season.last_club_id.as_deref(), Some("home"));
     }
 
     /// Given two ascending lists that share a position, When merged, Then the result is

@@ -689,7 +689,8 @@ fn a_cup_tie_is_not_part_of_a_players_league_season() {
 
 /// Given a league match in which a forward scores twice,
 /// When the report is applied,
-/// Then it is part of both his season and his league season, rating included.
+/// Then it is part of both his season and his league season, rating included, and only the league
+/// season names the club he played it for.
 #[test]
 fn a_league_match_is_part_of_a_players_season_and_league_season() {
     let mut game = make_game_with_match();
@@ -705,7 +706,12 @@ fn a_league_match_is_part_of_a_players_season_and_league_season() {
     let scorer = game.players.iter().find(|p| p.id == "t1_fwd0").unwrap();
     let league_stats = &scorer.league_stats_by_competition["league1"];
     assert_eq!((league_stats.appearances, league_stats.goals), (1, 2));
-    assert_eq!(*league_stats, scorer.stats);
+    assert_eq!(league_stats.last_club_id.as_deref(), Some("team1"));
+    let without_the_club = domain::player::PlayerSeasonStats {
+        last_club_id: None,
+        ..league_stats.clone()
+    };
+    assert_eq!(without_the_club, scorer.stats);
 }
 
 /// Given a cup tie in which a forward scores twice,
