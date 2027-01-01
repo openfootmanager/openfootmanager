@@ -35,7 +35,7 @@ const REPUTATION_Z_CAP: f64 = 2.5;
 /// For the players of 20 or under it is all the lift there is, so it is also what sets how many
 /// wonderkids a world opens with. 1.2 went with ages drawn evenly; the age table
 /// ([`super::ages`]) opens with a quarter fewer youngsters, and 1.4 keeps the wonderkids as rare
-/// among everyone as they were (by calculation).
+/// among everyone as they were (0.20% over 24 worlds, against 0.23%).
 const CLUB_LIFT: f64 = 1.4;
 /// What a club's grown players (past 20) are drawn with on top of their club's bell.
 ///

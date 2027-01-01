@@ -12,13 +12,13 @@ const YOUNGEST: u32 = 17;
 ///
 /// The targets are the maintainer's for a new world (#869), youth slots counted in: 25 to 28% of
 /// all players aged 20 or under, 5 to 7% aged 33 or over, and 20 to 30% of the world's best 100
-/// aged 31 or over. Ages drawn evenly gave 34%, 11% and about 41%.
+/// aged 31 or over. Ages drawn evenly gave 34%, 11% and about 40%.
 ///
 /// The top of the table is at 23 to 26 and not at the 26 to 30 of a player's best years, because
-/// a generated player of 26 or more opens at his ceiling. By calculation, a world that opens with
-/// most of its players there has over 40% of its best 100 past 31 five seasons later. The price
-/// is that the same players are a crowd of veterans around season ten, the bigger the sharper the
-/// top is.
+/// a generated player of 26 or more opens at his ceiling. A flatter top, with more players of 27 to
+/// 31, left more of the best 100 past 31 five seasons later: 33% over eight worlds, where this one
+/// leaves 30%. The price is that the same players are a crowd of veterans around season ten: 12% of
+/// everyone is 33 or over then, where ages drawn evenly gave 6%.
 const OPENING_AGE_WEIGHTS: [u32; 19] = [
     24, 27, 31, 35, // 17 to 20
     44, 60, 92, 112, // 21 to 24
@@ -28,7 +28,7 @@ const OPENING_AGE_WEIGHTS: [u32; 19] = [
 ];
 
 /// The age of a generated player in squad slot `slot`, which also says his position
-/// (`position_for_slot`), for the day a position should have a say in it.
+/// (`position_for_slot`).
 ///
 /// One slot per position group is kept for a player of 17 to 21, drawn evenly: a youth scout's
 /// finds are then the same age in every position, and every club opens with an academy.

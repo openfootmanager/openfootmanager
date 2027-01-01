@@ -2,7 +2,7 @@
 //!
 //! Measurement only: the test is `#[ignore]`d and prints its numbers. One world's stars and
 //! wonderkids are few enough that two seeds cannot tell two settings of the generator apart: between
-//! seeds the top fifth's share of the S tier moves by about three points, the A tier by about 0.3
+//! seeds the top fifth's share of the S tier moves by about four points, the A tier by about 0.3
 //! and the wonderkids by a fifth of themselves. It builds worlds and plays nothing, so many seeds
 //! are cheap.
 //!
