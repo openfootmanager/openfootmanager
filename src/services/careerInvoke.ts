@@ -73,6 +73,7 @@ export const SCREEN_WRITE_COMMANDS = [
   "start_live_match",
   "step_live_match",
   "apply_match_command",
+  "auto_select_match_eleven",
   "finish_live_match",
   "apply_team_talk",
   "submit_press_conference",

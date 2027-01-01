@@ -350,6 +350,27 @@ fn reseat_by_position(
     }
 }
 
+/// The eleven the match-day rule picks for `slots` when nobody has chosen one, entry `i` for slot
+/// `i`, as kick-off picks it for a manager with no saved eleven: the best of the healthy for each
+/// slot in turn, then the treatment room for what they leave open. `club` is one club's players, and
+/// only those `can_be_picked` admits are considered.
+pub(crate) fn best_eleven_for<'a>(
+    club: &[&'a domain::player::Player],
+    slots: &[DomainPosition],
+    can_be_picked: impl Fn(&str) -> bool,
+) -> Vec<&'a domain::player::Player> {
+    let mut eligible = crate::match_day_eligibility::eligible_among(club);
+    eligible.retain(|player| can_be_picked(&player.id));
+    let healthy: Vec<_> = eligible
+        .iter()
+        .copied()
+        .filter(|player| player.injury.is_none())
+        .collect();
+    let mut eleven = auto_select_starting_xi(&healthy, slots);
+    fill_from_the_treatment_room(&eligible, slots, &mut eleven);
+    eleven
+}
+
 fn select_starting_xi<'a>(
     saved_xi_ids: &[String],
     available_players: &[&'a domain::player::Player],

@@ -2,6 +2,7 @@ use log::info;
 
 use crate::commands::round_summary::{build_round_summary_dto, RoundSummaryDto};
 use domain::league::{Fixture, FixtureStatus};
+use domain::player::Player;
 use ofm_core::game::Game;
 use ofm_core::live_match_manager::{self, MatchMode};
 use ofm_core::live_player_status::{live_club_status, LiveClubStatus};
@@ -493,6 +494,38 @@ pub fn apply_match_command(
     );
 
     Ok(snapshot)
+}
+
+/// The user's side fields the eleven the match-day rule picks for the slots it plays, each in his
+/// slot, while the match waits at kick-off
+/// (`LiveMatchSession::field_best_eleven_before_kick_off`). Only the match: the saved eleven stays
+/// as it is, as with a swap.
+pub fn auto_select_match_eleven(
+    state: &StateManager,
+    career: Career,
+) -> Result<engine::MatchSnapshot, String> {
+    info!("[cmd] auto_select_match_eleven");
+    // Held across both reads, so the club that is picked from is the one in the match.
+    let _operation = super::live_session::operation();
+    let club: Vec<Player> = state
+        .get_game(|game| {
+            let plays_for_the_user = |player: &&Player| {
+                player.team_id.is_some() && player.team_id == game.manager.team_id
+            };
+            game.players
+                .iter()
+                .filter(plays_for_the_user)
+                .cloned()
+                .collect()
+        })
+        .ok_or_else(|| NO_ACTIVE_GAME_ERROR.to_string())?;
+    state
+        .with_live_match(|session| {
+            career.check_token(session.career_token)?;
+            session.field_best_eleven_before_kick_off(&club)?;
+            Ok::<engine::MatchSnapshot, String>(session.snapshot())
+        })
+        .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())?
 }
 
 /// How the user's own players stand in the match as it is now (`ofm_core::live_player_status`):

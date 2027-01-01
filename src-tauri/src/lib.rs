@@ -191,6 +191,7 @@ macro_rules! app_commands {
             get_team_stats_overview,
             step_live_match,
             apply_match_command,
+            auto_select_match_eleven,
             get_match_snapshot,
             get_live_player_status,
             get_live_match_user_side,

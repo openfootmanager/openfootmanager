@@ -373,65 +373,76 @@ describe("PreMatchSetup positions", () => {
 });
 
 describe("PreMatchSetup auto-select", () => {
-  /** The store while the screen shows career `token`, with a manager who has no club to grade. */
-  const inCareer = (token: number) =>
-    ({ career_token: token, manager: { team_id: null }, players: [] }) as unknown as GameStateData;
-
-  /**
-   * Given a lineup that needs two swaps, asked for while the screen shows career 7
-   * When the screen comes to show career 8 between the two swaps
-   * Then both swaps go out with career 7's token: the loop reads it once, when it was asked.
-   */
-  it("sends every swap with the token of the career it was asked in", async () => {
+  /** Career 7 on screen; the backend answers the best eleven with `answer`. */
+  async function pressAutoSelect(answer: () => unknown) {
     const mockedInvoke = vi.mocked(invoke);
     mockedInvoke.mockReset();
-    useGameStore.setState({ gameState: inCareer(7) });
-    let swaps = 0;
-    mockedInvoke.mockImplementation(async (command: string) => {
-      if (command === "apply_match_command") {
-        swaps += 1;
-        if (swaps === 1) {
-          useGameStore.setState({ gameState: inCareer(8) });
-        }
-        return snapshot();
-      }
-      return undefined;
+    // A manager with no club, so the screen asks for no familiarity grades.
+    useGameStore.setState({
+      gameState: {
+        career_token: 7,
+        manager: { team_id: null },
+        players: [],
+      } as unknown as GameStateData,
     });
-    const raw = snapshot() as {
-      home_team: { formation: string; players: Record<string, unknown>[] };
-      home_bench: Record<string, unknown>[];
-    };
-    raw.home_team.formation = "1-1-1";
-    // Eleven on the pitch, the seven extra midfielders weak, so two of them give way to the bench.
-    raw.home_team.players = [
-      ...homePlayers,
-      ...Array.from({ length: 7 }, (_, i) =>
-        enginePlayer({ id: `weak-${i}`, name: `Weak ${i}`, position: "Midfielder", ovr: 40 }),
-      ),
-    ];
+    mockedInvoke.mockImplementation(async (command: string) =>
+      command === "auto_select_match_eleven" ? answer() : undefined,
+    );
+    const raw = snapshot();
+    // A bench man rated far above everyone: who starts is still not the screen's to say.
     raw.home_bench = [
       enginePlayer({ id: "b-df", name: "Bench Def", position: "Defender", ovr: 90 }),
-      enginePlayer({ id: "b-mf", name: "Bench Mid", position: "Midfielder", ovr: 90 }),
     ];
+    const onUpdateSnapshot = vi.fn();
     render(
       <PreMatchSetup
         snapshot={raw as unknown as MatchSnapshot}
         gameState={gameState() as unknown as GameStateData}
         userSide="Home"
         onStart={vi.fn()}
-        onUpdateSnapshot={vi.fn()}
+        onUpdateSnapshot={onUpdateSnapshot}
       />,
     );
-
+    const button = screen.getByRole("button", { name: "match.autoSelectXI" });
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "match.autoSelectXI" }));
+      fireEvent.click(button);
+    });
+    const commands = mockedInvoke.mock.calls.filter(([command]) =>
+      ["apply_match_command", "auto_select_match_eleven"].includes(command),
+    );
+    return { button, commands, onUpdateSnapshot };
+  }
+
+  /**
+   * Given a match waiting at kick-off, with a better rated defender on the bench
+   * When the manager presses Auto-select
+   * Then the backend is asked for its eleven once, for this career, no swap is sent, and the match
+   *      it answers with is the one shown.
+   */
+  it("fields the eleven the backend picks", async () => {
+    const picked = snapshot();
+
+    const { commands, onUpdateSnapshot } = await pressAutoSelect(() => picked);
+
+    expect(commands).toEqual([["auto_select_match_eleven", { careerToken: 7 }]]);
+    expect(onUpdateSnapshot).toHaveBeenCalledExactlyOnceWith(picked);
+  });
+
+  /**
+   * Given a match that has kicked off in the meantime
+   * When the manager presses Auto-select and the backend refuses
+   * Then the match shown stays as it was and the button can be pressed again.
+   */
+  it("keeps the eleven when the backend refuses", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const { button, onUpdateSnapshot } = await pressAutoSelect(() => {
+      throw new Error("be.error.liveMatch.preMatchSwapTooLate");
     });
 
-    const sent = mockedInvoke.mock.calls.filter(([command]) => command === "apply_match_command");
-    expect(sent).toHaveLength(2);
-    for (const [, args] of sent) {
-      expect(args).toMatchObject({ careerToken: 7 });
-    }
+    expect(onUpdateSnapshot).not.toHaveBeenCalled();
+    expect(button).toBeEnabled();
+    logged.mockRestore();
   });
 });
 
