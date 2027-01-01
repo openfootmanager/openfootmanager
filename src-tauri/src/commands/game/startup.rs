@@ -68,9 +68,8 @@ pub(super) fn current_date_for_phase(
     })
 }
 
-/// The longest first or last name a manager may have, in characters, as the create-manager form
-/// allows.
-const MANAGER_NAME_MAX_LENGTH: usize = 30;
+/// The longest first or last name a manager may have, in characters.
+pub const MANAGER_NAME_MAX_LENGTH: usize = 30;
 
 /// Who a new career's manager is, as it is stored: trimmed and checked.
 #[derive(Debug, PartialEq, Eq)]

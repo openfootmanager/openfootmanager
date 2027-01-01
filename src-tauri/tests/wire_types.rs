@@ -162,6 +162,7 @@ fn export_game_rules(dir: &Path) -> Result<(), String> {
         WONDERKID_MAX_AGE, WONDERKID_MIN_GROWTH_ROOM, WONDERKID_POTENTIAL_TIER,
     };
     use ofm_core::transfers::{MAX_LOAN_DAYS, MIN_LOAN_DAYS};
+    use openfootmanager_lib::MANAGER_NAME_MAX_LENGTH;
     let attention = attention_priorities(dir)?;
     let training_days = training_days(dir)?;
     let wonderkid_tier =
@@ -176,7 +177,8 @@ fn export_game_rules(dir: &Path) -> Result<(), String> {
          export const WONDERKID_POTENTIAL_TIER = {wonderkid_tier};\n\
          export const WONDERKID_MIN_GROWTH_ROOM = {WONDERKID_MIN_GROWTH_ROOM};\n\
          export const TRAINING_DAYS = {training_days};\n\
-         export const REGULATION_SHOOTOUT_KICKS = {REGULATION_SHOOTOUT_KICKS};\n"
+         export const REGULATION_SHOOTOUT_KICKS = {REGULATION_SHOOTOUT_KICKS};\n\
+         export const MANAGER_NAME_MAX_LENGTH = {MANAGER_NAME_MAX_LENGTH};\n"
     );
     std::fs::write(dir.join("GameRules.ts"), output).map_err(|e| e.to_string())
 }
