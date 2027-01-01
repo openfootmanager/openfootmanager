@@ -478,17 +478,31 @@ fn game_summary_from(game: &Game) -> Result<GameSummary, String> {
 
 // ─── info_standings ─────────────────────────────────────────────────────────
 
-pub fn info_standings(ctx: Arc<McpContext>) -> Result<Standings, String> {
-    let game = require_game(&ctx.state_manager)?;
-    let league = require_league(&game)?;
+/// The table of `competition_id`, or of the agent's own league when it names none: the same table
+/// the screens show, last season's final one included.
+pub fn info_standings(
+    ctx: Arc<McpContext>,
+    competition_id: Option<String>,
+) -> Result<Standings, String> {
+    standings_of(&ctx.state_manager, competition_id.as_deref())
+}
 
-    let team_id = game
-        .manager
-        .team_id
-        .as_deref()
-        .ok_or("be.error.noTeamAssigned")?;
+fn standings_of(state: &StateManager, competition_id: Option<&str>) -> Result<Standings, String> {
+    let game = require_game(state)?;
+    let own_club = game.manager.team_id.as_deref();
+    let league = match competition_id {
+        Some(id) => league_by_id(&game, id)?,
+        None => {
+            own_club.ok_or("be.error.noTeamAssigned")?;
+            require_league(&game)?
+        }
+    };
+    let final_table = crate::commands::slices::get_final_table_internal(state, &league.id)?;
+    let shown = final_table
+        .as_ref()
+        .map_or(league, |table| &table.competition);
 
-    let rows = league
+    let rows = shown
         .sorted_standings()
         .iter()
         .enumerate()
@@ -499,7 +513,7 @@ pub fn info_standings(ctx: Arc<McpContext>) -> Result<Standings, String> {
                 .iter()
                 .find(|t| t.id == s.team_id)
                 .map_or_else(|| s.team_id.clone(), |t| t.name.clone()),
-            is_your_team: s.team_id == team_id,
+            is_your_team: own_club == Some(s.team_id.as_str()),
             played: s.played,
             won: s.won,
             drawn: s.drawn,
@@ -510,10 +524,33 @@ pub fn info_standings(ctx: Arc<McpContext>) -> Result<Standings, String> {
         .collect();
 
     Ok(Standings {
-        competition: league.name.clone(),
-        season: league.season,
+        competition: shown.name.clone(),
+        season: shown.season,
+        is_last_seasons_final_table: final_table.is_some(),
+        new_season_starts_on: final_table
+            .as_ref()
+            .and_then(|table| table.new_season_starts_on.clone()),
         rows,
     })
+}
+
+fn league_by_id<'a>(game: &'a Game, competition_id: &str) -> Result<&'a League, String> {
+    let leagues = || {
+        game.competitions
+            .iter()
+            .filter(|competition| ofm_core::world::ladder::is_ladder_table(competition))
+    };
+    leagues()
+        .find(|league| league.id == competition_id)
+        .ok_or_else(|| {
+            let known: Vec<String> = leagues()
+                .map(|league| format!("{} ({})", league.id, league.name))
+                .collect();
+            format!(
+                "No league has the id '{competition_id}'. Leagues: {}",
+                known.join(", ")
+            )
+        })
 }
 
 // ─── game_is_finished ──────────────────────────────────────────────────────
@@ -580,7 +617,8 @@ mod game_status_tests {
 #[cfg(test)]
 mod competition_mirror_tests {
     use super::{
-        fixtures_from, game_summary_from, match_preview_from, season_context_from, team_profile_in,
+        fixtures_from, game_summary_from, match_preview_from, season_context_from, standings_of,
+        team_profile_in,
     };
     use crate::mcp_server::tools_impl::helpers::require_league;
     use crate::mcp_server::tools_impl::testkit::McpTestApp;
@@ -668,6 +706,91 @@ mod competition_mirror_tests {
         game.league = Some(cup.clone());
         game.competitions = vec![league, cup];
         game
+    }
+
+    /// The same game with the league renewed the evening it ended: Beta FC won its 2035 season.
+    fn game_with_the_league_renewed() -> Game {
+        let mut game = game_with_cup_tomorrow();
+        let league = &mut game.competitions[0];
+        for row in &mut league.standings {
+            *row = StandingEntry::new(row.team_id.clone());
+        }
+        let mut winners = StandingEntry::new("beta".to_string());
+        winners.record_result(2, 0);
+        let mut runners_up = StandingEntry::new("alpha".to_string());
+        runners_up.record_result(0, 2);
+        game.edition_archive = vec![domain::edition_archive::CompletedEdition {
+            competition_id: "league1".to_string(),
+            season: 2035,
+            completed_on: "2025-06-14".to_string(),
+            champion_id: "beta".to_string(),
+            participant_ids: vec!["alpha".to_string(), "beta".to_string()],
+            standings: vec![winners, runners_up],
+            groups: vec![],
+            knockout_rounds: vec![],
+            fixtures: vec![],
+        }]
+        .into();
+        game
+    }
+
+    /// Given a league renewed the evening its season ended
+    /// When an agent asks for its table by id, and for its own league's
+    /// Then both are last season's final table, marked as such, with the new season's first day
+    #[test]
+    fn the_standings_of_a_renewed_league_are_last_seasons_final_table() {
+        let app = McpTestApp::with_game(game_with_the_league_renewed());
+
+        let by_id = standings_of(&app.ctx.state_manager, Some("league1")).unwrap();
+        let own = standings_of(&app.ctx.state_manager, None).unwrap();
+
+        assert_eq!(by_id, own);
+        assert_eq!(
+            (by_id.season, by_id.rows[0].team.as_str()),
+            (2035, "Beta FC")
+        );
+        assert!(by_id.is_last_seasons_final_table);
+        assert_eq!(by_id.new_season_starts_on.as_deref(), Some("2025-06-22"));
+        assert!(
+            by_id
+                .to_string()
+                .contains("Last season's final table. The new season starts on 2025-06-22."),
+            "{by_id}"
+        );
+    }
+
+    /// Given a league in the middle of its season
+    /// When an agent asks for its table
+    /// Then it is the league's own, with no mark and no date
+    #[test]
+    fn the_standings_of_a_league_under_way_carry_no_mark() {
+        let mut game = game_with_the_league_renewed();
+        game.competitions[0].fixtures[0].status = FixtureStatus::Completed;
+        let app = McpTestApp::with_game(game);
+
+        let table = standings_of(&app.ctx.state_manager, Some("league1")).unwrap();
+
+        assert_eq!(
+            (table.season, table.is_last_seasons_final_table),
+            (2036, false)
+        );
+        assert_eq!(table.new_season_starts_on, None);
+        assert!(!table.to_string().contains("final table"), "{table}");
+    }
+
+    /// Given a career with one league and a cup
+    /// When an agent asks for the table of an id no league has
+    /// Then it is told the leagues there are
+    #[test]
+    fn the_standings_of_an_unknown_league_name_the_leagues_there_are() {
+        let app = McpTestApp::with_game(game_with_cup_tomorrow());
+
+        let refusal = standings_of(&app.ctx.state_manager, Some("cup1")).unwrap_err();
+
+        assert!(
+            refusal.ends_with("Leagues: league1 (First Division)"),
+            "{refusal}"
+        );
     }
 
     /// Given an offset crossing midnight, when reading the game summary, then the UTC day is padded.

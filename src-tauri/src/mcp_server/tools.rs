@@ -157,10 +157,15 @@ fn match_start_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
     Arc::new(schema)
 }
 
+const INFO_STANDINGS_DESCRIPTION: &str =
+    "League table with goal difference: your own league's, or \
+    another's by competition_id. Between two seasons it is last season's final table, marked so, \
+    with the date the new season starts.";
+
 const INFO_MATCH_REPORT_DESCRIPTION: &str = "One match's statistics and events, for the matches \
     info_game_state sends without a report. Send competition_id = game.competitions[i].id and \
-    fixture_id = game.competitions[i].fixtures[j].id from its reply. It covers the seasons in play, \
-    not the archive of past ones. Not available in competition mode.";
+    fixture_id = game.competitions[i].fixtures[j].id from its reply. It also finds a \
+    match of a finished season. Not available in competition mode.";
 
 fn info_match_report_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
     build_schema(
@@ -554,11 +559,6 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         "info_game_summary",
         "High-level game overview: date, position, finances, next match",
         tools_impl::info::info_game_summary
-    );
-    real_tool!(
-        "info_standings",
-        "League table as formatted text",
-        tools_impl::info::info_standings
     );
     real_tool!(
         "info_fixtures",
@@ -1685,6 +1685,29 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         }
     );
 
+    // info_standings
+    custom_tool!(
+        "info_standings",
+        INFO_STANDINGS_DESCRIPTION,
+        build_schema(
+            &[(
+                "competition_id",
+                "string",
+                "The league's id. Omit it for your own league. An unknown id is answered with the leagues there are"
+            )],
+            &[]
+        ),
+        ctx,
+        args,
+        {
+            let competition_id = parameter!(optional_text_param(args, "competition_id"));
+            match tools_impl::info::info_standings(ctx, competition_id) {
+                Ok(value) => Ok(success(value)),
+                Err(e) => Ok(err_result(&e)),
+            }
+        }
+    );
+
     // info_finance_snapshot
     custom_tool!(
         "info_finance_snapshot",
@@ -2197,7 +2220,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         (
             "info_standings",
-            "Full league table with goal difference",
+            INFO_STANDINGS_DESCRIPTION,
             "Information",
         ),
         ("info_fixtures", INFO_FIXTURES_DESCRIPTION, "Information"),
