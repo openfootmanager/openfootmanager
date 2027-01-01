@@ -3470,6 +3470,14 @@
           "neither": "Bos, baik kita maupun {{opponent}} tidak punya siapa pun untuk diturunkan, jadi pertandingan tidak dimainkan. Hasil yang dicatat: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
+      "matchAbandoned": {
+        "subject": "Pertandingan Dihentikan: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+        "body": {
+          "us": "Bos, pemain kita di lapangan kurang dari tujuh, jadi wasit menghentikan pertandingan pada menit ke-{{minute}}. Hasil yang dicatat: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Bos, pemain {{opponent}} di lapangan kurang dari tujuh, jadi wasit menghentikan pertandingan pada menit ke-{{minute}}. Kemenangan milik kita: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "both": "Bos, pemain kita maupun {{opponent}} di lapangan kurang dari tujuh, jadi wasit menghentikan pertandingan pada menit ke-{{minute}}. Skor tetap berlaku: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
       "staffAdvice": {
         "subject": "Laporan Staf — Lowongan Kepelatihan",
         "body": "Bos, saya sudah melihat situasi staf di {{team}} dan ingin menyoroti beberapa hal:\n\n• Pelatih yang baik akan meningkatkan efektivitas latihan secara signifikan — pemain kamu akan berkembang lebih cepat.\n• Fisioterapis yang berkualifikasi membantu mencegah cedera dan mempercepat pemulihan antarpertandingan.\n• Para scout kami dapat membantu mengidentifikasi target transfer dan menilai lawan.\n\nSaya sangat menyarankan untuk mengisi lowongan sebelum musim dimulai. Kamu dapat menemukan staf yang tersedia di bagian Staf.\n\nSilakan cek ketika ada kesempatan.",
@@ -4062,7 +4070,8 @@
             "0": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Imbang",
             "1": "{{home}} dan {{away}} Berbagi Poin",
             "2": "Kebuntuan di Kandang {{home}}"
-          }
+          },
+          "abandoned": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Pertandingan Dihentikan"
         },
         "body0": "Dalam aksi Pekan {{matchday}}, pertandingan berakhir {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. Hasil ini dapat berdampak pada klasemen liga seiring berjalannya musim.\n\nGol: {{scorers}}",
         "body1": "Pertandingan berakhir {{home}} {{homeGoals}} - {{awayGoals}} {{away}} dalam laga Pekan {{matchday}}. Kedua tim tampil maksimal dalam pertarungan yang menarik.\n\nGol: {{scorers}}",
@@ -4070,6 +4079,10 @@
         "body0.noScorers": "Dalam aksi Pekan {{matchday}}, pertandingan berakhir {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. Hasil ini dapat berdampak pada klasemen liga seiring berjalannya musim.",
         "body1.noScorers": "Pertandingan berakhir {{home}} {{homeGoals}} - {{awayGoals}} {{away}} dalam laga Pekan {{matchday}}. Kedua tim tampil maksimal dalam pertarungan yang menarik.",
         "body2.noScorers": "Pekan {{matchday}} menyuguhkan duel seru lainnya saat {{home}} menghadapi {{away}} ({{homeGoals}}-{{awayGoals}}). Para suporter disuguhi pertandingan yang kompetitif.",
+        "bodyAbandoned": {
+          "oneShort": "Pertandingan {{home}} melawan {{away}} dihentikan pada menit ke-{{minute}} karena pemain {{shortSide}} di lapangan kurang dari tujuh. Hasil yang dicatat: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}",
+          "bothShort": "Pertandingan {{home}} melawan {{away}} dihentikan pada menit ke-{{minute}} karena pemain kedua tim di lapangan kurang dari tujuh. Skor tetap berlaku: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}"
+        },
         "scorer": "{{player}} ({{minute}}', {{team}})",
         "scorersSection": "\n\nGol: {{scorers}}",
         "reportFriendly": {

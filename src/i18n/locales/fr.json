@@ -3470,6 +3470,14 @@
           "neither": "Coach, ni nous ni {{opponent}} n'avions de joueurs à aligner, et le match n'a pas eu lieu. Le score retenu est {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
+      "matchAbandoned": {
+        "subject": "Match arrêté : {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+        "body": {
+          "us": "Coach, nous n'avions plus sept joueurs sur le terrain et l'arbitre a arrêté le match à la minute {{minute}}. Le score retenu est {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Coach, {{opponent}} n'avait plus sept joueurs sur le terrain et l'arbitre a arrêté le match à la minute {{minute}}. La victoire est à nous : {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "both": "Coach, ni nous ni {{opponent}} n'avions encore sept joueurs sur le terrain et l'arbitre a arrêté le match à la minute {{minute}}. Le score reste acquis : {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
       "staffAdvice": {
         "subject": "Rapport du Staff — Postes Vacants",
         "body": "Boss, j'ai examiné la situation du staff à {{team}} et je voulais signaler quelques points :\n\n• Un bon Entraîneur améliorera considérablement l'efficacité de l'entraînement — vos joueurs progresseront plus vite.\n• Un Kinésithérapeute qualifié aide à la prévention des blessures et accélère la récupération entre les matchs.\n• Nos Recruteurs peuvent aider à identifier des cibles de transfert et évaluer les adversaires.\n\nJe recommande fortement de combler les postes vacants avant le début de la saison. Vous trouverez le staff disponible dans la section Staff.\n\nJetez-y un œil quand vous pourrez.",
@@ -4062,7 +4070,8 @@
             "0": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}} : Match nul",
             "1": "{{home}} et {{away}} se partagent les points",
             "2": "Match nul sur la pelouse de {{home}}"
-          }
+          },
+          "abandoned": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}} : Match arrêté"
         },
         "body0": "À la journée {{matchday}}, le match s'est terminé {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. Ce résultat pourrait avoir des conséquences sur le classement au fil de la saison.\n\nButs : {{scorers}}",
         "body1": "Le match s'est terminé {{home}} {{homeGoals}} - {{awayGoals}} {{away}} lors de cette journée {{matchday}}. Les deux équipes ont tout donné dans un duel engagé.\n\nButs : {{scorers}}",
@@ -4070,6 +4079,10 @@
         "body0.noScorers": "À la journée {{matchday}}, le match s'est terminé {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. Ce résultat pourrait avoir des conséquences sur le classement au fil de la saison.",
         "body1.noScorers": "Le match s'est terminé {{home}} {{homeGoals}} - {{awayGoals}} {{away}} lors de cette journée {{matchday}}. Les deux équipes ont tout donné dans un duel engagé.",
         "body2.noScorers": "La journée {{matchday}} a offert une autre rencontre passionnante entre {{home}} et {{away}} ({{homeGoals}}-{{awayGoals}}). Les supporters ont assisté à un match très compétitif.",
+        "bodyAbandoned": {
+          "oneShort": "Le match entre {{home}} et {{away}} a été arrêté à la minute {{minute}} car {{shortSide}} n'avait plus sept joueurs sur le terrain. Le score retenu est {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}",
+          "bothShort": "Le match entre {{home}} et {{away}} a été arrêté à la minute {{minute}} car aucune des deux équipes n'avait encore sept joueurs sur le terrain. Le score reste acquis : {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}"
+        },
         "scorer": "{{player}} ({{minute}}e, {{team}})",
         "scorersSection": "\n\nButs : {{scorers}}",
         "reportFriendly": {

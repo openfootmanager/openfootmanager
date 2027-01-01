@@ -3470,6 +3470,14 @@
           "neither": "Hocam, ne bizim ne de {{opponent}} takımının sahaya sürecek kimsesi vardı, bu yüzden maç oynanmadı. Tescil edilen skor: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
+      "matchAbandoned": {
+        "subject": "Maç Tatil Edildi: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+        "body": {
+          "us": "Hocam, sahada yediden az oyuncumuz kaldı ve hakem maçı {{minute}}. dakikada tatil etti. Tescil edilen skor: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Hocam, {{opponent}} takımının sahada yediden az oyuncusu kaldı ve hakem maçı {{minute}}. dakikada tatil etti. Galibiyet bizim: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "both": "Hocam, hem bizim hem de {{opponent}} takımının sahada yediden az oyuncusu kaldı ve hakem maçı {{minute}}. dakikada tatil etti. Skor geçerli: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
       "staffAdvice": {
         "subject": "Personel Raporu — Boş Antrenörlük Pozisyonları",
         "body": "Hocam, {{team}} personel durumuna göz attım ve birkaç noktayı vurgulamak istedim:\n\n• İyi bir Antrenör antrenman verimliliğini önemli ölçüde artırır — oyuncularınız daha hızlı gelişir.\n• Nitelikli bir Fizyoterapist sakatlıkları önlemeye yardımcı olur ve maçlar arasında toparlanmayı hızlandırır.\n• Gözlemcilerimiz transfer hedeflerini belirlemeye ve rakipleri analiz etmeye yardımcı olabilir.\n\nSezon başlamadan önce boş pozisyonları doldurmanızı şiddetle öneririm. Uygun personeli Personel bölümünde bulabilirsiniz.\n\nFırsat bulduğunuzda göz atın.",
@@ -4062,7 +4070,8 @@
             "0": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Puanlar Paylaşıldı",
             "1": "{{home}} ile {{away}} Puanları Paylaştı",
             "2": "{{home}} Sahasında Beraberlik"
-          }
+          },
+          "abandoned": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Maç Tatil Edildi"
         },
         "body0": "{{matchday}}. hafta mücadelesinde maç {{home}} {{homeGoals}} - {{awayGoals}} {{away}} sonuçlandı. Bu sonuç, sezon ilerledikçe lig sıralamasını etkileyebilir.\n\nGoller: {{scorers}}",
         "body1": "{{matchday}}. hafta karşılaşmasında maç {{home}} {{homeGoals}} - {{awayGoals}} {{away}} sona erdi. İki taraf da keyifli mücadelede ellerinden geleni ortaya koydu.\n\nGoller: {{scorers}}",
@@ -4070,6 +4079,10 @@
         "body0.noScorers": "{{matchday}}. hafta mücadelesinde maç {{home}} {{homeGoals}} - {{awayGoals}} {{away}} sonuçlandı. Bu sonuç, sezon ilerledikçe lig sıralamasını etkileyebilir.",
         "body1.noScorers": "{{matchday}}. hafta karşılaşmasında maç {{home}} {{homeGoals}} - {{awayGoals}} {{away}} sona erdi. İki taraf da keyifli mücadelede ellerinden geleni ortaya koydu.",
         "body2.noScorers": "{{matchday}}. hafta, {{home}} ile {{away}} karşılaşırken ({{homeGoals}}-{{awayGoals}}) bir başka heyecanlı mücadeleye sahne oldu. Taraftarlar çekişmeli bir maç izledi.",
+        "bodyAbandoned": {
+          "oneShort": "{{home}} - {{away}} maçı {{minute}}. dakikada tatil edildi, çünkü {{shortSide}} takımının sahada yediden az oyuncusu kaldı. Tescil edilen skor: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}",
+          "bothShort": "{{home}} - {{away}} maçı {{minute}}. dakikada tatil edildi, çünkü iki takımın da sahada yediden az oyuncusu kaldı. Skor geçerli: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}"
+        },
         "scorer": "{{player}} ({{minute}}', {{team}})",
         "scorersSection": "\n\nGoller: {{scorers}}",
         "reportFriendly": {

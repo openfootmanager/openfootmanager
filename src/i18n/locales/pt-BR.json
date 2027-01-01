@@ -3470,6 +3470,14 @@
           "neither": "Chefe, nem nós nem {{opponent}} tínhamos alguém disponível para entrar em campo, então a partida não aconteceu. O placar fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
+      "matchAbandoned": {
+        "subject": "Partida encerrada: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+        "body": {
+          "us": "Chefe, ficamos com menos de sete jogadores e o árbitro encerrou a partida no minuto {{minute}}. O placar fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Chefe, {{opponent}} ficou com menos de sete jogadores e o árbitro encerrou a partida no minuto {{minute}}. A vitória é nossa: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "both": "Chefe, tanto nós quanto {{opponent}} ficamos com menos de sete jogadores e o árbitro encerrou a partida no minuto {{minute}}. O placar está mantido: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
       "staffAdvice": {
         "subject": "Relatório da Comissão — Vagas de Treinadores",
         "body": "Chefe, dei uma olhada na situação da comissão técnica no {{team}} e queria apontar algumas coisas:\n\n• Um bom Treinador vai melhorar significativamente a eficácia dos treinos — seus jogadores vão se desenvolver mais rápido.\n• Um Fisioterapeuta qualificado ajuda na prevenção de lesões e acelera a recuperação entre jogos.\n• Nossos Olheiros podem ajudar a identificar alvos de transferência e avaliar adversários.\n\nRecomendo fortemente que preencha as vagas antes do início da temporada. Você pode encontrar profissionais disponíveis na seção de Staff.\n\nDá uma olhada quando puder.",
@@ -4062,7 +4070,8 @@
             "0": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Honras Divididas",
             "1": "{{home}} e {{away}} Dividem os Pontos",
             "2": "Empate no Campo do {{home}}"
-          }
+          },
+          "abandoned": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Partida Encerrada"
         },
         "body0": "Na ação da Rodada {{matchday}}, o jogo terminou {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. O resultado pode ter implicações na classificação ao longo da temporada.\n\nGols: {{scorers}}",
         "body1": "O jogo terminou {{home}} {{homeGoals}} - {{awayGoals}} {{away}} em um confronto da Rodada {{matchday}}. Os dois times deram tudo em um jogo envolvente.\n\nGols: {{scorers}}",
@@ -4070,6 +4079,10 @@
         "body0.noScorers": "Na ação da Rodada {{matchday}}, o jogo terminou {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. O resultado pode ter implicações na classificação ao longo da temporada.",
         "body1.noScorers": "O jogo terminou {{home}} {{homeGoals}} - {{awayGoals}} {{away}} em um confronto da Rodada {{matchday}}. Os dois times deram tudo em um jogo envolvente.",
         "body2.noScorers": "A Rodada {{matchday}} trouxe mais um jogo emocionante entre {{home}} e {{away}} ({{homeGoals}}-{{awayGoals}}). Os torcedores assistiram a uma partida competitiva.",
+        "bodyAbandoned": {
+          "oneShort": "A partida entre {{home}} e {{away}} foi encerrada no minuto {{minute}} porque {{shortSide}} ficou com menos de sete jogadores em campo. O placar fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}",
+          "bothShort": "A partida entre {{home}} e {{away}} foi encerrada no minuto {{minute}} porque os dois times ficaram com menos de sete jogadores em campo. O placar está mantido: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}"
+        },
         "scorer": "{{player}} ({{minute}}', {{team}})",
         "scorersSection": "\n\nGols: {{scorers}}",
         "reportFriendly": {

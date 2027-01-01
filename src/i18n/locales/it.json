@@ -3459,6 +3459,14 @@
           "neither": "Mister, né noi né {{opponent}} avevamo qualcuno da schierare, quindi la partita non si è disputata. Il risultato assegnato è {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
+      "matchAbandoned": {
+        "subject": "Partita sospesa: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+        "body": {
+          "us": "Mister, siamo rimasti in meno di sette e l'arbitro ha sospeso la partita al minuto {{minute}}. Il risultato assegnato è {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Mister, {{opponent}} è rimasto con meno di sette giocatori e l'arbitro ha sospeso la partita al minuto {{minute}}. La vittoria è nostra: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "both": "Mister, sia noi sia {{opponent}} siamo rimasti con meno di sette giocatori e l'arbitro ha sospeso la partita al minuto {{minute}}. Resta valido il punteggio: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
       "staffAdvice": {
         "subject": "Rapporto dello staff — Posti vacanti nello staff",
         "body": "Mister, ho dato un'occhiata alla situazione dello staff al {{team}} e volevo segnalarti alcuni punti:\n\n• Un buon Allenatore migliora sensibilmente l'efficacia degli allenamenti: i tuoi giocatori cresceranno più in fretta.\n• Un Fisioterapista qualificato aiuta a prevenire gli infortuni e accelera il recupero tra una partita e l'altra.\n• I nostri Osservatori possono aiutarti a individuare obiettivi di mercato e valutare gli avversari.\n\nTi consiglio vivamente di colmare eventuali posti vacanti prima dell'inizio della stagione. Puoi trovare il personale disponibile nella sezione Staff.\n\nDacci un'occhiata quando puoi.",
@@ -4062,7 +4070,8 @@
             "0": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Onori pari",
             "1": "{{home}} e {{away}} si dividono i punti",
             "2": "Pareggio in casa del {{home}}"
-          }
+          },
+          "abandoned": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Partita sospesa"
         },
         "body0": "Nella giornata {{matchday}}, la partita si è conclusa {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. Il risultato potrebbe avere implicazioni sulla classifica del campionato.\n\nReti: {{scorers}}",
         "body1": "Il match è terminato {{home}} {{homeGoals}} - {{awayGoals}} {{away}} in una sfida della giornata {{matchday}}. Entrambe le squadre si sono impegnate al massimo.\n\nReti: {{scorers}}",
@@ -4070,6 +4079,10 @@
         "body0.noScorers": "Nella giornata {{matchday}}, la partita si è conclusa {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. Il risultato potrebbe avere implicazioni sulla classifica del campionato.",
         "body1.noScorers": "Il match è terminato {{home}} {{homeGoals}} - {{awayGoals}} {{away}} in una sfida della giornata {{matchday}}. Entrambe le squadre si sono impegnate al massimo.",
         "body2.noScorers": "La giornata {{matchday}} ha regalato un'altra sfida emozionante tra {{home}} e {{away}} ({{homeGoals}}-{{awayGoals}}). I tifosi hanno assistito a un incontro molto combattuto.",
+        "bodyAbandoned": {
+          "oneShort": "La partita tra {{home}} e {{away}} è stata sospesa al minuto {{minute}} perché {{shortSide}} è rimasto con meno di sette giocatori in campo. Il risultato assegnato è {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}",
+          "bothShort": "La partita tra {{home}} e {{away}} è stata sospesa al minuto {{minute}} perché nessuna delle due squadre aveva più sette giocatori in campo. Resta valido il punteggio: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}"
+        },
         "scorer": "{{player}} ({{minute}}', {{team}})",
         "scorersSection": "\n\nReti: {{scorers}}",
         "reportFriendly": {

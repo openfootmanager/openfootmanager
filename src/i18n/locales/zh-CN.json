@@ -3470,6 +3470,14 @@
           "neither": "老板，我们和 {{opponent}} 都无人可以上场，比赛没有进行。本场判定比分：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。"
         }
       },
+      "matchAbandoned": {
+        "subject": "比赛中止：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+        "body": {
+          "us": "老板，我们场上不足七人，裁判在第 {{minute}} 分钟中止了比赛。本场判定比分：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。",
+          "opponent": "老板，{{opponent}} 场上不足七人，裁判在第 {{minute}} 分钟中止了比赛。本场判我们获胜：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。",
+          "both": "老板，我们和 {{opponent}} 场上都不足七人，裁判在第 {{minute}} 分钟中止了比赛。比分有效：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。"
+        }
+      },
       "staffAdvice": {
         "subject": "工作人员报告——教练职位空缺",
         "body": "老板,我看了一下{{team}}的工作人员情况,有几点想提醒您:\n\n• 一位优秀的教练能显著提升训练效果——您的球员会成长得更快。\n• 一位合格的理疗师有助于预防伤病,并加快比赛之间的恢复。\n• 我们的球探可以帮助发现转会目标并评估对手。\n\n我强烈建议在赛季开始前填补任何空缺。您可以在工作人员板块找到可聘用的人员。\n\n有空时看看吧。",
@@ -4062,7 +4070,8 @@
             "0": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}:平分秋色",
             "1": "{{home}}与{{away}}握手言和",
             "2": "{{home}}主场陷入僵局"
-          }
+          },
+          "abandoned": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}:比赛中止"
         },
         "body0": "在第{{matchday}}轮的比赛中,最终比分为{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。随着赛季推进,这一结果可能对联赛积分榜产生影响。\n\n进球:{{scorers}}",
         "body1": "第{{matchday}}轮的对决中,比赛最终以{{home}} {{homeGoals}} - {{awayGoals}} {{away}}结束。双方在精彩的较量中都倾尽全力。\n\n进球:{{scorers}}",
@@ -4070,6 +4079,10 @@
         "body0.noScorers": "在第{{matchday}}轮的比赛中,最终比分为{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。随着赛季推进,这一结果可能对联赛积分榜产生影响。",
         "body1.noScorers": "第{{matchday}}轮的对决中,比赛最终以{{home}} {{homeGoals}} - {{awayGoals}} {{away}}结束。双方在精彩的较量中都倾尽全力。",
         "body2.noScorers": "第{{matchday}}轮再现精彩对决,{{home}}迎战{{away}}({{homeGoals}}-{{awayGoals}})。球迷们享受了一场势均力敌的比赛。",
+        "bodyAbandoned": {
+          "oneShort": "{{home}} 与 {{away}} 的比赛在第 {{minute}} 分钟中止,因为 {{shortSide}} 场上不足七人。本场判定比分:{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。{{scorersSection}}",
+          "bothShort": "{{home}} 与 {{away}} 的比赛在第 {{minute}} 分钟中止,因为双方场上都不足七人。比分有效:{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。{{scorersSection}}"
+        },
         "scorer": "{{player}}（{{team}}，{{minute}}'）",
         "scorersSection": "\n\n进球:{{scorers}}",
         "reportFriendly": {

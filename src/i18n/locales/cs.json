@@ -3470,6 +3470,14 @@
           "neither": "Šéfe, my ani tým {{opponent}} jsme neměli koho nasadit, takže se zápas nehrál. Zapsaný výsledek: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
+      "matchAbandoned": {
+        "subject": "Předčasně ukončený zápas: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+        "body": {
+          "us": "Šéfe, zbylo nám méně než sedm hráčů, a rozhodčí proto zápas v {{minute}}. minutě ukončil. Zapsaný výsledek: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Šéfe, týmu {{opponent}} zbylo méně než sedm hráčů, a rozhodčí proto zápas v {{minute}}. minutě ukončil. Výhra je naše: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "both": "Šéfe, nám i týmu {{opponent}} zbylo méně než sedm hráčů, a rozhodčí proto zápas v {{minute}}. minutě ukončil. Stav zápasu platí: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
       "staffAdvice": {
         "subject": "Zpráva o realizačním týmu — Volná místa",
         "body": "Šéfe, podíval jsem se na situaci kolem realizačního týmu v klubu {{team}} a chtěl bych na pár věcí upozornit:\n\n• Kvalitní trenér výrazně zlepší efektivitu tréninku — vaši hráči se budou rozvíjet rychleji.\n• Kvalifikovaný fyzioterapeut pomáhá předcházet zraněním a urychluje regeneraci mezi zápasy.\n• Naši skauti vám pomohou vyhledat přestupové cíle a analyzovat soupeře.\n\nDůrazně doporučuji obsadit všechna volná místa ještě před začátkem sezóny. Dostupné pracovníky najdete v sekci Realizační tým.\n\nMrkněte na to, až budete mít chvíli času.",
@@ -4062,7 +4070,8 @@
             "0": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Body se dělí rovným dílem",
             "1": "{{home}} a {{away}} si rozdělili kořist",
             "2": "Bezbrankový pat na hřišti týmu {{home}}"
-          }
+          },
+          "abandoned": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Předčasně ukončený zápas"
         },
         "body0": "V rámci akce {{matchday}}. zápasového dne skončilo utkání {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. Tento výsledek by mohl mít s postupem sezóny vliv na ligové pořadí.\n\nGóly: {{scorers}}",
         "body1": "Utkání skončilo výsledkem {{home}} {{homeGoals}} - {{awayGoals}} {{away}} v souboji v rámci {{matchday}}. zápasového dne. Obě strany daly do poutavého zápasu všechno.\n\nGóly: {{scorers}}",
@@ -4070,6 +4079,10 @@
         "body0.noScorers": "V rámci akce {{matchday}}. zápasového dne skončilo utkání {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. Tento výsledek by mohl mít s postupem sezóny vliv na ligové pořadí.",
         "body1.noScorers": "Utkání skončilo výsledkem {{home}} {{homeGoals}} - {{awayGoals}} {{away}} v souboji v rámci {{matchday}}. zápasového dne. Obě strany daly do poutavého zápasu všechno.",
         "body2.noScorers": "{{matchday}}. zápasový den přinesl další vzrušující střetnutí, v němž {{home}} čelili týmu {{away}} ({{homeGoals}}-{{awayGoals}}). Fanoušci se dočkali konkurenceschopného utkání.",
+        "bodyAbandoned": {
+          "oneShort": "Zápas {{home}} - {{away}} skončil předčasně v {{minute}}. minutě, protože týmu {{shortSide}} zbylo na hřišti méně než sedm hráčů. Zapsaný výsledek: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}",
+          "bothShort": "Zápas {{home}} - {{away}} skončil předčasně v {{minute}}. minutě, protože oběma týmům zbylo na hřišti méně než sedm hráčů. Stav zápasu platí: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}"
+        },
         "scorer": "{{player}} ({{minute}}', {{team}})",
         "scorersSection": "\n\nGóly: {{scorers}}",
         "reportFriendly": {

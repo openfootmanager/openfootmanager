@@ -3470,6 +3470,14 @@
           "neither": "Míster, ni nosotros ni {{opponent}} teníamos a nadie disponible para jugar, así que el partido no se disputó. El resultado queda en {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
+      "matchAbandoned": {
+        "subject": "Partido suspendido: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+        "body": {
+          "us": "Míster, nos quedamos con menos de siete jugadores y el árbitro suspendió el partido en el minuto {{minute}}. El resultado queda en {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Míster, {{opponent}} se quedó con menos de siete jugadores y el árbitro suspendió el partido en el minuto {{minute}}. La victoria es nuestra: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "both": "Míster, tanto nosotros como {{opponent}} nos quedamos con menos de siete jugadores y el árbitro suspendió el partido en el minuto {{minute}}. Se mantiene el marcador: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
       "staffAdvice": {
         "subject": "Informe del Personal — Vacantes de Entrenadores",
         "body": "Jefe, he revisado la situación del personal en {{team}} y quería señalar algunas cosas:\n\n• Un buen Entrenador mejorará significativamente la efectividad del entrenamiento — sus jugadores se desarrollarán más rápido.\n• Un Fisioterapeuta cualificado ayuda con la prevención de lesiones y acelera la recuperación entre partidos.\n• Nuestros Ojeadores pueden ayudar a identificar objetivos de fichaje y evaluar rivales.\n\nRecomiendo encarecidamente cubrir las vacantes antes de que comience la temporada. Puede encontrar personal disponible en la sección de Personal.\n\nÉchele un vistazo cuando pueda.",
@@ -4062,7 +4070,8 @@
             "0": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Empate justo",
             "1": "{{home}} y {{away}} se reparten los puntos",
             "2": "Empate en el estadio del {{home}}"
-          }
+          },
+          "abandoned": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Partido suspendido"
         },
         "body0": "En la jornada {{matchday}}, el partido terminó {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. El resultado podría tener implicaciones en la clasificación de la liga a medida que avanza la temporada.\n\nGoles: {{scorers}}",
         "body1": "El partido terminó {{home}} {{homeGoals}} - {{awayGoals}} {{away}} en un choque de la jornada {{matchday}}. Ambos equipos lo dieron todo en un encuentro muy vivo.\n\nGoles: {{scorers}}",
@@ -4070,6 +4079,10 @@
         "body0.noScorers": "En la jornada {{matchday}}, el partido terminó {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. El resultado podría tener implicaciones en la clasificación de la liga a medida que avanza la temporada.",
         "body1.noScorers": "El partido terminó {{home}} {{homeGoals}} - {{awayGoals}} {{away}} en un choque de la jornada {{matchday}}. Ambos equipos lo dieron todo en un encuentro muy vivo.",
         "body2.noScorers": "La jornada {{matchday}} deparó otro emocionante encuentro: {{home}} se midió al {{away}} ({{homeGoals}}-{{awayGoals}}). Los aficionados disfrutaron de un partido muy competitivo.",
+        "bodyAbandoned": {
+          "oneShort": "El partido entre {{home}} y {{away}} se suspendió en el minuto {{minute}} porque {{shortSide}} se quedó con menos de siete jugadores en el campo. El resultado queda en {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}",
+          "bothShort": "El partido entre {{home}} y {{away}} se suspendió en el minuto {{minute}} porque ninguno de los dos equipos tenía ya siete jugadores en el campo. Se mantiene el marcador: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}"
+        },
         "scorer": "{{player}} (min. {{minute}}, {{team}})",
         "scorersSection": "\n\nGoles: {{scorers}}",
         "reportFriendly": {

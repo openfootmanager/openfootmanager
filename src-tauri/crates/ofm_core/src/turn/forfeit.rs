@@ -54,9 +54,10 @@ pub(crate) fn settle_by_forfeit(game: &mut Game, idx: usize) -> bool {
     true
 }
 
-/// Writes to the player's inbox when the forfeited fixture `idx` is a match of their own club. The
-/// message is known by the fixture, so it is sent once.
-fn tell_the_player(game: &mut Game, idx: usize) {
+/// Writes to the player's inbox when fixture `idx`, which a side did not have the players to start
+/// or to finish, is a match of their own club. The message is known by the fixture, so it is sent
+/// once.
+pub(super) fn tell_the_player(game: &mut Game, idx: usize) {
     let Some(club_id) = game.manager.team_id.clone() else {
         return;
     };
@@ -79,12 +80,17 @@ fn tell_the_player(game: &mut Game, idx: usize) {
         home_goals: result.home_goals,
         away_goals: result.away_goals,
     };
-    let message = crate::messages::match_forfeited_message(
-        &fixture.id,
-        awarded,
-        &club_id,
-        &game.clock.current_date.to_rfc3339(),
-    );
+    let date = game.clock.current_date.to_rfc3339();
+    let message = match result.abandonment() {
+        Some(abandonment) => crate::messages::match_abandoned_message(
+            &fixture.id,
+            awarded,
+            abandonment,
+            &club_id,
+            &date,
+        ),
+        None => crate::messages::match_forfeited_message(&fixture.id, awarded, &club_id, &date),
+    };
     crate::inbox::emit(game, message);
 }
 
