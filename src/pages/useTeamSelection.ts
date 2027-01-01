@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { GameStateData, TeamData } from "../store/gameStore";
+import { getAllCompetitions } from "../lib/fixtures";
 import { getFollowedCompetitions } from "../lib/helpers";
 import { useCareerStart } from "./useCareerStart";
 import { useTeamSelectionRatings } from "./useTeamSelectionRatings";
@@ -55,13 +56,18 @@ export function useTeamSelection({
     [gameState],
   );
 
-  const leagueByClub = useMemo(() => domesticLeagueByClub(competitions), [competitions]);
+  // An exported career can follow only part of the world. Its other clubs still need a league.
+  const worldCompetitions = useMemo(
+    () => (gameState ? sortCompetitions(getAllCompetitions(gameState)) : []),
+    [gameState],
+  );
+  const leagueByClub = useMemo(() => domesticLeagueByClub(worldCompetitions), [worldCompetitions]);
 
   // The game carries no region list: the regions are the ones the competitions declare for the
   // countries the clubs are listed under.
   const regions = useMemo(
-    () => (gameState ? regionsFromCompetitions(t, gameState, competitions) : []),
-    [competitions, gameState, t],
+    () => (gameState ? regionsFromCompetitions(t, gameState, worldCompetitions) : []),
+    [worldCompetitions, gameState, t],
   );
 
   useEffect(() => {
@@ -274,6 +280,7 @@ export function useTeamSelection({
     isConfirming,
     showMissedDays,
     competitions,
+    worldCompetitions,
     regions,
     followedRegionIds,
     leagueGroups,

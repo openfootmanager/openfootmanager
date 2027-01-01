@@ -40,6 +40,7 @@ export default function TeamSelection() {
     isConfirming,
     showMissedDays,
     competitions,
+    worldCompetitions,
     regions,
     leagueGroups,
     visibleClubs,
@@ -156,14 +157,14 @@ export default function TeamSelection() {
             team={selectedTeam}
             average={selectedTeam ? getTeamAvgOvr(selectedTeam.id) : null}
             facts={selectedClubFacts}
-            competitions={competitions}
+            competitions={worldCompetitions}
             ageOf={(playerId) => playersById.get(playerId)?.age ?? null}
             boardPreview={
               selectedTeam ? (
                 <ChosenClubBoardPreview
                   clubId={selectedTeam.id}
                   revision={`${gameState.career_token ?? 0}|${gameState.revision ?? 0}`}
-                  competitions={competitions}
+                  competitions={worldCompetitions}
                 />
               ) : null
             }
@@ -186,6 +187,7 @@ export default function TeamSelection() {
         <SimulationDialog
           regions={regions}
           competitions={competitions}
+          worldCompetitions={worldCompetitions}
           teams={gameState.teams}
           yourCompetitions={selectedTeamCompetitions}
           initial={scopeDraft}

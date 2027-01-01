@@ -52,7 +52,9 @@ const translate = vi.hoisted(
         ? `${key} ${params?.played}/${params?.total}`
         : key === "teamSelect.failedToSelectTeam"
           ? `${key} ${params?.error}`
-          : key,
+          : key === "teamSelect.scope.clubs"
+            ? `${key} ${params?.clubs}`
+            : key,
 );
 const i18nState = vi.hoisted(() => ({ language: "en" }));
 
@@ -258,6 +260,53 @@ describe("TeamSelection", () => {
 
     expect(screen.getByRole("button", { name: "Cardiff" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "London" })).toBeEnabled();
+  });
+
+  /**
+   * Given an exported world following only Spain, when Cardiff is chosen under England,
+   * then its league is shown and the settings and career request still follow only Spain.
+   */
+  it("shows Cardiff in its English league while following only Spain", async () => {
+    const english = league({ country_id: "ENG", participant_ids: ["cardiff"] });
+    const cardiff = { ...CLUB_FACTS, team_id: "cardiff", competitions: [english] };
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === "get_team_selection_ratings") return { clubs: [cardiff] };
+      if (command === "select_team") return new Promise<never>(() => {});
+      return null;
+    });
+    renderCardiffWorld({
+      teams: [createTeam({ id: "madrid", name: "Madrid", country: "ES" })],
+      competitions: [
+        league({ id: "es", name: "Liga", country_id: "ES", participant_ids: ["madrid"] }),
+        english,
+      ],
+      followed_competition_ids: ["es"],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "England" }));
+    const leagueTable = screen.getByRole("region", { name: /Premier League/ });
+    fireEvent.click(within(leagueTable).getByRole("button", { name: "Cardiff" }));
+    const settings = screen.getByRole("button", { name: "teamSelect.simulation" });
+    await waitFor(() => expect(settings).toBeEnabled());
+    fireEvent.click(settings);
+
+    const dialog = screen.getByRole("dialog", { name: "teamSelect.scope.title" });
+    expect(dialog).toHaveTextContent("teamSelect.scope.clubs 2");
+    expect(
+      within(dialog).getByRole("checkbox", { name: "teamSelect.scope.simulate" }),
+    ).toBeChecked();
+    fireEvent.click(within(dialog).getByRole("button", { name: "teamSelect.scope.apply" }));
+    const card = screen.getByRole("complementary", { name: "teamSelect.card.label" });
+    fireEvent.click(within(card).getByRole("button", { name: "teamSelect.manage" }));
+
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("select_team", {
+        teamId: "cardiff",
+        followedRegionIds: ["europe"],
+        followedCompetitionIds: ["es"],
+        onProgress: expect.anything(),
+      }),
+    );
   });
 
   /**
