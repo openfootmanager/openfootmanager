@@ -266,17 +266,18 @@ describe("PlayerListFilters", () => {
 
   /**
    * Given a screen that offers the value range
-   * When a figure longer than the backend can read as a whole number is typed
+   * When a figure longer than the backend can read as a whole number is typed in either box
    * Then it is held at the longest one it can, so the page request still goes through.
    */
-  it("holds a value bound at a figure the backend can read", () => {
+  it.each([
+    ["players.filterValueMin (€)", "value_min"],
+    ["players.filterValueMax (€)", "value_max"],
+  ])("holds %s at a figure the backend can read", (name, bound) => {
     const onChange = renderFilters({}, { showValue: true });
 
-    fireEvent.change(screen.getByRole("spinbutton", { name: "players.filterValueMax (€)" }), {
-      target: { value: "1e30" },
-    });
+    fireEvent.change(screen.getByRole("spinbutton", { name }), { target: { value: "1e30" } });
 
-    expect(onChange).toHaveBeenLastCalledWith({ value_max: Number.MAX_SAFE_INTEGER });
+    expect(onChange).toHaveBeenLastCalledWith({ [bound]: Number.MAX_SAFE_INTEGER });
   });
 
   /**
