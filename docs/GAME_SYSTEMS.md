@@ -49,7 +49,9 @@ On match days, `simulate_matchday()`:
    touchlines: `live_match_manager::play_unwatched_fixture` kicks off through the squad floor's
    gate, builds both sides with `turn::squad::build_team_with_bench` (an eleven and a bench, fit
    players first), and each manager makes substitutions and tactical changes as the match goes.
-   Knockout ties play extra time and, if still level, a penalty shootout. A side that
+   Knockout ties play extra time and, if still level, a penalty shootout. A match in which a side is
+   left with fewer than seven players ends at once and is awarded to the other side
+   ([an abandoned match](MATCH_SIMULATION.md#an-abandoned-match)). A side that
    cannot field seven players forfeits 3-0 (`turn/forfeit.rs`), and it is logged; when neither side
    can it is 0-0. The
    player's own fixture follows the same rule whether it is played live, watched, delegated or

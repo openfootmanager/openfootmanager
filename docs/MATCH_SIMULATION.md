@@ -308,6 +308,21 @@ PreKickOff → FirstHalf → HalfTime → SecondHalf → FullTime
                                                                             PenaltyShootout → Finished
 ```
 
+Any phase of play can also go straight to `Finished`, when the match is abandoned.
+
+### An abandoned match
+
+A side needs seven players on the pitch (`MIN_PLAYERS_ON_THE_PITCH`, Law 3). Players sent off and players off injured both count against it. When a side has fewer, the match ends in that minute, even if the side still has a substitution left (`LiveMatchState::abandon_for_a_short_side`). It holds for every match of the live engine, watched or not, and for AI agents.
+
+- **The score.** The other side wins 3-0, or keeps its lead if that is more than three goals: 2-2 and 4-1 become 3-0, and 5-1 stays (`awarded_score`). When both sides fall short in the same minute nobody is awarded the win and the score stands.
+- **A cup tie** goes to the side awarded the win, with no extra time and no shootout. If both fell short at a level score, the home side goes through, as in a tie neither side could start.
+- **A shootout** that has begun goes on: the rule is about play. A side that falls short in the last minute before it never reaches it.
+- **The players** keep what they did. Goals, cards, minutes, ratings and clean sheets come from the match as it was played, so the scorers can differ from the score.
+
+The match ends with one `MatchAbandoned` event for each side that fell short. The stored report keeps the event, and `MatchResult::abandonment()` reads from it which side it was and when. The inbox message, the news report and the match screens all use that. The rest of the game sees a played match with the awarded score: the table, form, morale, the fans, the board and the gate money. A level score is stored with no shootout, which `competition_completion` accepts for an abandoned match.
+
+The rule draws no random number, so a match in which nobody falls short plays as it did. The instant engine does not have it; no match of a career is played there.
+
 ### Commands
 
 Users (and AI) can inject commands between minutes:
