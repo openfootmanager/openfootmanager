@@ -137,6 +137,7 @@ fn create_seeded_manager(
         source_staff.date_of_birth.clone(),
         nationality,
     );
+    manager.set_known_as(source_staff.known_as.clone());
     manager.reputation = stand_in_manager_reputation(source_staff);
     manager.satisfaction = BASE_AI_MANAGER_SATISFACTION as u8;
     manager.fan_approval = 50;
@@ -310,7 +311,7 @@ pub fn process_vacant_ai_clubs(game: &mut Game) {
         crate::job_offers::expire_outstanding_job_offers_for_team(game, &team_id);
         game.news.push(crate::news::managerial_appointment_article(
             &manager.id,
-            &manager.full_name(),
+            &manager.display_name,
             &team_id,
             &team_name,
             &today,
@@ -878,6 +879,33 @@ mod tests {
                 && article.headline_key.as_deref() == Some("be.news.managerialAppointment.headline")
                 && article.body_key.as_deref() == Some("be.news.managerialAppointment.body")
         }));
+    }
+
+    /// Given a vacant club whose assistant is known by another name than his own
+    /// When he steps up to cover the post
+    /// Then the manager he becomes keeps the name he is known by, and the news uses it
+    #[test]
+    fn a_stand_in_is_named_as_he_is_known() {
+        let mut game = make_game();
+        seed_ai_managers(&mut game);
+        game.staff
+            .iter_mut()
+            .find(|member| member.id == "staff2")
+            .expect("team2 has an authored assistant")
+            .set_known_as(Some("The Deputy".to_string()));
+        vacate_club(&mut game, "team2");
+        game.news.clear();
+
+        process_vacant_ai_clubs(&mut game);
+
+        let stand_in = game
+            .managers
+            .iter()
+            .find(|manager| manager.team_id.as_deref() == Some("team2"))
+            .expect("the assistant covers the post");
+        assert_eq!(stand_in.display_name, "The Deputy");
+        assert_eq!(game.news.len(), 1);
+        assert_eq!(game.news[0].i18n_params["manager"], "The Deputy");
     }
 
     #[test]

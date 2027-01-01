@@ -314,7 +314,7 @@ fn execute_ai_firing_on_date(game: &mut Game, manager_index: usize, today: &str)
     }
     game.news.push(ai_managerial_change_article(
         &manager.id,
-        &manager.full_name(),
+        &manager.display_name,
         &team_id,
         &team_name,
         today,
@@ -1243,6 +1243,22 @@ mod tests {
         let fired = check_manager_firing(&mut game);
         assert!(!fired);
         assert!(game.messages.is_empty());
+    }
+
+    /// Given an AI manager named Marco Rossi and known as Il Professore
+    /// When his club sacks him
+    /// Then the news calls him Il Professore
+    #[test]
+    fn the_news_of_a_sacking_names_the_manager_as_he_is_known() {
+        let mut game = make_game(60);
+        let mut sacked = ai_manager_on_a_final_warning("mgr2", "team2", 5);
+        sacked.set_known_as(Some("Il Professore".to_string()));
+        game.managers = vec![game.manager.clone(), sacked];
+
+        assert!(fire_ai_manager_for_team(&mut game, "team2", "2026-10-15"));
+
+        assert_eq!(game.news.len(), 1);
+        assert_eq!(game.news[0].i18n_params["manager"], "Il Professore");
     }
 
     #[test]
