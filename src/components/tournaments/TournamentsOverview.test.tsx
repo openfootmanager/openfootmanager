@@ -45,6 +45,7 @@ const group = {
 const round = {
   id: "round-1",
   name: "Final",
+  stage: { kind: "final" },
   completed: false,
 } as unknown as NonNullable<LeagueData["knockout_rounds"]>[number];
 
@@ -93,6 +94,19 @@ describe("TournamentsOverview", () => {
 
     expect(screen.getByTestId("tournaments-round-summary-round-1")).toBeInTheDocument();
     expect(screen.getByText("tournaments.roundInProgress")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a round whose stage the backend knows and one whose it does not
+   * When the overview lists them
+   * Then the first is translated and the second shown under its stored name
+   */
+  it("names each round by its stage, or as it is stored", () => {
+    const unknown = { ...round, id: "round-0", name: "Preliminary round", stage: null };
+    renderOverview({ isKnockout: true, knockoutRounds: [unknown, round] });
+
+    expect(screen.getByText("Preliminary round")).toBeInTheDocument();
+    expect(screen.getByText("tournaments.rounds.final")).toBeInTheDocument();
   });
 
   // A cup whose group stage is running has no rounds yet, so the groups are

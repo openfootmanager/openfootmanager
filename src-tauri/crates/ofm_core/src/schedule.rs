@@ -7,6 +7,8 @@ use domain::league::{
 #[cfg(test)]
 use uuid::Uuid;
 
+use crate::knockout_stage::KnockoutStage;
+
 /// The ordinary-table cadence shared by default and authored construction.
 pub(crate) const LEAGUE_MATCHDAY_GAP_DAYS: u32 = 7;
 
@@ -381,12 +383,6 @@ pub fn seed_knockout_round(
     fixture_competition: FixtureCompetition,
 ) {
     let round_index = cup.knockout_rounds.len() as u32 + 1;
-    let round_name = match team_ids.len() {
-        2 => "Final".to_string(),
-        4 => "Semifinal".to_string(),
-        8 => "Quarterfinal".to_string(),
-        size => format!("Round of {size}"),
-    };
 
     // When the entrant count is not a power of two, the strongest seeds (which
     // the caller passes first) receive a bye into the next round so the bracket
@@ -437,7 +433,7 @@ pub fn seed_knockout_round(
     }
     cup.knockout_rounds.push(KnockoutRoundState {
         id: format!("{}-round-{}", cup.id, round_index),
-        name: round_name,
+        name: KnockoutStage::of_entrants(team_ids.len()).to_string(),
         fixture_ids: round_fixture_ids,
         bye_team_ids: bye_teams.to_vec(),
         completed: false,
@@ -1145,6 +1141,31 @@ mod tests {
             vec!["team_0".to_string(), "team_1".to_string()],
             "the first seeds receive the byes"
         );
+    }
+
+    /// Given brackets of every size a cup draws, those with byes included
+    /// When a round is drawn
+    /// Then it is stored under the English name saves have always held
+    #[test]
+    fn a_drawn_round_is_stored_under_the_name_of_its_field() {
+        let start = Day::from_ymd(2026, 9, 1).unwrap().midnight();
+        for (entrants, name) in [
+            (2, "Final"),
+            (3, "Round of 3"),
+            (4, "Semifinal"),
+            (6, "Round of 6"),
+            (8, "Quarterfinal"),
+            (16, "Round of 16"),
+            (20, "Round of 20"),
+            (32, "Round of 32"),
+        ] {
+            let teams: Vec<String> = (0..entrants).map(|i| format!("team_{i}")).collect();
+            let mut cup = League::new("cup".into(), "Cup".into(), 2026, &teams);
+
+            seed_knockout_round(&mut cup, &teams, start, FixtureCompetition::Cup);
+
+            assert_eq!(cup.knockout_rounds[0].name, name);
+        }
     }
 
     #[test]

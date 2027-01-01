@@ -20,7 +20,7 @@ export default function CupRoundSection({ summary, competitions }: CupRoundSecti
     summary.competition_id,
   );
   const heading = summary.round_name
-    ? `${name} · ${localizedRoundName(t, summary.round_name)}`
+    ? `${name} · ${localizedRoundName(t, { name: summary.round_name, stage: summary.round_stage })}`
     : name;
 
   return (
