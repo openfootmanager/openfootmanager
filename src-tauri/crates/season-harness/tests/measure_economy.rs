@@ -1,7 +1,8 @@
 //! What a club earns and spends over the seasons, by where it plays (#669, #670): the AI clubs in the
 //! player's own league (the one the gate reads), the AI clubs in every other league, and the
 //! player's own club, each season. CLUB rows also give each club's six metrics (#524). DEBT rows give
-//! the computer clubs below zero and DEBTCLUB rows each of them (#1535). The FIRSTDEBT row says when the
+//! the computer clubs below zero and DEBTCLUB rows each of them (#1535). FALLEN follows each
+//! from its first negative season end through recovery. The FIRSTDEBT row says when the
 //! first one went there and holds one hash of the world week by week until then: two games that
 //! differ only in what a club in debt may do print the same row.
 //!
@@ -219,6 +220,9 @@ impl Printing {
         eprintln!("DEBT world={world} seed={seed} season={season} {debt}");
         for club in &debt.clubs {
             eprintln!("DEBTCLUB world={world} seed={seed} season={season} {club}");
+        }
+        for club in &debt.fallen {
+            eprintln!("{}", club.line(world, seed, season));
         }
     }
 }
