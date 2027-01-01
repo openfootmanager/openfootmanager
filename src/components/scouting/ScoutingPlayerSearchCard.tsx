@@ -152,6 +152,7 @@ export default function ScoutingPlayerSearchCard({
           onChange={onFilterChange}
           statusOptions={[]}
           searchPlaceholder={t("scouting.searchPlaceholder")}
+          showValue
           trailing={<ViewSwitch value={view} onChange={setView} />}
         />
 

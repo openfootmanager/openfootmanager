@@ -38,6 +38,7 @@ export function TransfersMarketFilters({ state }: TransfersMarketFiltersProps) {
         onChange={patchMarketQuery}
         statusOptions={STATUS_OPTIONS[view]}
         statusCounts={marketStatusCounts}
+        showValue
         showInBudget={view === "players" && myTeam !== null}
         trailing={<ViewSwitch value={listView} onChange={setListView} />}
       />

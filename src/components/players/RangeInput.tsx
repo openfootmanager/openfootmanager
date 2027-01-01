@@ -1,12 +1,14 @@
+import { useId } from "react";
+
 interface RangeInputProps {
   label: string;
   value: number | null;
   onChange: (value: number | null) => void;
-  /** A bound typed beyond it is held there; without one, any whole number from zero up is taken. */
-  max?: number;
-  /** What the number counts (a currency's symbol), shown in the box and said with its name. */
+  /** A bound typed beyond it is held there. */
+  max: number;
+  /** What the number counts (a currency's symbol), shown with the box's name. */
   unit?: string;
-  /** Takes the width it is given, rather than the usual one of a row of boxes. */
+  /** Takes the width it is given, its name inside the box: for a panel too narrow for both. */
   fill?: boolean;
 }
 
@@ -20,26 +22,37 @@ function toRangeBound(raw: string, max: number): number | null {
 
 /** One end of a range a list of players is filtered by. */
 export function RangeInput({ label, value, onChange, max, unit, fill }: RangeInputProps) {
+  const inputId = useId();
+  const name = unit ? `${label} (${unit})` : label;
+  // An amount of money has far more digits than an age or a rating.
+  const typedWidth = unit ? "w-28" : "w-12";
+
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-lg border border-line bg-sunken px-2 text-caption has-focus-visible:ring-2 has-focus-visible:ring-focus has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-page ${fill ? "w-full" : "w-24"}`}
+      className={`inline-flex items-center gap-1 rounded-lg border border-line bg-sunken px-2 text-caption has-focus-visible:ring-2 has-focus-visible:ring-focus has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-page ${fill ? "w-full" : "max-w-full"}`}
     >
-      {unit && (
+      {!fill && (
+        <label htmlFor={inputId} className="text-fg-muted">
+          {name}
+        </label>
+      )}
+      {fill && unit && (
         <span aria-hidden="true" className="text-fg-muted">
           {unit}
         </span>
       )}
       <input
+        id={inputId}
         type="number"
         inputMode="numeric"
         min={0}
         max={max}
         step={1}
-        aria-label={unit ? `${label} (${unit})` : label}
-        placeholder={label}
+        aria-label={fill ? name : undefined}
+        placeholder={fill ? label : undefined}
         value={value ?? ""}
-        onChange={(event) => onChange(toRangeBound(event.target.value, max ?? Infinity))}
-        className="w-full min-w-0 bg-transparent py-1.5 text-fg focus:outline-hidden placeholder:text-fg-subtle"
+        onChange={(event) => onChange(toRangeBound(event.target.value, max))}
+        className={`${fill ? "w-full" : typedWidth} min-w-0 bg-transparent py-1.5 text-fg focus:outline-hidden placeholder:text-fg-subtle`}
       />
     </span>
   );
