@@ -1564,30 +1564,6 @@ mod tests {
         }
     }
 
-    /// Given a live match in which the user's goalkeeper has just been sent off,
-    /// When the match is stepped on,
-    /// Then it goes on, with an outfielder in the user's goal: until the manager can be asked, a
-    ///      match is never stuck for want of a goalkeeper.
-    #[test]
-    fn the_users_match_goes_on_after_his_keeper_is_sent_off() {
-        let mut session = formation_role_fixture();
-        session.step().unwrap();
-        session
-            .match_state
-            .test_set_phase(engine::MatchPhase::HalfTime);
-        session.match_state.test_send_off("home-0");
-
-        for _ in 0..3 {
-            session.step().unwrap();
-        }
-
-        let team = session.match_state.team(engine::Side::Home);
-        assert_eq!(
-            (team.players[0].id.as_str(), team.players[0].position),
-            ("home-1", engine::Position::Goalkeeper)
-        );
-    }
-
     /// `side` with seven players on the pitch, one of whom an injury in this match would take off:
     /// his id.
     fn leave_seven_with_one_to_be_hurt(

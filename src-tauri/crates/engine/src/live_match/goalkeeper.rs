@@ -1,6 +1,6 @@
 //! Who keeps goal for a side, and how an outfield player comes to.
 
-use super::{LiveMatchState, MatchCommand};
+use super::{LiveMatchState, MatchCommand, MatchPhase};
 use crate::types::{PlayerData, PlayerRole, Position, Side};
 
 /// Who is in goal when a substitute comes on.
@@ -23,6 +23,14 @@ impl LiveMatchState {
         [Side::Home, Side::Away]
             .into_iter()
             .all(|side| self.keeper_on_the_pitch(side).is_some())
+    }
+
+    /// Whether `side` has to put somebody in goal before the match can go on: what `step_minute`
+    /// refuses to go on without.
+    pub fn needs_a_keeper(&self, side: Side) -> bool {
+        self.phase != MatchPhase::PreKickOff
+            && self.has_more_to_play()
+            && self.keeper_on_the_pitch(side).is_none()
     }
 
     /// Put an outfielder on the pitch in goal, with the attributes he has. He changes places with
@@ -227,19 +235,51 @@ mod tests {
         }
     }
 
-    /// Given a side whose keeper is off at half-time,
-    /// When the second half is kicked off and its first minute is to be played,
-    /// Then the restart is allowed, as no ball is played in it, and the minute is refused.
+    /// Given a side whose keeper is off at an interval, at full time before extra time, or at the
+    ///       end of extra time before a shootout,
+    /// When the match is to go on,
+    /// Then it is refused there, before the next period begins; and once somebody is in goal it
+    ///      goes on.
     #[test]
-    fn an_interval_may_pass_without_a_goalkeeper() {
-        let mut state = kick_off();
-        let mut rng = StdRng::seed_from_u64(1843);
-        state.test_set_phase(MatchPhase::HalfTime);
-        state.test_send_off("h_gk");
+    fn no_interval_ends_without_a_goalkeeper() {
+        for phase in [
+            MatchPhase::HalfTime,
+            MatchPhase::FullTime,
+            MatchPhase::ExtraTimeHalfTime,
+            MatchPhase::ExtraTimeEnd,
+        ] {
+            let mut state = kick_off();
+            state.allows_extra_time = true;
+            let mut rng = StdRng::seed_from_u64(1843);
+            state.test_set_phase(phase);
+            state.test_send_off("h_gk");
 
-        assert!(state.step_minute(&mut rng).is_ok());
-        assert_eq!(state.phase(), MatchPhase::SecondHalf);
-        assert!(state.step_minute(&mut rng).is_err());
+            assert!(state.step_minute(&mut rng).is_err(), "{phase:?}");
+            assert_eq!(state.phase(), phase);
+            put_in_goal(&mut state, "h_def0").unwrap();
+            assert!(state.step_minute(&mut rng).is_ok(), "{phase:?}");
+            assert_ne!(state.phase(), phase);
+        }
+    }
+
+    /// Given a side whose keeper went off just before a final whistle that decided the match, in
+    ///       normal time or in extra time,
+    /// When the match is to be ended,
+    /// Then it ends: nobody has to go in goal for that.
+    #[test]
+    fn a_decided_match_ends_with_an_empty_goal() {
+        for phase in [MatchPhase::FullTime, MatchPhase::ExtraTimeEnd] {
+            let mut state = kick_off();
+            state.allows_extra_time = true;
+            state.test_set_phase(phase);
+            state.test_set_score(1, 0);
+            state.test_send_off("h_gk");
+
+            assert!(!state.needs_a_keeper(Side::Home));
+            let last = state.step_minute(&mut StdRng::seed_from_u64(1843)).unwrap();
+
+            assert!(last.is_finished, "{phase:?}");
+        }
     }
 
     /// Every foul is a red card, and none gives a penalty.

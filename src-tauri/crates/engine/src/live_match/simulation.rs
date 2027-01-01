@@ -15,6 +15,18 @@ use super::{LiveMatchState, MatchPhase, MinuteResult};
 // ---------------------------------------------------------------------------
 
 impl LiveMatchState {
+    /// Whether the match goes on from here: not once it is finished, nor at a final whistle that
+    /// has decided it.
+    pub(super) fn has_more_to_play(&self) -> bool {
+        let level = self.home_score == self.away_score;
+        match self.phase {
+            MatchPhase::Finished => false,
+            MatchPhase::FullTime => self.allows_extra_time && level,
+            MatchPhase::ExtraTimeEnd => level,
+            _ => true,
+        }
+    }
+
     pub(super) fn start_match<R: Rng>(&mut self, rng: &mut R) -> MinuteResult {
         self.phase = MatchPhase::FirstHalf;
         self.current_minute = 0;
@@ -95,7 +107,7 @@ impl LiveMatchState {
     }
 
     pub(super) fn handle_full_time<R: Rng>(&mut self, rng: &mut R) -> MinuteResult {
-        if self.allows_extra_time && self.home_score == self.away_score {
+        if self.has_more_to_play() {
             // Go to extra time. The clock carries on from full time, the same way
             // it does into the second half: starting it again at 91 would replay
             // minutes the second half's stoppage has already used.
@@ -126,7 +138,7 @@ impl LiveMatchState {
     }
 
     pub(super) fn handle_et_end<R: Rng>(&mut self, _rng: &mut R) -> MinuteResult {
-        if self.home_score == self.away_score {
+        if self.has_more_to_play() {
             // Go to penalty shootout
             self.phase = MatchPhase::PenaltyShootout;
             self.begin_penalty_shootout();

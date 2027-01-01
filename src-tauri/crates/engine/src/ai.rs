@@ -168,7 +168,8 @@ pub fn ai_decide<R: Rng>(
     }
 
     // The manager is present while the match is being played and while it is
-    // paused for an interval; not before the kick-off, and not once it is over.
+    // paused for an interval; not before the kick-off, and not once it is over. Between full time
+    // and extra time he only fills an empty goal, without which extra time cannot begin.
     match obs.phase {
         MatchPhase::FirstHalf
         | MatchPhase::SecondHalf
@@ -176,6 +177,11 @@ pub fn ai_decide<R: Rng>(
         | MatchPhase::ExtraTimeSecondHalf
         | MatchPhase::HalfTime
         | MatchPhase::ExtraTimeHalfTime => {}
+        MatchPhase::FullTime if match_state.needs_a_keeper(side) => {
+            return put_somebody_in_goal(match_state, &obs, profile, rng)
+                .into_iter()
+                .collect();
+        }
         _ => return commands,
     }
 
@@ -187,7 +193,7 @@ pub fn ai_decide<R: Rng>(
     let for_the_goal = if obs.goalkeeper_in_goal {
         None
     } else {
-        bring_on_a_keeper(&obs, profile, rng).or_else(|| match_state.order_a_stand_in(side))
+        put_somebody_in_goal(match_state, &obs, profile, rng)
     };
     if for_the_goal.is_some() {
         commands.extend(for_the_goal);
@@ -263,6 +269,16 @@ fn consider_substitution<R: Rng>(
 /// Is this side behind in a way that calls for something to be done?
 fn chasing(obs: &AiObservation<'_>) -> bool {
     obs.goal_diff <= -2 || (obs.goal_diff == -1 && obs.minute >= CHASE_ONE_GOAL_FROM)
+}
+
+/// The reserve keeper if he can come on, otherwise an outfielder when nobody is in goal.
+fn put_somebody_in_goal<R: Rng>(
+    match_state: &LiveMatchState,
+    obs: &AiObservation<'_>,
+    profile: &AiProfile,
+    rng: &mut R,
+) -> Option<MatchCommand> {
+    bring_on_a_keeper(obs, profile, rng).or_else(|| match_state.order_a_stand_in(obs.side))
 }
 
 /// There is no goalkeeper in goal: the reserve comes on, while the side can still make

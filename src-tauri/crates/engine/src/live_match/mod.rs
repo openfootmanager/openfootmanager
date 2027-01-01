@@ -424,20 +424,13 @@ impl LiveMatchState {
     }
 
     /// Step one minute forward. Returns the events that occurred, or the key of why the minute
-    /// cannot be played, with the match as it was: no play goes on, and no shootout kick is taken,
-    /// while a side has nobody in goal. A side too short to play on ends the match instead.
+    /// cannot be played, with the match as it was: nothing goes on, from a minute of play to the end
+    /// of an interval, while a side has nobody in goal. A side too short to play on ends the match
+    /// instead.
     pub fn step_minute<R: Rng>(&mut self, rng: &mut R) -> Result<MinuteResult, String> {
-        let ball_in_play = matches!(
-            self.phase,
-            MatchPhase::FirstHalf
-                | MatchPhase::SecondHalf
-                | MatchPhase::ExtraTimeFirstHalf
-                | MatchPhase::ExtraTimeSecondHalf
-                | MatchPhase::PenaltyShootout
-        );
         let mut result = match self.abandon_for_a_short_side() {
             Some(abandoned) => abandoned,
-            None if ball_in_play && !self.both_goals_are_kept() => {
+            None if self.needs_a_keeper(Side::Home) || self.needs_a_keeper(Side::Away) => {
                 return Err("be.error.liveMatch.noKeeper".into());
             }
             None => self.play_phase(rng),

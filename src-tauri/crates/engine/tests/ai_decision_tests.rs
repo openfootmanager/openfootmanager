@@ -622,6 +622,36 @@ fn a_side_whose_goalkeeper_is_sent_off_puts_another_one_in_goal() {
     );
 }
 
+/// Given a level cup tie at full time in which the home keeper went off in the last minute,
+/// When the computer is asked what to do, with a reserve keeper on the bench, or without one,
+/// Then it puts the reserve, or an outfielder, in goal, and extra time can begin.
+#[test]
+fn a_goal_left_empty_at_full_time_is_filled_before_extra_time() {
+    for reserves in [bench("home", 55), vec![]] {
+        let mut state = LiveMatchState::new(
+            team("home", eleven("home", 60, 100)),
+            team("away", eleven("away", 60, 100)),
+            MatchConfig::default(),
+            reserves,
+            bench("away", 55),
+            true,
+        );
+        let mut rng = StdRng::seed_from_u64(4);
+        state.step_minute(&mut rng).unwrap(); // kick off
+        state.test_set_phase(MatchPhase::FullTime);
+        state.test_send_off("home_gk");
+        assert!(state.step_minute(&mut rng).is_err());
+
+        let manager = profile(50, AiPersonality::Pragmatist);
+        for cmd in ai_decide(&state, Side::Home, &manager, &mut rng) {
+            state.apply_command(cmd).unwrap();
+        }
+
+        state.step_minute(&mut rng).unwrap();
+        assert_eq!(state.phase(), MatchPhase::ExtraTimeFirstHalf);
+    }
+}
+
 /// Given a side the computer takes over with a defender in goal for a keeper sent off,
 /// When the computer is asked what to do, with a reserve keeper on the bench, or without one,
 /// Then it brings the reserve on for somebody else, or leaves the defender in goal.
