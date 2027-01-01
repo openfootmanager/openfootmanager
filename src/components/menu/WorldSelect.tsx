@@ -246,11 +246,12 @@ export default function GenerationStep({
                 type="button"
                 role="radio"
                 aria-checked={selected}
+                disabled={isStarting}
                 onClick={() => onChangeHistoryDepthYears(value)}
-                className={`${choiceContrast(selected)} rounded-xl border px-3 py-3 text-left transition-all ${
+                className={`${choiceContrast(selected)} rounded-xl border px-3 py-3 text-left transition-all disabled:cursor-not-allowed disabled:border-dashed ${
                   selected
-                    ? "border-primary-500 bg-primary-50 text-selected ring-1 ring-primary-400/30 dark:border-primary-500 dark:bg-primary-500/10"
-                    : "border-gray-200 bg-gray-50 text-gray-700 hover:border-gray-300 dark:border-navy-600 dark:bg-navy-800 dark:text-gray-200 dark:hover:border-navy-500"
+                    ? "border-selected bg-selected-tint text-selected ring-1 ring-selected"
+                    : "border-line bg-sunken text-fg enabled:hover:border-line-strong"
                 }`}
               >
                 <span className="block font-heading font-bold uppercase tracking-wide">
