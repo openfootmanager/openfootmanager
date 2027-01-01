@@ -255,7 +255,7 @@ impl LiveMatchState {
             Some(id) => self.snap_player_by_id(&id, att_side),
             None => pick_penalty_taker(
                 &self.team_ref(att_side).players,
-                &self.sent_off,
+                &self.off_the_pitch,
                 &[
                     Position::Forward,
                     Position::Midfielder,

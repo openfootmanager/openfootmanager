@@ -44,7 +44,7 @@ impl LiveMatchState {
         }
 
         // Cannot substitute a player who has been sent off
-        if self.sent_off.contains(player_off_id) {
+        if self.off_the_pitch.contains(player_off_id) {
             return Err("be.error.liveMatch.cannotSubstituteSentOffPlayer".into());
         }
         Ok(())
@@ -237,7 +237,7 @@ impl LiveMatchState {
             .ok_or("be.error.liveMatch.playerNotOnBench")?;
         let player_on = plan.reserves[reserve_index];
         let nobody_in_goal = !plan.lineup.iter().any(|(id, position)| {
-            *position == Position::Goalkeeper && !self.sent_off.contains(*id)
+            *position == Position::Goalkeeper && !self.off_the_pitch.contains(*id)
         });
         let goes_in_goal = nobody_in_goal && player_on.position == Position::Goalkeeper;
         let (position, role) = self.arrival(
@@ -1339,7 +1339,7 @@ mod arrivals_in_order_tests {
             false,
         );
         state.step_minute(&mut StdRng::seed_from_u64(1));
-        state.sent_off.insert("h_gk".to_string());
+        state.off_the_pitch.insert("h_gk".to_string());
         state
     }
 

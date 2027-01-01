@@ -30,7 +30,7 @@ impl LiveMatchState {
             .map(|p| (p, home_rate))
             .chain(self.away.players.iter().map(|p| (p, away_rate)));
         for (p, fatigue_rate) in players {
-            if self.sent_off.contains(&p.id) {
+            if self.off_the_pitch.contains(&p.id) {
                 continue;
             }
             let stamina_factor = p.stamina as f64 / 100.0;
@@ -72,7 +72,7 @@ impl LiveMatchState {
         rng: &mut R,
     ) -> PlayerSnap {
         let team = self.team_ref(side);
-        crate::shared::snap_from_squad(&team.players, &self.sent_off, preferred, rng)
+        crate::shared::snap_from_squad(&team.players, &self.off_the_pitch, preferred, rng)
             .unwrap_or_else(PlayerSnap::nobody)
     }
 
@@ -89,7 +89,7 @@ impl LiveMatchState {
     /// Who stands in goal for `side` right now: its goalkeeper, or with none left on the pitch
     /// the first player who is, who keeps his own attributes but plays out of position.
     pub(super) fn goalkeeper_in_goal(&self, side: Side) -> Option<&PlayerData> {
-        crate::shared::goalkeeper_in_goal(&self.team_ref(side).players, &self.sent_off)
+        crate::shared::goalkeeper_in_goal(&self.team_ref(side).players, &self.off_the_pitch)
     }
 
     pub(super) fn pick_goalkeeper(&self, side: Side) -> PlayerSnap {
@@ -211,7 +211,7 @@ impl LiveMatchState {
     /// pitch: a player who has left it leaves an empty slot in their line and their side
     /// short-handed, so any other way of leaving it belongs here.
     pub(super) fn is_on_the_pitch(&self, side: Side, player_id: &str) -> bool {
-        !self.sent_off.contains(player_id)
+        !self.off_the_pitch.contains(player_id)
             && self
                 .team_ref(side)
                 .players
@@ -224,7 +224,7 @@ impl LiveMatchState {
         self.team_ref(side)
             .players
             .iter()
-            .find(|p| p.position == Position::Goalkeeper && !self.sent_off.contains(&p.id))
+            .find(|p| p.position == Position::Goalkeeper && !self.off_the_pitch.contains(&p.id))
     }
 
     pub(super) fn goal_context(&self, side: Side) -> GoalContext {

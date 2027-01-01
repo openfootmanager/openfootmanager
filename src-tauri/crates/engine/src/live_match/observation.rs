@@ -40,7 +40,7 @@ pub(crate) struct AiObservation<'a> {
     pub(crate) max_subs: u8,
     pub(crate) team: &'a TeamData,
     pub(crate) bench: &'a [PlayerData],
-    sent_off: &'a HashSet<String>,
+    off_the_pitch: &'a HashSet<String>,
     /// Every substitution the match has seen, both sides. Read only to find out
     /// who has already been taken off — see [`AiObservation::available`].
     substitutions: &'a [SubstitutionRecord],
@@ -71,7 +71,7 @@ impl AiObservation<'_> {
     /// he just keeps proposing the one substitution he cannot make instead of
     /// the ones he can.
     pub(crate) fn available(&self, player: &PlayerData) -> bool {
-        !self.sent_off.contains(&player.id)
+        !self.off_the_pitch.contains(&player.id)
             && !self
                 .substitutions
                 .iter()
@@ -151,7 +151,7 @@ impl LiveMatchState {
             max_subs: self.max_subs,
             team,
             bench: self.bench(side),
-            sent_off: &self.sent_off,
+            off_the_pitch: &self.off_the_pitch,
             substitutions: &self.substitutions,
             keeper_on_pitch: self.keeper_on_the_pitch(side).is_some(),
             pressure_ticks: self

@@ -179,11 +179,11 @@ pub(crate) enum TraitContext {
 /// Tauri command running it, which then never returned a response at all.
 pub(crate) fn snap_from_squad<R: Rng>(
     players: &[PlayerData],
-    sent_off: &std::collections::HashSet<String>,
+    off_the_pitch: &std::collections::HashSet<String>,
     preferred: Position,
     rng: &mut R,
 ) -> Option<PlayerSnap> {
-    if let Some(picked) = draw_available(players, sent_off, preferred, None, rng) {
+    if let Some(picked) = draw_available(players, off_the_pitch, preferred, None, rng) {
         return Some(PlayerSnap::playing_in(picked, preferred));
     }
     // Everyone available has been sent off: anyone on the teamsheet will do.
@@ -196,14 +196,16 @@ pub(crate) fn snap_from_squad<R: Rng>(
 /// `excluded` keeps a shooter from assisting himself or a stand-in from taking a penalty.
 fn draw_available<'a, R: Rng>(
     players: &'a [PlayerData],
-    sent_off: &std::collections::HashSet<String>,
+    off_the_pitch: &std::collections::HashSet<String>,
     preferred: Position,
     excluded: Option<&str>,
     rng: &mut R,
 ) -> Option<&'a PlayerData> {
     let available: Vec<&PlayerData> = players
         .iter()
-        .filter(|player| !sent_off.contains(&player.id) && excluded != Some(player.id.as_str()))
+        .filter(|player| {
+            !off_the_pitch.contains(&player.id) && excluded != Some(player.id.as_str())
+        })
         .collect();
     let in_line: Vec<&PlayerData> = available
         .iter()
@@ -215,7 +217,7 @@ fn draw_available<'a, R: Rng>(
     let pool = if !in_line.is_empty() {
         in_line
     } else if preferred == Position::Goalkeeper {
-        vec![goalkeeper_in_goal(players, sent_off)?]
+        vec![goalkeeper_in_goal(players, off_the_pitch)?]
     } else {
         available
     };
@@ -228,9 +230,9 @@ fn draw_available<'a, R: Rng>(
 /// Who stands in goal: the goalkeeper, or with none left on the pitch the first player who is.
 pub(crate) fn goalkeeper_in_goal<'a>(
     players: &'a [PlayerData],
-    sent_off: &std::collections::HashSet<String>,
+    off_the_pitch: &std::collections::HashSet<String>,
 ) -> Option<&'a PlayerData> {
-    let mut on_pitch = players.iter().filter(|p| !sent_off.contains(&p.id));
+    let mut on_pitch = players.iter().filter(|p| !off_the_pitch.contains(&p.id));
     on_pitch
         .clone()
         .find(|player| player.position == Position::Goalkeeper)
@@ -241,17 +243,17 @@ pub(crate) fn goalkeeper_in_goal<'a>(
 /// both when finding the first available line and when drawing from it.
 pub(crate) fn pick_penalty_taker<R: Rng>(
     players: &[PlayerData],
-    sent_off: &std::collections::HashSet<String>,
+    off_the_pitch: &std::collections::HashSet<String>,
     lines: &[Position],
     rng: &mut R,
 ) -> PlayerSnap {
-    let stand_in = goalkeeper_in_goal(players, sent_off)
+    let stand_in = goalkeeper_in_goal(players, off_the_pitch)
         .filter(|player| player.position != Position::Goalkeeper);
     let excluded = stand_in.map(|player| player.id.as_str());
     let preferred = lines.iter().copied().find(|line| {
         players.iter().any(|player| {
             player.position == *line
-                && !sent_off.contains(&player.id)
+                && !off_the_pitch.contains(&player.id)
                 && Some(player.id.as_str()) != excluded
         })
     });
@@ -259,7 +261,7 @@ pub(crate) fn pick_penalty_taker<R: Rng>(
     // draw then falls back to the whole side as it did before.
     draw_available(
         players,
-        sent_off,
+        off_the_pitch,
         preferred.unwrap_or(Position::Forward),
         excluded,
         rng,
@@ -305,20 +307,20 @@ fn shot_weight(line: Position) -> f64 {
 /// falls back as `snap_from_squad` does.
 pub(crate) fn pick_shooter<R: Rng>(
     players: &[PlayerData],
-    sent_off: &std::collections::HashSet<String>,
+    off_the_pitch: &std::collections::HashSet<String>,
     rng: &mut R,
 ) -> Option<PlayerSnap> {
-    let in_goal = goalkeeper_in_goal(players, sent_off).map(|player| player.id.as_str());
+    let in_goal = goalkeeper_in_goal(players, off_the_pitch).map(|player| player.id.as_str());
     let shooters: Vec<&PlayerData> = players
         .iter()
         .filter(|player| {
-            !sent_off.contains(&player.id)
+            !off_the_pitch.contains(&player.id)
                 && in_goal != Some(player.id.as_str())
                 && shot_weight(player.position) > 0.0
         })
         .collect();
     let Some(last) = shooters.last() else {
-        return snap_from_squad(players, sent_off, Position::Forward, rng);
+        return snap_from_squad(players, off_the_pitch, Position::Forward, rng);
     };
     let total: f64 = shooters.iter().map(|p| shot_weight(p.position)).sum();
     let mut left = rng.random_range(0.0..total);
@@ -337,13 +339,13 @@ pub(crate) fn pick_shooter<R: Rng>(
 /// any other teammate. `None` when nobody else is left.
 pub(crate) fn pick_assister<R: Rng>(
     players: &[PlayerData],
-    sent_off: &std::collections::HashSet<String>,
+    off_the_pitch: &std::collections::HashSet<String>,
     shooter_id: &str,
     rng: &mut R,
 ) -> Option<String> {
     draw_available(
         players,
-        sent_off,
+        off_the_pitch,
         Position::Midfielder,
         Some(shooter_id),
         rng,

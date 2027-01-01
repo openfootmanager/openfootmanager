@@ -291,7 +291,9 @@ pub struct LiveMatchState {
 
     // Discipline
     yellows: HashMap<String, u8>,
-    sent_off: HashSet<String>,
+    /// Everyone who has left the pitch other than by a substitution, which takes him out of his
+    /// side's players.
+    off_the_pitch: HashSet<String>,
 
     /// The minutes each player has stood in goal (`goalkeeper_in_goal`), for the clean sheet.
     minutes_in_goal: HashMap<String, u8>,
@@ -369,7 +371,7 @@ impl LiveMatchState {
             home_possession_ticks: 0,
             away_possession_ticks: 0,
             yellows: HashMap::new(),
-            sent_off: HashSet::new(),
+            off_the_pitch: HashSet::new(),
             minutes_in_goal: HashMap::new(),
             home_subs_made: 0,
             away_subs_made: 0,
@@ -564,11 +566,11 @@ impl LiveMatchState {
         }
     }
 
-    /// Simulate a red card for a player (adds to sent_off set).
+    /// Simulate a red card for a player (he leaves the pitch).
     /// Primarily used for testing substitution guards.
     #[doc(hidden)]
     pub fn test_send_off(&mut self, player_id: &str) {
-        self.sent_off.insert(player_id.to_string());
+        self.off_the_pitch.insert(player_id.to_string());
     }
 
     /// Put the match in `phase` without playing to it. For tests of what a caller does at a phase

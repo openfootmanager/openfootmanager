@@ -346,8 +346,9 @@ impl LiveMatchState {
             return events;
         }
         let squad = &self.team_ref(att_side).players;
-        let shooter = pick_shooter(squad, &self.sent_off, rng).unwrap_or_else(PlayerSnap::nobody);
-        let assister = pick_assister(squad, &self.sent_off, &shooter.id, rng);
+        let shooter =
+            pick_shooter(squad, &self.off_the_pitch, rng).unwrap_or_else(PlayerSnap::nobody);
+        let assister = pick_assister(squad, &self.off_the_pitch, &shooter.id, rng);
         let goalkeeper = self.snap_player(def_side, Position::Goalkeeper, rng);
 
         let shoot_raw =
@@ -536,7 +537,7 @@ impl LiveMatchState {
                 MatchEvent::new(minute, EventType::RedCard, side, zone).with_player(fouler_id);
             self.events.push(evt.clone());
             events.push(evt);
-            self.sent_off.insert(fouler_id.to_string());
+            self.off_the_pitch.insert(fouler_id.to_string());
             return events;
         }
 
@@ -548,7 +549,7 @@ impl LiveMatchState {
                 MatchEvent::new(minute, EventType::SecondYellow, side, zone).with_player(fouler_id);
             self.events.push(evt.clone());
             events.push(evt);
-            self.sent_off.insert(fouler_id.to_string());
+            self.off_the_pitch.insert(fouler_id.to_string());
         } else {
             let evt =
                 MatchEvent::new(minute, EventType::YellowCard, side, zone).with_player(fouler_id);
