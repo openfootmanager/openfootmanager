@@ -165,6 +165,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
       sessionState: deriveSessionState(normalized),
       isDirty: true,
       careerEpoch: installsAnotherCareer ? current.careerEpoch + 1 : current.careerEpoch,
+      // A letter still waiting for the dashboard is for the manager of the old career.
+      showFiredModal: installsAnotherCareer ? false : current.showFiredModal,
     }));
   },
   // Lightweight patch for inbox-only mutations that return just the message

@@ -41,6 +41,8 @@ interface FinishLiveMatchResponse {
   game: GameStateData;
   round_summary?: RoundSummary | null;
   cup_round_summaries?: CupRoundSummary[];
+  /** Whether the board sacked the manager on the day this match ended. */
+  fired: boolean;
 }
 
 export default function MatchSimulation() {
@@ -49,7 +51,7 @@ export default function MatchSimulation() {
   const location = useLocation();
   const routeState = (location.state as MatchRouteState | null) ?? null;
   const matchMode = routeState?.mode || "live";
-  const { gameState, setGameState } = useGameStore();
+  const { gameState, setGameState, setShowFiredModal } = useGameStore();
   const { settings } = useSettingsStore();
   const [snapshot, setSnapshot] = useState<MatchSnapshot | null>(routeState?.snapshot ?? null);
   // Whether the backend has said where the match stands. Until then `snapshot` may be the copy the
@@ -283,6 +285,8 @@ export default function MatchSimulation() {
         hasUpdatedGame: !!response.game,
       });
       setGameState(response.game);
+      // The letter is the dashboard's to show: the store holds it until the manager is back there.
+      if (response.fired) setShowFiredModal(true);
       setRoundSummary(response.round_summary ?? null);
       setCupRoundSummaries(response.cup_round_summaries ?? []);
       setHasFinalizedMatch(true);
@@ -291,7 +295,7 @@ export default function MatchSimulation() {
       console.error("Failed to finish match:", err);
       return false;
     }
-  }, [hasFinalizedMatch, setGameState, homeTeamId, awayTeamId]);
+  }, [hasFinalizedMatch, setGameState, setShowFiredModal, homeTeamId, awayTeamId]);
 
   // The match is finished and its report shown. A finish that is refused leaves this screen with
   // nothing to show and no way on: the live screen stops stepping before it hands over, and a

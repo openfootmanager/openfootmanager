@@ -12,6 +12,7 @@ beforeEach(() => {
     hasActiveGame: false,
     gameState: null,
     isDirty: false,
+    showFiredModal: false,
   });
 });
 
@@ -372,6 +373,39 @@ describe("useGameStore", () => {
       useGameStore.getState().setGameState(makeGameState());
       useGameStore.getState().clearGame();
       expect(useGameStore.getState().isDirty).toBe(false);
+    });
+  });
+
+  describe("the sacking letter", () => {
+    const career = (career_token: number, revision: number) =>
+      makeGameState({ career_token, revision });
+
+    /**
+     * Given a letter waiting for the sacked manager to be back at the dashboard
+     * When a later snapshot of his career arrives
+     * Then it still waits
+     */
+    it("waits through later snapshots of the same career", () => {
+      useGameStore.getState().setGameState(career(3, 1));
+      useGameStore.getState().setShowFiredModal(true);
+
+      useGameStore.getState().setGameState(career(3, 2));
+
+      expect(useGameStore.getState().showFiredModal).toBe(true);
+    });
+
+    /**
+     * Given a letter waiting for the sacked manager to be back at the dashboard
+     * When another career is installed over his
+     * Then it is gone: that career's manager was not sacked
+     */
+    it("does not follow into another career", () => {
+      useGameStore.getState().setGameState(career(3, 1));
+      useGameStore.getState().setShowFiredModal(true);
+
+      useGameStore.getState().setGameState(career(4, 0));
+
+      expect(useGameStore.getState().showFiredModal).toBe(false);
     });
   });
 
