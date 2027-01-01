@@ -3019,6 +3019,10 @@ mod tests {
             assert_eq!(playoff.season, 2026);
             assert_eq!(playoff.knockout_rounds.len(), 1);
             assert_eq!(
+                playoff.knockout_rounds[0].name, "Semifinal",
+                "six teams, and still not a round of 6"
+            );
+            assert_eq!(
                 playoff.knockout_rounds[0].fixture_ids.len(),
                 2,
                 "four teams contest the preliminaries"
@@ -3055,6 +3059,10 @@ mod tests {
                 .find(|c| is_world_cup_playoff(c))
                 .unwrap();
             assert_eq!(playoff.knockout_rounds.len(), 2, "the finals are seeded");
+            assert_eq!(
+                playoff.knockout_rounds[1].name, "Final",
+                "four teams in two finals, not a semifinal"
+            );
             assert!(playoff.knockout_rounds.iter().all(|round| round.completed));
             playoff_winners_of(playoff).expect("the finals decide two qualifiers")
         };

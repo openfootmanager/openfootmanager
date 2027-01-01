@@ -37,6 +37,10 @@
 //! **Tables.** A reader's copy has every table in order (`domain::league::standings_in_order`), so
 //! no screen sorts one. The game and the save keep theirs as they are.
 //!
+//! **Knockout rounds.** Each goes out with the stage its stored name stands for
+//! (`KnockoutStage::named`), so no screen reads the English name. The game and the save hold the
+//! name alone.
+//!
 //! **Ages.** Every player, staff member and youth prospect goes out with his age on the game's date
 //! (`age_for_readers`), so no screen counts birthdays. The game and the save hold the date alone.
 use std::cell::RefCell;
@@ -62,9 +66,10 @@ use domain::staff::Staff;
 use domain::team::TrainingFocus;
 use serde::Serialize;
 use serde::ser::{SerializeSeq, Serializer};
-use ts_rs::{Config, TS, TypeVisitor};
+use ts_rs::TS;
 
 use crate::game::Game;
+use crate::knockout_stage::KnockoutStage;
 use crate::player_knowledge::{KnowledgeView, VisibleValue, VisibleWage, knows_rating};
 
 /// Who a game's JSON is being written for.
@@ -134,10 +139,11 @@ pub(crate) fn serialize_game<S: Serializer>(game: &Game, serializer: S) -> Resul
 }
 
 /// A competition as a reader receives it: every field of [`League`], its fixtures without other
-/// clubs' match reports (`ReaderFixtures`), its tables in order. Borrowed, so no copy of a season's
-/// fixtures is made.
-#[derive(Serialize)]
-struct ReaderLeague<'a> {
+/// clubs' match reports (`ReaderFixtures`), its tables in order, its knockout rounds with their
+/// stages. Borrowed, so no copy of a season's fixtures is made.
+#[derive(Serialize, TS)]
+#[ts(rename = "League")]
+pub(crate) struct ReaderLeague<'a> {
     id: &'a str,
     name: &'a str,
     kind: &'a CompetitionType,
@@ -148,20 +154,34 @@ struct ReaderLeague<'a> {
     required_region_ids: &'a [String],
     participant_ids: &'a [String],
     rules: &'a CompetitionRules,
+    // A report left out is the `null` a `MatchResult` already allows.
+    #[ts(as = "Vec<Fixture>")]
     fixtures: ReaderFixtures<'a>,
     standings: Vec<&'a StandingEntry>,
+    #[ts(as = "Vec<GroupState>")]
     groups: Vec<ReaderGroup<'a>>,
-    knockout_rounds: &'a [KnockoutRoundState],
+    knockout_rounds: Vec<ReaderKnockoutRound<'a>>,
     transfer_log: &'a [CompletedTransfer],
     transfer_rumours: &'a [TransferRumour],
     priority: u32,
+    /// Qualification berths this competition awards, evaluated at rollover.
     berths: &'a [Berth],
+    /// Calendar month the season starts (1–12). Stored so rollover can compute
+    /// the correct next-season start date without re-reading the definition.
     season_start_month: u8,
+    /// Day of month the season starts (1–31).
     season_start_day: u8,
+    /// Optional i18n key for the competition name. When set, the frontend
+    /// translates via `t(name_key, { year })` instead of displaying `name` raw.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional = nullable)]
     name_key: Option<&'a str>,
+    /// Durable authoring identity and edition provenance. Absent in legacy saves.
     calendar: Option<&'a CalendarMetadata>,
+    /// The competition's badge, relative to the asset root: an authored package
+    /// logo, or `None` for a generated competition.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional = nullable)]
     logo: Option<&'a str>,
 }
 
@@ -211,7 +231,10 @@ impl<'a> ReaderLeague<'a> {
             },
             standings: standings_in_order(standings),
             groups: groups.iter().map(ReaderGroup::of).collect(),
-            knockout_rounds,
+            knockout_rounds: knockout_rounds
+                .iter()
+                .map(ReaderKnockoutRound::of)
+                .collect(),
             transfer_log,
             transfer_rumours,
             priority: *priority,
@@ -251,30 +274,38 @@ impl<'a> ReaderGroup<'a> {
     }
 }
 
-/// `League`'s own TypeScript, since the JSON has `League`'s keys and types: a report left out is the
-/// `null` that `MatchResult::report` already allows. Written by hand because a type that borrows
-/// another's shape with `#[ts(as)]` cannot be flattened into `ReaderCompetition`.
-impl TS for ReaderLeague<'_> {
-    type WithoutGenerics = League;
-    type OptionInnerType = Self;
+/// A knockout round with the stage its stored name stands for.
+#[derive(Serialize, TS)]
+struct ReaderKnockoutRound<'a> {
+    id: &'a str,
+    /// The English name the round is stored under: what a screen shows when `stage` is null.
+    name: &'a str,
+    /// Null for a name the game never writes, such as a world file's own.
+    stage: Option<KnockoutStage>,
+    fixture_ids: &'a [String],
+    /// Teams that advance from this round without playing (byes), used when the
+    /// entrant count is not a power of two.
+    bye_team_ids: &'a [String],
+    completed: bool,
+}
 
-    fn name(config: &Config) -> String {
-        League::name(config)
-    }
-
-    fn inline(config: &Config) -> String {
-        League::inline(config)
-    }
-
-    fn inline_flattened(config: &Config) -> String {
-        League::inline_flattened(config)
-    }
-
-    fn visit_dependencies(visitor: &mut impl TypeVisitor)
-    where
-        Self: 'static,
-    {
-        League::visit_dependencies(visitor);
+impl<'a> ReaderKnockoutRound<'a> {
+    fn of(round: &'a KnockoutRoundState) -> Self {
+        let KnockoutRoundState {
+            id,
+            name,
+            fixture_ids,
+            bye_team_ids,
+            completed,
+        } = round;
+        Self {
+            id,
+            name,
+            stage: KnockoutStage::named(name),
+            fixture_ids,
+            bye_team_ids,
+            completed: *completed,
+        }
     }
 }
 
@@ -384,6 +415,15 @@ pub(crate) fn league_for_reader<S: Serializer>(
         .as_ref()
         .map(|league| ReaderLeague::of(league, &view))
         .serialize(serializer)
+}
+
+/// A league's final table (`slices::final_table`) for a reader. Nobody's view is enough: it holds no
+/// match reports to keep for a club.
+pub(crate) fn final_table_for_reader<S: Serializer>(
+    league: &League,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    ReaderLeague::of(league, &KnowledgeView::of_nobody()).serialize(serializer)
 }
 
 /// What a reader never receives of a player: his potential, and the Wonderkid tag the game reads off
@@ -1811,10 +1851,9 @@ mod tests {
         }
     }
 
-    /// Given a league whose matches carry no report
+    /// Given a league whose matches carry no report and which has no knockout round
     /// When it is written for a reader and as it is
-    /// Then the two are the same JSON: the reader's form is `League`'s, report apart, which is what
-    ///      its TypeScript says
+    /// Then the two are the same JSON: only the reports and the rounds' stages set them apart
     #[test]
     fn a_readers_league_has_every_key_of_the_league() {
         let mut game = world_with_played_matches();
@@ -1902,6 +1941,69 @@ mod tests {
             let group = &league["groups"][0];
             assert_eq!(clubs_in(&group["standings"]), ["b", "a", "leader"]);
         }
+    }
+
+    /// A cup, and its legacy mirror, whose rounds are read from a save that holds only these names.
+    fn world_with_rounds_named(names: &[&str]) -> Game {
+        let mut game = world_with_played_matches();
+        let rounds: Vec<KnockoutRoundState> = names
+            .iter()
+            .map(|name| serde_json::from_value(serde_json::json!({ "name": name })).unwrap())
+            .collect();
+        for league in game.competitions.iter_mut().chain(game.league.as_mut()) {
+            league.knockout_rounds = rounds.clone();
+        }
+        game
+    }
+
+    /// Given an old save's cup, whose rounds have only their English names
+    /// When the game is sent
+    /// Then each round comes with its stage, in the competitions and in the legacy mirror
+    #[test]
+    fn a_reader_receives_the_stage_of_each_knockout_round() {
+        let names = ["Round of 16", "Quarterfinal", "Semifinal", "Final"];
+        let value = serde_json::to_value(world_with_rounds_named(&names)).unwrap();
+
+        for league in [&value["competitions"][0], &value["league"]] {
+            let rounds = league["knockout_rounds"].as_array().unwrap();
+            let stages: Vec<_> = rounds.iter().map(|round| round["stage"].clone()).collect();
+            assert_eq!(
+                stages,
+                [
+                    serde_json::json!({ "kind": "round_of", "size": 16 }),
+                    serde_json::json!({ "kind": "quarterfinal" }),
+                    serde_json::json!({ "kind": "semifinal" }),
+                    serde_json::json!({ "kind": "final" }),
+                ]
+            );
+        }
+    }
+
+    /// Given a round stored under a name the game never writes
+    /// When the game is sent
+    /// Then it comes with that name and no stage
+    #[test]
+    fn a_reader_receives_the_name_of_a_round_without_a_stage() {
+        let value = serde_json::to_value(world_with_rounds_named(&["Preliminary round"])).unwrap();
+
+        let round = &value["competitions"][0]["knockout_rounds"][0];
+        assert_eq!(round["name"], "Preliminary round");
+        assert_eq!(round["stage"], serde_json::Value::Null);
+    }
+
+    /// Given a cup with a drawn round
+    /// When the round is written as the save writes it, and as the truthful form does
+    /// Then neither holds a stage
+    #[test]
+    fn a_stored_knockout_round_holds_no_stage() {
+        let game = world_with_rounds_named(&["Final"]);
+
+        let saved = serde_json::to_value(&game.competitions[0].knockout_rounds).unwrap();
+        let truthful = truthful_value(&game).unwrap();
+
+        assert_eq!(saved[0].get("stage"), None);
+        assert_eq!(truthful["competitions"][0]["knockout_rounds"], saved);
+        assert_eq!(truthful["league"]["knockout_rounds"], saved);
     }
 
     fn scout(id: &str, date_of_birth: &str) -> Staff {

@@ -36,10 +36,18 @@ function fixtureWhoseBackendAnswerIsAway(): FixtureData {
 function renderBracket(fixture: FixtureData) {
   return render(
     <KnockoutBracket
-      rounds={[{ id: "r1", name: "Final", fixture_ids: [fixture.id], completed: true }]}
+      rounds={[
+        {
+          id: "r1",
+          name: "Final",
+          stage: { kind: "final" },
+          fixture_ids: [fixture.id],
+          completed: true,
+        },
+      ]}
       fixtures={[fixture]}
       resolveTeamName={(id) => (id === "home" ? "Brazil" : "France")}
-      localizedRoundName={(name) => name}
+      localizedRoundName={(round) => round.name}
       roundCompleteLabel="Complete"
       roundInProgressLabel="In progress"
       byeLabel="Bye"

@@ -16,6 +16,8 @@ use crate::slices::player_names::{PlayerNameEntry, scorer_names};
 pub struct FinalTableView {
     /// The league with last season's number, clubs, table and matches. The matches have no reports:
     /// ask `get_match_report` for one.
+    #[serde(serialize_with = "crate::wire::final_table_for_reader")]
+    #[ts(as = "crate::wire::ReaderLeague<'static>")]
     pub competition: League,
     /// The places whose clubs changed division when the season ended.
     pub zones: TableZones,
@@ -103,8 +105,8 @@ mod tests {
     use crate::test_support::rated_player;
     use domain::date::Day;
     use domain::league::{
-        CompactMatchReport, CompletedTransfer, FixtureStatus, GoalEvent, GroupState, StandingEntry,
-        TransferRumour,
+        CompactMatchReport, CompletedTransfer, FixtureStatus, GoalEvent, GroupState,
+        KnockoutRoundState, StandingEntry, TransferRumour,
     };
     use domain::manager::Manager;
     use domain::player::Position;
@@ -238,6 +240,30 @@ mod tests {
         assert_eq!(league.standings[0].team_id, "first");
         assert_eq!(league.groups[0].standings[0].team_id, "winner");
         assert_eq!(game.edition_archive[0].standings[0].team_id, "second");
+    }
+
+    /// Given an edition that ended with a knockout round
+    /// When its final table is sent
+    /// Then the round comes with its stage, as a live competition's does
+    #[test]
+    fn a_final_tables_knockout_rounds_come_with_their_stage() {
+        let mut game = the_morning_after();
+        let mut edition = game.edition_archive[0].clone();
+        edition.knockout_rounds = vec![KnockoutRoundState {
+            name: "Final".into(),
+            ..Default::default()
+        }];
+        game.edition_archive = vec![edition].into();
+
+        let view = query_final_table(&game, "br-d1")
+            .expect("a known league")
+            .expect("last season's table");
+
+        let sent = serde_json::to_value(&view).expect("a final table serializes");
+        assert_eq!(
+            sent["competition"]["knockout_rounds"][0]["stage"]["kind"],
+            "final"
+        );
     }
 
     /// Given a manager whose club went up from the league that ended yesterday

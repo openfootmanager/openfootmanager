@@ -1,5 +1,6 @@
 import type { JSX } from "react";
 import type { FixtureData } from "../../store/gameStore";
+import type { KnockoutStage } from "../../store/generated/KnockoutStage";
 import { useTranslation } from "react-i18next";
 import ContextMenu from "../ContextMenu";
 import { useReportScore } from "../match/MatchReportWindow";
@@ -8,6 +9,7 @@ import { Badge } from "../ui";
 interface KnockoutRound {
   id: string;
   name: string;
+  stage: KnockoutStage | null;
   fixture_ids: string[];
   bye_team_ids?: string[];
   completed: boolean;
@@ -17,7 +19,7 @@ interface KnockoutBracketProps {
   rounds: KnockoutRound[];
   fixtures: FixtureData[];
   resolveTeamName: (id: string) => string;
-  localizedRoundName: (name: string) => string;
+  localizedRoundName: (round: KnockoutRound) => string;
   userTeamId?: string | null;
   roundCompleteLabel: string;
   roundInProgressLabel: string;
@@ -154,7 +156,7 @@ export default function KnockoutBracket({
               {/* Round header */}
               <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b border-line bg-sunken shrink-0 wrap-anywhere">
                 <span className="text-caption font-heading font-bold text-fg-muted">
-                  {localizedRoundName(round.name)}
+                  {localizedRoundName(round)}
                 </span>
                 <Badge variant={round.completed ? "accent" : "neutral"} size="sm">
                   {round.completed ? roundCompleteLabel : roundInProgressLabel}

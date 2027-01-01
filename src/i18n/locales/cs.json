@@ -1737,7 +1737,7 @@
       "final": "Finále",
       "semifinal": "Semifinále",
       "quarterfinal": "Čtvrtfinále",
-      "roundOf": "{{size}}-finále"
+      "roundOf": "Kolo posledních {{size}}"
     },
     "awards": {
       "goldenBootTitle": "Zlatá kopačka",

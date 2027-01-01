@@ -53,7 +53,7 @@ vi.mock("react-i18next", () => ({
       if (key === "tournaments.roundComplete") return "Complete";
       if (key === "tournaments.roundInProgress") return "In progress";
       if (key === "tournaments.rounds.final") return "Final";
-      if (key === "tournaments.rounds.semifinal") return "Semifinal";
+      if (key === "tournaments.rounds.semifinal") return "Semi-finals";
       if (key === "tournaments.rounds.quarterfinal") return "Quarterfinal";
       if (key === "tournaments.rounds.roundOf") return `Round of ${params?.size}`;
       if (key === "schedule.promotionZone") return "Promotion";
@@ -277,6 +277,7 @@ describe("TournamentsTab", () => {
           {
             id: "round-1",
             name: "Semifinal",
+            stage: { kind: "semifinal" },
             fixture_ids: ["cup-f1"],
             bye_team_ids: ["team-2"],
             completed: false,
@@ -294,6 +295,7 @@ describe("TournamentsTab", () => {
     expect(screen.getByTestId("tournaments-bracket-cup-f1")).toBeInTheDocument();
     const byes = screen.getByTestId("tournaments-byes-round-1");
     expect(byes).toHaveTextContent("Beta FC");
+    expect(screen.getByText("Semi-finals")).toBeInTheDocument();
     // The header reflects entrants, not the (empty) cup standings.
     expect(screen.getByText(/3 teams/)).toBeInTheDocument();
   });
@@ -895,7 +897,15 @@ function openBracket() {
       season: 1,
       standings: [],
       fixtures: [tie],
-      knockout_rounds: [{ id: "final", name: "Final", fixture_ids: [tie.id], completed: true }],
+      knockout_rounds: [
+        {
+          id: "final",
+          name: "Final",
+          stage: { kind: "final" },
+          fixture_ids: [tie.id],
+          completed: true,
+        },
+      ],
     },
   ];
   vi.mocked(invoke).mockImplementation(async (command) =>

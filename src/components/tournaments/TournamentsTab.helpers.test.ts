@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { TFunction } from "i18next";
 
 import type { FixtureData, LeagueData } from "../../store/gameStore";
+import type { KnockoutStage } from "../../store/generated/KnockoutStage";
 import type { PlayerNameEntry } from "../../services/competitionsService";
 import {
   buildTopScorers,
@@ -81,22 +82,32 @@ describe("isKnockoutCompetition", () => {
 });
 
 describe("localizedRoundName", () => {
-  const t = ((key: string, options?: { size?: string }) =>
+  const t = ((key: string, options?: { size?: number }) =>
     options?.size ? `${key}:${options.size}` : key) as unknown as TFunction;
 
-  it("maps the named rounds to translation keys", () => {
-    expect(localizedRoundName(t, "Final")).toBe("tournaments.rounds.final");
-    expect(localizedRoundName(t, "Semifinal")).toBe("tournaments.rounds.semifinal");
-    expect(localizedRoundName(t, "Quarterfinal")).toBe("tournaments.rounds.quarterfinal");
+  /**
+   * Given a round whose stage the backend read from its stored name
+   * When it is shown
+   * Then the player reads it in their language, with the number of teams where it has one
+   */
+  it.each<[string, KnockoutStage, string]>([
+    ["Final", { kind: "final" }, "tournaments.rounds.final"],
+    ["Semifinal", { kind: "semifinal" }, "tournaments.rounds.semifinal"],
+    ["Quarterfinal", { kind: "quarterfinal" }, "tournaments.rounds.quarterfinal"],
+    ["Round of 6", { kind: "round_of", size: 6 }, "tournaments.rounds.roundOf:6"],
+    ["Round of 16", { kind: "round_of", size: 16 }, "tournaments.rounds.roundOf:16"],
+    ["Round of 32", { kind: "round_of", size: 32 }, "tournaments.rounds.roundOf:32"],
+  ])("translates %s", (name, stage, text) => {
+    expect(localizedRoundName(t, { name, stage })).toBe(text);
   });
 
-  it("passes the bracket size through for 'Round of N'", () => {
-    expect(localizedRoundName(t, "Round of 16")).toBe("tournaments.rounds.roundOf:16");
-  });
-
-  it("returns anything it does not recognise unchanged", () => {
-    expect(localizedRoundName(t, "Group Stage")).toBe("Group Stage");
-    expect(localizedRoundName(t, "Round of sixteen")).toBe("Round of sixteen");
+  /**
+   * Given a round the backend gives no stage, whatever its name looks like
+   * When it is shown
+   * Then the player reads the name as it is stored
+   */
+  it.each(["Preliminary round", "Round of 16"])("shows %s as it is without a stage", (name) => {
+    expect(localizedRoundName(t, { name, stage: null })).toBe(name);
   });
 });
 
