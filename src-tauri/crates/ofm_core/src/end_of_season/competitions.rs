@@ -1,7 +1,7 @@
 use super::{
-    berths, closing::closing_at_rollover, continental_qualified_entrants, division_phase,
-    division_tier, domestic_division, refresh_user_competition_scope, resolve_continental_fields,
-    rollover_division, season_calendar, user_division,
+    berths, continental_qualified_entrants, division_phase, division_tier, domestic_division,
+    refresh_user_competition_scope, resolve_continental_fields, rollover_division, season_calendar,
+    user_division,
 };
 use crate::game::Game;
 use crate::promotion::Direction;
@@ -14,26 +14,31 @@ use std::collections::HashSet;
 pub(crate) const LAST_SUMMER_MONTH: u32 = 8;
 
 // Each competition keeps its own opener. The four-week break sets the earliest start.
-pub(super) fn renew(game: &mut Game, season: u32, last_fixture_date: &str) -> u32 {
+pub(super) fn renew(
+    game: &mut Game,
+    season: u32,
+    last_fixture_date: &str,
+    closing: &HashSet<String>,
+) -> u32 {
     let next_season = season + 1;
     let rollover_anchor = game.clock.now().add_days(season_calendar::BREAK_DAYS);
-    renew_and_notify(game, next_season, rollover_anchor, last_fixture_date);
+    renew_and_notify(game, closing, rollover_anchor, last_fixture_date);
     next_season
 }
 
 pub(super) fn renew_and_notify(
     game: &mut Game,
-    next_season: u32,
+    closing: &HashSet<String>,
     rollover_anchor: Moment,
     last_fixture_date: &str,
 ) {
     let user_division_before =
         rollover_division(game).map(|division| (division.id.clone(), division.priority));
-    regenerate_competitions_for_new_season(game, next_season, rollover_anchor);
+    renew_competitions(game, closing, rollover_anchor);
     notify_user_division_change(game, user_division_before, last_fixture_date);
 }
 
-/// Roll every competition over to the next season: apply promotion/relegation
+/// Roll the `closing` competitions over to the next season: apply promotion/relegation
 /// to domestic pyramids, regenerate fixtures and standings in place (preserving
 /// each competition's identity), and keep the legacy `league` slot in sync.
 ///
@@ -41,11 +46,10 @@ pub(super) fn renew_and_notify(
 /// competition advances its own edition and keeps its configured opener when
 /// it is still ahead. An overdue opener is postponed to this anchor rather than
 /// skipping the edition or generating unplayable past fixtures.
-pub(super) fn regenerate_competitions_for_new_season(
-    game: &mut Game,
-    _next_season: u32,
-    rollover_anchor: Moment,
-) {
+///
+/// `closing` is the set the season end settled. Recording the season end can change the answer, so
+/// it must not be asked for again here.
+fn renew_competitions(game: &mut Game, closing: &HashSet<String>, rollover_anchor: Moment) {
     // Fall back to the legacy single league when no competition list exists yet.
     if game.competitions.is_empty()
         && let Some(league) = game.league.clone()
@@ -55,8 +59,7 @@ pub(super) fn regenerate_competitions_for_new_season(
     if game.competitions.is_empty() {
         return;
     }
-    let closing = closing_at_rollover(game);
-    super::closing::archive(game, &closing);
+    super::closing::archive(game, closing);
 
     // A November finish can leave the four-week break and the opener in different years.
     let opening_day = super::season_tables(game)
@@ -76,12 +79,12 @@ pub(super) fn regenerate_competitions_for_new_season(
         qualified_field,
     } = finish_world_cup_cycle(game, year);
 
-    apply_promotion_relegation_and_qualification(game, &closing);
+    apply_promotion_relegation_and_qualification(game, closing);
 
     // The competitions the player has already seen the dates of: a league kept through the
     // rollover because its season has not ended. The calendar step records a move of theirs.
-    let retained = left_running(game, &closing);
-    start_next_editions(game, &closing, rollover_anchor);
+    let retained = left_running(game, closing);
+    start_next_editions(game, closing, rollover_anchor);
 
     manage_international_calendar(
         game,
@@ -529,6 +532,17 @@ pub(super) fn notify_user_division_change(
     crate::inbox::emit(game, message);
 }
 
+/// [`renew_competitions`] for the competitions finished by now.
+#[cfg(test)]
+pub(super) fn regenerate_competitions_for_new_season(
+    game: &mut Game,
+    _next_season: u32,
+    rollover_anchor: Moment,
+) {
+    let closing = super::closing_at_rollover(game);
+    renew_competitions(game, &closing, rollover_anchor);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -537,6 +551,11 @@ mod tests {
         is_regenerated_at_rollover, is_season_complete, season_has_started,
     };
     use domain::league::{FixtureCompetition, FixtureStatus, League};
+
+    fn renew(game: &mut Game, season: u32, last_fixture_date: &str) -> u32 {
+        let closing = crate::end_of_season::closing_at_rollover(game);
+        super::renew(game, season, last_fixture_date, &closing)
+    }
 
     /// Given generated Argentine and Colombian divisions,
     /// When two successive rollovers replace their finished tables,
