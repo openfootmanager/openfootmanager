@@ -6,14 +6,12 @@ use domain::player::{Player, Position, SquadRole};
 use domain::team::Team;
 
 use super::is_a_lower_club;
+use super::planning_books::PlanningBooks;
 use super::signing_terms::{wage_for_the_floor, wage_to_join};
-use crate::club_books::ClubBooks;
 use crate::contract_wage_policy::ClubWageFacts;
 use crate::contracts::ContractReleaseReason;
 use crate::game::Game;
-use crate::leaving_the_game::{
-    academy_season_ends_on, has_outgrown_the_academy, moves_up_by_himself,
-};
+use crate::leaving_the_game::{has_outgrown_the_academy, moves_up_by_himself};
 use crate::squad_floor::Shortage;
 
 /// A computer club promotes and signs nobody younger, unless it would otherwise be under the squad
@@ -24,11 +22,7 @@ const YOUNGEST_FOR_A_PLACE: i32 = 16;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum BroughtIn {
     Promoted(String),
-    /// `from` is the club he left to sign, for a youngster in his last academy season.
-    Signed {
-        id: String,
-        from: Option<String>,
-    },
+    Signed(String),
 }
 
 /// Bring one senior of `group` into `team`'s squad from where the rules allow,
@@ -44,43 +38,50 @@ pub(crate) enum BroughtIn {
 /// The user's club comes here only in an emergency. Who is worth a place is its
 /// manager's call, so its own academy comes first, whatever the ages. The shared
 /// source for the emergency top-up and an AI club's ordinary squad planning.
-pub(crate) fn bring_in_one(game: &mut Game, team: &Team, group: &Position) -> Option<BroughtIn> {
+///
+/// Whoever signs is found again in `books`, so they are right for the next place and the next club.
+pub(crate) fn bring_in_one(
+    game: &mut Game,
+    team: &Team,
+    group: &Position,
+    books: &mut PlanningBooks,
+) -> Option<BroughtIn> {
     let is_users_club = is_users_club(game, team);
     let youngest = if is_users_club {
         0
     } else {
         YOUNGEST_FOR_A_PLACE
     };
-    let candidates = who_can_be_signed(game, team, group, youngest);
-    if let Some(youngster) = best_academy_player(game, &team.id, group, youngest)
-        && (is_users_club || !someone_better_joins(game, team, youngster, &candidates))
+    let candidates = who_can_be_signed(game, team, group, youngest, books);
+    if let Some(youngster) = best_academy_player(game, &team.id, group, youngest, books)
+        && (is_users_club || !someone_better_joins(game, team, youngster, &candidates, books))
     {
         return Some(promote(game, youngster));
     }
-    if let Some(signed) = sign_the_first_at(game, team, &candidates, wage_to_join) {
+    if let Some(signed) = sign_the_first_at(game, team, &candidates, wage_to_join, books) {
         return Some(signed);
     }
-    let is_short = is_below_the_floor(game, &team.id, group);
-    if is_short && let Some(youngster) = best_academy_player(game, &team.id, group, 0) {
+    let is_short = is_below_the_floor(game, &team.id, group, books);
+    if is_short && let Some(youngster) = best_academy_player(game, &team.id, group, 0, books) {
         return Some(promote(game, youngster));
     }
-    if let Some(signed) = sign_the_first_at(game, team, &candidates, wage_for_the_floor) {
+    if let Some(signed) = sign_the_first_at(game, team, &candidates, wage_for_the_floor, books) {
         return Some(signed);
     }
     if !is_short {
         return None;
     }
-    let of_any_age = who_can_be_signed(game, team, group, 0);
-    sign_the_first_at(game, team, &of_any_age, wage_to_join)
-        .or_else(|| sign_the_first_at(game, team, &of_any_age, wage_for_the_floor))
+    let of_any_age = who_can_be_signed(game, team, group, 0, books);
+    sign_the_first_at(game, team, &of_any_age, wage_to_join, books)
+        .or_else(|| sign_the_first_at(game, team, &of_any_age, wage_for_the_floor, books))
 }
 
 fn is_users_club(game: &Game, team: &Team) -> bool {
     game.manager.team_id.as_deref() == Some(team.id.as_str())
 }
 
-fn is_below_the_floor(game: &Game, team_id: &str, group: &Position) -> bool {
-    crate::squad_floor::squad_shortfall(game, team_id)
+fn is_below_the_floor(game: &Game, team_id: &str, group: &Position, books: &PlanningBooks) -> bool {
+    crate::squad_floor::squad_shortfall_among(game, team_id, books.clubs().club(team_id))
         .iter()
         .any(|(shortage, _)| match shortage {
             Shortage::Group(short_of) => short_of == group,
@@ -96,9 +97,15 @@ fn promote(game: &mut Game, index: usize) -> BroughtIn {
 
 /// Whether the first of `candidates` to join takes the place from `youngster`: he is rated higher,
 /// and the youngster has no more potential than he has.
-fn someone_better_joins(game: &Game, team: &Team, youngster: usize, candidates: &[usize]) -> bool {
+fn someone_better_joins(
+    game: &Game,
+    team: &Team,
+    youngster: usize,
+    candidates: &[usize],
+    books: &PlanningBooks,
+) -> bool {
     let today = game.clock.today();
-    let club = ClubWageFacts::of(game, &team.id, &ClubBooks::of(game));
+    let club = ClubWageFacts::of(game, &team.id, books.clubs());
     let youngster = &game.players[youngster];
     candidates
         .iter()
@@ -115,34 +122,40 @@ fn sign_the_first_at(
     team: &Team,
     candidates: &[usize],
     terms: fn(&ClubWageFacts, &Team, &Player, Day) -> Option<u32>,
+    books: &mut PlanningBooks,
 ) -> Option<BroughtIn> {
     let today = game.clock.today();
     // A club past its cap is refused every free agent in the pool: its bill and who stays are
     // found once, and again only if a signing that failed may have changed them.
-    let mut club = ClubWageFacts::of(game, &team.id, &ClubBooks::of(game));
+    let mut club = ClubWageFacts::of(game, &team.id, books.clubs());
     for &index in candidates {
         let Some(wage) = terms(&club, team, &game.players[index], today) else {
             continue;
         };
-        if let Some(signed) = sign(game, team, index, wage) {
+        if let Some(signed) = sign(game, team, index, wage, books) {
             return Some(signed);
         }
-        club = ClubWageFacts::of(game, &team.id, &ClubBooks::of(game));
+        club = ClubWageFacts::of(game, &team.id, books.clubs());
     }
     None
 }
 
 /// Signs `game.players[index]` as a senior. A youngster still at another club leaves it for nothing
-/// first.
-pub(super) fn sign(game: &mut Game, team: &Team, index: usize, wage: u32) -> Option<BroughtIn> {
+/// first, and has left it even if the signing then fails.
+pub(super) fn sign(
+    game: &mut Game,
+    team: &Team,
+    index: usize,
+    wage: u32,
+    books: &mut PlanningBooks,
+) -> Option<BroughtIn> {
     let today = game.clock.today();
     let years = crate::contracts::squad_signing_years(
         &game.players[index],
         today,
         is_users_club(game, team),
     )?;
-    let from = game.players[index].team_id.clone();
-    if from.is_some() {
+    if game.players[index].team_id.is_some() {
         crate::contracts::release_player_contract(
             game,
             index,
@@ -150,6 +163,7 @@ pub(super) fn sign(game: &mut Game, team: &Team, index: usize, wage: u32) -> Opt
         );
     }
     let signed = crate::contracts::sign_free_agent(game, index, team, wage, years, today);
+    books.find_again(&game.players, index);
     let player = &mut game.players[index];
     if let Err(error) = signed {
         log::error!(
@@ -160,17 +174,19 @@ pub(super) fn sign(game: &mut Game, team: &Team, index: usize, wage: u32) -> Opt
         return None;
     }
     player.squad_role = SquadRole::Senior;
-    Some(BroughtIn::Signed {
-        id: player.id.clone(),
-        from,
-    })
+    Some(BroughtIn::Signed(player.id.clone()))
 }
 
 /// Whether [`bring_in_one`] would find a player of `group` to try for `team`, whatever the board says
 /// of his wage.
-pub(crate) fn has_someone_to_bring_in(game: &Game, team: &Team, group: &Position) -> bool {
-    best_academy_player(game, &team.id, group, 0).is_some()
-        || !who_can_be_signed(game, team, group, 0).is_empty()
+pub(crate) fn has_someone_to_bring_in(
+    game: &Game,
+    team: &Team,
+    group: &Position,
+    books: &PlanningBooks,
+) -> bool {
+    best_academy_player(game, &team.id, group, 0, books).is_some()
+        || !who_can_be_signed(game, team, group, 0, books).is_empty()
 }
 
 /// The club's academy player of this group it would promote first, of those at least `youngest`
@@ -181,11 +197,14 @@ fn best_academy_player(
     team_id: &str,
     group: &Position,
     youngest: i32,
+    books: &PlanningBooks,
 ) -> Option<usize> {
     let today = game.clock.today();
-    game.players
+    books
+        .clubs()
+        .club(team_id)
         .iter()
-        .enumerate()
+        .map(|&index| (index, &game.players[index]))
         .filter(|(_, player)| player.team_id.as_deref() == Some(team_id))
         .filter(|(_, player)| player.squad_role == SquadRole::Youth)
         .filter(|(_, player)| player.position.to_group_position() == *group)
@@ -210,23 +229,36 @@ pub(super) fn is_old_enough_for_a_place(player: &Player, today: Day) -> bool {
 
 /// The players of this group and at least `youngest` years old `team` could sign, in the order it
 /// would try to: fit before injured, then the highest rating, then the lowest id.
-fn who_can_be_signed(game: &Game, team: &Team, group: &Position, youngest: i32) -> Vec<usize> {
+fn who_can_be_signed(
+    game: &Game,
+    team: &Team,
+    group: &Position,
+    youngest: i32,
+    books: &PlanningBooks,
+) -> Vec<usize> {
     let today = game.clock.today();
-    let let_go_soon = is_a_lower_club(game, team).then(|| LastAcademySeason::of(game, team, group));
-    let mut candidates: Vec<usize> = game
-        .players
+    let is_asked_for = |player: &Player| {
+        player.position.to_group_position() == *group && is_at_least(youngest, player, today)
+    };
+    let mut candidates: Vec<usize> = books
+        .clubs()
+        .without_a_club()
         .iter()
-        .enumerate()
-        .filter(|(_, player)| player.position.to_group_position() == *group)
-        .filter(|(_, player)| is_at_least(youngest, player, today))
-        .filter(|(_, player)| {
-            is_a_free_agent(player)
-                || let_go_soon
-                    .as_ref()
-                    .is_some_and(|rule| rule.lets_the_club_take(player))
+        .copied()
+        .filter(|&index| {
+            let player = &game.players[index];
+            is_asked_for(player) && is_a_free_agent(player)
         })
-        .map(|(index, _)| index)
         .collect();
+    if is_a_lower_club(game, team) {
+        let leavers = books.academy_leavers(game);
+        let rule = LastAcademySeason::of(game, team, group, leavers.ends_on, books);
+        candidates.extend(leavers.positions.iter().copied().filter(|&index| {
+            let player = &game.players[index];
+            is_asked_for(player) && rule.lets_the_club_take(player)
+        }));
+    }
+    // No two players share an id, so the order does not depend on which list they came from.
     candidates.sort_by(|left, right| {
         let (left, right) = (&game.players[*left], &game.players[*right]);
         right
@@ -256,12 +288,18 @@ struct LastAcademySeason<'a> {
 }
 
 impl<'a> LastAcademySeason<'a> {
-    fn of(game: &'a Game, team: &'a Team, group: &Position) -> Self {
+    fn of(
+        game: &'a Game,
+        team: &'a Team,
+        group: &Position,
+        ends_on: Day,
+        books: &PlanningBooks,
+    ) -> Self {
         Self {
             users_club: game.manager.team_id.as_deref(),
             club: &team.id,
-            ends_on: academy_season_ends_on(game),
-            weakest_senior: weakest_senior(game, &team.id, group),
+            ends_on,
+            weakest_senior: weakest_senior(game, &team.id, group, books),
         }
     }
 
@@ -286,9 +324,17 @@ pub(super) fn is_better_than(player: &Player, weakest: Option<u8>) -> bool {
 }
 
 /// The rating of the club's worst senior in this group.
-pub(super) fn weakest_senior(game: &Game, team_id: &str, group: &Position) -> Option<u8> {
-    game.players
+pub(super) fn weakest_senior(
+    game: &Game,
+    team_id: &str,
+    group: &Position,
+    books: &PlanningBooks,
+) -> Option<u8> {
+    books
+        .clubs()
+        .club(team_id)
         .iter()
+        .map(|&index| &game.players[index])
         .filter(|player| player.team_id.as_deref() == Some(team_id))
         .filter(|player| player.squad_role == SquadRole::Senior)
         .filter(|player| player.position.to_group_position() == *group)

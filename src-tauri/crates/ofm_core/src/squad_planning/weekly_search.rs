@@ -9,12 +9,12 @@ use super::filling_a_place::{
     is_a_free_agent, is_better_than, is_old_enough_for_a_place, sign, weakest_senior,
 };
 use super::is_a_lower_club;
+use super::planning_books::PlanningBooks;
 use super::signing_terms::wage_he_takes;
-use crate::club_books::ClubBooks;
 use crate::contract_wage_policy::{ClubWageFacts, WagePolicyVerdict};
 use crate::game::Game;
 use crate::player_tier::is_a_tier;
-use crate::squad_floor::{MIN_PLAYERS_PER_GROUP, group_index, senior_counts};
+use crate::squad_floor::{MIN_PLAYERS_PER_GROUP, group_index, senior_counts_among};
 use crate::without_a_club::days_without_a_club;
 
 /// A club with this many seniors has enough of them.
@@ -25,35 +25,41 @@ const DAYS_LEFT_ALONE: i64 = 30;
 /// Every lower club that reviews its squad on this weekday looks for one free agent.
 pub(crate) fn look_for_free_agents(game: &mut Game, weekday_num: u32) {
     let clubs = crate::ai_tactics::ai_clubs_reviewing_on(game, weekday_num);
+    // Found once for every club looking today. A signing moves a player, and finds him again.
+    let mut books = PlanningBooks::of(game);
     for team_id in crate::ai_tactics::in_turn(game, clubs, "squads/weekly-search-order") {
         let Some(team) = game.teams.iter().find(|team| team.id == team_id).cloned() else {
             continue;
         };
-        if can_look(game, &team)
-            && let Some((index, wage)) = the_best_to_be_had(game, &team)
+        books.clubs().debug_assert_current(&game.players, &team_id);
+        if can_look(game, &team, &books)
+            && let Some((index, wage)) = the_best_to_be_had(game, &team, &books)
         {
-            sign(game, &team, index, wage);
+            sign(game, &team, index, wage, &mut books);
         }
     }
 }
 
-fn can_look(game: &Game, team: &Team) -> bool {
+fn can_look(game: &Game, team: &Team, books: &PlanningBooks) -> bool {
+    let seniors = senior_counts_among(game, &team.id, books.clubs().club(&team.id));
     team.finance >= 0
         && is_a_lower_club(game, team)
-        && senior_counts(game, &team.id).iter().sum::<usize>() < SENIORS_ENOUGH
+        && seniors.iter().sum::<usize>() < SENIORS_ENOUGH
 }
 
 /// Where the free agent `team` would sign stands in `game.players`, and what for: one better than
 /// its weakest senior in his group, or one who is A tier or can be.
-fn the_best_to_be_had(game: &Game, team: &Team) -> Option<(usize, u32)> {
+fn the_best_to_be_had(game: &Game, team: &Team, books: &PlanningBooks) -> Option<(usize, u32)> {
     let today = game.clock.today();
-    let club = ClubWageFacts::of(game, &team.id, &ClubBooks::of(game));
+    let club = ClubWageFacts::of(game, &team.id, books.clubs());
     let weakest = MIN_PLAYERS_PER_GROUP
         .each_ref()
-        .map(|(group, _)| weakest_senior(game, &team.id, group));
-    game.players
+        .map(|(group, _)| weakest_senior(game, &team.id, group, books));
+    books
+        .clubs()
+        .without_a_club()
         .iter()
-        .enumerate()
+        .map(|&index| (index, &game.players[index]))
         .filter(|(_, player)| is_a_free_agent(player))
         .filter(|(_, player)| is_old_enough_for_a_place(player, today))
         .filter(|(_, player)| days_without_a_club(player, today) >= DAYS_LEFT_ALONE)
@@ -245,7 +251,7 @@ mod tests {
         game.teams[1].wage_budget = crate::finances::calc_wages(&game, "ai");
         let team = &game.teams[1];
         let keeper = found(&game, "free_keeper");
-        let club = ClubWageFacts::of(&game, "ai", &ClubBooks::of(&game));
+        let club = ClubWageFacts::of(&game, "ai", PlanningBooks::of(&game).clubs());
         let ask = wage_he_takes(&club, team, keeper, game.clock.today()).unwrap();
         assert_eq!(
             club.verdict(team, keeper, ask),

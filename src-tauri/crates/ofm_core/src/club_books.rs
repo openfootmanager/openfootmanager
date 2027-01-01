@@ -10,21 +10,27 @@ use domain::player::Player;
 
 use crate::game::Game;
 
-/// Where the players each club has a stake in stand in `game.players`, and what each club pays its
-/// staff.
+/// Where the players each club has a stake in stand in `game.players`, where those without a club
+/// stand, and what each club pays its staff.
 ///
 /// A club's list only says where to look. Whoever reads it asks the rule it needs of each player as
 /// he is now, so a changed wage, contract or squad role cannot make it wrong. It is made for one
-/// pass and dropped with it, and is valid only while nobody changes club.
+/// pass and dropped with it. Whoever moves a player in that pass finds him again
+/// ([`Self::find_again`]).
 pub(crate) struct ClubBooks {
     clubs: HashMap<String, Vec<usize>>,
+    without_a_club: Vec<usize>,
     staff_wages: HashMap<String, i64>,
 }
 
 impl ClubBooks {
     pub(crate) fn of(game: &Game) -> Self {
         let mut clubs: HashMap<String, Vec<usize>> = HashMap::new();
+        let mut without_a_club = Vec::new();
         for (position, player) in game.players.iter().enumerate() {
+            if player.team_id.is_none() {
+                without_a_club.push(position);
+            }
             for club in clubs_with_a_stake_in(player) {
                 match clubs.get_mut(club) {
                     Some(list) => list.push(position),
@@ -36,6 +42,7 @@ impl ClubBooks {
         }
         Self {
             clubs,
+            without_a_club,
             staff_wages: crate::finances::staff_wages_by_club(game),
         }
     }
@@ -45,25 +52,64 @@ impl ClubBooks {
         self.clubs.get(team_id).map_or(&[][..], Vec::as_slice)
     }
 
+    /// Where the players registered to no club stand, in the order of `game.players`.
+    pub(crate) fn without_a_club(&self) -> &[usize] {
+        &self.without_a_club
+    }
+
+    /// Takes the player at `position` off every list and puts him on those of the clubs that have a
+    /// stake in him now, for whoever has just moved him.
+    pub(crate) fn find_again(&mut self, players: &[Player], position: usize) {
+        for list in self
+            .clubs
+            .values_mut()
+            .chain(std::iter::once(&mut self.without_a_club))
+        {
+            if let Ok(place) = list.binary_search(&position) {
+                list.remove(place);
+            }
+        }
+        let player = &players[position];
+        if player.team_id.is_none() {
+            insert_in_order(&mut self.without_a_club, position);
+        }
+        for club in clubs_with_a_stake_in(player) {
+            insert_in_order(self.clubs.entry(club.to_string()).or_default(), position);
+        }
+    }
+
     pub(crate) fn staff_wages(&self, team_id: &str) -> i64 {
         self.staff_wages.get(team_id).copied().unwrap_or(0)
     }
 
-    /// In a debug build, panics unless `team_id`'s list is the one the world gives now. Every pass
-    /// asks it of each club before the club decides, so a move nobody followed fails the tests that
-    /// exercise it. A release build checks nothing.
+    /// In a debug build, panics unless `team_id`'s list, and that of the players without a club, are
+    /// the ones the world gives now. Every pass asks it of each club before the club decides, so a
+    /// move nobody followed fails the tests that exercise it. A release build checks nothing.
     pub(crate) fn debug_assert_current(&self, players: &[Player], team_id: &str) {
         debug_assert_eq!(
             self.club(team_id),
-            players
-                .iter()
-                .enumerate()
-                .filter(|(_, player)| clubs_with_a_stake_in(player).any(|club| club == team_id))
-                .map(|(position, _)| position)
-                .collect::<Vec<_>>()
-                .as_slice(),
+            positions_where(players, |player| {
+                clubs_with_a_stake_in(player).any(|club| club == team_id)
+            }),
             "the books kept for {team_id} are stale: a player changed club and was not found again"
         );
+        debug_assert_eq!(
+            self.without_a_club,
+            positions_where(players, |player| player.team_id.is_none()),
+            "the list of players without a club is stale: one signed or was released"
+        );
+    }
+}
+
+fn positions_where(players: &[Player], is_listed: impl Fn(&Player) -> bool) -> Vec<usize> {
+    (0..players.len())
+        .filter(|&position| is_listed(&players[position]))
+        .collect()
+}
+
+fn insert_in_order(list: &mut Vec<usize>, position: usize) {
+    if let Err(place) = list.binary_search(&position) {
+        list.insert(place, position);
     }
 }
 
@@ -88,8 +134,8 @@ mod tests {
     use domain::date::Day;
     use domain::player::Position;
 
-    /// "ai" and the user's club, after a player of each and a free agent, with one player lent each
-    /// way.
+    /// "ai" and the user's club, and at the head of the list a player lent each way with a free agent
+    /// between them.
     fn world_with_loans() -> Game {
         let mut game = world();
         let ends_on = Day::from_ymd(2027, 6, 30).unwrap();
@@ -129,6 +175,40 @@ mod tests {
         assert_eq!(on_the_books, expected);
         assert_eq!(on_the_books[..2], ["borrowed", "lent"]);
         assert!(books.club("nobody").is_empty());
+    }
+
+    /// Given the books of a world, and a player of "ai" from the middle of the list
+    /// When he is released, signs for the user's club and is lent back to "ai", found again each time
+    /// Then every list is the one that opening the books afresh gives
+    #[test]
+    fn a_player_found_again_stands_where_fresh_books_put_him() {
+        let mut game = world_with_loans();
+        let mut books = ClubBooks::of(&game);
+        let moved = books.club("ai")[9];
+        let steps: [fn(&mut Player); 3] = [
+            |player| player.team_id = None,
+            |player| player.team_id = Some("user".to_string()),
+            |player| lend(player, "ai", Day::from_ymd(2027, 6, 30).unwrap()),
+        ];
+        for (step, change) in steps.into_iter().enumerate() {
+            change(&mut game.players[moved]);
+
+            books.find_again(&game.players, moved);
+
+            let fresh = ClubBooks::of(&game);
+            for club in ["ai", "user"] {
+                assert_eq!(
+                    books.club(club),
+                    fresh.club(club),
+                    "{club} after step {step}"
+                );
+            }
+            assert_eq!(
+                books.without_a_club(),
+                fresh.without_a_club(),
+                "step {step}"
+            );
+        }
     }
 
     /// Given the books of a world, when a player changes club and nobody finds him again, then a
