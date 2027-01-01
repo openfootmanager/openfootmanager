@@ -677,8 +677,9 @@ fn an_earlier_mention_on_another_table_cannot_jump_the_queue() {
     }
 }
 
-/// Given a generated two-tier country and another region sharing the continental cup,
-/// when the season ends, then only last and first swap and the old top four qualify.
+/// Given a generated two-tier country and another region sharing a continental cup that was all
+/// English last season, when the season ends, then only last and first swap, and the top two of
+/// each region's league qualify.
 #[test]
 fn generated_divisions_keep_their_ladder_exchange() {
     let mut game = empty_game();
@@ -693,8 +694,10 @@ fn generated_divisions_keep_their_ladder_exchange() {
         participants(&game, cup),
         ["club-1", "club-2", "jp-1", "jp-2"]
     );
+    let edition = game.competition_by_id_mut(cup).unwrap();
+    edition.participant_ids = (1..=4).map(|i| format!("club-{i}")).collect();
     // The rollover only reseeds cups with no ties left to play.
-    game.competition_by_id_mut(cup).unwrap().fixtures.clear();
+    edition.fixtures.clear();
     for league in &mut game.competitions {
         if crate::world::ladder::is_ladder_table(league) {
             league.fixtures.clear();
@@ -707,7 +710,7 @@ fn generated_divisions_keep_their_ladder_exchange() {
     let renewed = check(game, 2);
     assert_eq!(
         participants(&renewed, cup),
-        ["club-1", "club-2", "club-3", "club-4"]
+        ["club-1", "club-2", "jp-1", "jp-2"]
     );
     assert_eq!(
         participants(&renewed, "eng-d1"),
