@@ -48,8 +48,8 @@ impl SeasonRecords {
                 player.league_stats_by_competition.clear();
             }
         }
-        let all: HashSet<String> = played.competitions.iter().map(|c| c.id.clone()).collect();
-        let mut divisions = division_standings_with_tiers(&played, &all);
+        let finished = finished_leagues(&played);
+        let mut divisions = division_standings_with_tiers(&played, &finished);
         divisions.retain(|division| !has_a_record_of(world, &division.standings, season));
         let has_authored_awards = world
             .world_history
@@ -68,7 +68,7 @@ impl SeasonRecords {
             awards: if has_authored_awards {
                 Vec::new()
             } else {
-                league_awards(&mut played, world)
+                league_awards(&mut played, world, &finished)
             },
         }
     }
@@ -101,6 +101,30 @@ impl SeasonRecords {
             update_historical_rivalries(game, self.season, rivals, authored);
         }
     }
+}
+
+/// A broken calendar must not crown a champion. Both halves share the clubs' season rows.
+fn finished_leagues(played: &Game) -> HashSet<String> {
+    use crate::competition_completion::verify_completed_edition;
+    use crate::schedule::league_table_legs;
+    use crate::slices::teams::league_member_ids;
+
+    let leagues = played.competitions.iter().filter(|c| is_ladder_table(c));
+    let unfinished: HashSet<&str> = leagues
+        .clone()
+        .filter(|league| verify_completed_edition(league, Some(league_table_legs(league))).is_err())
+        .flat_map(league_member_ids)
+        .collect();
+    leagues
+        .filter(|league| !league.participant_ids.is_empty())
+        .filter(|league| {
+            !league
+                .participant_ids
+                .iter()
+                .any(|id| unfinished.contains(id.as_str()))
+        })
+        .map(|league| league.id.clone())
+        .collect()
 }
 
 fn club_seasons(divisions: &[FinishedDivision]) -> Vec<(String, TeamSeasonRecord)> {
@@ -154,12 +178,16 @@ fn player_seasons(
 
 /// The awards of each league of `played` as they stood on its last day, by which a young player's age
 /// is counted. It moves the clock.
-fn league_awards(played: &mut Game, world: &Game) -> Vec<HistoricalSeasonAwardsRecord> {
+fn league_awards(
+    played: &mut Game,
+    world: &Game,
+    finished: &HashSet<String>,
+) -> Vec<HistoricalSeasonAwardsRecord> {
     let last_days: Vec<(usize, Day)> = played
         .competitions
         .iter()
         .enumerate()
-        .filter(|(_, league)| is_ladder_table(league))
+        .filter(|(_, league)| finished.contains(&league.id))
         .filter(|(_, league)| !has_a_record_of(world, &league.standings, league.season))
         .filter_map(|(index, league)| Some((index, Day::parse_lenient(last_match_day(league)?)?)))
         .collect();
@@ -347,6 +375,45 @@ mod tests {
         for other in leagues(&world).filter(|other| other.id != league) {
             assert_eq!(won_by_players(awards_of(&records, &other.id)).len(), 6);
         }
+    }
+
+    /// Given a league missing its last fixture, when the past is filed,
+    /// then it gives no title, awards, rivalry or player rows while other leagues keep theirs.
+    #[test]
+    fn an_unfinished_league_leaves_no_final_records() {
+        let world = world();
+        let (league, clubs) = an_english_league(&world);
+        let mut played = play_on_a_copy(&world, LAST_SEASON as i32);
+        let table = played
+            .competitions
+            .iter_mut()
+            .find(|c| c.id == league)
+            .unwrap();
+        table.fixtures.pop().unwrap();
+
+        let records = SeasonRecords::of(played, &world, LAST_SEASON);
+
+        assert_eq!(records.clubs.len(), world.teams.len() - clubs.len());
+        assert!(records.clubs.iter().all(|(club, _)| !clubs.contains(club)));
+        assert!(
+            records
+                .players
+                .iter()
+                .all(|(_, row)| !clubs.contains(&row.team_id))
+        );
+        assert!(
+            records
+                .rivals
+                .iter()
+                .all(|(a, b)| !clubs.contains(a) && !clubs.contains(b))
+        );
+        assert!(!records.awards.is_empty());
+        assert!(
+            records
+                .awards
+                .iter()
+                .all(|award| award.competition_id.as_ref() != Some(&league))
+        );
     }
 
     /// Given a world whose author wrote one English club's record of the last season

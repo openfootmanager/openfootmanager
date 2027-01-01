@@ -122,7 +122,7 @@ where
     P: FnMut(Progress),
 {
     let today = game.clock.today();
-    let Some(first) = next_unplayed_day(game, None, today) else {
+    let Some(first) = next_unplayed_day(game, None, Some(today)) else {
         return;
     };
     let days = first..today;
@@ -141,13 +141,13 @@ where
             super::play_club_matches_due(game, &date.to_iso(), squads, on_capture);
             as_they_came.put_back(game);
             game.news.clear();
-            next = next_unplayed_day(game, date.previous_day(), today);
+            next = next_unplayed_day(game, date.previous_day(), Some(today));
             if next != Some(date) {
                 break;
             }
         }
         if next == Some(date) {
-            next = next_unplayed_day(game, Some(date), today);
+            next = next_unplayed_day(game, Some(date), Some(today));
         }
         days_played = days_in(&(first..date)) + 1;
         on_progress(Progress {
@@ -165,17 +165,17 @@ where
     set_aside.put_back(game);
 }
 
-/// Plays every club match of `days` on `game`, a copy of the world whose calendar was set back to a
+/// Plays every club match from `first` on `game`, a copy of the world whose calendar was set back to a
 /// season before the career, the rounds the cups draw on the way included. Only the days with a match
 /// are visited, and the clock ends on the last of them.
 ///
 /// The players are those of the opening day, so the season must not wear them down, and no club signs
 /// anybody. No board judges the results. The matches keep their reports and lose their events.
 /// `on_day` hears of each day once its matches are over.
-pub(crate) fn play_past_season(game: &mut Game, days: Range<Day>, on_day: &mut impl FnMut(Day)) {
+pub(crate) fn play_past_season(game: &mut Game, first: Day, on_day: &mut impl FnMut(Day)) {
     let as_they_came = AsTheyCame::of(game);
     game.board = Default::default();
-    let mut next = Some(days.start);
+    let mut next = Some(first);
     while let Some(date) = next {
         game.clock.current_date = date.noon().into();
         play_matches(game, SquadsAtKickOff::AsTheyStand, &mut |_: StatsState| {});
@@ -189,13 +189,17 @@ pub(crate) fn play_past_season(game: &mut Game, days: Range<Day>, on_day: &mut i
         );
         game.news.clear();
         on_day(date);
-        next = next_unplayed_day(game, Some(date), days.end);
+        // A draw or postponement can extend the calendar beyond its previous last match.
+        next = next_unplayed_day(game, Some(date), None);
     }
 }
 
-/// The first day after `after`, and before `end`, on which a club match is still to be played.
-pub(crate) fn next_unplayed_day(game: &Game, after: Option<Day>, end: Day) -> Option<Day> {
-    let eve = end.previous_day()?;
+/// The first day after `after`, and before `end` if given, on which a club match is still to be played.
+pub(crate) fn next_unplayed_day(game: &Game, after: Option<Day>, end: Option<Day>) -> Option<Day> {
+    let eve = match end {
+        Some(end) => end.previous_day()?,
+        None => Day::MAX,
+    };
     game.competitions_in_play()
         .iter()
         .filter(|competition| !is_national_team_competition(competition))
