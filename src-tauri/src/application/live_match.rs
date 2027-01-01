@@ -136,7 +136,7 @@ pub fn finish_observed_live_match(
             }
             // In case the date or the clock moved under an open match. The session has already been
             // taken, so refusing its result leaves today playable and the slot free.
-            let played_on = game.clock.current_date.format("%Y-%m-%d").to_string();
+            let played_on = game.clock.today().to_iso();
             ensure_fixture_due_today(fixture, &played_on)?;
 
             // `fixture_index` belongs to the session's competition (possibly
@@ -378,7 +378,7 @@ fn start_selected_fixture(
     fixture_id: Option<&str>,
     captures: &mut Vec<domain::stats::StatsState>,
 ) -> Result<(engine::MatchSnapshot, live_match_manager::LiveMatchSession), String> {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let (fixture_index, swapped_league) =
         resolve_fixture_for_start(game, fixture_index, competition_id, fixture_id, &today)?;
 

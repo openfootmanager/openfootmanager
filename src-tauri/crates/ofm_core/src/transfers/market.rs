@@ -611,7 +611,7 @@ mod tests {
     #[test]
     fn the_market_draws_its_turns_from_its_own_stream() {
         let game = competing_clubs();
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let mut drawn = ["a", "b", "c", "s"];
         drawn.shuffle(&mut game.rng_for("transfers/buyer-order", &today));
 
@@ -704,7 +704,7 @@ mod tests {
     /// has bid.
     fn new_years_day(mut game: Game, finish: fn(&mut Game)) -> Game {
         let eve = domain::date::Day::from_ymd(2025, 12, 31).unwrap();
-        game.clock.current_date = eve.noon().into();
+        game.clock.current_date = eve.noon();
         game.players[0].ovr = 50;
         game.players[0].market_value = 100_000;
 

@@ -8,6 +8,11 @@ use crate::player::{PlayerSeasonStats, Position};
 pub struct WorldHistoryArchive {
     #[serde(default)]
     pub rivalries: Vec<WorldRivalry>,
+    /// Season, champion and runner-up of each generated rivalry until the first club is chosen.
+    /// A season that reopens may have strengthened an older rivalry.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[ts(skip)]
+    pub generated_rivalry_finishes: Vec<(u32, String, String)>,
     #[serde(default)]
     pub season_awards: Vec<HistoricalSeasonAwardsRecord>,
     #[serde(default)]
@@ -70,7 +75,8 @@ pub struct DepartedContender {
     /// The date he left, YYYY-MM-DD.
     pub left_on: String,
     /// How many of the players still in the game come before him in the roster. Two level on an
-    /// award are separated by that order, which leaving must not change.
+    /// award other than those for goals and assists are separated by that order, which leaving must
+    /// not change.
     pub players_ahead: u32,
 }
 

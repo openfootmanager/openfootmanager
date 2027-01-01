@@ -31,7 +31,12 @@ fn world(competitions: Vec<League>) -> Game {
 
 fn read_zones(game: &Game) -> Vec<Value> {
     let payload = serde_json::to_value(game).unwrap();
-    let slice = serde_json::to_value(query_competitions(game, &CompetitionsQuery {})).unwrap();
+    let slice = serde_json::to_value(query_competitions(
+        game,
+        &Default::default(),
+        &CompetitionsQuery {},
+    ))
+    .unwrap();
     assert_eq!(payload["competitions"], slice["competitions"]);
     let rows = payload["competitions"].as_array().unwrap();
     assert_eq!(rows.len(), game.competitions.len());
@@ -43,7 +48,7 @@ fn renew(game: &mut Game) {
 }
 
 fn renew_in_year(game: &mut Game, year: i32) {
-    game.clock.current_date = Day::from_ymd(year, 5, 20).unwrap().noon().into();
+    game.clock.current_date = Day::from_ymd(year, 5, 20).unwrap().noon();
     let anchor = Day::from_ymd(year, 8, 1).unwrap().noon();
     regenerate_competitions_for_new_season(game, year as u32, anchor);
 }

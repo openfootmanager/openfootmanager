@@ -397,7 +397,7 @@ mod tests {
     }
 
     fn make_game() -> Game {
-        let clock = GameClock::at(Day::from_ymd(2026, 7, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Alex".to_string(),

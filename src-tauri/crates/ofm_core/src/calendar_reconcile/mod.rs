@@ -13,6 +13,7 @@ mod tests;
 use crate::calendar_booking::{Booking, Layer, Occupancy, rest_horizon};
 use crate::knockout_dates::candidate_days;
 use domain::date::Day;
+use domain::edition_archive::CompletedEdition;
 use domain::league::{Fixture, FixtureStatus, League, Postponement, RescheduleReason};
 use std::collections::{BTreeSet, HashMap};
 
@@ -200,6 +201,46 @@ impl<'a> Settling<'a> {
         self.settled.insert(item.key(), date);
     }
 
+    /// Books the last matches of the `finished` editions. A renewed competition no longer holds
+    /// them, and its clubs still need their rest after them.
+    ///
+    /// Only the newest edition of each competition can have one. An edition is archived with all its
+    /// played matches, and the next one opens after a break far longer than the rest window, so by
+    /// the time that one is archived too, nothing in the one before it is recent. The day it was
+    /// completed can't tell: for a league it is that of the last match that counts for the table,
+    /// and a playoff can follow it.
+    fn book_finished_editions(&mut self, finished: &'a [CompletedEdition]) {
+        let horizon = rest_horizon(self.today);
+        let mut newest: HashMap<&str, &CompletedEdition> = HashMap::new();
+        for edition in finished {
+            let kept = newest.entry(&edition.competition_id).or_insert(edition);
+            if edition.season > kept.season {
+                *kept = edition;
+            }
+        }
+        for edition in newest.into_values() {
+            for fixture in &edition.fixtures {
+                let layer = Layer::of(&fixture.competition);
+                if layer == Layer::International || fixture.status != FixtureStatus::Completed {
+                    continue;
+                }
+                let Some(date) = Day::parse_lenient(&fixture.date).filter(|day| *day >= horizon)
+                else {
+                    continue;
+                };
+                let booking = Booking {
+                    competition_id: &edition.competition_id,
+                    fixture_id: &fixture.id,
+                    layer,
+                };
+                self.occupancy
+                    .book_firm(&fixture.home_team_id, booking, date);
+                self.occupancy
+                    .book_firm(&fixture.away_team_id, booking, date);
+            }
+        }
+    }
+
     /// A knockout match cannot be played before the last match of the round that feeds it, plus
     /// the cup's round gap.
     fn not_before(&self, item: &Item<'a>) -> Day {
@@ -282,6 +323,16 @@ pub fn plan(
     blackout: &BTreeSet<Day>,
     today: Day,
 ) -> Result<Plan, ReconcileError> {
+    plan_after(competitions, &[], blackout, today)
+}
+
+/// As [`plan`], for clubs that may have played their last matches in one of the `finished` editions.
+fn plan_after(
+    competitions: &[League],
+    finished: &[CompletedEdition],
+    blackout: &BTreeSet<Day>,
+    today: Day,
+) -> Result<Plan, ReconcileError> {
     let rounds = round_index(competitions);
     let items = collect_items(competitions, &rounds, today)?;
     let mut settling = Settling {
@@ -291,6 +342,7 @@ pub fn plan(
         blackout,
         today,
     };
+    settling.book_finished_editions(finished);
     let mut plan = Plan::default();
     let mut shadows_booked = false;
     for item in &items {
@@ -444,20 +496,22 @@ pub fn settle_generated_calendar(
     blackout: &BTreeSet<Day>,
     current_date: Day,
 ) {
-    settle_calendar(competitions, blackout, current_date, |_| false);
+    settle_calendar(competitions, &[], blackout, current_date, |_| false);
 }
 
 /// As [`settle_generated_calendar`], for a calendar part of which the player has already seen:
 /// `was_shown` says which moves leave a date they were shown, and those are recorded as
-/// postponed. Returns exactly those moves, for the caller to announce.
+/// postponed. Returns exactly those moves, for the caller to announce. The `finished` editions have
+/// left the calendar, and their last matches still count for the rest of the clubs that played them.
 pub fn settle_calendar(
     competitions: &mut [League],
+    finished: &[CompletedEdition],
     blackout: &BTreeSet<Day>,
     current_date: Day,
     mut was_shown: impl FnMut(&Move) -> bool,
 ) -> Vec<Move> {
     let yesterday = current_date.previous_day().unwrap_or(current_date);
-    let plan = match plan(competitions, blackout, yesterday) {
+    let plan = match plan_after(competitions, finished, blackout, yesterday) {
         Ok(plan) => plan,
         Err(failure) => {
             log::error!("generated calendar could not be settled: {failure:?}");

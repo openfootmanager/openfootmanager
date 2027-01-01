@@ -72,7 +72,7 @@ describe("Schedule between two seasons", () => {
       command === "get_competitions_view"
         ? {
             ...viewOf(game, ["old"]),
-            active_competition_ids: ["own", "old"],
+            followed_competition_ids: ["own", "old"],
             user_competition_id: "old",
           }
         : null,

@@ -824,6 +824,8 @@ export interface SeasonContextData {
   season_end: string | null;
   /** The end date of a loan that runs to the end of the season. */
   season_loan_end?: string | null;
+  /** Whether that season is over by the new year, as where they play from spring to autumn. */
+  season_over_by_new_year: boolean;
   days_until_season_start: number | null;
   transfer_window: TransferWindowContextData;
   /** Whether the rollover to next season is available now. Decided by the
@@ -965,8 +967,8 @@ export interface GameStateData {
     departed_contenders?: unknown[];
     first_played_season?: number | null;
   };
-  active_region_ids?: string[];
-  active_competition_ids?: string[];
+  followed_region_ids?: string[];
+  followed_competition_ids?: string[];
   league: LeagueData | null;
   scouting_assignments: ScoutingAssignment[];
   youth_scouting_assignments?: YouthScoutingAssignment[];

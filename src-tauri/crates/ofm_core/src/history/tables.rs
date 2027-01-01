@@ -45,9 +45,20 @@ fn historical_league_groups(game: &Game) -> Vec<LeagueGroup> {
             .iter()
             .position(|other| roster_of(other) == roster);
         if let Some(index) = half {
-            if last_match_day(league) > last_match_day(filed_under[index]) {
-                groups[index].competition_id = league.id.clone();
-                groups[index].legs = league_table_legs(league);
+            // The lowest id keeps the shipped Apertura's seed and club order in either listing.
+            let group = &mut groups[index];
+            if league.id < group.key {
+                group.key.clone_from(&league.id);
+                group.team_ids = league_member_ids(league)
+                    .into_iter()
+                    .filter(|id| group.team_ids.iter().any(|member| member.as_str() == *id))
+                    .map(str::to_string)
+                    .collect();
+            }
+            let previous = filed_under[index];
+            if (last_match_day(league), &league.id) > (last_match_day(previous), &previous.id) {
+                group.competition_id.clone_from(&league.id);
+                group.legs = league_table_legs(league);
                 filed_under[index] = league;
             }
             continue;
@@ -352,7 +363,7 @@ mod tests {
     fn historical_standings_use_per_league_match_counts() {
         use domain::league::{League, StandingEntry};
 
-        let clock = GameClock::at(Day::from_ymd(2032, 7, 1).unwrap().midnight());
+        let clock = GameClock::new(Day::from_ymd(2032, 7, 1).unwrap().midnight());
         let manager = Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),
@@ -540,7 +551,7 @@ mod tests {
     #[test]
     fn a_clubs_place_in_the_past_is_its_place_in_its_own_league() {
         use domain::league::League;
-        let clock = GameClock::at(Day::from_ymd(2032, 7, 1).unwrap().midnight());
+        let clock = GameClock::new(Day::from_ymd(2032, 7, 1).unwrap().midnight());
         let manager = Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),
@@ -807,6 +818,50 @@ mod tests {
             ..Default::default()
         });
         half
+    }
+
+    /// Given two halves listing the same clubs in opposite orders, when the file lists the
+    /// closing half first, then every older table still uses the opening half's draw.
+    #[test]
+    fn reversing_the_halves_keeps_the_same_past_tables() {
+        let mut game = make_game();
+        let opening = half_season("apertura", "2032-06-20");
+        let mut closing = half_season("clausura", "2032-12-20");
+        closing.participant_ids.reverse();
+        game.competitions = vec![opening, closing];
+        let mut reversed = game.clone();
+        reversed.competitions.reverse();
+
+        generate_past_tables(&mut game, 2032, 9);
+        generate_past_tables(&mut reversed, 2032, 9);
+
+        assert_eq!(group_members(&reversed), group_members(&game));
+        assert_eq!(group_members(&game)[0].0, "apertura");
+        assert_eq!(game.teams[0].history.len(), 9);
+        for (club, other) in game.teams.iter().zip(&reversed.teams) {
+            assert_eq!(club.history, other.history);
+        }
+    }
+
+    /// Given halves with the same last day, when their order changes,
+    /// then the same competition gets the final table.
+    #[test]
+    fn halves_ending_together_have_one_stable_final_table() {
+        let mut game = make_game();
+        game.competitions = vec![
+            half_season("one", "2032-12-20"),
+            half_season("two", "2032-12-20"),
+        ];
+        let mut reversed = game.clone();
+        reversed.competitions.reverse();
+
+        generate_past_tables(&mut game, 2032, 1);
+        generate_past_tables(&mut reversed, 2032, 1);
+
+        assert_eq!(
+            game.teams[0].history[0].competition_id,
+            reversed.teams[0].history[0].competition_id
+        );
     }
 
     /// Given an Apertura that ends in June and a Clausura that ends in December, over the same clubs

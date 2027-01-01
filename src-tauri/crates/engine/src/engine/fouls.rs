@@ -121,9 +121,7 @@ pub(super) fn resolve_penalty<R: Rng>(
     );
     let gk = snap_player(ctx, att_side.opposite(), Position::Goalkeeper, rng);
 
-    let shoot_skill = (taker.shooting as f64 + taker.decisions as f64) / 2.0;
-    let gk_skill = (gk.positioning as f64 + gk.decisions as f64) / 2.0;
-    let conversion = (0.75 + (shoot_skill - gk_skill) / 300.0).clamp(0.55, 0.92);
+    let conversion = taker.in_match_penalty_chance(&gk);
     let zone = Zone::attacking_box(att_side);
 
     if rng.random_range(0.0..1.0f64) < conversion {
@@ -141,10 +139,60 @@ pub(super) fn resolve_penalty<R: Rng>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::full_side;
+    use crate::live_match::LiveMatchState;
+    use crate::test_support::{full_side, side_with_two_penalty_takers};
     use crate::types::MatchConfig;
     use rand::SeedableRng;
     use rand::rngs::StdRng;
+
+    /// Given two forwards with opposite strengths in composure and decisions and a keeper rated 65,
+    /// When the live and instant engines take the same penalties,
+    /// Then both give the calmer forward an 80% chance and the other a 70% chance.
+    #[test]
+    fn live_and_instant_penalties_give_each_forward_the_same_chance() {
+        let home = side_with_two_penalty_takers();
+        let mut away = full_side("a");
+        away.players[0].positioning = 80;
+        away.players[0].decisions = 50;
+        let config = MatchConfig::default();
+        let mut instant = MatchContext::new(&home, &away, &config);
+        let mut live = LiveMatchState::new(
+            home.clone(),
+            away.clone(),
+            config.clone(),
+            vec![],
+            vec![],
+            false,
+        );
+        let mut draws = StdRng::seed_from_u64(1894);
+        let mut live_rng = StdRng::seed_from_u64(1894);
+        let mut instant_rng = StdRng::seed_from_u64(1894);
+        let mut saw_deciding_draw = false;
+
+        for minute in 1..=120 {
+            let (taker, chance) =
+                [("h_fwd0", 0.80), ("h_fwd1", 0.70)][draws.random_range(0..2usize)];
+            // Even a lone keeper takes a draw before the kick.
+            let _ = draws.random_range(0..1usize);
+            let roll = draws.random_range(0.0..1.0f64);
+            saw_deciding_draw |= (0.70..0.80).contains(&roll);
+            let expected = if roll < chance {
+                EventType::PenaltyGoal
+            } else {
+                EventType::PenaltyMiss
+            };
+
+            let kick = live.resolve_in_match_penalty(minute, Side::Home, &mut live_rng);
+            resolve_penalty(&mut instant, minute, Side::Home, &mut instant_rng);
+            for event in [&kick[0], instant.events.last().unwrap()] {
+                assert_eq!(event.player_id.as_deref(), Some(taker), "kick {minute}");
+                assert_eq!(event.event_type, expected, "kick {minute} by {taker}");
+            }
+        }
+        assert!(saw_deciding_draw, "no draw separated the two chances");
+        assert_eq!(live_rng, draws);
+        assert_eq!(instant_rng, draws);
+    }
 
     /// Given a dismissed keeper and one defender as good as him in goal,
     /// when the away side takes penalties, then it faces that defender every time.

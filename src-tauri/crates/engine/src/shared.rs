@@ -136,6 +136,15 @@ impl PlayerSnap {
     pub fn has_trait(&self, name: &str) -> bool {
         self.traits.iter().any(|t| t == name)
     }
+
+    pub(crate) fn penalty_skill(&self) -> f64 {
+        (f64::from(self.shooting) + f64::from(self.composure)) / 2.0
+    }
+
+    pub(crate) fn in_match_penalty_chance(&self, keeper: &Self) -> f64 {
+        let keeper_skill = (f64::from(keeper.positioning) + f64::from(keeper.decisions)) / 2.0;
+        (0.75 + (self.penalty_skill() - keeper_skill) / 300.0).clamp(0.55, 0.92)
+    }
 }
 
 /// Only a stand-in needs naming on a save. Keeping the usual event unchanged
@@ -175,8 +184,6 @@ pub(crate) enum TraitContext {
     Midfield,
 }
 
-/// Compute a multiplicative trait bonus for a specific action context.
-/// Returns a modifier >= 1.0 (bonus) based on relevant traits.
 /// Pick a player from `players`, preferring `preferred` and skipping anyone
 /// already sent off. `None` only when the side has nobody at all.
 ///
@@ -470,6 +477,8 @@ pub(crate) fn rating_factor(familiarity: f64, morale_factor: f64) -> f64 {
     familiarity * clamp_morale_factor(morale_factor)
 }
 
+/// Matching traits multiply the action's base value. The factor can fall below
+/// 1.0 because CoolHead reduces the chance of a foul.
 pub(crate) fn trait_bonus(snap: &PlayerSnap, context: TraitContext) -> f64 {
     let mut bonus = 1.0;
     match context {

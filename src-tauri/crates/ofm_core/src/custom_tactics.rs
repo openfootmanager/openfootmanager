@@ -440,7 +440,7 @@ mod tests {
     use domain::manager::Manager;
 
     fn game() -> Game {
-        let clock = GameClock::at(Day::from_ymd(2031, 7, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2031, 7, 1).unwrap().noon());
         let manager = Manager::new(
             "m".into(),
             "A".into(),
@@ -698,7 +698,7 @@ mod whole_tactic_tests {
 
     /// A club managed by the player with sixteen players: "s0".."s10" and "b0".."b4".
     fn game() -> Game {
-        let clock = GameClock::at(Day::from_ymd(2031, 7, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2031, 7, 1).unwrap().noon());
         let players = eleven("s")
             .into_iter()
             .chain((0..5).map(|n| format!("b{n}")))

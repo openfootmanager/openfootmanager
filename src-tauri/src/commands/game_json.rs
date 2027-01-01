@@ -36,7 +36,7 @@ mod tests {
     use ofm_core::state::StateManager;
 
     fn game() -> Game {
-        let clock = GameClock::at(Day::from_ymd(2031, 7, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2031, 7, 1).unwrap().noon());
         let manager = Manager::new(
             "m".into(),
             "A".into(),

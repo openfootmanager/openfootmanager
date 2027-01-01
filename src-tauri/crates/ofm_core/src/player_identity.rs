@@ -900,7 +900,7 @@ mod tests {
             .traits
             .retain(|t| *t != domain::player::PlayerTrait::Wonderkid);
         let mut game = Game::new(
-            GameClock::new(start.midnight().into()),
+            GameClock::new(start.midnight()),
             make_manager(),
             vec![make_team()],
             vec![prospect],
@@ -911,7 +911,7 @@ mod tests {
         upgrade_game_player_identities(&mut game);
 
         let player = &game.players[0];
-        let age = domain::age::playing_age(start.into(), &player.date_of_birth);
+        let age = domain::age::playing_age(start, &player.date_of_birth);
         assert!(
             player.ovr < 71,
             "the fixture must re-rate him well below his ceiling"
@@ -932,7 +932,7 @@ mod tests {
     #[test]
     fn upgrade_game_player_identities_uses_team_slot_context() {
         let start = Day::from_ymd(2026, 7, 1).unwrap();
-        let clock = GameClock::new(start.midnight().into());
+        let clock = GameClock::new(start.midnight());
         let mut team = make_team();
         team.formation = "4-4-2".to_string();
         team.starting_xi_ids = vec![

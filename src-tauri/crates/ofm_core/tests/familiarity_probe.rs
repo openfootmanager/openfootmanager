@@ -52,7 +52,7 @@ fn england(seed: u64) -> Game {
         "England".into(),
     );
     let mut game = Game::new(
-        GameClock::new(start.into()),
+        GameClock::new(start),
         manager,
         world.teams,
         world.players,

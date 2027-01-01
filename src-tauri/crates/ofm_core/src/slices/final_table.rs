@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use domain::league::{Fixture, League};
+use domain::stats::StatsState;
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -10,6 +11,7 @@ use crate::end_of_season::{FinalTable, final_table_on_show};
 use crate::game::Game;
 use crate::promotion::TableZones;
 use crate::slices::player_names::{PlayerNameEntry, scorer_names};
+use crate::slices::top_scorers::{Edition, TopScorer, top_scorers};
 
 /// A league as its last season ended, and the day its new one starts.
 #[derive(Debug, Serialize, TS)]
@@ -24,12 +26,15 @@ pub struct FinalTableView {
     pub new_season_starts_on: String,
     /// The names of the players who scored in it.
     pub player_names: BTreeMap<String, PlayerNameEntry>,
+    /// Its leading scorers, the best first.
+    pub top_scorers: Vec<TopScorer>,
 }
 
 /// The final table `competition_id` shows today (`end_of_season::final_table_on_show`), or `None`
-/// when it shows its own.
+/// when it shows its own. `history` separates scorers who are level (`top_scorers`).
 pub fn query_final_table(
     game: &Game,
+    history: &StatsState,
     competition_id: &str,
 ) -> Result<Option<FinalTableView>, String> {
     let competitions = game.competitions_in_play();
@@ -38,11 +43,19 @@ pub fn query_final_table(
         .find(|competition| competition.id == competition_id)
         .ok_or("be.error.competitionNotFound")?;
     let table = final_table_on_show(competition, competitions, &game.edition_archive);
-    Ok(table.map(|table| FinalTableView {
-        zones: table.zones(competitions),
-        player_names: scorer_names(game, &table.edition.fixtures),
-        competition: as_it_ended(&table),
-        new_season_starts_on: table.new_season_starts_on,
+    Ok(table.map(|table| {
+        let edition = Edition {
+            season: table.edition.season,
+            fixtures: &table.edition.fixtures,
+        };
+        let player_names = scorer_names(game, edition.fixtures);
+        FinalTableView {
+            zones: table.zones(competitions),
+            top_scorers: top_scorers(&[edition], &player_names, history).remove(0),
+            player_names,
+            competition: as_it_ended(&table),
+            new_season_starts_on: table.new_season_starts_on,
+        }
     }))
 }
 
@@ -129,7 +142,7 @@ mod tests {
             "1980-01-01".into(),
             "GB".into(),
         );
-        let clock = GameClock::at(Day::from_ymd(2033, 12, 5).expect("a date").noon());
+        let clock = GameClock::new(Day::from_ymd(2033, 12, 5).expect("a date").noon());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         game.competitions = vec![renewed(&edition, (2034, 4, 15))];
         game.edition_archive = vec![edition].into();
@@ -149,7 +162,7 @@ mod tests {
         let game = the_morning_after();
         let edition = &game.edition_archive[0];
 
-        let view = query_final_table(&game, "br-d1")
+        let view = query_final_table(&game, &StatsState::default(), "br-d1")
             .expect("a known league")
             .expect("last season's table");
 
@@ -162,6 +175,7 @@ mod tests {
         assert_eq!(results().count(), edition.fixtures.len());
         assert!(results().all(|result| result.report.is_none()));
         assert_eq!(view.player_names["scorer"].full_name, "Ana Gol");
+        assert_eq!(view.top_scorers[0].player_id, "scorer");
         assert_eq!(view.new_season_starts_on, "2034-04-15");
     }
 
@@ -172,7 +186,8 @@ mod tests {
     fn tournaments_is_told_which_leagues_show_a_final_table() {
         let mut game = the_morning_after();
         let listed = |game: &Game| {
-            query_competitions(game, &CompetitionsQuery {}).final_table_competition_ids
+            query_competitions(game, &StatsState::default(), &CompetitionsQuery {})
+                .final_table_competition_ids
         };
 
         let before = listed(&game);
@@ -205,7 +220,7 @@ mod tests {
             team_name: "Club".into(),
         }];
 
-        let league = query_final_table(&game, "br-d1")
+        let league = query_final_table(&game, &StatsState::default(), "br-d1")
             .expect("a known league")
             .expect("last season's table")
             .competition;
@@ -232,7 +247,7 @@ mod tests {
         }];
         game.edition_archive = vec![edition].into();
 
-        let league = query_final_table(&game, "br-d1")
+        let league = query_final_table(&game, &StatsState::default(), "br-d1")
             .expect("a known league")
             .expect("last season's table")
             .competition;
@@ -255,7 +270,7 @@ mod tests {
         }];
         game.edition_archive = vec![edition].into();
 
-        let view = query_final_table(&game, "br-d1")
+        let view = query_final_table(&game, &StatsState::default(), "br-d1")
             .expect("a known league")
             .expect("last season's table");
 
@@ -292,8 +307,10 @@ mod tests {
             ..Default::default()
         }];
         game.competitions.insert(0, above);
-        let opens_on =
-            |game: &Game| query_competitions(game, &CompetitionsQuery {}).user_competition_id;
+        let opens_on = |game: &Game| {
+            query_competitions(game, &StatsState::default(), &CompetitionsQuery {})
+                .user_competition_id
+        };
 
         let before = opens_on(&game);
         game.competitions[0].fixtures[0].status = FixtureStatus::Completed;
@@ -308,8 +325,8 @@ mod tests {
     /// Then it is refused as an unknown competition
     #[test]
     fn an_unknown_leagues_final_table_is_refused() {
-        let refusal =
-            query_final_table(&the_morning_after(), "elsewhere").map(|table| table.is_some());
+        let refusal = query_final_table(&the_morning_after(), &StatsState::default(), "elsewhere")
+            .map(|table| table.is_some());
 
         assert_eq!(refusal, Err("be.error.competitionNotFound".to_string()));
     }

@@ -29,7 +29,7 @@ fn clubs_only(game: &Game) -> String {
         .filter(|player| {
             !player.retired
                 && player.team_id.is_some()
-                && age_on_or_unknown(on.into(), &player.date_of_birth) >= SENIOR_MIN_AGE
+                && age_on_or_unknown(on, &player.date_of_birth) >= SENIOR_MIN_AGE
         })
         .map(|player| player.ovr)
         .collect();

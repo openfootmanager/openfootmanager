@@ -175,8 +175,8 @@ fn a_club_in_an_unfollowed_competition_does_not_train_on_its_matchday() {
     add_idle_club(&mut game, "unfollowed_home", 50);
     add_idle_club(&mut game, "unfollowed_away", 50);
 
-    let active = game.league.clone().expect("the fixture's league");
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let followed = game.league.clone().expect("the fixture's league");
+    let today = game.clock.today().to_iso();
     let unfollowed = League {
         id: "unfollowed_league".to_string(),
         name: "Somewhere Else".to_string(),
@@ -197,8 +197,8 @@ fn a_club_in_an_unfollowed_competition_does_not_train_on_its_matchday() {
         ],
         ..Default::default()
     };
-    game.active_competition_ids = vec![active.id.clone()];
-    game.competitions = vec![active, unfollowed];
+    game.followed_competition_ids = vec![followed.id.clone()];
+    game.competitions = vec![followed, unfollowed];
     let before = condition_of(&game, "unfollowed_home");
 
     // 2025-06-15 is a Sunday: a rest day on every schedule, which restores condition for a club that
@@ -330,7 +330,7 @@ fn simulate_other_matches_settles_knockout_draws_with_shootout() {
                 completed: false,
             }];
         }
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         turn::simulate_other_matches(&mut game, &today, None);
 
         let result = game.league.as_ref().unwrap().fixtures[0]
@@ -378,7 +378,7 @@ fn a_level_league_match_nobody_watches_ends_at_full_time() {
         !game.league.as_ref().unwrap().is_knockout_fixture("fix1"),
         "the fixture must be a league match for this to prove anything"
     );
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let mut draws = 0;
     for attempt in 0..200 {
         let mut game = game.clone();

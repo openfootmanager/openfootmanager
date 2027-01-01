@@ -183,7 +183,7 @@ mod tests {
     }
 
     fn game_with_user_competition() -> Game {
-        let clock = GameClock::at(Day::from_ymd(2026, 8, 11).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 11).unwrap().noon());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "A".to_string(),
@@ -360,7 +360,7 @@ mod tests {
     }
 
     fn game_with_wc() -> Game {
-        let clock = GameClock::at(Day::from_ymd(2026, 7, 15).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 15).unwrap().noon());
         let manager = Manager::new(
             "mgr".to_string(),
             "A".to_string(),

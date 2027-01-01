@@ -4,7 +4,7 @@
 //!
 //! * `BOARD_FIT_MATCH`, one per league match: both clubs' Club OVR as the match day opens (the
 //!   players available that day, and the full squad), the board stint each club's manager was on,
-//!   how the match was settled (`engine`, with a match report, or `scoreline`), and the score.
+//!   whether the result has a match report (`engine`) or lacks one (`scoreline`), and the score.
 //! * `BOARD_FIT_EDITION`, one per club and closed league edition: the board's stored forecast
 //!   (`game.board.forecasts`), the club's reputation when the forecast was issued and when the
 //!   season ended, and where it finished.
@@ -134,7 +134,7 @@ impl BoardFitRows {
     /// the turn processes next: the clock moves on at the end of each day, before the observer
     /// sees it.
     fn read_the_day_that_opens(&mut self, game: &Game) {
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let fixtures: Vec<(&League, &Fixture)> = measured_leagues(game)
             .flat_map(|league| league.fixtures.iter().map(move |fixture| (league, fixture)))
             .filter(|(_, fixture)| {
@@ -187,13 +187,13 @@ impl BoardFitRows {
                     .get(&(league.id.clone(), league.season, fixture.id.clone()))
                     .copied()
                     .unwrap_or_default();
-                let mechanism = if result.report.is_some() {
+                let report_label = if result.report.is_some() {
                     "engine"
                 } else {
                     "scoreline"
                 };
                 rows.push(format!(
-                    "BOARD_FIT_MATCH seed={} scope={} season={season} comp={} edition={} fixture={} date={} home={} away={} today_home={} today_away={} full_home={} full_away={} stint_home={} stint_away={} mechanism={mechanism} score={}-{}",
+                    "BOARD_FIT_MATCH seed={} scope={} season={season} comp={} edition={} fixture={} date={} home={} away={} today_home={} today_away={} full_home={} full_away={} stint_home={} stint_away={} mechanism={report_label} score={}-{}",
                     self.seed,
                     self.scope,
                     league.id,
@@ -303,8 +303,8 @@ impl SeasonObserver for BoardFitRows {
 #[cfg(test)]
 mod tests {
     use super::{BoardFitRows, has_match_and_edition_rows};
-    use chrono::{TimeZone, Utc};
     use domain::board::{ClubEditionForecast, Settlement, Stint};
+    use domain::date::Day;
     use domain::league::{
         CompactMatchReport, CompactTeamMatchStats, Fixture, FixtureCompetition, FixtureStatus,
         League, MatchResult,
@@ -423,7 +423,7 @@ mod tests {
     }
 
     fn game(teams: Vec<Team>, players: Vec<Player>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 9, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 9, 1).unwrap().noon());
         let manager = Manager::new(
             "mgr".to_string(),
             "A".to_string(),
@@ -468,12 +468,12 @@ mod tests {
         }
     }
 
-    fn complete(fixture: &mut Fixture, home_goals: u8, away_goals: u8, engine: bool) {
+    fn complete(fixture: &mut Fixture, home_goals: u8, away_goals: u8, has_report: bool) {
         fixture.status = FixtureStatus::Completed;
         fixture.result = Some(MatchResult {
             home_goals,
             away_goals,
-            report: engine.then(|| CompactMatchReport {
+            report: has_report.then(|| CompactMatchReport {
                 total_minutes: 90,
                 home_stats: stats(),
                 away_stats: stats(),
@@ -483,10 +483,9 @@ mod tests {
         });
     }
 
-    /// Given a league fixture whose match day opens with both squads rated and one manager in post
-    /// When the result is recorded and the day's range comes to a close
-    /// Then the match row names the fixture, both kick-off ratings, the open stint and the score,
-    ///      and marks scoreline-settled and engine matches by their mechanism
+    /// Given two league fixtures, one result with a report and one without
+    /// When the squads change after kick-off and the match rows are recorded
+    /// Then the rows keep the kick-off ratings, stint and scores and show which result has a report
     #[test]
     fn a_match_row_records_the_kick_off_ratings_stint_and_result() {
         let mut home = club("home", 500);
@@ -504,7 +503,7 @@ mod tests {
             started_on: "2026-07-01".to_string(),
             ..Stint::default()
         });
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let mut season = league("eng-1", 1, &["home", "away"]);
         season.fixtures = vec![
             scheduled("fx-scoreline", "eng-1", &today, "home", "away"),
@@ -540,38 +539,39 @@ mod tests {
             .filter(|row| row.starts_with("BOARD_FIT_MATCH "))
             .collect();
         assert_eq!(match_rows.len(), 2, "{:?}", rows.rows);
-        let scoreline = match_rows[0];
+        let without_report = match_rows[0];
         assert!(
-            scoreline.contains(&format!(
+            without_report.contains(&format!(
                 "seed=7 scope=everything season=1 comp=eng-1 edition=1 fixture=fx-scoreline date={today} home=home away=away"
             )),
-            "{scoreline}"
+            "{without_report}"
         );
         assert!(
-            scoreline.contains(&format!("today_home={home_today:.4}")),
-            "{scoreline}"
+            without_report.contains(&format!("today_home={home_today:.4}")),
+            "{without_report}"
         );
         assert!(
-            scoreline.contains(&format!("today_away={away_today:.4}")),
-            "{scoreline}"
+            without_report.contains(&format!("today_away={away_today:.4}")),
+            "{without_report}"
         );
         assert!(
-            scoreline.contains(&format!("full_home={home_full:.4}")),
-            "{scoreline}"
+            without_report.contains(&format!("full_home={home_full:.4}")),
+            "{without_report}"
         );
         assert!(
-            scoreline.contains(&format!("full_away={away_full:.4}")),
-            "{scoreline}"
+            without_report.contains(&format!("full_away={away_full:.4}")),
+            "{without_report}"
         );
-        assert!(scoreline.contains("stint_home=9"), "{scoreline}");
+        assert!(without_report.contains("stint_home=9"), "{without_report}");
         assert!(
-            scoreline.contains("mechanism=scoreline score=2-1"),
-            "{scoreline}"
+            without_report.contains("mechanism=scoreline score=2-1"),
+            "{without_report}"
         );
-        let engine = match_rows[1];
+        let with_report = match_rows[1];
         assert!(
-            engine.contains("fixture=fx-engine") && engine.contains("mechanism=engine score=0-0"),
-            "{engine}"
+            with_report.contains("fixture=fx-engine")
+                && with_report.contains("mechanism=engine score=0-0"),
+            "{with_report}"
         );
     }
 

@@ -896,7 +896,7 @@ mod tests {
     #[test]
     fn registering_a_transfer_preserves_both_league_stints() {
         let mut game = pending_transfer_game(true);
-        game.clock.current_date = Day::from_ymd(2026, 1, 12).unwrap().noon().into();
+        game.clock.current_date = Day::from_ymd(2026, 1, 12).unwrap().noon();
         let expected = serde_json::json!({
             "division-a": PlayerSeasonStats { goals: 10, clean_sheets: 2, appearances: 12, ..Default::default() },
             "division-b": PlayerSeasonStats { goals: 2, appearances: 4, ..Default::default() }
@@ -921,7 +921,7 @@ mod tests {
     #[test]
     fn a_completed_sale_closes_the_sellers_stint() {
         let mut game = pending_transfer_game(true);
-        game.clock.current_date = Day::from_ymd(2026, 1, 12).unwrap().noon().into();
+        game.clock.current_date = Day::from_ymd(2026, 1, 12).unwrap().noon();
         game.players[0].stats.appearances = 12;
         game.players[0].stats.goals = 3;
         game.players[0].stats.assists = 1;
@@ -1114,7 +1114,7 @@ mod tests {
         let today = game.clock.today();
         crate::aging::apply_seasonal_aging(
             &mut game,
-            today.into(),
+            today,
             2025,
             crate::end_of_season::RunAt::SeasonEnd,
         );
@@ -1235,7 +1235,7 @@ mod tests {
         let today = game.clock.today();
         crate::aging::apply_seasonal_aging(
             &mut game,
-            today.into(),
+            today,
             2025,
             crate::end_of_season::RunAt::SeasonEnd,
         );
@@ -1248,8 +1248,7 @@ mod tests {
     /// share of the wage: the one requirement of the registration day that no longer holds.
     fn loan_due_with_a_borrower_out_of_wage_room(lender: &str, borrower: &str) -> Game {
         let mut game = with_third_club(pending_loan_game_with(lender, borrower, "2028-06-30"));
-        game.clock =
-            crate::clock::GameClock::new(Day::from_ymd(2026, 1, 20).unwrap().noon().into());
+        game.clock = crate::clock::GameClock::new(Day::from_ymd(2026, 1, 20).unwrap().noon());
         game.teams
             .iter_mut()
             .find(|team| team.id == borrower)
@@ -1338,8 +1337,7 @@ mod tests {
     #[test]
     fn a_lapsed_agreement_is_reported_once() {
         let mut game = release_before_registration(false);
-        game.clock =
-            crate::clock::GameClock::new(Day::from_ymd(2026, 1, 20).unwrap().noon().into());
+        game.clock = crate::clock::GameClock::new(Day::from_ymd(2026, 1, 20).unwrap().noon());
 
         process_pending_transfer_registrations(&mut game);
 
@@ -1643,7 +1641,7 @@ mod acceptance_tests {
         make_transfer_bid(&mut game, "player-award", 2_000_001).unwrap();
         assert_acceptance_notice(&game, "be.msg.transferAgreed.body", "2026-07-02");
         let id = game.messages[0].id.clone();
-        game.clock.current_date = Day::from_ymd(2026, 7, 2).unwrap().noon().into();
+        game.clock.current_date = Day::from_ymd(2026, 7, 2).unwrap().noon();
         game.season_context.transfer_window.status = TransferWindowStatus::Open;
         process_pending_transfer_registrations(&mut game);
         assert_eq!(game.messages.len(), 2);

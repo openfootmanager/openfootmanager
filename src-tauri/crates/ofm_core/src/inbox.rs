@@ -209,7 +209,7 @@ fn upgraded_legacy_key(message: &InboxMessage) -> Option<String> {
 
     let days: i64 = message.i18n_params.get("days")?.parse().ok()?;
     let sent_on = sent_day(&message.date)?;
-    let contract_end = sent_on.add_days(days).to_iso();
+    let contract_end = sent_on.checked_add_days(days)?.to_iso();
     Some(format!(
         "contract_concern_{player_id}_{contract_end}_{stage}"
     ))
@@ -224,7 +224,7 @@ mod tests {
     fn game() -> Game {
         let start = Day::from_ymd(2026, 6, 1).unwrap().midnight();
         Game::new(
-            GameClock::at(start),
+            GameClock::new(start),
             domain::manager::Manager::new(
                 "mgr".to_string(),
                 "Test".to_string(),
@@ -267,6 +267,16 @@ mod tests {
         let mut warning = message("contract_concern_p_final");
         warning.date = "2025-02-29".into();
         warning.i18n_params.insert("days".into(), "1".into());
+        assert_eq!(upgraded_legacy_key(&warning), None);
+    }
+
+    /// Given a damaged warning whose days lead past the calendar, when rebuilding its key, then it
+    /// has no replacement and the save still opens.
+    #[test]
+    fn a_warning_with_impossible_days_has_no_contract_end() {
+        let mut warning = message("contract_concern_p_final");
+        warning.date = "2026-07-01".into();
+        warning.i18n_params.insert("days".into(), "3000000".into());
         assert_eq!(upgraded_legacy_key(&warning), None);
     }
 

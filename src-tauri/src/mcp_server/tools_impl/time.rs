@@ -92,7 +92,7 @@ pub fn time_advance<R: tauri::Runtime>(
         standings: round_summary
             .zip(game)
             .and_then(|(_, game)| standings_update(game)),
-        fired: game.is_some_and(|game| game.manager.team_id.is_none()),
+        fired: matches!(&response.outcome, ModeAdvanceOutcome::Fired { .. }),
         auto_saved: false,
         results,
     };
@@ -322,13 +322,55 @@ mod tests {
         TimeBlocker,
     };
     use crate::application::time_blockers::BlockerSeverity;
+    use crate::commands::game::testkit::make_bootstrap_test_game;
     use crate::commands::wrapper_testkit::WrapperApp;
+    use crate::mcp_server::tools_impl::testkit::McpTestApp;
     use domain::date::Day;
     use domain::league::{League, StandingEntry};
     use domain::manager::Manager;
     use mcp_results::time::SkipToMatchDay;
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
+
+    /// Given a manager without a club, when two days pass,
+    /// then neither day reports a dismissal.
+    #[test]
+    fn a_manager_without_a_club_is_not_told_they_were_fired() {
+        let game = make_bootstrap_test_game();
+        assert!(game.manager.team_id.is_none());
+        let start = game.clock.today();
+        let app = McpTestApp::with_game(game);
+
+        for days in 1..=2 {
+            let day = super::time_advance(app.ctx.clone(), true).unwrap();
+            assert_eq!(app.game().clock.today(), start.add_days(days));
+            assert!(!day.fired);
+            assert!(!day.to_string().contains("You have been fired!"));
+        }
+    }
+
+    /// Given a manager the board sacks today, when today and tomorrow pass,
+    /// then only today's report says they were fired.
+    #[test]
+    fn a_sacking_is_reported_only_on_the_day_it_happens() {
+        let mut game = make_bootstrap_test_game();
+        game.manager.hire(game.teams[0].id.clone());
+        game.teams[0].manager_id = Some(game.manager.id.clone());
+        game.manager.satisfaction = 5;
+        game.manager.warning_stage = 1;
+        let start = game.clock.today();
+        let app = McpTestApp::with_game(game);
+
+        let today = super::time_advance(app.ctx.clone(), true).unwrap();
+        assert!(app.game().manager.team_id.is_none());
+        assert!(today.fired);
+        assert_eq!(today.to_string().matches("You have been fired!").count(), 1);
+
+        let tomorrow = super::time_advance(app.ctx.clone(), true).unwrap();
+        assert_eq!(app.game().clock.today(), start.add_days(2));
+        assert!(!tomorrow.fired);
+        assert!(!tomorrow.to_string().contains("You have been fired!"));
+    }
 
     fn entry(team_id: &str, goals_for: u32, goals_against: u32) -> StandingEntry {
         StandingEntry {
@@ -356,7 +398,7 @@ mod tests {
             "England".to_string(),
         );
         manager.hire("tidy".to_string());
-        let clock = GameClock::at(Day::from_ymd(2030, 9, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2030, 9, 1).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         let mut league = League::new(
             "league".to_string(),
@@ -386,7 +428,7 @@ mod tests {
             "England".to_string(),
         );
         manager.hire("tidy".to_string());
-        let clock = GameClock::at(Day::from_ymd(2030, 9, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2030, 9, 1).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         let mut league = League::new(
             "league".to_string(),
@@ -420,7 +462,7 @@ mod tests {
             "1980-01-01".to_string(),
             "England".to_string(),
         );
-        let clock = GameClock::at(Day::from_ymd(2030, 9, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2030, 9, 1).unwrap().noon());
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
     }
 

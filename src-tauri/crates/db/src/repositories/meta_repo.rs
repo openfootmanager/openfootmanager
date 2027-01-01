@@ -30,10 +30,13 @@ pub struct GameMeta {
     pub source_world_id: String,
     #[serde(default)]
     pub source_world_kind: String,
-    #[serde(default = "default_active_ids_json")]
-    pub active_region_ids_json: String,
-    #[serde(default = "default_active_ids_json")]
-    pub active_competition_ids_json: String,
+    /// `Game::followed_region_ids` and `Game::followed_competition_ids`. Their columns keep the
+    /// older names `active_region_ids_json` and `active_competition_ids_json`: renaming a column
+    /// takes a migration, which would lock older builds out of the save for nothing.
+    #[serde(default = "default_followed_ids_json")]
+    pub followed_region_ids_json: String,
+    #[serde(default = "default_followed_ids_json")]
+    pub followed_competition_ids_json: String,
     #[serde(default = "default_extra_translations_json")]
     pub extra_translations_json: String,
     #[serde(default = "default_package_lockfile_json")]
@@ -127,7 +130,7 @@ fn default_world_format_version() -> u32 {
     2
 }
 
-fn default_active_ids_json() -> String {
+fn default_followed_ids_json() -> String {
     "[]".to_string()
 }
 
@@ -160,8 +163,8 @@ pub fn upsert_meta(conn: &Connection, meta: &GameMeta) -> Result<(), String> {
             meta.app_version,
             meta.source_world_id,
             meta.source_world_kind,
-            meta.active_region_ids_json,
-            meta.active_competition_ids_json,
+            meta.followed_region_ids_json,
+            meta.followed_competition_ids_json,
             meta.extra_translations_json,
             meta.package_lockfile_json,
             meta.emitted_events_json,
@@ -222,10 +225,12 @@ pub fn load_meta(conn: &Connection) -> Result<Option<GameMeta>, String> {
                 app_version: row.get(12).unwrap_or_default(),
                 source_world_id: row.get(13).unwrap_or_default(),
                 source_world_kind: row.get(14).unwrap_or_default(),
-                active_region_ids_json: row.get(15).unwrap_or_else(|_| default_active_ids_json()),
-                active_competition_ids_json: row
+                followed_region_ids_json: row
+                    .get(15)
+                    .unwrap_or_else(|_| default_followed_ids_json()),
+                followed_competition_ids_json: row
                     .get(16)
-                    .unwrap_or_else(|_| default_active_ids_json()),
+                    .unwrap_or_else(|_| default_followed_ids_json()),
                 extra_translations_json: row
                     .get(17)
                     .unwrap_or_else(|_| default_extra_translations_json()),
@@ -285,8 +290,8 @@ mod tests {
             app_version: String::new(),
             source_world_id: String::new(),
             source_world_kind: String::new(),
-            active_region_ids_json: "[]".to_string(),
-            active_competition_ids_json: "[]".to_string(),
+            followed_region_ids_json: "[]".to_string(),
+            followed_competition_ids_json: "[]".to_string(),
             extra_translations_json: "{}".to_string(),
             package_lockfile_json: "[]".to_string(),
             emitted_events_json: "[]".to_string(),
@@ -341,8 +346,8 @@ mod tests {
             app_version: String::new(),
             source_world_id: String::new(),
             source_world_kind: String::new(),
-            active_region_ids_json: "[]".to_string(),
-            active_competition_ids_json: "[]".to_string(),
+            followed_region_ids_json: "[]".to_string(),
+            followed_competition_ids_json: "[]".to_string(),
             extra_translations_json: "{}".to_string(),
             package_lockfile_json: "[]".to_string(),
             emitted_events_json: "[]".to_string(),
@@ -374,8 +379,8 @@ mod tests {
             app_version: String::new(),
             source_world_id: String::new(),
             source_world_kind: String::new(),
-            active_region_ids_json: "[]".to_string(),
-            active_competition_ids_json: "[]".to_string(),
+            followed_region_ids_json: "[]".to_string(),
+            followed_competition_ids_json: "[]".to_string(),
             extra_translations_json: "{}".to_string(),
             package_lockfile_json: "[]".to_string(),
             emitted_events_json: "[]".to_string(),
@@ -420,8 +425,8 @@ mod tests {
             app_version: String::new(),
             source_world_id: String::new(),
             source_world_kind: String::new(),
-            active_region_ids_json: "[]".to_string(),
-            active_competition_ids_json: "[]".to_string(),
+            followed_region_ids_json: "[]".to_string(),
+            followed_competition_ids_json: "[]".to_string(),
             extra_translations_json: "{}".to_string(),
             package_lockfile_json: "[]".to_string(),
             emitted_events_json: "[]".to_string(),

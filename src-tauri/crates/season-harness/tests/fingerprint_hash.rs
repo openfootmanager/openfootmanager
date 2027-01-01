@@ -115,7 +115,7 @@ fn the_fingerprint_hash_of_fixed_runs() {
         &mut left_out,
     );
     // A followed season settles most of the world by scoreline, so the full day every other club
-    // plays is only covered by a run with every competition active.
+    // plays is only covered by a run with every competition followed.
     play(
         "shipped seed 1 one season every match real",
         &WorldSpec::shipped(1).with_scope(Scope::Everything),

@@ -4,20 +4,21 @@ import { useCompetitionChoices } from "../../hooks/useCompetitionChoices";
 import { clubCompetitionFromGame } from "../../lib/fixtures";
 import type { GameStateData, LeagueData } from "../../store/gameStore";
 import type { SeasonContextData, WorldCupChampionData } from "../../store/types";
-import type { PlayerNameEntry } from "../../services/competitionsService";
+import { nameTopScorers, type TopScorerEntry } from "./TournamentsTab.helpers";
 
 interface UseTournamentsDataResult {
   teamNames: Record<string, string>;
   nationalTeamNames: Record<string, string>;
   nationalTeamNameKeys: Record<string, string>;
-  playerNames: Record<string, PlayerNameEntry>;
   userTeamId: string | null;
   seasonContext: SeasonContextData;
   isPreseason: boolean;
-  activeCompetitions: LeagueData[];
+  shownCompetitions: LeagueData[];
   selectableCompetitions: LeagueData[];
   setSelectedCompetitionId: (id: string | null) => void;
   league: LeagueData | null;
+  /** The league's leading scorers, or null until the slice says who they are. */
+  topScorers: TopScorerEntry[] | null;
   /** The leagues with a final table, or undefined until the slice says which. */
   finalTableIds: string[] | undefined;
   currentSeason: number;
@@ -29,11 +30,11 @@ interface UseTournamentsDataResult {
  * lookups it resolves, and which competition is on show.
  *
  * The slice is the source of truth, but it arrives asynchronously, so every
- * field falls back to the equivalent on `gameState` while it loads. That keeps
+ * field but the scorers falls back to the equivalent on `gameState` while it loads. That keeps
  * the screen populated on first paint instead of flashing an empty table.
  */
 export function useTournamentsData(gameState: GameStateData): UseTournamentsDataResult {
-  const { competitionsView, userTeamId, activeIds, activeCompetitions, selectableCompetitions } =
+  const { competitionsView, userTeamId, followedIds, shownCompetitions, selectableCompetitions } =
     useCompetitionChoices(gameState);
   const [selectedCompetitionId, setSelectedCompetitionId] = useState<string | null>(null);
 
@@ -53,20 +54,16 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
   const nationalTeamNames = competitionsView?.national_team_names ?? fallbackNationalTeamNames;
   const nationalTeamNameKeys = competitionsView?.national_team_name_keys ?? {};
 
-  // The player-name fallback stays in the component: it walks every player in
-  // the world, and the component only needs it once a competition is on show.
-  const playerNames = competitionsView?.player_names ?? {};
-
   const seasonContext = gameState.season_context;
   const isPreseason = seasonContext.phase === "Preseason";
 
   const selected = selectableCompetitions.find((c) => c.id === selectedCompetitionId);
   const clubCompetitionId = competitionsView
     ? competitionsView.user_competition_id
-    : clubCompetitionFromGame(gameState, activeCompetitions)?.id;
+    : clubCompetitionFromGame(gameState, shownCompetitions)?.id;
   const followedClubCompetition =
-    clubCompetitionId && (activeIds.length === 0 || activeIds.includes(clubCompetitionId))
-      ? activeCompetitions.find((c) => c.id === clubCompetitionId)
+    clubCompetitionId && (followedIds.length === 0 || followedIds.includes(clubCompetitionId))
+      ? shownCompetitions.find((c) => c.id === clubCompetitionId)
       : undefined;
   const finalTableIds = competitionsView?.final_table_competition_ids;
   // A new manager's club can have finished in a league the career never followed.
@@ -77,11 +74,15 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     selected ??
     followedClubCompetition ??
     clubsFinalTable ??
-    activeCompetitions.find((c) => userTeamId && c.participant_ids?.includes(userTeamId)) ??
-    activeCompetitions[0] ??
+    shownCompetitions.find((c) => userTeamId && c.participant_ids?.includes(userTeamId)) ??
+    shownCompetitions[0] ??
     selectableCompetitions[0] ??
     gameState.league ??
     null;
+  const topScorers =
+    competitionsView && league
+      ? nameTopScorers(competitionsView.top_scorers[league.id] ?? [], competitionsView.player_names)
+      : null;
   const currentSeason = league?.season ?? 0;
   const isWorldCup = league?.kind === "InternationalNation";
   const worldCupChampions =
@@ -98,14 +99,14 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     teamNames,
     nationalTeamNames,
     nationalTeamNameKeys,
-    playerNames,
     userTeamId,
     seasonContext,
     isPreseason,
-    activeCompetitions,
+    shownCompetitions,
     selectableCompetitions,
     setSelectedCompetitionId,
     league,
+    topScorers,
     finalTableIds,
     currentSeason,
     worldCupChampion,

@@ -10,13 +10,14 @@
 //! the generator should look for definition files, and nothing outside this
 //! module asks.
 
-use chrono::Utc;
+use domain::date::Moment;
 use log::warn;
 
 use ofm_core::clock::GameClock;
 
 use super::{
-    current_date_for_phase, first_package_error_message, start_date_for_year, StartupOptions,
+    current_date_for_phase, first_package_error_message, refuse_an_opening_too_late,
+    start_date_for_year, StartupOptions,
 };
 
 pub(super) fn load_world_data_from_path(
@@ -38,6 +39,7 @@ pub(super) type LoadedWorld = (ofm_core::generator::WorldData, AuthoredReputatio
 /// refuses a world with no clubs as that path does.
 pub(super) fn load_world_data_from_package(
     dir: &str,
+    opening_year: Option<u32>,
     sources: &ofm_core::generator::DefinitionSources,
 ) -> Result<LoadedWorld, String> {
     let (package, errors) =
@@ -48,7 +50,7 @@ pub(super) fn load_world_data_from_package(
     let world = ofm_core::generator::build_world_from_package_seeded(
         ofm_core::seed::fresh_seed(),
         &package,
-        None,
+        opening_year,
         sources,
     )?;
     if world.teams.is_empty() {
@@ -99,27 +101,29 @@ fn pinned_world_seed() -> Option<u64> {
 /// A random world: from `pinned` when the suite pins one, else from a fresh seed.
 fn random_world(
     pinned: Option<u64>,
+    opening_year: Option<u32>,
     sources: &ofm_core::generator::DefinitionSources,
 ) -> ofm_core::generator::WorldData {
-    match pinned {
-        Some(seed) => ofm_core::generator::generate_world_data_seeded(seed, sources),
-        None => ofm_core::generator::generate_world_data(sources),
-    }
+    let seed = pinned.unwrap_or_else(ofm_core::seed::fresh_seed);
+    let mut config = ofm_core::generator::WorldGenConfig::standard_from(sources);
+    config.opening_year = opening_year;
+    ofm_core::generator::generate_world_data_seeded_with(seed, &config, sources)
 }
 
 pub(super) fn load_world_data(
     world_source: Option<&str>,
+    opening_year: Option<u32>,
     sources: &ofm_core::generator::DefinitionSources,
 ) -> Result<LoadedWorld, String> {
     match world_source {
         None | Some("random") => Ok((
-            random_world(pinned_world_seed(), sources),
+            random_world(pinned_world_seed(), opening_year, sources),
             AuthoredReputations::new(),
         )),
         Some(source) => {
             let raw = source.strip_prefix("file:").unwrap_or(source);
             if std::path::Path::new(raw).is_dir() {
-                load_world_data_from_package(raw, sources)
+                load_world_data_from_package(raw, opening_year, sources)
             } else {
                 Ok((
                     load_world_data_from_path(source)?,
@@ -227,13 +231,12 @@ pub(super) fn game_clock_for_world(
     metadata: &ofm_core::generator::WorldDataMetadata,
 ) -> Result<GameClock, String> {
     let start_year = world_start_year(startup_options, metadata);
-    let mut clock = GameClock::new(start_date_for_year(start_year)?.into());
+    let mut clock = GameClock::new(start_date_for_year(start_year)?);
     clock.current_date = match metadata.kind {
         ofm_core::generator::WorldDataKind::HistoricalSnapshot => metadata
             .snapshot_date
             .as_deref()
-            .and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
-            .map(|value| value.with_timezone(&Utc))
+            .and_then(Moment::parse_rfc3339)
             .unwrap_or(current_date_for_phase(
                 start_year,
                 startup_options.start_phase,
@@ -242,6 +245,8 @@ pub(super) fn game_clock_for_world(
             current_date_for_phase(startup_options.start_year, startup_options.start_phase)?
         }
     };
+    refuse_an_opening_too_late(start_year)?;
+    refuse_an_opening_too_late(clock.today().year())?;
     Ok(clock)
 }
 
@@ -272,12 +277,67 @@ mod tests {
     fn a_pinned_seed_is_the_one_the_random_world_is_drawn_from() {
         let sources = ofm_core::generator::DefinitionSources::embedded_only();
 
-        let pinned = random_world(Some(7), &sources);
-        let unpinned = random_world(None, &sources);
+        let pinned = random_world(Some(7), Some(2031), &sources);
+        let unpinned = random_world(None, Some(2031), &sources);
 
         assert_eq!(pinned.generation_seed, Some(7));
         assert!(unpinned.generation_seed.is_some());
         assert_ne!(unpinned.generation_seed, Some(7));
+    }
+
+    /// Given the UI suite's seed, when replayed in another era, then dates shift with the opening year.
+    #[test]
+    fn a_pinned_world_keeps_its_players_and_ages_across_eras() {
+        let sources = ofm_core::generator::DefinitionSources::embedded_only();
+        let seed = Some(20_261_202);
+        let past = random_world(seed, Some(1962), &sources);
+        let future = random_world(seed, Some(2040), &sources);
+
+        assert!(!past.players.is_empty());
+        assert_eq!(past.players.len(), future.players.len());
+        for (before, after) in past.players.iter().zip(&future.players) {
+            assert_eq!(before.id, after.id);
+            assert_eq!(before.squad_role, after.squad_role);
+            let birth = |dob: &str| dob[..4].parse::<i32>().unwrap();
+            assert_eq!(
+                birth(&after.date_of_birth) - birth(&before.date_of_birth),
+                78
+            );
+        }
+    }
+
+    /// Given a package directory with one written birthday, when opened in 1962,
+    /// then only the generated players need their dates drawn for that year.
+    #[test]
+    fn a_package_directory_dates_its_backfill_for_the_career_and_keeps_written_birthdays() {
+        let dir = base_database_dir("dated-backfill");
+        std::fs::write(
+            dir.join("player.yaml"),
+            "schema: player\nid: written\nclub: base-fc\ndateOfBirth: '1931-04-02'\n",
+        )
+        .unwrap();
+        let (world, _) = load_world_data(
+            Some(dir.to_str().unwrap()),
+            Some(1962),
+            &ofm_core::generator::DefinitionSources::embedded_only(),
+        )
+        .unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+
+        assert_eq!(
+            world
+                .players
+                .iter()
+                .find(|p| p.id == "written")
+                .unwrap()
+                .date_of_birth,
+            "1931-04-02"
+        );
+        assert!(world.players.len() > 1);
+        assert!(world
+            .players
+            .iter()
+            .all(|p| p.date_of_birth.as_str() < "1962-01-01"));
     }
 
     /// A patch package directory that signs a player for a club no package defines.
@@ -435,6 +495,7 @@ mod tests {
 
         let result = super::load_world_data(
             Some(dir.to_string_lossy().as_ref()),
+            None,
             &ofm_core::generator::DefinitionSources::embedded_only(),
         );
         std::fs::remove_dir_all(&dir).ok();
@@ -493,6 +554,7 @@ mod tests {
 
         let (world, authored) = super::load_world_data(
             Some(dir.to_string_lossy().as_ref()),
+            None,
             &ofm_core::generator::DefinitionSources::embedded_only(),
         )
         .expect("package loads");
@@ -552,6 +614,49 @@ mod tests {
         assert_eq!(
             result.unwrap_err(),
             "be.error.createManager.invalidStartYear"
+        );
+    }
+
+    fn clock_of_a_snapshot(base_year: i32, snapshot_date: Option<&str>) -> Result<i32, String> {
+        let startup_options = StartupOptions {
+            start_year: 2032,
+            start_phase: StartPhase::SeasonStart,
+            history_depth_years: 0,
+        };
+        let mut world = make_historical_snapshot_world();
+        world.metadata.base_year = Some(base_year);
+        world.metadata.snapshot_date = snapshot_date.map(str::to_string);
+        game_clock_for_world(&startup_options, &world.metadata).map(|clock| clock.today().year())
+    }
+
+    /// Given a historical world of a year too near the calendar's end, when a career opens in it
+    /// with an ordinary start year asked for, then it is refused.
+    #[test]
+    fn a_snapshot_cannot_bring_a_year_past_the_last_start_year() {
+        assert_eq!(clock_of_a_snapshot(2999, None), Ok(2999));
+        assert_eq!(
+            clock_of_a_snapshot(3000, None),
+            Err("be.error.createManager.invalidStartYear".to_string())
+        );
+    }
+
+    /// Given a historical world whose base year is too near the calendar's end, when a career opens
+    /// in it, then it is refused although the day it was saved on is an ordinary one.
+    #[test]
+    fn a_snapshot_day_does_not_excuse_a_base_year_past_the_last_start_year() {
+        assert_eq!(
+            clock_of_a_snapshot(3000, Some("2032-07-01T00:00:00Z")),
+            Err("be.error.createManager.invalidStartYear".to_string())
+        );
+    }
+
+    /// Given a historical world saved on a day too near the calendar's end, when a career opens in
+    /// it, then it is refused although its base year is an ordinary one.
+    #[test]
+    fn a_snapshot_cannot_bring_a_day_past_the_last_start_year() {
+        assert_eq!(
+            clock_of_a_snapshot(2032, Some("9999-12-01T00:00:00Z")),
+            Err("be.error.createManager.invalidStartYear".to_string())
         );
     }
 }

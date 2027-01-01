@@ -2,7 +2,9 @@ use crate::end_of_season::clubs_table_on_show;
 use crate::game::Game;
 use crate::slices::final_table::leagues_with_a_final_table;
 use crate::slices::player_names::{PlayerNameEntry, scorer_names};
+use crate::slices::top_scorers::{Edition, TopScorer, top_scorers};
 use domain::league::CompetitionState;
+use domain::stats::StatsState;
 use domain::world_history::WorldCupChampionRecord;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,17 +26,24 @@ pub struct CompetitionsView {
     pub national_team_name_keys: BTreeMap<String, String>,
     /// Name info for every player who has scored in a competition fixture.
     pub player_names: BTreeMap<String, PlayerNameEntry>,
+    /// Each competition's leading scorers, the best first, by competition ID.
+    pub top_scorers: BTreeMap<String, Vec<TopScorer>>,
     pub world_cup_champions: Vec<WorldCupChampionRecord>,
     pub manager_team_id: Option<String>,
     /// The competition the screens open on for the manager's club: its own, or the league it
     /// finished in while that league shows its final table.
     pub user_competition_id: Option<String>,
-    pub active_competition_ids: Vec<String>,
+    pub followed_competition_ids: Vec<String>,
     /// The leagues that show last season's final table today: `get_final_table` has each.
     pub final_table_competition_ids: Vec<String>,
 }
 
-pub fn query_competitions(game: &Game, _query: &CompetitionsQuery) -> CompetitionsView {
+/// `history` separates scorers who are level (`top_scorers`): every match the career has played.
+pub fn query_competitions(
+    game: &Game,
+    history: &StatsState,
+    _query: &CompetitionsQuery,
+) -> CompetitionsView {
     let competitions = game.competitions.clone();
 
     // Build club team lookup from all competitions' participants and fixtures.
@@ -78,12 +87,28 @@ pub fn query_competitions(game: &Game, _query: &CompetitionsQuery) -> Competitio
         game.competitions.iter().flat_map(|c| c.fixtures.iter()),
     );
 
+    let editions: Vec<Edition> = game
+        .competitions
+        .iter()
+        .map(|competition| Edition {
+            season: competition.season,
+            fixtures: &competition.fixtures,
+        })
+        .collect();
+    let top_scorers = game
+        .competitions
+        .iter()
+        .map(|competition| competition.id.clone())
+        .zip(top_scorers(&editions, &player_names, history))
+        .collect();
+
     CompetitionsView {
         competitions,
         team_names,
         national_team_names,
         national_team_name_keys,
         player_names,
+        top_scorers,
         world_cup_champions: game.world_history.world_cup_champions.clone(),
         manager_team_id: game.manager.team_id.clone(),
         user_competition_id: game.manager.team_id.as_deref().and_then(|club| {
@@ -96,7 +121,7 @@ pub fn query_competitions(game: &Game, _query: &CompetitionsQuery) -> Competitio
             )
             .map(|league| league.id.clone())
         }),
-        active_competition_ids: game.active_competition_ids.clone(),
+        followed_competition_ids: game.followed_competition_ids.clone(),
         final_table_competition_ids: leagues_with_a_final_table(game),
     }
 }
@@ -154,7 +179,7 @@ mod tests {
             "1980-01-01".into(),
             "England".into(),
         );
-        let clock = GameClock::new(Day::from_ymd(2040, 6, 1).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2040, 6, 1).unwrap().noon());
         Game::new(clock, manager, vec![], players, vec![], vec![])
     }
 
@@ -213,7 +238,7 @@ mod tests {
     fn tournaments_gets_the_league_id_even_when_a_cup_comes_first() {
         let game = game_with_cup_first();
 
-        let view = query_competitions(&game, &CompetitionsQuery {});
+        let view = query_competitions(&game, &StatsState::default(), &CompetitionsQuery {});
 
         assert_eq!(
             serde_json::to_value(view).unwrap()["user_competition_id"],
@@ -227,7 +252,7 @@ mod tests {
         let mut game = game_with_cup_first();
         game.competitions.truncate(1);
 
-        let view = query_competitions(&game, &CompetitionsQuery {});
+        let view = query_competitions(&game, &StatsState::default(), &CompetitionsQuery {});
 
         assert_eq!(
             serde_json::to_value(view).unwrap()["user_competition_id"],
@@ -241,7 +266,7 @@ mod tests {
         let mut game = game_with_cup_first();
         game.manager.team_id = None;
 
-        let view = query_competitions(&game, &CompetitionsQuery {});
+        let view = query_competitions(&game, &StatsState::default(), &CompetitionsQuery {});
 
         assert_eq!(
             serde_json::to_value(view)
@@ -258,7 +283,7 @@ mod tests {
         let game =
             game_where_both_scored(scorer("p-active", "Ann Active"), scorer("p-old", "Ada Old"));
 
-        let view = query_competitions(&game, &CompetitionsQuery {});
+        let view = query_competitions(&game, &StatsState::default(), &CompetitionsQuery {});
 
         assert_eq!(view.player_names["p-active"].full_name, "Ann Active");
         let retired = &view.player_names["p-old"];

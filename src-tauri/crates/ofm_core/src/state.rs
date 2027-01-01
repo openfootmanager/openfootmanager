@@ -392,7 +392,7 @@ mod tests {
     }
 
     fn make_game_with_fixture() -> Game {
-        let clock = GameClock::at(Day::from_ymd(2025, 6, 15).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Test".to_string(),
@@ -636,7 +636,7 @@ mod tests {
     }
 
     fn game_for_moments() -> Game {
-        let clock = GameClock::at(Day::from_ymd(2026, 5, 20).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 5, 20).unwrap().noon());
         let manager = Manager::new(
             "mgr".to_string(),
             "Test".to_string(),

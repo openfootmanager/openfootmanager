@@ -147,10 +147,7 @@ pub(crate) fn match_day_selection<'a>(
         // The same club must name the same side however often this is called for
         // one fixture, so the manager's misjudgements are seeded from the club and
         // the date rather than rolled fresh. A new matchday is a new judgement.
-        let seed = selection_seed(
-            team_id,
-            &game.clock.current_date.format("%Y-%m-%d").to_string(),
-        );
+        let seed = selection_seed(team_id, &game.clock.today().to_iso());
         let load = fixture_load_among(game, team_id, lookups);
         ai_select_starting_xi(&available_players, formation, quality, seed, load)
     };
@@ -594,13 +591,9 @@ pub(crate) fn clubs_with_a_match_soon(game: &Game) -> HashSet<String> {
 fn fixtures_due_soon(game: &Game) -> impl Iterator<Item = &domain::league::Fixture> {
     use domain::league::FixtureStatus;
 
-    let today = game.clock.current_date;
+    let today = game.clock.today();
     let soon: Vec<String> = (1..=CONGESTED_WITHIN_DAYS)
-        .map(|days| {
-            (today + chrono::Duration::days(days))
-                .format("%Y-%m-%d")
-                .to_string()
-        })
+        .map(|days| today.add_days(days).to_iso())
         .collect();
     let (first_day, last_day) = (soon[0].clone(), soon[soon.len() - 1].clone());
     // Both collections, not the usual "competitions, else the legacy slot". A

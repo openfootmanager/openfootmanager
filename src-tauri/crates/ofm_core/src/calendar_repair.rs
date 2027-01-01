@@ -21,6 +21,7 @@ pub fn repair_loaded_calendar(game: &mut Game) -> usize {
 
     let moved = calendar_reconcile::settle_calendar(
         &mut game.competitions,
+        &game.edition_archive,
         &blackout,
         first_day_to_play,
         |_| true,
@@ -57,7 +58,7 @@ mod tests {
             "ENG".into(),
         );
         manager.hire(user_club.to_string());
-        let clock = GameClock::new(Day::from_ymd(year, month, day).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(year, month, day).unwrap().noon());
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
     }
 

@@ -521,7 +521,7 @@ pub(crate) fn age_for_readers(today: Day, date_of_birth: &str) -> Option<i32> {
     if today == Day::MIN {
         return None;
     }
-    age_on(today.into(), date_of_birth)
+    age_on(today, date_of_birth)
 }
 
 /// A career as the club may see it: each season's rating (`CareerEntry::ovr`) only when the club
@@ -812,10 +812,42 @@ impl ReaderPlayer {
     }
 }
 
-/// `message` as a reader may receive it: a youth scouting report's prospects without their
-/// potential or the Wonderkid tag read from it, and with their ages `today` beside them. A
-/// recruit's staged terms are the offer in the report. Signing records the agreement on a separate
-/// player (`apply_youth_recruitment_response`).
+// A report still carries Player, whose numbers cannot be null. Zero means undisclosed,
+// as for potential. The card gets its ranges from player_knowledge, even for old reports.
+fn redact_prospect(prospect: &mut Player) {
+    redact(prospect);
+    prospect.ovr = 0;
+    prospect.career = career_as_the_club_may_see_it(std::mem::take(&mut prospect.career), false);
+    prospect.market_value = 0;
+    prospect.weak_foot = 0;
+    prospect.condition = 0;
+    prospect.fitness = 0;
+    prospect.morale = 0;
+    prospect.attributes = PlayerAttributes {
+        pace: 0,
+        stamina: 0,
+        strength: 0,
+        agility: 0,
+        passing: 0,
+        shooting: 0,
+        tackling: 0,
+        dribbling: 0,
+        defending: 0,
+        positioning: 0,
+        vision: 0,
+        decisions: 0,
+        composure: 0,
+        aggression: 0,
+        teamwork: 0,
+        leadership: 0,
+        handling: 0,
+        reflexes: 0,
+        aerial: 0,
+    };
+}
+
+/// The card needs the proposed terms. Signing uses the original player in the stored report
+/// (`apply_youth_recruitment_response`), so only the reader's copy may hide the exact figures.
 pub fn message_for_readers(message: &InboxMessage, today: Day) -> InboxMessage {
     let mut wire = message.clone();
     let context = &mut wire.context;
@@ -830,7 +862,7 @@ pub fn message_for_readers(message: &InboxMessage, today: Day) -> InboxMessage {
                 .collect(),
         );
         for prospect in prospects {
-            redact(prospect);
+            redact_prospect(prospect);
         }
     }
     wire
@@ -845,9 +877,7 @@ pub fn messages_for_readers(messages: &[InboxMessage], today: Day) -> Vec<InboxM
         .collect()
 }
 
-/// `Game.messages` for a reader: a youth scouting report's prospects without their potential and
-/// with their ages. Every other message goes as it is, uncopied. In the truthful scope, every
-/// message as it is.
+/// Only youth reports need a copy for the reader. The save comparison needs every message intact.
 pub(crate) fn messages_for_reader<S: Serializer>(
     messages: &[InboxMessage],
     serializer: S,
@@ -912,7 +942,6 @@ mod tests {
     use crate::clock::GameClock;
     use crate::game::{PotentialRange, ScoutedPlayer};
     use crate::test_support::uniform_attributes;
-    use chrono::{TimeZone, Utc};
     use domain::contract_ledger::ContractRecord;
     use domain::league::FixtureCompetition;
     use domain::manager::Manager;
@@ -959,7 +988,7 @@ mod tests {
             "GB".to_string(),
         );
         manager.team_id = Some("mine".to_string());
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon());
         let players = vec![
             player("own", Some("mine"), 88),
             player("rival", Some("rival"), 82),
@@ -1316,7 +1345,7 @@ mod tests {
     #[test]
     fn the_bid_form_receives_the_reported_value_after_the_january_update() {
         let mut game = world();
-        game.clock = GameClock::new(Utc.with_ymd_and_hms(2027, 1, 1, 12, 0, 0).unwrap());
+        game.clock = GameClock::new(Day::from_ymd(2027, 1, 1).unwrap().noon());
         game.scouted_players[0].attributes = uniform_attributes(74);
         game.players[2].attributes = uniform_attributes(76);
         game.players[2].ovr = 76;
@@ -1434,6 +1463,123 @@ mod tests {
         assert_eq!(prospect_of(&archive.items[0]), 0);
         assert_eq!(prospect_of(&game.messages[0]), 91);
         assert_eq!(prospect_of(&game.archived_messages[0]), 91);
+    }
+
+    fn world_with_unsigned_prospects() -> Game {
+        use crate::game::{YouthScoutingObjective, YouthScoutingRegion};
+        let mut game = world();
+        game.messages.clear();
+        game.teams.push(crate::test_support::club_in_442("mine"));
+        let mut scout = scout("scout", "1980-05-01");
+        scout.team_id = game.manager.team_id.clone();
+        game.staff.push(scout);
+        crate::scouting::start_youth_scouting(
+            &mut game,
+            "scout",
+            YouthScoutingRegion::Domestic,
+            YouthScoutingObjective::Balanced,
+            None,
+        )
+        .unwrap();
+        game.youth_scouting_assignments[0].days_remaining = 1;
+        crate::scouting::process_scouting(&mut game);
+        let prospects = game.messages[0].context.youth_prospects.as_mut().unwrap();
+        let recruit = &mut prospects[1];
+        recruit.market_value = 2_380_517;
+        recruit.attributes.pace = 87;
+        recruit.weak_foot = 4;
+        recruit.condition = 82;
+        recruit.fitness = 76;
+        recruit.morale = 61;
+        recruit.career.push(CareerEntry {
+            season: 2025,
+            ovr: Some(53),
+            ..Default::default()
+        });
+        recruit.stage_contract(None, Some("2029-06-30".into()), 345);
+        game.archived_messages = game.messages.clone();
+        game
+    }
+
+    /// Given a youth report with unsigned prospects,
+    /// when the inbox, archive and game dump are read and one prospect signs,
+    /// then each copy hides their ratings, attributes and values and the original player joins.
+    #[test]
+    fn youth_reports_hide_exact_figures_and_sign_the_stored_player() {
+        use crate::player_knowledge::{youth_prospect_opinions, youth_prospect_values};
+        use crate::slices::inbox::{MessagesQuery, query_messages};
+
+        let mut game = world_with_unsigned_prospects();
+        let report = &game.messages[0];
+        let prospects = report.context.youth_prospects.as_ref().unwrap();
+        let recruit = prospects[1].clone();
+        assert!(recruit.ovr > 0 && recruit.potential > 0);
+        assert!(prospects.iter().all(|player| player.team_id.is_none()));
+
+        let inbox = query_messages(&game, &MessagesQuery {});
+        let archive = crate::inbox_archive::page(&game, None, 10);
+        let dump = serde_json::to_value(&game).unwrap();
+        let sent = serde_json::to_value(&inbox[0]).unwrap();
+        assert_eq!(
+            truthful_value(&game).unwrap()["messages"][0],
+            serde_json::to_value(report).unwrap()
+        );
+        assert_eq!(sent, dump["messages"][0]);
+        assert_eq!(sent, serde_json::to_value(&archive.items[0]).unwrap());
+        let rows = sent["context"]["youth_prospects"].as_array().unwrap();
+        assert_eq!(rows.len(), prospects.len());
+        for (row, original) in rows.iter().zip(prospects) {
+            assert_eq!(row["id"], original.id);
+            assert_eq!(row["full_name"], original.full_name);
+            assert_eq!(row["ovr"], 0);
+            assert_eq!(row["weak_foot"], 0);
+            assert_eq!(row["condition"], 0);
+            assert_eq!(row["fitness"], 0);
+            assert_eq!(row["morale"], 0);
+            assert_eq!(
+                row["attributes"],
+                serde_json::to_value(uniform_attributes(0)).unwrap()
+            );
+            assert_eq!(row["market_value"], 0);
+            assert_eq!(row["potential"], 0);
+        }
+        assert!(rows[1]["career"][0].get("ovr").is_none());
+        assert_eq!(rows[1]["wage"], 345);
+        assert_eq!(rows[1]["contract_end"], "2029-06-30");
+        let value = youth_prospect_values(&game, &report.id)[&recruit.id];
+        assert_eq!((value.from, value.to), (2_000_000, Some(3_000_000)));
+        let opinions = youth_prospect_opinions(&game, &report.id);
+        let opinion = &opinions[&recruit.id];
+        assert!(opinion.low < opinion.high);
+
+        let action = &inbox[0].actions[1];
+        crate::scouting::apply_youth_recruitment_response(
+            &mut game,
+            &inbox[0].id,
+            &action.id,
+            "sign",
+        )
+        .expect("the second prospect signs");
+        let signed = game
+            .players
+            .iter()
+            .find(|player| player.id == recruit.id)
+            .unwrap();
+        assert_eq!(signed.team_id.as_deref(), Some("mine"));
+        assert_eq!(signed.ovr, recruit.ovr);
+        assert_eq!(signed.weak_foot, recruit.weak_foot);
+        assert_eq!(signed.condition, recruit.condition);
+        assert_eq!(signed.fitness, recruit.fitness);
+        assert_eq!(signed.morale, recruit.morale);
+        assert_eq!(signed.attributes, recruit.attributes);
+        assert_eq!(signed.market_value, recruit.market_value);
+        assert_eq!(signed.wage(), 345);
+        assert_eq!(signed.potential, recruit.potential);
+        assert_eq!(signed.career, recruit.career);
+        assert_eq!(
+            youth_prospect_values(&game, &inbox[0].id)[&recruit.id],
+            VisibleValue::exact(2_380_517)
+        );
     }
 
     /// Given the same world
@@ -1799,17 +1945,23 @@ mod tests {
             .as_object_mut()
             .unwrap()
             .remove("youth_prospect_ages");
-        redacted["messages"][0]["context"]["youth_prospects"][0]["potential"] = 91.into();
+        let prospect = &game.messages[0].context.youth_prospects.as_ref().unwrap()[0];
+        let row = &mut redacted["messages"][0]["context"]["youth_prospects"][0];
+        row["potential"] = prospect.potential.into();
+        row["ovr"] = prospect.ovr.into();
+        row["weak_foot"] = prospect.weak_foot.into();
+        row["condition"] = prospect.condition.into();
+        row["fitness"] = prospect.fitness.into();
+        row["morale"] = prospect.morale.into();
+        row["attributes"] = serde_json::to_value(&prospect.attributes).unwrap();
+        row["market_value"] = prospect.market_value.into();
+        row["career"] = serde_json::to_value(&prospect.career).unwrap();
         let true_tags = serde_json::json!(["Wonderkid"]);
         for (index, player) in game.players.iter().enumerate() {
             redacted["players"][index]["traits"] = true_tags.clone();
             redacted["players"][index]["career"] = serde_json::to_value(&player.career).unwrap();
         }
         redacted["messages"][0]["context"]["youth_prospects"][0]["traits"] = true_tags;
-        redacted["messages"][0]["context"]["youth_prospects"][0]["career"] = serde_json::to_value(
-            &game.messages[0].context.youth_prospects.as_ref().unwrap()[0].career,
-        )
-        .unwrap();
         assert_eq!(redacted, truthful);
     }
 

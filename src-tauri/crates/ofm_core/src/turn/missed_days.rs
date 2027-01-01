@@ -13,8 +13,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ops::Range;
 
-use chrono::{DateTime, NaiveDate, Utc};
-use domain::date::Day;
+use domain::date::{Day, Moment};
 use domain::league::{Fixture, FixtureStatus};
 use domain::message::InboxMessage;
 use domain::news::NewsArticle;
@@ -122,7 +121,7 @@ where
     P: FnMut(Progress),
 {
     let today = game.clock.today();
-    let Some(first) = next_unplayed_day(game, None, today) else {
+    let Some(first) = next_unplayed_day(game, None, Some(today)) else {
         return;
     };
     let days = first..today;
@@ -141,13 +140,13 @@ where
             super::play_club_matches_due(game, &date.to_iso(), squads, on_capture);
             as_they_came.put_back(game);
             game.news.clear();
-            next = next_unplayed_day(game, date.previous_day(), today);
+            next = next_unplayed_day(game, date.previous_day(), Some(today));
             if next != Some(date) {
                 break;
             }
         }
         if next == Some(date) {
-            next = next_unplayed_day(game, Some(date), today);
+            next = next_unplayed_day(game, Some(date), Some(today));
         }
         days_played = days_in(&(first..date)) + 1;
         on_progress(Progress {
@@ -165,19 +164,19 @@ where
     set_aside.put_back(game);
 }
 
-/// Plays every club match of `days` on `game`, a copy of the world whose calendar was set back to a
+/// Plays every club match from `first` on `game`, a copy of the world whose calendar was set back to a
 /// season before the career, the rounds the cups draw on the way included. Only the days with a match
 /// are visited, and the clock ends on the last of them.
 ///
 /// The players are those of the opening day, so the season must not wear them down, and no club signs
 /// anybody. No board judges the results. The matches keep their reports and lose their events.
 /// `on_day` hears of each day once its matches are over.
-pub(crate) fn play_past_season(game: &mut Game, days: Range<Day>, on_day: &mut impl FnMut(Day)) {
+pub(crate) fn play_past_season(game: &mut Game, first: Day, on_day: &mut impl FnMut(Day)) {
     let as_they_came = AsTheyCame::of(game);
     game.board = Default::default();
-    let mut next = Some(days.start);
+    let mut next = Some(first);
     while let Some(date) = next {
-        game.clock.current_date = date.noon().into();
+        game.clock.current_date = date.noon();
         play_matches(game, SquadsAtKickOff::AsTheyStand, &mut |_: StatsState| {});
         as_they_came.put_back(game);
         let today = date.to_iso();
@@ -189,13 +188,17 @@ pub(crate) fn play_past_season(game: &mut Game, days: Range<Day>, on_day: &mut i
         );
         game.news.clear();
         on_day(date);
-        next = next_unplayed_day(game, Some(date), days.end);
+        // A draw or postponement can extend the calendar beyond its previous last match.
+        next = next_unplayed_day(game, Some(date), None);
     }
 }
 
-/// The first day after `after`, and before `end`, on which a club match is still to be played.
-pub(crate) fn next_unplayed_day(game: &Game, after: Option<Day>, end: Day) -> Option<Day> {
-    let eve = end.previous_day()?;
+/// The first day after `after`, and before `end` if given, on which a club match is still to be played.
+pub(crate) fn next_unplayed_day(game: &Game, after: Option<Day>, end: Option<Day>) -> Option<Day> {
+    let eve = match end {
+        Some(end) => end.previous_day()?,
+        None => Day::MAX,
+    };
     game.competitions_in_play()
         .iter()
         .filter(|competition| !is_national_team_competition(competition))
@@ -342,7 +345,7 @@ impl AsTheyCame {
 /// What a match writes that the missed days must leave alone, kept out of its reach while they are
 /// played.
 struct SetAside {
-    now: DateTime<Utc>,
+    now: Moment,
     messages: Vec<InboxMessage>,
     news: Vec<NewsArticle>,
     emitted_events: BTreeSet<String>,
@@ -352,7 +355,7 @@ struct SetAside {
 impl SetAside {
     fn take(game: &mut Game) -> Self {
         Self {
-            now: game.clock.current_date,
+            now: game.clock.now(),
             messages: std::mem::take(&mut game.messages),
             news: std::mem::take(&mut game.news),
             emitted_events: std::mem::take(&mut game.emitted_events),
@@ -362,8 +365,7 @@ impl SetAside {
 
     /// `date`, at the time of day the clock showed.
     fn turn_the_clock_to(&self, game: &mut Game, date: Day) {
-        let time_of_day = self.now.time();
-        game.clock.current_date = NaiveDate::from(date).and_time(time_of_day).and_utc();
+        game.clock.current_date = self.now.on_day(date);
     }
 
     fn put_back(self, game: &mut Game) {
@@ -700,7 +702,7 @@ mod tests {
         let mut game = world();
         game.competitions = vec![league("Winter League", &UNDER_WAY, "2026-12-20")];
         game.sync_legacy_league();
-        game.clock.current_date = noon("2027-01-10").into();
+        game.clock.current_date = noon("2027-01-10");
         for player in &mut game.players {
             player.market_value = 1;
         }
@@ -867,7 +869,7 @@ mod tests {
         let (_, progress) = play_missed_days(&mut game);
 
         assert_eq!(game.clock.now(), noon("2026-09-01"));
-        assert_eq!(Moment::from(game.clock.start_date), noon("2026-09-01"));
+        assert_eq!(game.clock.start_date, noon("2026-09-01"));
         let days_played: Vec<usize> = progress.iter().map(|step| step.days_played).collect();
         assert_eq!(days_played, (1..=31).collect::<Vec<usize>>());
         assert!(progress.iter().all(|step| step.days == 31));
@@ -1165,7 +1167,7 @@ mod tests {
     #[test]
     fn a_stranded_match_has_the_dice_of_its_own_day() {
         let (mut first, mut later) = (world(), world());
-        later.clock.current_date = noon("2026-09-04").into();
+        later.clock.current_date = noon("2026-09-04");
 
         play_stranded_matches(&mut first);
         play_stranded_matches(&mut later);

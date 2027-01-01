@@ -22,7 +22,7 @@ pub fn young_enough_for_youth_academy(
     date_of_birth: &str,
     today: domain::date::Day,
 ) -> Option<bool> {
-    domain::age::age_on(today.into(), date_of_birth).map(|age| age <= YOUTH_ACADEMY_MAX_AGE)
+    domain::age::age_on(today, date_of_birth).map(|age| age <= YOUTH_ACADEMY_MAX_AGE)
 }
 
 /// Decide which jersey number `player` should wear at `team`.
@@ -125,7 +125,7 @@ mod tests {
     }
 
     fn make_game(players: Vec<Player>) -> Game {
-        let clock = GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let manager = Manager::new(
             "m-1".to_string(),
             "Test".to_string(),

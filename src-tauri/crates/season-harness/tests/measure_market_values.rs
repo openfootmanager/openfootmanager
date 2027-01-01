@@ -81,7 +81,9 @@ fn print_values(label: &str, season: &ValueSeason) {
     );
 }
 
-fn print_players(label: &str, game: &Game, season: &ValueSeason) {
+/// S and A are shares of seniors. Wonderkids are a share of all active players.
+/// The richest clubs' share counts S and A players of all ages, including free agents in the total.
+fn print_player_shares(label: &str, game: &Game, season: &ValueSeason) {
     let report = distribution_report(game);
     eprintln!(
         "{label} PLAYERS S {:.2}% A {:.2}% wonderkids {:.2}% | S and A at the ten richest clubs {:.1}%",
@@ -118,7 +120,7 @@ impl SeasonObserver for Printing {
         ) {
             print_money(&label, clubs);
             print_values(&label, values);
-            print_players(&label, game, values);
+            print_player_shares(&label, game, values);
         }
     }
 }
@@ -126,10 +128,9 @@ impl SeasonObserver for Printing {
 /// Given the shipped world on seed 1 by default, or with `OFM_MEASURE_WORLD=authored` the same world
 ///       with an author's price on every opening player
 /// When the seasons named by `OFM_MEASURE_SEASONS` (twenty by default) are played
-/// Then each season prints the clubs' cash, wages and fees; the players whose value is not the
-///      formula's, the opening players' mean value, the fees against worth (theirs apart too), the
-///      veterans and loan options bought; and the shares of the best players, with how many play
-///      for the richest clubs
+/// Then each season prints club finances, the count of values off the formula, opening players'
+///      mean value, fees relative to worth, veteran purchases, loan options used, player shares
+///      and the share of S and A players at the ten richest clubs
 #[test]
 #[ignore = "measurement, run by hand in release mode"]
 fn what_players_are_valued_at_and_what_clubs_pay_for_them() {

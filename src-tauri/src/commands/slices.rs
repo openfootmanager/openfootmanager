@@ -168,8 +168,16 @@ pub async fn get_competitions_view(
     state: State<'_, Arc<StateManager>>,
     query: CompetitionsQuery,
 ) -> Result<CompetitionsView, String> {
+    get_competitions_view_internal(&state, &query)
+}
+
+pub fn get_competitions_view_internal(
+    state: &StateManager,
+    query: &CompetitionsQuery,
+) -> Result<CompetitionsView, String> {
+    let history = state.share_stats_state().unwrap_or_default();
     state
-        .get_game(|game| query_competitions(game, &query))
+        .get_game(|game| query_competitions(game, &history, query))
         .ok_or_else(|| NO_ACTIVE_GAME.to_string())
 }
 
@@ -187,8 +195,9 @@ pub fn get_final_table_internal(
     state: &StateManager,
     competition_id: &str,
 ) -> Result<Option<FinalTableView>, String> {
+    let history = state.share_stats_state().unwrap_or_default();
     state
-        .get_game(|game| query_final_table(game, competition_id))
+        .get_game(|game| query_final_table(game, &history, competition_id))
         .unwrap_or_else(|| Err(NO_ACTIVE_GAME.to_string()))
 }
 
@@ -575,7 +584,7 @@ mod tests {
         });
         let state = StateManager::new();
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             manager,
             vec![],
             vec![player],
@@ -694,7 +703,7 @@ mod tests {
         manager.team_id = Some("mine".into());
         let state = StateManager::new();
         state.set_game(ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             manager,
             vec![team("mine"), team("stranger")],
             (0..11)
@@ -770,7 +779,7 @@ mod tests {
         youth.squad_role = SquadRole::Youth;
         let state = StateManager::new();
         state.set_game(ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             {
                 let mut manager = Manager::new(
                     "m".into(),
@@ -843,7 +852,7 @@ mod tests {
             player
         };
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             Manager::new(
                 "m".into(),
                 "M".into(),
@@ -948,7 +957,7 @@ mod tests {
         );
         manager.team_id = Some("club".into());
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             manager,
             vec![],
             vec![own, free_agent],
@@ -1016,7 +1025,7 @@ mod tests {
         );
         manager.team_id = Some("club".into());
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             manager,
             vec![],
             vec![paid("own", Some("club")), paid("free", None)],
@@ -1075,7 +1084,7 @@ mod tests {
             player
         };
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             Manager::new(
                 "m".into(),
                 "M".into(),
@@ -1206,7 +1215,7 @@ mod tests {
     fn the_position_ratings_adapter_answers_null_for_a_player_it_cannot_find() {
         use domain::manager::Manager;
         let game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             Manager::new(
                 "m".into(),
                 "M".into(),
@@ -1237,7 +1246,7 @@ mod tests {
             Err(NO_ACTIVE_GAME.to_string())
         );
         let game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             Manager::new(
                 "m".into(),
                 "M".into(),
@@ -1290,7 +1299,7 @@ mod tests {
             "GB".into(),
         );
         state.set_game(ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             manager,
             vec![],
             vec![],
@@ -1323,7 +1332,7 @@ mod tests {
         );
         manager.satisfaction = 27;
         let game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             manager,
             vec![],
             vec![],
@@ -1369,7 +1378,7 @@ mod tests {
         );
         club.wage_budget = 1_000;
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             manager,
             vec![club],
             vec![],
@@ -1413,7 +1422,7 @@ mod tests {
             Err(NO_ACTIVE_GAME.to_string())
         );
         let game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             Manager::new(
                 "m".into(),
                 "M".into(),
@@ -1445,7 +1454,7 @@ mod tests {
     /// A career whose one competition is `league`.
     fn career_with_a_league() -> StateManager {
         let mut game = ofm_core::game::Game::new(
-            ofm_core::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon()),
+            ofm_core::clock::GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon()),
             domain::manager::Manager::new(
                 "m".into(),
                 "M".into(),
@@ -1537,6 +1546,87 @@ mod tests {
             season_of(&StateManager::new()),
             Err(NO_ACTIVE_GAME.to_string())
         );
+    }
+
+    /// A match played with a goal each by "P" and "R".
+    fn match_both_scored_in(id: &str, date: &str) -> domain::league::Fixture {
+        let goal = |player_id: &str| domain::league::GoalEvent {
+            player_id: player_id.into(),
+            minute: 30,
+        };
+        domain::league::Fixture {
+            id: id.into(),
+            date: date.into(),
+            status: domain::league::FixtureStatus::Completed,
+            result: Some(domain::league::MatchResult {
+                home_scorers: vec![goal("p"), goal("r")],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    /// Given "P" and "R" level on a goal each in a league being played and in the last season of
+    ///       another, and a match history in which "R" made an assist in both
+    /// When the competitions and the other league's final table are asked for
+    /// Then "R" leads both lists: the history the career keeps reaches them
+    #[test]
+    fn the_match_history_separates_scorers_level_on_goals() {
+        let assist_in = |fixture_id: &str, season: u32| {
+            serde_json::from_value::<domain::stats::PlayerMatchStatsRecord>(serde_json::json!({
+                "fixture_id": fixture_id, "season": season, "matchday": 1, "date": "2026-05-01",
+                "competition": "League", "player_id": "r", "team_id": "a",
+                "opponent_team_id": "b", "home_team_id": "a", "away_team_id": "b",
+                "home_goals": 2, "away_goals": 0, "minutes_played": 90, "goals": 1, "assists": 1,
+                "shots": 1, "shots_on_target": 1, "passes_completed": 0, "passes_attempted": 0,
+                "tackles_won": 0, "interceptions": 0, "fouls_committed": 0, "yellow_cards": 0,
+                "red_cards": 0, "rating": 7.0
+            }))
+            .expect("a player's match")
+        };
+        let clubs = ["a".to_string(), "b".to_string()];
+        let league = |id: &str| domain::league::League::new(id.into(), id.into(), 2026, &clubs);
+        let mut playing = league("playing");
+        playing.fixtures = vec![match_both_scored_in("now", "2026-09-10")];
+        let mut renewed = league("renewed");
+        // Another country's, or the two would be the halves of one split season.
+        renewed.country_id = Some("XX".into());
+        renewed.fixtures = vec![domain::league::Fixture {
+            date: "2026-10-03".into(),
+            ..Default::default()
+        }];
+        let mut game = session_with_a_career_player()
+            .get_game(Clone::clone)
+            .expect("a career");
+        game.competitions = vec![playing, renewed];
+        game.edition_archive = vec![domain::edition_archive::CompletedEdition {
+            competition_id: "renewed".into(),
+            season: 2025,
+            completed_on: "2026-05-20".into(),
+            champion_id: "a".into(),
+            participant_ids: clubs.to_vec(),
+            standings: vec![],
+            groups: vec![],
+            knockout_rounds: vec![],
+            fixtures: vec![match_both_scored_in("then", "2026-05-20")],
+        }]
+        .into();
+        let state = StateManager::new();
+        state.set_game(game);
+        state.set_stats_state(domain::stats::StatsState::from_records(
+            vec![assist_in("now", 2026), assist_in("then", 2025)],
+            vec![],
+        ));
+        let leader = |scorers: &[ofm_core::slices::top_scorers::TopScorer]| {
+            scorers.first().map(|scorer| scorer.player_id.clone())
+        };
+
+        let view = get_competitions_view_internal(&state, &CompetitionsQuery {}).unwrap();
+        let final_table = get_final_table_internal(&state, "renewed").unwrap();
+
+        assert_eq!(leader(&view.top_scorers["playing"]).as_deref(), Some("r"));
+        let final_table = final_table.expect("last season's table");
+        assert_eq!(leader(&final_table.top_scorers).as_deref(), Some("r"));
     }
 
     /// The career with a league, in which "f1" was played and has a report of `total_minutes`.

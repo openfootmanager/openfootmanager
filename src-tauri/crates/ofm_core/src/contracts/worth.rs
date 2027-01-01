@@ -35,7 +35,7 @@ pub fn worth_on(player: &Player, date: Day) -> u64 {
 }
 
 pub(crate) fn worth_at_rating(player: &Player, date: Day, rating: u8) -> u64 {
-    let age = domain::age::age_on_or_unknown(date.into(), &player.date_of_birth);
+    let age = domain::age::age_on_or_unknown(date, &player.date_of_birth);
     player_worth(u32::from(rating), age)
 }
 

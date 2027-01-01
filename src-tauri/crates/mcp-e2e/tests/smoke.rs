@@ -5,6 +5,7 @@
 //! `OFM_E2E_SEED=<seed> xvfb-run cargo test -p mcp-e2e --test smoke <scenario> -- --ignored --nocapture`.
 
 use domain::contract_ledger::ContractSource;
+use domain::date::Day;
 use domain::player::{PlayerMovementEntry, PlayerMovementKind};
 use mcp_e2e::career::{self, begin, fixtures, game_state, today, Career};
 use mcp_e2e::results::time::SkipToMatchDay;
@@ -64,13 +65,10 @@ const DAYS_TO_THE_FIRST_MATCH: usize = 60;
 /// Today's date as `YYYY-MM-DD` when my club has a match to play today, else `None`.
 fn match_day_today(app: &App) -> Option<String> {
     let summary = app.client().info_game_summary().unwrap();
-    let today = chrono::NaiveDate::parse_from_str(&summary.date, "%d %B %Y")
-        .unwrap()
-        .to_string();
-    summary
-        .next_match
-        .is_some_and(|next| next.date == today)
-        .then_some(today)
+    let match_day = summary.next_match?.date;
+    // The summary spells its date out ("15 August 2026"), a match is dated `YYYY-MM-DD`.
+    let is_today = Day::parse_strict(&match_day).unwrap().to_english_padded() == summary.date;
+    is_today.then_some(match_day)
 }
 
 /// Advances a day the way an agent does: it asks, and when a warning stops it, it reads what stands
@@ -151,11 +149,11 @@ fn assert_the_first_matchday_plays_everything(app: &App, career: &Career) -> Vec
         stranded.is_empty(),
         "still Scheduled on or before {match_day}: {stranded:?}"
     );
-    let next_day = chrono::NaiveDate::parse_from_str(&match_day, "%Y-%m-%d")
+    let next_day = Day::parse_strict(&match_day)
         .unwrap()
-        .succ_opt()
+        .next_day()
         .unwrap()
-        .to_string();
+        .to_iso();
     assert_eq!(today(&game), next_day, "the date should move one day");
     warnings
 }
@@ -491,6 +489,41 @@ fn competition_app() -> App {
         ..AppConfig::default()
     })
     .unwrap()
+}
+
+/// Given two careers in the competition app's saves folder,
+/// when the agent asks to delete the other career by id,
+/// then the tool is absent, the call fails and both saves stay intact.
+#[test]
+#[ignore = "needs a built MCP binary and a display; run via --ignored by the nightly"]
+fn a_competition_agent_cannot_delete_another_career() {
+    let app = competition_app();
+    let directory = app.saves_dir().unwrap();
+    let mut saves = db::save_manager::SaveManager::init(&directory).unwrap();
+    let active = saves.list_saves()[0].id.clone();
+    let game = saves.load_game(&active).unwrap();
+    let other = saves.create_save(&game, "Other career").unwrap();
+    assert_ne!(active, other);
+    // A full save refreshes the app's index after another writer added the second career.
+    assert_eq!(app.client().game_save().unwrap().save_id, active);
+    let visible = app.client().game_list_saves().unwrap().saves;
+    assert!(visible.iter().any(|entry| entry.id == active));
+    assert!(visible.iter().any(|entry| entry.id == other));
+    let before = Snapshot::take(&app).unwrap();
+
+    let listed = app.client().list_tools().unwrap();
+    let outcome = app.client().game_delete_save(&other);
+
+    assert!(listed.iter().all(|tool| tool["name"] != "game_delete_save"));
+    assert!(
+        matches!(&outcome, Err(CallError::Transport(detail)) if detail.contains("tools/call")),
+        "{outcome:?}"
+    );
+    assert_eq!(Snapshot::take(&app).unwrap(), before);
+    let fresh = db::save_manager::SaveManager::init(&directory).unwrap();
+    for id in [active, other] {
+        assert!(fresh.save_db_path(&id).unwrap().is_file());
+    }
 }
 
 /// Given competition mode

@@ -33,7 +33,7 @@ function gameState(over: Partial<GameStateData> = {}): GameStateData {
     national_teams: [],
     players: [],
     competitions: [competition("league-1")],
-    active_competition_ids: ["league-1"],
+    followed_competition_ids: ["league-1"],
     season_context: createSeasonContext(),
     ...over,
   } as unknown as GameStateData;
@@ -47,10 +47,11 @@ function slice(over: Partial<CompetitionsView> = {}): CompetitionsView {
     national_team_names: {},
     national_team_name_keys: {},
     player_names: {},
+    top_scorers: {},
     world_cup_champions: [],
     manager_team_id: null,
     user_competition_id: null,
-    active_competition_ids: [],
+    followed_competition_ids: [],
     final_table_competition_ids: [],
     ...over,
   };
@@ -76,7 +77,7 @@ describe("useTournamentsData", () => {
     const state = gameState({
       competitions: cupFirst,
       league: competition("league"),
-      active_competition_ids: ["cup", "league"],
+      followed_competition_ids: ["cup", "league"],
     });
 
     const { result } = renderHook(() => useTournamentsData(state));
@@ -90,7 +91,7 @@ describe("useTournamentsData", () => {
    * Then the league replaces the temporary choice.
    */
   it("opens on the club's league even when its cup is listed first", async () => {
-    const state = gameState({ competitions: cupFirst, active_competition_ids: [] });
+    const state = gameState({ competitions: cupFirst, followed_competition_ids: [] });
     mockedFetch.mockResolvedValue(
       slice({ competitions: cupFirst, manager_team_id: "team-1", user_competition_id: "league" }),
     );
@@ -101,12 +102,45 @@ describe("useTournamentsData", () => {
   });
 
   /**
+   * Given the backend's leading scorers of a league, two of them level on goals
+   * When the page waits for the competitions view, and then has it
+   * Then it has no list at first, which is not an empty one, and then the backend's in its order
+   */
+  it("takes the leading scorers from the view, in its order", async () => {
+    const named = (full_name: string) => ({
+      match_name: full_name,
+      full_name,
+      team_id: null,
+      team_name: null,
+    });
+    mockedFetch.mockResolvedValue(
+      slice({
+        player_names: { abel: named("Abel"), zico: named("Zico") },
+        top_scorers: {
+          "league-1": [
+            { player_id: "zico", goals: 4 },
+            { player_id: "abel", goals: 4 },
+          ],
+        },
+      }),
+    );
+
+    const state = gameState();
+    const { result } = renderHook(() => useTournamentsData(state));
+    expect(result.current.topScorers).toBeNull();
+
+    await waitFor(() =>
+      expect(result.current.topScorers?.map((scorer) => scorer.playerId)).toEqual(["zico", "abel"]),
+    );
+  });
+
+  /**
    * Given the club's league is the default
    * When the manager picks the cup before the competitions view arrives
    * Then the cup stays open after the reply.
    */
   it("keeps a cup picked while the page is loading", async () => {
-    const state = gameState({ competitions: cupFirst, active_competition_ids: [] });
+    const state = gameState({ competitions: cupFirst, followed_competition_ids: [] });
     mockedFetch.mockResolvedValue(
       slice({
         competitions: cupFirst,
@@ -139,7 +173,7 @@ describe("useTournamentsData", () => {
         competitions,
         manager_team_id: "team-1",
         user_competition_id: "second",
-        active_competition_ids: ["first"],
+        followed_competition_ids: ["first"],
         final_table_competition_ids: ["first", "second"],
       }),
     );
@@ -159,7 +193,7 @@ describe("useTournamentsData", () => {
     mockedFetch.mockResolvedValue(
       slice({
         competitions,
-        active_competition_ids: ["league-1"],
+        followed_competition_ids: ["league-1"],
         final_table_competition_ids: ["abroad"],
       }),
     );
@@ -185,13 +219,13 @@ describe("useTournamentsData", () => {
         competitions: cupFirst,
         manager_team_id: "team-1",
         user_competition_id: "league",
-        active_competition_ids: ["cup"],
+        followed_competition_ids: ["cup"],
       }),
     );
 
     const { result } = renderHook(() => useTournamentsData(gameState()));
 
-    await waitFor(() => expect(result.current.activeCompetitions).toEqual(cupFirst));
+    await waitFor(() => expect(result.current.shownCompetitions).toEqual(cupFirst));
     expect(result.current.league?.id).toBe("cup");
   });
 
@@ -264,7 +298,7 @@ describe("useTournamentsData", () => {
     mockedFetch.mockResolvedValueOnce(
       slice({
         competitions,
-        active_competition_ids: ["league-1"],
+        followed_competition_ids: ["league-1"],
         team_names: { "team-1": "Alpha" },
       }),
     );
@@ -277,7 +311,7 @@ describe("useTournamentsData", () => {
     mockedFetch.mockResolvedValueOnce(
       slice({
         competitions,
-        active_competition_ids: ["league-1"],
+        followed_competition_ids: ["league-1"],
         manager_team_id: "team-1",
         user_competition_id: "league-2",
       }),
@@ -285,7 +319,7 @@ describe("useTournamentsData", () => {
     rerender({ state: gameState({ competitions }) });
 
     await waitFor(() => expect(result.current.userTeamId).toBe("team-1"));
-    expect(result.current.activeCompetitions.map((shown) => shown.id)).toContain("league-2");
+    expect(result.current.shownCompetitions.map((shown) => shown.id)).toContain("league-2");
   });
 
   /**
@@ -300,7 +334,7 @@ describe("useTournamentsData", () => {
     mockedFetch.mockResolvedValueOnce(
       slice({
         competitions,
-        active_competition_ids: ["league-1"],
+        followed_competition_ids: ["league-1"],
         team_names: { "team-1": "Alpha" },
       }),
     );
@@ -310,10 +344,10 @@ describe("useTournamentsData", () => {
     await waitFor(() => expect(result.current.teamNames["team-1"]).toBe("Alpha"));
 
     mockedFetch.mockRejectedValueOnce(new Error("no answer"));
-    rerender({ state: gameState({ competitions, active_competition_ids: ["league-1"] }) });
+    rerender({ state: gameState({ competitions, followed_competition_ids: ["league-1"] }) });
 
     await waitFor(() => expect(result.current.userTeamId).toBe("team-1"));
-    expect(result.current.activeCompetitions.map((shown) => shown.id)).toContain("league-2");
+    expect(result.current.shownCompetitions.map((shown) => shown.id)).toContain("league-2");
   });
 
   // An empty active list means "no filter applied yet", not "nothing active" —
@@ -323,12 +357,12 @@ describe("useTournamentsData", () => {
       useTournamentsData(
         gameState({
           competitions: [competition("a"), competition("b")],
-          active_competition_ids: [],
+          followed_competition_ids: [],
         }),
       ),
     );
 
-    expect(result.current.activeCompetitions.map((c) => c.id)).toEqual(["a", "b"]);
+    expect(result.current.shownCompetitions.map((c) => c.id)).toEqual(["a", "b"]);
   });
 
   it("shows only the competitions listed as active", () => {
@@ -336,12 +370,12 @@ describe("useTournamentsData", () => {
       useTournamentsData(
         gameState({
           competitions: [competition("a"), competition("b")],
-          active_competition_ids: ["b"],
+          followed_competition_ids: ["b"],
         }),
       ),
     );
 
-    expect(result.current.activeCompetitions.map((c) => c.id)).toEqual(["b"]);
+    expect(result.current.shownCompetitions.map((c) => c.id)).toEqual(["b"]);
   });
 
   /**
@@ -358,12 +392,12 @@ describe("useTournamentsData", () => {
             competition("league", { participant_ids: ["team-1"] }),
             competition("abroad"),
           ],
-          active_competition_ids: ["cup"],
+          followed_competition_ids: ["cup"],
         }),
       ),
     );
 
-    expect(result.current.activeCompetitions.map((c) => c.id)).toEqual(["cup", "league"]);
+    expect(result.current.shownCompetitions.map((c) => c.id)).toEqual(["cup", "league"]);
     expect(result.current.league?.id).toBe("league");
   });
 
@@ -377,7 +411,7 @@ describe("useTournamentsData", () => {
             competition("cup"),
             competition("league", { participant_ids: ["team-1"] }),
           ],
-          active_competition_ids: ["cup", "league"],
+          followed_competition_ids: ["cup", "league"],
         }),
       ),
     );
@@ -385,12 +419,12 @@ describe("useTournamentsData", () => {
     expect(result.current.league?.id).toBe("league");
   });
 
-  it("falls back to the first active competition when the club is in none", () => {
+  it("falls back to the first followed competition when the club is in none", () => {
     const { result } = renderHook(() =>
       useTournamentsData(
         gameState({
           competitions: [competition("cup"), competition("plate")],
-          active_competition_ids: ["cup", "plate"],
+          followed_competition_ids: ["cup", "plate"],
         }),
       ),
     );
@@ -403,7 +437,7 @@ describe("useTournamentsData", () => {
       useTournamentsData(
         gameState({
           competitions: [competition("cup"), competition("plate")],
-          active_competition_ids: ["cup", "plate"],
+          followed_competition_ids: ["cup", "plate"],
         }),
       ),
     );
@@ -420,7 +454,7 @@ describe("useTournamentsData", () => {
       initialProps: {
         state: gameState({
           competitions: [competition("cup"), competition("plate")],
-          active_competition_ids: ["cup", "plate"],
+          followed_competition_ids: ["cup", "plate"],
         }),
       },
     });
@@ -430,7 +464,7 @@ describe("useTournamentsData", () => {
     rerender({
       state: gameState({
         competitions: [competition("cup")],
-        active_competition_ids: ["cup"],
+        followed_competition_ids: ["cup"],
       }),
     });
 
@@ -441,7 +475,7 @@ describe("useTournamentsData", () => {
     mockedFetch.mockResolvedValue(
       slice({
         competitions: [competition("wc", { kind: "InternationalNation" } as Partial<LeagueData>)],
-        active_competition_ids: ["wc"],
+        followed_competition_ids: ["wc"],
         world_cup_champions: [
           { year: 2026, nation_name: "Brazil" },
           { year: 2022, nation_name: "Argentina" },

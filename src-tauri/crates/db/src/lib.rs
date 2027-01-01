@@ -20,3 +20,8 @@ pub(crate) mod stored_text;
 pub(crate) mod v020_saves;
 
 pub use save_load_error::SaveLoadError;
+
+/// The computer's time as save metadata and manager profiles keep it.
+pub(crate) fn metadata_time_now() -> String {
+    domain::date::Moment::from(std::time::SystemTime::now()).to_rfc3339_offset()
+}

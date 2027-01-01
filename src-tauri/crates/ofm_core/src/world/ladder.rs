@@ -429,11 +429,7 @@ mod tests {
                 ));
             }
         }
-        let clock = GameClock::new(
-            start_date_for_year(2033)
-                .expect("a valid start year")
-                .into(),
-        );
+        let clock = GameClock::new(start_date_for_year(2033).expect("a valid start year"));
         let mut game = Game::new(clock, manager_for("eng-00"), teams, vec![], vec![], vec![]);
         ensure_multi_competition_foundations_with(&mut game, 4);
         game

@@ -82,7 +82,7 @@ pub(super) fn tell_the_player(game: &mut Game, idx: usize) {
         home_goals: result.home_goals,
         away_goals: result.away_goals,
     };
-    let date = game.clock.current_date.to_rfc3339();
+    let date = game.clock.now().to_rfc3339_offset();
     let message = match result.abandonment() {
         Some(abandonment) => crate::messages::match_abandoned_message(
             &fixture.id,

@@ -75,7 +75,7 @@ mod tests {
         let start = domain::date::Day::parse_lenient(date)
             .expect("valid date")
             .midnight();
-        let clock = crate::clock::GameClock::new(start.into());
+        let clock = crate::clock::GameClock::new(start);
         let manager = Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),

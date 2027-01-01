@@ -201,7 +201,7 @@ mod tests {
     #[test]
     fn a_squad_row_gives_his_age_on_the_games_date() {
         let mut game = match_day_game(true, 17, 3);
-        game.clock.current_date = Day::from_ymd(2026, 9, 15).unwrap().noon().into();
+        game.clock.current_date = Day::from_ymd(2026, 9, 15).unwrap().noon();
         for (player, born) in
             game.players
                 .iter_mut()

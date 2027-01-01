@@ -3,18 +3,18 @@
 
 use std::collections::BTreeMap;
 
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::league::{Fixture, FixtureCompetition, FixtureStatus};
 use ofm_core::calendar_booking::too_close;
 use ofm_core::game::Game;
 
 /// A match by its day, its competition and its own id.
-type Match<'a> = (NaiveDate, &'a str, &'a str);
+type Match<'a> = (Day, &'a str, &'a str);
 
 /// Each club's matches that `counts` takes in, the earliest first. National teams' are left out.
 fn matches_by_club(
     game: &Game,
-    counts: impl Fn(&Fixture, NaiveDate) -> bool,
+    counts: impl Fn(&Fixture, Day) -> bool,
 ) -> BTreeMap<&str, Vec<Match<'_>>> {
     let mut by_club: BTreeMap<&str, Vec<Match<'_>>> = BTreeMap::new();
     for competition in &game.competitions {
@@ -22,7 +22,7 @@ fn matches_by_club(
             if fixture.competition == FixtureCompetition::InternationalNation {
                 continue;
             }
-            let Ok(date) = NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d") else {
+            let Some(date) = Day::parse_lenient(&fixture.date) else {
                 continue;
             };
             if !counts(fixture, date) {
@@ -47,20 +47,20 @@ pub fn closest_matches(game: &Game) -> Option<i64> {
     matches_by_club(game, |_, _| true)
         .values()
         .flat_map(|matches| matches.windows(2))
-        .map(|pair| (pair[1].0 - pair[0].0).num_days())
+        .map(|pair| pair[1].0.days_since(pair[0].0))
         .min()
 }
 
 /// Pairs of a club's matches still to be played that sit closer than the minimum rest.
 pub fn unplayed_clashes(game: &Game) -> Vec<String> {
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     let to_come = matches_by_club(game, |fixture, date| {
         fixture.status == FixtureStatus::Scheduled && date >= today
     });
     let mut clashes = Vec::new();
     for (club, rows) in to_come {
         for pair in rows.windows(2) {
-            if too_close(pair[0].0.into(), pair[1].0.into()) {
+            if too_close(pair[0].0, pair[1].0) {
                 clashes.push(format!(
                     "{club}: {} {} and {} {}",
                     pair[0].1, pair[0].0, pair[1].1, pair[1].0

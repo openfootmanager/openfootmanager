@@ -20,11 +20,7 @@ use crate::world::{ensure_multi_competition_foundations, infer_region_id, start_
 /// Brazilian ones, three players each under contract until 30 June 2033. It opens
 /// on 1 July 2032, which is before Brazil's season and after England's.
 fn world_awaiting_a_manager() -> Game {
-    let clock = GameClock::new(
-        start_date_for_year(2032)
-            .expect("a valid start year")
-            .into(),
-    );
+    let clock = GameClock::new(start_date_for_year(2032).expect("a valid start year"));
     let teams = vec![
         nation_team("eng-a", "ENG", 500),
         nation_team("eng-b", "ENG", 400),
@@ -50,7 +46,7 @@ fn begin(game: &mut Game, club: &str) -> Result<StatsState, String> {
 /// starts falls after the day the career opens on. (Foundations also mint
 /// national-team fillers, who belong to no club and rightly have neither.)
 fn assert_contracts_started_by_the_opening_date(game: &Game) {
-    let opening = game.clock.current_date.date_naive().to_string();
+    let opening = game.clock.today().to_iso();
     for player in game
         .players
         .iter()
@@ -133,10 +129,7 @@ fn a_brazilian_career_opens_on_the_start_of_its_clubs_season() {
 
     begin(&mut game, "br-a").expect("the career begins");
 
-    assert_eq!(
-        game.clock.current_date.date_naive().to_string(),
-        "2031-12-15"
-    );
+    assert_eq!(game.clock.today().to_iso(), "2031-12-15");
     assert_eq!(game.clock.start_date, game.clock.current_date);
     assert_contracts_started_by_the_opening_date(&game);
 }
@@ -158,7 +151,7 @@ fn every_free_agent_waits_from_the_day_the_career_opens() {
 
         begin(&mut game, club).expect("the career begins");
 
-        let opened = game.clock.current_date.date_naive().to_string();
+        let opened = game.clock.today().to_iso();
         let free: Vec<_> = game
             .players
             .iter()
@@ -209,9 +202,9 @@ fn opening_a_brazilian_career_dates_no_contract_after_the_opening_date() {
 
     date_opening_contracts(&mut game, Some("br-a"));
 
-    let opening = game.clock.current_date.date_naive();
+    let opening = game.clock.today();
     assert_eq!(
-        opening.to_string(),
+        opening.to_iso(),
         "2031-12-15",
         "the clock should have been aligned to the Brazilian club's season"
     );
@@ -290,7 +283,7 @@ fn the_simulation_scope_follows_the_chosen_club() {
 
     begin(&mut game, "eng-a").expect("the career begins");
 
-    assert!(game.active_region_ids.contains(&infer_region_id("ENG")));
+    assert!(game.followed_region_ids.contains(&infer_region_id("ENG")));
     let brazilian = competitions_only_of(&game, "br-");
     assert!(
         !brazilian.is_empty(),
@@ -298,7 +291,7 @@ fn the_simulation_scope_follows_the_chosen_club() {
     );
     for id in brazilian {
         assert!(
-            !game.active_competition_ids.contains(&id),
+            !game.followed_competition_ids.contains(&id),
             "{id} should not be followed"
         );
     }
@@ -306,7 +299,7 @@ fn the_simulation_scope_follows_the_chosen_club() {
     assert!(!english.is_empty(), "the world has English competitions");
     for id in english {
         assert!(
-            game.active_competition_ids.contains(&id),
+            game.followed_competition_ids.contains(&id),
             "{id} should be followed"
         );
     }
@@ -327,7 +320,7 @@ fn a_region_the_player_asked_for_is_kept_alongside_the_clubs_own() {
     let mut without = world_awaiting_a_manager();
     begin(&mut without, "eng-a").expect("the career begins");
     assert!(
-        !without.active_region_ids.contains(&asked_for),
+        !without.followed_region_ids.contains(&asked_for),
         "{asked_for} is on anyway, so this scenario would prove nothing"
     );
 
@@ -338,8 +331,8 @@ fn a_region_the_player_asked_for_is_kept_alongside_the_clubs_own() {
     };
     begin_career(&mut game, "eng-a", scope, StatsState::default()).expect("the career begins");
 
-    assert!(game.active_region_ids.contains(&asked_for));
-    assert!(game.active_region_ids.contains(&infer_region_id("ENG")));
+    assert!(game.followed_region_ids.contains(&asked_for));
+    assert!(game.followed_region_ids.contains(&infer_region_id("ENG")));
 }
 
 // ── Scenario: the players ───────────────────────────────────────────────────
@@ -467,7 +460,7 @@ fn a_brazilian_career_starts_no_board_stint_after_its_opening_day() {
 
     date_opening_contracts(&mut game, Some("br-a"));
 
-    let opening = game.clock.current_date.date_naive().to_string();
+    let opening = game.clock.today().to_iso();
     assert_eq!(opening, "2031-12-15");
     let stint = game
         .board

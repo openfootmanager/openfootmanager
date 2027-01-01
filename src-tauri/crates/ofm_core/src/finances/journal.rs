@@ -345,7 +345,7 @@ mod tests {
     }
 
     fn make_game(teams: Vec<Team>) -> Game {
-        let clock = GameClock::new(Day::from_ymd(2026, 2, 16).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2026, 2, 16).unwrap().noon());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),

@@ -150,7 +150,7 @@ mod tests {
     use domain::league::StandingEntry;
 
     fn make_game_with_reputations(reputations: &[(&str, u32)]) -> Game {
-        let clock = GameClock::at(Day::from_ymd(2026, 5, 20).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 5, 20).unwrap().noon());
         let manager = domain::manager::Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),

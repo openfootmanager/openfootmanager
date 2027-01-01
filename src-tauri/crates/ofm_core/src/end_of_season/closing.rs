@@ -189,7 +189,7 @@ fn close(game: &mut Game, closing: &HashSet<String>) {
         club_records::record_results_and_pay_prizes(game, &users_club, &today.to_iso(), closing);
     // The clubs' spending still counts from the last rollover, so a new limit has to hold it.
     crate::transfers::lift_limits_by_settled_spend(game, &prizes.renewed_envelope_clubs);
-    crate::aging::hold_put_off_reviews(game, today.into(), RunAt::MidSeason);
+    crate::aging::hold_put_off_reviews(game, today, RunAt::MidSeason);
     crate::ai_wage_budget::restamp_ai_wage_budgets(game, &clubs, RunAt::MidSeason);
     player_statistics::clear_league_figures(game, closing);
 
@@ -424,7 +424,7 @@ mod tests {
         for league in &mut game.competitions {
             play_until(league, day);
         }
-        game.clock.current_date = day.noon().into();
+        game.clock.current_date = day.noon();
         close_finished_countries(game);
     }
 
@@ -484,7 +484,7 @@ mod tests {
         for league in &mut game.competitions {
             play_until(league, march(30));
         }
-        game.clock.current_date = march(31).noon().into();
+        game.clock.current_date = march(31).noon();
 
         let closing = closing_at_rollover(&game);
 
@@ -553,7 +553,7 @@ mod tests {
             for league in &mut game.competitions {
                 play_until(league, day);
             }
-            game.clock.current_date = day.add_days(1).noon().into();
+            game.clock.current_date = day.add_days(1).noon();
             (is_season_complete(&game), closing_at_rollover(&game))
         };
 
@@ -577,7 +577,7 @@ mod tests {
         for fixture in &mut game.competitions[1].fixtures {
             fixture.date = "to be decided".into();
         }
-        game.clock.current_date = march(8).noon().into();
+        game.clock.current_date = march(8).noon();
 
         assert!(is_season_complete(&game));
         assert!(closing_at_rollover(&game).contains("eng-1"));
@@ -592,7 +592,7 @@ mod tests {
         for league in &mut game.competitions {
             play_until(league, march(7));
         }
-        game.clock.current_date = march(8).noon().into();
+        game.clock.current_date = march(8).noon();
 
         let closing = closing_at_rollover(&game);
 
@@ -773,7 +773,7 @@ mod tests {
     fn a_finished_country_in_an_old_save_closes_once_on_the_first_day() {
         let mut game = brazil_before_england();
         let today = Day::from_ymd(2028, 1, 15).unwrap();
-        game.clock.current_date = today.noon().into();
+        game.clock.current_date = today.noon();
         for league in &mut game.competitions {
             play_until(league, today.add_days(-1));
         }
@@ -822,6 +822,104 @@ mod tests {
                 .any(|f| f.competition == domain::league::FixtureCompetition::Friendly)
         );
         assert!(renewed.fixtures.iter().all(|f| f.date > today.to_iso()));
+    }
+
+    /// Given a league of six clubs that ends on 14 March and opens again 29 days later
+    /// When its last day closes
+    /// Then the friendlies of 15 March are given up, and the clubs play again from 22 March.
+    #[test]
+    fn a_league_that_opens_29_days_later_plays_no_friendly_the_day_after_its_last_match() {
+        let mut game = england_after_a_rollover_abroad();
+        let clubs = ["a", "b", "c", "d", "e", "f"].map(str::to_string);
+        let today = march(14);
+        let mut league = crate::schedule::generate_league(
+            "League",
+            2027,
+            &clubs,
+            today.add_days(-63).midnight(),
+        );
+        league.country_id = Some("ENG".into());
+        league.season_start_month = 4;
+        league.season_start_day = 12;
+        let id = league.id.clone();
+        game.competitions.remove(1);
+        game.competitions[0] = league;
+
+        end_the_day(&mut game, today);
+
+        let renewed = table(&game, &id);
+        assert_eq!(league_days(renewed).min().unwrap(), today.add_days(29));
+        let friendlies: BTreeSet<&str> = renewed
+            .fixtures
+            .iter()
+            .filter(|f| f.competition == domain::league::FixtureCompetition::Friendly)
+            .map(|f| f.date.as_str())
+            .collect();
+        assert_eq!(
+            friendlies,
+            BTreeSet::from(["2028-03-22", "2028-03-29", "2028-04-05"])
+        );
+    }
+
+    /// Given a league whose last round is on 7 March and whose playoff, between two of its six clubs,
+    ///       is on 14 March, which opens again 29 days after that, and which has last season's edition
+    ///       in the archive
+    /// When the day of the playoff closes
+    /// Then those two play no friendly before 22 March, and one between two others stays on the 15th.
+    #[test]
+    fn a_playoff_after_the_last_round_gives_its_clubs_their_rest() {
+        let mut game = england_after_a_rollover_abroad();
+        let clubs = ["a", "b", "c", "d", "e", "f"].map(str::to_string);
+        let today = march(14);
+        let mut league = crate::schedule::generate_league(
+            "League",
+            2027,
+            &clubs,
+            today.add_days(-70).midnight(),
+        );
+        league.country_id = Some("ENG".into());
+        league.season_start_month = 4;
+        league.season_start_day = 12;
+        play_until(&mut league, march(7));
+        league.fixtures.push(domain::league::Fixture {
+            id: "playoff".into(),
+            competition_id: league.id.clone(),
+            date: today.to_iso(),
+            home_team_id: "a".into(),
+            away_team_id: "b".into(),
+            competition: domain::league::FixtureCompetition::Cup,
+            status: FixtureStatus::Completed,
+            result: Some(MatchResult {
+                home_goals: 1,
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        let id = league.id.clone();
+        game.competitions.remove(1);
+        game.competitions[0] = league;
+        game.edition_archive.push(CompletedEdition {
+            season: 2026,
+            ..finished_edition(&id, "2027-03-07")
+        });
+
+        end_the_day(&mut game, today);
+
+        let edition = game.edition_archive.last().expect("the league is archived");
+        assert_eq!(edition.completed_on, "2028-03-07");
+        let first_friendly = |clubs: &[&str]| {
+            let friendlies = table(&game, &id).fixtures.iter().filter(|f| {
+                f.competition == domain::league::FixtureCompetition::Friendly
+                    && (clubs.contains(&f.home_team_id.as_str())
+                        || clubs.contains(&f.away_team_id.as_str()))
+            });
+            friendlies.map(|f| f.date.clone()).min()
+        };
+        assert_eq!(first_friendly(&["a", "b"]).as_deref(), Some("2028-03-22"));
+        assert_eq!(
+            first_friendly(&["c", "d", "e", "f"]).as_deref(),
+            Some("2028-03-15")
+        );
     }
 
     /// Given England's cup, played out in January, when its leagues end on an ordinary day,
@@ -912,7 +1010,7 @@ mod tests {
                     crate::competition_test_support::finish(competition);
                 }
             }
-            game.clock.current_date = last.noon().into();
+            game.clock.current_date = last.noon();
             close_finished_countries(&mut game);
             assert_eq!(paid_for(&game, "ar0").len(), (year - 2032) as usize);
         }
@@ -1034,7 +1132,7 @@ mod tests {
         game.world_year.last_rollover_on = None;
         end_the_day(&mut game, march(30));
 
-        game.clock.current_date = march(31).noon().into();
+        game.clock.current_date = march(31).noon();
         crate::end_of_season::process_end_of_season(&mut game);
         assert_eq!(seasons(&game), [2027, 2028]);
         assert_eq!(table(&game, "bra").season, 2029);
@@ -1374,7 +1472,7 @@ mod tests {
             for league in &mut game.competitions {
                 play_until(league, day);
             }
-            game.clock.current_date = day.noon().into();
+            game.clock.current_date = day.noon();
             closing_at_rollover(&game).contains(&id)
         };
 
@@ -1447,7 +1545,7 @@ mod tests {
         for league in &mut game.competitions {
             play_until(league, ended);
         }
-        game.clock.current_date = ended.add_days(1).noon().into();
+        game.clock.current_date = ended.add_days(1).noon();
 
         assert!(!closing_at_rollover(&game).contains("ar-second"));
     }
@@ -1478,7 +1576,7 @@ mod tests {
         for league in &mut game.competitions {
             play_until(league, last_day);
         }
-        game.clock.current_date = march(30).noon().into();
+        game.clock.current_date = march(30).noon();
         let closing = closing_at_rollover(&game);
         assert!(closing.contains("ar-opening") && closing.contains("ar-closing"));
 
@@ -1499,7 +1597,7 @@ mod tests {
         for league in &mut game.competitions {
             play_until(league, rollover);
         }
-        game.clock.current_date = rollover.noon().into();
+        game.clock.current_date = rollover.noon();
         let closing = HashSet::from(["ar-opening".to_string()]);
         close(&mut game, &closing);
         assert_eq!(halves(&game), [2028, 2027]);

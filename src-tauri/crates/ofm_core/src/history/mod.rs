@@ -248,7 +248,7 @@ mod tests {
 
     /// Four clubs in one league, with no manager but the user's.
     pub(super) fn make_game() -> Game {
-        let clock = GameClock::at(Day::from_ymd(2032, 7, 1).unwrap().midnight());
+        let clock = GameClock::new(Day::from_ymd(2032, 7, 1).unwrap().midnight());
         let manager = Manager::new(
             "mgr-user".to_string(),
             "Alex".to_string(),

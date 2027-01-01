@@ -140,7 +140,11 @@ pub fn start_career_for_mcp(
         request.options.start_phase.clone(),
         request.options.history_depth_years,
     )))?;
-    let mut world = load_world_for_mcp(request.world_source, request.options.seed)?;
+    let mut world = load_world_for_mcp(
+        request.world_source,
+        request.options.seed,
+        startup_options.start_year,
+    )?;
 
     let manager = take_or_create_manager(&mut world, request, named, &startup_options)?;
     let identity = ManagerIdentity {
@@ -221,12 +225,15 @@ fn is_world_file(world_source: Option<&str>) -> bool {
 fn load_world_for_mcp(
     world_source: Option<&str>,
     seed: Option<u64>,
+    start_year: i32,
 ) -> Result<ofm_core::generator::WorldData, String> {
     if !is_world_file(world_source) {
         let seed = seed.unwrap_or_else(ofm_core::seed::fresh_seed);
+        let mut config = ofm_core::generator::WorldGenConfig::compact();
+        config.opening_year = u32::try_from(start_year).ok();
         return Ok(ofm_core::generator::generate_world_data_seeded_with(
             seed,
-            &ofm_core::generator::WorldGenConfig::compact(),
+            &config,
             &ofm_core::generator::DefinitionSources::embedded_only(),
         ));
     }
@@ -265,15 +272,13 @@ fn take_or_create_manager(
         }
         return Ok(existing);
     }
-    let reference_date = game_clock_for_world(startup_options, &world.metadata)?
-        .current_date
-        .date_naive();
-    let dob = reference_date - chrono::Duration::days(45 * 365);
+    let reference_date = game_clock_for_world(startup_options, &world.metadata)?.today();
+    let dob = reference_date.add_days(-45 * 365);
     Ok(Manager::new(
         "mgr_user".to_string(),
         named.first_name,
         named.last_name,
-        dob.format("%Y-%m-%d").to_string(),
+        dob.to_iso(),
         named.nationality,
     ))
 }
@@ -496,6 +501,34 @@ mod mcp_career_tests {
         }
     }
 
+    /// Given a seeded MCP start in 1962, when the world is installed, then its players belong to 1962.
+    #[test]
+    fn an_mcp_career_dates_the_squads_for_its_start_year() {
+        let sandbox = sandbox();
+        start(
+            &sandbox,
+            None,
+            McpCareerOptions {
+                start_year: Some(1962),
+                ..seeded(7)
+            },
+        )
+        .unwrap();
+
+        sandbox
+            .state
+            .get_game(|game| {
+                assert!(!game.players.is_empty());
+                assert!(
+                    game.players
+                        .iter()
+                        .all(|p| (1927..=1945)
+                            .contains(&p.date_of_birth[..4].parse::<i32>().unwrap()))
+                );
+            })
+            .unwrap();
+    }
+
     type Identities = (Vec<String>, Vec<String>, Vec<String>, Vec<String>);
 
     fn identities(sandbox: &Sandbox) -> Identities {
@@ -580,12 +613,7 @@ mod mcp_career_tests {
             assert!(save_id.is_some());
             let (year, started) = sandbox
                 .state
-                .get_game(|g| {
-                    (
-                        chrono::Datelike::year(&g.clock.current_date),
-                        start_phase_for_game(g),
-                    )
-                })
+                .get_game(|g| (g.clock.today().year(), start_phase_for_game(g)))
                 .unwrap();
             assert_eq!((year, started), (2030, expected));
         }

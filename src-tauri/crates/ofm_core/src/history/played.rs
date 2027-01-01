@@ -19,10 +19,6 @@ use std::panic::resume_unwind;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 
-/// How long after 1 July of its year a season can last. A calendar with a match later than that is
-/// one that never ends.
-const LONGEST_SEASON_DAYS: i64 = 500;
-
 const ADULT_AGE: i32 = 18;
 
 /// Nobody younger on 1 July plays that season while his club has eleven others, a keeper among them.
@@ -89,15 +85,16 @@ pub fn play_on_a_copy(world: &Game, year: i32) -> Game {
 fn play_and_tell(world: &Game, year: i32, mut on_day: impl FnMut(usize, usize)) -> Game {
     let mut copy = world.clone();
     set_back(&mut copy, year);
-    let end = copy.clock.today().add_days(LONGEST_SEASON_DAYS);
-    if let Some(first) = next_unplayed_day(&copy, None, end) {
+    if let Some(first) = next_unplayed_day(&copy, None, None) {
         // Each match day settles the days after it, so only the first can still hold a club twice.
         settle_calendar_from(&mut copy, first);
-        // A cup's later rounds are not drawn yet: one played after this day is counted as on it.
+        // The published dates estimate progress only. Reserve the last tick for undrawn rounds.
         let last = last_match_day(&copy).unwrap_or(first);
         let day_of = |day: Day| (day.days_since(first) + 1).max(1) as usize;
         let days = day_of(last);
-        play_past_season(&mut copy, first..end, &mut |day| on_day(day_of(day), days));
+        play_past_season(&mut copy, first, &mut |day| {
+            on_day(day_of(day).min(days - 1), days)
+        });
         on_day(days, days);
     }
     copy
@@ -126,11 +123,11 @@ fn set_back(copy: &mut Game, year: i32) {
     }
     copy.national_teams.clear();
     // Nobody follows this season. An empty list would follow all of it, with an article per match.
-    copy.active_competition_ids = vec!["none".to_string()];
+    copy.followed_competition_ids = vec!["none".to_string()];
 
-    let first_of_july = Day::from(domain::age::season_midpoint(year));
-    copy.clock = GameClock::at(first_of_july.noon());
-    let opening = copy.clock.current_date;
+    let first_of_july = domain::age::season_midpoint(year);
+    copy.clock = GameClock::new(first_of_july.noon());
+    let opening = copy.clock.today();
     let of_this_world: HashSet<String> = copy.competitions.iter().map(|c| c.id.clone()).collect();
     crate::world::rebuild_competitions_for_management_date(copy, opening);
     // It adds the state championships a world with Brazilian clubs is missing. This one has none.
@@ -220,6 +217,65 @@ mod tests {
     /// The world a career of 2033 opens in, with no past and no club chosen yet.
     fn world() -> Game {
         built(small_world(), 0, StartPhase::SeasonStart)
+    }
+
+    /// Given 26 clubs starting on 31 December, when the season is played,
+    /// then every club plays all 50 home and away fixtures.
+    #[test]
+    fn a_late_starting_league_plays_beyond_five_hundred_days() {
+        let mut world = built(
+            crate::history::career_tests::small_world_of(6),
+            0,
+            StartPhase::SeasonStart,
+        );
+        let clubs: Vec<_> = world
+            .teams
+            .iter()
+            .take(26)
+            .map(|team| team.id.clone())
+            .collect();
+        assert_eq!(clubs.len(), 26);
+        let mut league =
+            domain::league::League::new("long".into(), "Long".into(), START_YEAR as u32, &clubs);
+        league.season_start_month = 12;
+        league.season_start_day = 31;
+        world.competitions = vec![league];
+
+        let played = play_on_a_copy(&world, LAST_SEASON);
+
+        let table = &played.competitions[0];
+        assert_eq!(table.fixtures.len(), 650);
+        assert!(verify_completed_edition(table, Some(2)).is_ok());
+        assert!(table.standings.iter().all(|row| row.played == 50));
+    }
+
+    /// Given semi-finals whose winners wait 510 days, when the final is drawn,
+    /// then it is played even though the original calendar ended with the semi-finals.
+    #[test]
+    fn a_cup_plays_a_final_drawn_beyond_the_original_calendar() {
+        let mut world = world();
+        let clubs: Vec<_> = world
+            .teams
+            .iter()
+            .take(4)
+            .map(|team| team.id.clone())
+            .collect();
+        let mut cup = crate::schedule::generate_knockout_cup(
+            "Cup",
+            START_YEAR as u32,
+            &clubs,
+            world.clock.today().midnight(),
+            CompetitionType::Cup,
+            domain::league::CompetitionScope::Domestic,
+        );
+        cup.rules.knockout_round_gap_days = 510;
+        world.competitions = vec![cup];
+
+        let played = play_on_a_copy(&world, LAST_SEASON);
+
+        let cup = &played.competitions[0];
+        assert_eq!(cup.fixtures.len(), 3);
+        assert!(verify_completed_edition(cup, None).is_ok());
     }
 
     /// Given a world with leagues, state championships, national cups and a continental cup

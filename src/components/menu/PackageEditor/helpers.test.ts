@@ -128,8 +128,8 @@ describe("emptyMeta", () => {
     expect(emptyMeta().formatVersion).toBe(1);
   });
 
-  it("defaults defaultActiveRegions to an empty array", () => {
-    expect(emptyMeta().defaultActiveRegions).toEqual([]);
+  it("defaults defaultFollowedRegions to an empty array", () => {
+    expect(emptyMeta().defaultFollowedRegions).toEqual([]);
   });
 
   it("returns a new object on each call (not a shared reference)", () => {

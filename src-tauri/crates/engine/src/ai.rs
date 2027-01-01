@@ -59,11 +59,14 @@ pub enum AiPersonality {
 
 #[derive(Debug, Clone)]
 pub struct AiProfile {
-    /// Team reputation 0–1000. Higher = more sophisticated decisions.
+    /// The caller uses club reputation to set experience and personality.
+    /// Match decisions do not read this field directly.
     pub reputation: u32,
-    /// Manager experience level 0–100. Affects timing and quality of subs.
+    /// More experience (0 to 100) adds earlier checks, lowers the condition
+    /// threshold from minute 60 and reduces mistakes when fatigue levels are close.
     pub experience: u8,
-    /// Personality archetype derived from manager stats.
+    /// Which goals prompt a review and whether to try a bolder formation
+    /// before changing play style when behind.
     pub personality: AiPersonality,
 }
 
@@ -348,7 +351,6 @@ fn replace_the_injured(obs: &AiObservation<'_>) -> Option<MatchCommand> {
 
 /// Take off whoever has least left to give, and replace him in kind.
 fn replace_the_exhausted(obs: &AiObservation<'_>, profile: &AiProfile) -> Option<MatchCommand> {
-    // Higher experience → earlier substitutions.
     let experience_factor = profile.experience as f64 / 100.0;
 
     let fatigue_threshold = if obs.minute >= 75 {

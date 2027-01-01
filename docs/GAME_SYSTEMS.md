@@ -28,23 +28,33 @@ The game advances one day at a time via `process_day()` in `ofm_core/src/turn/mo
 
 ```
 process_day(game)
-├── Play today's fixtures and update standings, player stats and news
+├── Set the boards' missing forecasts and mandates, settle the loans due today
+├── simulate_the_rest_of_the_world(game)
+│   ├── Play today's club matches, then the national teams'
+│   └── Start the next edition of a cup that ended, then settle the calendar for tomorrow
 ├── run_training_ground(game)
-│   ├── Pick likely starters and set computer clubs' plans
-│   ├── Run sessions or rest for clubs without a fixture today
-│   └── check_squad_fitness_warnings(game)
-├── generate_incoming_transfer_offers(game)
-├── generate_pre_match_messages(game)
-└── enter_next_day(game)
-    ├── clock.advance_days(1)
-    └── If the new day is 1 January or 1 July, update every player's market value
+│   ├── Train or rest the clubs without a match today, on a plan set for computer clubs
+│   ├── check_squad_fitness_warnings(game)
+│   └── Computer clubs' tactical reviews
+├── process_day_common(game)
+│   ├── Contracts, weekly finances and morale, the boards' reviews
+│   ├── Player conversations, injury recovery, random events, training injuries, scouting
+│   ├── Transfers: registrations due, incoming offers, computer clubs' squad planning
+│   ├── The squad floor, staff hiring and the staff market
+│   ├── Weekly news digest and pre-match messages
+│   ├── Dismissals, appointments and job offers
+│   └── Close the countries whose season ended, and the yearly work
+├── enter_next_day(game)
+│   ├── clock.advance_days(1)
+│   └── If the new day is 1 January or 1 July, update every player's market value
+└── Settle the new day's loans
 ```
 
 ### Match Day Processing
 
-On match days, `simulate_matchday()`:
+On match days, `simulate_matchday_with_capture()` runs for every competition with a scheduled fixture today, whether or not the career follows it:
 
-1. Finds all scheduled fixtures for today in every competition, whether or not the career follows it
+1. Finds the competition's scheduled fixtures for today
 2. For each fixture, plays it as an unwatched live-engine session, with an AI manager on both
    touchlines: `live_match_manager::play_unwatched_fixture` kicks off through the squad floor's
    gate, builds both sides with `turn::squad::build_team_with_bench` (an eleven and a bench, fit
@@ -59,10 +69,10 @@ On match days, `simulate_matchday()`:
    was short and the score. The board does not judge it and the fans do not react.
 3. Takes the finished match's `MatchReport`
 4. Updates fixture status to `Completed` with the `MatchResult`
-5. Updates `StandingEntry` for both teams (points: 3/1/0 for win/draw/loss)
-6. Calls `apply_player_stats()` to update individual `PlayerSeasonStats`
-7. Generates the match report `NewsArticle` in the competitions the career follows, and the match
-   result `InboxMessage`
+5. Updates `StandingEntry` for both teams (points: 3/1/0 for win/draw/loss) when the match counts for a table
+6. Calls `apply_player_stats()` to update individual `PlayerSeasonStats`, except after a friendly
+7. Generates the match report `NewsArticle` in the competitions the career follows, and the
+   `InboxMessage` with the result of the player's own league match
 
 Select a finished score in Schedule, tournament fixtures or a knockout bracket to open that match's events and statistics, even in a league the career does not follow.
 
@@ -70,12 +80,11 @@ Select a finished score in Schedule, tournament fixtures or a knockout bracket t
 
 When the user chooses to play a match live:
 
-1. `advance_time_with_mode("live")` detects the fixture and returns `action: "live_match"` instead of simulating
+1. `advance_time_with_mode("live")` detects the fixture, simulates the other matches of its competition (`simulate_other_matches_with_capture()`) and returns `action: "live_match"`. `"spectator"` does the same for a match the player only watches
 2. The frontend navigates to `/match`, the user plays through the match interactively
 3. On completion, `finish_live_match()` is called:
    - Applies the match report to standings and player stats
-   - Simulates all other matches for that day (via `simulate_other_matches()` with `skip_fixture`)
-   - Calls `finish_live_match_day()` to generate news, messages, and advance the clock
+   - Calls `finish_live_match_day()` to generate the news, play the rest of the day's matches, run training and the rest of the day, and advance the clock
 
 ---
 
@@ -159,6 +168,11 @@ Recovery is further modified by each player's stamina attribute:
 recovery = base × (0.5 + stamina/100 × 0.5)
 ```
 
+It is then scaled by his age, morale, condition and match fitness (the `recovery_factor_from_*`
+functions in `training.rs`): young, happy and fit players recover faster, a spent one more slowly.
+An injured player's half skips stamina and condition. Each level of the club's medical facility
+above the first adds 10%.
+
 ### The near-match taper
 
 Within two days of a fixture in any competition, the likely eleven and anyone
@@ -181,16 +195,15 @@ the team's plan. Team intensity is one setting for a whole squad but the conditi
 cost is per player, so without this an individually exhausted player in an
 otherwise-healthy squad keeps net-losing condition and never climbs out.
 
-This applies to every club too. It was AI-only until it turned out to be the
-difference between a squad that stabilises and one that reaches condition 2 within
-two months of the season starting.
+This applies to every club too. It is the difference between a squad that
+stabilises and one that reaches condition 2 within two months of the season starting.
 
 ### Fitness Warnings
 
 After training each day, `check_squad_fitness_warnings()` evaluates the user's squad:
 
-- **Critical** (3+ players below 25% condition): Urgent priority message from Physio/Assistant Manager with schedule-specific advice
-- **Warning** (average < 50% or 4+ players below 40%): High priority message
+- **Critical** (3+ players below 25% condition: `CRITICAL_PLAYERS_FOR_ALARM`, `CRITICAL_BELOW`): Urgent priority message from Physio/Assistant Manager with schedule-specific advice
+- **Warning** (average < 50%, `TIRED_SQUAD_BELOW`, or 4+ players below 40%: `EXHAUSTED_PLAYERS_FOR_WARNING`, `EXHAUSTED_BELOW`): High priority message
 
 Messages are deduplicated per day via `fitness_warn_{date}` IDs. The sender is the team's Physio if one is hired, otherwise the Assistant Manager.
 
@@ -216,7 +229,7 @@ Each team can employ staff in 4 roles:
 |------|----------------|-------|
 | **Assistant Manager** | Coaching quality | Counts as coaching staff for training calculations |
 | **Coach** | Coaching quality + specialization bonus | Primary training contributor |
-| **Scout** | — | (Future: scouting reports) |
+| **Scout** | None | Reports on a player or searches for youngsters, one assignment at a time (`MAX_ASSIGNMENTS_PER_SCOUT`) |
 | **Physio** | Recovery multiplier | Boosts condition recovery for all training |
 
 ### Staff Attributes
@@ -224,8 +237,8 @@ Each team can employ staff in 4 roles:
 | Attribute | Range | Effect |
 |-----------|-------|--------|
 | `coaching` | 0–100 | Training quality multiplier: 0→0.85×, 100→1.35× |
-| `judging_ability` | 0–100 | (Future: player evaluation accuracy) |
-| `judging_potential` | 0–100 | (Future: potential assessment) |
+| `judging_ability` | 0–100 | A scout's player report: how long it takes (5 days down to 2), how far its attributes may be off, and how many it shows |
+| `judging_potential` | 0–100 | How wide the potential range is in a report and in the staff's view of your own players, and how long a youth search takes |
 | `physiotherapy` | 0–100 | Recovery bonus: 0→1.0×, 100→1.4× |
 
 ### Coaching Bonuses
@@ -234,7 +247,7 @@ Computed per team before each training session:
 
 - **No coaching staff**: 0.8× penalty (worse than having any coach)
 - **Coaching multiplier**: `0.85 + (avg_coaching / 100) × 0.5` → range 0.85–1.35×
-- **Specialization bonus**: 1.25× if any coach's specialization matches the training focus
+- **Specialization bonus**: 1.25× if the specialization of any coach or assistant manager matches the team's training focus (a training group's own focus does not count)
 - **Physio recovery**: `1.0 + (avg_physiotherapy / 100) × 0.4` → range 1.0–1.4×
 
 ### Coaching Specializations
@@ -246,15 +259,15 @@ Computed per team before each training session:
 | Tactics | Tactical |
 | Defending | Defending |
 | Attacking | Attacking |
-| GoalKeeping | (Future: GK-specific) |
-| Youth | (Future: youth development) |
+| GoalKeeping | None: it has no effect |
+| Youth | None: it has no effect |
 
 ### Hiring & Releasing
 
-- **Hire**: Assigns an unattached staff member to the user's team when the projected weekly wage bill stays within 110% of `wage_budget`. The hire posts no cash; Monday payday deducts `StaffWages`.
+- **Hire**: Assigns an unattached staff member to the user's team when the projected weekly wage bill stays within 110% of `wage_budget` and the candidate is within the club's reach: the best staff sign only for the bigger clubs (`staff_signing::signing_refusal`). The hire posts no cash; Monday payday deducts `StaffWages`.
 - **Release**: Removes the staff member from the team (becomes unattached again). Does not reverse a cash post.
 
-Generated club staff and the unattached market receive a closed weekly wage from role, club reputation, and the role's rated attribute. The world generates 12 unattached free-agent staff at game start, plus 4 staff per team (AssistantManager, Coach, Scout, Physio).
+Generated club staff and the unattached market receive a closed weekly wage from role, club reputation, and the role's rated attribute. The world generates 4 staff per team (AssistantManager, Coach, Scout, Physio) and a market of unattached staff: for each role, one for every four clubs and at least three (`generator/staff_market.rs`). A tenth of the market changes every 30 days.
 
 ---
 
@@ -272,7 +285,7 @@ Traits provide multiplicative bonuses during match simulation. See [MATCH_SIMULA
 
 On the frontend, traits are rendered as colored badges (`TraitBadge.tsx`) with:
 - Lucide icons specific to each trait
-- Color classes by category (physical = blue, technical = green, mental = purple, etc.)
+- A color and a category for each trait (`TRAIT_META`): physical, technical, mental, goalkeeper or special
 - Tooltips with descriptions
 - Squad tab shows max 2 badges + overflow count
 
@@ -391,7 +404,7 @@ weeks from today if that date would be earlier.
 
 `StandingEntry` tracks per team:
 - Played, Won, Drawn, Lost
-- Goals For, Goals Against, Goal Difference
+- Goals For, Goals Against (the goal difference is worked out from them)
 - Points (3 for win, 1 for draw, 0 for loss)
 
 Standings are sorted by: Points → Goal Difference → Goals For.
@@ -399,35 +412,38 @@ Standings are sorted by: Points → Goal Difference → Goals For.
 ### Fixture Lifecycle
 
 ```
-Scheduled → InProgress (during live match) → Completed
+Scheduled → Completed
 ```
 
-Each completed fixture stores a `MatchResult` with home/away goals and goal scorer details.
+A fixture stays `Scheduled` while its match is played live, and a postponed one stays `Scheduled` with its `postponement` recorded. `FixtureStatus` also has an `InProgress`, which the game never sets.
+
+Each completed fixture stores a `MatchResult`: the goals and scorers, the shootout score if there was one, and the match report. A match that was never played stores why instead of a report.
 
 ---
 
 ## Inbox Messages
 
-The inbox system provides contextual communication from in-game characters. Message *text* is built by `ofm_core/messages.rs` and its siblings; the generators that decide when to send live across the game modules (`turn/`, `player_events/`, `random_events/`, `finances.rs`, `end_of_season/`, `world_cup.rs`, and more). Every one of them sends through `ofm_core/inbox.rs`.
+The inbox system provides contextual communication from in-game characters. Message *text* is built by `ofm_core/messages.rs` and its siblings; the generators that decide when to send live across the game modules (`turn/`, `player_events/`, `random_events/`, `finances.rs`, `end_of_season/`, `world_cup.rs`, and more). Which of them send through `ofm_core/inbox.rs` is under [The sent-ledger](#the-sent-ledger).
 
 ### Message Categories
 
 | Category | Sender | Trigger |
 |----------|--------|---------|
-| Welcome | Board of Directors | Game start (team selection) |
-| LeagueInfo | League Office | League setup |
-| MatchPreview | Scout / Asst. Manager | Three days before a fixture |
-| MatchResult | Asst. Manager | After each fixture |
-| Training | Physio / Asst. Manager | Fitness warnings (daily) |
+| Welcome | Nobody | Not sent: the welcome to a new club is a BoardDirective |
+| LeagueInfo | League Office / International Liaison / Asst. Manager | Season results, World Cup, call-ups, postponed matches |
+| MatchPreview | Asst. Manager | Three days before a league fixture |
+| MatchResult | Match Reporter / Asst. Manager | After each league match, and after a forfeit or an abandoned match in any competition |
+| Training | Physio / Asst. Manager | Fitness warnings, staff advice, reports on loaned players |
 | BoardDirective | Chairman | Board objectives, warnings, dismissal, and hiring welcome messages |
 | JobOffer | Board of Directors | Vacancy-driven approaches and application replies for unemployed managers |
-| Finance | (Future) | Budget updates |
-| Transfer | (Future) | Transfer offers |
-| Injury | After a club match that injures one of your players | The head physio's report: the injury and the expected time out (`be.msg.matchInjury.*`) |
-| Contract | (Future) | Contract negotiations |
-| ScoutReport | (Future) | Player scouting |
-| Media | (Future) | Press stories |
-| System | System | Technical messages |
+| Finance | Board / Financial Director / Commercial Director | Budgets, financial warnings, prize money, sponsor offers |
+| Transfer | Transfer Committee / Director of Football | Offers, replies to your bids, completed moves, loans |
+| Injury | Head Physio | After a club match that injures one of your players (`be.msg.matchInjury.*`) or a training injury: the injury and the expected time out |
+| Contract | Asst. Manager / the player | Expiring contracts, renewals, releases, free agents signed |
+| ScoutReport | Scout / Asst. Manager | Scouting and youth reports, the youth intake |
+| PlayerMorale | The player / Asst. Manager | Player conversations, the weekly mood of the dressing room |
+| Media | Press Officer / Community Manager | Press and supporter stories |
+| System | Asst. Manager / Director of Football / Community Manager | Save notices, a player's last academy season, community events |
 
 ### Message Structure
 
@@ -440,19 +456,18 @@ Each `InboxMessage` has:
 
 ### Message Variations
 
-Messages use randomized templates — for example, the welcome message has 3 variations randomly selected at game start. Match preview messages have different phrasings for home vs away matches, and incorporate rival/confident/underdog tones based on team reputation.
+Some messages have more than one wording, drawn on a seeded stream so that a replayed day reads the same. A match preview has two for a home match and two for an away one.
 
 ### The sent-ledger
 
-Every message goes into the inbox through `ofm_core/inbox.rs` — `emit`, `emit_once`, or `emit_all`.
-Nothing pushes to `game.messages` directly.
+A message about a condition the game checks again and again goes into the inbox through
+`ofm_core/inbox.rs`: `emit`, `emit_once` or `emit_all`. A message that answers something that happens
+once, such as a signing, a sacking or a scout's report, may be pushed to `game.messages` directly.
 
 The reason is that **the inbox is not a record of what has been sent.** It is the player's mailbox:
-they read it, delete from it, bulk-delete from it, and clear it. Generators used to guard themselves
-by scanning it for their own message id, which answers "is this still in the inbox" rather than "did
-we already send this" — so deleting a message invited the generator to send it again. That is issue
-#520: a nation would win the World Cup and the player would be told about it, delete the message,
-and be told again the next day.
+they read it, delete from it, bulk-delete from it, and clear it. Scanning it for a message id
+answers "is this still in the inbox" rather than "did we already send this", so a generator that
+did so would send a deleted message again the next day.
 
 `Game::emitted_events` is the ledger instead. It is a set of keys, it is persisted with the save, it
 is never pruned, and nothing outside `inbox.rs` writes to it. A key is also the message id, so the
@@ -483,21 +498,21 @@ on the `bool` these functions return, never on the message's presence in the inb
 
 ## News System
 
-The news system generates public-facing articles about league events, displayed in the News tab. Articles are generated by `ofm_core/news.rs`.
+The news system generates public-facing articles about league events, displayed in the News tab. Articles are built by `ofm_core/news.rs` and the modules under `news/`; `turn/news.rs` decides most of when.
 
 ### News Categories
 
 | Category | Trigger | Content |
 |----------|---------|---------|
-| **MatchReport** | After each fixture | Score, scorers, commentary variations |
-| **LeagueRoundup** | After each matchday | Summary of all results |
-| **StandingsUpdate** | After each matchday | Current league positions |
-| **TransferRumour** | Weekly digest (Monday) | Gossip/speculation about notable AI players |
-| **TransferRoundup** | Weekly digest (Monday) + major completed transfers | Confirmed major move announcements and roundup coverage |
+| **MatchReport** | After each match played in a followed competition. A forfeited one has no report and appears only in the roundup | Score, scorers, commentary variations |
+| **LeagueRoundup** | After each matchday of a followed competition | Summary of all results |
+| **StandingsUpdate** | After each matchday of a followed competition | Current league positions |
+| **TransferRumour** | Weekly digest (Monday), and a major transfer or loan when it is completed | Gossip/speculation about notable AI players, and announcements of completed moves |
+| **TransferRoundup** | Weekly digest (Monday) | The week's completed transfers |
 | **InjuryNews** | When a notable player (among his club's three most valuable) at the user's club or in the user's division suffers a training injury | Injury duration and impact report |
 | **ManagerialChange** | Manager firing or vacancy fill | Public dismissal and appointment coverage |
 | **SeasonPreview** | End of season / preseason rollover | Preseason analysis and contenders |
-| **Editorial** | Weekly storylines, season awards, weekly digest | Opinion pieces, standings narratives |
+| **Editorial** | Weekly storylines, season awards, weekly digest, the World Cup | Opinion pieces, standings narratives, World Cup news |
 
 ### Article Structure
 
@@ -510,10 +525,9 @@ Each `NewsArticle` has:
 
 ### Article Generation
 
-Match reports use randomized commentary templates (3 variations per article). They include:
+Match reports use randomized commentary templates (3 variations per article in a league). They include:
 - Result description (win/loss/draw phrasing)
 - Scorer details with minutes
-- Contextual commentary about league implications
 
 League roundup articles summarize all matchday results with scores, standings update articles report the current top positions, managerial-change articles cover firings and appointments, and season preview articles frame the new campaign before kickoff.
 
@@ -533,17 +547,17 @@ The match engine records an injury event when a player is hurt on the pitch. `tu
 
 ## World Generation
 
-World generation creates the initial game state: teams, players, staff, and league. See [DEFINITIONS.md](DEFINITIONS.md) for the file format.
+World generation creates the teams, players and staff a career starts from; its competitions and their schedules are made when the career starts. See [DEFINITIONS.md](DEFINITIONS.md) for the file format.
 
 ### Generation Flow
 
 ```
-generate_world(data_dir)
-├── Load names definition (JSON or hardcoded fallback)
-├── Load teams definition (JSON or hardcoded fallback)
-├── For each team template:
+generate_world(sources)
+├── Load the names and nations definitions
+├── Generate the clubs of each nation, division by division
+├── For each club:
 │   ├── Create Team with randomized reputation and finances
-│   ├── Generate 22 players (2 GK, 7 DEF, 7 MID, 6 FWD)
+│   ├── Generate 22 players (2 GK, 7 DEF, 7 MID, 6 FWD) and an academy goalkeeper
 │   │   └── For each player:
 │   │       ├── Pick nationality (60% team country, 40% random)
 │   │       ├── Pick name from nationality pool
@@ -551,9 +565,9 @@ generate_world(data_dir)
 │   │       ├── Compute traits
 │   │       └── Set contract, wage, market value
 │   └── Generate 4 staff (AssistantManager, Coach, Scout, Physio)
-├── Generate 12 unattached free-agent staff
-├── Generate league schedule from the competition's meeting count
-└── Return Game with all entities
+├── Generate four free agents for each club, one per position group
+├── Fill the staff market
+└── Return the teams, players and staff
 ```
 
 ### Player Generation
@@ -561,24 +575,24 @@ generate_world(data_dir)
 - **Nationalities**: 60% weighted toward team country, 40% from any pool
 - **Names**: Picked from nationality-specific pools (first + last names)
 - **Attributes**: Randomized by position with different ranges:
-  - GK: high handling/reflexes/aerial, lower outfield stats
-  - DEF: high defending/tackling/strength, lower shooting
-  - MID: balanced, higher passing/vision/stamina
-  - FWD: high shooting/pace/dribbling, lower defending
-- **Age**: 17–35, with attribute ranges scaled by age (younger = lower ceiling, older = higher but declining)
-- **Condition**: Starts at 75–100
+  - GK: high handling/reflexes/aerial, low shooting/tackling/dribbling/defending
+  - DEF: high defending, good aerial
+  - MID: no attribute raised or lowered
+  - FWD: low tackling
+- **Age**: 17–35, most often 23–26 and seldom over 32; one slot per position group is kept for a player of 17–21. Attribute ranges are scaled by age (younger = lower ceiling, older = higher but declining)
+- **Condition**: Starts at 75–99
 
 ### Definition Files
 
 Two definition files drive generation, and either can be overridden by dropping
-your own copy in `<app-data>/data/`:
+your own copy, in JSON or YAML, in `<app-data>/data/`:
 - `default_names.json` — name pools keyed by country code
 - `default_nations.json` — the nations generation builds a world from: city
   pools, naming style, division count and strength per nation
 
-If neither an override nor the bundled copy is found — or a file has a parse
-error — the generator falls back to the same files compiled into the binary, so
-generation always has a working set. See [DEFINITIONS.md](DEFINITIONS.md).
+A copy that is missing, has a parse error or cannot drive generation (no usable
+names, a nation with no cities) is skipped for the next source: the bundled copy,
+then the same files compiled into the binary, so generation always has a working set. See [DEFINITIONS.md](DEFINITIONS.md).
 
 ---
 
@@ -620,9 +634,9 @@ The market completes at most two transfers between AI clubs per day, but later c
 ### Player Transfer Status
 
 Each player has:
-- `transfer_listed: bool` — Whether the player is available for transfer
-- `loan_listed: bool` — Whether the player is available for loan
-- `transfer_offers: Vec<TransferOffer>` — Pending offers. An agreement stamps `wage_offered` with the buyer's standard wage so delayed registration uses the frozen wage. A stored 0 still means "use the standard terms on the registration day".
+- `transfer_listed: bool`: whether the player is available for transfer
+- `loan_listed: bool`: whether the player is available for loan
+- `transfer_offers: Vec<TransferOffer>`: pending offers, and closed ones for `CLOSED_OFFER_RETENTION_DAYS` after. An agreement stamps `wage_offered` with the buyer's standard wage so delayed registration uses the frozen wage. A stored 0 still means "use the standard terms on the registration day".
 
 ### Market value
 
@@ -684,11 +698,10 @@ the player's hidden potential.
 
 ### Transfer Views (Frontend)
 
-The `TransfersTab` provides 4 views:
-- **My List** — Players you've listed for transfer/loan
-- **Market** — Available players from other teams
-- **Loans** — Loan-listed players
-- **Offers** — Incoming and outgoing transfer offers
+The `TransfersTab` provides 3 views:
+- **Players**: the transfer market, free agents and loan-listed players, with filters
+- **My List**: players you've listed for transfer/loan
+- **Offers**: incoming and outgoing transfer offers
 
 ---
 
@@ -977,5 +990,8 @@ season's end.
 Measured in a trial of these rules on the shipped world (440 clubs, twenty seasons, two seeds): it opens
 with about 13 900 players and stays between 13 000 and 14 500. The clubs hold about a fifth more players
 after ten seasons than at the start, and the free agents fall from 3 800 to between 1 200 and 2 300.
-`tests/squad_floor_seasons.rs` asserts wide bounds on the population of a compact world over twelve
-seasons on three seeds.
+Since a new world's ages have their peak at 23 to 26, many players retire around season ten: over eight
+seeds and twelve seasons the world then goes down to about 12 900 players and 1 050 free agents, and
+grows again. `tests/squad_floor_seasons.rs` asserts wide bounds on the population of a compact world over
+twelve seasons on three seeds, and the nightly `settled_distribution` that the shipped world never has
+fewer than two free agents per club.

@@ -211,10 +211,12 @@ pub struct WorldMetaDef {
     pub name: String,
     #[serde(default)]
     pub description: String,
-    #[serde(default)]
-    pub default_active_regions: Vec<String>,
-    #[serde(default)]
-    pub default_active_competitions: Vec<String>,
+    // The aliases are the names these had before every match was played. Not a doc comment: ts-rs
+    // would copy it into the generated `WorldMetaDef.ts`.
+    #[serde(default, alias = "defaultActiveRegions")]
+    pub default_followed_regions: Vec<String>,
+    #[serde(default, alias = "defaultActiveCompetitions")]
+    pub default_followed_competitions: Vec<String>,
     #[serde(default)]
     pub base_year: Option<i32>,
     /// Semantic version string (e.g. `"1.0.0"`).
@@ -1401,30 +1403,30 @@ pub fn validate_references(package: &WorldPackage) -> Vec<PackageError> {
         }
     }
 
-    // Check that every id in defaultActiveCompetitions exists as a competition
+    // Check that every id in defaultFollowedCompetitions exists as a competition
     // in the same package. Skipped for `patch` packages, which are expected to
     // reference competitions defined in the base database they supplement; those
     // cross-package references are validated after merge_world_packages combines
     // the full stack.
     if !is_patch && let Some(meta) = &package.meta {
         let comp_ids: HashSet<&str> = package.competitions.iter().map(|c| c.id.as_str()).collect();
-        for id in &meta.default_active_competitions {
+        for id in &meta.default_followed_competitions {
             if !id.is_empty() && !comp_ids.contains(id.as_str()) {
                 errors.push(
                     PackageError::new(UNKNOWN_COMPETITION, "")
                         .with("id", id)
-                        .with("field", "defaultActiveCompetitions"),
+                        .with("field", "defaultFollowedCompetitions"),
                 );
             }
         }
-        // Each defaultActiveRegions id must be a known region: a confederation
+        // Each defaultFollowedRegions id must be a known region: a confederation
         // defined in this package or a built-in region (e.g. `europe`).
-        for id in &meta.default_active_regions {
+        for id in &meta.default_followed_regions {
             if !id.is_empty() && !known_confederation(id) {
                 errors.push(
                     PackageError::new(UNKNOWN_REGION, "")
                         .with("id", id)
-                        .with("field", "defaultActiveRegions"),
+                        .with("field", "defaultFollowedRegions"),
                 );
             }
         }
@@ -1824,11 +1826,11 @@ pub fn merge_world_packages(packages: Vec<WorldPackage>) -> (WorldPackage, Vec<P
     let mut competitions: BTreeMap<String, (CompetitionDefinition, String)> = BTreeMap::new();
 
     // Collected meta fields for union/max merging.
-    let mut all_default_active_competitions: Vec<String> = Vec::new();
-    let mut all_default_active_competitions_seen: std::collections::HashSet<String> =
+    let mut all_default_followed_competitions: Vec<String> = Vec::new();
+    let mut all_default_followed_competitions_seen: std::collections::HashSet<String> =
         std::collections::HashSet::new();
-    let mut all_default_active_regions: Vec<String> = Vec::new();
-    let mut all_default_active_regions_seen: std::collections::HashSet<String> =
+    let mut all_default_followed_regions: Vec<String> = Vec::new();
+    let mut all_default_followed_regions_seen: std::collections::HashSet<String> =
         std::collections::HashSet::new();
     let mut merged_meta_base: Option<WorldMetaDef> = None;
     let mut merged_manifest_file = String::new();
@@ -1839,14 +1841,14 @@ pub fn merge_world_packages(packages: Vec<WorldPackage>) -> (WorldPackage, Vec<P
 
     for package in databases.into_iter().chain(patches) {
         if let Some(meta) = package.meta {
-            for id in &meta.default_active_competitions {
-                if !id.is_empty() && all_default_active_competitions_seen.insert(id.clone()) {
-                    all_default_active_competitions.push(id.clone());
+            for id in &meta.default_followed_competitions {
+                if !id.is_empty() && all_default_followed_competitions_seen.insert(id.clone()) {
+                    all_default_followed_competitions.push(id.clone());
                 }
             }
-            for id in &meta.default_active_regions {
-                if !id.is_empty() && all_default_active_regions_seen.insert(id.clone()) {
-                    all_default_active_regions.push(id.clone());
+            for id in &meta.default_followed_regions {
+                if !id.is_empty() && all_default_followed_regions_seen.insert(id.clone()) {
+                    all_default_followed_regions.push(id.clone());
                 }
             }
             if let Some(ref mut base) = merged_meta_base {
@@ -1935,8 +1937,9 @@ pub fn merge_world_packages(packages: Vec<WorldPackage>) -> (WorldPackage, Vec<P
     }
 
     if let Some(mut meta) = merged_meta_base {
-        meta.default_active_competitions = all_default_active_competitions.into_iter().collect();
-        meta.default_active_regions = all_default_active_regions.into_iter().collect();
+        meta.default_followed_competitions =
+            all_default_followed_competitions.into_iter().collect();
+        meta.default_followed_regions = all_default_followed_regions.into_iter().collect();
         // A merged stack is the world a career runs on, so it is validated as a complete one,
         // whatever its packages' types: every reference must resolve in it. A patch defers its
         // club references to the stack it is loaded on; a stack of patches alone has no stack
@@ -7414,13 +7417,13 @@ colors:
     // --- Merge: meta is wholesale replaced -----------------------------------
 
     #[test]
-    fn merge_meta_unions_default_active_competitions_across_packages() {
-        // Stacking PL + CL should union both defaultActiveCompetitions lists.
+    fn merge_meta_unions_default_followed_competitions_across_packages() {
+        // Stacking PL + CL should union both defaultFollowedCompetitions lists.
         let dir_pl = temp_package();
         write(
             &dir_pl,
             "world.yaml",
-            "schema: world\nid: pl\nname: Premier League\ndefaultActiveCompetitions:\n  - pl-1\n",
+            "schema: world\nid: pl\nname: Premier League\ndefaultFollowedCompetitions:\n  - pl-1\n",
         );
         let (pkg_pl, _) = load_world_package(&dir_pl);
 
@@ -7428,7 +7431,7 @@ colors:
         write(
             &dir_cl,
             "world.yaml",
-            "schema: world\nid: cl\nname: Champions League\ndefaultActiveCompetitions:\n  - cl-1\n",
+            "schema: world\nid: cl\nname: Champions League\ndefaultFollowedCompetitions:\n  - cl-1\n",
         );
         let (pkg_cl, _) = load_world_package(&dir_cl);
 
@@ -7436,16 +7439,16 @@ colors:
         let meta = merged.meta.as_ref().expect("merged meta should exist");
         // Both competition ids must be present after the union.
         assert!(
-            meta.default_active_competitions
+            meta.default_followed_competitions
                 .contains(&"pl-1".to_string()),
             "pl-1 must survive the merge: {:?}",
-            meta.default_active_competitions
+            meta.default_followed_competitions
         );
         assert!(
-            meta.default_active_competitions
+            meta.default_followed_competitions
                 .contains(&"cl-1".to_string()),
             "cl-1 must survive the merge: {:?}",
-            meta.default_active_competitions
+            meta.default_followed_competitions
         );
 
         std::fs::remove_dir_all(&dir_pl).ok();
@@ -7461,7 +7464,7 @@ colors:
         write(
             &dir_db,
             "world.yaml",
-            "schema: world\nid: db\nname: DB\ndefaultActiveCompetitions:\n  - missing-comp\n",
+            "schema: world\nid: db\nname: DB\ndefaultFollowedCompetitions:\n  - missing-comp\n",
         );
         let (pkg_db, _) = load_world_package(&dir_db);
 
@@ -7477,7 +7480,7 @@ colors:
         assert_eq!(merged.meta.as_ref().unwrap().package_type, "database");
         assert!(
             errors.iter().any(|e| e.code == UNKNOWN_COMPETITION),
-            "dangling defaultActiveCompetitions must be flagged after merge: {errors:?}"
+            "dangling defaultFollowedCompetitions must be flagged after merge: {errors:?}"
         );
 
         std::fs::remove_dir_all(&dir_db).ok();
@@ -7674,50 +7677,120 @@ colors:
         std::fs::remove_dir_all(&dir).ok();
     }
 
-    // --- Dangling defaultActiveCompetitions ----------------------------------
+    // --- What a new career follows, under both names -------------------------
+
+    /// Given a manifest that says what to follow under the names it had before the rename
+    /// When the package is loaded
+    /// Then those are its defaults, and its author is not told that a field is unknown
+    #[test]
+    fn a_manifest_with_the_old_names_keeps_what_it_follows() {
+        let (package, _, dir) = package_from_files(&[(
+            "package.json",
+            r#"{"schema":"world","id":"old","name":"Old",
+                "defaultActiveRegions":["asia"],"defaultActiveCompetitions":["jpn-1"]}"#,
+        )]);
+        std::fs::remove_dir_all(&dir).ok();
+
+        let meta = package.meta.as_ref().expect("the manifest is read");
+        assert_eq!(meta.default_followed_regions, ["asia"]);
+        assert_eq!(meta.default_followed_competitions, ["jpn-1"]);
+        let warnings = crate::generator::package_warnings(&package);
+        assert!(
+            !warnings.iter().any(|w| w.code.contains("unknownField")),
+            "{warnings:?}"
+        );
+    }
+
+    /// Given a manifest that says what to follow under the current names
+    /// When the package is loaded
+    /// Then those are its defaults, and its author is not told that a field is unknown
+    #[test]
+    fn a_manifest_with_the_current_names_keeps_what_it_follows() {
+        let (package, _, dir) = package_from_files(&[(
+            "package.json",
+            r#"{"schema":"world","id":"new","name":"New",
+                "defaultFollowedRegions":["asia"],"defaultFollowedCompetitions":["jpn-1"]}"#,
+        )]);
+        std::fs::remove_dir_all(&dir).ok();
+
+        let meta = package.meta.as_ref().expect("the manifest is read");
+        assert_eq!(meta.default_followed_regions, ["asia"]);
+        assert_eq!(meta.default_followed_competitions, ["jpn-1"]);
+        let warnings = crate::generator::package_warnings(&package);
+        assert!(
+            !warnings.iter().any(|w| w.code.contains("unknownField")),
+            "{warnings:?}"
+        );
+    }
+
+    /// Given a manifest that gives one setting under both its names
+    /// When the package is loaded
+    /// Then its author is told which file is wrong and which field is there twice
+    #[test]
+    fn a_manifest_with_both_names_of_a_setting_says_it_is_there_twice() {
+        let (_, errors, dir) = package_from_files(&[(
+            "package.json",
+            r#"{"schema":"world","id":"both","name":"Both",
+                "defaultActiveCompetitions":["jpn-1"],"defaultFollowedCompetitions":["jpn-1"]}"#,
+        )]);
+        std::fs::remove_dir_all(&dir).ok();
+
+        let error = errors
+            .iter()
+            .find(|error| error.code == INVALID_ENTITY)
+            .unwrap_or_else(|| panic!("no invalid entity in {errors:?}"));
+        assert_eq!(error.file, "package.json");
+        let detail = error.params.iter().find(|(name, _)| name == "detail");
+        assert_eq!(
+            detail.map(|(_, text)| text.as_str()),
+            Some("duplicate field `defaultFollowedCompetitions`")
+        );
+    }
+
+    // --- Dangling defaultFollowedCompetitions ----------------------------------
 
     #[test]
-    fn dangling_default_active_competition_is_an_error() {
-        // A package whose defaultActiveCompetitions points to a competition id
+    fn dangling_default_followed_competition_is_an_error() {
+        // A package whose defaultFollowedCompetitions points to a competition id
         // not defined in the package must now produce an error.
         let (_, errors, dir) = package_from_files(&[
             ("a.yaml", TEAM_A),
             (
                 "world.yaml",
-                "schema: world\nid: test\nname: Test\ndefaultActiveCompetitions:\n  - nonexistent-competition\n",
+                "schema: world\nid: test\nname: Test\ndefaultFollowedCompetitions:\n  - nonexistent-competition\n",
             ),
         ]);
         assert!(
             errors.iter().any(|e| e.code == UNKNOWN_COMPETITION),
-            "dangling defaultActiveCompetitions ref must error: {errors:?}"
+            "dangling defaultFollowedCompetitions ref must error: {errors:?}"
         );
         std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
-    fn dangling_default_active_region_is_an_error() {
+    fn dangling_default_followed_region_is_an_error() {
         let (_, errors, dir) = package_from_files(&[
             ("a.yaml", TEAM_A),
             (
                 "world.yaml",
-                "schema: world\nid: test\nname: Test\ndefaultActiveRegions:\n  - nowhere-land\n",
+                "schema: world\nid: test\nname: Test\ndefaultFollowedRegions:\n  - nowhere-land\n",
             ),
         ]);
         assert!(
             errors.iter().any(|e| e.code == UNKNOWN_REGION),
-            "dangling defaultActiveRegions ref must error: {errors:?}"
+            "dangling defaultFollowedRegions ref must error: {errors:?}"
         );
         std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
-    fn builtin_default_active_region_is_accepted() {
+    fn builtin_default_followed_region_is_accepted() {
         // A built-in region id (e.g. `europe`) needs no package-defined confederation.
         let (_, errors, dir) = package_from_files(&[
             ("a.yaml", TEAM_A),
             (
                 "world.yaml",
-                "schema: world\nid: test\nname: Test\ndefaultActiveRegions:\n  - europe\n",
+                "schema: world\nid: test\nname: Test\ndefaultFollowedRegions:\n  - europe\n",
             ),
         ]);
         assert!(

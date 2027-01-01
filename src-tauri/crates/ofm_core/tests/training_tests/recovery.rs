@@ -315,32 +315,32 @@ fn a_lone_fixture_still_only_tapers_one_step() {
 }
 
 /// A congested week tapers whichever competition the congestion is in: the club plays those matches
-/// whether or not anyone follows them, so the rule that rests a squad does not look at the active
-/// scope. Only the active fixture here is six days off; the two in the dormant competition fall
-/// inside the taper window.
+/// whether or not anyone follows them, so the rule that rests a squad does not look at what
+/// is followed. Only the followed fixture here is six days off; the two in the unfollowed
+/// competition fall inside the taper window.
 ///
-/// Given the user's club with one fixture six days off in the active league and two within four
-///       days in a dormant competition, on a hard session,
+/// Given the user's club with one fixture six days off in the followed league and two within
+///       four days in an unfollowed competition, on a hard session,
 /// When the day's training runs,
 /// Then the week tapers: the session does not cost condition.
 #[test]
-fn a_two_match_week_in_a_dormant_competition_tapers() {
+fn a_two_match_week_in_an_unfollowed_competition_tapers() {
     let mut game = user_team_training_hard_at(60);
     schedule_user_fixture_in(&mut game, 6);
-    let active = game.league.clone().expect("the active league");
+    let followed = game.league.clone().expect("the followed league");
 
-    let mut dormant = active.clone();
-    dormant.id = "dormant".to_string();
-    for (fixture, days) in dormant.fixtures.iter_mut().zip([3, 4]) {
+    let mut unfollowed = followed.clone();
+    unfollowed.id = "unfollowed".to_string();
+    for (fixture, days) in unfollowed.fixtures.iter_mut().zip([3, 4]) {
         fixture.date = fixture_date_in(&game, days);
     }
-    let mut second = dormant.fixtures[0].clone();
-    second.id = "dormant_fix2".to_string();
+    let mut second = unfollowed.fixtures[0].clone();
+    second.id = "unfollowed_fix2".to_string();
     second.date = fixture_date_in(&game, 4);
-    dormant.fixtures.push(second);
+    unfollowed.fixtures.push(second);
 
-    game.active_competition_ids = vec![active.id.clone()];
-    game.competitions = vec![active, dormant];
+    game.followed_competition_ids = vec![followed.id.clone()];
+    game.competitions = vec![followed, unfollowed];
     let before = p2_condition(&game);
 
     training::process_training(&mut game, 0);
@@ -355,25 +355,25 @@ fn a_two_match_week_in_a_dormant_competition_tapers() {
 /// A club's matchday closes its training ground whichever competition the match is in. A match in a
 /// competition nobody follows is still a match the club plays that day.
 ///
-/// Given the user's club and another club drawn together today in a competition outside the active
-///       scope, and the user's players on a hard session,
+/// Given the user's club and another club drawn together today in a competition nobody
+///       follows, and the user's players on a hard session,
 /// When the day's training runs,
 /// Then neither club trains: the session that would have cost condition does not happen.
 #[test]
-fn a_match_in_a_dormant_competition_still_closes_the_training_ground() {
+fn a_match_in_an_unfollowed_competition_still_closes_the_training_ground() {
     let mut game = user_team_training_hard_at(60);
     let today = game.clock.today().to_iso();
     schedule_user_fixture_in(&mut game, 5);
-    let mut active = game.league.clone().expect("the active league");
-    active.id = "active".to_string();
+    let mut followed = game.league.clone().expect("the followed league");
+    followed.id = "followed".to_string();
 
-    let mut dormant = active.clone();
-    dormant.id = "dormant".to_string();
-    dormant.fixtures[0].id = "dormant_today".to_string();
-    dormant.fixtures[0].date = today;
+    let mut unfollowed = followed.clone();
+    unfollowed.id = "unfollowed".to_string();
+    unfollowed.fixtures[0].id = "unfollowed_today".to_string();
+    unfollowed.fixtures[0].date = today;
 
-    game.active_competition_ids = vec![active.id.clone()];
-    game.competitions = vec![active, dormant];
+    game.followed_competition_ids = vec![followed.id.clone()];
+    game.competitions = vec![followed, unfollowed];
     let before = p2_condition(&game);
 
     training::process_training(&mut game, 0);
@@ -381,6 +381,6 @@ fn a_match_in_a_dormant_competition_still_closes_the_training_ground() {
     assert_eq!(
         p2_condition(&game),
         before,
-        "the club played today, in a competition outside the active scope, and trained anyway"
+        "the club played today, in a competition nobody follows, and trained anyway"
     );
 }

@@ -310,7 +310,7 @@ mod tests {
             "England".to_string(),
         );
         manager.hire(team_id.to_string());
-        let clock = GameClock::new(Day::from_ymd(2036, 5, 1).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2036, 5, 1).unwrap().noon());
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
     }
 
@@ -574,7 +574,7 @@ mod tests {
                 "England".to_string(),
             );
             let mut game = Game::new(
-                GameClock::new(Day::from_ymd(2030, 9, 10).unwrap().midnight().into()),
+                GameClock::new(Day::from_ymd(2030, 9, 10).unwrap().midnight()),
                 manager,
                 vec![],
                 vec![],

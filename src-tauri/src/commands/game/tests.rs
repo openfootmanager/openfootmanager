@@ -46,7 +46,7 @@ fn perf_baseline() {
     let build = t.elapsed();
 
     let competitions = game.competitions.len();
-    let active = game.active_competition_ids.len();
+    let followed = game.followed_competition_ids.len();
 
     const DAYS: u32 = 30;
     let t = Instant::now();
@@ -56,7 +56,7 @@ fn perf_baseline() {
     let days = t.elapsed();
 
     eprintln!(
-        "PERF teams={teams} players={players} competitions={competitions} active_competition_ids={active}"
+        "PERF teams={teams} players={players} competitions={competitions} followed_competition_ids={followed}"
     );
     eprintln!("PERF world-gen         = {gen:?}");
     eprintln!("PERF build-game        = {build:?}  (foundations + history)");
@@ -86,11 +86,11 @@ fn historical_snapshot_startup_preserves_league_news_history_and_stats() {
     let (game, stats_state) = build_game_from_world_data(clock, manager, &startup_options, world);
 
     assert_eq!(
-        game.clock.start_date.to_rfc3339(),
+        game.clock.start_date.to_rfc3339_offset(),
         "2031-07-01T00:00:00+00:00"
     );
     assert_eq!(
-        game.clock.current_date.to_rfc3339(),
+        game.clock.now().to_rfc3339_offset(),
         "2031-11-20T00:00:00+00:00"
     );
     assert_eq!(game.league.as_ref().map(|league| league.season), Some(2031));
@@ -686,8 +686,9 @@ fn a_package_career_keeps_the_cups_it_was_validated_with_on_every_roll_and_after
         .unwrap();
         (world, authored)
     };
-    let by_directory =
-        || super::load_world_data(Some(dir.to_string_lossy().as_ref()), &sources).unwrap();
+    let by_directory = || {
+        super::load_world_data(Some(dir.to_string_lossy().as_ref()), Some(2031), &sources).unwrap()
+    };
 
     for (route, load) in [
         ("package id", &by_id as &dyn Fn() -> _),
@@ -751,7 +752,7 @@ fn a_package_career_records_the_seed_its_world_was_built_from() {
         "/../docs/modding/examples/classic-sixteen"
     );
     let sources = ofm_core::generator::DefinitionSources::embedded_only();
-    let load = || super::load_world_data_from_package(dir, &sources).unwrap();
+    let load = || super::load_world_data_from_package(dir, Some(2031), &sources).unwrap();
 
     let (world, authored) = load();
     let seed = world

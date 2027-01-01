@@ -89,10 +89,16 @@ private = { ignore = true }
 # off. That is the failure this whole effort exists to avoid.
 multiple-versions = "allow"
 
-# Empty on purpose, and useful anyway: this is the list to add to the day a specific crate
-# is ruled out, with a comment saying why, instead of that decision living in a review
-# thread nobody can find later.
-deny = []
+# Crates this project has ruled out, each with the reason, so the decision does not live in a
+# review thread nobody can find later. `wrappers` names the crates that may still bring one in.
+#
+# chrono is no longer maintained (RUSTSEC-2026-0543), and `domain/src/date.rs` does its work with
+# jiff. Three crates we do not write still name it: `rmcp` uses it by default and turns it on in
+# `schemars`, and `serde_with` lists it in Cargo.lock without using it, so cargo-deny may warn that
+# its entry matched nothing. When `rmcp` lets go of chrono, the wrappers can go too.
+deny = [
+    { crate = "chrono", wrappers = ["rmcp", "schemars", "serde_with"], reason = "unmaintained; use domain::date, which runs on jiff" },
+]
 
 [sources]
 # A dependency must come from crates.io. A git dependency is not necessarily wrong, but it
@@ -116,22 +122,21 @@ yanked = "warn"
 #
 # The distinction is the difference between a check that gets read and one that gets muted.
 # A vulnerability is actionable: someone published a fix, or there is a reason to accept the
-# risk, and either way it is a decision. "Unmaintained" usually is not — today it is 16
+# risk, and either way it is a decision. "Unmaintained" usually is not — today it is 17
 # crates, none of them a dependency this project chose:
 #
 #   * 10 gtk-rs GTK3 bindings, reached through Tauri's Linux WebKitGTK stack. They go away
 #     when Tauri moves to GTK4, and not before.
 #   * 5 `unic-*` crates, and `proc-macro-error`, both transitive.
+#   * `chrono`, through `rmcp`. The ban above keeps it from becoming ours again.
 #
 # `"workspace"` narrows the check to crates this workspace depends on directly, which is
-# where the project can actually act. All 16 are transitive, so the job is green today —
+# where the project can actually act. All 17 are transitive, so the job is green today —
 # and it would go red the day one of *our* direct dependencies is abandoned, which is a
 # thing worth being told. Left at the default, this job would ship red on day one, be
 # muted within a month, and then miss the vulnerability it exists to catch.
 unmaintained = "workspace"
 
-# As short as it can be, and every entry says why. An entry here silences
-# a real advisory: it needs the RUSTSEC id, the reason, and what would let us remove it.
-ignore = [
-    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, with no known vulnerability. #1703 replaces it for 0.4.0; remove this entry there." },
-]
+# Empty, and best kept that way. An entry here silences a real advisory: it needs the RUSTSEC id,
+# the reason, and what would let us remove it.
+ignore = []

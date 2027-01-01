@@ -55,8 +55,8 @@ export function emptyMeta(): WorldMetaDef {
     gameMinVersion: "",
     baseYear: null,
     formatVersion: 1,
-    defaultActiveRegions: [],
-    defaultActiveCompetitions: [],
+    defaultFollowedRegions: [],
+    defaultFollowedCompetitions: [],
     logo: null,
   };
 }

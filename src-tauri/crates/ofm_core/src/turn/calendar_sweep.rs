@@ -139,10 +139,16 @@ fn settle_calendar_today(
         .filter(|competition| has_bracket(competition))
         .map(|competition| competition.id.clone())
         .collect();
-    calendar_reconcile::settle_calendar(&mut game.competitions, blackout, first_day, |planned| {
-        !bracket_competitions.contains(&planned.competition_id)
-            || shown.contains(&(planned.competition_id.clone(), planned.fixture_id.clone()))
-    })
+    calendar_reconcile::settle_calendar(
+        &mut game.competitions,
+        &game.edition_archive,
+        blackout,
+        first_day,
+        |planned| {
+            !bracket_competitions.contains(&planned.competition_id)
+                || shown.contains(&(planned.competition_id.clone(), planned.fixture_id.clone()))
+        },
+    )
 }
 
 #[cfg(test)]
@@ -164,7 +170,7 @@ mod tests {
             "ENG".into(),
         );
         manager.hire(user_club.to_string());
-        let clock = GameClock::new(Day::from_ymd(year, month, day).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(year, month, day).unwrap().noon());
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
     }
 
@@ -363,16 +369,16 @@ mod tests {
         );
     }
 
-    /// Given a dormant competition's draw that clashes with an active league match, When the
-    /// day's sweep runs, Then the league match moves, whatever the scope.
+    /// Given a draw in a competition nobody follows that clashes with a followed league's match,
+    /// When the day's sweep runs, Then the league match moves, whatever is followed.
     #[test]
-    fn a_dormant_cup_draw_displaces_an_active_league_fixture() {
+    fn an_unfollowed_cup_draw_displaces_a_followed_league_fixture() {
         let mut game = game_on(2033, 3, 1, "a");
         game.competitions = vec![
             league(vec![fixture("league", "l1", "2033-03-10", "a", "z")]),
             cup(vec![vec![fixture("cup", "t1", "2033-03-10", "a", "b")]]),
         ];
-        game.active_competition_ids = vec!["league".to_string()];
+        game.followed_competition_ids = vec!["league".to_string()];
 
         let shown = shown_bracket_fixtures(&game);
         reconcile_calendar(&mut game, "2033-03-01", &shown);

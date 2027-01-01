@@ -1,5 +1,5 @@
 import { AlertTriangle, Lock } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { countryName } from "../../lib/countries";
@@ -7,8 +7,9 @@ import { competitionDisplayName } from "../../lib/competitionName";
 import { buildRegionLabel } from "../../lib/teamRegions";
 import type { LeagueData, TeamData, WorldRegionData } from "../../store/gameStore";
 import { Button, Checkbox, Dialog, DialogCloseButton, Select, Switch } from "../ui";
+import { domesticLeagueByClub, listedCountry } from "./clubCountry";
 import {
-  activeRegionIds,
+  followedRegionIds,
   clubsInRegions,
   competitionRequiredRegions,
   competitionState,
@@ -21,8 +22,10 @@ import {
 
 interface SimulationDialogProps {
   regions: readonly WorldRegionData[];
-  /** Every competition of the world, in the order to list them. */
+  /** The competitions the player can choose to follow. */
   competitions: readonly LeagueData[];
+  /** An exported world's clubs can play in leagues outside that choice. */
+  worldCompetitions?: readonly LeagueData[];
   teams: readonly TeamData[];
   /** The chosen club's competitions: always followed, so locked. None until a club is chosen. */
   yourCompetitions: readonly LeagueData[];
@@ -58,6 +61,7 @@ function LockChip({ lock, id }: { lock: RegionLock; id: string }) {
 export default function SimulationDialog({
   regions,
   competitions,
+  worldCompetitions = competitions,
   teams,
   yourCompetitions,
   initial,
@@ -75,9 +79,13 @@ export default function SimulationDialog({
   const [focusCompetitionId, setFocusCompetitionId] = useState<string | null>(null);
 
   const locks = lockedRegions(draft.homeRegionId, yourCompetitions);
-  const active = new Set(activeRegionIds(draft, locks));
+  const followedRegions = new Set(followedRegionIds(draft, locks));
   const yourIds = new Set(yourCompetitions.map((competition) => competition.id));
-  const enabledCount = enabledCompetitionIds(competitions, draft, yourIds, active).length;
+  const enabledCount = enabledCompetitionIds(competitions, draft, yourIds, followedRegions).length;
+  const clubCountries = useMemo(() => {
+    const leagueByClub = domesticLeagueByClub(worldCompetitions);
+    return teams.map((team) => listedCountry(team, leagueByClub));
+  }, [worldCompetitions, teams]);
   const homeRegion = regions.find((region) => region.id === draft.homeRegionId);
   // Every region the simulation can need has a switch: the world's regions, and any a competition
   // needs, a lock names or the draft switched on that no club is in. Without one, such a region
@@ -209,7 +217,7 @@ export default function SimulationDialog({
                     <Switch
                       labelledBy={nameId}
                       describedBy={lock ? `${nameId}-lock` : undefined}
-                      checked={active.has(region.id)}
+                      checked={followedRegions.has(region.id)}
                       disabled={lock !== undefined}
                       onChange={(on) => setRegionOn(region.id, on)}
                     />
@@ -224,7 +232,7 @@ export default function SimulationDialog({
                               countries: region.country_codes
                                 .map((code) => countryName(code, i18n.language))
                                 .join(", "),
-                              clubs: clubsInRegions(regions, new Set([region.id]), teams),
+                              clubs: clubsInRegions(regions, new Set([region.id]), clubCountries),
                             })}
                       </span>
                     </span>
@@ -243,7 +251,7 @@ export default function SimulationDialog({
           <div className="min-h-0 flex-1 overflow-auto border-t border-line">
             {groupCompetitions(competitions).map((group) => {
               const states = group.competitions.map((competition) =>
-                competitionState(competition, draft, yourIds, active),
+                competitionState(competition, draft, yourIds, followedRegions),
               );
               const groupId = `${idBase}-group-${group.scope}`;
               const groupName = t(`teamSelect.scopes.${group.scope}`, {
@@ -341,10 +349,15 @@ export default function SimulationDialog({
       <div className="flex shrink-0 flex-wrap items-center gap-3 border-t border-line bg-sunken px-6 py-3">
         <p className="flex min-w-0 flex-col">
           <span className="font-semibold tabular-nums">
-            {t("teamSelect.scope.summary", { regions: active.size, competitions: enabledCount })}
+            {t("teamSelect.scope.summary", {
+              regions: followedRegions.size,
+              competitions: enabledCount,
+            })}
           </span>
           <span className="text-caption text-fg-subtle">
-            {t("teamSelect.scope.clubs", { clubs: clubsInRegions(regions, active, teams) })}
+            {t("teamSelect.scope.clubs", {
+              clubs: clubsInRegions(regions, followedRegions, clubCountries),
+            })}
           </span>
           {enabledCount === 0 ? (
             <span id={needOneId} className="text-caption text-warning">

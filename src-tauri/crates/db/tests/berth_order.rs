@@ -1,5 +1,5 @@
-use chrono::{TimeZone, Utc};
 use db::save_manager::SaveManager;
+use domain::date::Day;
 use domain::league::{FixtureStatus, MatchResult};
 use domain::manager::Manager;
 use domain::team::Team;
@@ -44,8 +44,8 @@ fn career(top_id: &str) -> Game {
     };
     let errors = validate_definitions_for_world(&file, &world);
     assert!(errors.is_empty(), "{errors:?}");
-    let start = Utc.with_ymd_and_hms(2030, 7, 1, 12, 0, 0).unwrap();
-    let divisions = resolve_definitions(&file, &world, 2030, start.into());
+    let start = Day::from_ymd(2030, 7, 1).unwrap().noon();
+    let divisions = resolve_definitions(&file, &world, 2030, start);
     let mut manager = Manager::new(
         "mgr".into(),
         "A".into(),
@@ -104,7 +104,7 @@ fn ids(game: &Game) -> Vec<&str> {
 
 fn roll_over(game: &mut Game) {
     play_through(game, 6);
-    game.clock.current_date = Utc.with_ymd_and_hms(2031, 5, 20, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2031, 5, 20).unwrap().noon();
     advance_to_next_season(game).unwrap();
 }
 
@@ -132,7 +132,7 @@ fn reload(original: &Game) -> Game {
 fn saving_and_reloading_does_not_change_which_clubs_go_up_or_down() {
     let mut original = career("a");
     play_through(&mut original, 3);
-    original.clock.current_date = Utc.with_ymd_and_hms(2030, 8, 16, 12, 0, 0).unwrap();
+    original.clock.current_date = Day::from_ymd(2030, 8, 16).unwrap().noon();
     assert!(!is_season_complete(&original));
     assert_eq!(ids(&original), ["a", "b", "c"]);
 
@@ -166,15 +166,12 @@ fn sibling_career(clubs: [&str; 4]) -> Game {
     ofm_core::schedule::regenerate_league_for_season(
         sibling,
         2030,
-        Utc.with_ymd_and_hms(2030, 8, 1, 0, 0, 0)
-            .unwrap()
-            .date_naive()
-            .into(),
+        Day::from_ymd(2030, 8, 1).unwrap(),
     );
     game.teams
         .retain(|team| !team.id.starts_with('c') || clubs.contains(&team.id.as_str()));
     play_through(&mut game, 3);
-    game.clock.current_date = Utc.with_ymd_and_hms(2030, 8, 16, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2030, 8, 16).unwrap().noon();
     game
 }
 
@@ -215,7 +212,7 @@ fn a_reload_keeps_each_tied_divisions_prize_and_title() {
 
     let mut original = career("premier");
     play_through(&mut original, 3);
-    original.clock.current_date = Utc.with_ymd_and_hms(2030, 8, 16, 12, 0, 0).unwrap();
+    original.clock.current_date = Day::from_ymd(2030, 8, 16).unwrap().noon();
     let mut loaded = reload(&original);
     assert_eq!(ids(&original), ["premier", "b", "c"]);
     assert_eq!(ids(&loaded), ["b", "premier", "c"]);
