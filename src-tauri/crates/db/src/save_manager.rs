@@ -5947,7 +5947,7 @@ mod tests {
         let mut game = sample_game_with_league();
         game.world_year.known = true;
         game.world_year.decided_by = Some("BRA".into());
-        game.clock.current_date = Utc.with_ymd_and_hms(2027, 7, 1, 0, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2027, 7, 1).unwrap().midnight();
         game
     }
 
@@ -5987,7 +5987,7 @@ mod tests {
     #[test]
     fn loading_on_intake_day_leaves_the_new_keeper_in_the_academy() {
         let mut game = sample_game_with_league();
-        game.clock.current_date = Utc.with_ymd_and_hms(2027, 5, 30, 0, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2027, 5, 30).unwrap().midnight();
         let today = game.clock.today();
         ofm_core::end_of_season::run_the_worlds_year(
             &mut game,
