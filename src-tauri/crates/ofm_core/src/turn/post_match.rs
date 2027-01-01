@@ -5,7 +5,9 @@ use domain::league::{
     CompactMatchEvent, CompactMatchReport, CompactTeamMatchStats, ExpectedPoints, GoalEvent,
     MatchResult,
 };
-use domain::player::{PlayerIssue, PlayerIssueCategory, PlayerPromiseKind, PlayerSeasonStats};
+use domain::player::{
+    Player, PlayerIssue, PlayerIssueCategory, PlayerPromiseKind, PlayerSeasonStats,
+};
 use domain::stats::{PlayerMatchStatsRecord, StatsState, TeamMatchStatsRecord};
 
 fn compact_team_stats(stats: &engine::TeamStats, possession_pct: u8) -> CompactTeamMatchStats {
@@ -544,20 +546,35 @@ fn apply_player_stats(
         if let Some(ps) = report.player_stats.get(&player.id) {
             add_match(&mut player.stats, ps);
             if let Some(competition_id) = league_competition_id.as_deref() {
+                let club = club_he_played_for(player, club_ids);
                 let league_stats = player
                     .league_stats_by_competition
                     .entry(competition_id.to_string())
                     .or_default();
                 add_match(league_stats, ps);
-                // One who has left both clubs since kick-off is at a club he did not play this for.
-                if let Some(club) = player.team_id.as_deref()
-                    && club_ids.contains(&club)
-                {
-                    league_stats.last_club_id = Some(club.to_string());
+                if club.is_some() {
+                    league_stats.last_club_id = club;
                 }
             }
         }
     }
+}
+
+/// Which of the two clubs he played this match for: the one he is at, or the one he has left since
+/// kick-off, as a sale goes through during a live match.
+fn club_he_played_for(player: &Player, club_ids: [&str; 2]) -> Option<String> {
+    let left = player
+        .movement_history
+        .iter()
+        .rev()
+        .filter_map(|movement| movement.from_team_id.as_deref());
+    player
+        .team_id
+        .as_deref()
+        .into_iter()
+        .chain(left)
+        .find(|club| club_ids.contains(club))
+        .map(str::to_string)
 }
 
 /// One match added to a season's stats.
@@ -1301,6 +1318,24 @@ mod tests {
         let league_season = &scorer(&mut game).league_stats_by_competition["league"];
         assert_eq!(league_season.appearances, 2);
         assert_eq!(league_season.last_club_id.as_deref(), Some("home"));
+    }
+
+    /// Given a player who came from another club of the league, and who is sold abroad while his
+    ///       first match for the new one is being played
+    /// When the report of that match is applied
+    /// Then his league season names the club he played it for.
+    #[test]
+    fn a_player_sold_during_his_first_match_is_credited_to_the_club_he_played_it_for() {
+        let mut game = match_game();
+        play_another_match(&mut game, FixtureCompetition::League);
+        let seasons = &mut scorer(&mut game).league_stats_by_competition;
+        seasons.get_mut("league").unwrap().last_club_id = Some("before".into());
+        move_scorer_to(&mut game, "abroad", PlayerMovementKind::PermanentTransfer);
+
+        play_another_match(&mut game, FixtureCompetition::League);
+
+        let club = club_of_his_league_season(&mut game);
+        assert_eq!(club.as_deref(), Some("home"));
     }
 
     /// Given two ascending lists that share a position, When merged, Then the result is
