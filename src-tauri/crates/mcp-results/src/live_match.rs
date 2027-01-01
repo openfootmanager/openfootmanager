@@ -37,6 +37,14 @@ pub struct MatchEventLine {
 
 impl fmt::Display for MatchEventLine {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // No player ends the match, so this one says why it is over instead of naming one.
+        if self.event == "MatchAbandoned" {
+            return write!(
+                f,
+                "{}': Match abandoned: {} had fewer than seven players left on the pitch",
+                self.minute, self.side
+            );
+        }
         write!(
             f,
             "{}': {} {} ({})",
@@ -287,6 +295,29 @@ tool_results!(
     TeamTalkApplied,
     PressConferenceComplete,
 );
+
+#[cfg(test)]
+mod match_event_line_tests {
+    use super::MatchEventLine;
+
+    /// Given the event that ends a match the away side was too short to finish,
+    /// When an agent reads it,
+    /// Then it says the match was abandoned, and because of which side.
+    #[test]
+    fn an_abandoned_match_says_which_side_fell_short() {
+        let line = MatchEventLine {
+            minute: 63,
+            side: "Away".to_string(),
+            event: "MatchAbandoned".to_string(),
+            player_id: None,
+        };
+
+        assert_eq!(
+            line.to_string(),
+            "63': Match abandoned: Away had fewer than seven players left on the pitch"
+        );
+    }
+}
 
 #[cfg(test)]
 mod shootout_order_tests {
