@@ -100,14 +100,17 @@ fn normalize_world(mut world: WorldData) -> WorldData {
     if world.regions.is_empty() {
         world.regions = infer_world_regions(&world.teams);
     }
-    if world.default_followed_regions.is_empty() {
+    // A roster can suggest just one list. Its competitions may still be definitions,
+    // so only a snapshot can fill in missing choices here.
+    let snapshot = world.metadata.kind == super::WorldDataKind::HistoricalSnapshot;
+    if snapshot && world.default_followed_regions.is_empty() {
         world.default_followed_regions = world
             .regions
             .iter()
             .map(|region| region.id.clone())
             .collect();
     }
-    if world.default_followed_competitions.is_empty() {
+    if snapshot && world.default_followed_competitions.is_empty() {
         world.default_followed_competitions = world
             .competitions
             .iter()
@@ -2276,6 +2279,25 @@ mod tests {
 
         assert_eq!(world.default_followed_regions, ["asia"]);
         assert_eq!(world.default_followed_competitions, ["jpn-1"]);
+    }
+
+    /// Given a world with a league that suggests following only a region, as a roster to start a career
+    ///       from and as an exported career,
+    /// When it is read
+    /// Then the roster suggests nothing more, and the exported career also names its league
+    #[test]
+    fn only_an_exported_career_fills_in_what_it_follows() {
+        let read = |kind| {
+            let mut world: WorldData =
+                serde_json::from_value(snapshot_with_old_league_totals()).unwrap();
+            world.metadata.kind = kind;
+            world.default_followed_regions = vec!["asia".into()];
+            world.default_followed_competitions = vec![];
+            normalize_world(world).default_followed_competitions.len()
+        };
+
+        assert_eq!(read(crate::generator::WorldDataKind::RosterBaseline), 0);
+        assert_eq!(read(crate::generator::WorldDataKind::HistoricalSnapshot), 1);
     }
 
     /// Given an exported world whose manifest says what to follow under the names it had before
