@@ -14,8 +14,8 @@
 
 use crate::game::Game;
 use crate::squad_floor::{group_index, thinnest_first};
-use chrono::{Datelike, NaiveDate};
 use domain::contract_ledger::ContractSource;
+use domain::date::Day;
 use domain::message::{InboxMessage, MessageCategory, MessagePriority};
 use domain::player::{Player, PlayerMovementKind, Position, SquadRole};
 use domain::team::Team;
@@ -87,7 +87,7 @@ fn intake_size(have: [usize; 4]) -> usize {
 
 /// Every club takes its season's intake into its academy on `date`, the end of
 /// `season`.
-pub fn apply_youth_intake(game: &mut Game, date: NaiveDate, season: u32) {
+pub fn apply_youth_intake(game: &mut Game, date: Day, season: u32) {
     let clubs: Vec<String> = game.teams.iter().map(|team| team.id.clone()).collect();
     for club in clubs {
         take_youth_intake(game, &club, date, season);
@@ -96,7 +96,7 @@ pub fn apply_youth_intake(game: &mut Game, date: NaiveDate, season: u32) {
 
 /// One club takes its season's intake into its academy on `date`, the end of its
 /// `season`. The player's club is told who joined.
-pub fn take_youth_intake(game: &mut Game, team_id: &str, date: NaiveDate, season: u32) {
+pub fn take_youth_intake(game: &mut Game, team_id: &str, date: Day, season: u32) {
     let Some(team_index) = game.teams.iter().position(|team| team.id == team_id) else {
         log::error!("[youth_intake] no club {team_id} to take an intake");
         return;
@@ -145,20 +145,20 @@ fn agreed_wage(game: &Game, team: &Team, recruit: &Player, asking: u32) -> u32 {
 struct Drawn {
     recruit: Player,
     asking: u32,
-    end: domain::date::Day,
+    end: Day,
 }
 
 /// Draw `plan`'s youngsters for the club at `team_index`, in plan order, each
 /// with the terms he asks: those he was generated with when they run past
 /// `date`, the club's standard terms otherwise. One with neither is left out: his
 /// contract's end would be past the last year the calendar has.
-fn draw_recruits(game: &Game, team_index: usize, plan: &IntakePlan, date: NaiveDate) -> Vec<Drawn> {
+fn draw_recruits(game: &Game, team_index: usize, plan: &IntakePlan, date: Day) -> Vec<Drawn> {
     // The club's own stream of the save's seed for the day, so a replayed season
     // end draws the same youngsters whatever order the clubs come in (their ids
     // are still fresh), and two careers from one package do not.
     let mut rng = game.rng_for(
         &format!("youth-intake/{}", game.teams[team_index].id),
-        &date.format("%Y-%m-%d").to_string(),
+        &date.to_iso(),
     );
     let team = &game.teams[team_index];
     let reputations = crate::generator::ReputationScale::of_clubs(&game.teams);
@@ -177,12 +177,11 @@ fn draw_recruits(game: &Game, team_index: usize, plan: &IntakePlan, date: NaiveD
             let own_terms = recruit
                 .contract_end()
                 .and_then(crate::contracts::parse_contract_date)
-                .filter(|end| *end > date.into())
+                .filter(|end| *end > date)
                 .map(|end| (recruit.wage(), end))
                 .filter(|(wage, _)| *wage > 0);
-            let (asking, end) = own_terms.or_else(|| {
-                crate::contracts::standard_contract_terms(&recruit, team, date.into(), 0)
-            })?;
+            let (asking, end) = own_terms
+                .or_else(|| crate::contracts::standard_contract_terms(&recruit, team, date, 0))?;
             Some(Drawn {
                 recruit,
                 asking,
@@ -194,8 +193,8 @@ fn draw_recruits(game: &Game, team_index: usize, plan: &IntakePlan, date: NaiveD
 
 /// A recruit is generated to be [`INTAKE_AGE`] in the year he joins. One whose birthday is still to
 /// come is born a year earlier, so that he is that age on the day.
-fn be_of_intake_age_by(recruit: &mut Player, date: NaiveDate) {
-    let born = domain::date::Day::parse_lenient(&recruit.date_of_birth);
+fn be_of_intake_age_by(recruit: &mut Player, date: Day) {
+    let born = Day::parse_lenient(&recruit.date_of_birth);
     if domain::age::playing_age(date, &recruit.date_of_birth) < INTAKE_AGE
         && let Some(a_year_earlier) = born.and_then(|born| born.checked_add_months(-12))
     {
@@ -210,7 +209,7 @@ fn sign_recruits(
     game: &mut Game,
     team_index: usize,
     recruits: Vec<Drawn>,
-    date: NaiveDate,
+    date: Day,
 ) -> Vec<String> {
     let mut joined = Vec::with_capacity(recruits.len());
     for Drawn {
@@ -225,14 +224,9 @@ fn sign_recruits(
             &mut recruit,
             crate::contracts::contract_entry(
                 PlayerMovementKind::FreeAgentSigning,
-                date.into(),
+                date,
                 team,
-                crate::contracts::contract_record(
-                    date.into(),
-                    end,
-                    wage,
-                    ContractSource::FreeAgent,
-                ),
+                crate::contracts::contract_record(date, end, wage, ContractSource::FreeAgent),
             ),
         );
         recruit.jersey_number = crate::roster::resolve_jersey_for(game, &recruit, team);
@@ -245,13 +239,7 @@ fn sign_recruits(
 /// Tell the player who joined the academy. Saves made before #1694 may still hold
 /// this message with the body `bodyPartlyRefused` or `bodyAllRefused`, from when
 /// the board could turn recruits away, so the locales keep both texts.
-fn tell_the_player(
-    game: &mut Game,
-    team_index: usize,
-    joined: &[String],
-    date: NaiveDate,
-    season: u32,
-) {
+fn tell_the_player(game: &mut Game, team_index: usize, joined: &[String], date: Day, season: u32) {
     let team = &game.teams[team_index];
     let mut params = HashMap::new();
     params.insert("team".to_string(), team.name.clone());
@@ -261,7 +249,7 @@ fn tell_the_player(
         String::new(),
         String::new(),
         String::new(),
-        date.format("%Y-%m-%d").to_string(),
+        date.to_iso(),
     )
     .with_category(MessageCategory::ScoutReport)
     .with_priority(MessagePriority::Normal)
@@ -287,8 +275,8 @@ mod tests {
 
     const SEASON: u32 = 2026;
 
-    fn season_end() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2027, 5, 30).unwrap()
+    fn season_end() -> Day {
+        Day::from_ymd(2027, 5, 30).unwrap()
     }
 
     fn youngster(id: &str, team_id: &str, position: Position) -> Player {
@@ -433,7 +421,7 @@ mod tests {
         let before = world([0, 0, 0, 0], [0, 0, 0, 0]);
         for year in 2027..2037 {
             for (month, day) in [(1, 1), (2, 28), (5, 30), (12, 31)] {
-                let joined_on = NaiveDate::from_ymd_opt(year, month, day).unwrap();
+                let joined_on = Day::from_ymd(year, month, day).unwrap();
                 let mut after = before.clone();
                 apply_youth_intake(&mut after, joined_on, SEASON);
                 let ages: Vec<_> = ["user", "rival"]
@@ -568,7 +556,7 @@ mod tests {
         let mut after = before.clone();
         crate::end_of_season::run_the_worlds_year(
             &mut after,
-            season_end().into(),
+            season_end(),
             SEASON,
             crate::end_of_season::RunAt::SeasonEnd,
         );
@@ -699,14 +687,14 @@ mod tests {
     /// The wages the rival pays recruits who ask `asking`, in order, when it signs
     /// them into its academy.
     fn wages_agreed_with(game: &mut Game, asking: &[u32]) -> Vec<u32> {
-        let end = season_end() + chrono::Months::new(36);
+        let end = season_end().checked_add_months(36).unwrap();
         let recruits = asking
             .iter()
             .enumerate()
             .map(|(n, &asking)| Drawn {
                 recruit: youngster(&format!("drawn-{n}"), "rival", Position::Forward),
                 asking,
-                end: end.into(),
+                end,
             })
             .collect();
         let rival_index = game
@@ -902,7 +890,7 @@ mod tests {
     fn no_one_joins_when_no_contract_end_can_be_worked_out() {
         let before = world([0, 0, 0, 0], [0, 0, 0, 0]);
         let mut after = before.clone();
-        apply_youth_intake(&mut after, NaiveDate::MAX, SEASON);
+        apply_youth_intake(&mut after, Day::MAX, SEASON);
         assert_eq!(after.players.len(), before.players.len());
         assert_eq!(after.messages.len(), before.messages.len());
     }

@@ -2,6 +2,7 @@ use chrono::{
     DateTime, Datelike, Duration, Local, Months, NaiveDate, NaiveTime, SecondsFormat, Utc,
 };
 use serde::{Deserialize, Serialize};
+use std::fmt;
 use std::time::SystemTime;
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -126,6 +127,13 @@ impl Day {
 
     pub fn noon(self) -> Moment {
         Moment(self.midnight().0 + Duration::hours(12))
+    }
+}
+
+/// Reads as [`Day::to_iso`], for logs and failed checks.
+impl fmt::Display for Day {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.0, f)
     }
 }
 
@@ -357,6 +365,7 @@ mod tests {
         ] {
             let value = Day::from_ymd(year, month, date).unwrap();
             assert_eq!(value.to_iso(), text);
+            assert_eq!(value.to_string(), text);
             assert_eq!(day(text), value);
             assert_eq!(
                 (value.year(), value.month(), value.day()),

@@ -44,9 +44,7 @@ impl PlanningBooks {
         self.academy_leavers.get_or_init(|| {
             let ends_on = academy_season_ends_on(game);
             let positions = (0..game.players.len())
-                .filter(|&position| {
-                    has_outgrown_the_academy(&game.players[position], ends_on.into())
-                })
+                .filter(|&position| has_outgrown_the_academy(&game.players[position], ends_on))
                 .collect();
             AcademyLeavers { ends_on, positions }
         })

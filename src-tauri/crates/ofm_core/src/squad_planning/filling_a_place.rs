@@ -307,7 +307,7 @@ impl<'a> LastAcademySeason<'a> {
         his_club != self.club
             && Some(his_club) != self.users_club
             && player.active_loan.is_none()
-            && has_outgrown_the_academy(player, self.ends_on.into())
+            && has_outgrown_the_academy(player, self.ends_on)
             && !moves_up_by_himself(player)
             && is_better_than(player, self.weakest_senior)
             && !crate::transfers::player_has_pending_registration(player)

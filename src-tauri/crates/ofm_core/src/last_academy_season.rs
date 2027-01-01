@@ -44,7 +44,7 @@ pub(crate) fn announce_last_seasons(game: &mut Game) {
         .iter()
         .filter(|player| player.team_id.is_some())
         .filter(|player| player.contract_club_id() == Some(club_id.as_str()))
-        .filter(|player| has_outgrown_the_academy(player, ends_on.into()))
+        .filter(|player| has_outgrown_the_academy(player, ends_on))
         .filter(|player| !a_move_keeps_him(game, player, ends_on))
         .map(|player| last_season_letter(game, player, &club_id, today, ends_on))
         .collect();

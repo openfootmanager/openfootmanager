@@ -134,14 +134,14 @@ pub(super) fn season_label_came_twice(game: &Game) -> bool {
 /// `season` must be one no other run has had: retirements are rolled by it, and the intake's
 /// letter is sent once for it. `season_due_at_rollover` and the day loop both give the next one.
 pub fn run_the_worlds_year(game: &mut Game, date: Day, season: u32, at: RunAt) {
-    crate::aging::apply_seasonal_aging(game, date.into(), season, at);
+    crate::aging::apply_seasonal_aging(game, date, season, at);
     crate::leaving_the_game::before_the_clubs_plan(game, date, season, at);
     crate::staff_retirement::apply_staff_retirement(game, date);
     crate::ai_staff_hiring::hire_for_every_ai_club(game);
     game.last_season_rollover_on = Some(date.to_iso());
     crate::squad_planning::plan_every_ai_squad(game);
     crate::leaving_the_game::after_the_clubs_planned(game, date, season, at);
-    crate::youth_intake::apply_youth_intake(game, date.into(), season);
+    crate::youth_intake::apply_youth_intake(game, date, season);
     crate::contracts::refresh_market_values(game);
     game.world_year.season = Some(season);
 }

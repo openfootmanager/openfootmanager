@@ -1114,7 +1114,7 @@ mod tests {
         let today = game.clock.today();
         crate::aging::apply_seasonal_aging(
             &mut game,
-            today.into(),
+            today,
             2025,
             crate::end_of_season::RunAt::SeasonEnd,
         );
@@ -1235,7 +1235,7 @@ mod tests {
         let today = game.clock.today();
         crate::aging::apply_seasonal_aging(
             &mut game,
-            today.into(),
+            today,
             2025,
             crate::end_of_season::RunAt::SeasonEnd,
         );

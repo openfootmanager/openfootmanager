@@ -18,7 +18,7 @@ pub(super) fn renew_squads_and_budgets(
         world_year::run_the_worlds_year(game, today, yearly_season, RunAt::SeasonEnd);
         game.world_year.decided_by = decided_by;
     } else {
-        crate::aging::hold_put_off_reviews(game, today.into(), RunAt::SeasonEnd);
+        crate::aging::hold_put_off_reviews(game, today, RunAt::SeasonEnd);
     }
     world_year::note_rollover(game, season);
     // After every EOS journal post: later settlements, including on this calendar

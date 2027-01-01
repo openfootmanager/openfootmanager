@@ -189,7 +189,7 @@ fn close(game: &mut Game, closing: &HashSet<String>) {
         club_records::record_results_and_pay_prizes(game, &users_club, &today.to_iso(), closing);
     // The clubs' spending still counts from the last rollover, so a new limit has to hold it.
     crate::transfers::lift_limits_by_settled_spend(game, &prizes.renewed_envelope_clubs);
-    crate::aging::hold_put_off_reviews(game, today.into(), RunAt::MidSeason);
+    crate::aging::hold_put_off_reviews(game, today, RunAt::MidSeason);
     crate::ai_wage_budget::restamp_ai_wage_budgets(game, &clubs, RunAt::MidSeason);
     player_statistics::clear_league_figures(game, closing);
 

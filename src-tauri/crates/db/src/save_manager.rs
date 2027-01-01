@@ -4506,7 +4506,7 @@ mod tests {
             let free = loaded.players.iter().find(|p| p.id == "free").unwrap();
             assert_eq!(free.without_a_club_since(), Some("2026-07-01"));
 
-            let today = loaded.clock.current_date.date_naive();
+            let today = loaded.clock.today();
             ofm_core::youth_intake::apply_youth_intake(&mut loaded, today, 2026);
 
             let recruits: Vec<_> = loaded
