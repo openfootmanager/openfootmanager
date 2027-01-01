@@ -334,8 +334,8 @@ impl MarketSweep {
                 create_incoming_user_loan_offer_if_any(
                     game,
                     user_team_id,
-                    buyer_id,
-                    &buyer_team.name,
+                    buyer_team,
+                    self.wage_bills.get(buyer_id).copied().unwrap_or(0),
                     &self.today,
                     self.current_date,
                     IncomingOfferBudget {
@@ -539,6 +539,64 @@ mod tests {
     use domain::player::ActiveLoan;
     use domain::season::TransferWindowStatus;
     use rand::seq::SliceRandom;
+
+    fn borrowing_club(bill: u32) -> Game {
+        let mut game = acceptance_game("team1", false);
+        game.players[0].stage_wage(10_000);
+        let mut paid = game.players[1].clone();
+        paid.id = "paid".into();
+        paid.team_id = Some("team2".into());
+        paid.stage_wage(bill);
+        game.players.push(paid);
+        game.teams[1].finance = -1;
+        game.teams[1].wage_budget = 100_000;
+        game
+    }
+
+    /// Given a borrower spending 95,000 and a proposed share of 10,000,
+    /// when the window opens, then the manager gets the offer only if the borrower is out of debt.
+    #[test]
+    fn a_borrower_in_debt_does_not_offer_more_than_its_budget() {
+        let mut game = borrowing_club(95_000);
+        let mut solvent = game.clone();
+        solvent.teams[1].finance = 0;
+
+        evaluate_transfer_market(&mut game);
+        evaluate_transfer_market(&mut solvent);
+
+        assert!(game.players[0].loan_offers.is_empty());
+        assert_eq!(solvent.players[0].loan_offers.len(), 1);
+    }
+
+    /// Given a borrower whose proposed share exactly fills its budget,
+    /// when the manager accepts the market offer immediately, then the loan starts at that share.
+    #[test]
+    fn a_loan_at_the_limit_can_be_accepted_at_once() {
+        let mut game = borrowing_club(90_000);
+        evaluate_transfer_market(&mut game);
+        let offer = game.players[0].loan_offers[0].clone();
+        assert_eq!(offer.wage_contribution_pct, 100);
+        crate::transfers::respond_to_loan_offer(&mut game, "player-award", &offer.id, true)
+            .unwrap();
+        assert_eq!(game.players[0].team_id.as_deref(), Some("team2"));
+        assert_eq!(crate::finances::calc_wages(&game, "team2"), 100_000);
+    }
+
+    /// Given a costly first choice and a lower rated player whose share fits,
+    /// when the borrower picks a loan, then the affordable player gets the offer.
+    #[test]
+    fn a_borrower_skips_an_unaffordable_first_choice() {
+        let mut game = borrowing_club(95_000);
+        game.players[0].ovr = 80;
+        let mut spare = game.players[0].clone();
+        spare.id = "spare".into();
+        spare.ovr = 55;
+        spare.stage_wage(5_000);
+        game.players.push(spare);
+        evaluate_transfer_market(&mut game);
+        assert_eq!(game.players.last().unwrap().loan_offers.len(), 1);
+        assert!(game.players[0].loan_offers.is_empty());
+    }
 
     fn competing_clubs() -> Game {
         let mut game = make_game();
