@@ -1,9 +1,12 @@
 //! Which table a league shows between the last match of one season and the first of the next.
 
+use domain::date::Day;
 use domain::edition_archive::CompletedEdition;
 use domain::league::League;
 
+use super::world_year::DAYS_IN_A_YEAR;
 use super::{domestic_division, season_has_started};
+use crate::edition_archive::latest_edition_before;
 use crate::promotion::{Direction, TableZones};
 use crate::season_context::league_opens_on;
 use crate::world::ladder::{division_order, is_ladder_table};
@@ -14,7 +17,7 @@ pub struct FinalTable<'a> {
     pub edition: &'a CompletedEdition,
     /// The league `edition` was a season of.
     pub competition: &'a League,
-    pub new_season_starts_on: Option<String>,
+    pub new_season_starts_on: String,
 }
 
 /// The final table `competition` shows today, or `None` when it shows its own. A league is renewed
@@ -36,26 +39,33 @@ pub fn final_table_on_show<'a>(
     if halves.iter().any(|half| season_has_started(half)) {
         return None;
     }
+    let new_season_starts_on = halves
+        .iter()
+        .filter_map(|half| league_opens_on(half))
+        .min()?;
+    let opens = Day::parse_strict(&new_season_starts_on)?;
     let (competition, edition) = halves
         .iter()
-        .filter_map(|half| Some((*half, last_season(half, archive)?)))
+        .filter_map(|half| Some((*half, last_season(half, opens, archive)?)))
         .max_by(|(_, one), (_, other)| one.completed_on.cmp(&other.completed_on))?;
     Some(FinalTable {
         edition,
         competition,
-        new_season_starts_on: halves.iter().filter_map(|half| league_opens_on(half)).min(),
+        new_season_starts_on,
     })
 }
 
-/// The season before the current one. An older one left in the archive is not last season's.
+/// The season before the one that opens on `opens`. An edition that ended more than a year before
+/// is older than that: the league missed a season, or the career kept nothing of it. The numbers do
+/// not say, since an old save's seasons go from 3 to the calendar year (`season_calendar`).
 fn last_season<'a>(
     league: &League,
+    opens: Day,
     archive: &'a [CompletedEdition],
 ) -> Option<&'a CompletedEdition> {
-    let season = league.season.checked_sub(1)?;
-    archive
-        .iter()
-        .find(|edition| edition.is_edition_of(&league.id, season))
+    let edition = latest_edition_before(archive, &league.id, league.season)?;
+    let ended = Day::parse_strict(&edition.completed_on)?;
+    (opens.days_since(ended) <= DAYS_IN_A_YEAR).then_some(edition)
 }
 
 impl FinalTable<'_> {
@@ -135,11 +145,13 @@ pub(crate) mod test_support {
 mod tests {
     use super::test_support::{finished, renewed};
     use super::*;
-    use domain::league::{CompetitionFormat, CompetitionType, FixtureStatus};
+    use domain::league::{
+        CompetitionFormat, CompetitionType, Fixture, FixtureCompetition, FixtureStatus,
+    };
 
     const OPENS: (i32, u32, u32) = (2034, 4, 15);
 
-    fn shown(table: Option<FinalTable>) -> Option<(String, u32, Option<String>)> {
+    fn shown(table: Option<FinalTable>) -> Option<(String, u32, String)> {
         table.map(|table| {
             (
                 table.edition.competition_id.clone(),
@@ -161,7 +173,7 @@ mod tests {
 
         assert_eq!(
             shown(table),
-            Some(("br-d1".into(), 2033, Some("2034-04-15".into())))
+            Some(("br-d1".into(), 2033, "2034-04-15".into()))
         );
     }
 
@@ -177,6 +189,47 @@ mod tests {
         let table = final_table_on_show(&competitions[0], &competitions, &archive);
 
         assert_eq!(shown(table), None);
+    }
+
+    /// Given a renewed league whose last season is archived
+    /// When a friendly of the new season has been played
+    /// Then last season's table stays: the new season has no result.
+    #[test]
+    fn a_friendly_does_not_bring_the_new_table_back() {
+        let archive = [finished("br-d1", "2033-12-04")];
+        let mut competitions = [renewed(&archive[0], OPENS)];
+        competitions[0].fixtures.push(Fixture {
+            date: "2034-04-01".into(),
+            competition: FixtureCompetition::Friendly,
+            status: FixtureStatus::Completed,
+            ..Default::default()
+        });
+
+        let table = final_table_on_show(&competitions[0], &competitions, &archive);
+
+        assert_eq!(
+            shown(table),
+            Some(("br-d1".into(), 2033, "2034-04-15".into()))
+        );
+    }
+
+    /// Given an old save that numbered its seasons 1, 2 and 3, and whose next one is 2034
+    /// When the table is asked for before the new season kicks off
+    /// Then it is that of season 3, which ended the winter before.
+    #[test]
+    fn a_save_that_counted_its_seasons_shows_the_last_of_them() {
+        let mut third = finished("br-d1", "2033-12-04");
+        third.season = 3;
+        let mut second = finished("br-d1", "2032-12-04");
+        second.season = 2;
+        let mut league = renewed(&third, OPENS);
+        league.season = 2034;
+        let competitions = [league];
+        let archive = [second, third];
+
+        let table = final_table_on_show(&competitions[0], &competitions, &archive);
+
+        assert_eq!(shown(table), Some(("br-d1".into(), 3, "2034-04-15".into())));
     }
 
     /// Given a career that kept nothing of a league's last season, only an older one
@@ -214,7 +267,7 @@ mod tests {
             let table = final_table_on_show(half, &competitions, &archive);
             assert_eq!(
                 shown(table),
-                Some(("ar-d1-clausura".into(), 2033, Some("2034-01-20".into()))),
+                Some(("ar-d1-clausura".into(), 2033, "2034-01-20".into())),
                 "opened at {}",
                 half.id
             );
@@ -257,11 +310,9 @@ mod tests {
         assert_eq!(shown(table), None);
     }
 
-    /// Given a second division that ended, its winner now in the first and its last club in the third
-    /// When the final table's places are marked
-    /// Then first place reads as promoted and last place as relegated.
-    #[test]
-    fn the_final_table_marks_the_clubs_that_changed_division() {
+    /// The second division's 2033 season, and the three divisions of 2034 after its winner went up
+    /// and its last club down.
+    fn after_the_exchange() -> (Vec<String>, [CompletedEdition; 1], [League; 3]) {
         let archive = [finished("second", "2033-12-04")];
         let places: Vec<String> = archive[0]
             .standings
@@ -270,6 +321,7 @@ mod tests {
             .collect();
         let division = |id: &str, priority: u32, clubs: &[String]| League {
             priority,
+            fixtures: renewed(&archive[0], OPENS).fixtures,
             ..League::new(id.into(), id.into(), 2034, clubs)
         };
         let competitions = [
@@ -281,6 +333,15 @@ mod tests {
             ),
             division("third", 3, &[places[3].clone(), "d".into()]),
         ];
+        (places, archive, competitions)
+    }
+
+    /// Given a second division that ended, its winner now in the first and its last club in the third
+    /// When the final table's places are marked
+    /// Then first place reads as promoted and last place as relegated.
+    #[test]
+    fn the_final_table_marks_the_clubs_that_changed_division() {
+        let (_, archive, competitions) = after_the_exchange();
 
         let zones = final_table_on_show(&competitions[1], &competitions, &archive)
             .expect("last season's table")

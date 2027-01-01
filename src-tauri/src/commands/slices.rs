@@ -1487,6 +1487,10 @@ mod tests {
         };
         let mut game = career_with_a_league().get_game(Clone::clone).unwrap();
         game.competitions[0].participant_ids = vec!["a".into(), "b".into()];
+        game.competitions[0].fixtures = vec![domain::league::Fixture {
+            date: "2026-10-03".into(),
+            ..Default::default()
+        }];
         game.edition_archive = vec![domain::edition_archive::CompletedEdition {
             competition_id: "league".into(),
             season: 2025,

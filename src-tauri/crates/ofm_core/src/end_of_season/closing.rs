@@ -292,7 +292,7 @@ fn clubs_of(table: &League) -> impl Iterator<Item = &str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::end_of_season::{WorldYear, is_season_complete};
+    use crate::end_of_season::{WorldYear, final_table_on_show, is_season_complete};
     use crate::test_support::{
         club_in_442, game_with_user_at_user, natural_eleven, rated_player, squad_of_fifteen,
     };
@@ -709,6 +709,39 @@ mod tests {
         assert!(table(&game, "br-1").participant_ids.contains(&"d".into()));
         let first = league_days(table(&game, "br-0")).min().unwrap();
         assert_eq!((first.year(), first.month()), (2028, 1));
+    }
+
+    /// Given Brazil's leagues on their last day, in a career in England
+    /// When the day ends and they are renewed, and then the first match of the new season is played
+    /// Then the first division shows its 2027 final table, and after that match its own
+    #[test]
+    fn a_league_closed_by_the_day_shows_its_final_table_until_it_kicks_off() {
+        let mut game = brazil_before_england();
+        let final_table = |game: &Game| {
+            final_table_on_show(
+                table(game, "br-0"),
+                &game.competitions,
+                &game.edition_archive,
+            )
+            .map(|shown| {
+                let champion = shown.edition.standings[0].team_id.clone();
+                (shown.edition.season, champion, shown.new_season_starts_on)
+            })
+        };
+
+        end_the_day(&mut game, Day::from_ymd(2027, 12, 5).unwrap());
+
+        assert_eq!(table(&game, "br-0").season, 2028);
+        let opens = league_days(table(&game, "br-0")).min().unwrap();
+        assert_eq!(
+            final_table(&game),
+            Some((2027, "a".to_string(), opens.to_iso()))
+        );
+
+        let league = game.competitions.iter_mut().find(|l| l.id == "br-0");
+        play_until(league.unwrap(), opens);
+
+        assert_eq!(final_table(&game), None);
     }
 
     /// Given six appearances since the yearly run, when a foreign league closes,

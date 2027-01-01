@@ -15,7 +15,7 @@ competition: League,
 /**
  * The places whose clubs changed division when the season ended.
  */
-zones: TableZones, new_season_starts_on: string | null, 
+zones: TableZones, new_season_starts_on: string, 
 /**
  * The names of the players who scored in it.
  */

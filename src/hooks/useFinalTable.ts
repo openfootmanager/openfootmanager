@@ -6,7 +6,7 @@ import { answeredOr, useKnowledgeAnswer } from "./useKnowledgeAnswer";
 interface FinalTable {
   /** The league as its last season ended. In a split season, the half that ended last. */
   league: LeagueData;
-  newSeasonStartsOn: string | null;
+  newSeasonStartsOn: string;
   playerNames: Record<string, PlayerNameEntry>;
 }
 

@@ -68,7 +68,7 @@ function finalTable(league: LeagueData): FinalTableData {
     },
     // The career has one division; the last place is marked so the page shows how one reads.
     zones: { promotion: [], relegation: [league.standings.length] },
-    new_season_starts_on: opening.map((fixture) => fixture.date).sort()[0] ?? null,
+    new_season_starts_on: opening.map((fixture) => fixture.date).sort()[0],
     player_names: Object.fromEntries(
       game.players.map((player) => [
         player.id,

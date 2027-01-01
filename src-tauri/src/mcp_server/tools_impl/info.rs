@@ -529,7 +529,7 @@ fn standings_of(state: &StateManager, competition_id: Option<&str>) -> Result<St
         is_last_seasons_final_table: final_table.is_some(),
         new_season_starts_on: final_table
             .as_ref()
-            .and_then(|table| table.new_season_starts_on.clone()),
+            .map(|table| table.new_season_starts_on.clone()),
         rows,
     })
 }

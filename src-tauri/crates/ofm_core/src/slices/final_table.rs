@@ -19,7 +19,7 @@ pub struct FinalTableView {
     pub competition: League,
     /// The places whose clubs changed division when the season ended.
     pub zones: TableZones,
-    pub new_season_starts_on: Option<String>,
+    pub new_season_starts_on: String,
     /// The names of the players who scored in it.
     pub player_names: BTreeMap<String, PlayerNameEntry>,
 }
@@ -137,7 +137,7 @@ mod tests {
         assert_eq!(results().count(), edition.fixtures.len());
         assert!(results().all(|result| result.report.is_none()));
         assert_eq!(view.player_names["scorer"].full_name, "Ana Gol");
-        assert_eq!(view.new_season_starts_on.as_deref(), Some("2034-04-15"));
+        assert_eq!(view.new_season_starts_on, "2034-04-15");
     }
 
     /// Given a renewed league no screen would list, since its new season has no result
