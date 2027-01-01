@@ -91,6 +91,7 @@ pub mod roster;
 pub mod save_notice;
 pub mod saved_objectives;
 pub mod schedule;
+mod scoring_order;
 pub mod scouting;
 pub mod season_awards;
 pub mod season_context;

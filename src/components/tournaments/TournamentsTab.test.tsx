@@ -237,18 +237,24 @@ describe("TournamentsTab", () => {
     expect(onSelectTeam).toHaveBeenCalledWith("team-2");
   });
 
-  it("offers a top-scorer context menu action to view the player profile", () => {
+  it("offers a top-scorer context menu action to view the player profile", async () => {
     const onSelectPlayer = vi.fn();
+    const state = createGameState(true);
+    assert(state.league);
+    answerCommands({
+      get_competitions_view: {
+        competitions: [state.league],
+        followed_competition_ids: [state.league.id],
+        player_names: { "player-1": retiredName("John Smith") },
+        top_scorers: { [state.league.id]: [{ player_id: "player-1", goals: 1 }] },
+      },
+    });
 
     render(
-      <TournamentsTab
-        gameState={createGameState(true)}
-        onSelectPlayer={onSelectPlayer}
-        onSelectTeam={vi.fn()}
-      />,
+      <TournamentsTab gameState={state} onSelectPlayer={onSelectPlayer} onSelectTeam={vi.fn()} />,
     );
 
-    fireEvent.contextMenu(screen.getByTestId("tournaments-top-scorer-player-1"));
+    fireEvent.contextMenu(await screen.findByTestId("tournaments-top-scorer-player-1"));
     fireEvent.click(screen.getByRole("menuitem", { name: "View profile" }));
 
     expect(onSelectPlayer).toHaveBeenCalledWith("player-1");
@@ -580,6 +586,7 @@ describe("TournamentsTab", () => {
       get_competitions_view: {
         competitions: [{ ...league, zones: { promotion: [], relegation: [2] } }],
         followed_competition_ids: [league.id],
+        top_scorers: {},
       },
     });
     render(<TournamentsTab gameState={state} onSelectTeam={vi.fn()} />);
@@ -702,6 +709,7 @@ describe("TournamentsTab", () => {
     season_complete: seasonComplete,
     season_start: "2026-08-01",
     season_end: "2027-05-31",
+    season_over_by_new_year: false,
     days_until_season_start: null,
     transfer_window: {
       status: "Closed",

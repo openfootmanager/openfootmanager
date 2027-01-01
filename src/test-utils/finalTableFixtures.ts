@@ -75,6 +75,7 @@ export function finalTable(id: string, name: string): FinalTableData {
     zones: { promotion: [], relegation: [2] },
     new_season_starts_on: "2027-04-15",
     player_names: { retired: retiredName("Ana Gol") },
+    top_scorers: [{ player_id: "retired", goals: 1 }],
   };
 }
 
@@ -114,6 +115,7 @@ export function viewOf(game: GameStateData, finalTableIds: string[]): Competitio
     national_team_names: {},
     national_team_name_keys: {},
     player_names: {},
+    top_scorers: {},
     world_cup_champions: [],
     manager_team_id: "team-1",
     user_competition_id: "own",
