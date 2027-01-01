@@ -171,10 +171,7 @@ where
 ///
 /// The players are those of the opening day, so the season must not wear them down, and no club signs
 /// anybody. No board judges the results. The matches keep their reports and lose their events.
-///
-/// `match_threads` is how many threads a day's matches may use. They are played one after another
-/// today, and #849 may change that: a past already plays its seasons side by side.
-pub(crate) fn play_past_season(game: &mut Game, days: Range<Day>, match_threads: usize) {
+pub(crate) fn play_past_season(game: &mut Game, days: Range<Day>) {
     let as_they_came = AsTheyCame::of(game);
     game.board = Default::default();
     let mut days_played = 0;
@@ -194,9 +191,7 @@ pub(crate) fn play_past_season(game: &mut Game, days: Range<Day>, match_threads:
         days_played += 1;
         next = next_unplayed_day(game, Some(date), days.end);
     }
-    log::debug!(
-        "[history] a past season took {days_played} days, on at most {match_threads} thread(s) each"
-    );
+    log::debug!("[history] a past season took {days_played} days");
 }
 
 /// The first day after `after`, and before `end`, on which a club match is still to be played.

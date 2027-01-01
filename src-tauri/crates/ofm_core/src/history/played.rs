@@ -22,16 +22,14 @@ use std::thread;
 /// one that never ends.
 const LONGEST_SEASON_DAYS: i64 = 500;
 
-/// How many threads the matches of a day may use. The seasons are spread over threads already.
-const MATCH_THREADS: usize = 1;
-
 const ADULT_AGE: i32 = 18;
 
 /// Nobody younger on 1 July plays that season while his club has eleven others.
 const LEAST_PLAYING_AGE: i32 = 16;
 
 /// What the `seasons` seasons before `start_year` leave on `world`, the oldest first. The world itself
-/// is not changed.
+/// is not changed, and has to know by now whose career its author wrote
+/// (`players_with_an_authored_career`).
 ///
 /// They are played on up to `threads` threads, the calling one among them, each thread holding one
 /// copy of the world at a time. The records do not depend on how many there are.
@@ -85,7 +83,7 @@ pub fn play_on_a_copy(world: &Game, year: i32) -> Game {
     let end = copy.clock.today().add_days(LONGEST_SEASON_DAYS);
     if let Some(first) = next_unplayed_day(&copy, None, end) {
         settle_calendar_from(&mut copy, first);
-        play_past_season(&mut copy, first..end, MATCH_THREADS);
+        play_past_season(&mut copy, first..end);
     }
     copy
 }
