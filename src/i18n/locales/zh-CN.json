@@ -2437,6 +2437,7 @@
       "emptyGoal": "球门前无人把守",
       "keeperNeeded": "没有门将，比赛无法继续。",
       "noReserveKeeper": "没有替补门将可以上场，必须由其他球员把守球门。",
+      "facesAPenalty": "把守球门的球员将立即面对一次点球。",
       "withoutASubstitution": "如果不换人，将以 {{players}} 人继续比赛。",
       "youPlayOnWith": "将以 {{players}} 人继续比赛。",
       "noSubstitutionsLeft": "没有剩余换人名额，将以 {{players}} 人继续比赛。",

@@ -2437,6 +2437,7 @@
       "emptyGoal": "Il n'y a personne dans les buts",
       "keeperNeeded": "Le match ne peut pas continuer sans gardien.",
       "noReserveKeeper": "Aucun gardien remplaçant ne peut entrer : un autre joueur doit aller dans les buts.",
+      "facesAPenalty": "Celui qui ira dans les buts devra aussitôt faire face à un penalty.",
       "withoutASubstitution": "Sans remplacement, le match continue à {{players}} joueurs.",
       "youPlayOnWith": "Le match continue à {{players}} joueurs.",
       "noSubstitutionsLeft": "Plus de remplacements : le match continue à {{players}} joueurs.",

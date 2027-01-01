@@ -20,6 +20,8 @@ export interface PendingIncident {
   departures: Departure[];
   /** Nobody is in goal, and the match does not go on until somebody is. */
   needsKeeper: boolean;
+  /** Whoever goes in goal faces a penalty in the next minute. */
+  facesAPenalty: boolean;
   /** The goalkeeper who left the goal empty, unless he has been replaced. */
   lostKeeperId: string | undefined;
   /** The player a substitution is most likely for: an injured one. */
@@ -94,6 +96,7 @@ export function pendingIncident(
   return {
     departures,
     needsKeeper,
+    facesAPenalty: needsKeeper && snapshot.penalty_to_take === (home ? "Away" : "Home"),
     lostKeeperId,
     comingOffId: (injured.find((departure) => departure.playerId === lostKeeperId) ?? injured[0])
       ?.playerId,

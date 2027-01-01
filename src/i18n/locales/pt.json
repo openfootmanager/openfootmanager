@@ -2437,6 +2437,7 @@
       "emptyGoal": "Não há ninguém na baliza",
       "keeperNeeded": "O jogo não pode continuar sem guarda-redes.",
       "noReserveKeeper": "Nenhum guarda-redes suplente pode entrar, por isso outro jogador tem de ir para a baliza.",
+      "facesAPenalty": "Quem for para a baliza terá de enfrentar de imediato um penálti.",
       "withoutASubstitution": "Sem uma substituição, continuam {{players}} jogadores.",
       "youPlayOnWith": "Continuam {{players}} jogadores.",
       "noSubstitutionsLeft": "Não restam substituições: continuam {{players}} jogadores.",

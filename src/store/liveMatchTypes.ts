@@ -164,6 +164,8 @@ export interface MatchSnapshot {
   /** The bench players a substitution would bring on now; none when none can be made. */
   home_can_come_on?: string[];
   away_can_come_on?: string[];
+  /** The side whose penalty waits until somebody is in the other side's goal to face it. */
+  penalty_to_take?: "Home" | "Away" | null;
 }
 
 export type IncidentKind = "SeriousInjury" | "SentOff";

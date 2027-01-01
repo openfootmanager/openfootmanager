@@ -2437,6 +2437,7 @@
       "emptyGoal": "V brance nikdo není",
       "keeperNeeded": "Bez brankáře zápas nemůže pokračovat.",
       "noReserveKeeper": "Žádný náhradní brankář nemůže nastoupit, do branky tedy musí jít jiný hráč.",
+      "facesAPenalty": "Kdo půjde do branky, bude hned čelit penaltě.",
       "withoutASubstitution": "Bez střídání bude dál hrát {{players}} hráčů.",
       "youPlayOnWith": "Dál hraje {{players}} hráčů.",
       "noSubstitutionsLeft": "Žádná střídání nezbývají: dál hraje {{players}} hráčů.",

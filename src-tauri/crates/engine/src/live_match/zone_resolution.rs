@@ -2,10 +2,11 @@ use rand::{Rng, RngExt};
 
 use crate::event::{EventDetail, EventType, MatchEvent};
 use crate::shared::{
-    PlayStylePhase, PlayerSnap, TraitContext, pick_assister, pick_shooter, play_style_modifier,
-    role_modifier, saved_shot, tactics_buildup_mod, tactics_cross_probability,
-    tactics_defensive_conversion_mod, tactics_foul_modifier, tactics_shape_modifier,
-    tactics_tempo_progression, tactics_width_versus_shape, trait_bonus,
+    BOX_FOUL_PROBABILITY, PlayStylePhase, PlayerSnap, TraitContext, box_fouler_line,
+    hurt_in_a_foul, pick_assister, pick_shooter, play_style_modifier, role_modifier, saved_shot,
+    tactics_buildup_mod, tactics_cross_probability, tactics_defensive_conversion_mod,
+    tactics_foul_modifier, tactics_shape_modifier, tactics_tempo_progression,
+    tactics_width_versus_shape, trait_bonus,
 };
 use crate::types::{Position, Side, Zone};
 
@@ -306,9 +307,8 @@ impl LiveMatchState {
         let def_side = att_side.opposite();
         let zone = Zone::attacking_box(att_side);
 
-        // The outfield foul setting does not apply in the box.
-        if rng.random_range(0.0..1.0f64) < 0.036 {
-            let fouler = self.snap_player(def_side, Position::Defender, rng);
+        if rng.random_range(0.0..1.0f64) < BOX_FOUL_PROBABILITY {
+            let fouler = self.snap_player(def_side, box_fouler_line(rng), rng);
             let fouled = self.snap_player(att_side, Position::Forward, rng);
             let foul_evt = MatchEvent::new(minute, EventType::Foul, def_side, zone)
                 .with_player(&fouler.id)
@@ -319,20 +319,29 @@ impl LiveMatchState {
             self.events.push(foul_evt.clone());
             events.push(foul_evt);
 
-            if rng.random_range(0.0..1.0f64) < self.config.penalty_probability {
+            let is_penalty = rng.random_range(0.0..1.0f64) < self.config.penalty_probability;
+            if is_penalty {
                 let pen_evt = MatchEvent::new(minute, EventType::PenaltyAwarded, att_side, zone);
                 self.events.push(pen_evt.clone());
                 events.push(pen_evt);
-                let pen_events = self.resolve_in_match_penalty(minute, att_side, rng);
-                events.extend(pen_events);
-                let card_events = self.maybe_card(minute, def_side, &fouler.id, zone, rng);
-                events.extend(card_events);
-                self.ball_zone = Zone::Midfield;
-                self.possession = def_side;
-                return true;
             }
+            // The card comes before the kick: whoever it sends off is not there for it.
             let card_events = self.maybe_card(minute, def_side, &fouler.id, zone, rng);
             events.extend(card_events);
+            if self.a_side_is_short() {
+                // The card ended the match: there is no kick, and no shot if there was none.
+                return true;
+            }
+            if is_penalty {
+                // With nobody in goal the kick waits for the next minute.
+                if self.keeper_on_the_pitch(def_side).is_some() {
+                    let pen_events = self.take_penalty(minute, att_side, rng);
+                    events.extend(pen_events);
+                } else {
+                    self.penalty_to_take = Some(att_side);
+                }
+                return true;
+            }
         }
         false
     }
@@ -446,6 +455,7 @@ impl LiveMatchState {
     // Foul / card / penalty
     // -----------------------------------------------------------------------
 
+    // A foul in midfield or the attacking third; `box_foul_stops_shot` has those in the box.
     // Mirrors `engine::fouls::maybe_foul` — foul resolution needs the full context
     // (who, whom, where, when, tactics, RNG), so the argument count is inherent.
     #[allow(clippy::too_many_arguments)]
@@ -481,26 +491,24 @@ impl LiveMatchState {
 
         let att_side = fouling_side.opposite();
 
-        if zone.is_box_for(att_side)
-            && rng.random_range(0.0..1.0f64) < self.config.penalty_probability
-        {
-            let evt = MatchEvent::new(minute, EventType::PenaltyAwarded, att_side, zone);
-            self.events.push(evt.clone());
-            events.push(evt);
-            let pen_events = self.resolve_in_match_penalty(minute, att_side, rng);
-            events.extend(pen_events);
-        } else {
-            let evt = MatchEvent::new(minute, EventType::FreeKick, att_side, zone);
-            self.events.push(evt.clone());
-            events.push(evt);
-        }
+        let evt = MatchEvent::new(minute, EventType::FreeKick, att_side, zone);
+        self.events.push(evt.clone());
+        events.push(evt);
 
         let card_events = self.maybe_card(minute, fouling_side, &fouler.id, zone, rng);
         events.extend(card_events);
 
-        if rng.random_range(0.0..1.0f64) < self.config.injury_probability * fouled.injury_risk {
+        let hurt = hurt_in_a_foul(
+            self.config.injury_probability,
+            (att_side, fouled),
+            &self.home.players,
+            &self.away.players,
+            &self.off_the_pitch,
+            rng,
+        );
+        if let Some((side, player_id)) = hurt {
             let evt =
-                MatchEvent::new(minute, EventType::Injury, att_side, zone).with_player(&fouled.id);
+                MatchEvent::new(minute, EventType::Injury, side, zone).with_player(&player_id);
             self.events.push(evt.clone());
             events.push(evt);
         }
@@ -572,6 +580,7 @@ mod event_detail_tests {
 
     use crate::event::{EventDetail, EventType, GoalContext};
     use crate::live_match::LiveMatchState;
+    use crate::test_support::play_minute;
     use crate::types::{MatchConfig, PlayStyle, PlayerData, Position, TeamData};
 
     fn make_player(id: &str, pos: Position) -> PlayerData {
@@ -654,7 +663,7 @@ mod event_detail_tests {
             // updates the score, so the first open-play goal is only guaranteed
             // to be an `Opener` when nothing scored before it.
             let first_scoring = loop {
-                let result = state.step_minute(&mut rng).unwrap();
+                let result = play_minute(&mut state, &mut rng);
                 let scoring = result
                     .events
                     .iter()
@@ -695,7 +704,7 @@ mod stand_in_tests {
     use super::*;
     use crate::event::SaveQuality;
     use crate::live_match::MatchCommand;
-    use crate::test_support::{full_side, keeper_match_config, player};
+    use crate::test_support::{full_side, keeper_match_config, play_minute, player};
     use rand::SeedableRng;
     use rand::rngs::Xoshiro256PlusPlus;
 
@@ -733,7 +742,7 @@ mod stand_in_tests {
         let mut state = match_with_a_stand_in();
         let mut rng = Xoshiro256PlusPlus::seed_from_u64(1773);
         while !state.is_finished() {
-            state.step_minute(&mut rng).unwrap();
+            play_minute(&mut state, &mut rng);
         }
         let report = state.into_report();
         let saves: Vec<_> = report
@@ -807,5 +816,342 @@ mod stand_in_tests {
                 })
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod box_foul_tests {
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+
+    use crate::ai::{AiPersonality, AiProfile, ai_decide};
+    use crate::event::EventType;
+    use crate::live_match::{LiveMatchState, MatchCommand, MatchPhase, MinuteResult};
+    use crate::test_support::{box_fouls_see_red, full_side, player};
+    use crate::types::{PlayerData, Position, Side, Zone};
+
+    /// Live matches in which a player whose id starts with `fouler` has just been sent off for a
+    /// foul in the away box that gave a penalty; and that minute. `set_up` puts each match where it
+    /// is to be before the minute. There is no stoppage time.
+    fn minutes_ending_in_a_penalty(
+        fouler: &str,
+        away_bench: Vec<PlayerData>,
+        set_up: impl Fn(&mut LiveMatchState),
+    ) -> impl Iterator<Item = (LiveMatchState, StdRng, MinuteResult)> {
+        (0..20_000).filter_map(move |seed| {
+            let mut state = LiveMatchState::new(
+                full_side("h"),
+                full_side("a"),
+                box_fouls_see_red(),
+                vec![],
+                away_bench.clone(),
+                false,
+            );
+            let mut rng = StdRng::seed_from_u64(seed);
+            state.step_minute(&mut rng).unwrap();
+            set_up(&mut state);
+            state.possession = Side::Home;
+            state.ball_zone = Zone::attacking_box(Side::Home);
+            let played = state.step_minute(&mut rng).unwrap();
+            let sent_off = played.events.iter().any(|event| {
+                event.event_type == EventType::RedCard
+                    && event
+                        .player_id
+                        .as_ref()
+                        .is_some_and(|id| id.starts_with(fouler))
+            });
+            sent_off.then_some((state, rng, played))
+        })
+    }
+
+    /// The first of those matches with the penalty in `minute` of the first half, and with `gone`
+    /// sent off before.
+    fn sent_off_for_a_penalty(
+        fouler: &str,
+        minute: u8,
+        gone: &[&str],
+        away_bench: Vec<PlayerData>,
+    ) -> (LiveMatchState, StdRng, MinuteResult) {
+        minutes_ending_in_a_penalty(fouler, away_bench, |state| {
+            for player in gone {
+                state.test_send_off(player);
+            }
+            state.current_minute = minute - 1;
+        })
+        .next()
+        .expect("nobody was sent off")
+    }
+
+    fn event_types(minute: &MinuteResult) -> Vec<EventType> {
+        minute
+            .events
+            .iter()
+            .map(|event| event.event_type.clone())
+            .collect()
+    }
+
+    fn is_a_kick(event: &EventType) -> bool {
+        matches!(event, EventType::PenaltyGoal | EventType::PenaltyMiss)
+    }
+
+    /// Given a defender who gives a penalty away and is sent off for it in a live match,
+    /// When the minute is played,
+    /// Then the card comes before the kick, and the kick is taken in that minute: his side still
+    ///      has its goalkeeper.
+    #[test]
+    fn a_defender_sees_red_before_the_penalty_is_taken_live() {
+        let (_, _, minute) = sent_off_for_a_penalty("a_def", 10, &[], vec![]);
+        let events = event_types(&minute);
+        let card = events
+            .iter()
+            .position(|event| *event == EventType::RedCard)
+            .unwrap();
+        assert_eq!(
+            events[card - 2..card],
+            [EventType::Foul, EventType::PenaltyAwarded]
+        );
+        assert!(is_a_kick(&events[card + 1]));
+    }
+
+    fn put_in_goal(state: &mut LiveMatchState, player_id: &str) {
+        state
+            .apply_command(MatchCommand::PutInGoal {
+                side: Side::Away,
+                player_id: player_id.into(),
+            })
+            .unwrap();
+    }
+
+    /// Given a goalkeeper who gives a penalty away and is sent off for it in a live match,
+    /// When the minute is played, and the next one once an outfielder is in goal,
+    /// Then the first ends with the card and no kick, nothing is played with the goal empty, and
+    ///      the second is the kick and nothing else.
+    #[test]
+    fn a_penalty_waits_until_somebody_is_in_goal_to_face_it() {
+        let (mut state, mut rng, minute) = sent_off_for_a_penalty("a_gk", 10, &[], vec![]);
+        let events = event_types(&minute);
+        assert_eq!(
+            events[events.len() - 3..],
+            [
+                EventType::Foul,
+                EventType::PenaltyAwarded,
+                EventType::RedCard
+            ]
+        );
+        assert!(state.step_minute(&mut rng).is_err());
+
+        put_in_goal(&mut state, "a_def0");
+        let kick = state.step_minute(&mut rng).unwrap();
+
+        assert_eq!((kick.minute, kick.events.len()), (11, 1));
+        assert!(is_a_kick(&kick.events[0].event_type));
+        assert_eq!(kick.events[0].side, Side::Home);
+    }
+
+    /// Given ten matches in which a goalkeeper gives a penalty away and is sent off for it,
+    /// When the minute is over,
+    /// Then the other side still has the ball in his box in all ten. Left to the contest that ends
+    ///      a minute, which equal sides win as often as they lose, that would be one in 1,000.
+    #[test]
+    fn the_ball_stays_with_the_side_that_is_to_take_the_penalty() {
+        let had_by: Vec<(Side, Zone)> = minutes_ending_in_a_penalty("a_gk", vec![], |_| ())
+            .take(10)
+            .map(|(_, _, minute)| (minute.possession, minute.ball_zone))
+            .collect();
+        assert_eq!(had_by, [(Side::Home, Zone::attacking_box(Side::Home)); 10]);
+    }
+
+    /// Given a goalkeeper who gives a penalty away and is sent off for it in a live match,
+    /// When a snapshot is taken with the goal empty, with an outfielder in it, and after the kick,
+    /// Then the first two name the side that is to take the penalty, and the last names none.
+    #[test]
+    fn a_snapshot_names_the_side_with_a_penalty_to_take() {
+        let (mut state, mut rng, _) = sent_off_for_a_penalty("a_gk", 10, &[], vec![]);
+        assert_eq!(state.snapshot().penalty_to_take, Some(Side::Home));
+
+        put_in_goal(&mut state, "a_def0");
+        assert_eq!(state.snapshot().penalty_to_take, Some(Side::Home));
+
+        state.step_minute(&mut rng).unwrap();
+        assert_eq!(state.snapshot().penalty_to_take, None);
+    }
+
+    /// Given the same penalty, one defender who is good in goal and one who is hopeless,
+    /// When it is taken 400 times against each,
+    /// Then the hopeless one lets in many more: about 368 (92%) to 261 (65%), and five standard
+    ///      errors of the difference are 55.
+    #[test]
+    fn the_penalty_is_taken_against_the_man_who_went_in_goal() {
+        let (mut state, _, _) = sent_off_for_a_penalty("a_gk", 10, &[], vec![]);
+        for (index, skill) in [(1, 99), (2, 1)] {
+            state.away.players[index].positioning = skill;
+            state.away.players[index].decisions = skill;
+        }
+        let let_in_by = |player_id: &str| {
+            let mut state = state.clone();
+            put_in_goal(&mut state, player_id);
+            (0..400)
+                .filter(|&seed| {
+                    let kick = state
+                        .clone()
+                        .step_minute(&mut StdRng::seed_from_u64(seed))
+                        .unwrap();
+                    kick.events[0].event_type == EventType::PenaltyGoal
+                })
+                .count()
+        };
+        let (good, hopeless) = (let_in_by("a_def0"), let_in_by("a_def1"));
+        assert!(hopeless > good + 50, "{hopeless} to {good}");
+    }
+
+    /// Given the same penalty against a side the computer manages, with a reserve goalkeeper,
+    /// When the computer looks at the match and it goes on,
+    /// Then the reserve is in goal for the kick.
+    #[test]
+    fn the_computer_brings_on_its_reserve_goalkeeper_for_the_penalty() {
+        let reserve = player("a_sub_gk", Position::Goalkeeper);
+        let (mut state, mut rng, _) = sent_off_for_a_penalty("a_gk", 10, &[], vec![reserve]);
+        let manager = AiProfile {
+            reputation: 500,
+            experience: 50,
+            personality: AiPersonality::Pragmatist,
+        };
+
+        for command in ai_decide(&state, Side::Away, &manager, &mut rng) {
+            state.apply_command(command).unwrap();
+        }
+
+        let keeper = state.keeper_on_the_pitch(Side::Away).map(|p| p.id.clone());
+        assert_eq!(keeper.as_deref(), Some("a_sub_gk"));
+        let next = state.step_minute(&mut rng).unwrap();
+        assert!(event_types(&next).iter().any(is_a_kick));
+    }
+
+    /// Given the same penalty in the last minute of the half,
+    /// When the match goes on,
+    /// Then the half is not over until the kick has been taken, and ends with it.
+    #[test]
+    fn a_half_is_extended_for_a_penalty_still_to_be_taken() {
+        let (mut state, mut rng, minute) = sent_off_for_a_penalty("a_gk", 45, &[], vec![]);
+        assert_eq!(minute.phase, MatchPhase::FirstHalf);
+        assert!(state.needs_a_keeper(Side::Away));
+
+        put_in_goal(&mut state, "a_def0");
+        let kick = state.step_minute(&mut rng).unwrap();
+
+        let events = event_types(&kick);
+        assert!(is_a_kick(&events[0]));
+        assert_eq!(events[1..], [EventType::HalfTime]);
+        assert_eq!(kick.phase, MatchPhase::HalfTime);
+    }
+
+    /// A cup tie, level in the last minute of the second half, whose away goalkeeper has just been
+    /// sent off for a penalty; and that minute.
+    fn level_cup_tie_with_a_penalty_to_take() -> (LiveMatchState, StdRng, MinuteResult) {
+        minutes_ending_in_a_penalty("a_gk", vec![], |state| {
+            state.allows_extra_time = true;
+            state.phase = MatchPhase::SecondHalf;
+            state.period_started_at = 45;
+            state.current_minute = 89;
+        })
+        .find(|(state, _, _)| state.home_score == state.away_score)
+        .expect("nobody was sent off")
+    }
+
+    /// The phase that tie goes on to once an outfielder is in goal and the kick, which ends the
+    /// half, has had this `outcome`.
+    fn phase_after_the_kick(outcome: EventType) -> MatchPhase {
+        let (mut waiting, _, _) = level_cup_tie_with_a_penalty_to_take();
+        put_in_goal(&mut waiting, "a_def0");
+        for seed in 0..200 {
+            let (mut state, mut rng) = (waiting.clone(), StdRng::seed_from_u64(seed));
+            let kick = state.step_minute(&mut rng).unwrap();
+            let events = event_types(&kick);
+            if events[0] == outcome {
+                assert_eq!(events[1..], [EventType::FullTime]);
+                assert_eq!(kick.phase, MatchPhase::FullTime);
+                return state.step_minute(&mut rng).unwrap().phase;
+            }
+        }
+        panic!("no kick in 200 had that outcome");
+    }
+
+    /// Given a level cup tie with a penalty still to take after the last minute of the second half,
+    /// When the match is asked to go on with the goal empty,
+    /// Then the second half is not over, and neither full time nor extra time has come.
+    #[test]
+    fn a_level_cup_tie_waits_for_the_penalty() {
+        let (mut state, mut rng, minute) = level_cup_tie_with_a_penalty_to_take();
+        assert_eq!((minute.minute, minute.phase), (90, MatchPhase::SecondHalf));
+        assert!(!event_types(&minute).contains(&EventType::FullTime));
+
+        assert!(state.step_minute(&mut rng).is_err());
+        assert_eq!(state.phase(), MatchPhase::SecondHalf);
+    }
+
+    /// Given the same tie, when the kick is scored, then the half ends with it and so does the tie.
+    #[test]
+    fn a_penalty_scored_at_the_end_of_a_level_cup_tie_decides_it() {
+        assert_eq!(
+            phase_after_the_kick(EventType::PenaltyGoal),
+            MatchPhase::Finished
+        );
+    }
+
+    /// Given the same tie, when the kick is missed, then the half ends with it and extra time
+    /// begins.
+    #[test]
+    fn a_penalty_missed_at_the_end_of_a_level_cup_tie_leads_to_extra_time() {
+        assert_eq!(
+            phase_after_the_kick(EventType::PenaltyMiss),
+            MatchPhase::ExtraTimeFirstHalf
+        );
+    }
+
+    /// Given ten matches at 3-0 in which a defender, one of his side's last seven, gives a penalty
+    ///       away and is sent off for it,
+    /// When the minute is played and the match is abandoned,
+    /// Then the card is the last thing played in all ten, with no kick, and the score is still 3-0.
+    #[test]
+    fn nothing_is_played_after_the_red_card_that_ends_the_match() {
+        let matches = minutes_ending_in_a_penalty("a_def", vec![], |state| {
+            for player in ["a_mid0", "a_mid1", "a_mid2", "a_fwd0"] {
+                state.test_send_off(player);
+            }
+            state.test_set_score(3, 0);
+        });
+        let mut ended = 0;
+        for (mut state, _, minute) in matches.take(10) {
+            let events = event_types(&minute);
+            let card = events.len() - 1;
+            assert_eq!(
+                events[card - 1..],
+                [EventType::PenaltyAwarded, EventType::RedCard]
+            );
+            let abandoned = state.abandon_for_a_short_side().expect("six are left");
+            assert_eq!((abandoned.home_score, abandoned.away_score), (3, 0));
+            ended += 1;
+        }
+        assert_eq!(ended, 10);
+    }
+
+    /// Given a goalkeeper sent off for a penalty who was one of his side's last seven,
+    /// When the match is to go on,
+    /// Then it is abandoned, and the penalty is neither taken nor still waiting.
+    #[test]
+    fn a_penalty_lapses_when_the_red_card_ends_the_match() {
+        let gone = ["a_def1", "a_def2", "a_def3", "a_fwd0"];
+        let (mut state, mut rng, _) = sent_off_for_a_penalty("a_gk", 10, &gone, vec![]);
+
+        let last = state.step_minute(&mut rng).unwrap();
+
+        assert!(last.is_finished);
+        assert_eq!(event_types(&last), [EventType::MatchAbandoned]);
+        let kicks = state
+            .events
+            .iter()
+            .filter(|event| is_a_kick(&event.event_type));
+        assert_eq!(kicks.count(), 0);
+        assert_eq!(state.snapshot().penalty_to_take, None);
     }
 }

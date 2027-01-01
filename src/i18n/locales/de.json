@@ -2437,6 +2437,7 @@
       "emptyGoal": "Niemand steht im Tor",
       "keeperNeeded": "Ohne Torwart geht das Spiel nicht weiter.",
       "noReserveKeeper": "Kein Ersatztorwart kann eingewechselt werden, also muss ein anderer Spieler ins Tor.",
+      "facesAPenalty": "Wer ins Tor geht, bekommt es sofort mit einem Elfmeter zu tun.",
       "withoutASubstitution": "Ohne Wechsel geht es mit {{players}} Spielern weiter.",
       "youPlayOnWith": "Es geht mit {{players}} Spielern weiter.",
       "noSubstitutionsLeft": "Keine Wechsel mehr: Es geht mit {{players}} Spielern weiter.",

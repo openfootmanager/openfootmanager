@@ -969,7 +969,7 @@ mod serious_injury_tests {
     use super::{AiPersonality, AiProfile, ai_decide};
     use crate::event::EventType;
     use crate::live_match::{LiveMatchState, MatchCommand, MatchPhase};
-    use crate::test_support::{full_side, player};
+    use crate::test_support::{full_side, play_minute, player};
     use crate::types::{MatchConfig, PlayStyle, PlayerData, Position, Side};
     use rand::SeedableRng;
     use rand::rngs::StdRng;
@@ -1252,17 +1252,6 @@ mod serious_injury_tests {
             false,
         );
         let mut rng = StdRng::seed_from_u64(1843);
-        let hurt = loop {
-            let events = state.step_minute(&mut rng).unwrap().events;
-            let injury = events
-                .into_iter()
-                .find(|event| event.event_type == EventType::Injury && event.side == Side::Home);
-            if let Some(player) = injury.and_then(|event| event.player_id) {
-                break player;
-            }
-        };
-        assert_eq!(state.phase(), MatchPhase::FirstHalf);
-        state.test_set_score(0, 2);
         let style_chosen = |state: &LiveMatchState| {
             ai_decide(
                 state,
@@ -1276,7 +1265,23 @@ mod serious_injury_tests {
                 _ => None,
             })
         };
-        assert_eq!(style_chosen(&state), None);
+        // An outfielder hurt in a minute that gives the manager nothing else to look up for: an
+        // empty goal is filled before anything else.
+        let hurt = loop {
+            let events = play_minute(&mut state, &mut rng).events;
+            state.test_set_score(0, 2);
+            let injury = events.into_iter().find(|event| {
+                event.event_type == EventType::Injury
+                    && event.side == Side::Home
+                    && event.player_id.as_deref() != Some("h_gk")
+            });
+            if let Some(player) = injury.and_then(|event| event.player_id)
+                && style_chosen(&state).is_none()
+            {
+                break player;
+            }
+        };
+        assert_eq!(state.phase(), MatchPhase::FirstHalf);
 
         state.take_off_injured(Side::Home, &hurt);
 

@@ -3,6 +3,9 @@ use ::engine::*;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 
+mod play;
+use play::play_minute;
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -123,7 +126,7 @@ fn make_live_match(allows_extra_time: bool) -> LiveMatchState {
 fn run_to_finish(state: &mut LiveMatchState, rng: &mut StdRng) -> Vec<MinuteResult> {
     let mut results = Vec::new();
     loop {
-        let r = state.step_minute(rng).unwrap();
+        let r = play_minute(state, rng);
         let done = r.is_finished;
         results.push(r);
         if done {
@@ -199,7 +202,7 @@ fn snapshot_contains_valid_data() {
 
     // Step a few minutes
     for _ in 0..20 {
-        state.step_minute(&mut rng).unwrap();
+        play_minute(&mut state, &mut rng);
     }
 
     let snap = state.snapshot();
@@ -217,7 +220,7 @@ fn a_finished_snapshot_carries_the_ratings_of_the_final_report() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(9);
     for _ in 0..30 {
-        state.step_minute(&mut rng).unwrap();
+        play_minute(&mut state, &mut rng);
     }
     assert!(state.snapshot().player_ratings.is_empty());
     run_to_finish(&mut state, &mut rng);
@@ -920,7 +923,7 @@ fn stamina_depletes_over_match() {
     // Step 50 minutes
     state.step_minute(&mut rng).unwrap(); // kick off
     for _ in 0..50 {
-        state.step_minute(&mut rng).unwrap();
+        play_minute(&mut state, &mut rng);
     }
 
     // Players should have lost some condition
@@ -968,7 +971,7 @@ fn ai_decide_does_not_crash() {
 
     // Run the entire match with AI decisions
     loop {
-        let result = state.step_minute(&mut rng).unwrap();
+        let result = play_minute(&mut state, &mut rng);
         if result.is_finished {
             break;
         }
@@ -1000,7 +1003,7 @@ fn ai_makes_substitutions_eventually() {
         let mut rng = seeded_rng(seed);
 
         loop {
-            let result = state.step_minute(&mut rng).unwrap();
+            let result = play_minute(&mut state, &mut rng);
             if result.is_finished {
                 break;
             }
@@ -1794,7 +1797,7 @@ fn sent_off_players_tracked() {
         let mut rng = seeded_rng(seed);
         // Only to the first red card: with this many, a keeper sent off would end the match.
         while !state.is_finished() && state.snapshot().sent_off.is_empty() {
-            state.step_minute(&mut rng).unwrap();
+            play_minute(&mut state, &mut rng);
         }
 
         let snap = state.snapshot();

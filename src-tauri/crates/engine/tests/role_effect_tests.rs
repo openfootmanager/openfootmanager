@@ -11,7 +11,9 @@ use rand::SeedableRng;
 use rand::rngs::StdRng;
 
 mod common;
+mod play;
 use common::equal_side;
+use play::play_minute;
 
 const SEEDS: u64 = 10_000;
 /// How many standard errors a role's effect must clear.
@@ -38,7 +40,7 @@ fn events(engine: Engine, home: &TeamData, seed: u64) -> Vec<MatchEvent> {
             );
             let mut events = Vec::new();
             loop {
-                let minute = state.step_minute(&mut rng).unwrap();
+                let minute = play_minute(&mut state, &mut rng);
                 events.extend(minute.events);
                 if minute.is_finished {
                     return events;
@@ -173,7 +175,7 @@ fn a_pressing_forward_tires_faster_than_a_standard_one() {
                 false,
             );
             let mut rng = StdRng::seed_from_u64(seed);
-            while !state.step_minute(&mut rng).unwrap().is_finished {}
+            while !play_minute(&mut state, &mut rng).is_finished {}
             let snapshot = state.snapshot();
             let condition = |id: &str| {
                 f64::from(
