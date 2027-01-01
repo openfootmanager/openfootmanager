@@ -15,6 +15,7 @@
 //!
 //! * [`worlds`] builds the world a run plays in.
 //! * [`calendar`] asks whether a generated calendar is clash-free, and reloads a game.
+//! * [`debt`] reports the computer clubs below zero in the bank.
 //! * [`distribution`] reports how many of the world's players are S and A tier, season by season.
 //! * [`divisions`] finds the domestic divisions and how far apart the clubs of each are.
 //! * [`driver`] is the loop, and the only place that advances the game.
@@ -29,6 +30,7 @@
 pub mod ageing;
 pub mod board_fit;
 pub mod calendar;
+pub mod debt;
 pub mod distribution;
 pub mod divisions;
 pub mod driver;
