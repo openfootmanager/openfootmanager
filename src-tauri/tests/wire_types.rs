@@ -33,6 +33,10 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<openfootmanager_lib::FreeAgentOpeningOfferCommandResponse>();
     // `get_youth_prospect_values` returns it by prospect; nothing in `Game` reaches it.
     visitor.visit::<ofm_core::player_knowledge::VisibleValue>();
+    // The commands that advance time return these; nothing in `Game` reaches them.
+    visitor.visit::<openfootmanager_lib::AdvanceTimeWithModeResponse>();
+    visitor.visit::<openfootmanager_lib::OneDayResponse>();
+    visitor.visit::<openfootmanager_lib::SkipResponse>();
     visitor.visit::<ofm_core::game::Game>();
     visitor.visit::<ofm_core::slices::squad::SquadPlayer>();
     visitor.visit::<ofm_core::slices::team_selection::TeamSelectionRatings>();

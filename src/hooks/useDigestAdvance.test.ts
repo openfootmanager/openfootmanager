@@ -3,6 +3,7 @@ import { renderHook, act } from "@testing-library/react";
 
 import { useDigestAdvance } from "./useDigestAdvance";
 import type { OneDayResponse } from "../services/advanceTimeService";
+import type { GameStateData } from "../store/gameStore";
 
 vi.mock("../services/advanceTimeService", () => ({
   advanceOneDay: vi.fn(),
@@ -24,13 +25,16 @@ const { detectAttentionEvents } = await import("../components/dashboard/advanceR
 const mockedAdvanceOneDay = vi.mocked(advanceOneDay);
 const mockedDetectAttentionEvents = vi.mocked(detectAttentionEvents);
 
+function gameOn(date: string): GameStateData {
+  return { clock: { current_date: `${date}T00:00:00Z` } } as unknown as GameStateData;
+}
+
 function makeAdvancedResponse(date: string): OneDayResponse {
-  return {
-    action: "advanced",
-    date,
-    results: [],
-    game: { clock: { current_date: `${date}T00:00:00Z` } } as never,
-  };
+  return { action: "advanced", date, results: [], game: gameOn(date) };
+}
+
+function makeMatchDayResponse(date: string): OneDayResponse {
+  return { action: "match_day", date, results: [], game: gameOn(date) };
 }
 
 describe("useDigestAdvance", () => {
@@ -53,7 +57,7 @@ describe("useDigestAdvance", () => {
     mockedAdvanceOneDay
       .mockResolvedValueOnce(makeAdvancedResponse("2026-09-01"))
       .mockResolvedValueOnce(makeAdvancedResponse("2026-09-02"))
-      .mockResolvedValueOnce({ action: "match_day", date: "2026-09-03", results: [] });
+      .mockResolvedValueOnce(makeMatchDayResponse("2026-09-03"));
 
     const { result } = renderHook(() => useDigestAdvance(setGameState, onFired));
 
@@ -77,7 +81,7 @@ describe("useDigestAdvance", () => {
         ...makeAdvancedResponse("2026-09-01"),
         auto_save_error: "be.error.autoSave.failed",
       })
-      .mockResolvedValueOnce({ action: "match_day", date: "2026-09-02", results: [] });
+      .mockResolvedValueOnce(makeMatchDayResponse("2026-09-02"));
     const onAutoSaveFailed = vi.fn();
 
     const { result } = renderHook(() => useDigestAdvance(setGameState, onFired, onAutoSaveFailed));
@@ -93,8 +97,17 @@ describe("useDigestAdvance", () => {
     mockedAdvanceOneDay.mockResolvedValueOnce({
       action: "blocked",
       date: "2026-09-01",
-      blockers: [{ id: "injured_xi", severity: "warn", text: "2 injured", tab: "Squad" }],
+      blockers: [
+        {
+          id: "injured_xi",
+          severity: "warn",
+          tab: "Squad",
+          text_key: "notifications.blockers.injuredXi",
+          text_params: { count: "2", players: "Barbosa, Silva" },
+        },
+      ],
       results: [],
+      game: gameOn("2026-09-01"),
     });
 
     const { result } = renderHook(() => useDigestAdvance(setGameState, onFired));
@@ -163,7 +176,7 @@ describe("useDigestAdvance", () => {
 
     mockedAdvanceOneDay
       .mockResolvedValueOnce(makeAdvancedResponse("2026-09-02"))
-      .mockResolvedValueOnce({ action: "match_day", date: "2026-09-03", results: [] });
+      .mockResolvedValueOnce(makeMatchDayResponse("2026-09-03"));
 
     await act(async () => {
       await result.current.startDigest({ resume: true });
@@ -201,11 +214,7 @@ describe("useDigestAdvance", () => {
   });
 
   it("dismissDigest resets all state", async () => {
-    mockedAdvanceOneDay.mockResolvedValueOnce({
-      action: "match_day",
-      date: "2026-09-01",
-      results: [],
-    });
+    mockedAdvanceOneDay.mockResolvedValueOnce(makeMatchDayResponse("2026-09-01"));
 
     const { result } = renderHook(() => useDigestAdvance(setGameState, onFired));
 
