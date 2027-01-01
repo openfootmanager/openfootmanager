@@ -3275,6 +3275,112 @@ mod tests {
 
         assert!(delta_for(&second, "t1_mid0") <= delta_for(&first, "t1_mid0"));
     }
+
+    /// Sends a player out on a loan until `end_date`.
+    fn send_on_loan(
+        game: &mut Game,
+        player_id: &str,
+        loan_team_id: &str,
+        (start_date, end_date): (&str, &str),
+    ) {
+        let player = game
+            .players
+            .iter_mut()
+            .find(|player| player.id == player_id)
+            .expect("the squad has him");
+        let parent_team_id = player.team_id.replace(loan_team_id.to_string());
+        player.active_loan = Some(domain::player::ActiveLoan {
+            parent_team_id: parent_team_id.expect("he has a club"),
+            loan_team_id: loan_team_id.to_string(),
+            start_date: start_date.to_string(),
+            end_date: end_date.to_string(),
+            wage_contribution_pct: 100,
+            buy_option_fee: None,
+            loan_start_minutes: 0,
+            loan_start_appearances: 0,
+            development_reported_minutes: 0,
+            development_reported_appearances: 0,
+        });
+    }
+
+    /// `game` on the day before its match day, then advanced to that day by Continue.
+    fn arrived_at_the_match_day(mut game: Game) -> StateManager {
+        game.clock.advance_days(-1);
+        let state = StateManager::new();
+        state.set_game(game);
+        state.set_stats_state(Default::default());
+        press_continue(&state);
+        state
+    }
+
+    fn press_continue(state: &StateManager) {
+        use crate::application::time_advancement::advance_time_with_mode;
+        advance_time_with_mode(state, ofm_core::state::Career::Active, "live").expect("advances");
+    }
+
+    fn player_now(state: &StateManager, player_id: &str) -> Player {
+        state
+            .get_game(|game| game.players.iter().find(|p| p.id == player_id).cloned())
+            .flatten()
+            .expect("he is in the game")
+    }
+
+    /// Given a borrowed and a lent-out player whose loans end on a match day, when Continue reaches
+    /// that day, then both are at their own clubs before the match is started, and only the one who
+    /// came back is in the squad that kicks off.
+    #[test]
+    fn loans_ending_on_a_match_day_are_over_before_its_match_is_prepared() {
+        let mut game = make_game_with_round();
+        send_on_loan(&mut game, "t2_fwd0", "team1", ("2025-01-01", "2025-06-15"));
+        send_on_loan(&mut game, "t1_fwd0", "team3", ("2025-01-01", "2025-06-15"));
+
+        let state = arrived_at_the_match_day(game);
+
+        assert_eq!(
+            player_now(&state, "t2_fwd0").team_id.as_deref(),
+            Some("team2")
+        );
+        assert_eq!(
+            player_now(&state, "t1_fwd0").team_id.as_deref(),
+            Some("team1")
+        );
+
+        press_continue(&state);
+        let snapshot = crate::application::live_match::get_match_snapshot(&state).expect("a match");
+        let squad = [snapshot.home_team.players, snapshot.home_bench].concat();
+        assert!(squad.iter().any(|player| player.id == "t1_fwd0"));
+        assert!(squad.iter().all(|player| player.id != "t2_fwd0"));
+    }
+
+    /// Given a loan between two other clubs whose monthly report falls on a match day, when Continue
+    /// reaches that day, then the report is made before the match is started, and it still counts
+    /// only the football before the day once the match is finished.
+    #[test]
+    fn a_loan_report_due_on_a_match_day_leaves_out_that_days_football() {
+        let mut game = make_game_with_round();
+        send_on_loan(&mut game, "t4_gk", "team3", ("2025-05-16", "2026-06-30"));
+        // His own club keeps a goalkeeper; the borrower has only him.
+        for player in &mut game.players {
+            match player.id.as_str() {
+                "t4_gk" => player.stats.minutes_played = 500,
+                "t3_gk" => player.team_id = Some("team4".to_string()),
+                _ => {}
+            }
+        }
+        let reported_minutes = |state: &StateManager| {
+            let loan = player_now(state, "t4_gk").active_loan;
+            loan.expect("still on loan").development_reported_minutes
+        };
+        let state = arrived_at_the_match_day(game);
+        assert_eq!(reported_minutes(&state), 500);
+
+        press_continue(&state);
+        finish_live_match_internal(&state, ofm_core::state::Career::Active).expect("finish");
+
+        let played = player_now(&state, "t4_gk").stats.minutes_played;
+        assert!(played > 500, "he played");
+        assert_eq!(reported_minutes(&state), 500);
+    }
 }
 
 #[cfg(test)]
