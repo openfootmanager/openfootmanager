@@ -194,6 +194,38 @@ describe("SubstitutionsDialog", () => {
   });
 
   /**
+   * Given the dialog opened for a starter, with one bench player in its preview
+   * When it is drawn, and then that bench player is pressed
+   * Then the starter is chosen from the start, the preview holds the two and nothing is staged
+   * until the press.
+   */
+  it("opens on the starter it was opened for", () => {
+    dialog({ opensOn: { comingOffId: "d2", previewId: "b3" } });
+
+    expect(within(xi()).getByRole("button", { name: /Stopper/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    const preview = screen.getByRole("region", { name: "substitutions.previewTitle" });
+    expect(within(preview).getByText(/Stevens/)).toBeInTheDocument();
+    expect(screen.queryByText(/Stopper.*→.*Stevens/)).not.toBeInTheDocument();
+
+    fireEvent.click(within(bench()).getByRole("button", { name: /Stevens/ }));
+
+    expect(screen.getByText(/Stopper.*→.*Stevens/)).toBeInTheDocument();
+  });
+
+  /** Given the dialog opened for its shape, when it is drawn, then the Shape tab is the one shown. */
+  it("opens on the Shape tab when it was opened for it", () => {
+    dialog({ opensOn: { tab: "shape" } });
+
+    expect(screen.getByRole("tab", { name: "substitutions.tabShape" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  /**
    * Given a starter who has gone off injured
    * When the dialog opens, and his row and then a bench row are pressed
    * Then he is not drawn on the pitch, his row names the injury, and the swap for him is staged.
