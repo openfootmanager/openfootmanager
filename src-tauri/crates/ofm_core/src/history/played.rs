@@ -91,6 +91,7 @@ fn play_and_tell(world: &Game, year: i32, mut on_day: impl FnMut(usize, usize)) 
     set_back(&mut copy, year);
     let end = copy.clock.today().add_days(LONGEST_SEASON_DAYS);
     if let Some(first) = next_unplayed_day(&copy, None, end) {
+        // Each match day settles the days after it, so only the first can still hold a club twice.
         settle_calendar_from(&mut copy, first);
         // A cup's later rounds are not drawn yet: one played after this day is counted as on it.
         let last = last_match_day(&copy).unwrap_or(first);
@@ -251,6 +252,30 @@ mod tests {
             }
         }
         assert!(everything_in(&world) == before, "the world has changed");
+    }
+
+    /// Given a world whose leagues and cups all open on the same day, as a package's can
+    /// When its last season is played
+    /// Then no club plays twice on one day, the first one included
+    #[test]
+    fn no_club_plays_twice_on_the_day_everything_opens() {
+        let mut world = world();
+        for competition in &mut world.competitions {
+            competition.season_start_month = 8;
+            competition.season_start_day = 1;
+        }
+
+        let played = play_on_a_copy(&world, LAST_SEASON);
+
+        let mut matches = BTreeSet::new();
+        for competition in &played.competitions {
+            for fixture in &competition.fixtures {
+                for club in [&fixture.home_team_id, &fixture.away_team_id] {
+                    let is_new = matches.insert((fixture.date.clone(), club.clone()));
+                    assert!(is_new, "{club} plays twice on {}", fixture.date);
+                }
+            }
+        }
     }
 
     /// Given a world with Brazilian clubs and no state championships, as a package can be
