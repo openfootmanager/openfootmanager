@@ -768,9 +768,10 @@ them, nor are its delegated renewals.
   would be below the floor without a player it can't pay, it first looks for a free agent of his
   position group who would join for 500, and its squad planning signs one the same day, over the limit if
   need be. Where nobody would, it keeps the player under the rules of every club. At the last review
-  before a contract ends the player may stay for the most that fits; if nothing does, he goes if his
-  place has been filled and stays if it is still open. So several clubs can count on one free agent: the
-  ones that don't get him keep their own.
+  before a contract ends the player may stay for the most that fits. If nothing fits, the club
+  counts loans only until their return and checks for a minimum signing in his group since his
+  contract came up for review. If it still needs cover, it signs the replacement before letting
+  him go. Clubs that miss out keep their own.
 
 Staff hires, youth recruits on 500 and the squad floor's emergency are as at any other club.
 

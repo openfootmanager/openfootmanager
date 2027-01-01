@@ -170,7 +170,7 @@ fn sign_the_first_at(
 
 /// Signs `game.players[index]` as a senior. A youngster still at another club leaves it for nothing
 /// first, and has left it even if the signing then fails.
-pub(super) fn sign(
+pub(crate) fn sign(
     game: &mut Game,
     team: &Team,
     index: usize,
@@ -217,17 +217,19 @@ pub(crate) fn has_someone_to_bring_in(
         || !who_can_be_signed(game, team, group, 0, books).is_empty()
 }
 
-/// Whether somebody without a club would take a place of `group` at `team` for the least anyone is
-/// paid.
-pub(crate) fn someone_joins_for_the_minimum(
+/// Free agents who would take the minimum, best first as in squad planning.
+pub(crate) fn minimum_signings(
     game: &Game,
     team: &Team,
     group: &Position,
     books: &ClubBooks,
-) -> bool {
+) -> Vec<usize> {
     let today = game.clock.today();
-    free_agents(game, group, YOUNGEST_FOR_A_PLACE, books)
-        .any(|index| joins_for_the_minimum(team, &game.players[index], today))
+    let mut candidates: Vec<_> = free_agents(game, group, YOUNGEST_FOR_A_PLACE, books)
+        .filter(|&index| joins_for_the_minimum(team, &game.players[index], today))
+        .collect();
+    rank_candidates(game, &mut candidates);
+    candidates
 }
 
 /// The club's academy player of this group it would promote first, of those at least `youngest`
@@ -284,6 +286,11 @@ fn who_can_be_signed(
             is_asked_for(player, group, youngest, today) && rule.lets_the_club_take(player)
         }));
     }
+    rank_candidates(game, &mut candidates);
+    candidates
+}
+
+fn rank_candidates(game: &Game, candidates: &mut [usize]) {
     // No two players share an id, so the order does not depend on which list they came from.
     candidates.sort_by(|left, right| {
         let (left, right) = (&game.players[*left], &game.players[*right]);
@@ -294,7 +301,6 @@ fn who_can_be_signed(
             .then(right.ovr.cmp(&left.ovr))
             .then_with(|| left.id.cmp(&right.id))
     });
-    candidates
 }
 
 /// Where the players of this group and at least `youngest` years old who have no club stand.

@@ -22,7 +22,7 @@ use crate::game::Game;
 use crate::squad_floor::{MIN_PLAYERS_PER_GROUP, group_floor, groups_thinnest_first};
 
 pub(crate) use filling_a_place::{
-    BroughtIn, bring_in_one, has_someone_to_bring_in, someone_joins_for_the_minimum,
+    BroughtIn, bring_in_one, has_someone_to_bring_in, minimum_signings, sign,
 };
 pub(crate) use planning_books::PlanningBooks;
 pub(crate) use weekly_search::look_for_free_agents;

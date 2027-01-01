@@ -22,7 +22,7 @@ use domain::team::Team;
 
 use crate::club_books::ClubBooks;
 use crate::contract_wage_policy::ClubWageFacts;
-use crate::contracts::keeping::{wage_at_a_club_in_debt, wage_he_settles_for};
+use crate::contracts::keeping::{Replacements, wage_at_a_club_in_debt, wage_he_settles_for};
 use crate::contracts::{
     RENEWAL_HORIZON_DAYS, RenewalDecision, RenewalOffer, apply_agreed_renewal,
     evaluate_renewal_offer, expected_renewal_years, next_renewal_round, remaining_contract_days,
@@ -30,7 +30,7 @@ use crate::contracts::{
 };
 use crate::game::Game;
 use crate::squad_floor::{group_floor, group_index, senior_counts_among, seniors_besides};
-use crate::squad_planning::{PLANNING_MARGIN_PER_GROUP, PLANNING_TARGET_SENIORS};
+use crate::squad_planning::{PLANNING_MARGIN_PER_GROUP, PLANNING_TARGET_SENIORS, PlanningBooks};
 
 /// A player at least as good as the squad's median, and no older than this, is
 /// one the club wants to keep.
@@ -39,25 +39,53 @@ const PEAK_AGE_LIMIT: i32 = 32;
 /// A player this young is kept as a prospect, whatever his rating today.
 const PROSPECT_AGE_LIMIT: i32 = 23;
 
+// Only clubs in debt can compete for the same free agent during renewals.
+// Leave the rest in their usual slots, since a loan splits a wage between clubs.
+fn review_order(game: &Game, weekday_num: u32) -> Vec<String> {
+    let mut clubs = crate::ai_tactics::ai_clubs_reviewing_on(game, weekday_num);
+    let debtors: std::collections::HashSet<_> = game
+        .teams
+        .iter()
+        .filter(|team| crate::contract_wage_policy::is_a_computer_club_in_debt(game, team))
+        .map(|team| team.id.as_str())
+        .collect();
+    let due: Vec<_> = clubs
+        .iter()
+        .filter(|id| debtors.contains(id.as_str()))
+        .cloned()
+        .collect();
+    if due.len() > 1 {
+        let draw = crate::ai_tactics::in_turn(game, due, "contracts/review-order");
+        let slots = clubs.iter_mut().filter(|id| debtors.contains(id.as_str()));
+        for (slot, club) in slots.zip(draw) {
+            *slot = club;
+        }
+    }
+    clubs
+}
+
 /// Run every AI club's contract review that falls on this weekday.
 pub(crate) fn apply_ai_contract_decisions(game: &mut Game, weekday_num: u32) {
     let current_date = game.clock.today();
-    // Found once for every club reviewing today: a renewal changes a player's terms, never his
-    // club, role, position or rating, so neither the books nor a club's squad go stale during the
-    // reviews.
-    let books = ClubBooks::of(game);
-    for team_id in crate::ai_tactics::ai_clubs_reviewing_on(game, weekday_num) {
+    let mut books = PlanningBooks::of(game);
+    for team_id in review_order(game, weekday_num) {
         let Some(team) = game.teams.iter().find(|team| team.id == team_id).cloned() else {
             continue;
         };
-        books.debug_assert_current(&game.players, &team_id);
-        let squad = SeniorSquad::of(game, &team, &books);
-        // The club's bill and who stays are found for the first verdict and again after a renewal
-        // changes them, not for every player refused.
+        books.clubs().debug_assert_current(&game.players, &team_id);
+        let squad = SeniorSquad::of(game, &team, books.clubs());
         let mut facts = None;
-        for player_index in contracts_running_down(game, &team_id, &books, current_date) {
+        let mut replacements = Replacements::default();
+        for player_index in contracts_running_down(game, &team_id, books.clubs(), current_date) {
             if keeps(&squad, &team_id, &game.players[player_index], current_date) {
-                renew(game, &team, player_index, current_date, &books, &mut facts);
+                renew(
+                    game,
+                    &team,
+                    player_index,
+                    &mut books,
+                    &mut facts,
+                    &mut replacements,
+                );
             }
         }
     }
@@ -156,10 +184,11 @@ fn renew(
     game: &mut Game,
     team: &Team,
     player_index: usize,
-    current_date: Day,
-    books: &ClubBooks,
+    books: &mut PlanningBooks,
     facts: &mut Option<ClubWageFacts>,
+    replacements: &mut Replacements,
 ) {
+    let current_date = game.clock.today();
     let player = &game.players[player_index];
     let Some(contract_years) = expected_renewal_years(player, current_date) else {
         return;
@@ -168,10 +197,10 @@ fn renew(
         weekly_wage: renewal_ask(player, team, current_date),
         contract_years,
     };
-    let club = facts.get_or_insert_with(|| ClubWageFacts::of(game, team, books));
+    let club = facts.get_or_insert_with(|| ClubWageFacts::of(game, team, books.clubs()));
     let ask = offer.weekly_wage;
     let agreed_wage = if club.club_is_in_debt() {
-        wage_at_a_club_in_debt(game, club, team, player, ask, books)
+        wage_at_a_club_in_debt(game, facts, team, player_index, ask, books, replacements)
     } else if club.verdict(team, player, ask).permits() {
         Some(ask)
     } else {
@@ -180,6 +209,7 @@ fn renew(
     let Some(agreed_wage) = agreed_wage else {
         return;
     };
+    let player = &game.players[player_index];
     // Judged at what he asks: whether he will stay at all, before what he settles for.
     let outcome = evaluate_renewal_offer(player, team, current_date, &offer);
     if outcome.decision != RenewalDecision::Accepted {

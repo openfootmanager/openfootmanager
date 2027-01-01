@@ -5,10 +5,9 @@ use domain::player::Player;
 use domain::team::Team;
 
 use super::{MINIMUM_DEFAULT_WAGE, RENEWAL_HORIZON_DAYS, remaining_contract_days};
-use crate::club_books::ClubBooks;
 use crate::contract_wage_policy::ClubWageFacts;
 use crate::game::Game;
-use crate::squad_planning::{has_an_open_place, someone_joins_for_the_minimum};
+use crate::squad_planning::{PlanningBooks, has_an_open_place, minimum_signings, sign};
 
 /// A computer club reviews its contracts once a week, so with this many days left there is no
 /// review to come: he takes less, or he goes.
@@ -39,40 +38,108 @@ pub(crate) fn wage_he_settles_for(
         .or_else(|| no_more_than_today(player, ask))
 }
 
-/// The wage `team`, a computer club in debt, renews `player` for, who asks for `ask`. None when it
-/// waits for its next review, or lets him go.
-///
-/// Where his ask does not fit, the club looks for somebody to take his place before it goes past its
-/// limit for him. Its squad planning signs that man the same day, months before this contract ends,
-/// so until the last review nothing is lost by waiting: if another club got there first, the next
-/// review finds nobody and he is kept under the rules of every club. At the last review only a place
-/// that has been filled counts. Several clubs may have had their eye on one free agent, and the ones
-/// that did not get him keep their own.
+/// A minimum signing can cover only one departure in this review.
+#[derive(Default)]
+pub(crate) struct Replacements {
+    claimed: Vec<usize>,
+}
+
+impl Replacements {
+    // A signing can restore the floor while leaving the planning margin open.
+    fn already_signed(
+        &mut self,
+        game: &Game,
+        team: &Team,
+        player: &Player,
+        books: &PlanningBooks,
+    ) -> bool {
+        let today = game.clock.today();
+        let first_review =
+            today.add_days(remaining_contract_days(player, today) - RENEWAL_HORIZON_DAYS);
+        let group = player.position.to_group_position();
+        let mut arrivals = Vec::new();
+        for (index, other) in books.clubs().registered(&game.players, &team.id) {
+            if other.active_loan.is_none()
+                && other.squad_role == domain::player::SquadRole::Senior
+                && other.position.to_group_position() == group
+                && other.current_contract().is_some_and(|deal| {
+                    deal.source == domain::contract_ledger::ContractSource::FreeAgent
+                        && u64::from(deal.weekly_wage) == MINIMUM_DEFAULT_WAGE
+                })
+                && let Some(start) = other.contract_start().and_then(super::parse_contract_date)
+                && start >= first_review
+                && !self.claimed.contains(&index)
+                && crate::squad_floor::stays_past(other, today.add_days(RENEWAL_HORIZON_DAYS))
+            {
+                arrivals.push((start, index));
+            }
+        }
+        if arrivals.is_empty() {
+            return false;
+        }
+        // Match older signings to departures first. A later arrival cannot have
+        // spared the club an earlier renewal.
+        arrivals.sort_unstable();
+        let mut departures = books
+            .recent_expiries(game, &team.id, &group)
+            .iter()
+            .copied();
+        for (start, index) in arrivals {
+            if !departures.any(|day| day >= start) {
+                self.claimed.push(index);
+                return true;
+            }
+        }
+        false
+    }
+}
+
+/// Earlier reviews can wait for planning. At the last one a rival could still sign the
+/// replacement before planning, so the club must secure him before passing up a renewal.
 pub(crate) fn wage_at_a_club_in_debt(
-    game: &Game,
-    facts: &ClubWageFacts,
+    game: &mut Game,
+    cached: &mut Option<ClubWageFacts>,
     team: &Team,
-    player: &Player,
+    player_index: usize,
     ask: u32,
-    books: &ClubBooks,
+    books: &mut PlanningBooks,
+    replacements: &mut Replacements,
 ) -> Option<u32> {
+    let facts = cached.get_or_insert_with(|| ClubWageFacts::of(game, team, books.clubs()));
+    let player = &game.players[player_index];
     if facts.allows(team, player, ask) {
         return Some(ask);
     }
     let group = player.position.to_group_position();
     let is_last_review =
         remaining_contract_days(player, game.clock.today()) <= DAYS_LEFT_AT_THE_LAST_REVIEW;
-    if is_last_review && let Some(most) = facts.most_it_may_pay(team, player, ask) {
-        return Some(most);
-    }
     let no_more = no_more_than_today(player, ask);
-    if !has_an_open_place(game, team, &group, books) {
-        return no_more.filter(|&wage| is_last_review && facts.allows(team, player, wage));
+    if is_last_review
+        && let Some(wage) = facts
+            .most_it_may_pay(team, player, ask)
+            .or_else(|| no_more.filter(|&wage| facts.allows(team, player, wage)))
+    {
+        return Some(wage);
     }
-    if !is_last_review && someone_joins_for_the_minimum(game, team, &group, books) {
+    if !has_an_open_place(game, team, &group, books.clubs()) {
         return None;
     }
-    if facts.needs_him_for_the_floor(team, player) {
+    let needed = facts.needs_him_for_the_floor(team, player);
+    if is_last_review && !needed && replacements.already_signed(game, team, player, books) {
+        return None;
+    }
+    let candidates = minimum_signings(game, team, &group, books.clubs());
+    if !is_last_review && !candidates.is_empty() {
+        return None;
+    }
+    for index in candidates {
+        if sign(game, team, index, MINIMUM_DEFAULT_WAGE as u32, books).is_some() {
+            replacements.claimed.push(index);
+            *cached = None;
+            return None;
+        }
+    }
+    if needed {
         return Some(ask);
     }
     no_more.filter(|_| is_last_review)
@@ -224,15 +291,129 @@ mod tests {
         assert_eq!(wage_after_the_review(&mut game), Some(8_000));
     }
 
-    /// Given the same club at its last review, and a free keeper who would join for 500 but has not
-    ///       been signed
-    /// When it reviews its contracts
-    /// Then its own keeper renews: another club may sign the free one first today
+    /// Given a free keeper who first takes 500 with six days left,
+    /// when the last review and planning run, then only the replacement gets a new deal.
     #[test]
-    fn at_the_last_review_a_free_agent_still_to_be_signed_does_not_count() {
+    fn the_last_review_signs_the_replacement_instead_of_renewing_both() {
         let mut game = club_in_debt_short_without_him(6, 365);
 
-        assert_eq!(wage_after_the_review(&mut game), Some(8_000));
+        assert_eq!(wage_after_the_review(&mut game), None);
+        assert_eq!(found(&game, "free_keeper").team_id.as_deref(), Some("ai"));
+        apply_ai_squad_planning(&mut game, review_day());
+        game.clock.advance_days(6);
+        crate::contracts::process_contract_expiries(&mut game);
+
+        assert_eq!(keepers_of(&game, "ai"), ["ai_Goalkeeper0", "free_keeper"]);
+        assert_eq!(found(&game, "free_keeper").wage(), 500);
+        assert_eq!(crate::finances::calc_wages(&game, "ai"), 120_500);
+    }
+
+    /// Given a minimum signing at the previous review that restored the floor,
+    /// when the last review finds room for a third keeper, then the old deal still ends.
+    #[test]
+    fn a_replacement_signed_last_week_still_counts() {
+        let mut game = club_in_debt_short_without_him(13, 365);
+        game.players
+            .iter_mut()
+            .find(|p| p.id == "keeper")
+            .unwrap()
+            .ovr = 70;
+        assert_eq!(wage_after_the_review(&mut game), None);
+        apply_ai_squad_planning(&mut game, review_day());
+        assert_eq!(found(&game, "free_keeper").team_id.as_deref(), Some("ai"));
+        game.clock.advance_days(7);
+
+        assert_eq!(wage_after_the_review(&mut game), None);
+    }
+
+    /// Given a keeper available for 500 only on expiry day and two loans ending,
+    /// when the club reviews before expiry, then it secures permanent cover for 500.
+    #[test]
+    fn a_free_keeper_can_replace_the_incumbent_on_expiry_day() {
+        let mut game = with_borrowed_keepers(70);
+        game.clock.advance_days(6);
+        let mut free = free_agent("late", Position::Goalkeeper, 68);
+        free.free_since = Some(game.clock.today().add_days(-365).to_iso());
+        game.players.push(free);
+
+        assert_eq!(wage_after_the_review(&mut game), None);
+        assert_eq!(found(&game, "late").team_id.as_deref(), Some("ai"));
+        crate::transfers::process_loan_returns(&mut game);
+        crate::contracts::process_contract_expiries(&mut game);
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(keepers_of(&game, "ai"), ["ai_Goalkeeper0", "late"]);
+        assert_eq!(found(&game, "late").wage(), 500);
+    }
+
+    /// Given two wanted keepers expiring a week apart and one free keeper,
+    /// when the first leaves and the second comes up for review, then only one leaves.
+    #[test]
+    fn a_signing_that_covered_an_earlier_expiry_is_not_used_twice() {
+        let mut game = club_in_debt_short_without_him(6, 365);
+        game.players
+            .iter_mut()
+            .find(|p| p.id == "keeper")
+            .unwrap()
+            .ovr = 70;
+        game.players
+            .push(player("later", "ai", Position::Goalkeeper, 70, 26, 13));
+
+        apply_ai_contract_decisions(&mut game, review_day());
+        finish_loans_and_contracts(&mut game);
+        assert_eq!(found(&game, "keeper").team_id, None);
+        assert_eq!(found(&game, "free_keeper").team_id.as_deref(), Some("ai"));
+        game.clock.advance_days(1);
+        apply_ai_contract_decisions(&mut game, review_day());
+        finish_loans_and_contracts(&mut game);
+
+        assert_eq!(found(&game, "later").team_id.as_deref(), Some("ai"));
+    }
+
+    /// Given three clubs after the same keeper on their last review,
+    /// when their order in the save changes, then the same club signs him.
+    #[test]
+    fn the_last_review_does_not_favour_the_first_club_in_the_save() {
+        let (mut game, _) = three_clubs_and_one_free_keeper(2);
+        game.clock.advance_days(7);
+        let mut reversed = game.clone();
+        reversed.teams.reverse();
+
+        apply_ai_contract_decisions(&mut game, review_day());
+        apply_ai_contract_decisions(&mut reversed, review_day());
+
+        let winner = found(&game, "free_keeper").team_id.as_ref().unwrap();
+        assert_eq!(
+            found(&reversed, "free_keeper").team_id.as_ref(),
+            Some(winner)
+        );
+    }
+
+    /// Given three clubs counting on one free keeper who first accepts 500 today,
+    /// when all make their last decision, then the two who miss out renew their own.
+    #[test]
+    fn clubs_that_miss_the_last_free_keeper_keep_their_own() {
+        let (mut game, clubs) = three_clubs_and_one_free_keeper(2);
+        game.clock.advance_days(7);
+        let free = game
+            .players
+            .iter_mut()
+            .find(|p| p.id == "free_keeper")
+            .unwrap();
+        free.free_since = Some(game.clock.today().add_days(-365).to_iso());
+
+        apply_ai_contract_decisions(&mut game, review_day());
+        let winner = found(&game, "free_keeper").team_id.clone().unwrap();
+        assert!(clubs.contains(&winner));
+        apply_ai_squad_planning(&mut game, review_day());
+        finish_loans_and_contracts(&mut game);
+
+        for club in clubs {
+            let own = found(&game, &format!("{club}_own"));
+            assert_eq!(own.team_id.is_some(), club != winner);
+            assert_eq!(keepers_of(&game, &club).len(), 2);
+            assert!(squad_shortfall(&game, &club).is_empty());
+        }
     }
 
     /// Given a club in debt past its budget, wanting a third keeper it would not be short without
