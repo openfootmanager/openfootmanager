@@ -1,10 +1,10 @@
 # Match Simulation
 
-This document describes how OpenFoot Manager simulates football matches. There are two engines. The **live** engine (`live_match/`) plays a match a minute at a time and accepts commands between minutes — substitutions, formation changes, tactical instructions, half-time talks — and depletes condition per minute. The **instant** engine (`engine.rs`) resolves a whole match in one call and takes no commands.
+This document describes how OpenFoot Manager simulates football matches. There are two engines. The **live** engine (`live_match/`) plays a match a minute at a time and accepts commands between minutes (substitutions, formation changes, tactical instructions, half-time talks), and depletes condition per minute. The **instant** engine (`engine/`) resolves a whole match in one call and takes no commands.
 
 **Every club fixture in the world is played by the live engine**, whether or not anybody is watching. The difference between the player's own match and the other nine on the same date is who is in the dugout, not which engine plays it: an unwatched match simply has an AI manager on both touchlines. Following a competition decides whether the player sees its fixtures, tables and news, not how it is played. That includes the matches from before the career: when one begins with a season under way (a league that runs on the calendar year, a Brazilian club whose clock goes back to December, a mid-season start), every club match dated before the opening day is played then, the chosen club's by its own manager (`ofm_core::career::begin_career`). A club match that a loaded save still holds for a day that has passed is played as the save loads (`catchup::repair_stranded_fixtures`). National teams have a model of their own.
 
-The instant engine is now used only by the tools: `sim-bench` (including its `--phase-sweep` dial table and the control arm of its A/B) and the `sim_lab` developer command. Numbers measured through it describe the same resolution logic but not the same match — no bench, no manager, no per-minute condition.
+The instant engine is used only by the tools: `sim-bench` (including its `--phase-sweep` dial table and the control arm of its A/B) and the `sim_lab` developer command. Numbers measured through it describe the same resolution logic but not the same match: no bench, no manager, no per-minute condition.
 
 ## Historical Context
 
@@ -20,18 +20,20 @@ The simulation lives in the `engine` crate (`src-tauri/crates/engine/`), which i
 
 ```
 engine/
-├── types.rs      — PlayerData, TeamData, MatchConfig, Zone, Side, PlayStyle
-├── event.rs      — MatchEvent struct + EventType enum (22 event variants)
-├── engine.rs     — Core instant simulation (simulate / simulate_with_rng)
-├── report.rs     — MatchReport, TeamStats, PlayerMatchStats, GoalDetail
-├── live_match.rs — LiveMatchState for step-by-step simulation
-├── ai.rs         — AI manager decision engine
-└── lib.rs        — Re-exports
+├── types.rs      # PlayerData, TeamData, MatchConfig, Zone, Side, PlayStyle
+├── event.rs      # MatchEvent struct + EventType enum
+├── engine/       # Core instant simulation (simulate_with_rng)
+├── shared.rs     # Rules and modifiers both engines use
+├── rating.rs     # Each player's match rating, from what he did
+├── report.rs     # MatchReport, TeamStats, PlayerMatchStats, GoalDetail
+├── live_match/   # LiveMatchState for step-by-step simulation
+├── ai.rs         # AI manager decision engine
+└── lib.rs        # Re-exports
 ```
 
 The `ofm_core` crate bridges domain ↔ engine:
-- `turn.rs` — converts domain types to engine types, runs simulations, applies results back
-- `live_match_manager.rs` — wraps `LiveMatchState` with session management, RNG, AI profiles
+- `turn/`: converts domain types to engine types, runs simulations, applies results back
+- `live_match_manager.rs`: wraps `LiveMatchState` with session management, RNG, AI profiles
 
 ---
 
@@ -58,9 +60,9 @@ Zone progression is directional: the ball advances toward the attacking team's t
 
 Each simulated minute follows this sequence:
 
-1. **Possession tick** — the possessing side's counter increments (used for possession % stats).
-2. **1–3 actions** — a random number of actions are resolved in the current zone.
-3. **Midfield contest** — after actions, a possession contest occurs. The possessing side's midfield rating is compared against the defending side's. If the defender wins, possession flips and the ball resets to midfield.
+1. **Possession tick**: the possessing side's counter increments (used for possession % stats).
+2. **1–3 actions**: a random number of actions are resolved in the current zone.
+3. **Midfield contest**: after actions, a possession contest occurs. The possessing side's midfield rating is compared against the defending side's. If the defender wins, possession flips and the ball resets to midfield, unless a counter-press wins it straight back or the new side breaks straight into its attacking third (see [the dials](#phase-blueprint-tacticsconfig)).
 
 ### Action Resolution by Zone
 
@@ -68,8 +70,8 @@ Each simulated minute follows this sequence:
 |---|---|---|---|---|
 | Own defense (buildup) | `resolve_buildup` | Defenders pass | Ball → Midfield | Interception, possession flips |
 | Midfield | `resolve_midfield` | Midfielder vs Midfielder | Ball → Attacking third | Tackle/Interception, may trigger foul |
-| Attacking third | `resolve_attacking_third` | Forward vs Defender | Ball → Attacking box | Tackle/Clearance, possible corner (25%), may trigger foul |
-| Attacking box | `resolve_shot` | Shooter (any outfield line) vs GK | Goal or save | Shot off/blocked/saved, ball resets to midfield |
+| Attacking third | `resolve_attacking_third` | Forward vs Defender | A cross (60% at a normal width) or ball → Attacking box. A cross is decided in the air: a shot at once, or cleared and possession flips | Tackle/Clearance, possible corner (25%), may trigger foul |
+| Attacking box | `resolve_shot` | Shooter (any outfield line) vs GK | Goal, ball to midfield | Blocked: ball to midfield. Saved: a corner 40% of the time, with the attack still in the box. Otherwise, and when off target: the other side starts from its own third |
 
 ### Shot Resolution
 
@@ -99,7 +101,7 @@ The assister is a midfielder on the pitch other than the shooter, or any other t
    - **Miss**: 40% chance the shot is blocked, 60% chance off target.
 2. **Conversion check** — base conversion (default 25%, times the defending side's defensive-line modifier and divided by its short-handed cover) plus `(shooter_rating - goalkeeper_rating) / 150`. Clamped to 10%–70%.
 
-Both bases are calibrated (#1132). Between two equal 70-rated sides, 46% of unblocked shots go on target, inside the Premier League's 45.10% over two decades to 49.96% in 2023/24 (premierleague.com, "Season trends: Clinical finishing key to record goals total", 27 May 2024; accuracy excluding blocks). This figure is cited, not derived. No open source gives a league-wide share of shots on target scored, so the conversion base is calibrated instead to the derived goal total: the shipped world's season lands in all five of #1001's scoreline bands (openfootball, CC0), at about 2.9 goals a game. It was set again after #1139's ceiling quantile map put more good players into the world: at 28% a season played 3.1 goals a game, with home clean sheets under their band. `engine/tests/shot_rate_tests.rs` pins both shares.
+Both bases are calibrated. Between two equal 70-rated sides, 46% of unblocked shots go on target, inside the Premier League's 45.10% over two decades to 49.96% in 2023/24 (premierleague.com, "Season trends: Clinical finishing key to record goals total", 27 May 2024; accuracy excluding blocks). This figure is cited, not derived. No open source gives a league-wide share of shots on target scored, so the conversion base is calibrated instead to the derived goal total: the shipped world's season lands in all five scoreline bands (openfootball, CC0), at about 2.9 goals a game. At 28% a season plays 3.1 goals a game, with home clean sheets under their band. `engine/tests/shot_rate_tests.rs` pins both shares.
    - **Score**: Goal event emitted with scorer + assister.
    - **Save**: Shot saved event.
 
@@ -129,7 +131,7 @@ With that share about 0.13 fouls a match are a goalkeeper's, and that is **worke
 
 ### Who is hurt
 
-The match rolls for an injury when play stops for a foul, but most of the injuries in real football are not the fouled player's. So both engines first draw who it might be (`shared::hurt_in_a_foul`), then roll against his own risk. The number of injuries follows from the fouls, as it did when only the fouled player could be hurt.
+The match rolls for an injury when play stops for a foul, but most of the injuries in real football are not the fouled player's. So both engines first draw who it might be (`shared::hurt_in_a_foul`), then roll against his own risk. The number of injuries follows from the fouls.
 
 - In **21%** of cases it is the player who was fouled (**sourced**). In the UEFA injury study 21% of match injuries were due to foul play (Ekstrand, Hägglund and Waldén, "Injury incidence and injury patterns in professional football", 2011, [PubMed](https://pubmed.ncbi.nlm.nih.gov/19553225/); the figure is quoted from the full paper, its abstract does not give it).
 - Otherwise it is anyone on the pitch, weighted by line: goalkeeper **1.0**, defender **1.91**, midfielder **1.21**, forward **0.93** (**worked out** below).
@@ -143,7 +145,7 @@ The weights are set so that the whole comes out as the **sourced** hazard ratios
 | Midfielders | 37% | 0.21 |
 | Forwards | 19% | 0.11 |
 
-The table is **measured**, as the average of those four seasons, and counts each player in the line he plays in, not the position he is natural in. There were 0.585 injuries a match before they were spread over the lines. `season-harness --test measure_injured_off` prints a season's, by natural position.
+The table is **measured**, as the average of those four seasons, and counts each player in the line he plays in, not the position he is natural in. `season-harness --test measure_injured_off` prints a season's, by natural position.
 
 ### Serious injuries
 
@@ -153,9 +155,9 @@ A player off injured is off the pitch as a player sent off is (`is_on_the_pitch`
 
 #### A player out of position
 
-In a club match a player's match rating carries a factor for the line he plays in, from his familiarity with it (`player_rating::familiarity`, the screens' three words): 1.0 where he is natural, **0.967** where he can play (an alternate, another position in his own line, or a winger at wide midfield on his flank), **0.90** out of position (another line, including a keeper outfield or an outfielder in goal). The live engine applies it at each duel that rates a player through `condition_adjusted_skill`, and to each line's strength (`position_attr_avg`, `line_strength`). Three sites read raw attributes instead, so neither familiarity nor condition reaches them: the header after a cross (aerial against aerial), in-match penalties, and shootout kicks.
+In a club match a player's match rating carries a factor for the line he plays in, from his familiarity with it (`player_rating::familiarity`, the screens' three words): 1.0 where he is natural, **0.967** where he can play (an alternate, another position in his own line, or a winger at wide midfield on his flank), **0.90** out of position (another line, including a keeper outfield or an outfielder in goal). The live engine applies it at each duel that rates a player through `condition_adjusted_skill`, and to each line's strength (`position_attr_avg`, `line_strength`). Three sites read raw attributes instead, so familiarity does not reach them: the header after a cross (aerial against aerial), in-match penalties, and shootout kicks. Of these only a shootout kick reads condition.
 
-`ofm_core/src/turn/squad/familiarity.rs` sets the factors. The line he kicks off in reads his exact slot, so a right-back at left-back pays from the first minute; every other line reads his best familiarity in it, because the engine moves players only between lines (a substitution, a change of shape). The engine's `PlayerData::line_familiarity` defaults to 1.0 in every line, so a caller that does not set it, and the instant engine's synthetic players (sim-bench, the sim lab), play exactly as before. The instant engine's duels ignore it.
+`ofm_core/src/turn/squad/familiarity.rs` sets the factors. The line he kicks off in reads his exact slot, so a right-back at left-back pays from the first minute; every other line reads his best familiarity in it, because the engine moves players only between lines (a substitution, a change of shape). The engine's `PlayerData::line_familiarity` defaults to 1.0 in every line, so a caller that does not set it, and the instant engine's synthetic players (sim-bench, the sim lab), pay nothing. The instant engine's duels ignore it.
 
 The size is calibrated: the largest cost that keeps a shipped-world season's outcomes inside run-to-run noise, and under the AI's own price for the same move (`compatibility_penalty`: 14 points for another line, about twice what 10% of a 70 rating costs). Post-match ratings barely react to it, because the rating counts events (passes, tackles, shots), and a duel lost a little more often moves them little.
 
@@ -185,26 +187,28 @@ A player's overall rating (OVR) is the mean of the 11 core outfield attributes (
 
 ### Effective Rating
 
-The effective rating accounts for **condition** (stamina/fitness, 0–100):
+In the live engine a player brings his attributes to a duel scaled by his **condition** (0–100, `shared::condition_factor`), his familiarity with his line and his morale (`shared::rating_factor`):
 
 ```
-effective_overall = overall × (condition / 100)
+skill × (0.6 + 0.4 × condition / 100) × familiarity × morale
 ```
 
-A tired player (condition 50) performs at half their potential.
+A tired player (condition 50) plays at 80% of his skill. The morale factor is a few percent either way and never leaves `MORALE_FACTOR_RANGE` (0.9 to 1.1). The instant engine has one condition for the whole side, and only its shots read it.
 
 ---
 
 ## Composite Team Ratings
 
-The engine computes team-level ratings from player attributes by position:
+`TeamData` computes team-level ratings from player attributes by position:
 
 | Rating | Source Players | Attributes Used | Weighting |
 |---|---|---|---|
-| **Defense** | Defenders (70%) + GK (30%) | defending, tackling, positioning, strength | Position average |
+| **Defense** | Defenders (70%) + GK (30%) | Defenders: defending, tackling, positioning, strength. GK: positioning, decisions, strength, pace | Blended average |
 | **Midfield** | Midfielders | passing, vision, decisions, stamina | Position average |
-| **Attack** | Forwards (75%) + Midfielders (25%) | shooting, dribbling, pace, positioning | Blended average |
+| **Attack** | Forwards (75%) + Midfielders (25%) | Forwards: shooting, dribbling, pace, positioning. Midfielders: shooting, passing, vision | Blended average |
 | **Goalkeeper** | Goalkeepers | positioning, decisions, pace, strength | Position average |
+
+Of these a match uses only the midfield rating, in the possession contest. Everything else is decided between individual players.
 
 ---
 
@@ -221,7 +225,7 @@ Each team has a play style that applies multiplicative modifiers to different ph
 | **Counter** | 0.92 | **1.18** | 1.00 | 1.00 |
 | **High Press** | 1.00 | 1.00 | 0.95 | **1.20** |
 
-These modifiers are applied to the relevant team rating during action resolution. For example, a Counter team gets an 18% boost to attack rating but an 8% penalty to midfield control.
+These modifiers multiply a player's skill in the duels of that phase, and the side's midfield rating and press. For example, a Counter team's forwards attack at 118% of their skill, but its midfield plays at 92%. The player who defends a midfield duel gets nothing from his side's play style.
 
 ---
 
@@ -229,55 +233,52 @@ These modifiers are applied to the relevant team rating during action resolution
 
 On top of the play style, each team carries a `TacticsConfig` (mapped from the
 domain `TacticsPhaseSettings`) of nine dials. Every dial defaults to a neutral
-option that multiplies by ×1.0 — and the transition dials roll nothing — so a
-team on its defaults simulates **byte-identically** to the pre-dial engine.
+option that multiplies by ×1.0, and the transition dials roll nothing, so a
+team on its defaults simulates **byte-identically** to one with no dials.
 
-Each dial has exactly one hook and one direction (no opposing effects stacked on
-a single dial). The first five are applied in their per-action zone; the rest add
-the possession/transition dimension the zones don't cover, hooked into the
-per-minute possession contest.
+Most dials have a cost as well as a gain. The numbers are the `tactics_*`
+functions in `engine::shared`.
 
 | Dial | Hook | Effect |
 |---|---|---|
 | build_up | build-up pass success | Short retains, Long is riskier |
-| width | cross probability (attacking third) | Wide crosses more |
-| def_line | shot conversion conceded | High concedes better chances in behind |
-| marking | foul probability | Man-to-man fouls more |
-| pressing | possession contest (def) + build-up press + **in-match stamina** | Aggressive wins the ball back more, tires faster |
-| tempo | midfield progression (att) + possession contest retention (att) | Direct shoots more / Patient holds the ball |
-| defensive_shape | attacking-third defence (def) | Compact concedes fewer chances |
-| counter_press | possession flip: losing side may re-win the ball | Long regains possession more |
-| break_speed | possession flip: winner may counter into the final third | Fast turns turnovers into chances |
+| width | cross probability + attacking-third duel against the other side's defensive shape | Wide crosses more and pulls a compact block apart, Narrow runs into it |
+| def_line | shot conversion conceded + possession contest (def) + how far a break travels | High wins the ball back more and breaks from closer, but concedes better chances in behind; a low line is the reverse |
+| marking | foul probability | Man-to-man fouls more, Mixed a little more |
+| pressing | possession contest (def) + build-up press + foul probability + **in-match stamina** | Aggressive wins the ball back more, fouls more and tires faster |
+| tempo | midfield progression (att) + possession contest retention (att) | Direct is neutral; Patient holds the ball more and breaks through midfield less |
+| defensive_shape | attacking-third defence (def) | Compact concedes fewer chances, Stretched more |
+| counter_press | possession flip: losing side may re-win the ball | Long wins the ball back more; when it fails, the other side is likelier to break |
+| break_speed | possession flip: winner may counter into the final third | Only Fast breaks; Slow plays as Medium |
 
 The weekly AI tactical review in `ofm_core::ai_tactics` treats at least 2.4
 goals conceded per game as leaky and at most 0.8 scored as blunt: the same tail
 (about 15% and 19%) of the five-match windows `tactical_adaptation_probe` reads, calibrated when a club
-scored about **1.6 goals a game** (#1132). The probe's guard test fails when the
+scored about **1.6 goals a game**. The probe's guard test fails when the
 scoring rate moves away from that, so a scoring change re-reads the window table
 before the cutoffs are trusted.
 
 Both the instant engine (`engine/`) and the live engine (`live_match/`) consume
 the dials identically, with one exception: the stamina cost of pressing needs
-per-minute condition, so it exists only in the live engine — which, since every
-competitive fixture goes through that engine, means it is now charged in every
-match the game plays. Magnitudes live in `engine::shared` and are tabulated by
+per-minute condition, so it exists only in the live engine, and so in every
+match the game plays. The dials' effects are tabulated by
 `cargo run -p sim-bench -- --phase-sweep`, each dial's effect on possession %,
 shots and goals against a neutral opponent. Read that table with its path in
 mind: the sweep runs through the instant engine, so it prices a dial in a match
-with no bench and no pressing cost. `tests/tactical_identity_probe.rs` is the
-measurement taken on the path the game actually plays.
+with no bench and no pressing cost.
+`src-tauri/crates/ofm_core/tests/tactical_identity_probe.rs` is the measurement taken on the path the game actually plays.
 
 ---
 
 ## Home Advantage
 
-The home team receives a configurable multiplier (default **1.08**, i.e. 8% boost) applied to all their ratings during action resolution. This models the effect of playing at home — crowd support, familiarity with the pitch, etc.
+The home team receives a configurable multiplier (default **1.08**, i.e. 8% boost) applied to its players' skill in midfield and attacking-third duels, to its midfield rating and to its press. Build-up passes, headers, shots and penalties do not read it. This models the effect of playing at home: crowd support, familiarity with the pitch, etc.
 
 ---
 
 ## Player Traits
 
-Traits are computed from a player's attributes and position (see `domain::player::compute_traits()`). The engine uses trait names as strings and applies multiplicative bonuses in 7 contexts:
+Traits are computed from a player's attributes alone, whatever his position (see `domain::player::compute_traits()`). The engine uses trait names as strings and applies multiplicative bonuses in 7 contexts:
 
 | Context | Relevant Traits | Bonus |
 |---|---|---|
@@ -316,16 +317,16 @@ All probabilities and multipliers are tuneable via `MatchConfig`:
 
 After simulation, a `MatchReport` is generated from the raw event list:
 
-- **TeamStats** — goals, shots (on/off/blocked), passes (completed/intercepted), tackles, interceptions, fouls, corners, free kicks, penalties, cards, possession ticks
-- **PlayerMatchStats** — minutes played, goals, assists, shots, passes, tackles, interceptions, fouls, cards, match rating (0–10)
-- **GoalDetails** — minute, scorer, assister, whether it was a penalty
-- **Possession %** — computed from possession ticks: `home_ticks / (home_ticks + away_ticks)`
+- **TeamStats**: goals, shots (on/off/blocked), passes (completed/intercepted), tackles, interceptions, fouls, corners, free kicks, penalties, cards, possession ticks
+- **PlayerMatchStats**: minutes played, goals, assists, shots, passes, tackles, interceptions, fouls, cards, match rating (1.0 to 10.0, or 0 for a player with fewer than `MIN_RATED_MINUTES` minutes, who is not rated)
+- **GoalDetails**: minute, side, scorer, assister, and whether it came from open play, a corner, a free kick or a penalty
+- **Possession %**: computed from possession ticks: `home_ticks / (home_ticks + away_ticks)`
 
 ---
 
 ## Live Match System
 
-The live match system (`live_match.rs`) wraps the core zone-based resolution into a **step-by-step** simulation with:
+The live match system (`live_match/`) wraps the core zone-based resolution into a **step-by-step** simulation with:
 
 ### Match Phases
 
@@ -376,12 +377,16 @@ Users (and AI) can inject commands between minutes:
 - **Substitute** — swap a player on the pitch with a bench player (max 5 subs per match)
 - **ChangeFormation** — change the team's formation (e.g. "4-3-3" → "3-5-2"). Players stay in their line while the new shape has room for them; a line with too many passes its best-suited player one line toward the line that is short, so a back five takes its extra defender from midfield and a gap two lines away is filled through the middle. A player off injured whom nobody has replaced goes to the line where the new shape still has a place, so whoever comes on for him plays there. A change to the same shape moves nobody, and the eleven is regrouped back to front so player i keeps slot i.
 - **ChangePlayStyle** — switch between the 6 play styles
+- **ChangePlayerRole**: give a player on the pitch another role
+- **ChangeTacticalDial**: turn one of the nine dials and leave the others alone
+- **PreMatchSwap**: swap a starter with a bench player before kick-off, which uses no substitution
 - **PutInGoal**: put an outfield player who is on the pitch in goal ([who stands in goal](#who-stands-in-goal)). Refused for a player off the pitch (`be.error.liveMatch.playerNotOnPitch`) and while the side has a goalkeeper on (`be.error.liveMatch.keeperAlreadyOn`)
 - **SetFreeKickTaker / SetCornerTaker / SetPenaltyTaker / SetCaptain** — assign set piece roles
+- **SetShootoutOrder**: set the order of the kicks ([penalty shootout](#penalty-shootout))
 
 ### Stamina Depletion
 
-In live mode, player condition depletes each minute based on `fatigue_per_minute`. A `condition_adjusted_skill()` function scales all attribute checks by the player's current condition, so fatigued players perform worse. This makes substitutions tactically meaningful.
+In live mode, player condition depletes each minute based on `fatigue_per_minute`, the player's stamina and match fitness, his side's pressing and, for a Pressing Forward, his role. A `condition_adjusted_skill()` function scales all attribute checks by the player's current condition, so fatigued players perform worse. This makes substitutions tactically meaningful.
 
 ### In-match penalties
 
@@ -415,10 +420,10 @@ minute and can issue substitution and tactical commands. It reads the match thro
 ### AI Profile
 
 Each AI manager has:
-- **Reputation** (0–1000) — higher = more sophisticated decisions
-- **Experience** (0–100) — decides which checkpoints he works to, how early he replaces a spent
+- **Reputation** (0–1000): his club's. No decision reads it directly: it sets his experience and, with his record, his personality
+- **Experience** (0–100, a tenth of the reputation): decides which checkpoints he works to, how early he replaces a spent
   player, and how often he gets a close call wrong
-- **Personality** — `Pragmatist` waits for the scheduled moments; `Visionary` reaches for a
+- **Personality**: `Pragmatist` waits for the scheduled moments; `Visionary` reaches for a
   different shape before a different label and looks up when a goal goes against him; `Reactive`
   takes stock every time the score changes
 
@@ -464,8 +469,8 @@ identical from the touchline, and a manager takes the wrong one off with probabi
 *whether* he acts.
 
 **Tactical changes** (one per evaluation):
-- A `Visionary` who is losing after 60' changes shape first: 4-4-2 → 4-3-3 → 4-2-3-1. The chain
-  ends, so this fires at most twice.
+- A `Visionary` who is losing from 60' changes shape first: 4-4-2 → 4-3-3 → 4-2-3-1, and 4-5-1 →
+  4-2-3-1. The chain ends, so this fires at most twice.
 - Otherwise a target play style: Attacking two goals down, or one goal down from 60' unless already
   HighPress; Defensive with a lead from 80', or pinned in one's own half for 7 of the last 10
   minutes with nothing to chase.
@@ -488,7 +493,7 @@ All five substitutions are available to every branch; `max_subs` is the only lim
 The `ofm_core/turn/` bridge is the only place the conversion is allowed to live —
 `engine` never imports `domain`, so every domain type is translated here.
 
-1. **`turn/squad.rs`** — the single domain→engine squad builder, shared by both match
+1. **`turn/squad.rs`**: the single domain→engine squad builder, shared by both match
    paths. `build_team_with_bench()` picks eleven slot-aligned starters from the club's fit
    players and returns the bench separately, so only actual participants are handed to the
    engine. Who picks them depends on whose club it is: the user's own club goes through
@@ -502,42 +507,36 @@ The `ofm_core/turn/` bridge is the only place the conversion is allowed to live 
    match, no live session opens and `matchday::finish_forfeited_matchday_with_capture()`
    finishes the day instead. The builder also maps
    positions, play styles, roles, the nine tactical dials, and all 19 attributes + traits.
-2. **`simulate_matchday()`** — for each fixture on a match day, runs a `LiveMatchSession`
+2. **`simulate_matchday_with_capture()`**: for each fixture on a match day, runs a `LiveMatchSession`
    to completion through `play_unwatched_fixture()`. The bench comes with it, so an
    unwatched match has substitutions and tactical changes like any other; `user_side` is
    cleared, because with nobody watching, both dugouts are the AI's — including the player's
    own club when the day was advanced past its fixture. A knockout tie plays extra time and,
    if still level, the engine's penalty shootout.
-3. **`apply_match_report()`** — writes results back to the domain: fixture status, match result, standings updates, player season stats (goals, assists, cards, rating, clean sheets).
-4. **`apply_player_stats()`** — updates individual `PlayerSeasonStats` from the engine's `PlayerMatchStats`.
+3. **`apply_match_report()`**: writes results back to the domain: fixture status, match result, the standings when the match counts for a table, and the player season stats (goals, assists, cards, rating, clean sheets) when it is competitive.
+4. **`apply_player_stats()`**: updates individual `PlayerSeasonStats` from the engine's `PlayerMatchStats`.
 
 For live matches, `live_match_manager.rs` provides:
-- **`create_live_match()`** — builds a `LiveMatchSession` from the current game state, using the same `turn/squad.rs` builder and keeping the bench for substitutions
-- **`LiveMatchSession`** — wraps `LiveMatchState` with an RNG, AI profiles for both sides, and metadata. Provides `step()`, `step_many()`, `run_to_completion()`, `snapshot()`, and `apply_command()` methods. Its snapshot also says which position each starter of both sides plays (`home_slot_positions`, `away_slot_positions`): the slot he stands in, moved where his manager moved it. The engine knows only lines, so the session fills these in, and the match screens name positions from them.
+- **`kick_off_live_match()`**: the entry point for a real match: brings both squads up to what a match needs, then builds the session
+- **`create_live_match()`**: builds a `LiveMatchSession` from the current game state, using the same `turn/squad.rs` builder and keeping the bench for substitutions. It only reads the game
+- **`LiveMatchSession`**: wraps `LiveMatchState` with an RNG, AI profiles for both sides, and metadata. Provides `step()`, `step_many()`, `run_to_completion()`, `snapshot()`, and `apply_command()` methods. Its snapshot also says which position each starter of both sides plays (`home_slot_positions`, `away_slot_positions`): the slot he stands in, moved where his manager moved it. The engine knows only lines, so the session fills these in, and the match screens name positions from them.
 
 ---
 
 ## Test Coverage
 
-The simulation has **69 dedicated tests**:
+The engine's tests are in `src-tauri/crates/engine/tests/`, and the unit tests of each rule are beside its code. Run them from the repository root:
 
-**Instant simulation** (`tests/simulation_tests.rs` — 36 tests):
-- Types: overall rating, condition effect, position counts, rating scaling
-- Zones: attacking box, attacking third, defensive third, zone advancement
-- Events: builder pattern, goal detection, chronological ordering
-- Simulation: deterministic seeds, varied results, goals match scores, scorer IDs
-- Balance: strong team dominance, equal teams evenness, home advantage
-- Play styles: possession team has more possession
-- Stats: player stats populated, shots consistent, pass accuracy in range
-- Edge cases: zero stoppage time, high foul probability, JSON serialization
-- Realism: average goals per game in 0.5–8.0 range
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml -p engine
+```
 
-**Live match** (`tests/live_match_tests.rs` — 33 tests):
-- Lifecycle, phase transitions, halftime/fulltime events
-- Extra time triggering, penalty shootout resolution
-- Substitution mechanics (replace, max enforced, invalid player, recorded in events)
-- Tactical commands (formation, play style, set pieces)
-- Stamina depletion over match duration
-- AI decisions (no early action, no crash, eventual substitutions)
-- Score/goals matching, strong team advantage, realistic goals
-- Possession percentages, chronological events, bench management, report generation
+| Files | What they cover |
+|---|---|
+| `simulation_tests.rs` | The instant engine: zones, events, determinism under a seed, balance between strong and weak sides, the report |
+| `live_match_tests.rs` | The live engine: phases, extra time, substitutions, commands, stamina, the report |
+| `ai_decision_tests.rs` | What the AI manager decides, and when |
+| `shootout_tests.rs` | Who takes the kicks, in what order, and when a shootout ends |
+| `play_style_tests.rs`, `tactics_phase_tests.rs`, `role_effect_tests.rs` | That play styles, dials and roles move the match the way they say |
+| `familiarity_tests.rs`, `morale_tests.rs`, `injury_risk_tests.rs`, `rating_tests.rs` | What a player out of position, his mood and his fitness do, and how he is rated |
+| `card_rate_tests.rs`, `goal_share_tests.rs`, `shot_rate_tests.rs`, `short_handed_tests.rs` | Calibration: cards, who scores, shots and a side a man short stay close to real football |
