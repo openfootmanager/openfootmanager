@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use ts_rs::TS;
 
 use crate::player::{PlayerSeasonStats, Position};
@@ -23,6 +24,24 @@ pub struct WorldHistoryArchive {
     /// until that league's awards are recorded.
     #[serde(default)]
     pub departed_contenders: Vec<DepartedContender>,
+    /// The first season of a generated past the clubs' managers have not been given yet. Set when
+    /// the world is built, taken when a career begins in it; `None` in a save from before it, whose
+    /// managers have theirs. No screen reads it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(skip)]
+    pub managers_owed_from: Option<u32>,
+    /// The ids of the managers the world gave its clubs when it was built, until a career begins in
+    /// it. What an author wrote about his own managers is never changed; these have no more behind
+    /// them than the world says. No screen reads it.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    #[ts(skip)]
+    pub managers_seated_by_the_world: BTreeSet<String>,
+    /// The ids of the players who came with a career when the world was given its past, until a
+    /// career begins in it. Every other player's seasons of that past are generated. No screen
+    /// reads it.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    #[ts(skip)]
+    pub players_with_an_authored_career: BTreeSet<String>,
 }
 
 /// What one league's awards need of a player who is no longer in the game when it ends.
@@ -334,6 +353,7 @@ impl WorldRivalry {
 #[cfg(test)]
 mod tests {
     use super::{HistoricalPlayerAwardWinner, HistoricalSeasonAwardsRecord, WorldHistoryArchive};
+    use std::collections::BTreeSet;
 
     /// Given an older award without a rate, when loaded, then it stays unknown.
     #[test]
@@ -350,6 +370,27 @@ mod tests {
 
         assert!(archive.rivalries.is_empty());
         assert!(archive.season_awards.is_empty());
+    }
+
+    /// Given a world that seated a manager, still owes its managers a past from 2020 and has a player
+    ///       whose career an author wrote, and a save from before any of it was kept
+    /// When each is loaded
+    /// Then the first still knows all three, and the second none
+    #[test]
+    fn what_a_world_knows_of_its_past_survives_a_save() {
+        let world = WorldHistoryArchive {
+            managers_owed_from: Some(2020),
+            managers_seated_by_the_world: BTreeSet::from(["mgr_alpha".to_string()]),
+            players_with_an_authored_career: BTreeSet::from(["striker".to_string()]),
+            ..Default::default()
+        };
+
+        let loaded: WorldHistoryArchive =
+            serde_json::from_str(&serde_json::to_string(&world).unwrap()).unwrap();
+        let older: WorldHistoryArchive = serde_json::from_str("{}").unwrap();
+
+        assert_eq!(loaded, world);
+        assert_eq!(older, WorldHistoryArchive::default());
     }
 
     #[test]

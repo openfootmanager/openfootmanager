@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use domain::league::{CompetitionScope, CompetitionType};
 use ofm_core::game::Game;
-use ofm_core::history_generation::generate_past_world_history;
+use ofm_core::history::generate_past_world_history;
 use season_harness::worlds::WorldSpec;
 
 /// The app's default depth for a generated world (`DEFAULT_GENERATED_HISTORY_DEPTH_YEARS`).
