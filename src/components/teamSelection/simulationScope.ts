@@ -1,19 +1,9 @@
 import type { LeagueData, TeamData, WorldRegionData } from "../../store/gameStore";
 import { SCOPE_ORDER } from "../tournaments/CompetitionsOverview";
 
-/**
- * The regions a competition needs simulated: those it names, and its own region for a domestic or
- * regional one. Sorted, without repeats.
- */
+/** The regions a competition needs simulated, as the backend works them out: sorted, each once. */
 export function competitionRequiredRegions(competition: LeagueData): string[] {
-  const regionIds = new Set(competition.required_region_ids ?? []);
-  if (
-    (competition.scope === "Domestic" || competition.scope === "Regional") &&
-    competition.region_id
-  ) {
-    regionIds.add(competition.region_id);
-  }
-  return Array.from(regionIds).sort();
+  return competition.needed_region_ids ?? [];
 }
 
 /**

@@ -705,6 +705,8 @@ export interface CompetitionCalendarData {
 export interface LeagueData {
   /** One-based finishing places on a projected competition. Absent on the legacy mirror. */
   zones?: TableZones;
+  /** Every region that has to be followed for this one to be. Absent on the legacy mirror. */
+  needed_region_ids?: string[];
   season_start_month?: number;
   season_start_day?: number;
   /** Where finishing places lead (a continental cup, promotion); read by the backend only. */
@@ -728,7 +730,6 @@ export interface LeagueData {
   logo?: string | null;
   region_id?: string | null;
   country_id?: string | null;
-  required_region_ids?: string[];
   participant_ids?: string[];
   rules?: {
     format: "LeagueTable" | "Knockout" | "GroupAndKnockout";
