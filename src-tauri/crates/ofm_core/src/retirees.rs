@@ -8,7 +8,7 @@ use domain::retired_player::RetiredPlayer;
 use domain::world_history::DepartedContender;
 
 use crate::game::Game;
-use crate::season_awards::{division_team_ids, former_club_in_division};
+use crate::season_awards::{division_team_ids, last_club_in_division};
 
 /// Moves everyone the roster flags as retired into the archive, dated `retired_on` in
 /// `retired_season`. Used when the season's retirements have just been decided.
@@ -77,7 +77,7 @@ fn keep_award_contenders(game: &mut Game, left_on: &str) {
 
 /// Retiring has already taken him off his club. The movement it left names the club he was under
 /// contract to; a player on loan was playing for the club that had borrowed him, and one released
-/// before he retired last played in this league for the latest of its clubs he left.
+/// before he retired is under the club he last played for in this league.
 fn award_contender(
     player: &Player,
     league: &League,
@@ -93,15 +93,9 @@ fn award_contender(
         .filter_map(|movement| movement.from_team_id.clone())
         .collect();
     let league_clubs = division_team_ids(league);
-    // Keep the movement-based club used for rating eligibility. Award attribution can consult
-    // the retiree's archived appearances when this league finishes.
     let last_in_league = || {
-        former_club_in_division(
-            &league_clubs,
-            None,
-            former_team_ids.iter().map(String::as_str),
-        )
-        .map(str::to_string)
+        let former_clubs = former_team_ids.iter().map(String::as_str);
+        last_club_in_division(stats, former_clubs, &league_clubs).map(str::to_string)
     };
     DepartedContender {
         competition_id: league.id.clone(),

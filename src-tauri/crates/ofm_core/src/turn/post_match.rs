@@ -830,7 +830,7 @@ mod tests {
     use domain::{
         league::{Fixture, FixtureCompetition, League, StandingEntry},
         manager::Manager,
-        player::Player,
+        player::{Player, PlayerMovementEntry, PlayerMovementKind},
         team::Team,
     };
     use engine::{MatchReport, PlayerMatchStats, TeamStats};
@@ -1192,6 +1192,72 @@ mod tests {
         scorer(game).league_stats_by_competition["league"]
             .last_club_id
             .clone()
+    }
+
+    /// He moves to `club`, as the season goes on.
+    fn move_scorer_to(game: &mut Game, club: &str, kind: PlayerMovementKind) {
+        let player = scorer(game);
+        let from_team_id = player.team_id.replace(club.into());
+        player
+            .record_movement(PlayerMovementEntry {
+                from_team_id,
+                to_team_id: Some(club.into()),
+                ..PlayerMovementEntry::new("2025-06-16", kind)
+            })
+            .unwrap();
+    }
+
+    fn club_of_the_top_scorer(game: &Game) -> String {
+        let division = game.league.as_ref().unwrap();
+        let awards = crate::season_awards::compute_division_season_awards(game, division);
+        let winner = &awards.golden_boot[0];
+        assert_eq!(winner.player_id, "home-9");
+        winner.team_id.clone()
+    }
+
+    /// Given a player with a league goal for one club, who moves to another of the same league and
+    ///       plays only a cup match for it
+    /// When he goes abroad and the league's awards are worked out
+    /// Then he is credited to the first club: he never played for the second in this league.
+    #[test]
+    fn a_cup_match_for_his_next_club_does_not_move_a_scorers_league_award() {
+        let mut game = match_game();
+        play_another_match(&mut game, FixtureCompetition::League);
+        move_scorer_to(&mut game, "away", PlayerMovementKind::PermanentTransfer);
+        play_another_match(&mut game, FixtureCompetition::Cup);
+        move_scorer_to(&mut game, "abroad", PlayerMovementKind::PermanentTransfer);
+
+        assert_eq!(scorer(&mut game).stats.appearances, 2);
+        assert_eq!(club_of_the_top_scorer(&game), "home");
+    }
+
+    /// Given a player who plays league matches for two clubs of the same league, one after the other
+    /// When he goes abroad and the league's awards are worked out
+    /// Then he is credited to the second, the last he played for there.
+    #[test]
+    fn a_scorer_with_league_matches_for_two_clubs_is_credited_to_the_last() {
+        let mut game = match_game();
+        play_another_match(&mut game, FixtureCompetition::League);
+        move_scorer_to(&mut game, "away", PlayerMovementKind::PermanentTransfer);
+        play_another_match(&mut game, FixtureCompetition::League);
+        move_scorer_to(&mut game, "abroad", PlayerMovementKind::PermanentTransfer);
+
+        assert_eq!(club_of_the_top_scorer(&game), "away");
+    }
+
+    /// Given a player who scored on loan, and whose own club is in the same league
+    /// When the loan ends, and he goes abroad without playing for his own club
+    /// Then he is credited to the club that borrowed him.
+    #[test]
+    fn a_scorer_back_from_loan_is_credited_to_the_club_that_borrowed_him() {
+        let mut game = match_game();
+        scorer(&mut game).team_id = Some("away".into());
+        move_scorer_to(&mut game, "home", PlayerMovementKind::LoanStart);
+        play_another_match(&mut game, FixtureCompetition::League);
+        move_scorer_to(&mut game, "away", PlayerMovementKind::LoanReturn);
+        move_scorer_to(&mut game, "abroad", PlayerMovementKind::PermanentTransfer);
+
+        assert_eq!(club_of_the_top_scorer(&game), "home");
     }
 
     /// Given a player on loan from a club abroad

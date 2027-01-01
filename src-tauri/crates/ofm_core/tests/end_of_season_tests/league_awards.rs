@@ -2,6 +2,7 @@ use super::*;
 use domain::league::UnplayedReason;
 use domain::player::{PlayerMovementEntry, PlayerMovementKind};
 use domain::world_history::HistoricalSeasonAwardsRecord;
+use ofm_core::season_awards::compute_division_season_awards;
 
 /// A striker of `team_id` with these goals in `competition_id` over 20 rated matches.
 fn scorer(id: &str, team_id: &str, competition_id: &str, goals: u32, rating: f32) -> Player {
@@ -416,9 +417,17 @@ fn a_top_scorer_retired_before_his_league_ends_still_wins() {
     assert_eq!(record.player_of_year.as_ref().unwrap().player_id, "veteran");
 }
 
+/// Has his season in `competition_id` say which club he last played for in it, as a match counted
+/// for it does.
+fn last_played_for(player: &mut Player, competition_id: &str, club: &str) {
+    let league_stats = player.league_stats_by_competition.get_mut(competition_id);
+    league_stats.expect("his league season").last_club_id = Some(club.into());
+}
+
 /// A scorer who played for bra-a, passed through bra-b without playing there, then was released.
 fn scorer_released_after_intermediate_club(id: &str) -> Player {
     let mut player = scorer(id, "bra-a", "bra-1", 30, 7.0);
+    last_played_for(&mut player, "bra-1", "bra-a");
     player
         .record_movement(PlayerMovementEntry {
             from_team_id: Some("bra-a".into()),
@@ -578,6 +587,75 @@ fn a_retired_scorer_who_moved_abroad_is_credited_to_his_former_club() {
     assert_eq!(winner.value, 30.0);
     assert_eq!(winner.team_id, "bra-a");
     assert_eq!(winner.team_name, club_name(&game, "bra-a"));
+}
+
+/// The top scorer of a league still being played, who was at bra-a when the user's season ended, and
+/// then left for a club abroad through bra-b, where he did not play. `arrived` is the day he came to
+/// bra-a, when it was during that season.
+fn top_scorer_gone_abroad_since_the_rollover(arrived: Option<&str>) -> Game {
+    let mut game = game_with_a_league_still_being_played();
+    let mut star = scorer("star", "bra-a", "bra-1", 30, 7.0);
+    last_played_for(&mut star, "bra-1", "bra-a");
+    star.season_stints.since = arrived.map(str::to_string);
+    game.players.push(star);
+    process_end_of_season(&mut game);
+
+    let star = game.players.iter_mut().find(|p| p.id == "star").unwrap();
+    for (day, from, to) in [
+        ("2026-06-01", "bra-a", "bra-b"),
+        ("2026-06-02", "bra-b", "team1"),
+    ] {
+        star.record_movement(PlayerMovementEntry {
+            from_team_id: Some(from.into()),
+            to_team_id: Some(to.into()),
+            ..PlayerMovementEntry::new(day, PlayerMovementKind::PermanentTransfer)
+        })
+        .unwrap();
+        star.team_id = Some(to.into());
+    }
+    game
+}
+
+/// Given a top scorer whose figures the user's season end has closed, in a career row without a day
+/// When he goes abroad through a club of his league he never plays for, and the league then finishes
+/// Then his award names the club he played for in it.
+#[test]
+fn a_scorer_who_leaves_after_the_rollover_is_credited_to_the_club_he_played_for() {
+    let mut game = top_scorer_gone_abroad_since_the_rollover(None);
+
+    play_out(&mut game, "bra-1");
+    process_end_of_season(&mut game);
+
+    let winner = recorded(&game, "bra-1", 1).golden_boot.as_ref().unwrap();
+    assert_eq!((winner.player_id.as_str(), winner.value), ("star", 30.0));
+    assert_eq!(winner.team_id, "bra-a");
+    assert_eq!(winner.team_name, club_name(&game, "bra-a"));
+}
+
+/// Given a top scorer who came to his club during the season and has gone abroad since the rollover
+/// When the manager takes a job in a league that is on another season number
+/// Then the league's awards still name the club he played for, as they did before.
+#[test]
+fn the_managers_next_job_does_not_change_the_club_a_scorer_is_credited_to() {
+    let mut game = top_scorer_gone_abroad_since_the_rollover(Some("2026-01-10"));
+    let season_of = |id: &str| {
+        let mut leagues = game.competitions.iter();
+        leagues.find(|league| league.id == id).unwrap().season
+    };
+    assert_ne!(season_of("eng-1"), season_of("bra-1"));
+
+    for job in ["team1", "bra-b"] {
+        game.manager.team_id = Some(job.into());
+        let mut leagues = game.competitions.iter();
+        let league = leagues.find(|league| league.id == "bra-1").unwrap();
+        let awards = compute_division_season_awards(&game, league);
+        let winner = &awards.golden_boot[0];
+        assert_eq!(
+            (winner.player_id.as_str(), winner.team_id.as_str()),
+            ("star", "bra-a"),
+            "with the manager at {job}"
+        );
+    }
 }
 
 fn club_name(game: &Game, id: &str) -> String {

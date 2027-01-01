@@ -1,8 +1,7 @@
 use crate::game::Game;
-use domain::career_stints::ClosedStint;
-use domain::league::{FixtureStatus, League, UnplayedReason};
+use domain::league::{League, UnplayedReason};
 use domain::manager::Manager;
-use domain::player::{CareerEntry, Player, PlayerMovementKind, PlayerSeasonStats, Position};
+use domain::player::{Player, PlayerSeasonStats, Position};
 use domain::world_history::{
     DepartedContender, HistoricalManagerAwardWinner, HistoricalPlayerAwardWinner,
     HistoricalSeasonAwardsRecord,
@@ -189,156 +188,34 @@ fn player_club_matches<'a>(
         .unwrap_or(0)
 }
 
-/// The most recent former club with playing evidence wins over a recorded move alone.
-/// Legacy records without playing evidence retain the movement lookup.
-pub(crate) fn former_club_in_division<'a>(
-    clubs: &HashSet<String>,
-    played_club: Option<&'a str>,
+/// The club a player who has left a division is credited to there: the one he last played for in it.
+/// A save from before that was kept has only his moves, and the latest club of `division_clubs` among
+/// the `former_clubs`, the latest first, is the best they can say.
+pub(crate) fn last_club_in_division<'a>(
+    division_stats: &'a PlayerSeasonStats,
     mut former_clubs: impl Iterator<Item = &'a str>,
+    division_clubs: &HashSet<String>,
 ) -> Option<&'a str> {
-    played_club.or_else(|| former_clubs.find(|former| clubs.contains(*former)))
+    division_stats
+        .last_club_id
+        .as_deref()
+        .or_else(|| former_clubs.find(|club| division_clubs.contains(*club)))
 }
 
-struct AwardDivision<'a> {
-    clubs: HashSet<String>,
-    match_dates: Option<(&'a str, &'a str)>,
-}
-
-impl<'a> AwardDivision<'a> {
-    fn new(division: &'a League) -> Self {
-        let match_dates = division
-            .fixtures
-            .iter()
-            .filter(|fixture| {
-                fixture.counts_for_league_standings() && fixture.status == FixtureStatus::Completed
-            })
-            .map(|fixture| fixture.date.as_str())
-            .fold(None, |dates: Option<(&str, &str)>, date| {
-                Some(dates.map_or((date, date), |(first, last)| {
-                    (first.min(date), last.max(date))
-                }))
-            });
-        Self {
-            clubs: division_team_ids(division),
-            match_dates,
-        }
-    }
-
-    /// A stint records appearances for a club; a movement through it alone does not. These
-    /// tallies are across competitions, so limit historical evidence to the edition's dates.
-    fn last_played_club<'p>(
-        &self,
-        stints: &'p [ClosedStint],
-        career: &'p [CareerEntry],
-        last_career_end: Option<(u32, &str)>,
-    ) -> Option<&'p str> {
-        let overlaps_edition = |from: Option<&str>, until: Option<&str>| {
-            self.match_dates.is_none_or(|(first, last)| {
-                from.is_none_or(|from| from <= last) && until.is_some_and(|until| until >= first)
-            })
-        };
-        if let Some(stint) = stints.iter().rev().find(|stint| {
-            stint.tally.appearances > 0
-                && self.clubs.contains(&stint.team_id)
-                && overlaps_edition(stint.from.as_deref(), stint.until.as_deref())
-        }) {
-            return Some(&stint.team_id);
-        }
-        // Only dated historical rows can be placed in a retained foreign league's edition.
-        self.match_dates?;
-        career.iter().rev().find_map(|entry| {
-            let from = entry.from.as_deref().or(entry.season_began_on.as_deref());
-            if from.is_none() && entry.until.is_none() {
-                // Imported and legacy rows with only a season number have no date evidence.
-                return None;
-            }
-            let until = entry.until.as_deref().or_else(|| {
-                last_career_end
-                    .filter(|(season, _)| *season == entry.season)
-                    .map(|(_, day)| day)
-            });
-            (entry.appearances > 0
-                && self.clubs.contains(&entry.team_id)
-                && overlaps_edition(from, until))
-            .then_some(entry.team_id.as_str())
-        })
-    }
-}
-
-/// A current club in this division, an active free agent, a world award, or a legacy record
-/// without former-club evidence keeps its label.
-fn player_award_club<'a>(
+/// The club an award names for a player who is now at `club`. It is another one only in the awards
+/// of a division (`division_clubs`) that `club` is not in (#1669). A player without a club is named
+/// without one.
+fn award_club<'a>(
     club: Option<&'a str>,
-    division: Option<&AwardDivision<'_>>,
-    former_club: impl FnOnce(&AwardDivision<'_>) -> Option<&'a str>,
+    stats: &'a PlayerSeasonStats,
+    former_clubs: impl Iterator<Item = &'a str>,
+    division_clubs: Option<&HashSet<String>>,
 ) -> Option<&'a str> {
     let club = club?;
-    let Some(division) = division else {
-        return Some(club);
-    };
-    if division.clubs.contains(club) {
-        return Some(club);
-    }
-    former_club(division).or(Some(club))
-}
-
-fn active_award_club<'a>(
-    player: &'a Player,
-    division: Option<&AwardDivision<'_>>,
-    last_career_end: Option<(u32, &str)>,
-    former_clubs: impl Iterator<Item = &'a str>,
-) -> Option<&'a str> {
-    player_award_club(player.team_id.as_deref(), division, |division| {
-        former_club_in_division(
-            &division.clubs,
-            division.last_played_club(
-                &player.season_stints.closed,
-                &player.career,
-                last_career_end,
-            ),
-            former_clubs,
-        )
-    })
-}
-
-fn departed_award_club<'a>(
-    game: &'a Game,
-    departed: &'a DepartedContender,
-    division: Option<&AwardDivision<'_>>,
-) -> Option<&'a str> {
-    let club = departed.team_id.as_deref();
-    // Rollover records the playing stints before retirement, then keeps those career rows in
-    // the immutable archive. The contender's original club still drives rating eligibility.
-    let retired = game
-        .retired_players
-        .iter()
-        .find(|retired| retired.id == departed.player_id);
-    let released = retired.is_some_and(|retired| {
-        retired.movements.last().is_some_and(|movement| {
-            movement.kind == PlayerMovementKind::Retired && movement.from_team_id.is_none()
-        })
-    });
-    let former_club = |division: &AwardDivision<'_>| {
-        let played_club = retired.and_then(|retired| {
-            division.last_played_club(
-                &[],
-                &retired.career,
-                Some((retired.retired_season, retired.retired_on.as_str())),
-            )
-        });
-        former_club_in_division(
-            &division.clubs,
-            played_club,
-            departed.former_team_ids.iter().map(String::as_str),
-        )
-    };
-    // A retiree released before retirement is credited to a former club; an active free
-    // agent is deliberately handled differently in `active_award_club`.
-    if released {
-        division.and_then(former_club).or(club)
-    } else {
-        player_award_club(club, division, former_club)
-    }
+    division_clubs
+        .filter(|clubs| !clubs.contains(club))
+        .and_then(|clubs| last_club_in_division(stats, former_clubs, clubs))
+        .or(Some(club))
 }
 
 fn build_player_award_contexts<'a>(
@@ -347,10 +224,7 @@ fn build_player_award_contexts<'a>(
 ) -> Vec<PlayerAwardContext<'a>> {
     let today = game.clock.current_date.date_naive();
     let matches_played_by_club = matches_played_by_club(game, division);
-    let award_division = division.map(AwardDivision::new);
-    let last_career_end = crate::end_of_season::rollover_division(game)
-        .and_then(|league| league.season.checked_sub(1))
-        .zip(game.last_season_rollover_on.as_deref());
+    let division_clubs = division.map(division_team_ids);
     let context = |player_id: &'a str,
                    player_name: &'a str,
                    position: &'a Position,
@@ -393,12 +267,7 @@ fn build_player_award_contexts<'a>(
             &player.position,
             &player.date_of_birth,
             stats,
-            active_award_club(
-                player,
-                award_division.as_ref(),
-                last_career_end,
-                former_clubs.clone(),
-            ),
+            award_club(club, stats, former_clubs.clone(), division_clubs.as_ref()),
             player_club_matches(club, former_clubs, division, &matches_played_by_club),
         ))
     };
@@ -411,7 +280,12 @@ fn build_player_award_contexts<'a>(
             &departed.position,
             &departed.date_of_birth,
             &departed.stats,
-            departed_award_club(game, departed, award_division.as_ref()),
+            award_club(
+                club,
+                &departed.stats,
+                former_clubs.clone(),
+                division_clubs.as_ref(),
+            ),
             player_club_matches(club, former_clubs, division, &matches_played_by_club),
         )
     };
@@ -1963,6 +1837,7 @@ mod tests {
             PlayerSeasonStats {
                 appearances: 12,
                 goals: 9,
+                last_club_id: Some("team1".into()),
                 ..Default::default()
             },
         );
@@ -2019,6 +1894,7 @@ mod tests {
             PlayerSeasonStats {
                 appearances: 12,
                 goals: 9,
+                last_club_id: Some("team1".into()),
                 ..Default::default()
             },
         );
