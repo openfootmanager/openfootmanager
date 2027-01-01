@@ -88,7 +88,8 @@ export async function setPlayStyle(playStyle: string): Promise<GameStateData> {
 
 `invokeForCareer` (`src/services/careerInvoke.ts`) sends the token of the career on screen as
 `careerToken`. Add the command's name to the list there. A command without a `career_token` uses
-`invoke`.
+`invoke`. A write that waits its turn takes the token when it is asked for and passes it as the third
+argument, as `src/components/match/matchCommands.ts` does.
 
 **Argument names are camelCase on the TypeScript side** and snake_case in Rust — Tauri converts
 between them. Getting this wrong produces a runtime "missing required key" error, not a compile
