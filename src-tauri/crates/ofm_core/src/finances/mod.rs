@@ -22,6 +22,8 @@ pub const MIN_OPENING_RUNWAY_WEEKS: i64 = 16;
 
 pub(crate) use self::board_pressure::open_new_season_envelopes;
 use self::league_position::{league_position, league_positions};
+pub(crate) use self::weekly::staff_wages_by_club;
+use crate::club_books::ClubBooks;
 use crate::game::Game;
 use domain::date::Day;
 use domain::message::*;
@@ -275,6 +277,16 @@ pub(crate) fn action(
 /// Committed weekly wages for `team_id`, including the parent/loanee split.
 pub fn calc_wages(game: &Game, team_id: &str) -> i64 {
     weekly_wages(game, team_id).total
+}
+
+/// [`calc_wages`] from the club's books, which hold everyone who can cost it anything.
+pub(crate) fn wages_on_the_books(game: &Game, team_id: &str, books: &ClubBooks) -> i64 {
+    let players: i64 = books
+        .club(team_id)
+        .iter()
+        .map(|&position| player_weekly_wage_for_team(&game.players[position], team_id))
+        .sum();
+    players + books.staff_wages(team_id)
 }
 
 struct WeeklyWages {

@@ -152,10 +152,13 @@ pub(crate) struct StayingSeniors {
 }
 
 impl StayingSeniors {
-    pub(crate) fn of(game: &Game, team_id: &str) -> Self {
+    /// `club` is where the players `team_id` has a stake in stand ([`crate::club_books`]): one it
+    /// has lent out may be back before the season ends.
+    pub(crate) fn of(game: &Game, team_id: &str, club: &[usize]) -> Self {
         let season_end = coming_season_end(game.clock.current_date.date_naive());
         let mut counts = [0; 4];
-        for player in &game.players {
+        for &position in club {
+            let player = &game.players[position];
             if counts_as_staying(player, team_id, season_end) {
                 counts[group_index(&player.position)] += 1;
             }
@@ -341,22 +344,16 @@ pub(crate) fn club_needs_him_given(
     !can_spare_one(seniors, &player.position)
 }
 
-/// Seniors of this player's group registered to `team_id`, him excluded.
-pub(crate) fn others_in_his_group(game: &Game, team_id: &str, player: &Player) -> usize {
-    let group = player.position.to_group_position();
-    game.players
-        .iter()
-        .filter(|other| other.id != player.id && holds_up_the_floor(other, team_id))
-        .filter(|other| other.position.to_group_position() == group)
-        .count()
-}
-
-/// Seniors registered to `team_id`, this player excluded.
-pub(crate) fn other_seniors(game: &Game, team_id: &str, player: &Player) -> usize {
-    game.players
-        .iter()
-        .filter(|other| other.id != player.id && holds_up_the_floor(other, team_id))
-        .count()
+/// The club's `seniors` per group, `player` excluded.
+pub(crate) fn seniors_besides(
+    player: &Player,
+    team_id: &str,
+    mut seniors: [usize; 4],
+) -> [usize; 4] {
+    if holds_up_the_floor(player, team_id) {
+        seniors[group_index(&player.position)] -= 1;
+    }
+    seniors
 }
 
 /// [`departure_would_leave_short`] as the refusal a sale, loan or release
@@ -1369,7 +1366,8 @@ mod tests {
         let mut answers = std::collections::HashSet::new();
         for shape in [[1, 5, 5, 3], [2, 5, 5, 3], [3, 5, 5, 3], [4, 6, 6, 4]] {
             let game = club_of_every_kind(shape);
-            let staying = StayingSeniors::of(&game, "club");
+            let books = crate::club_books::ClubBooks::of(&game);
+            let staying = StayingSeniors::of(&game, "club", books.club("club"));
             for player in &game.players {
                 let one_at_a_time = club_needs_him_for_the_floor(&game, "club", player);
                 assert_eq!(

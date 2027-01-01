@@ -1,0 +1,147 @@
+//! Who is on each club's books, found once for a pass over many clubs.
+//!
+//! A club's decisions ask about its own players again and again: who is registered to it, whose
+//! contracts it holds, who stays next season, what it pays. Asked of the world's list, each question
+//! reads every player there is.
+
+use std::collections::HashMap;
+
+use domain::player::Player;
+
+use crate::game::Game;
+
+/// Where the players each club has a stake in stand in `game.players`, and what each club pays its
+/// staff.
+///
+/// A club's list only says where to look. Whoever reads it asks the rule it needs of each player as
+/// he is now, so a changed wage, contract or squad role cannot make it wrong. It is made for one
+/// pass and dropped with it, and is valid only while nobody changes club.
+pub(crate) struct ClubBooks {
+    clubs: HashMap<String, Vec<usize>>,
+    staff_wages: HashMap<String, i64>,
+}
+
+impl ClubBooks {
+    pub(crate) fn of(game: &Game) -> Self {
+        let mut clubs: HashMap<String, Vec<usize>> = HashMap::new();
+        for (position, player) in game.players.iter().enumerate() {
+            for club in clubs_with_a_stake_in(player) {
+                match clubs.get_mut(club) {
+                    Some(list) => list.push(position),
+                    None => {
+                        clubs.insert(club.to_string(), vec![position]);
+                    }
+                }
+            }
+        }
+        Self {
+            clubs,
+            staff_wages: crate::finances::staff_wages_by_club(game),
+        }
+    }
+
+    /// Where the players `team_id` has a stake in stand, in the order of `game.players`.
+    pub(crate) fn club(&self, team_id: &str) -> &[usize] {
+        self.clubs.get(team_id).map_or(&[][..], Vec::as_slice)
+    }
+
+    pub(crate) fn staff_wages(&self, team_id: &str) -> i64 {
+        self.staff_wages.get(team_id).copied().unwrap_or(0)
+    }
+
+    /// In a debug build, panics unless `team_id`'s list is the one the world gives now. Every pass
+    /// asks it of each club before the club decides, so a move nobody followed fails the tests that
+    /// exercise it. A release build checks nothing.
+    pub(crate) fn debug_assert_current(&self, players: &[Player], team_id: &str) {
+        debug_assert_eq!(
+            self.club(team_id),
+            players
+                .iter()
+                .enumerate()
+                .filter(|(_, player)| clubs_with_a_stake_in(player).any(|club| club == team_id))
+                .map(|(position, _)| position)
+                .collect::<Vec<_>>()
+                .as_slice(),
+            "the books kept for {team_id} are stale: a player changed club and was not found again"
+        );
+    }
+}
+
+/// The clubs that have `player` registered, hold his contract or pay a share of his wage, each once:
+/// the club he is registered to, and the lender and the borrower of his loan.
+fn clubs_with_a_stake_in(player: &Player) -> impl Iterator<Item = &str> {
+    let registered = player.team_id.as_deref();
+    let loan = player.active_loan.as_ref();
+    let lender = loan
+        .map(|loan| loan.parent_team_id.as_str())
+        .filter(|&club| Some(club) != registered);
+    let borrower = loan
+        .map(|loan| loan.loan_team_id.as_str())
+        .filter(|&club| Some(club) != registered && Some(club) != lender);
+    [registered, lender, borrower].into_iter().flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::squad_planning::test_fixtures::{free_agent, lend, player, world};
+    use domain::date::Day;
+    use domain::player::Position;
+
+    /// "ai" and the user's club, after a player of each and a free agent, with one player lent each
+    /// way.
+    fn world_with_loans() -> Game {
+        let mut game = world();
+        let ends_on = Day::from_ymd(2027, 6, 30).unwrap();
+        for (id, lender, borrower) in [("lent", "ai", "user"), ("borrowed", "user", "ai")] {
+            let mut away = player(id, lender, Position::Midfielder, 60, 26, 1_000);
+            lend(&mut away, borrower, ends_on);
+            game.players.insert(0, away);
+        }
+        game.players
+            .insert(1, free_agent("free", Position::Forward, 60));
+        game
+    }
+
+    fn ids<'a>(game: &'a Game, positions: &[usize]) -> Vec<&'a str> {
+        positions
+            .iter()
+            .map(|&position| game.players[position].id.as_str())
+            .collect()
+    }
+
+    /// Given a club with its own squad, a player lent out and one borrowed
+    /// When the books are opened
+    /// Then its list holds them all, each once, in the order the world lists them, and nobody else
+    #[test]
+    fn a_clubs_books_hold_everyone_it_has_a_stake_in() {
+        let game = world_with_loans();
+
+        let books = ClubBooks::of(&game);
+
+        let on_the_books = ids(&game, books.club("ai"));
+        let expected: Vec<&str> = game
+            .players
+            .iter()
+            .map(|player| player.id.as_str())
+            .filter(|id| id.starts_with("ai_") || ["lent", "borrowed"].contains(id))
+            .collect();
+        assert_eq!(on_the_books, expected);
+        assert_eq!(on_the_books[..2], ["borrowed", "lent"]);
+        assert!(books.club("nobody").is_empty());
+    }
+
+    /// Given the books of a world, when a player changes club and nobody finds him again, then a
+    /// debug build refuses the list of the club he left.
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "the books kept for ai are stale")]
+    fn stale_books_are_refused() {
+        let mut game = world();
+        let books = ClubBooks::of(&game);
+        let moved = books.club("ai")[0];
+        game.players[moved].team_id = Some("user".to_string());
+
+        books.debug_assert_current(&game.players, "ai");
+    }
+}

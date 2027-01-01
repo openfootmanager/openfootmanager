@@ -16,12 +16,11 @@
 //! keep a player for less than he asks at its last review of his contract
 //! (`contracts::keeping`).
 
-use std::collections::HashMap;
-
 use chrono::NaiveDate;
 use domain::player::Player;
 use domain::team::Team;
 
+use crate::club_books::ClubBooks;
 use crate::contract_wage_policy::ClubWageFacts;
 use crate::contracts::keeping::wage_he_settles_for;
 use crate::contracts::{
@@ -30,7 +29,7 @@ use crate::contracts::{
     renewal_ask,
 };
 use crate::game::Game;
-use crate::squad_floor::{group_floor, other_seniors, others_in_his_group};
+use crate::squad_floor::{group_floor, group_index, senior_counts_among, seniors_besides};
 use crate::squad_planning::{PLANNING_MARGIN_PER_GROUP, PLANNING_TARGET_SENIORS};
 
 /// A player at least as good as the squad's median, and no older than this, is
@@ -43,102 +42,92 @@ const PROSPECT_AGE_LIMIT: i32 = 23;
 /// Run every AI club's contract review that falls on this weekday.
 pub(crate) fn apply_ai_contract_decisions(game: &mut Game, weekday_num: u32) {
     let current_date = game.clock.current_date.date_naive();
-    // Found once for every club reviewing today: a renewal changes a player's terms, never the
-    // club that holds his contract, so no club's group goes stale during the reviews.
-    let contracts = contracts_by_club(&game.players);
+    // Found once for every club reviewing today: a renewal changes a player's terms, never his
+    // club, role, position or rating, so neither the books nor a club's squad go stale during the
+    // reviews.
+    let books = ClubBooks::of(game);
     for team_id in crate::ai_tactics::ai_clubs_reviewing_on(game, weekday_num) {
         let Some(team) = game.teams.iter().find(|team| team.id == team_id).cloned() else {
             continue;
         };
-        let held = contracts.get(&team_id).map_or(&[][..], Vec::as_slice);
-        debug_assert_contracts_are_current(&game.players, &team_id, held);
+        books.debug_assert_current(&game.players, &team_id);
+        let squad = SeniorSquad::of(game, &team_id, books.club(&team_id));
         // The club's bill and who stays are found for the first verdict and again after a renewal
         // changes them, not for every player refused.
         let mut facts = None;
-        for player_index in contracts_running_down(&game.players, held, current_date) {
-            if keeps(game, &team, &game.players[player_index], current_date) {
-                renew(game, &team, player_index, current_date, &mut facts);
+        for player_index in contracts_running_down(game, &team_id, &books, current_date) {
+            if keeps(&squad, &team_id, &game.players[player_index], current_date) {
+                renew(game, &team, player_index, current_date, &books, &mut facts);
             }
         }
     }
 }
 
-/// Where each club's contracted players (its loaned-out ones included) stand in `players`, found
-/// in one pass, each club's in the order of `players`. Looked up by club, never iterated.
-fn contracts_by_club(players: &[Player]) -> HashMap<String, Vec<usize>> {
-    let mut by_club: HashMap<String, Vec<usize>> = HashMap::new();
-    for (position, player) in players.iter().enumerate() {
-        let Some(club) = player.contract_club_id() else {
-            continue;
-        };
-        match by_club.get_mut(club) {
-            Some(held) => held.push(position),
-            None => {
-                by_club.insert(club.to_string(), vec![position]);
-            }
-        }
-    }
-    by_club
-}
-
-/// In a debug build, panics unless `held` is where the players whose contracts `team_id` holds
-/// stand in `players` now. A release build checks nothing.
-fn debug_assert_contracts_are_current(players: &[Player], team_id: &str, held: &[usize]) {
-    debug_assert_eq!(
-        held,
-        players
-            .iter()
-            .enumerate()
-            .filter(|(_, player)| player.contract_club_id() == Some(team_id))
-            .map(|(position, _)| position)
-            .collect::<Vec<_>>()
-            .as_slice(),
-        "the contracts kept for {team_id} are stale: a contract changed club and was not found again"
-    );
-}
-
+/// Where the players stand whose contracts with `team_id` are running down, those it has lent out
+/// included, in the order of `game.players`.
 fn contracts_running_down(
-    players: &[Player],
-    held: &[usize],
+    game: &Game,
+    team_id: &str,
+    books: &ClubBooks,
     current_date: NaiveDate,
 ) -> Vec<usize> {
-    held.iter()
+    books
+        .club(team_id)
+        .iter()
         .copied()
-        .filter(|&position| players[position].contract_end().is_some())
         .filter(|&position| {
-            remaining_contract_days(&players[position], current_date.into()) <= RENEWAL_HORIZON_DAYS
+            let player = &game.players[position];
+            player.contract_club_id() == Some(team_id)
+                && player.contract_end().is_some()
+                && remaining_contract_days(player, current_date.into()) <= RENEWAL_HORIZON_DAYS
         })
         .collect()
 }
 
+/// What a club's review asks of the seniors registered to it, counted as the floor counts them.
+struct SeniorSquad {
+    /// Per group, in the floor's order.
+    counts: [usize; 4],
+    median_ovr: u8,
+}
+
+impl SeniorSquad {
+    fn of(game: &Game, team_id: &str, club: &[usize]) -> Self {
+        Self {
+            counts: senior_counts_among(game, team_id, club),
+            median_ovr: squad_median_ovr(game, team_id, club),
+        }
+    }
+}
+
 /// Does the club want this player for another contract?
-fn keeps(game: &Game, team: &Team, player: &Player, current_date: NaiveDate) -> bool {
-    needed_for_depth(game, &team.id, player) || worth_keeping(game, team, player, current_date)
+fn keeps(squad: &SeniorSquad, team_id: &str, player: &Player, current_date: NaiveDate) -> bool {
+    needed_for_depth(squad.counts, team_id, player) || worth_keeping(squad, player, current_date)
 }
 
 /// Letting him go would leave the club under what its squad planning aims for
 /// — in his group, or in all — counted as the floor counts. Whether the club
 /// may go over its wage policy to keep him is not decided here: `renew` asks
 /// the one rule every club answers to.
-fn needed_for_depth(game: &Game, team_id: &str, player: &Player) -> bool {
-    others_in_his_group(game, team_id, player)
+fn needed_for_depth(seniors: [usize; 4], team_id: &str, player: &Player) -> bool {
+    let others = seniors_besides(player, team_id, seniors);
+    others[group_index(&player.position)]
         < group_floor(&player.position.to_group_position()) + PLANNING_MARGIN_PER_GROUP
-        || other_seniors(game, team_id, player) < PLANNING_TARGET_SENIORS
+        || others.iter().sum::<usize>() < PLANNING_TARGET_SENIORS
 }
 
 /// Good enough and young enough to want.
-fn worth_keeping(game: &Game, team: &Team, player: &Player, current_date: NaiveDate) -> bool {
+fn worth_keeping(squad: &SeniorSquad, player: &Player, current_date: NaiveDate) -> bool {
     let age = domain::age::age_on_or_unknown(current_date, &player.date_of_birth);
-    age <= PROSPECT_AGE_LIMIT
-        || (age <= PEAK_AGE_LIMIT && player.ovr >= squad_median_ovr(game, &team.id))
+    age <= PROSPECT_AGE_LIMIT || (age <= PEAK_AGE_LIMIT && player.ovr >= squad.median_ovr)
 }
 
 /// The median rating of the club's seniors, counted as the floor counts them:
 /// an academy of low-rated youngsters is not the standard a senior is held to.
-fn squad_median_ovr(game: &Game, team_id: &str) -> u8 {
-    let mut ratings: Vec<u8> = game
-        .players
+fn squad_median_ovr(game: &Game, team_id: &str, club: &[usize]) -> u8 {
+    let mut ratings: Vec<u8> = club
         .iter()
+        .map(|&position| &game.players[position])
         .filter(|player| player.team_id.as_deref() == Some(team_id))
         .filter(|player| player.squad_role == domain::player::SquadRole::Senior)
         .map(|player| player.ovr)
@@ -158,6 +147,7 @@ fn renew(
     team: &Team,
     player_index: usize,
     current_date: NaiveDate,
+    books: &ClubBooks,
     facts: &mut Option<ClubWageFacts>,
 ) {
     let player = &game.players[player_index];
@@ -168,7 +158,7 @@ fn renew(
         weekly_wage: renewal_ask(player, team, current_date.into()),
         contract_years,
     };
-    let club = facts.get_or_insert_with(|| ClubWageFacts::of(game, &team.id));
+    let club = facts.get_or_insert_with(|| ClubWageFacts::of(game, &team.id, books));
     let ask = offer.weekly_wage;
     let agreed_wage = if club.verdict(team, player, ask).permits() {
         Some(ask)
@@ -573,7 +563,12 @@ mod tests {
     fn a_club_at_the_floor_without_him_keeps_to_its_wage_policy() {
         use crate::contract_wage_policy::WagePolicyVerdict;
         let mut game = over_policy_forward(2);
-        assert!(needed_for_depth(&game, "ai", game.players.last().unwrap()));
+        let seniors = crate::squad_floor::senior_counts(&game, "ai");
+        assert!(needed_for_depth(
+            seniors,
+            "ai",
+            game.players.last().unwrap()
+        ));
         assert_eq!(
             verdict_for(&game, "costly_fwd"),
             WagePolicyVerdict::OverPolicy
@@ -601,7 +596,7 @@ mod tests {
             world(),
         ] {
             let team = &game.teams[1];
-            let facts = ClubWageFacts::of(&game, &team.id);
+            let facts = ClubWageFacts::of(&game, &team.id, &ClubBooks::of(&game));
             for player in &game.players {
                 for wage in [0, 500, 1_000, 9_000, 400_000] {
                     let afresh = wage_policy_verdict(&game, team, player, wage);
@@ -790,20 +785,6 @@ mod tests {
         let renewal = star.movement_history.last().unwrap();
         assert_eq!(renewal.kind, domain::player::PlayerMovementKind::Renewal);
         assert_eq!(renewal.to_team_id.as_deref(), Some("ai"));
-    }
-
-    /// Given each club's contracts found once, when a player's contract moves to another club and
-    /// the old group is used again, then a debug build refuses it.
-    #[cfg(debug_assertions)]
-    #[test]
-    #[should_panic(expected = "the contracts kept for ai are stale")]
-    fn a_stale_contract_group_is_refused() {
-        let mut game = world();
-        let groups = contracts_by_club(&game.players);
-        let held = groups.get("ai").unwrap();
-        game.players[held[0]].team_id = Some("user".to_string());
-
-        debug_assert_contracts_are_current(&game.players, "ai", held);
     }
 
     #[test]

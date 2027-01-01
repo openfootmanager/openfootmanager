@@ -7,6 +7,7 @@ use domain::team::Team;
 
 use super::is_a_lower_club;
 use super::signing_terms::{wage_for_the_floor, wage_to_join};
+use crate::club_books::ClubBooks;
 use crate::contract_wage_policy::ClubWageFacts;
 use crate::contracts::ContractReleaseReason;
 use crate::game::Game;
@@ -97,7 +98,7 @@ fn promote(game: &mut Game, index: usize) -> BroughtIn {
 /// and the youngster has no more potential than he has.
 fn someone_better_joins(game: &Game, team: &Team, youngster: usize, candidates: &[usize]) -> bool {
     let today = game.clock.today();
-    let club = ClubWageFacts::of(game, &team.id);
+    let club = ClubWageFacts::of(game, &team.id, &ClubBooks::of(game));
     let youngster = &game.players[youngster];
     candidates
         .iter()
@@ -118,7 +119,7 @@ fn sign_the_first_at(
     let today = game.clock.today();
     // A club past its cap is refused every free agent in the pool: its bill and who stays are
     // found once, and again only if a signing that failed may have changed them.
-    let mut club = ClubWageFacts::of(game, &team.id);
+    let mut club = ClubWageFacts::of(game, &team.id, &ClubBooks::of(game));
     for &index in candidates {
         let Some(wage) = terms(&club, team, &game.players[index], today) else {
             continue;
@@ -126,7 +127,7 @@ fn sign_the_first_at(
         if let Some(signed) = sign(game, team, index, wage) {
             return Some(signed);
         }
-        club = ClubWageFacts::of(game, &team.id);
+        club = ClubWageFacts::of(game, &team.id, &ClubBooks::of(game));
     }
     None
 }

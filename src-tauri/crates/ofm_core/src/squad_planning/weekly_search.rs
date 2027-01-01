@@ -10,6 +10,7 @@ use super::filling_a_place::{
 };
 use super::is_a_lower_club;
 use super::signing_terms::wage_he_takes;
+use crate::club_books::ClubBooks;
 use crate::contract_wage_policy::{ClubWageFacts, WagePolicyVerdict};
 use crate::game::Game;
 use crate::player_tier::is_a_tier;
@@ -46,7 +47,7 @@ fn can_look(game: &Game, team: &Team) -> bool {
 /// its weakest senior in his group, or one who is A tier or can be.
 fn the_best_to_be_had(game: &Game, team: &Team) -> Option<(usize, u32)> {
     let today = game.clock.today();
-    let club = ClubWageFacts::of(game, &team.id);
+    let club = ClubWageFacts::of(game, &team.id, &ClubBooks::of(game));
     let weakest = MIN_PLAYERS_PER_GROUP
         .each_ref()
         .map(|(group, _)| weakest_senior(game, &team.id, group));
@@ -244,7 +245,7 @@ mod tests {
         game.teams[1].wage_budget = crate::finances::calc_wages(&game, "ai");
         let team = &game.teams[1];
         let keeper = found(&game, "free_keeper");
-        let club = ClubWageFacts::of(&game, "ai");
+        let club = ClubWageFacts::of(&game, "ai", &ClubBooks::of(&game));
         let ask = wage_he_takes(&club, team, keeper, game.clock.today()).unwrap();
         assert_eq!(
             club.verdict(team, keeper, ask),
