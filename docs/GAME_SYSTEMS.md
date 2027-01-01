@@ -361,11 +361,16 @@ The past of a save never changes: one from before this keeps the seasons it was 
 
 A world is built for 1 July of its year, or 1 June in a World Cup year. A club whose league opens earlier in the year sets the clock back to 30 days before its first league match, and a Brazilian club to 15 December. Each competition's calendar is then drawn again for that day (`world::rebuild_competitions_for_management_date`):
 
-- **A career that opens before the date its world was built on finds a country in last year's season while one of its leagues still has a round of it to play, and every other competition in this year's** (`world/season_under_way.rs`). An Argentine career for 2033 opens on 2 January, in the middle of England's season of 2032. Rounds are counted a week apart from the league's first day, before any match is moved.
-- A country's divisions and cups share its season. A cup of no country is in the season of its clubs.
-- A country with a league that opens within 30 days is in its pre-season, even if last year's rounds would run into it.
-- A season that is over by then stays over. Its league waits for the next one.
+- **A career that opens before the date its world was built on finds a country in last year's season while one of its leagues, or of those it exchanges clubs with, has more than 30 days of it to run, and every other competition in this year's** (`world/season_under_way.rs`). An Argentine career for 2033 opens on 2 January, in the middle of England's season of 2032. The days left are counted to the league's last weekly round, before any match is moved.
+- Countries exchange clubs when a league of one promotes or relegates into a league of the other. They share a season, because each waits for the other to finish before it renews.
+- A cup or a second division is in its country's season if it opens up to 90 days before the league, but not before May. A cup from January to April is in the next year, in the middle of that season. A cup of no country is in the season of its clubs.
+- A country with a league that opens within 30 days is in its pre-season, even if last year's rounds would run into it or it exchanges clubs with a country that is still playing.
+- A season that is over by then stays over. Its league waits for the next one and keeps its three played seasons, where a league still being played keeps two.
+- Only leagues played as a plain table count. A country whose one league is played in groups with a knockout waits for this year's season. Such a league is renewed only at the end of the manager's own season, so one that finished in spring would stand still until then.
+- The World Cup and its qualifying keep their dates.
 - A Brazilian career opens in December of the year before. Leagues that open from January to March are about to start their new season, and the others are in the one that began that year.
+
+A season that is played again replaces what an author wrote of it: the clubs' records and the awards. A player's authored career stays whole.
 
 A world that already holds results keeps its own date and calendar.
 
