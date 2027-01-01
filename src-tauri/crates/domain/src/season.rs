@@ -25,6 +25,9 @@ pub struct TransferWindowContext {
     pub closes_on: Option<String>,
     pub days_until_opens: Option<i64>,
     pub days_remaining: Option<i64>,
+    /// The day a deal agreed today is registered: today while the window is open, the day it opens
+    /// while it is shut. None when no day is known, and then no deal can be agreed.
+    pub deals_register_on: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, TS)]

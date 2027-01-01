@@ -439,6 +439,7 @@ describe("TransfersTab", (): void => {
       closes_on: null,
       days_until_opens: 12,
       days_remaining: null,
+      deals_register_on: "2027-01-01",
     };
 
     const updatedState = structuredClone(state);
@@ -515,6 +516,7 @@ describe("TransfersTab", (): void => {
       closes_on: null,
       days_until_opens: 12,
       days_remaining: null,
+      deals_register_on: "2027-01-01",
     };
     const updatedState = structuredClone(state);
     updatedState.players[0].transfer_offers = [
@@ -626,6 +628,7 @@ describe("TransfersTab", (): void => {
       closes_on: "2026-08-31",
       days_until_opens: null,
       days_remaining: null,
+      deals_register_on: null,
     };
 
     marketPlayers = state.players;

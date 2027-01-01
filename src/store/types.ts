@@ -810,6 +810,8 @@ export interface TransferWindowContextData {
   closes_on: string | null;
   days_until_opens: number | null;
   days_remaining: number | null;
+  /** The day a deal agreed today is registered; null when none can be. */
+  deals_register_on?: string | null;
 }
 
 export interface SeasonContextData {

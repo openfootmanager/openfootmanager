@@ -3,6 +3,7 @@ use crate::end_of_season::{
 };
 use crate::game::Game;
 use chrono::{Datelike, Duration, NaiveDate};
+use domain::date::Day;
 use domain::league::League;
 use domain::season::{SeasonContext, SeasonPhase, TransferWindowContext, TransferWindowStatus};
 
@@ -125,13 +126,17 @@ fn derive_transfer_window_context(
         (status, None, Some(remaining))
     };
 
-    TransferWindowContext {
+    let mut window = TransferWindowContext {
         status,
         opens_on: Some(format_date(opens_on)),
         closes_on: Some(format_date(closes_on)),
         days_until_opens,
         days_remaining,
-    }
+        deals_register_on: None,
+    };
+    window.deals_register_on =
+        crate::transfers::registration_day(&window, current_date.into()).map(Day::to_iso);
+    window
 }
 
 fn format_date(date: NaiveDate) -> String {
@@ -490,6 +495,49 @@ mod tests {
         );
         assert_eq!(context.transfer_window.days_until_opens, Some(290));
         assert_eq!(context.transfer_window.days_remaining, None);
+    }
+
+    /// The day a deal agreed on `today` is registered, in a league that opens on 1 August 2026:
+    /// its window runs from 2 July to 31 August.
+    fn deals_register_on(today: (i32, u32, u32)) -> Option<String> {
+        let opener = make_fixture("fx1", "2026-08-01", FixtureStatus::Scheduled, 1);
+        let game = make_game(today, Some(make_league(vec![opener])));
+        derive_season_context(&game)
+            .transfer_window
+            .deals_register_on
+    }
+
+    /// Given a transfer window that is shut and opens on 2 July
+    /// When season context is derived the day before
+    /// Then a deal agreed that day is registered on 2 July.
+    #[test]
+    fn a_deal_made_with_the_window_shut_is_registered_the_day_it_opens() {
+        assert_eq!(
+            deals_register_on((2026, 7, 1)).as_deref(),
+            Some("2026-07-02")
+        );
+    }
+
+    /// Given an open transfer window
+    /// When season context is derived
+    /// Then a deal agreed that day is registered the same day.
+    #[test]
+    fn a_deal_made_with_the_window_open_is_registered_the_same_day() {
+        assert_eq!(
+            deals_register_on((2026, 7, 10)).as_deref(),
+            Some("2026-07-10")
+        );
+    }
+
+    /// Given the last day of a transfer window
+    /// When season context is derived
+    /// Then a deal agreed that day is still registered the same day.
+    #[test]
+    fn a_deal_made_on_deadline_day_is_registered_the_same_day() {
+        assert_eq!(
+            deals_register_on((2026, 8, 31)).as_deref(),
+            Some("2026-08-31")
+        );
     }
 
     #[test]
