@@ -180,6 +180,14 @@ impl StayingSeniors {
         seniors[group] += 1;
         !can_spare_one(seniors, &player.position)
     }
+
+    /// Counts `player` among those who stay, as if he had his new contract already, so that the next
+    /// one is asked about with him there.
+    pub(crate) fn count_on(&mut self, team_id: &str, player: &Player) {
+        if !counts_as_staying(player, team_id, self.season_end) {
+            self.counts[group_index(&player.position)] += 1;
+        }
+    }
 }
 
 /// Whether `player` is `team_id`'s own senior, out on loan to another club, whose loan ends on or

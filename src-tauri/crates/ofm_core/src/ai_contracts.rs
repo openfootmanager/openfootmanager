@@ -94,7 +94,8 @@ fn contracts_running_down(
 }
 
 /// Each renewal spends room the next one may need, so protect the squad
-/// minimum first, then depth, then the strongest players. Equal claims go by id.
+/// minimum first, then depth, then the strongest players. Equal claims go by id. Only as many count
+/// for the minimum as it lacks: of two keepers for one place, the second waits his turn.
 pub(crate) fn order_renewals(
     game: &Game,
     team_id: &str,
@@ -105,16 +106,25 @@ pub(crate) fn order_renewals(
     use std::cmp::Reverse;
 
     if contracts.len() > 1 {
-        let staying = crate::squad_floor::StayingSeniors::of(game, team_id, club);
         contracts.sort_unstable_by_key(|&index| {
             let player = &game.players[index];
             (
-                !staying.club_needs_him(team_id, player),
                 !needed_for_depth(seniors, team_id, player),
                 Reverse(player.ovr),
                 player.id.as_str(),
             )
         });
+        let mut staying = crate::squad_floor::StayingSeniors::of(game, team_id, club);
+        let (needed, others): (Vec<usize>, Vec<usize>) =
+            contracts.iter().copied().partition(|&index| {
+                let player = &game.players[index];
+                let needed = staying.club_needs_him(team_id, player);
+                if needed {
+                    staying.count_on(team_id, player);
+                }
+                needed
+            });
+        contracts.copy_from_slice(&[needed, others].concat());
     }
 }
 
@@ -586,6 +596,41 @@ mod tests {
         assert_eq!(found(&game, "keeper").wage(), 8_000);
         assert_eq!(found(&game, "forward").contract_end(), Some("2029-06-30"));
         assert_eq!(found(&game, "forward").wage(), 1_000);
+    }
+
+    /// Given a club one keeper and one defender short of the minimum once the season ends, with two
+    /// expiring keepers who are both better than its expiring defender,
+    /// when it orders their renewals, then the second keeper comes after the defender.
+    #[test]
+    fn two_keepers_do_not_both_claim_the_one_place_the_minimum_lacks() {
+        let mut game = world();
+        game.players.retain(|p| {
+            !matches!(
+                p.id.as_str(),
+                "ai_Goalkeeper1" | "ai_Goalkeeper2" | "ai_Defender4" | "ai_Defender5"
+            )
+        });
+        for n in 0..5 {
+            let id = format!("cover{n}");
+            game.players
+                .push(player(&id, "ai", Position::Midfielder, 60, 26, 1_000));
+        }
+        for (id, position, ovr) in [
+            ("best_keeper", Position::Goalkeeper, 70),
+            ("second_keeper", Position::Goalkeeper, 65),
+            ("defender", Position::Defender, 50),
+        ] {
+            game.players.push(player(id, "ai", position, ovr, 27, 90));
+        }
+        let books = ClubBooks::of(&game);
+        let squad = SeniorSquad::of(&game, "ai", &books);
+
+        let order: Vec<&str> = contracts_running_down(&game, "ai", &books, today(), &squad)
+            .into_iter()
+            .map(|index| game.players[index].id.as_str())
+            .collect();
+
+        assert_eq!(order, ["best_keeper", "defender", "second_keeper"]);
     }
 
     /// Given room for one rise, a spare star forward and a third keeper needed for depth,
