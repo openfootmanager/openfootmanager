@@ -118,6 +118,12 @@ fn set_back(copy: &mut Game, year: i32) {
     copy.seed = stable_hash(&year.to_be_bytes(), past);
     copy.competitions
         .retain(|competition| !is_national_team_competition(competition));
+    for competition in &mut copy.competitions {
+        // A package can draw a cup's next round for the day of the last one. That day is over by
+        // then, and the round would never be played.
+        let gap_days = &mut competition.rules.knockout_round_gap_days;
+        *gap_days = (*gap_days).max(1);
+    }
     copy.national_teams.clear();
     // Nobody follows this season. An empty list would follow all of it, with an article per match.
     copy.active_competition_ids = vec!["none".to_string()];
@@ -267,6 +273,30 @@ mod tests {
 
         let played = play_on_a_copy(&world, LAST_SEASON);
 
+        assert_no_club_plays_twice_in_a_day(&played);
+    }
+
+    /// Given a world whose cups draw each round for the day of the one before, as a package's can
+    /// When its last season is played
+    /// Then every cup is played to its end, and no club plays twice on one day
+    #[test]
+    fn a_cup_without_days_between_its_rounds_is_played_to_its_end() {
+        let mut world = world();
+        for competition in &mut world.competitions {
+            competition.rules.knockout_round_gap_days = 0;
+        }
+
+        let played = play_on_a_copy(&world, LAST_SEASON);
+
+        for competition in &played.competitions {
+            let legs = league_table_legs(competition);
+            let completed = verify_completed_edition(competition, Some(legs));
+            assert!(completed.is_ok(), "{}: {completed:?}", competition.id);
+        }
+        assert_no_club_plays_twice_in_a_day(&played);
+    }
+
+    fn assert_no_club_plays_twice_in_a_day(played: &Game) {
         let mut matches = BTreeSet::new();
         for competition in &played.competitions {
             for fixture in &competition.fixtures {
