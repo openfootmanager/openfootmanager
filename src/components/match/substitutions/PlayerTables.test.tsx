@@ -53,14 +53,29 @@ const ELEVEN: EnginePlayerData[] = [
   player("f2", "Nkosi", "Forward", 75, 38),
 ];
 
+/** What the match says each of the eleven plays, in a 4-4-2 nobody moved a slot of. */
+const SLOT_POSITIONS: Record<string, string> = {
+  gk: "Goalkeeper",
+  d1: "LeftBack",
+  d2: "CenterBack",
+  d3: "CenterBack",
+  d4: "RightBack",
+  m1: "LeftMidfielder",
+  m2: "CentralMidfielder",
+  m3: "CentralMidfielder",
+  m4: "RightMidfielder",
+  f1: "Striker",
+  f2: "Striker",
+};
+
 const conditionFor = (id: string) =>
   id === "m1" ? status("Exhausted", "low") : status("Fresh", "good");
 
 function xiTable(overrides: Partial<ComponentProps<typeof XiTable>> = {}) {
   return render(
     <XiTable
-      formation="4-4-2"
       players={ELEVEN}
+      slotPositions={SLOT_POSITIONS}
       sentOff={[]}
       injuredOff={[]}
       conditionOf={conditionFor}
@@ -100,13 +115,32 @@ function benchTable(overrides: Partial<ComponentProps<typeof BenchTable>> = {}) 
 
 describe("XiTable", () => {
   /**
+   * Given a 4-4-2 whose manager has a centre midfielder play as a defensive midfielder
+   * When the table is drawn
+   * Then his row names the position he plays, and the other centre midfielder keeps his.
+   */
+  it("names the position of a slot the manager moved", () => {
+    xiTable({ slotPositions: { ...SLOT_POSITIONS, m2: "DefensiveMidfielder" } });
+
+    expect(screen.getByRole("button", { name: /Schulz/ })).toHaveAccessibleName(
+      /posAbbr\.DefensiveMidfielder/,
+    );
+    expect(screen.getByRole("button", { name: /#8, Midfielder/ })).toHaveAccessibleName(
+      /posAbbr\.CentralMidfielder/,
+    );
+  });
+
+  /**
    * Given the keeper was sent off and a reserve goalkeeper took the striker's place
    * When the table is drawn
-   * Then he is a goalkeeper in the striker's slot: the engine's position, not the slot's label.
+   * Then he is a goalkeeper in the striker's slot, as the match says.
    */
   it("labels a goalkeeper who came on for a striker as a goalkeeper", () => {
     const reserve = player("rk", "Reserve", "Goalkeeper", 59, 100);
-    xiTable({ players: [...ELEVEN.slice(0, 10), reserve] });
+    xiTable({
+      players: [...ELEVEN.slice(0, 10), reserve],
+      slotPositions: { ...SLOT_POSITIONS, rk: "Goalkeeper" },
+    });
 
     const row = screen.getByRole("button", { name: /Reserve/ });
     expect(row.getAttribute("aria-label")).toContain("common.posAbbr.Goalkeeper");

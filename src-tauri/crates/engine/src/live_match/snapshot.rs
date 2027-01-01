@@ -142,6 +142,8 @@ impl LiveMatchState {
             away_stats,
             home_admitted_roles: self.admitted_roles(Side::Home),
             away_admitted_roles: self.admitted_roles(Side::Away),
+            home_slot_positions: HashMap::new(),
+            away_slot_positions: HashMap::new(),
             home_needs_keeper: self.needs_a_keeper(Side::Home),
             away_needs_keeper: self.needs_a_keeper(Side::Away),
             home_can_come_on: self.can_come_on(Side::Home),

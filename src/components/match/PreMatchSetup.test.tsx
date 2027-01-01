@@ -306,7 +306,77 @@ describe("PreMatchSetup opponent scout panel", () => {
   });
 });
 
+describe("PreMatchSetup positions", () => {
+  const LINES = [
+    "Goalkeeper",
+    ...Array<string>(4).fill("Defender"),
+    ...Array<string>(4).fill("Midfielder"),
+    ...Array<string>(2).fill("Forward"),
+  ];
+  const eleven = (side: string) =>
+    LINES.map((position, index) =>
+      enginePlayer({ id: `${side}-${index}`, name: `${side} ${index}`, position }),
+    );
+
+  /** Both sides in a 4-4-2, where the match has each side's sixth man in a slot somebody moved. */
+  function renderWithMovedSlots() {
+    const raw = snapshot(eleven("Away")) as {
+      home_team: { players: Record<string, unknown>[] };
+      away_team: { formation: string };
+      [field: string]: unknown;
+    };
+    raw.home_team.players = eleven("Home");
+    raw.away_team.formation = "4-4-2";
+    raw.home_slot_positions = { "Home-6": "DefensiveMidfielder" };
+    raw.away_slot_positions = { "Away-6": "AttackingMidfielder" };
+    render(
+      <PreMatchSetup
+        snapshot={raw as unknown as MatchSnapshot}
+        gameState={gameState() as unknown as GameStateData}
+        userSide="Home"
+        onStart={vi.fn()}
+        onUpdateSnapshot={vi.fn()}
+      />,
+    );
+  }
+
+  /**
+   * Given a match that has a centre midfielder in defensive midfield, where his manager moved him
+   * When the pre-match pitch is shown
+   * Then his token says defensive midfielder and offers that position's roles.
+   */
+  it("shows a moved slot's position and roles on the manager's pitch", () => {
+    renderWithMovedSlots();
+
+    const token = within(screen.getByRole("button", { name: "Home 6" }));
+    expect(token.getByText("DM")).toBeInTheDocument();
+    expect(token.queryByText("CM")).not.toBeInTheDocument();
+    expect(token.getByRole("option", { name: "AnchorMan" })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("button", { name: "Home 7" })).getByText("CM"),
+    ).toBeInTheDocument();
+  });
+
+  /**
+   * Given the same match, with an opponent in attacking midfield
+   * When the opponent's pitch is shown
+   * Then it names that position too.
+   */
+  it("shows the opponent's slots as the match has them", () => {
+    renderWithMovedSlots();
+    expect(screen.queryByText("AM")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Away FC/ }));
+
+    expect(screen.getByText("AM")).toBeInTheDocument();
+  });
+});
+
 describe("PreMatchSetup auto-select", () => {
+  /** The store while the screen shows career `token`, with a manager who has no club to grade. */
+  const inCareer = (token: number) =>
+    ({ career_token: token, manager: { team_id: null }, players: [] }) as unknown as GameStateData;
+
   /**
    * Given a lineup that needs two swaps, asked for while the screen shows career 7
    * When the screen comes to show career 8 between the two swaps
@@ -315,13 +385,13 @@ describe("PreMatchSetup auto-select", () => {
   it("sends every swap with the token of the career it was asked in", async () => {
     const mockedInvoke = vi.mocked(invoke);
     mockedInvoke.mockReset();
-    useGameStore.setState({ gameState: { career_token: 7 } as unknown as GameStateData });
+    useGameStore.setState({ gameState: inCareer(7) });
     let swaps = 0;
     mockedInvoke.mockImplementation(async (command: string) => {
       if (command === "apply_match_command") {
         swaps += 1;
         if (swaps === 1) {
-          useGameStore.setState({ gameState: { career_token: 8 } as unknown as GameStateData });
+          useGameStore.setState({ gameState: inCareer(8) });
         }
         return snapshot();
       }

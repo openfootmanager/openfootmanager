@@ -340,11 +340,13 @@ impl LiveMatchSession {
         Ok(results)
     }
 
-    /// The match as the user may see it. Of the shootout orders, only the user's own side's is
-    /// filled in: the opponent's stays hidden until each kick is taken, and a match between two
-    /// other clubs shows neither.
+    /// The match as the user may see it, with the position each starter plays. Of the shootout
+    /// orders, only the user's own side's is filled in: the opponent's stays hidden until each kick
+    /// is taken, and a match between two other clubs shows neither.
     pub fn snapshot(&self) -> MatchSnapshot {
         let mut snapshot = self.match_state.snapshot();
+        snapshot.home_slot_positions = self.slot_position_names(Side::Home);
+        snapshot.away_slot_positions = self.slot_position_names(Side::Away);
         if let (Some(shootout), Some(side)) = (snapshot.penalty_shootout.as_mut(), self.user_side) {
             let own_order = self.match_state.shootout_order(side);
             match side {
@@ -452,6 +454,21 @@ impl LiveMatchSession {
         let index = team.players.iter().position(|p| p.id == player_id)?;
         let slot = self.slots_of(side).get(index)?.clone();
         Some(slot_at_simulated_line(&slot, team.players[index].position))
+    }
+
+    /// The name of the position each of `side`'s eleven plays, by player id: `slot_of` for all.
+    fn slot_position_names(&self, side: Side) -> HashMap<String, String> {
+        let slots = self.slots_of(side);
+        self.match_state
+            .team(side)
+            .players
+            .iter()
+            .zip(&slots)
+            .map(|(player, slot)| {
+                let position = slot_at_simulated_line(slot, player.position);
+                (player.id.clone(), format!("{position:?}"))
+            })
+            .collect()
     }
 
     /// After a swap before kick-off, the newcomer plays at the familiarity of the slot he took,
@@ -2330,6 +2347,94 @@ mod tests {
                 (in_the_slot - OUT_OF_POSITION).abs() < 1e-12,
                 "{in_the_slot}"
             );
+        }
+
+        /// The user's match, whose manager has his left centre midfielder (slot 6) play as a
+        /// defensive midfielder.
+        fn with_a_moved_midfielder() -> Game {
+            let mut game = the_users_league_match();
+            let mut slots = formation_slots("4-4-2");
+            slots[6] = Position::DefensiveMidfielder;
+            game.teams[0].slot_positions = slots;
+            game
+        }
+
+        /// Given a match of a manager who moved a centre midfielder to defensive midfield
+        /// When it waits at kick-off, and when somebody comes on for that player in play
+        /// Then the snapshot has him, and then his substitute, as a defensive midfielder
+        #[test]
+        fn the_snapshot_names_a_moved_slot_before_the_match_and_after_a_substitution() {
+            let mut game = with_a_moved_midfielder();
+            let mut session = waiting_at_kick_off(&mut game);
+
+            let waiting = session.snapshot().home_slot_positions;
+            assert_eq!(waiting["user-xi6"], "DefensiveMidfielder");
+            assert_eq!(waiting["user-xi7"], "CentralMidfielder");
+            assert_eq!(waiting.len(), 11);
+
+            session.step().expect("the match kicks off");
+            session
+                .apply_command(MatchCommand::Substitute {
+                    side: Side::Home,
+                    player_off_id: "user-xi6".to_string(),
+                    player_on_id: "user-full-back".to_string(),
+                })
+                .expect("the substitution is valid");
+
+            let in_play = session.snapshot().home_slot_positions;
+            assert_eq!(in_play["user-full-back"], "DefensiveMidfielder");
+            assert!(!in_play.contains_key("user-xi6"));
+        }
+
+        /// Given the same match in play
+        /// When the manager changes to a 4-3-3 and back to the 4-4-2
+        /// Then each time every starter plays his slot of the new shape, and the move is gone
+        #[test]
+        fn the_snapshot_names_the_new_shapes_slots_after_a_change_in_play() {
+            let mut game = with_a_moved_midfielder();
+            let mut session = waiting_at_kick_off(&mut game);
+            session.step().expect("the match kicks off");
+
+            for shape in ["4-3-3", "4-4-2"] {
+                session
+                    .apply_command(MatchCommand::ChangeFormation {
+                        side: Side::Home,
+                        formation: shape.to_string(),
+                    })
+                    .expect("the shape is valid");
+
+                let snapshot = session.snapshot();
+                for (starter, slot) in snapshot
+                    .home_team
+                    .players
+                    .iter()
+                    .zip(formation_slots(shape))
+                {
+                    assert_eq!(
+                        snapshot.home_slot_positions[&starter.id],
+                        format!("{slot:?}"),
+                        "{} in the {shape}",
+                        starter.id
+                    );
+                }
+            }
+        }
+
+        /// Given an opponent whose club still holds a move from a manager who has left
+        /// When the match waits at kick-off
+        /// Then the snapshot has the opponent in its formation's own slots, which are what it plays
+        #[test]
+        fn the_snapshot_names_the_slots_the_opponent_plays() {
+            let mut game = the_users_league_match();
+            let mut slots = formation_slots("4-4-2");
+            slots[6] = Position::DefensiveMidfielder;
+            game.teams[1].slot_positions = slots;
+
+            let snapshot = waiting_at_kick_off(&mut game).snapshot();
+
+            let sixth = &snapshot.away_team.players[6].id;
+            assert_eq!(snapshot.away_slot_positions[sixth], "CentralMidfielder");
+            assert_eq!(snapshot.away_slot_positions.len(), 11);
         }
 
         /// Given a match waiting at kick-off in a 4-4-2

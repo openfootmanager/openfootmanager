@@ -6,7 +6,7 @@
 // its rows. Every figure's band and tone is the backend's; nothing here compares a number.
 import { CONTRAST_BOOKING, CONTRAST_ROW_EDGE } from "../../ui/contrast";
 import { Activity, LogOut } from "lucide-react";
-import { useMemo, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { useMoraleFact } from "./useMoraleFact";
@@ -15,7 +15,6 @@ import { useRatingTiers } from "../../../hooks/useRatingTiers";
 import type { ConditionStatus } from "../../../store/types";
 import { resolveBackendText } from "../../../utils/backendI18n";
 import {
-  buildPitchRows,
   translatePositionAbbreviation,
   translatePositionLabel,
 } from "../../squad/SquadTab.helpers";
@@ -172,9 +171,10 @@ function TableCard({
 }
 
 export interface XiTableProps {
-  formation: string;
   /** The eleven, in the engine's slot order. */
   players: EnginePlayerData[];
+  /** The position each of them plays, by player id, as the match has it. */
+  slotPositions: Record<string, string>;
   sentOff: string[];
   /** Off the pitch injured: unlike a player sent off, one of them can still be replaced. */
   injuredOff: string[];
@@ -190,8 +190,8 @@ export interface XiTableProps {
 }
 
 export function XiTable({
-  formation,
   players,
+  slotPositions,
   sentOff,
   injuredOff,
   conditionOf,
@@ -206,10 +206,6 @@ export function XiTable({
   const { t } = useTranslation();
   const tierOf = useRatingTiers();
   const rowName = useRowName();
-  const slotPositions = useMemo(
-    () => buildPitchRows(formation).flatMap((row) => row.positions),
-    [formation],
-  );
   const selectedIndex = players.findIndex((player) => player.id === selectedId);
   const roving = useRovingRows(
     players.map((player) => sentOff.includes(player.id)),
@@ -237,12 +233,7 @@ export function XiTable({
         {players.map((player, index) => {
           const status = conditionOf(player.id);
           const number = numberOf(player.id);
-          // A reserve goalkeeper who came on for an outfielder keeps the engine's Goalkeeper
-          // position in that outfielder's slot: the slot's label would name him a striker.
-          const slot =
-            player.position === "Goalkeeper"
-              ? player.position
-              : (slotPositions[index] ?? player.position);
+          const slot = slotPositions[player.id] ?? player.position;
           const abbreviation = translatePositionAbbreviation(t, slot);
           const replacement = comingOn[player.id];
           const booked = (yellows[player.id] ?? 0) > 0;

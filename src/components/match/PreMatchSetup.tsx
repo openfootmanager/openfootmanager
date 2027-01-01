@@ -17,18 +17,14 @@ import { useConditionBands } from "../../hooks/useConditionBands";
 import { getSetPieceStats } from "./SetPieceSelector";
 import { FormationPitch } from "./FormationPitch";
 import { makeTeamFallback } from "./helpers";
-import {
-  isPlayerExactForSlot,
-  isPlayerOutOfPosition,
-  translatePositionAbbreviation,
-} from "../squad/SquadTab.helpers";
+import { getSquadTacticalFit, translatePositionAbbreviation } from "../squad/SquadTab.helpers";
 import { PhaseBlueprintPanel } from "../tactics/PhaseBlueprintPanel";
 import { setPlayerRole, setTacticsPhase } from "../../services/squadService";
 import { getRoleOptions } from "../../lib/playerRoles";
 import type { PlayerRole, TacticsPhaseSettings } from "../../store/types";
 import { PitchToken, Select, TeamLogo, ThemeToggle, type PitchFitTone, toneTextClass } from "../ui";
 import { ChevronRight, Crown, Footprints, CornerDownRight, CircleDot, Wand2 } from "lucide-react";
-import { naturalPositionOf } from "../../lib/positions";
+import { useFamiliarity } from "../../hooks/useFamiliarity";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import { currentCareerToken, invokeForCareer } from "../../services/careerInvoke";
 
@@ -53,6 +49,7 @@ export default function PreMatchSetup({
   const conditionOf = useConditionBands();
   const { t } = useTranslation();
   const positionTable = usePositionTable();
+  const familiarity = useFamiliarity();
   const [selectedStarterId, setSelectedStarterId] = useState<string | null>(null);
   const [isAutoSelecting, setIsAutoSelecting] = useState(false);
   const [activeTab, setActiveTab] = useState<"team" | "opponent">("team");
@@ -93,6 +90,10 @@ export default function PreMatchSetup({
   const userTeam = userSide === "Home" ? homeTeam : awayTeam;
   const oppTeam = userSide === "Home" ? awayTeam : homeTeam;
   const userSetPieces = userSide === "Home" ? snapshot.home_set_pieces : snapshot.away_set_pieces;
+  const [userSlotPositions, oppSlotPositions] =
+    userSide === "Home"
+      ? [snapshot.home_slot_positions, snapshot.away_slot_positions]
+      : [snapshot.away_slot_positions, snapshot.home_slot_positions];
 
   const homeFullTeam = gameState.teams.find((t) => t.id === homeTeam.id);
   const awayFullTeam = gameState.teams.find((t) => t.id === awayTeam.id);
@@ -131,21 +132,12 @@ export default function PreMatchSetup({
     focused = false,
   ) => {
     const sp = storeById.get(player.id);
-    // With a granular slot (slot-aligned pitch), grade fit exactly like the
-    // tactics board; otherwise fall back to the coarse group comparison.
-    const fit: PitchFitTone = !sp
-      ? "exact"
-      : slotPosition
-        ? isPlayerExactForSlot(sp, slotPosition)
-          ? "exact"
-          : isPlayerOutOfPosition(sp, slotPosition, positionTable)
-            ? "out"
-            : "adapted"
-        : // Until the table arrives every group is unknown and would read as out of position.
-          !positionTable.loaded || positionTable.groupOf(naturalPositionOf(sp)) === player.position
-          ? "exact"
-          : "out";
     const displayPosition = slotPosition ?? player.position;
+    // The backend's grade, as on the tactics board; until it arrives there is no verdict to draw.
+    const grade = sp
+      ? getSquadTacticalFit(sp, displayPosition, positionTable, familiarity)
+      : "natural";
+    const fit: PitchFitTone = grade === "natural" ? "exact" : (grade ?? "empty");
     return (
       <div
         className={`${isSelected ? CONTRAST_TOKEN : ""} flex w-24 flex-col items-center gap-0.5 rounded-xl px-1 py-1 ${
@@ -495,6 +487,7 @@ export default function PreMatchSetup({
         <FormationPitch
           formation={userTeam.formation}
           players={userTeam.players}
+          slotPositions={userSlotPositions}
           selectedId={selectedStarterId}
           onPlayerClick={(id) => setSelectedStarterId(id === selectedStarterId ? null : id)}
           renderToken={(p, { isSelected, slotPosition, descriptionId, focused }) =>
@@ -535,6 +528,7 @@ export default function PreMatchSetup({
           <FormationPitch
             formation={oppTeam.formation}
             players={oppTeam.players}
+            slotPositions={oppSlotPositions}
             renderToken={(p, { slotPosition }) => renderOppToken(p, slotPosition)}
             className="aspect-[5/7] h-full max-h-full w-auto max-w-full"
           />
