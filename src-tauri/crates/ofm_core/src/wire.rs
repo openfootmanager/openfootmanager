@@ -377,8 +377,7 @@ pub(crate) struct ReaderCompetition<'a> {
     #[serde(flatten)]
     league: ReaderLeague<'a>,
     zones: crate::promotion::TableZones,
-    /// Every region that has to be followed for this competition to be: those it names, and its
-    /// own when it is domestic or regional.
+    /// Every region that has to be followed for this competition to be: its own and those it names.
     needed_region_ids: Vec<String>,
     /// Whether its current edition has not started, is running or is finished.
     edition_status: crate::end_of_season::EditionStatus,
@@ -399,7 +398,7 @@ pub(crate) fn competitions_for_reader<S: Serializer>(
         seq.serialize_element(&ReaderCompetition {
             league: ReaderLeague::of(league, &view),
             zones,
-            needed_region_ids: crate::world::regions_to_follow(league),
+            needed_region_ids: crate::world::competition_required_region_ids(league),
             edition_status: crate::end_of_season::edition_status(league),
         })?;
     }

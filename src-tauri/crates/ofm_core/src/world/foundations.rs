@@ -174,17 +174,6 @@ fn fill_missing_choices(game: &mut Game) {
     }
 }
 
-// Game::follows_competition checks the competition's own region even for a continental cup.
-pub(crate) fn regions_to_follow(competition: &League) -> Vec<String> {
-    let mut regions = competition_required_region_ids(competition);
-    if let Some(own) = &competition.region_id
-        && let Err(index) = regions.binary_search(own)
-    {
-        regions.insert(index, own.clone());
-    }
-    regions
-}
-
 fn initial_following(
     competitions: &[League],
     suggested_regions: &[String],
@@ -219,7 +208,7 @@ fn initial_following(
     regions.extend(
         chosen
             .iter()
-            .flat_map(|competition| regions_to_follow(competition)),
+            .flat_map(|competition| competition_required_region_ids(competition)),
     );
     let ids = chosen
         .into_iter()
@@ -399,7 +388,7 @@ pub fn resolve_simulation_scope(
         .iter()
         .filter(|competition| followed_competition_ids.contains(&competition.id))
     {
-        followed_region_ids.extend(regions_to_follow(competition));
+        followed_region_ids.extend(competition_required_region_ids(competition));
     }
 
     let mut resolved_region_ids: Vec<String> = followed_region_ids.into_iter().collect();

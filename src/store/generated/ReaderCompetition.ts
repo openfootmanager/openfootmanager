@@ -15,8 +15,7 @@ import type { TransferRumour } from "./TransferRumour";
 
 export type ReaderCompetition = { zones: TableZones, 
 /**
- * Every region that has to be followed for this competition to be: those it names, and its
- * own when it is domestic or regional.
+ * Every region that has to be followed for this competition to be: its own and those it names.
  */
 needed_region_ids: Array<string>, 
 /**

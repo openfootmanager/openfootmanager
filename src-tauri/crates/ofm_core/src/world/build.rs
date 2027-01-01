@@ -484,14 +484,16 @@ mod tests {
         assert!(!game.follows_competition(competition(&game, "west")));
     }
 
-    /// Given a career following one other league, when the club joins a later cup,
-    /// then that cup and the region it needs join the existing choices.
+    /// Given a career following one other league, when the club joins a later continental cup,
+    /// then that cup and its region join the existing choices.
     #[test]
     fn a_later_cup_still_follows_the_club() {
         let mut game = choose_home(package_game(2031, &[], &["east"]), CareerScope::default());
         let mut cup = competition(&game, "cup").clone();
         cup.id = "later".into();
-        cup.required_region_ids = vec!["africa".into()];
+        cup.scope = domain::league::CompetitionScope::Continental;
+        cup.country_id = None;
+        cup.region_id = Some("africa".into());
         game.competitions.push(cup);
         crate::end_of_season::refresh_user_competition_scope(&mut game);
         assert_following(
