@@ -424,9 +424,9 @@ mod tests {
             .map(|options| options.start_year)
         };
 
-        assert_eq!(opens_in(9000), Ok(9000));
+        assert_eq!(opens_in(2999), Ok(2999));
         assert_eq!(
-            opens_in(9001),
+            opens_in(3000),
             Err("be.error.createManager.invalidStartYear".to_string())
         );
     }

@@ -573,9 +573,9 @@ mod tests {
     /// with an ordinary start year asked for, then it is refused.
     #[test]
     fn a_snapshot_cannot_bring_a_year_past_the_last_start_year() {
-        assert_eq!(clock_of_a_snapshot(9000, None), Ok(9000));
+        assert_eq!(clock_of_a_snapshot(2999, None), Ok(2999));
         assert_eq!(
-            clock_of_a_snapshot(9001, None),
+            clock_of_a_snapshot(3000, None),
             Err("be.error.createManager.invalidStartYear".to_string())
         );
     }
