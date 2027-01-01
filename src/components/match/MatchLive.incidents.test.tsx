@@ -6,15 +6,19 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { ThemeProvider } from "../../context/ThemeContext";
 import { i18nReady } from "../../i18n";
 import type { GameStateData } from "../../store/gameStore";
-import { emptyTeamStats } from "../../test-utils/teamStats";
+import {
+  ELEVEN,
+  event,
+  KEEPER,
+  NKOSI,
+  PLAYING,
+  RESERVE,
+  SCHULZ,
+  SECOND_RESERVE,
+  STEVENS,
+} from "../../test-utils/liveMatchIncidents";
 import MatchLive from "./MatchLive";
-import type {
-  EnginePlayerData,
-  MatchEvent,
-  MatchIncident,
-  MatchSnapshot,
-  MinuteResult,
-} from "./types";
+import type { EnginePlayerData, MatchIncident, MatchSnapshot, MinuteResult } from "./types";
 
 const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
@@ -49,89 +53,6 @@ Object.defineProperty(window, "matchMedia", {
     removeEventListener: vi.fn(),
     dispatchEvent: vi.fn(),
   })),
-});
-
-const player = (id: string, name: string, position: string) =>
-  ({
-    id,
-    name,
-    position,
-    ovr: 60,
-    condition: 80,
-    role: "Standard",
-    handling: 12,
-    reflexes: 21,
-    positioning: 43,
-  }) as EnginePlayerData;
-
-const KEEPER = player("gk", "Keeper", "Goalkeeper");
-const STOPPER = player("d1", "Stopper", "Defender");
-const SCHULZ = player("m1", "Schulz", "Midfielder");
-const NKOSI = player("f1", "Nkosi", "Forward");
-const ELEVEN = [
-  KEEPER,
-  STOPPER,
-  ...["d2", "d3", "d4"].map((id) => player(id, `Back ${id}`, "Defender")),
-  SCHULZ,
-  ...["m2", "m3", "m4"].map((id) => player(id, `Mid ${id}`, "Midfielder")),
-  NKOSI,
-  player("f2", "Front f2", "Forward"),
-];
-const RESERVE = player("b1", "Barbosa", "Goalkeeper");
-const SECOND_RESERVE = player("b2", "Maes", "Goalkeeper");
-const STEVENS = player("b3", "Stevens", "Midfielder");
-const TAKERS = { free_kick_taker: null, corner_taker: null, penalty_taker: null, captain: null };
-
-const PLAYING: MatchSnapshot = {
-  phase: "FirstHalf",
-  current_minute: 30,
-  home_score: 0,
-  away_score: 0,
-  possession: "Home",
-  ball_zone: "Midfield",
-  home_team: {
-    id: "home",
-    name: "Home FC",
-    formation: "4-4-2",
-    play_style: "Balanced",
-    players: ELEVEN,
-  },
-  away_team: {
-    id: "away",
-    name: "Away FC",
-    formation: "4-4-2",
-    play_style: "Balanced",
-    players: [],
-  },
-  home_bench: [RESERVE, STEVENS],
-  away_bench: [],
-  home_possession_pct: 50,
-  away_possession_pct: 50,
-  events: [],
-  home_subs_made: 0,
-  away_subs_made: 0,
-  max_subs: 5,
-  home_set_pieces: TAKERS,
-  away_set_pieces: TAKERS,
-  substitutions: [],
-  allows_extra_time: false,
-  home_stats: emptyTeamStats(),
-  away_stats: emptyTeamStats(),
-  home_yellows: {},
-  away_yellows: {},
-  sent_off: [],
-  injured_off: [],
-  home_needs_keeper: false,
-  home_can_come_on: [RESERVE.id, STEVENS.id],
-};
-
-const event = (event_type: string, player_id: string | null, minute = 31): MatchEvent => ({
-  minute,
-  event_type,
-  side: "Home",
-  zone: "Midfield",
-  player_id,
-  secondary_player_id: null,
 });
 
 const GAME = {
