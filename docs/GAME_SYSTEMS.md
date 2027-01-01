@@ -782,8 +782,10 @@ for next season does not delay them. The cup brackets keep their own renewal dat
 that exchange clubs wait for one another. If the manager follows one of them, both wait for the
 end-of-season screen. The same rule applies while the manager is out of work.
 
-Each league records awards and credits managers when it enters the archive. A split division
-pays one prize after both halves. The clubs get their new budgets, promotion and relegation
+Each league records awards and credits managers when it enters the archive. The player's own
+record takes his club's leagues at his season's end. Each half of a split division counts on a
+manager's record, and winning one is a trophy, but the division pays one prize after both halves.
+The clubs get their new budgets, promotion and relegation
 take effect and the next league fixtures are drawn for the usual opening dates, at least 28
 days away. An older save with a finished country waiting closes it on the first day played.
 Only the figures for the closed leagues are cleared. Career rows and season totals still turn

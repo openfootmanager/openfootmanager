@@ -480,7 +480,7 @@ pub fn process_end_of_season(game: &mut Game) -> EndOfSeasonSummary {
         world_year::pass_on_to_the_anniversary(game, &closing);
     }
 
-    board::review_user_manager(game, &report);
+    board::review_user_manager(game, &report, &closing);
     season_report::publish_awards(game, shows_a_league, awards_article, &closing);
     board::close_forecasts_and_renew_budgets(game, season, &finishing_clubs);
 
