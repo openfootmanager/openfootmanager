@@ -3,6 +3,7 @@ use crate::game::Game;
 use crate::season_awards::final_season_awards;
 use domain::league::{FixtureStatus, StandingEntry};
 use domain::news::NewsArticle;
+use std::collections::HashSet;
 
 pub(super) struct SeasonReport {
     pub summary: EndOfSeasonSummary,
@@ -112,11 +113,14 @@ pub(super) fn publish_awards(
     game: &mut Game,
     shows_a_league: bool,
     awards_article: Option<NewsArticle>,
+    closing: &HashSet<String>,
 ) {
     // A press conference about a match that stays in the game (a cup with a tie still
     // to play) must stay too. Its article stops a second one.
     let mut news = std::mem::take(&mut game.news);
-    news.retain(|article| crate::news::press_conference::is_about_a_kept_match(game, article));
+    news.retain(|article| {
+        crate::news::press_conference::is_about_a_kept_match(game, article, closing)
+    });
     game.news = news;
 
     // The ceremony is of the user's league, so a manager who follows none has none to read.

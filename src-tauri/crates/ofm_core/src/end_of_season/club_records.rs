@@ -1,4 +1,4 @@
-use super::{is_league_season_ended, ladder_rungs};
+use super::{division_roster, ladder_rungs};
 use crate::game::Game;
 use domain::date::Day;
 use domain::league::{League, StandingEntry};
@@ -15,8 +15,9 @@ pub(super) fn record_results_and_pay_prizes(
     game: &mut Game,
     user_team_id: &str,
     last_fixture_date: &str,
+    closing: &HashSet<String>,
 ) -> PrizePayments {
-    let divisions = division_standings_with_tiers(game);
+    let divisions = division_standings_with_tiers(game, closing);
     let user_division_tier = divisions
         .iter()
         .find(|division| {
@@ -63,17 +64,8 @@ pub(super) fn record_results_and_pay_prizes(
                 user_prize_posted = true;
             }
             if let Some(team) = game.teams.iter_mut().find(|t| t.id == team_id) {
-                team.history.push(TeamSeasonRecord {
-                    season,
-                    league_position: position,
-                    played: standing.played,
-                    won: standing.won,
-                    drawn: standing.drawn,
-                    lost: standing.lost,
-                    goals_for: standing.goals_for,
-                    goals_against: standing.goals_against,
-                    competition_id: competition_id.clone(),
-                });
+                team.history
+                    .push(season_record(standing, position, season, &competition_id));
                 team.form.clear();
 
                 if prize_posted {
@@ -100,6 +92,26 @@ pub(super) fn record_results_and_pay_prizes(
         user_division_tier,
         user_prize_posted,
         renewed_envelope_clubs,
+    }
+}
+
+/// What a club keeps of the season it ended in `league_position` of the league `competition_id`.
+pub(crate) fn season_record(
+    standing: &StandingEntry,
+    league_position: u32,
+    season: u32,
+    competition_id: &str,
+) -> TeamSeasonRecord {
+    TeamSeasonRecord {
+        season,
+        league_position,
+        played: standing.played,
+        won: standing.won,
+        drawn: standing.drawn,
+        lost: standing.lost,
+        goals_for: standing.goals_for,
+        goals_against: standing.goals_against,
+        competition_id: competition_id.to_string(),
     }
 }
 
@@ -153,14 +165,14 @@ pub(super) fn division_prize_money(position: u32, tier: u32) -> i64 {
 
 /// A division whose season has just been played out: its final table, how far
 /// down its own pyramid it sits, and the season it belongs to.
-struct FinishedDivision {
-    competition_id: String,
-    standings: Vec<StandingEntry>,
+pub(crate) struct FinishedDivision {
+    pub(crate) competition_id: String,
+    pub(crate) standings: Vec<StandingEntry>,
     tier: u32,
-    season: u32,
+    pub(crate) season: u32,
 }
 
-/// Final standings for every league-table competition that has finished,
+/// Final standings for every league-table competition that is closing,
 /// falling back to the legacy single league.
 ///
 /// Tier is the division's rank among *all* the leagues sharing a country,
@@ -172,7 +184,10 @@ struct FinishedDivision {
 /// Each division also carries its own season. The caller used to stamp every
 /// record with the *user's* season, which mislabels a foreign league running on
 /// another calendar: its 2034 results were recorded as 2035.
-fn division_standings_with_tiers(game: &Game) -> Vec<FinishedDivision> {
+pub(crate) fn division_standings_with_tiers(
+    game: &Game,
+    closing: &HashSet<String>,
+) -> Vec<FinishedDivision> {
     if game.competitions.is_empty() {
         return game
             .league
@@ -186,9 +201,14 @@ fn division_standings_with_tiers(game: &Game) -> Vec<FinishedDivision> {
             .collect();
     }
 
-    let mut divisions: Vec<FinishedDivision> = ladder_rungs(game)
+    let rungs = ladder_rungs(game);
+    let replaced = halves_replaced_by_the_next_season(game, &rungs, closing);
+    let mut divisions: Vec<FinishedDivision> = rungs
         .into_iter()
-        .filter(|(_, league)| is_league_season_ended(league)) // ranked, but nothing to pay out or record yet
+        .chain(replaced)
+        // Ranked, but nothing to pay out or record yet.
+        .filter(|(_, league)| closing.contains(&league.id))
+        .filter(|(_, league)| !another_half_is_to_come(game, league, closing))
         .map(|(tier, league)| FinishedDivision {
             competition_id: league.id.clone(),
             standings: league.sorted_standings(),
@@ -198,7 +218,7 @@ fn division_standings_with_tiers(game: &Game) -> Vec<FinishedDivision> {
         .collect();
     let standalone = standalone_leagues(game);
     for league in standalone {
-        if !is_league_season_ended(league) {
+        if !closing.contains(&league.id) {
             continue;
         }
         divisions.push(FinishedDivision {
@@ -209,6 +229,48 @@ fn division_standings_with_tiers(game: &Game) -> Vec<FinishedDivision> {
         });
     }
     divisions
+}
+
+fn is_other_half(half: &League, table: &League) -> bool {
+    table.id != half.id
+        && table.country_id == half.country_id
+        && !half.participant_ids.is_empty()
+        && crate::world::ladder::is_ladder_table(table)
+        && division_roster(table) == division_roster(half)
+}
+
+/// The year of a split season is paid when its last half closes.
+fn another_half_is_to_come(game: &Game, half: &League, closing: &HashSet<String>) -> bool {
+    game.competitions.iter().any(|table| {
+        table.season == half.season && !closing.contains(&table.id) && is_other_half(half, table)
+    })
+}
+
+/// In careers begun when the halves overlapped, the opening half of the next season has taken the
+/// closing half's rung by the time it ends. The closing half still owes the year's prizes, unless
+/// both end the same season, as they do for a manager in that country: a season pays once.
+fn halves_replaced_by_the_next_season<'a>(
+    game: &'a Game,
+    rungs: &[(u32, &'a League)],
+    closing: &HashSet<String>,
+) -> Vec<(u32, &'a League)> {
+    let ends_now = |table: &&League| {
+        crate::world::ladder::is_ladder_table(table) && closing.contains(&table.id)
+    };
+    game.competitions
+        .iter()
+        .filter(ends_now)
+        .filter_map(|table| {
+            rungs
+                .iter()
+                .find(|(_, rung)| {
+                    rung.season > table.season
+                        && !closing.contains(&rung.id)
+                        && is_other_half(table, rung)
+                })
+                .map(|(tier, _)| (*tier, table))
+        })
+        .collect()
 }
 
 /// The leagues that belong to no country, each its own top flight.

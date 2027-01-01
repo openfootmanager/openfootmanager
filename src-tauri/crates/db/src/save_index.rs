@@ -2149,6 +2149,7 @@ mod tests {
                 days_since_last_job_offer: None,
                 board_json: "{}".to_string(),
                 last_season_rollover_journal_len: None,
+                world_year_json: "{}".to_string(),
             },
         )
         .unwrap();
@@ -2282,6 +2283,7 @@ mod tests {
                 days_since_last_job_offer: None,
                 board_json: "{}".to_string(),
                 last_season_rollover_journal_len: None,
+                world_year_json: "{}".to_string(),
             },
         )
         .unwrap();

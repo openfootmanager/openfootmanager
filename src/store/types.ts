@@ -941,6 +941,7 @@ export interface GameStateData {
     rivalries?: unknown[];
     season_awards?: unknown[];
     departed_contenders?: unknown[];
+    first_played_season?: number | null;
   };
   active_region_ids?: string[];
   active_competition_ids?: string[];

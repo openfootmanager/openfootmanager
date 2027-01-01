@@ -2,6 +2,9 @@ use crate::clock::GameClock;
 use domain::date::{Day, Moment};
 use domain::league::League;
 
+/// The break every competition keeps between two editions, in days.
+pub(crate) const BREAK_DAYS: i64 = 28;
+
 /// The edition a completed competition renews into.
 pub(crate) struct NextEdition {
     pub season: u32,
@@ -44,6 +47,15 @@ pub(crate) fn next_edition(
         season: next_season,
         start: configured_start.max(earliest_start),
     }
+}
+
+/// The day the next edition of `competition` opens when it is renewed on `finished_on`, the day of
+/// its country's last match.
+pub fn next_edition_opens_on(competition: &League, clock: &GameClock, finished_on: Day) -> Day {
+    let after_the_break = finished_on.add_days(BREAK_DAYS).midnight();
+    next_edition(competition, clock, after_the_break)
+        .start
+        .day()
 }
 
 #[cfg(test)]

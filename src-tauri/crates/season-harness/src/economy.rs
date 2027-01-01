@@ -175,7 +175,7 @@ fn completed_transfers(game: &Game) -> HashMap<&str, Transfers> {
     let opening = domain::date::Moment::from(game.clock.start_date)
         .day()
         .to_iso();
-    let since = game.last_season_rollover_on.as_deref().unwrap_or(&opening);
+    let since = ofm_core::end_of_season::last_rollover_on(game).unwrap_or(&opening);
     let mut transfers = HashMap::<&str, Transfers>::new();
     for entry in game
         .players

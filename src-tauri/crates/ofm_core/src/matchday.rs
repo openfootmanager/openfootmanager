@@ -144,10 +144,10 @@ where
         game.league = Some(competition);
     }
 
+    let league_round_context = user_league_round_context(game);
     let played = match live_match_manager::play_unwatched_fixture(game, fixture_index) {
         Ok(played) => played,
         Err(error) => {
-            let league_round_context = user_league_round_context(game);
             if finish_forfeited_matchday_with_capture(
                 game,
                 competition_index,
@@ -167,7 +167,6 @@ where
         report,
         home_team_id,
         away_team_id,
-        league_round_context,
         expected_points,
     } = played;
 
@@ -228,6 +227,14 @@ fn put_the_competition_back(game: &mut Game, competition_index: Option<usize>) {
     }
 }
 
+/// Empties the events of each match's report, most of the memory a match takes. The report stays: by
+/// it the awards and the boards tell a match that was played from one that was given a score.
+pub(crate) fn drop_match_events<'a>(fixtures: impl Iterator<Item = &'a mut Fixture>) {
+    for report in fixtures.filter_map(|fixture| fixture.result.as_mut()?.report.as_mut()) {
+        report.events = Vec::new();
+    }
+}
+
 /// Whether `fixture` is still `Scheduled` although its day is `on_or_before` or earlier — a
 /// match nobody played, and nothing will: every "due today" check matches on the date alone.
 ///
@@ -276,9 +283,10 @@ pub fn stranded_fixtures(game: &Game, on_or_before: Day) -> Vec<StrandedFixture>
 
 #[cfg(test)]
 mod tests {
-    use super::user_league_round_context;
+    use super::{play_user_matchday_with_capture, user_league_round_context};
     use crate::clock::GameClock;
     use crate::game::Game;
+    use crate::test_support::{club_in_442, squad_of_fifteen};
     use domain::date::Day;
     use domain::league::{
         CompetitionType, Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry,
@@ -449,6 +457,43 @@ mod tests {
         assert!(
             user_league_round_context(&game).is_none(),
             "the mirror is a staging slot here, not this club's league"
+        );
+    }
+
+    /// **Given** the user's cup tie and a round of the user's league between two other clubs, both
+    /// today, **when** the user delegates the tie, **then** the digest gets the league's round and its
+    /// table from before the day.
+    #[test]
+    fn a_delegated_match_still_answers_with_the_users_league_round() {
+        let clubs = ["user", "cup-guest", "home", "away"];
+        let mut game = game_managing("user");
+        game.teams = clubs.into_iter().map(club_in_442).collect();
+        game.players = clubs.into_iter().flat_map(squad_of_fifteen).collect();
+        let league = competition(
+            "league",
+            CompetitionType::League,
+            &["home", "away", "user", "cup-guest"],
+            32,
+        );
+        let mut cup = competition("cup", CompetitionType::Cup, &["user", "cup-guest"], 7);
+        cup.fixtures[0].competition = FixtureCompetition::Cup;
+        game.competitions = vec![league, cup];
+        game.sync_legacy_league();
+
+        let outcome = play_user_matchday_with_capture(&mut game, Some(1), 0, &mut |_| {})
+            .expect("the tie is played");
+
+        assert!(outcome.report.is_some(), "the tie was not forfeited");
+        let context = outcome.league_round_context.expect("the league's round");
+        assert_eq!(context.matchday, 32, "the league's round, not the cup's");
+        assert_eq!(context.previous_standings.len(), clubs.len());
+        assert!(context.previous_standings.iter().all(|row| row.played == 0));
+        assert!(
+            game.competitions[0]
+                .standings
+                .iter()
+                .any(|row| row.played == 1),
+            "the round was played after the table was kept"
         );
     }
 

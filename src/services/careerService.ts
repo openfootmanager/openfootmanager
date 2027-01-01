@@ -36,6 +36,28 @@ export function validateManagerDob(
   return invoke<string | null>("validate_manager_dob", { dob, startYear, startPhase });
 }
 
+/** Who the manager is, and the world the career opens in. */
+export interface NewGameChoice {
+  firstName: string;
+  lastName: string;
+  dob: string;
+  nationality: string;
+  startupOptions: { startYear: number; startPhase: string; historyDepthYears: number };
+  packageIds?: string[];
+}
+
+/**
+ * Creates the manager and the world, with no club chosen yet. `onPastDay` hears of each day of the
+ * seasons before the career, as the backend plays them; a world without a past never calls it, and
+ * nothing calls it once this has settled.
+ */
+export function startNewGame(
+  choice: NewGameChoice,
+  onPastDay: (progress: MissedDaysProgress) => void,
+): Promise<GameStateData> {
+  return invokeHearingMissedDays<GameStateData>("start_new_game", { ...choice }, onPastDay);
+}
+
 /** The club a career begins at, and what the player follows besides that club's own football. */
 export interface ClubChoice {
   teamId: string;
@@ -67,7 +89,7 @@ export function loadGame(
   return invokeHearingMissedDays<string>("load_game", { saveId }, onMissedDay);
 }
 
-/** Calls a command that reports missed days on its `onProgress` channel, until it settles. */
+/** Calls a command that reports the days it plays on its `onProgress` channel, until it settles. */
 async function invokeHearingMissedDays<Answer>(
   command: string,
   args: Record<string, unknown>,

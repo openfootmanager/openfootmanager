@@ -3,7 +3,6 @@ use std::sync::Arc;
 
 use tauri::State;
 
-use domain::league::CompactMatchReport;
 use domain::message::InboxMessage;
 use ofm_core::board_view::{board_expectation, BoardExpectationView};
 use ofm_core::familiarity_projection::{familiarity_projection, FamiliarityProjection};
@@ -21,7 +20,7 @@ use ofm_core::slices::managers::{query_managers_page, ManagersPage, ManagersStat
 use ofm_core::slices::news::{query_news_feed, NewsFeed, NewsFeedQuery};
 use ofm_core::slices::players::{query_page, PlayersPage, PlayersPageQuery};
 use ofm_core::slices::schedule::{
-    query_match_report, query_schedule, ScheduleQuery, ScheduleSlice,
+    query_match_report, query_schedule, NamedMatchReport, ScheduleQuery, ScheduleSlice,
 };
 use ofm_core::slices::scouted_report::{query_scouted_report, ScoutedReportView};
 use ofm_core::slices::session::{project_session, SessionState, SessionStateQuery};
@@ -110,16 +109,17 @@ fn get_schedule_internal(
         .unwrap_or_else(|| Err(NO_ACTIVE_GAME.to_string()))
 }
 
-/// One match's report: its statistics and events. The game sent to the screens carries only the
-/// user's own matches' reports. Null for a match that has none. Refused for a replaced career: two
-/// careers from one world have the same fixture ids.
+/// One match's report: its statistics and events, with the names of the players in it who have
+/// retired since. The game sent to the screens carries only the user's own matches' reports. Null
+/// for a match that has none. Refused for a replaced career: two careers from one world have the
+/// same fixture ids.
 #[tauri::command]
 pub async fn get_match_report(
     state: State<'_, Arc<StateManager>>,
     career_token: u64,
     competition_id: String,
     fixture_id: String,
-) -> Result<Option<CompactMatchReport>, String> {
+) -> Result<Option<NamedMatchReport>, String> {
     get_match_report_internal(
         &state,
         Career::Token(career_token),
@@ -133,7 +133,7 @@ pub fn get_match_report_internal(
     career: Career,
     competition_id: &str,
     fixture_id: &str,
-) -> Result<Option<CompactMatchReport>, String> {
+) -> Result<Option<NamedMatchReport>, String> {
     state
         .get_game(|game| {
             career.check(game)?;
@@ -1462,7 +1462,7 @@ mod tests {
         game.competitions[0].fixtures = vec![domain::league::Fixture {
             id: "f1".into(),
             result: Some(domain::league::MatchResult {
-                report: Some(CompactMatchReport {
+                report: Some(domain::league::CompactMatchReport {
                     total_minutes,
                     ..Default::default()
                 }),
@@ -1476,7 +1476,7 @@ mod tests {
     /// The length of "f1" as its report gives it, which tells two careers' matches apart.
     fn reported_minutes(state: &StateManager, career: Career) -> Result<Option<u8>, String> {
         get_match_report_internal(state, career, "league", "f1")
-            .map(|report| report.map(|report| report.total_minutes))
+            .map(|named| named.map(|named| named.report.total_minutes))
     }
 
     /// Given a career whose league has a played match

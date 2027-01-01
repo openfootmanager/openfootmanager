@@ -8,9 +8,15 @@ use domain::staff::{Staff, StaffAttributes, StaffRole};
 pub const RETIRED_PLAYER_SCOUT_ID_PREFIX: &str = "staff_retired_scout_";
 
 pub(super) fn renew_candidates(game: &mut Game, season: u32) {
-    convert_retired_players_to_candidates(game, season);
+    convert_retired_players_to_candidates(game, |p| p.retired_season == season);
     crate::manager_retirement::retire_unemployed_managers(game);
     crate::generator::replenish_manager_market(game);
+}
+
+/// Puts the players who retired today on the market, on a day that is not the yearly work's.
+pub(crate) fn offer_the_days_retirees(game: &mut Game) {
+    let today = game.clock.today().to_iso();
+    convert_retired_players_to_candidates(game, |p| p.retired_on == today);
 }
 
 struct RetiredSnapshot {
@@ -20,7 +26,6 @@ struct RetiredSnapshot {
     date_of_birth: String,
     nationality: String,
     ovr: u8,
-    seasons_played: u32,
     vision: u8,
     decisions: u8,
     positioning: u8,
@@ -29,10 +34,13 @@ struct RetiredSnapshot {
 }
 
 // Keep the players in archive order without borrowing the archive while adding staff.
-fn eligible_retirees(archive: &[RetiredPlayer], season: u32) -> Vec<RetiredSnapshot> {
+fn eligible_retirees(
+    archive: &[RetiredPlayer],
+    due: impl Fn(&RetiredPlayer) -> bool,
+) -> Vec<RetiredSnapshot> {
     archive
         .iter()
-        .filter(|p| p.retired_season == season && !p.career.is_empty())
+        .filter(|p| due(p))
         .map(|p| {
             let mut name_parts = p.full_name.splitn(2, ' ');
             let first_name = name_parts.next().unwrap_or(&p.full_name).to_string();
@@ -44,7 +52,6 @@ fn eligible_retirees(archive: &[RetiredPlayer], season: u32) -> Vec<RetiredSnaps
                 date_of_birth: p.date_of_birth.clone(),
                 nationality: p.nationality.clone(),
                 ovr: p.ovr,
-                seasons_played: crate::manager_reputation::seasons_played(&p.career),
                 vision: p.attributes.vision,
                 decisions: p.attributes.decisions,
                 positioning: p.attributes.positioning,
@@ -55,14 +62,14 @@ fn eligible_retirees(archive: &[RetiredPlayer], season: u32) -> Vec<RetiredSnaps
         .collect()
 }
 
-/// For every player archived this season with at least one career entry:
+/// For every archived player who is `due`, whether or not a season of his is on record:
 /// * Creates an unemployed manager candidate with deterministic ID `mgr_retired_{player_id}`.
 /// * Creates an unattached scout with deterministic ID `staff_retired_scout_{player_id}`
 ///   ([`RETIRED_PLAYER_SCOUT_ID_PREFIX`]).
 ///
 /// Both checks are idempotent. If the ID already exists the entry is not duplicated.
-fn convert_retired_players_to_candidates(game: &mut Game, season: u32) {
-    let retirees = eligible_retirees(&game.retired_players, season);
+fn convert_retired_players_to_candidates(game: &mut Game, due: impl Fn(&RetiredPlayer) -> bool) {
+    let retirees = eligible_retirees(&game.retired_players, due);
 
     if retirees.is_empty() {
         return;
@@ -84,8 +91,7 @@ fn convert_retired_players_to_candidates(game: &mut Game, season: u32) {
     for r in &retirees {
         let mgr_id = format!("mgr_retired_{}", r.player_id);
         if !existing_mgr_ids.contains(&mgr_id) {
-            let reputation =
-                crate::manager_reputation::retired_player_reputation(r.ovr, r.seasons_played);
+            let reputation = crate::manager_reputation::retired_player_reputation(r.ovr);
 
             let mut mgr = Manager::new(
                 mgr_id,

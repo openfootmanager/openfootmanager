@@ -3159,9 +3159,8 @@ mod tests {
             round_summary.is_complete,
             "both of today's league fixtures were played, so the round is complete"
         );
-        // Identity, not just presence. The session played a cup tie, so its own
-        // `round_matchday`/`round_previous_standings` describe the cup — and a knockout cup has
-        // no table, so using them here would compute the league's deltas against an empty
+        // Identity, not just presence. The session played a cup tie, and a knockout cup has no
+        // table, so taking the cup's round here would compute the league's deltas against an empty
         // baseline. Both league fixtures are in this round, and neither is the cup tie.
         assert_eq!(
             round_summary.completed_results.len(),

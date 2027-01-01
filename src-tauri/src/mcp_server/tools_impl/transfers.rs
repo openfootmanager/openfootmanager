@@ -503,16 +503,16 @@ mod market_tests {
             division("division-one", &[MY_CLUB, "rival"]),
             division("division-two", &["faraway", "other"]),
         ];
-        scout(&mut game, "scouted");
+        scout(&mut game, "scouted", 66);
         game
     }
 
     /// Puts my scout's current report on `player_id` in `game`.
-    pub(super) fn scout(game: &mut Game, player_id: &str) {
+    pub(super) fn scout(game: &mut Game, player_id: &str, rating: u8) {
         game.scouted_players.push(ScoutedPlayer {
             player_id: player_id.to_string(),
             scouted_on: "2026-09-01".to_string(),
-            attributes: attributes(60),
+            attributes: attributes(rating),
             potential: None,
             scout_name: None,
         });
@@ -837,7 +837,7 @@ mod free_agent_preview_tests {
     #[test]
     fn a_scouted_free_agents_preview_gives_exactly_what_he_asks() {
         let mut game = world_with_a_free_agent();
-        scout(&mut game, "free");
+        scout(&mut game, "free", 45);
 
         let preview = preview_in(game);
 

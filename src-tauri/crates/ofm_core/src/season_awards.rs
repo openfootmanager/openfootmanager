@@ -422,7 +422,7 @@ where
 }
 
 /// Compute current season award standings from player stats, across the whole
-/// game world (legacy behaviour, used for transfers and generated history).
+/// game world (legacy behaviour, used for transfers).
 pub fn compute_season_awards(game: &Game) -> SeasonAwards {
     compute_awards(game, None)
 }

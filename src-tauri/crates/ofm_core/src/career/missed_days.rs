@@ -190,7 +190,7 @@ fn first_missed_day(game: &Game, opening: Day) -> Option<Day> {
 /// The world build keeps clubs from playing twice in a few days, but only from the opening day on.
 /// The days before it need the same, and none of their dates was ever shown to the player, so a
 /// match that moves is not a postponed one.
-fn settle_calendar_from(game: &mut Game, first_day: Day) {
+pub(crate) fn settle_calendar_from(game: &mut Game, first_day: Day) {
     let blackout = crate::national_team::international_blackout_around(game, first_day);
     crate::calendar_reconcile::settle_generated_calendar(
         &mut game.competitions,
@@ -250,7 +250,7 @@ mod tests {
         CompetitionScope, CompetitionType, Fixture, FixtureStatus, League, MatchResult,
         Postponement, RescheduleReason,
     };
-    use domain::player::{ActiveLoan, Injury, Player, Position};
+    use domain::player::{ActiveLoan, Injury, Player, Position, SquadRole};
     use domain::stats::StatsState;
 
     /// The clubs of a league with five of its six rounds dated before the career opens.
@@ -463,6 +463,26 @@ mod tests {
         assert_eq!(forecast_partial(&game, "a"), Some(true));
         assert_eq!(forecast_partial(&game, "e"), None);
         assert!(game.board.mandates.iter().all(|m| m.club_id != "e"));
+    }
+
+    /// Given leagues with matches to play before 1 September, the day the career opens
+    /// When it begins, and its first day is then played
+    /// Then nobody has retired or joined an academy, and the yearly work is still to come
+    #[test]
+    fn the_missed_days_do_not_run_the_worlds_yearly_work() {
+        let mut game = world(three_leagues());
+
+        begin_at(&mut game, "x");
+        crate::turn::process_day(&mut game);
+
+        let is_a_youngster = |player: &Player| player.squad_role == SquadRole::Youth;
+        assert!(!game.players.iter().any(is_a_youngster));
+        assert!(game.retired_players.is_empty());
+        assert_eq!(game.last_season_rollover_on, None);
+        // The day the world was made for.
+        let counts_from = game.world_year.counts_from.as_deref();
+        assert_eq!(counts_from, Some("2026-07-01"));
+        assert!(crate::end_of_season::expected_yearly_run(&game) > Some(date(OPENING)));
     }
 
     /// Given a cup whose semi-finals fall on the first round of the same clubs' league
@@ -855,6 +875,12 @@ mod tests {
             fixture.date = date.to_string();
         }
         let after_the_opening = format!("gate-{}", summer.fixtures[1].id);
+        // Still to be played on payday: a league that has ended is renewed that day, and its
+        // matches would be gone from the table.
+        let mut last_match = summer.fixtures[1].clone();
+        last_match.id.push_str("-last");
+        last_match.date = "2027-08-28".to_string();
+        summer.fixtures.push(last_match);
         let autumn = league("Autumn League", &NOT_BEGUN, "2027-09-18");
         let mut game = world_opening("2027-08-12", vec![summer, autumn]);
 
@@ -863,9 +889,13 @@ mod tests {
             crate::turn::process_day(&mut game);
         }
 
-        let summer = &game.competitions[0];
-        let played = |f: &Fixture| f.status == FixtureStatus::Completed;
-        assert!(summer.fixtures.iter().all(played));
+        let played: Vec<&str> = game.competitions[0]
+            .fixtures
+            .iter()
+            .filter(|fixture| fixture.status == FixtureStatus::Completed)
+            .map(|fixture| fixture.date.as_str())
+            .collect();
+        assert_eq!(played, ["2027-08-10", "2027-08-14"]);
         let gates: Vec<&str> = game
             .cash_journal
             .iter()

@@ -14,8 +14,10 @@ use domain::stats::StatsState;
 use crate::clock::GameClock;
 use crate::game::Game;
 use crate::generator::{ReputationBasis, WorldData, WorldDataKind};
+use crate::turn::missed_days::Progress;
 
-/// How much past a freshly generated world is given: seasons of history ending in `start_year`.
+/// How much past a new world is given: the seasons before `start_year`, the last of which are played
+/// (`give_the_world_a_past`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PastHistory {
     pub start_year: i32,
@@ -33,13 +35,39 @@ pub fn build_game_from_imported_world(
     clock: GameClock,
     manager: Manager,
     history: PastHistory,
+    world: WorldData,
+    reputation_basis: ReputationBasis<'_>,
+) -> (Game, StatsState) {
+    build_game_from_imported_world_with_progress(
+        clock,
+        manager,
+        history,
+        world,
+        reputation_basis,
+        &mut |_| {},
+    )
+}
+
+/// [`build_game_from_imported_world`], telling `on_progress` of each day played of the world's past.
+pub fn build_game_from_imported_world_with_progress(
+    clock: GameClock,
+    manager: Manager,
+    history: PastHistory,
     mut world: WorldData,
     reputation_basis: ReputationBasis<'_>,
+    on_progress: &mut (dyn FnMut(Progress) + Send),
 ) -> (Game, StatsState) {
     let opening_year = u32::try_from(clock.start_date.year())
         .unwrap_or_else(|_| crate::generator::default_opening_year());
     crate::generator::normalize_imported_world_for_career_start(&mut world, opening_year);
-    build_game_from_world_data(clock, manager, history, world, reputation_basis)
+    build_game_from_world_data_with_progress(
+        clock,
+        manager,
+        history,
+        world,
+        reputation_basis,
+        on_progress,
+    )
 }
 
 /// Builds the game for `world`, resolving its competition definitions with clubs ranked by
@@ -50,6 +78,25 @@ pub fn build_game_from_world_data(
     history: PastHistory,
     world: WorldData,
     reputation_basis: ReputationBasis<'_>,
+) -> (Game, StatsState) {
+    build_game_from_world_data_with_progress(
+        clock,
+        manager,
+        history,
+        world,
+        reputation_basis,
+        &mut |_| {},
+    )
+}
+
+/// [`build_game_from_world_data`], telling `on_progress` of each day played of the world's past.
+pub fn build_game_from_world_data_with_progress(
+    clock: GameClock,
+    manager: Manager,
+    history: PastHistory,
+    world: WorldData,
+    reputation_basis: ReputationBasis<'_>,
+    on_progress: &mut (dyn FnMut(Progress) + Send),
 ) -> (Game, StatsState) {
     // Resolve any authored competition definitions while we still hold the
     // world (validation already passed at load). These replace the auto-built
@@ -100,9 +147,9 @@ pub fn build_game_from_world_data(
     game.legacy_tactics_imported = true;
     // Stored on the game, which is the one place the day's dice come from.
     game.seed = seed;
-    // In place before `generate_past_world_history` below, which seeds a roster-baseline world's
-    // managers by asking the archive whether a club has had one. An exported world is seeded later,
-    // in bootstrap, from this same field.
+    // In place before a roster-baseline world's managers are seated below: a new one must not take
+    // the id of someone in the archive. An exported world is seeded later, in bootstrap, which also
+    // asks the archive whether a club has had a manager.
     game.retired_managers = retired_managers;
     game.retired_players = retired_players;
     // A world exported before retirees had an archive still carries them among its players. Every
@@ -128,13 +175,17 @@ pub fn build_game_from_world_data(
         defined_competitions
     };
 
+    // Managers, rivalries and awards an author wrote, or the ones an exported world lived.
+    game.managers.extend(
+        managers
+            .into_iter()
+            .filter(|existing_manager| existing_manager.id != game.manager.id),
+    );
+    game.world_history = world_history;
+    let starts_a_season = metadata.kind == WorldDataKind::RosterBaseline;
+
     let (mut game, stats) = match metadata.kind {
         WorldDataKind::HistoricalSnapshot => {
-            game.managers.extend(
-                managers
-                    .into_iter()
-                    .filter(|existing_manager| existing_manager.id != game.manager.id),
-            );
             game.competitions = competitions;
             game.national_teams = national_teams;
             game.active_region_ids = default_active_regions;
@@ -142,7 +193,6 @@ pub fn build_game_from_world_data(
             game.league = league;
             game.promote_legacy_league();
             game.news = news;
-            game.world_history = world_history;
             game.extra_translations = extra_translations;
             crate::world::foundations::ensure_snapshot_foundations(&mut game);
             crate::season_context::refresh_game_context(&mut game);
@@ -153,22 +203,25 @@ pub fn build_game_from_world_data(
             // otherwise ensure_multi_competition_foundations auto-builds them.
             game.competitions = competitions;
             game.extra_translations = extra_translations;
-            // Build the league/division foundations *before* generating history so
-            // each club's past seasons are attributed to its real ~20-team
-            // division. Otherwise history runs with no competitions and treats the
-            // whole world as one mega-league (≈880-match seasons).
             crate::world::ensure_multi_competition_foundations(&mut game);
-            crate::history_generation::generate_past_world_history(
-                &mut game,
-                history.start_year,
-                history.depth_years,
-            );
             (game, StatsState::default())
         }
     };
     // Once the competitions are in place, so "does the player's club play
     // today" has an answer. A package can leave a club thin.
     crate::squad_floor::repair_squads_on_load(&mut game);
+    if starts_a_season {
+        // Whatever past the world is given, so that the game that follows does not depend on it.
+        crate::world::seating::seat_managers(&mut game);
+        // Once the leagues exist, whose seasons the past is made of, and every club has its squad
+        // and its manager.
+        crate::history::give_the_world_a_past(
+            &mut game,
+            history.start_year,
+            history.depth_years,
+            on_progress,
+        );
+    }
     // A world can arrive with its managers already in post (a snapshot, a package): the board
     // adopts them here, so the first season's forecasts and stints are not missing anything.
     // A world exported from a career keeps that career's stint ids in its records; this board
@@ -498,6 +551,111 @@ mod tests {
         assert!(game.players.len() >= players);
         assert!(!game.competitions.is_empty());
         assert!(game.teams.iter().all(|team| team.history.len() == 2));
+    }
+
+    /// Given a world file without results whose first club has a row for 2032 and an old, mild rival
+    /// When a game is built from it for 2033 with two past seasons
+    /// Then its league has that row alone for 2032, and the rivalry is as the file has it
+    #[test]
+    fn a_world_file_keeps_the_past_its_author_wrote() {
+        let sources = DefinitionSources::embedded_only();
+        let mut world = generate_world_data_seeded_with(5, &WorldGenConfig::compact(), &sources);
+        let (club, rival) = (world.teams[0].id.clone(), world.teams[1].id.clone());
+        let authored = domain::team::TeamSeasonRecord {
+            season: 2032,
+            league_position: 1,
+            played: 6,
+            won: 6,
+            drawn: 0,
+            lost: 0,
+            goals_for: 30,
+            goals_against: 0,
+            competition_id: String::new(),
+        };
+        world.teams[0].history.push(authored.clone());
+        world
+            .world_history
+            .upsert_rivalry(club.clone(), rival, 10, Some(1950));
+        let rivalry = world.world_history.rivalries[0].clone();
+        let clock = GameClock::new(start_date_for_year(2033).unwrap().into());
+        let history = PastHistory {
+            start_year: 2033,
+            depth_years: 2,
+        };
+
+        let (game, _) =
+            build_game_from_world_data(clock, manager(), history, world, ReputationBasis::Stored);
+
+        let league = game
+            .competitions
+            .iter()
+            .filter(|competition| crate::world::ladder::is_ladder_table(competition))
+            .map(crate::slices::teams::league_member_ids)
+            .find(|clubs| clubs.contains(&club.as_str()))
+            .expect("the club's league");
+        let rows_of_2032: Vec<_> = game
+            .teams
+            .iter()
+            .filter(|team| league.contains(&team.id.as_str()))
+            .flat_map(|team| &team.history)
+            .filter(|row| row.season == 2032)
+            .collect();
+        assert_eq!(rows_of_2032, vec![&authored]);
+        assert!(game.world_history.rivalries.contains(&rivalry));
+    }
+
+    /// Given a generated world that is given no past
+    /// When a game is built from it
+    /// Then every club has a manager all the same, so a past changes nothing about who is in post
+    #[test]
+    fn a_world_with_no_past_has_a_manager_at_every_club() {
+        let game = split_world("AR", 2033, 4);
+
+        for team in &game.teams {
+            let in_post = game
+                .managers
+                .iter()
+                .find(|manager| Some(&manager.id) == team.manager_id.as_ref())
+                .unwrap_or_else(|| panic!("{} has no manager", team.id));
+            assert_eq!(in_post.team_id.as_deref(), Some(team.id.as_str()));
+        }
+    }
+
+    /// Given a world file without results that puts its own manager at the first club, and leaves the
+    ///       club's side of it out
+    /// When a game is built from it
+    /// Then that manager has the club, not an invented one
+    #[test]
+    fn a_world_file_keeps_its_own_managers() {
+        let sources = DefinitionSources::embedded_only();
+        let mut world = generate_world_data_seeded_with(5, &WorldGenConfig::compact(), &sources);
+        let club = world.teams[0].id.clone();
+        let mut authored = Manager::new(
+            "authored".into(),
+            "Sam".into(),
+            "Author".into(),
+            "1970-01-01".into(),
+            "England".into(),
+        );
+        authored.hire(club.clone());
+        world.managers.push(authored);
+        let clock = GameClock::new(start_date_for_year(2033).unwrap().into());
+        let history = PastHistory {
+            start_year: 2033,
+            depth_years: 0,
+        };
+
+        let (game, _) =
+            build_game_from_world_data(clock, manager(), history, world, ReputationBasis::Stored);
+
+        let at_the_club: Vec<&str> = game
+            .managers
+            .iter()
+            .filter(|manager| manager.team_id.as_deref() == Some(club.as_str()))
+            .map(|manager| manager.id.as_str())
+            .collect();
+        assert_eq!(at_the_club, vec!["authored"]);
+        assert_eq!(game.teams[0].manager_id.as_deref(), Some("authored"));
     }
 
     /// Given a saved world (a historical snapshot) whose first club has had its manager since
@@ -905,7 +1063,7 @@ mod tests {
         let clock = GameClock::new(start_date_for_year(2033).unwrap().into());
         let history = PastHistory {
             start_year: 2033,
-            depth_years: 2,
+            depth_years: 0,
         };
 
         let (game, _) =

@@ -7,7 +7,7 @@
 //! - **The statistics season is the world's.** Every player's stats are recorded and reset at one
 //!   rollover, the rollover division's, so that division's calendar is everyone's statistics season
 //!   (`statistics_season`). The season in progress began on the day the stats were last reset
-//!   (`Game::last_season_rollover_on`), which is not always the calendar's start; an earlier season
+//!   (`end_of_season::last_rollover_on`), which is not always the calendar's start; an earlier season
 //!   began on the day its rows recorded, and on the calendar's start month and day for rows from
 //!   before that was kept.
 //! - **A career row is one club stint**, and a stint with no appearance has no row, so the nth row of
@@ -16,6 +16,8 @@
 //!   days cannot be recovered) is matched to a visit by club, in order (`place_rows`).
 //! - **The season in progress is split by club** (`SeasonStints`), so a player who changed club this
 //!   season has a row for each club, not one total on whichever holds him.
+
+mod earlier_seasons;
 
 use std::collections::HashMap;
 
@@ -94,6 +96,9 @@ pub struct PlayerCareer {
     /// Newest first by the last season at the club, the latest stint first among clubs that tie.
     pub by_club: Vec<CareerClubTotals>,
     pub totals: CareerTotals,
+    /// Whether he was playing before the first season the world has on record. His rows then start in
+    /// the middle of his career, and the screen says so.
+    pub earlier_seasons_unrecorded: bool,
 }
 
 /// The world's statistics season, which rolls over with the user's division: the calendar every
@@ -126,7 +131,7 @@ impl StatisticsSeason {
 
     /// The first day `season`'s stats counted: the real reset day for the season in progress,
     /// the calendar's start for any other. The game keeps only the latest reset day
-    /// (`last_season_rollover_on`, overwritten at every rollover): a past season's own day is on
+    /// (`end_of_season::last_rollover_on`, overwritten at every rollover): a past season's own day is on
     /// its career rows (`CareerEntry::season_began_on`, which `place_rows` reads first), and only a
     /// row from before it was kept falls back here, to the calendar's start. That can sort a stint
     /// that began between the real reset and the calendar's start after a move that preceded it
@@ -473,6 +478,7 @@ fn build_career(
     seasons: &StatisticsSeason,
     club_name: &dyn Fn(&str) -> Option<String>,
     active_loan: Option<&ActiveLoan>,
+    earlier_seasons_unrecorded: bool,
 ) -> PlayerCareer {
     let visits = visits_from(movements, active_loan);
     let placings = place_rows(rows, &visits, seasons);
@@ -524,6 +530,7 @@ fn build_career(
         by_season,
         by_club,
         totals,
+        earlier_seasons_unrecorded,
     }
 }
 
@@ -566,7 +573,7 @@ fn in_progress_rows(
 /// The world's statistics season: the rollover division's calendar, and the day the stats were
 /// last reset. Without a division (a world with no league) the calendar is the default's.
 fn statistics_season(game: &Game) -> StatisticsSeason {
-    let began = game.last_season_rollover_on.as_deref().and_then(parse_day);
+    let began = crate::end_of_season::last_rollover_on(game).and_then(parse_day);
     match crate::end_of_season::rollover_division(game) {
         Some(league) => StatisticsSeason {
             current: league.season,
@@ -619,6 +626,7 @@ pub fn player_career(game: &Game, player: &Player) -> PlayerCareer {
         &seasons,
         &name_of,
         player.active_loan.as_ref(),
+        earlier_seasons::are_unrecorded(game, player),
     )
 }
 
@@ -716,7 +724,7 @@ mod tests {
         movements: &[PlayerMovementEntry],
         seasons: &StatisticsSeason,
     ) -> PlayerCareer {
-        build_career(rows, movements, seasons, &|_| None, None)
+        build_career(rows, movements, seasons, &|_| None, None, false)
     }
 
     /// The list read compactly: a season row as "2025 north 33" (" now" when in progress), a move
@@ -1505,7 +1513,8 @@ mod tests {
             PlayerCareer {
                 by_season: vec![],
                 by_club: vec![],
-                totals: CareerTotals::default()
+                totals: CareerTotals::default(),
+                earlier_seasons_unrecorded: false,
             }
         );
     }
@@ -1525,6 +1534,7 @@ mod tests {
             &calendar(8),
             &|id| (id == "north").then(|| "North FC".to_string()),
             None,
+            false,
         );
 
         let line = career.by_season.iter().find_map(|line| match line {
@@ -1707,7 +1717,14 @@ mod tests {
             development_reported_appearances: 0,
         };
 
-        let career = build_career(&rows, &movements, &calendar(8), &|_| None, Some(&loan));
+        let career = build_career(
+            &rows,
+            &movements,
+            &calendar(8),
+            &|_| None,
+            Some(&loan),
+            false,
+        );
 
         assert!(season_row(&career, 2026, "borrower").on_loan);
         assert!(!season_row(&career, 2026, "parent").on_loan);

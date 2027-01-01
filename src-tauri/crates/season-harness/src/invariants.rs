@@ -1,8 +1,9 @@
 //! The rules a run is held to.
 //!
 //! Each rule is a small function in a table: [`EVERY_DAY`] rules are checked
-//! after every simulated day, [`AT_ROLLOVER`] rules once each season is rolled
-//! over, comparing what was true just before with what is true just after.
+//! on the world as built and after every simulated day, [`ONCE_A_DAY_IS_PLAYED`]
+//! rules after every simulated day only, [`AT_ROLLOVER`] rules once each season
+//! is rolled over, comparing what was true just before with what is true just after.
 //! Adding a rule is adding an entry, not editing the observer.
 //!
 //! These rules are outcome-independent by design. They hold for any season
@@ -22,7 +23,9 @@ use chrono::NaiveDate;
 
 use domain::league::{CompetitionFormat, CompetitionType, FixtureCompetition, FixtureStatus};
 use domain::player::PlayerSeasonStats;
-use ofm_core::end_of_season::{EndOfSeasonSummary, has_full_schedule, is_regenerated_at_rollover};
+use ofm_core::end_of_season::{
+    EndOfSeasonSummary, closing_after_the_day, closing_at_rollover, has_full_schedule,
+};
 use ofm_core::game::Game;
 use ofm_core::nations::is_split_season_country;
 use ofm_core::world::ladder::{
@@ -80,6 +83,11 @@ const EVERY_DAY: &[(&str, DayRule)] = &[
     (CLUB_RESTS_BETWEEN_MATCHES, club_rests_between_matches),
 ];
 
+/// Rules about work the game does at the end of a day, which a world as built has yet to do: a
+/// career can open weeks after another country's last match.
+const ONCE_A_DAY_IS_PLAYED: &[(&str, DayRule)] =
+    &[("held-countries-are-renewed", held_countries_are_renewed)];
+
 const AT_ROLLOVER: &[(&str, RolloverRule)] = &[
     ("ladder-holds", ladder_holds),
     ("competitions-survive", competitions_survive),
@@ -121,7 +129,7 @@ impl Invariants {
             seen: BTreeSet::new(),
             dropped: BTreeMap::new(),
         };
-        invariants.check_every_day(game, 0, None);
+        invariants.check(EVERY_DAY, game, 0, None);
         let sizes = invariants.authored_sizes.clone();
         for message in ladder_violations(game, &sizes) {
             invariants.record(0, None, "ladder-holds", message, false);
@@ -165,8 +173,19 @@ impl Invariants {
         lines.join("\n")
     }
 
-    fn check_every_day(&mut self, game: &Game, season: u32, day: Option<u32>) {
-        for (rule, check) in EVERY_DAY {
+    fn check_after_play(&mut self, game: &Game, season: u32, day: Option<u32>) {
+        self.check(EVERY_DAY, game, season, day);
+        self.check(ONCE_A_DAY_IS_PLAYED, game, season, day);
+    }
+
+    fn check(
+        &mut self,
+        rules: &'static [(&'static str, DayRule)],
+        game: &Game,
+        season: u32,
+        day: Option<u32>,
+    ) {
+        for (rule, check) in rules {
             for message in check(game) {
                 // The same fault is on every day after the first, so a daily
                 // rule is recorded once, on the day it first appears.
@@ -202,7 +221,7 @@ impl Invariants {
 
 impl SeasonObserver for Invariants {
     fn on_day_end(&mut self, game: &Game, season: u32, day: u32) {
-        self.check_every_day(game, season, Some(day));
+        self.check_after_play(game, season, Some(day));
     }
 
     fn on_before_rollover(&mut self, game: &Game, _season: u32) {
@@ -210,7 +229,7 @@ impl SeasonObserver for Invariants {
     }
 
     fn on_season_end(&mut self, game: &Game, _summary: &EndOfSeasonSummary, season: u32) {
-        self.check_every_day(game, season, None);
+        self.check_after_play(game, season, None);
         let Some(before) = self.before.take() else {
             return;
         };
@@ -252,6 +271,7 @@ struct CompetitionBefore {
 
 impl Before {
     fn capture(game: &Game, authored_sizes: &BTreeMap<String, usize>) -> Self {
+        let closing = closing_at_rollover(game);
         let competitions = game
             .competitions
             .iter()
@@ -260,7 +280,7 @@ impl Before {
                     competition.id.clone(),
                     CompetitionBefore {
                         season: competition.season,
-                        complete: is_regenerated_at_rollover(competition),
+                        complete: closing.contains(&competition.id),
                         world_cup: is_world_cup_competition(competition)
                             || is_world_cup_qualifying(competition),
                     },
@@ -276,7 +296,7 @@ impl Before {
             if is_split_season_country(country) || tables.len() < 2 {
                 continue;
             }
-            if tables.iter().all(|table| is_regenerated_at_rollover(table)) {
+            if tables.iter().all(|table| closing.contains(&table.id)) {
                 finished_countries.insert(country.to_string());
             }
             for table in tables {
@@ -324,6 +344,20 @@ fn world_not_emptied(game: &Game) -> Vec<String> {
         faults.push("no players remain".to_string());
     }
     faults
+}
+
+/// Given a foreign country eligible for settlement, when the day ends, then
+/// its old tables must be gone. A final or a linked country can still hold them.
+fn held_countries_are_renewed(game: &Game) -> Vec<String> {
+    let eligible = closing_after_the_day(game);
+    if eligible.is_empty() {
+        return Vec::new();
+    }
+    domestic_tables_by_country(game)
+        .into_iter()
+        .filter(|(_, tables)| tables.iter().any(|table| eligible.contains(&table.id)))
+        .map(|(country, _)| format!("{country}'s leagues have ended and are not renewed"))
+        .collect()
 }
 
 /// Given any player, staff member or standing,
@@ -602,8 +636,8 @@ fn competitions_survive(before: &Before, after: &Game) -> Vec<String> {
 /// Then that is reported (#654).
 ///
 /// A competition the rollover regenerates moves on by exactly one season. Only
-/// those the rollover itself judged complete: a league still mid-season on a
-/// hemisphere calendar is left as it is, by design.
+/// those the rollover itself judged complete: a country still mid-season on a
+/// hemisphere calendar is left as it is, by design, for `held_countries_are_renewed`.
 fn completed_competitions_advance_one_season(before: &Before, after: &Game) -> Vec<String> {
     after
         .competitions
@@ -771,6 +805,7 @@ mod tests {
 
     use super::*;
     use crate::worlds::WorldSpec;
+    use ofm_core::end_of_season::is_regenerated_at_rollover;
 
     fn world() -> Game {
         static WORLD: OnceLock<Game> = OnceLock::new();
@@ -797,7 +832,7 @@ mod tests {
     #[test]
     fn every_daily_rule_is_quiet_on_the_world_as_built() {
         let game = world();
-        for (rule, check) in EVERY_DAY {
+        for (rule, check) in EVERY_DAY.iter().chain(ONCE_A_DAY_IS_PLAYED) {
             assert_eq!(
                 check(&game),
                 Vec::<String>::new(),
@@ -819,6 +854,129 @@ mod tests {
         let mut game = world();
         game.teams.clear();
         assert!(mentions(&world_not_emptied(&game), "no teams remain"));
+    }
+
+    /// Given Portugal feeds England, when both have finished and England
+    /// waits for the manager's screen, then Portugal may wait too.
+    #[test]
+    fn a_country_waiting_to_exchange_with_the_manager_is_not_overdue() {
+        let mut game = world();
+        for competition in &mut game.competitions {
+            for fixture in &mut competition.fixtures {
+                fixture.status = FixtureStatus::Completed;
+            }
+        }
+        game.competitions
+            .retain(|c| matches!(c.country_id.as_deref(), Some("PT" | "ENG")));
+        assert!(mentions(&held_countries_are_renewed(&game), "PT's leagues"));
+        competition(&mut game, "pt-d1")
+            .berths
+            .push(domain::league::Berth {
+                target: "eng-d1".into(),
+                rule: domain::league::BerthRule::PositionRange { from: 1, to: 1 },
+                fallback_to: None,
+            });
+        assert!(held_countries_are_renewed(&game).is_empty());
+    }
+
+    /// Given Portugal's leagues finished before any rollover, when its cup final is
+    /// still to play and then over, then only the second day reports a missed renewal.
+    #[test]
+    fn a_country_left_standing_after_its_season_is_noticed() {
+        let mut game = world();
+        let league = competition(&mut game, "pt-d1");
+        for fixture in &mut league.fixtures {
+            fixture.status = FixtureStatus::Completed;
+        }
+        let mut final_tie = league.fixtures[0].clone();
+        final_tie.competition = FixtureCompetition::Cup;
+        final_tie.status = FixtureStatus::Scheduled;
+        final_tie.date = game.clock.today().add_days(1).to_iso();
+        for cup in game
+            .competitions
+            .iter_mut()
+            .filter(|c| c.country_id.as_deref() == Some("PT") && c.kind == CompetitionType::Cup)
+        {
+            for fixture in &mut cup.fixtures {
+                fixture.status = FixtureStatus::Completed;
+            }
+        }
+        competition(&mut game, "pt-d1").fixtures.push(final_tie);
+        assert!(held_countries_are_renewed(&game).is_empty());
+
+        competition(&mut game, "pt-d1")
+            .fixtures
+            .last_mut()
+            .unwrap()
+            .status = FixtureStatus::Completed;
+        assert!(mentions(
+            &held_countries_are_renewed(&game),
+            "PT's leagues have ended and are not renewed"
+        ));
+        for fixture in &mut competition(&mut game, "pt-d1").fixtures {
+            fixture.status = FixtureStatus::Scheduled;
+        }
+        assert!(held_countries_are_renewed(&game).is_empty());
+    }
+
+    /// A world whose Portuguese season was over before the career opened. The manager is in England.
+    fn world_with_portugal_over() -> Game {
+        let mut game = world();
+        // A cup of its own would hold the country until its final.
+        game.competitions
+            .retain(|c| c.country_id.as_deref() != Some("PT") || c.id == "pt-d1");
+        for fixture in &mut competition(&mut game, "pt-d1").fixtures {
+            fixture.status = FixtureStatus::Completed;
+            fixture.result = Some(domain::league::MatchResult {
+                home_goals: 1,
+                ..Default::default()
+            });
+        }
+        assert!(mentions(&held_countries_are_renewed(&game), "PT's leagues"));
+        game
+    }
+
+    fn unrenewed(invariants: &Invariants) -> String {
+        invariants.report_of("held-countries-are-renewed")
+    }
+
+    /// Given a country whose season was over before the career opened, when the world is checked
+    /// as built and no day has been played, then its old tables are not reported.
+    #[test]
+    fn a_country_over_before_the_first_day_is_not_overdue_yet() {
+        let invariants = Invariants::new(&world_with_portugal_over());
+
+        assert_eq!(unrenewed(&invariants), "");
+    }
+
+    /// Given the same world, when its first day ends and the old tables still stand, then they are
+    /// reported on that day.
+    #[test]
+    fn a_country_not_renewed_on_the_first_day_is_noticed() {
+        let game = world_with_portugal_over();
+        let mut invariants = Invariants::new(&game);
+
+        invariants.on_day_end(&game, 1, 1);
+
+        assert_eq!(
+            unrenewed(&invariants),
+            "[season 1 day 1] held-countries-are-renewed: PT's leagues have ended and are not renewed"
+        );
+    }
+
+    /// Given the same world, when the game plays its first day, then the country is on its next
+    /// season that evening and nothing is reported.
+    #[test]
+    fn the_first_day_renews_a_country_that_was_over_before_it() {
+        let mut game = world_with_portugal_over();
+        let over = competition(&mut game, "pt-d1").season;
+        let mut invariants = Invariants::new(&game);
+
+        ofm_core::turn::process_day(&mut game);
+        invariants.on_day_end(&game, 1, 1);
+
+        assert_eq!(competition(&mut game, "pt-d1").season, over + 1);
+        assert_eq!(unrenewed(&invariants), "");
     }
 
     #[test]

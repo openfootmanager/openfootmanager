@@ -46,7 +46,7 @@ pub mod game;
 pub mod generator;
 pub mod group_stage;
 pub mod hall_of_fame;
-pub mod history_generation;
+pub mod history;
 pub mod inbox;
 pub mod inbox_archive;
 pub mod job_offers;

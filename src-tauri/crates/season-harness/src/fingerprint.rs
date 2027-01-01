@@ -98,6 +98,7 @@ fn write_world(game: &Game, write: &mut dyn FnMut(&'static str, String)) {
         cash_journal_dirty_ids,
         squad_floor_top_ups,
         board,
+        world_year,
     } = game;
     let mut ids = Ids::of(game);
 
@@ -135,6 +136,7 @@ fn write_world(game: &Game, write: &mut dyn FnMut(&'static str, String)) {
         manager,
         board,
         world_history,
+        world_year,
     );
     write_day_start(day_start, write);
     listed!(managers, competitions, league, national_teams);
@@ -761,6 +763,13 @@ mod tests {
     #[test]
     fn it_sees_the_rollover_journal_cursor() {
         assert_sees(|game| game.last_season_rollover_journal_len = Some(0));
+    }
+
+    /// Given a world, when a season end is recorded in it, then a replay can tell which season end
+    /// its figures count from.
+    #[test]
+    fn it_sees_the_worlds_year() {
+        assert_sees(|game| game.world_year.last_rollover_on = Some("2027-05-25".to_string()));
     }
 
     #[test]

@@ -19,7 +19,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::game::Game;
 
-use domain::league::{FixtureStatus, StandingEntry};
+use domain::league::FixtureStatus;
 use domain::manager::Manager;
 use domain::player::{Player, Position as DomainPosition};
 use domain::team::{MatchRoles, PlayerRole as DomainPlayerRole};
@@ -152,21 +152,17 @@ pub struct LiveMatchSession {
     /// Id of the competition (league or cup) this fixture belongs to; the
     /// finish path uses it to apply the report to the right competition.
     pub competition_id: String,
-    /// The matchday and table of the competition *being played* — a cup, if the user is in a cup
-    /// tie. Kept for callers that describe the tie itself.
-    pub round_matchday: u32,
-    pub round_previous_standings: Vec<StandingEntry>,
     /// The matchday and table of the user's own league, as they stood before any of today's
     /// fixtures were played, for the round digest.
     ///
-    /// Two separate things, because they are two separate competitions on a cup day. The digest
+    /// Not the round of the competition being played, which on a cup day is another one. The digest
     /// describes the user's league round, so it needs that league's baseline — and it has to be
     /// captured here, at session creation, because the GUI simulates the rest of the round
     /// immediately afterwards. Reading the table at finish time instead reports every delta as
     /// zero, since by then the round has been played.
     ///
     /// `None` when the user has no competition, in which case the finish path falls back to
-    /// today's context.
+    /// today's context, and in a match nobody watches.
     pub league_round_context: Option<crate::matchday::LeagueRoundContext>,
     pub home_team_id: String,
     pub away_team_id: String,
@@ -177,7 +173,8 @@ pub struct LiveMatchSession {
     /// step, command or finish meant for another career is refused instead of landing here.
     pub career_token: u64,
     /// Both clubs' players as the game knows them, by id, so a swap before kick-off can work
-    /// out what the newcomer's slot asks of him (`refit_pre_match_swap`).
+    /// out what the newcomer's slot asks of him (`refit_pre_match_swap`). Empty in a match nobody
+    /// watches, where no one can swap.
     squad_players: HashMap<String, Player>,
     /// The roles the user's team has saved, by player, as the session last saw them: seeded when
     /// the match is built and kept current by `follow_saved_role_before_kick_off` (a role saved
@@ -835,8 +832,8 @@ impl LiveMatchSession {
 /// [`crate::squad_floor::ready_for_kick_off`]). Every path that plays a club
 /// fixture goes through this before building the teams — the unwatched path
 /// directly, the player's own matches through [`kick_off_live_match`] — so no
-/// match starts with a side that cannot be fielded. The one exception is a match a loaded save
-/// catches up on ([`SquadsAtKickOff::AsTheyStand`]), which may sign nobody.
+/// match starts with a side that cannot be fielded. The exceptions are a match a loaded save catches
+/// up on and one of a season before the career ([`SquadsAtKickOff::AsTheyStand`]): they may sign nobody.
 pub(crate) fn prepare_kick_off(
     game: &mut Game,
     fixture_index: usize,
@@ -895,21 +892,22 @@ pub fn kick_off_live_match(
     mode: MatchMode,
     allows_extra_time: bool,
 ) -> Result<LiveMatchSession, String> {
-    kick_off_live_match_with(game, fixture_index, mode, allows_extra_time, None)
+    prepare_kick_off(game, fixture_index, None);
+    create_live_match(game, fixture_index, mode, allows_extra_time)
 }
 
-fn kick_off_live_match_with(
+/// [`kick_off_live_match`] for a match no one can step into.
+fn kick_off_unwatched_match(
     game: &mut Game,
     fixture_index: usize,
-    mode: MatchMode,
-    allows_extra_time: bool,
     mut lookups: Option<&mut MatchdayLookups>,
 ) -> Result<LiveMatchSession, String> {
+    let allows_extra_time = crate::matchday::fixture_allows_extra_time(game, fixture_index);
     prepare_kick_off(game, fixture_index, lookups.as_deref_mut());
-    create_live_match_with(
+    build_session(
         game,
         fixture_index,
-        mode,
+        MatchMode::Instant,
         allows_extra_time,
         lookups.as_deref(),
     )
@@ -937,7 +935,14 @@ pub fn create_live_match(
     mode: MatchMode,
     allows_extra_time: bool,
 ) -> Result<LiveMatchSession, String> {
-    create_live_match_with(game, fixture_index, mode, allows_extra_time, None)
+    let mut session = build_session(game, fixture_index, mode, allows_extra_time, None)?;
+    session.squad_players = [&session.home_team_id, &session.away_team_id]
+        .into_iter()
+        .flat_map(|team_id| club_players_of(game, None, team_id))
+        .map(|player| (player.id.clone(), player.clone()))
+        .collect();
+    session.league_round_context = crate::matchday::user_league_round_context(game);
+    Ok(session)
 }
 
 /// The roles the user's team has saved, for the session to remember (`LiveMatchSession::saved_roles`).
@@ -1044,9 +1049,10 @@ fn capture_side_slots(
     SideSlots { formation, slots }
 }
 
-/// [`create_live_match`] for a matchday that has already found the clubs with a match soon
-/// (`lookups`: where each club's players stand, and who plays again soon).
-fn create_live_match_with(
+/// The session every match is played on, watched or not, without what only a watched one needs:
+/// [`create_live_match`] adds that. `lookups` is for a matchday that has already found the clubs with
+/// a match soon: where each club's players stand, and who plays again soon.
+fn build_session(
     game: &Game,
     fixture_index: usize,
     mode: MatchMode,
@@ -1073,11 +1079,6 @@ fn create_live_match_with(
     );
     let expected_points =
         crate::board_judgement::expected_for_fixture(game, fixture, (&home_club, &away_club));
-    let squad_players = home_club
-        .iter()
-        .chain(&away_club)
-        .map(|player| (player.id.clone(), (*player).clone()))
-        .collect();
     let (home_xi, home_bench) =
         build_team_with_bench_from(game, &home_team_id, &home_club, lookups);
     let (away_xi, away_bench) =
@@ -1149,16 +1150,14 @@ fn create_live_match_with(
         fixture_index,
         fixture_id: fixture.id.clone(),
         competition_id: league.id.clone(),
-        round_matchday: fixture.matchday,
-        round_previous_standings: league.standings.clone(),
-        league_round_context: crate::matchday::user_league_round_context(game),
+        league_round_context: None,
         home_team_id,
         away_team_id,
         user_side,
         ai_home,
         ai_away,
         career_token: game.career_token,
-        squad_players,
+        squad_players: HashMap::new(),
         saved_roles,
         intended_roles,
         home_slots,
@@ -1174,27 +1173,25 @@ pub struct UnwatchedFixture {
     pub report: MatchReport,
     pub home_team_id: String,
     pub away_team_id: String,
-    /// The user's league round as it stood before this fixture was played, for
-    /// the round digest — see [`crate::matchday::user_league_round_context`].
-    pub league_round_context: Option<crate::matchday::LeagueRoundContext>,
     /// What each side was expected to take, frozen at kick-off (#1509).
     pub expected_points: Option<domain::league::ExpectedPoints>,
 }
 
 /// Play a fixture nobody is watching, start to finish.
 ///
-/// The same session the player's own match runs on, with one difference: no side
-/// belongs to the user. `create_live_match` reads the user's club off
-/// `game.manager`, which is the right answer while the player is sitting through
-/// the match and exactly the wrong one here — it would leave one dugout empty,
-/// and the empty one would always be the player's. A match nobody watches has an
-/// AI manager on both touchlines.
+/// The same session the player's own match runs on, with two differences. It has
+/// no copies of the squads or the league round, which only a manager on the
+/// touchline and the digest after the match read. And no side belongs to the user.
+/// `build_session` reads the user's club off `game.manager`, which is the right
+/// answer while the player is sitting through the match and exactly the wrong one
+/// here: it would leave one dugout empty, and the empty one would always be the
+/// player's. A match nobody watches has an AI manager on both touchlines.
 ///
 /// The one way a fixture in `game.league` is played without anyone watching:
 /// the matchday loop plays every other fixture of the day through it, and
 /// [`crate::matchday::play_user_matchday_with_capture`] the player's own when
 /// they delegate. It kicks off through the squad floor's gate
-/// ([`kick_off_live_match`]) and decides extra time by the one predicate,
+/// (`prepare_kick_off`) and decides extra time by the one predicate,
 /// [`crate::matchday::fixture_allows_extra_time`], so no caller can pass the
 /// wrong answer (#601). An `Err` is a side nobody could field.
 pub fn play_unwatched_fixture(
@@ -1210,15 +1207,7 @@ pub(crate) fn play_unwatched_fixture_with(
     fixture_index: usize,
     lookups: Option<&mut MatchdayLookups>,
 ) -> Result<UnwatchedFixture, String> {
-    let allows_extra_time = crate::matchday::fixture_allows_extra_time(game, fixture_index);
-    let mut session = kick_off_live_match_with(
-        game,
-        fixture_index,
-        MatchMode::Instant,
-        allows_extra_time,
-        lookups,
-    )?;
-    let league_round_context = session.league_round_context.clone();
+    let mut session = kick_off_unwatched_match(game, fixture_index, lookups)?;
     session.run_to_completion();
 
     Ok(UnwatchedFixture {
@@ -1226,7 +1215,6 @@ pub(crate) fn play_unwatched_fixture_with(
         away_team_id: session.away_team_id.clone(),
         expected_points: session.expected_points.clone(),
         report: session.match_state.into_report(),
-        league_round_context,
     })
 }
 
@@ -1708,5 +1696,161 @@ mod tests {
         };
 
         assert_eq!(play(), play());
+    }
+
+    mod prepared_at_kick_off {
+        use std::collections::HashMap;
+
+        use super::super::{
+            LiveMatchSession, MatchMode, kick_off_live_match, kick_off_unwatched_match,
+        };
+        use crate::game::Game;
+        use crate::player_rating::formation_slots;
+        use crate::test_support::{
+            club_in_442, game_with_user_at_user, rated_player, squad_of_fifteen,
+        };
+        use crate::turn::squad::line_familiarity;
+        use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League};
+        use domain::player::Position;
+        use engine::{MatchCommand, Side};
+
+        /// The entry of `line_familiarity` the midfield reads.
+        const MIDFIELD: usize = 2;
+
+        const CAN_PLAY: f64 = 1.0 - 0.10 / 3.0;
+        const OUT_OF_POSITION: f64 = 0.90;
+
+        /// Round 3 of the user's league, its natural 4-4-2 at home to "away" today. On its bench is a
+        /// right-back who can also play right midfield.
+        fn the_users_league_match() -> Game {
+            let mut user = club_in_442("user");
+            user.starting_xi_ids = (0..11).map(|slot| format!("user-xi{slot}")).collect();
+            let mut full_back = rated_player("user-full-back", "user", Position::RightBack, 60);
+            full_back.alternate_positions = vec![Position::RightMidfielder];
+            let mut players = squad_of_fifteen("user");
+            players.push(full_back);
+            players.extend(squad_of_fifteen("away"));
+            let mut game = game_with_user_at_user(vec![user, club_in_442("away")], players);
+            let mut league = League::new(
+                "league".to_string(),
+                "League".to_string(),
+                2026,
+                &["user".to_string(), "away".to_string()],
+            );
+            league.fixtures = vec![Fixture {
+                id: "match".to_string(),
+                competition_id: "league".to_string(),
+                matchday: 3,
+                date: game.clock.today().to_iso(),
+                home_team_id: "user".to_string(),
+                away_team_id: "away".to_string(),
+                competition: FixtureCompetition::League,
+                status: FixtureStatus::Scheduled,
+                ..Fixture::default()
+            }];
+            game.competitions = vec![league.clone()];
+            game.league = Some(league);
+            game
+        }
+
+        fn waiting_at_kick_off(game: &mut Game) -> LiveMatchSession {
+            kick_off_live_match(game, 0, MatchMode::Live, false).expect("the match kicks off")
+        }
+
+        /// Given a round of the user's league
+        /// When a match of it that nobody watches kicks off
+        /// Then it carries no copy of the two squads and none of the league's table
+        #[test]
+        fn a_match_nobody_watches_copies_neither_the_squads_nor_the_table() {
+            let mut game = the_users_league_match();
+
+            let session = kick_off_unwatched_match(&mut game, 0, None).expect("it kicks off");
+
+            assert!(session.squad_players.is_empty());
+            assert!(session.league_round_context.is_none());
+        }
+
+        /// Given a round of the user's league
+        /// When the manager's own match kicks off to be watched
+        /// Then it carries every player of both clubs and the league's round, as the screens need
+        #[test]
+        fn a_watched_match_keeps_both_squads_and_the_league_round() {
+            let mut game = the_users_league_match();
+
+            let session = waiting_at_kick_off(&mut game);
+
+            assert_eq!(session.squad_players.len(), game.players.len());
+            let round = session.league_round_context.expect("the league's round");
+            assert_eq!(round.matchday, 3);
+            assert_eq!(round.previous_standings.len(), 2);
+        }
+
+        /// What each of the user's players in the match plays at in each line.
+        fn familiarity(session: &LiveMatchSession) -> HashMap<String, [f64; 4]> {
+            let starters = session.match_state.team(Side::Home).players.iter();
+            starters
+                .chain(session.match_state.bench(Side::Home).iter())
+                .map(|player| (player.id.clone(), player.line_familiarity))
+                .collect()
+        }
+
+        /// Given a match waiting at kick-off, and a right-back on the bench who can play right midfield
+        /// When the manager swaps him in for a central midfielder
+        /// Then he plays midfield out of position, and no longer at the right midfielder's figure he
+        ///      had on the bench
+        #[test]
+        fn a_swap_before_kick_off_still_fits_the_newcomer_to_his_slot() {
+            let mut game = the_users_league_match();
+            let mut session = waiting_at_kick_off(&mut game);
+            let on_the_bench = familiarity(&session)["user-full-back"][MIDFIELD];
+            assert!((on_the_bench - CAN_PLAY).abs() < 1e-12, "{on_the_bench}");
+
+            session
+                .apply_command(MatchCommand::PreMatchSwap {
+                    side: Side::Home,
+                    player_off_id: "user-xi6".to_string(),
+                    player_on_id: "user-full-back".to_string(),
+                })
+                .expect("the swap is valid");
+
+            let in_the_slot = familiarity(&session)["user-full-back"][MIDFIELD];
+            assert!(
+                (in_the_slot - OUT_OF_POSITION).abs() < 1e-12,
+                "{in_the_slot}"
+            );
+        }
+
+        /// Given a match waiting at kick-off in a 4-4-2
+        /// When the manager changes it to a 3-5-2
+        /// Then every starter plays at the figure of the slot he now stands in
+        #[test]
+        fn a_change_of_shape_before_kick_off_still_moves_every_starters_familiarity() {
+            let mut game = the_users_league_match();
+            let mut session = waiting_at_kick_off(&mut game);
+            let before = familiarity(&session);
+
+            session
+                .apply_command(MatchCommand::ChangeFormation {
+                    side: Side::Home,
+                    formation: "3-5-2".to_string(),
+                })
+                .expect("the shape is valid");
+
+            assert_ne!(familiarity(&session), before, "somebody changed slot");
+            let starters = &session.match_state.team(Side::Home).players;
+            for (starter, slot) in starters.iter().zip(formation_slots("3-5-2")) {
+                let player = game
+                    .players
+                    .iter()
+                    .find(|player| player.id == starter.id)
+                    .expect("the starter is at the club");
+                assert_eq!(
+                    starter.line_familiarity,
+                    line_familiarity(player, Some(&slot)),
+                    "{} at {slot:?}",
+                    starter.id
+                );
+            }
+        }
     }
 }

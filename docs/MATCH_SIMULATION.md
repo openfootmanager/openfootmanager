@@ -417,8 +417,8 @@ The `ofm_core/turn/` bridge is the only place the conversion is allowed to live 
    match, no live session opens and `matchday::finish_forfeited_matchday_with_capture()`
    finishes the day instead. The builder also maps
    positions, play styles, roles, the nine tactical dials, and all 19 attributes + traits.
-2. **`simulate_matchday()`** — for each fixture on a match day, opens a `LiveMatchSession`
-   through `create_live_match()` and runs it to completion. The bench comes with it, so an
+2. **`simulate_matchday()`** — for each fixture on a match day, runs a `LiveMatchSession`
+   to completion through `play_unwatched_fixture()`. The bench comes with it, so an
    unwatched match has substitutions and tactical changes like any other; `user_side` is
    cleared, because with nobody watching, both dugouts are the AI's — including the player's
    own club when the day was advanced past its fixture. A knockout tie plays extra time and,

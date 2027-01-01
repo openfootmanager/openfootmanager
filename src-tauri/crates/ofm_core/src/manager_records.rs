@@ -70,8 +70,7 @@ pub(crate) fn credit_league_season(manager: &mut Manager, season: &LeagueSeason)
 
 /// Credits every club's manager, other than the user's, with his club's season in each division
 /// (`is_ladder_table`) edition archived from `game.edition_archive[first_new..]`. An edition is
-/// archived once, at the first rollover after it finished, so no season is credited twice and none
-/// is credited half-played. The manager in charge at the rollover takes the club's whole season,
+/// archived once when its country closes. The manager then in charge takes the whole season,
 /// as the user's manager does: a record does not split a season by the matches each manager took.
 /// The user's manager is credited from his own division at his season's end
 /// (`process_end_of_season`), so he is left out here.
