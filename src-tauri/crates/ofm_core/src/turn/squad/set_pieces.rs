@@ -186,6 +186,33 @@ mod tests {
         }
     }
 
+    /// Given two equally good shooters, one stronger in composure and the other in decisions,
+    /// When the game picks the set piece takers,
+    /// Then it picks the calmer striker and lists him first for penalties.
+    #[test]
+    fn the_calmer_striker_tops_the_penalty_order_when_shooting_is_equal() {
+        let squad = [
+            player("calmer", Position::Striker, |a| {
+                a.shooting = 70;
+                a.composure = 90;
+                a.decisions = 30;
+            }),
+            player("other", Position::Striker, |a| {
+                a.shooting = 70;
+                a.composure = 30;
+                a.decisions = 90;
+            }),
+        ];
+
+        let picks = takers(&squad);
+
+        assert_eq!(picks.penalty_taker.as_deref(), Some("calmer"));
+        assert_eq!(
+            order(&picks.penalty_ranking),
+            [("calmer", 80), ("other", 50)]
+        );
+    }
+
     /// Given two players alike but for a single point of shooting, 53 against 52
     /// When the free-kick order is made
     /// Then the point counts, though shooting counts half: the better of the two goes first.
