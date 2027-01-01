@@ -50,7 +50,11 @@ impl SeasonRecords {
         }
         let finished = finished_leagues(&played);
         let mut divisions = division_standings_with_tiers(&played, &finished);
-        divisions.retain(|division| !has_a_record_of(world, &division.standings, season));
+        // The single-league fallback returns its table even if no league was ready to close.
+        divisions.retain(|division| {
+            finished.contains(&division.competition_id)
+                && !has_a_record_of(world, &division.standings, season)
+        });
         let has_authored_awards = world
             .world_history
             .season_awards
@@ -109,7 +113,10 @@ fn finished_leagues(played: &Game) -> HashSet<String> {
     use crate::schedule::league_table_legs;
     use crate::slices::teams::league_member_ids;
 
-    let leagues = played.competitions.iter().filter(|c| is_ladder_table(c));
+    let leagues = played
+        .competitions_in_play()
+        .iter()
+        .filter(|c| is_ladder_table(c));
     let unfinished: HashSet<&str> = leagues
         .clone()
         .filter(|league| verify_completed_edition(league, Some(league_table_legs(league))).is_err())
@@ -375,6 +382,22 @@ mod tests {
         for other in leagues(&world).filter(|other| other.id != league) {
             assert_eq!(won_by_players(awards_of(&records, &other.id)).len(), 6);
         }
+    }
+
+    /// Given a single league stored outside the competition list, when its unplayed table is read,
+    /// then the old storage layout cannot give it a champion.
+    #[test]
+    fn an_unplayed_legacy_league_has_no_champion() {
+        let world = world();
+        let mut played = world.clone();
+        played.league = leagues(&world).next().cloned();
+        played.competitions.clear();
+        assert!(!played.league.as_ref().unwrap().standings.is_empty());
+
+        let records = SeasonRecords::of(played, &world, LAST_SEASON);
+
+        assert!(records.clubs.is_empty());
+        assert!(records.rivals.is_empty());
     }
 
     /// Given a league missing its last fixture, when the past is filed,
