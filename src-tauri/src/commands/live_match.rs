@@ -3643,9 +3643,16 @@ mod live_session_tests {
     fn play_on_until(state: &StateManager, there: impl Fn(&engine::MatchSnapshot) -> bool) {
         loop {
             state.with_live_match(fill_an_empty_goal).unwrap();
-            if there(&live_match::get_match_snapshot(state).unwrap()) {
+            let now = live_match::get_match_snapshot(state).unwrap();
+            if there(&now) {
                 return;
             }
+            assert_ne!(
+                now.phase,
+                engine::MatchPhase::Finished,
+                "the match ended at minute {} before it got there",
+                now.current_minute
+            );
             live_match::step_live_match(state, ofm_core::state::Career::Active, 1).unwrap();
         }
     }

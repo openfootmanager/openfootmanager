@@ -1440,6 +1440,7 @@ mod tests {
         )
         .expect("the fixture starts");
         while session.match_state.phase() != engine::MatchPhase::PenaltyShootout {
+            assert!(!session.is_finished(), "the match ended with no shootout");
             if matches!(
                 session.match_state.phase(),
                 engine::MatchPhase::FullTime | engine::MatchPhase::ExtraTimeEnd
