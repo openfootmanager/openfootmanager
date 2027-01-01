@@ -456,7 +456,7 @@ function isPlayerExactForSlot(
 }
 
 export function getSquadTacticalFit(
-  player: PlayerData,
+  player: GamePlayerData,
   currentPos: string,
   positionTable: PositionTable,
   familiarity?: FamiliarityTable,
