@@ -5,6 +5,7 @@
 // one answer to "who is playing" rather than one per code path.
 use crate::custom_tactics::INVALID_FORMATION_ERROR;
 use crate::player_rating::{formation_slots, parse_formation, team_slots_for};
+use crate::turn::MatchInjuries;
 use crate::turn::matchday_lookups::{MatchdayLookups, SquadsAtKickOff};
 pub use crate::turn::squad::auto_select_set_pieces;
 use crate::turn::squad::{
@@ -25,8 +26,8 @@ use domain::player::{Player, Position as DomainPosition};
 use domain::team::{MatchRoles, PlayerRole as DomainPlayerRole};
 use engine::ai::{self, AiPersonality, AiProfile};
 use engine::{
-    LiveMatchState, MatchCommand, MatchConfig, MatchPhase, MatchReport, MatchSnapshot,
-    MinuteResult, Side, TeamData,
+    EventType, LiveMatchState, MatchCommand, MatchConfig, MatchEvent, MatchPhase, MatchReport,
+    MatchSnapshot, MinuteResult, Side, TeamData,
 };
 
 const LIVE_MATCH_NO_LEAGUE_ERROR: &str = "be.error.liveMatch.noLeague";
@@ -190,12 +191,15 @@ pub struct LiveMatchSession {
     /// (#1509): a formation changed in play cannot move what the boards judge it against. `None`
     /// for a match nobody is judged on.
     pub expected_points: Option<domain::league::ExpectedPoints>,
+    /// Who an injury in this match takes off the pitch.
+    injuries: MatchInjuries,
 }
 
 impl LiveMatchSession {
     /// Step one minute and apply AI decisions for computer-controlled sides.
     pub fn step(&mut self) -> MinuteResult {
         let result = self.match_state.step_minute(&mut self.rng);
+        self.take_off_the_seriously_injured(&result.events);
 
         // Apply AI decisions for non-user sides (only during playing phases)
         if !result.is_finished {
@@ -203,6 +207,22 @@ impl LiveMatchSession {
         }
 
         result
+    }
+
+    /// Everyone the minute hurt badly enough leaves the pitch, on either side and in every match.
+    /// The engine says who is hurt; how badly is rolled on a stream of its own, so asking moves
+    /// nothing in the match.
+    fn take_off_the_seriously_injured(&mut self, events: &[MatchEvent]) {
+        for event in events
+            .iter()
+            .filter(|event| event.event_type == EventType::Injury)
+        {
+            if let Some(player_id) = event.player_id.as_deref()
+                && self.injuries.end_the_match_of(player_id)
+            {
+                self.match_state.take_off_injured(event.side, player_id);
+            }
+        }
     }
 
     /// Step multiple minutes at once (for fast-forward / instant sim).
@@ -1163,6 +1183,7 @@ fn build_session(
         home_slots,
         away_slots,
         expected_points,
+        injuries: MatchInjuries::at_kick_off(game, &fixture.id, &[&home_club, &away_club]),
     })
 }
 

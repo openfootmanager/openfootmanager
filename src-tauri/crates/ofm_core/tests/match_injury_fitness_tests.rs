@@ -1,15 +1,17 @@
 //! A club match injures its players by their match fitness, through the path the user's own live
-//! match takes: the same step table that drives training and international-duty injuries.
+//! match takes: the same step table that drives training and international-duty injuries. A player
+//! it injures seriously leaves the match there and then (#1843).
 
 use domain::date::Day;
 use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry};
 use domain::manager::Manager;
 use domain::player::{Player, PlayerAttributes, Position};
 use domain::team::Team;
-use engine::{EventType, Side};
+use engine::{EventType, MatchReport, MatchSnapshot, Side};
 use ofm_core::clock::GameClock;
 use ofm_core::game::Game;
 use ofm_core::live_match_manager::{self, MatchMode};
+use ofm_core::turn::apply_played_match_with_capture;
 
 const MATCHES: u64 = 300;
 const EXHAUSTED: u8 = 20;
@@ -179,4 +181,174 @@ fn an_exhausted_side_is_injured_more_often_in_a_club_match_than_a_fit_one() {
         suffered.fouls,
         suffered.injuries
     );
+}
+
+/// A player the match hurt: when it first did, and the days its result keeps him out.
+struct Hurt {
+    player_id: String,
+    side: Side,
+    minute: u8,
+    days_out: u32,
+}
+
+/// A match with the AI in both dugouts, played to the end and its result applied.
+struct Finished {
+    last_look: MatchSnapshot,
+    report: MatchReport,
+    hurt: Vec<Hurt>,
+}
+
+fn finished_match(seed: u64) -> Finished {
+    let mut game = game(seed);
+    let mut session = live_match_manager::create_live_match(&game, 0, MatchMode::Spectator, false)
+        .expect("the fixture starts");
+    session.run_to_completion();
+    let last_look = session.snapshot();
+    let report = session.match_state.into_report();
+    apply_played_match_with_capture(&mut game, 0, ("alpha", "bravo"), &report, None, &mut |_| {});
+    let mut hurt: Vec<Hurt> = Vec::new();
+    for event in &report.events {
+        let Some(player_id) = event.player_id.clone() else {
+            continue;
+        };
+        if event.event_type != EventType::Injury || hurt.iter().any(|h| h.player_id == player_id) {
+            continue;
+        }
+        let days_out = game
+            .players
+            .iter()
+            .find(|player| player.id == player_id)
+            .and_then(|player| player.injury.as_ref())
+            .expect("the result injures whoever the match hurt")
+            .days_remaining;
+        hurt.push(Hurt {
+            player_id,
+            side: event.side,
+            minute: event.minute,
+            days_out,
+        });
+    }
+    Finished {
+        last_look,
+        report,
+        hurt,
+    }
+}
+
+/// Given matches in which players are hurt,
+/// When each is played and its result applied,
+/// Then exactly those the result keeps out for 8 days or more had left the pitch, unless they had
+///      been sent off: the match and the result agree on how bad each injury is.
+#[test]
+fn the_players_who_leave_the_pitch_are_those_the_result_injures_seriously() {
+    let (mut serious, mut knocks) = (0, 0);
+    for seed in 0..40 {
+        let match_played = finished_match(seed);
+        for hurt in &match_played.hurt {
+            let went_off = match_played.last_look.injured_off.contains(&hurt.player_id);
+            if hurt.days_out >= 8 {
+                serious += 1;
+                let sent_off = match_played.last_look.sent_off.contains(&hurt.player_id);
+                assert!(went_off || sent_off, "seed {seed}: {}", hurt.player_id);
+            } else {
+                knocks += 1;
+                assert!(!went_off, "seed {seed}: {}", hurt.player_id);
+            }
+        }
+    }
+    assert!(serious > 5 && knocks > 5, "{serious} serious, {knocks} not");
+}
+
+/// Given matches in which players are seriously hurt,
+/// When the reports are drawn up,
+/// Then each of them is credited with the minutes until he was hurt, and no more.
+#[test]
+fn a_seriously_injured_players_minutes_end_when_he_is_hurt() {
+    let mut checked = 0;
+    for seed in 0..40 {
+        let match_played = finished_match(seed);
+        for hurt in &match_played.hurt {
+            let came_on = match_played
+                .last_look
+                .substitutions
+                .iter()
+                .find(|change| change.player_on_id == hurt.player_id)
+                .map_or(0, |change| change.minute);
+            if match_played.last_look.injured_off.contains(&hurt.player_id) {
+                checked += 1;
+                assert_eq!(
+                    match_played.report.player_stats[&hurt.player_id].minutes_played,
+                    hurt.minute - came_on,
+                    "seed {seed}: {}",
+                    hurt.player_id
+                );
+            }
+        }
+    }
+    assert!(checked > 5, "only {checked} to look at");
+}
+
+/// Given matches in which players are seriously hurt with a few minutes left or more,
+/// When the AI manages both sides,
+/// Then it has brought somebody on for each of them, unless it had no substitution left.
+#[test]
+fn the_ai_replaces_every_seriously_injured_player_it_can() {
+    let mut replaced = 0;
+    for seed in 0..40 {
+        let match_played = finished_match(seed);
+        let look = &match_played.last_look;
+        for hurt in &match_played.hurt {
+            if !look.injured_off.contains(&hurt.player_id)
+                || hurt.minute + 2 >= match_played.report.total_minutes
+            {
+                continue;
+            }
+            let was_replaced = look
+                .substitutions
+                .iter()
+                .any(|change| change.player_off_id == hurt.player_id);
+            let changes_made = match hurt.side {
+                Side::Home => look.home_subs_made,
+                Side::Away => look.away_subs_made,
+            };
+            assert!(
+                was_replaced || changes_made == look.max_subs,
+                "seed {seed}: nobody came on for {}",
+                hurt.player_id
+            );
+            replaced += u32::from(was_replaced);
+        }
+    }
+    assert!(replaced > 5, "only {replaced} replaced");
+}
+
+/// Given matches in which players are seriously hurt,
+/// When each is played unwatched, and again watched ten minutes at a time,
+/// Then the two reports are the same.
+#[test]
+fn a_match_with_a_serious_injury_is_the_same_watched_or_not() {
+    let mut with_an_injury = 0;
+    for seed in 0..20 {
+        let unwatched = live_match_manager::play_unwatched_fixture(&mut game(seed), 0)
+            .expect("the fixture plays")
+            .report;
+        let mut session = live_match_manager::kick_off_live_match(
+            &mut game(seed),
+            0,
+            MatchMode::Spectator,
+            false,
+        )
+        .expect("the fixture starts");
+        while !session.is_finished() {
+            session.step_many(10);
+        }
+        with_an_injury += u32::from(!session.snapshot().injured_off.is_empty());
+        let watched = session.match_state.into_report();
+        assert_eq!(
+            serde_json::to_value(&unwatched).unwrap(),
+            serde_json::to_value(&watched).unwrap(),
+            "seed {seed}"
+        );
+    }
+    assert!(with_an_injury > 0);
 }
