@@ -328,6 +328,10 @@ impl LiveMatchState {
             // The card comes before the kick: whoever it sends off is not there for it.
             let card_events = self.maybe_card(minute, def_side, &fouler.id, zone, rng);
             events.extend(card_events);
+            if self.a_side_is_short() {
+                // The card ended the match: there is no kick, and no shot if there was none.
+                return true;
+            }
             if is_penalty {
                 // With nobody in goal the kick waits for the next minute.
                 if self.keeper_on_the_pitch(def_side).is_some() {
@@ -1102,6 +1106,33 @@ mod box_foul_tests {
             phase_after_the_kick(EventType::PenaltyMiss),
             MatchPhase::ExtraTimeFirstHalf
         );
+    }
+
+    /// Given ten matches at 3-0 in which a defender, one of his side's last seven, gives a penalty
+    ///       away and is sent off for it,
+    /// When the minute is played and the match is abandoned,
+    /// Then the card is the last thing played in all ten, with no kick, and the score is still 3-0.
+    #[test]
+    fn nothing_is_played_after_the_red_card_that_ends_the_match() {
+        let matches = minutes_ending_in_a_penalty("a_def", vec![], |state| {
+            for player in ["a_mid0", "a_mid1", "a_mid2", "a_fwd0"] {
+                state.test_send_off(player);
+            }
+            state.test_set_score(3, 0);
+        });
+        let mut ended = 0;
+        for (mut state, _, minute) in matches.take(10) {
+            let events = event_types(&minute);
+            let card = events.len() - 1;
+            assert_eq!(
+                events[card - 1..],
+                [EventType::PenaltyAwarded, EventType::RedCard]
+            );
+            let abandoned = state.abandon_for_a_short_side().expect("six are left");
+            assert_eq!((abandoned.home_score, abandoned.away_score), (3, 0));
+            ended += 1;
+        }
+        assert_eq!(ended, 10);
     }
 
     /// Given a goalkeeper sent off for a penalty who was one of his side's last seven,

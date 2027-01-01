@@ -233,8 +233,9 @@ impl LiveMatchState {
         let mut events = Vec::new();
         let actions = rng.random_range(1..=3u8);
         for _ in 0..actions {
-            // A goalkeeper sent off stops play until somebody is in goal.
-            if !self.both_goals_are_kept() {
+            // A goalkeeper sent off stops play until somebody is in goal, and a side left too
+            // short stops it for good.
+            if !self.both_goals_are_kept() || self.a_side_is_short() {
                 break;
             }
             let new_events = self.resolve_action(minute, rng);

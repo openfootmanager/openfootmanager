@@ -69,6 +69,13 @@ impl LiveMatchState {
         })
     }
 
+    /// Whether the match cannot go on: nothing more is played, though it is over only once
+    /// `abandon_for_a_short_side` has said so. A match is not started with a side this short, so
+    /// while nobody has left the pitch there is nobody to count.
+    pub(super) fn a_side_is_short(&self) -> bool {
+        !self.off_the_pitch.is_empty() && (self.is_short(Side::Home) || self.is_short(Side::Away))
+    }
+
     fn is_short(&self, side: Side) -> bool {
         let on_the_pitch = self
             .team_ref(side)
