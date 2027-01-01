@@ -32,13 +32,21 @@
 //! noise, not a change in what the game makes. The numbers of every seed are still printed, for
 //! diagnosis.
 //!
-//! Twenty seasons of 440 clubs take about forty minutes a seed in release mode, so the test is
-//! `#[ignore]`d and runs in the nightly workflow (`harness-nightly` in `nightly-e2e.yml`, its own
-//! step), not on a pull request:
+//! The same worlds say whether the clubs can still find a player. Free agents are fewest around
+//! season ten, when the players of 23 to 26 a world opens with retire together (#869). Eight worlds
+//! (seeds 1 to 8, twelve seasons, Jan 2027) had 1 052 left at that season end on average, from 974 to
+//! 1 108, and no fewer at any other. The limit is two per club, 880 for 440 clubs: about four times
+//! the spread between worlds under that average. It is read in each world after every season, not on
+//! average: a world short of players is short whatever the other one holds.
+//!
+//! Twenty seasons of 440 clubs take about forty minutes a seed in release mode, so the two tests
+//! share the worlds, are `#[ignore]`d and run in the nightly workflow (`harness-nightly` in
+//! `nightly-e2e.yml`, its own step), not on a pull request:
 //!
 //! `cargo test --release -p season-harness --test settled_distribution -- --ignored --nocapture`
 
 use std::ops::RangeInclusive;
+use std::sync::LazyLock;
 
 use season_harness::distribution::{DistributionLog, DistributionReport, distribution_report};
 use season_harness::driver::{RunOptions, run_seasons};
@@ -72,6 +80,53 @@ const BANDS: [Band; 3] = [
 ];
 
 const MAX_WONDERKID_SHARE: f64 = 0.0020;
+
+/// See the module comment.
+const MIN_FREE_AGENTS_PER_CLUB: usize = 2;
+
+/// One world after its twenty seasons.
+struct Settled {
+    seed: u64,
+    clubs: usize,
+    after_each_season: Vec<DistributionReport>,
+}
+
+impl Settled {
+    /// The report at each checkpoint of [`BANDS`].
+    fn checkpoints(&self) -> Vec<(usize, DistributionReport)> {
+        BANDS
+            .iter()
+            .map(|Band { season, .. }| (*season, self.after_each_season[season - 1]))
+            .collect()
+    }
+
+    /// The seasons that ended with too few free agents, as a line for each.
+    fn seasons_short_of_free_agents(&self) -> Vec<String> {
+        let least = self.clubs * MIN_FREE_AGENTS_PER_CLUB;
+        (1..)
+            .zip(&self.after_each_season)
+            .filter(|(_, report)| report.free_agents < least)
+            .map(|(season, report)| {
+                format!(
+                    "seed {} season {season}: {} free agents for {} clubs (at least {least})",
+                    self.seed, report.free_agents, self.clubs
+                )
+            })
+            .collect()
+    }
+}
+
+/// The worlds, played once for both tests and at the same time: one after the other they come close
+/// to the nightly job's time limit.
+static WORLDS: LazyLock<Vec<Settled>> = LazyLock::new(|| {
+    std::thread::scope(|scope| {
+        let playing = SEEDS.map(|seed| scope.spawn(move || settle(seed)));
+        playing
+            .into_iter()
+            .map(|world| world.join().expect("the world plays to the end"))
+            .collect()
+    })
+});
 
 /// What the seeds of `worlds` (each world's report at each checkpoint) read on average at `season`.
 fn average(
@@ -113,30 +168,37 @@ fn checkpoints_outside_the_band(worlds: &[Vec<(usize, DistributionReport)>]) -> 
     outside
 }
 
-/// Plays twenty seasons of the shipped world of `seed` and reports it at each checkpoint.
-fn settle(seed: u64) -> Vec<(usize, DistributionReport)> {
+/// Plays twenty seasons of the shipped world of `seed` and prints it at each checkpoint.
+fn settle(seed: u64) -> Settled {
     let mut game = WorldSpec::shipped(seed).build().expect("the world builds");
     eprintln!("seed {seed} opening: {:?}", distribution_report(&game));
     let mut log = DistributionLog::default();
     run_seasons(&mut game, RunOptions::seasons(20), &mut log).expect("the seasons play");
 
-    BANDS
+    let world = Settled {
+        seed,
+        clubs: game.teams.len(),
+        after_each_season: log.after_each_season,
+    };
+    for (season, report) in world.checkpoints() {
+        eprintln!(
+            "seed {seed} season {season}: with a club S {:.2}% A {:.2}%, everyone S {:.2}% \
+             A {:.2}%, mean {:.2} wonderkids {:.2}%",
+            report.club_senior_ovr_s_share * 100.0,
+            report.club_senior_ovr_a_share * 100.0,
+            report.senior_ovr_s_share * 100.0,
+            report.senior_ovr_a_share * 100.0,
+            report.mean_senior_ovr,
+            report.wonderkid_share * 100.0
+        );
+    }
+    let free_agents: Vec<usize> = world
+        .after_each_season
         .iter()
-        .map(|Band { season, .. }| {
-            let report = log.after_each_season[season - 1];
-            eprintln!(
-                "seed {seed} season {season}: with a club S {:.2}% A {:.2}%, everyone S {:.2}% \
-                 A {:.2}%, mean {:.2} wonderkids {:.2}%",
-                report.club_senior_ovr_s_share * 100.0,
-                report.club_senior_ovr_a_share * 100.0,
-                report.senior_ovr_s_share * 100.0,
-                report.senior_ovr_a_share * 100.0,
-                report.mean_senior_ovr,
-                report.wonderkid_share * 100.0
-            );
-            (*season, report)
-        })
-        .collect()
+        .map(|report| report.free_agents)
+        .collect();
+    eprintln!("seed {seed} free agents after each season: {free_agents:?}");
+    world
 }
 
 /// Given the shipped world on each of two seeds,
@@ -146,14 +208,7 @@ fn settle(seed: u64) -> Vec<(usize, DistributionReport)> {
 #[test]
 #[ignore = "nightly tier: twenty seasons of the shipped world"]
 fn the_settled_world_stays_inside_its_band() {
-    // At the same time: one after the other they come close to the nightly job's time limit.
-    let worlds: Vec<_> = std::thread::scope(|scope| {
-        let playing = SEEDS.map(|seed| scope.spawn(move || settle(seed)));
-        playing
-            .into_iter()
-            .map(|world| world.join().expect("the world plays to the end"))
-            .collect()
-    });
+    let worlds: Vec<_> = WORLDS.iter().map(Settled::checkpoints).collect();
     for Band { season, .. } in &BANDS {
         eprintln!(
             "average season {season}: with a club S {:.3}% A {:.3}%, everyone S {:.3}% A {:.3}%",
@@ -172,35 +227,92 @@ fn the_settled_world_stays_inside_its_band() {
     );
 }
 
+/// Given the shipped world on each of two seeds,
+/// When twenty seasons are played,
+/// Then no season of either ends with fewer than two free agents per club, so a club that is short
+///      of players finds one.
+#[test]
+#[ignore = "nightly tier: twenty seasons of the shipped world"]
+fn a_full_size_world_never_runs_short_of_free_agents() {
+    let short: Vec<String> = WORLDS
+        .iter()
+        .flat_map(Settled::seasons_short_of_free_agents)
+        .collect();
+
+    assert!(
+        short.is_empty(),
+        "too few free agents:\n{}",
+        short.join("\n")
+    );
+}
+
 #[cfg(test)]
 mod gate {
     use super::*;
 
-    /// A world whose seniors with a club read `s` and `a` at every checkpoint. Among everyone,
-    /// and by potential, it reads zero, which no limit allows: a check that read those shares would
-    /// always fail.
+    /// A season end whose seniors with a club read `s` and `a`. Among everyone, and by potential, it
+    /// reads zero, which no limit allows: a check that read those shares would always fail.
+    fn report(s: f64, a: f64) -> DistributionReport {
+        DistributionReport {
+            players: 14_000,
+            free_agents: 1_500,
+            seniors: 9_000,
+            mean_senior_ovr: 69.0,
+            senior_ovr_s_share: 0.0,
+            senior_ovr_a_share: 0.0,
+            club_senior_ovr_s_share: s,
+            club_senior_ovr_a_share: a,
+            senior_ceiling_s_share: 0.0,
+            senior_ceiling_a_share: 0.0,
+            youth_share: 0.3,
+            wonderkid_share: 0.0012,
+        }
+    }
+
+    /// A world that reads `s` and `a` at every checkpoint.
     fn world(s: f64, a: f64) -> Vec<(usize, DistributionReport)> {
         BANDS
             .iter()
-            .map(|band| {
-                (
-                    band.season,
-                    DistributionReport {
-                        players: 14_000,
-                        seniors: 9_000,
-                        mean_senior_ovr: 69.0,
-                        senior_ovr_s_share: 0.0,
-                        senior_ovr_a_share: 0.0,
-                        club_senior_ovr_s_share: s,
-                        club_senior_ovr_a_share: a,
-                        senior_ceiling_s_share: 0.0,
-                        senior_ceiling_a_share: 0.0,
-                        youth_share: 0.3,
-                        wonderkid_share: 0.0012,
-                    },
-                )
-            })
+            .map(|band| (band.season, report(s, a)))
             .collect()
+    }
+
+    /// A world of 440 clubs with these free agents after its first seasons.
+    fn world_with_free_agents(after_each_season: &[usize]) -> Settled {
+        Settled {
+            seed: 1,
+            clubs: 440,
+            after_each_season: after_each_season
+                .iter()
+                .map(|&free_agents| DistributionReport {
+                    free_agents,
+                    ..report(0.020, 0.100)
+                })
+                .collect(),
+        }
+    }
+
+    /// Given a world of 440 clubs that ends a season with 880 free agents, two per club,
+    /// When its seasons are checked,
+    /// Then it is not short of them.
+    #[test]
+    fn two_free_agents_per_club_are_enough() {
+        let world = world_with_free_agents(&[1_500, 880, 1_400]);
+
+        assert_eq!(world.seasons_short_of_free_agents(), Vec::<String>::new());
+    }
+
+    /// Given the same world with 879 free agents after its second season only,
+    /// When its seasons are checked,
+    /// Then that season is named: the good years around it do not hide it.
+    #[test]
+    fn one_season_short_of_free_agents_is_named() {
+        let world = world_with_free_agents(&[1_500, 879, 1_400]);
+
+        assert_eq!(
+            world.seasons_short_of_free_agents(),
+            ["seed 1 season 2: 879 free agents for 440 clubs (at least 880)"]
+        );
     }
 
     /// The checkpoints that fail when both seeds read `s` and `a`.
