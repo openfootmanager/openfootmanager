@@ -214,7 +214,7 @@ fn report_starters_by_familiarity() {
                     );
                 }
             }
-            session.run_to_completion();
+            session.run_to_completion().unwrap();
             let match_report = session.match_state.into_report();
             matches += 1;
             for (id, (is_user, fit, natural, slot)) in starters {

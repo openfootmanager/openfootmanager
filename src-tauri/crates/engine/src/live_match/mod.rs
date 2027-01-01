@@ -402,15 +402,16 @@ impl LiveMatchState {
         }
     }
 
-    /// Step one minute forward. Returns the events that occurred.
-    pub fn step_minute<R: Rng>(&mut self, rng: &mut R) -> MinuteResult {
+    /// Step one minute forward. Returns the events that occurred, or the key of why the minute
+    /// cannot be played, with the match as it was.
+    pub fn step_minute<R: Rng>(&mut self, rng: &mut R) -> Result<MinuteResult, String> {
         let mut result = self.play_phase(rng);
         if !self.unreported_events.is_empty() {
             let mut events = std::mem::take(&mut self.unreported_events);
             events.append(&mut result.events);
             result.events = events;
         }
-        result
+        Ok(result)
     }
 
     fn play_phase<R: Rng>(&mut self, rng: &mut R) -> MinuteResult {

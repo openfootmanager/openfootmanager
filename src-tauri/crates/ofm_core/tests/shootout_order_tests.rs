@@ -137,7 +137,7 @@ fn session_at_the_shootout(managed: Option<&str>) -> LiveMatchSession {
         ) {
             session.match_state.test_set_score(0, 0);
         }
-        session.step();
+        session.step().unwrap();
     }
     session
 }

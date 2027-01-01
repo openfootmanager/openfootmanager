@@ -47,9 +47,9 @@ mod tests {
             false,
         );
         let mut rng = StdRng::seed_from_u64(1843);
-        state.step_minute(&mut rng);
+        state.step_minute(&mut rng).unwrap();
         while state.minute() < minute {
-            state.step_minute(&mut rng);
+            state.step_minute(&mut rng).unwrap();
         }
         state
     }
@@ -57,7 +57,7 @@ mod tests {
     fn play_out(mut state: LiveMatchState) -> crate::report::MatchReport {
         let mut rng = StdRng::seed_from_u64(1843);
         while !state.is_finished() {
-            state.step_minute(&mut rng);
+            state.step_minute(&mut rng).unwrap();
         }
         state.into_report()
     }
@@ -147,7 +147,7 @@ mod tests {
         state.take_off_injured(Side::Home, "h_mid0");
         let mut rng = StdRng::seed_from_u64(1843);
         while state.minute() < 50 {
-            state.step_minute(&mut rng);
+            state.step_minute(&mut rng).unwrap();
         }
         state.apply_command(substitute("h_mid0", "h_sub")).unwrap();
 
@@ -171,7 +171,7 @@ mod tests {
         let before = state.player_conditions.clone();
         let mut rng = StdRng::seed_from_u64(1843);
         while state.minute() < 50 {
-            state.step_minute(&mut rng);
+            state.step_minute(&mut rng).unwrap();
         }
 
         assert_eq!(state.player_conditions["h_mid0"], before["h_mid0"]);

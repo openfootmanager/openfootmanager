@@ -73,7 +73,10 @@ pub fn finish_observed_live_match(
     // report always describes a completed match.
     if !session.is_finished() {
         info!("[cmd] finish_live_match: match not finished, running to completion");
-        session.play_out_unmanaged();
+        if let Err(refusal) = session.play_out_unmanaged() {
+            state.set_live_match(session);
+            return Err(refusal);
+        }
     }
 
     let fixture_index = session.fixture_index;
@@ -433,9 +436,9 @@ pub fn step_live_match(
                     return Ok::<_, String>(None);
                 }
                 Ok(Some(if minutes <= 1 {
-                    vec![session.step()]
+                    vec![session.step()?]
                 } else {
-                    session.step_many(minutes)
+                    session.step_many(minutes)?
                 }))
             })
             .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())??;

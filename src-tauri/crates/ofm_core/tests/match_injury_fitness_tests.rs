@@ -162,7 +162,7 @@ fn an_exhausted_side_is_injured_more_often_in_a_club_match_than_a_fit_one() {
         let mut session =
             live_match_manager::create_live_match(&game(seed), 0, MatchMode::Live, false)
                 .expect("the fixture starts");
-        session.run_to_completion();
+        session.run_to_completion().unwrap();
         for event in session.snapshot().events {
             match event.event_type {
                 // A foul is recorded against the side that commits it.
@@ -202,7 +202,7 @@ fn finished_match(seed: u64) -> Finished {
     let mut game = game(seed);
     let mut session = live_match_manager::create_live_match(&game, 0, MatchMode::Spectator, false)
         .expect("the fixture starts");
-    session.run_to_completion();
+    session.run_to_completion().unwrap();
     let last_look = session.snapshot();
     let report = session.match_state.into_report();
     apply_played_match_with_capture(&mut game, 0, ("alpha", "bravo"), &report, None, &mut |_| {});
@@ -340,7 +340,7 @@ fn a_match_with_a_serious_injury_is_the_same_watched_or_not() {
         )
         .expect("the fixture starts");
         while !session.is_finished() {
-            session.step_many(10);
+            session.step_many(10).unwrap();
         }
         with_an_injury += u32::from(!session.snapshot().injured_off.is_empty());
         let watched = session.match_state.into_report();

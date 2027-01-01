@@ -650,7 +650,7 @@ mod event_detail_tests {
             // updates the score, so the first open-play goal is only guaranteed
             // to be an `Opener` when nothing scored before it.
             let first_scoring = loop {
-                let result = state.step_minute(&mut rng);
+                let result = state.step_minute(&mut rng).unwrap();
                 let scoring = result
                     .events
                     .iter()
@@ -715,7 +715,7 @@ mod stand_in_tests {
         let mut state = match_without_keeper();
         let mut rng = Xoshiro256PlusPlus::seed_from_u64(1773);
         while !state.is_finished() {
-            state.step_minute(&mut rng);
+            state.step_minute(&mut rng).unwrap();
         }
         let report = state.into_report();
         let saves: Vec<_> = report

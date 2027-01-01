@@ -215,7 +215,9 @@ fn run_live<R: Rng>(
         if state.is_finished() {
             break;
         }
-        state.step_minute(rng);
+        state
+            .step_minute(rng)
+            .expect("the AI keeps both sides fit to play");
         for side in [Side::Home, Side::Away] {
             for cmd in ai_decide(&state, side, &profile, rng) {
                 apply_and_count(&mut state, cmd, totals);

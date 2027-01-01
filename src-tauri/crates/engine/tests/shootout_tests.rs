@@ -136,7 +136,7 @@ fn step_until(state: &mut LiveMatchState, rng: &mut StdRng, phase: MatchPhase) {
         if state.phase() == MatchPhase::FullTime {
             state.test_set_score(0, 0);
         }
-        state.step_minute(rng);
+        state.step_minute(rng).unwrap();
     }
 }
 
@@ -147,7 +147,7 @@ fn play_out(mut state: LiveMatchState, mut rng: StdRng) -> Kickers {
         away: vec![],
     };
     loop {
-        let minute = state.step_minute(&mut rng);
+        let minute = state.step_minute(&mut rng).unwrap();
         for event in &minute.events {
             if matches!(
                 event.event_type,
@@ -192,7 +192,7 @@ fn to_the_shootout(
     before_kick_off(&mut state);
     let (mut state, mut rng) = to_the_final_whistle(seed, state)?;
     at_the_final_whistle(&mut state);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
     assert_eq!(state.phase(), MatchPhase::PenaltyShootout);
     Some((state, rng))
 }
@@ -407,7 +407,7 @@ fn a_substitution_after_the_final_whistle_of_extra_time_is_refused() {
 #[test]
 fn a_substitution_during_the_shootout_is_refused() {
     let (mut state, mut rng) = final_whistle_with_a_substitute();
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
     assert_eq!(state.phase(), MatchPhase::PenaltyShootout);
     assert_eq!(
         bring_on_h_sub_for_h7(&mut state),
@@ -602,7 +602,7 @@ fn a_player_put_past_the_kicker_count_sits_out() {
 fn an_order_is_refused_once_a_kick_has_been_taken() {
     let (mut state, mut rng) = first_shootout(&nothing);
     let before = state.shootout_order(Side::Away);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
     let reversed = [
         "a_gk", "a7", "a9", "a10", "a8", "a3", "a5", "a1", "a2", "a6", "a4",
     ];
@@ -688,7 +688,7 @@ fn a_shootout_can_end_mid_round_in_the_first_five_kicks() {
         };
         let (mut home_kicks, mut away_kicks) = (0u8, 0u8);
         loop {
-            let minute = state.step_minute(&mut rng);
+            let minute = state.step_minute(&mut rng).unwrap();
             for event in &minute.events {
                 if matches!(
                     event.event_type,

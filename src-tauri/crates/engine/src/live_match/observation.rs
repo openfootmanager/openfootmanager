@@ -331,7 +331,7 @@ mod tests {
         // Late in the match, where the event log a snapshot carries is longest
         // and the manager has the most to weigh.
         while state.minute() < 85 && !state.is_finished() {
-            state.step_minute(&mut rng);
+            state.step_minute(&mut rng).unwrap();
         }
 
         let built = snapshots_built_during(|| {
@@ -357,7 +357,7 @@ mod tests {
 
         let built = snapshots_built_during(|| {
             loop {
-                if state.step_minute(&mut rng).is_finished {
+                if state.step_minute(&mut rng).unwrap().is_finished {
                     break;
                 }
                 let minute = state.minute();

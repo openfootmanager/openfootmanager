@@ -133,7 +133,7 @@ fn play_live(home: &TeamData, seed: u64) -> MatchReport {
     );
     let mut rng = StdRng::seed_from_u64(seed);
     while !state.is_finished() {
-        state.step_minute(&mut rng);
+        state.step_minute(&mut rng).unwrap();
     }
     state.into_report()
 }

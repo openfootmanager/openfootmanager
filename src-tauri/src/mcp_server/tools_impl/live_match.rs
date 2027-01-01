@@ -1309,7 +1309,7 @@ mod tests {
             ) {
                 session.match_state.test_set_score(0, 0);
             }
-            session.step();
+            session.step().unwrap();
         }
         session
     }

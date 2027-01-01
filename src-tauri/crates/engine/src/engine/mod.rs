@@ -395,7 +395,7 @@ mod seeded_match_tests {
         );
         let mut rng = Xoshiro256PlusPlus::seed_from_u64(2);
         while !state.is_finished() {
-            state.step_minute(&mut rng);
+            state.step_minute(&mut rng).unwrap();
         }
         assert_original_match(state.into_report(), rng, 0x5d41_d3a8_fca6_b7ca);
     }

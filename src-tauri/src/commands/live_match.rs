@@ -1813,7 +1813,7 @@ mod tests {
 
         let mut session =
             live_match_manager::create_live_match(&game, 0, MatchMode::Instant, false).unwrap();
-        session.run_to_completion();
+        session.run_to_completion().unwrap();
 
         state.set_game(game);
         state.set_live_match(session);
@@ -1879,7 +1879,7 @@ mod tests {
         let game = make_game_with_round();
         let mut session =
             live_match_manager::create_live_match(&game, 0, MatchMode::Instant, false).unwrap();
-        session.run_to_completion();
+        session.run_to_completion().unwrap();
         // Values no rating of these squads gives, so only the session can be their source.
         let frozen = domain::league::ExpectedPoints {
             home: 2.75,
@@ -1917,7 +1917,7 @@ mod tests {
 
         let mut session =
             live_match_manager::create_live_match(&game, 0, MatchMode::Instant, false).unwrap();
-        session.run_to_completion();
+        session.run_to_completion().unwrap();
 
         state.set_game(game);
         state.set_live_match(session);
@@ -1963,7 +1963,7 @@ mod tests {
         let mut session =
             live_match_manager::create_live_match(&game, 0, MatchMode::Instant, false).unwrap();
         // Step only a few minutes — nowhere near full time.
-        session.step_many(5);
+        session.step_many(5).unwrap();
         assert!(!session.is_finished());
 
         state.set_game(game);
@@ -2009,7 +2009,7 @@ mod tests {
             .expect("start league fixture");
             state.take_live_match().unwrap()
         });
-        let remainder = session.run_to_completion();
+        let remainder = session.run_to_completion().unwrap();
         assert!(
             remainder
                 .iter()
@@ -2042,7 +2042,7 @@ mod tests {
             if session.snapshot().phase == engine::MatchPhase::FullTime {
                 return;
             }
-            session.step();
+            session.step().unwrap();
         }
         panic!("the fixture must reach regulation full time");
     }
@@ -2075,7 +2075,7 @@ mod tests {
         assert_eq!(session.competition_id, "cup1");
         assert_eq!(session.fixture_id, "cupfix1");
         assert_eq!(session.snapshot().home_score, session.snapshot().away_score);
-        let remainder = session.run_to_completion();
+        let remainder = session.run_to_completion().unwrap();
         assert!(
             remainder
                 .iter()
@@ -3097,7 +3097,7 @@ mod tests {
         game.league = Some(cup);
         let mut session =
             live_match_manager::create_live_match(&game, 0, MatchMode::Instant, true).unwrap();
-        session.run_to_completion();
+        session.run_to_completion().unwrap();
         assert_eq!(session.competition_id, "cup1");
 
         // …then the day-start code restores the legacy mirror to the user's
@@ -3194,7 +3194,7 @@ mod tests {
         game.competitions = Vec::new();
         let mut session =
             live_match_manager::create_live_match(&game, 1, MatchMode::Instant, false).unwrap();
-        session.run_to_completion();
+        session.run_to_completion().unwrap();
 
         // The stored index no longer exists.
         game.league.as_mut().unwrap().fixtures.truncate(1);
@@ -4736,7 +4736,7 @@ mod live_session_tests {
     fn a_finished_snapshot_still_blocks_advancement_until_finish() {
         let state = state_at_minute_thirty();
         state
-            .with_live_match(|session| session.run_to_completion())
+            .with_live_match(|session| session.run_to_completion().unwrap())
             .unwrap();
         let before = checkpoint(&state);
         assert_eq!(

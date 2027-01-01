@@ -964,7 +964,7 @@ mod substituted_role_tests {
             vec![player("a_sub", Position::Defender)],
             false,
         );
-        state.step_minute(&mut StdRng::seed_from_u64(1));
+        state.step_minute(&mut StdRng::seed_from_u64(1)).unwrap();
         state
             .apply_command(MatchCommand::Substitute {
                 side: Side::Home,
@@ -1094,7 +1094,7 @@ mod booked_player_tests {
             vec![player("a_sub", Position::Defender)],
             false,
         );
-        state.step_minute(&mut StdRng::seed_from_u64(1));
+        state.step_minute(&mut StdRng::seed_from_u64(1)).unwrap();
         state
     }
 
@@ -1211,7 +1211,7 @@ mod arrivals_in_order_tests {
             vec![player("a_sub", Position::Defender)],
             false,
         );
-        state.step_minute(&mut StdRng::seed_from_u64(1));
+        state.step_minute(&mut StdRng::seed_from_u64(1)).unwrap();
         state.home_bench[0].role = PlayerRole::Stopper;
         state
     }
@@ -1337,7 +1337,7 @@ mod arrivals_in_order_tests {
             vec![player("a_sub", Position::Defender)],
             false,
         );
-        state.step_minute(&mut StdRng::seed_from_u64(1));
+        state.step_minute(&mut StdRng::seed_from_u64(1)).unwrap();
         state.off_the_pitch.insert("h_gk".to_string());
         state
     }

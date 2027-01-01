@@ -1119,7 +1119,7 @@ mod serious_injury_tests {
         );
         let mut rng = StdRng::seed_from_u64(1843);
         let hurt = loop {
-            let events = state.step_minute(&mut rng).events;
+            let events = state.step_minute(&mut rng).unwrap().events;
             let injury = events
                 .into_iter()
                 .find(|event| event.event_type == EventType::Injury && event.side == Side::Home);

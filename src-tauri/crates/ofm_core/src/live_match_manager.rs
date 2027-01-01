@@ -196,9 +196,10 @@ pub struct LiveMatchSession {
 }
 
 impl LiveMatchSession {
-    /// Step one minute and apply AI decisions for computer-controlled sides.
-    pub fn step(&mut self) -> MinuteResult {
-        let result = self.match_state.step_minute(&mut self.rng);
+    /// Step one minute and apply AI decisions for computer-controlled sides. An `Err` is the
+    /// engine's refusal to play the minute, with nothing changed.
+    pub fn step(&mut self) -> Result<MinuteResult, String> {
+        let result = self.match_state.step_minute(&mut self.rng)?;
         self.take_off_the_seriously_injured(&result.events);
 
         // Apply AI decisions for non-user sides (only during playing phases)
@@ -206,7 +207,7 @@ impl LiveMatchSession {
             self.apply_ai_decisions();
         }
 
-        result
+        Ok(result)
     }
 
     /// Everyone the minute hurt badly enough leaves the pitch, on either side and in every match.
@@ -233,15 +234,22 @@ impl LiveMatchSession {
     /// be offered. Stopping on the transition means a caller sees the same sequence of decision
     /// points it would have seen stepping a minute at a time.
     ///
+    /// A minute the engine refuses ends the call too. The minutes played before it are returned, or
+    /// the caller would never hear of them; the refusal is the answer to the next call.
+    ///
     /// Use [`Self::run_to_completion`] to simulate a whole match without stopping.
-    pub fn step_many(&mut self, count: u16) -> Vec<MinuteResult> {
+    pub fn step_many(&mut self, count: u16) -> Result<Vec<MinuteResult>, String> {
         // Callers include MCP tools, where the count comes from a model and can be any u16.
         // Reserving for the request rather than for a plausible match would let `match_step(65535)`
         // allocate ~65k slots to return about 45.
         let mut results = Vec::with_capacity((count as usize).min(MAX_MATCH_MINUTES));
         let starting_phase = self.match_state.phase();
         for _ in 0..count {
-            let result = self.step();
+            let result = match self.step() {
+                Ok(result) => result,
+                Err(_) if !results.is_empty() => break,
+                Err(refusal) => return Err(refusal),
+            };
             let finished = result.is_finished;
             let needs_manager = result.phase != starting_phase && phase_needs_manager(result.phase);
             results.push(result);
@@ -249,30 +257,30 @@ impl LiveMatchSession {
                 break;
             }
         }
-        results
+        Ok(results)
     }
 
     /// The rest of a match nobody is left to manage, played out at once: the AI takes the
     /// user's dugout too, as it does for a delegated match. For a caller that finishes a live
     /// match early (MCP `match_finish`): the user is gone, and a side the AI skips would play
     /// the rest of it with no substitutions and no replacement keeper (#1231).
-    pub fn play_out_unmanaged(&mut self) -> Vec<MinuteResult> {
+    pub fn play_out_unmanaged(&mut self) -> Result<Vec<MinuteResult>, String> {
         self.user_side = None;
         self.run_to_completion()
     }
 
     /// Run the entire match to completion instantly.
-    pub fn run_to_completion(&mut self) -> Vec<MinuteResult> {
+    pub fn run_to_completion(&mut self) -> Result<Vec<MinuteResult>, String> {
         let mut results = Vec::with_capacity(100);
         loop {
-            let result = self.step();
+            let result = self.step()?;
             let finished = result.is_finished;
             results.push(result);
             if finished {
                 break;
             }
         }
-        results
+        Ok(results)
     }
 
     /// The match as the user may see it. Of the shootout orders, only the user's own side's is
@@ -1229,7 +1237,7 @@ pub(crate) fn play_unwatched_fixture_with(
     lookups: Option<&mut MatchdayLookups>,
 ) -> Result<UnwatchedFixture, String> {
     let mut session = kick_off_unwatched_match(game, fixture_index, lookups)?;
-    session.run_to_completion();
+    session.run_to_completion()?;
 
     Ok(UnwatchedFixture {
         home_team_id: session.home_team_id.clone(),
@@ -1431,7 +1439,7 @@ mod tests {
                 .role,
             engine::PlayerRole::SweeperKeeper
         );
-        session.step();
+        session.step().unwrap();
         let keeper = session.match_state.team(engine::Side::Away).players[0]
             .id
             .clone();
@@ -1504,7 +1512,7 @@ mod tests {
         let off = session.match_state.team(engine::Side::Away).players[4]
             .id
             .clone();
-        session.step();
+        session.step().unwrap();
         session.apply_ai_command(
             engine::Side::Away,
             engine::MatchCommand::Substitute {
@@ -1543,7 +1551,7 @@ mod tests {
                 .role
         };
         assert_eq!(role(&session), engine::PlayerRole::AttackingFB);
-        session.step();
+        session.step().unwrap();
         assert_ne!(session.match_state.phase(), engine::MatchPhase::PreKickOff);
         session.apply_ai_command(
             Side::Away,
@@ -1575,7 +1583,7 @@ mod tests {
             if session.match_state.minute() >= 60 {
                 break;
             }
-            session.match_state.step_minute(&mut session.rng);
+            session.match_state.step_minute(&mut session.rng).unwrap();
         }
         assert_eq!(session.match_state.minute(), 60);
         session.match_state.test_set_score(1, 0);
@@ -1604,7 +1612,7 @@ mod tests {
         let mut session = formation_role_fixture();
         let mut guard = 0;
         while session.match_state.phase() != engine::MatchPhase::HalfTime {
-            session.step_many(60);
+            session.step_many(60).unwrap();
             guard += 1;
             assert!(guard < 5, "the match never reached half-time");
         }
@@ -1700,7 +1708,7 @@ mod tests {
                 .map(|id| (id, morale))
                 .collect();
             session.refit_morale(&morales);
-            format!("{:?}", session.run_to_completion())
+            format!("{:?}", session.run_to_completion().unwrap())
         };
 
         assert_ne!(play_second_half(100), play_second_half(0));
@@ -1713,7 +1721,7 @@ mod tests {
     fn a_second_half_without_a_talk_is_reproducible() {
         let play = || {
             let mut session = at_half_time();
-            format!("{:?}", session.run_to_completion())
+            format!("{:?}", session.run_to_completion().unwrap())
         };
 
         assert_eq!(play(), play());
