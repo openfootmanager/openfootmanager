@@ -616,15 +616,19 @@ pub fn generate_preseason_friendlies(
 /// Only competitions still to begin say when the season opens: a cup already played, or a
 /// continental one under way, belongs to the season before. The break between the halves of a split
 /// season is no preseason, so clubs whose league has begun get none.
+///
+/// On the day a career opens, no match from before it has been played yet. Early in the year its
+/// date shows that a competition has begun. A Brazilian career opens in December and keeps its
+/// calendar: there, a club whose continental cup is under way gets no friendlies.
 pub fn append_preseason_friendlies(competitions: &mut [League], today: Day) {
     let clubs_in_season: std::collections::HashSet<String> = competitions
         .iter()
-        .filter(|competition| is_domestic_league(competition) && has_begun(competition))
+        .filter(|competition| is_domestic_league(competition) && has_begun(competition, today))
         .flat_map(|league| league.participant_ids.iter().cloned())
         .collect();
     let competitive_dates: Vec<(String, Day)> = competitions
         .iter()
-        .filter(|competition| !has_begun(competition))
+        .filter(|competition| !has_begun(competition, today))
         .flat_map(|competition| competition.fixtures.iter())
         .filter(|fixture| fixture.competition != FixtureCompetition::Friendly)
         .filter_map(|fixture| {
@@ -688,10 +692,13 @@ fn is_domestic_league(competition: &League) -> bool {
     competition.kind == CompetitionType::League && competition.scope == CompetitionScope::Domestic
 }
 
-fn has_begun(competition: &League) -> bool {
+fn has_begun(competition: &League, today: Day) -> bool {
+    let dates_count = crate::world::is_before_the_worlds_date(today);
     competition.fixtures.iter().any(|fixture| {
         fixture.competition != FixtureCompetition::Friendly
-            && fixture.status == FixtureStatus::Completed
+            && (fixture.status == FixtureStatus::Completed
+                || dates_count
+                    && Day::parse_lenient(&fixture.date).is_some_and(|date| date < today))
     })
 }
 
@@ -937,6 +944,61 @@ mod tests {
                 .flat_map(|half| &half.fixtures)
                 .all(|fixture| fixture.competition != FixtureCompetition::Friendly)
         );
+    }
+
+    /// Given clubs whose league begins on 1 February, and whose continental cup began in October with
+    ///       none of its matches played yet, as on the day a career opens
+    /// When friendlies are added on 2 January
+    /// Then the league gets its three weekly rounds, because the cup is of the season before
+    #[test]
+    fn a_continental_cup_under_way_takes_no_preseason_away() {
+        let friendly_days = friendly_days_with_a_cup_under_way(
+            Day::from_ymd(2033, 2, 1).unwrap(),
+            Day::from_ymd(2033, 1, 2).unwrap(),
+        );
+
+        let weekly_rounds = ["2033-01-11", "2033-01-18", "2033-01-25"];
+        assert_eq!(friendly_days, weekly_rounds.map(str::to_string).into());
+    }
+
+    /// Given the same clubs in a league that begins on 28 January, as Brazil's does
+    /// When friendlies are added on 15 December, the day a Brazilian career opens
+    /// Then there are none, as before early-year careers found a cup under way
+    #[test]
+    fn a_december_opening_keeps_its_calendar_with_a_cup_under_way() {
+        let friendly_days = friendly_days_with_a_cup_under_way(
+            Day::from_ymd(2033, 1, 28).unwrap(),
+            Day::from_ymd(2032, 12, 15).unwrap(),
+        );
+
+        assert!(friendly_days.is_empty(), "{friendly_days:?}");
+    }
+
+    fn friendly_days_with_a_cup_under_way(
+        league_opens: Day,
+        today: Day,
+    ) -> std::collections::BTreeSet<String> {
+        let teams: Vec<String> = (0..4).map(|i| format!("team-{i}")).collect();
+        let mut league = generate_league("League", 2033, &teams, league_opens.midnight());
+        league.region_id = Some("south-america".into());
+        let cup = generate_knockout_cup(
+            "Continental Cup",
+            2032,
+            &teams,
+            Day::from_ymd(2032, 10, 1).unwrap().midnight(),
+            CompetitionType::ContinentalClub,
+            CompetitionScope::Continental,
+        );
+        let mut competitions = [league, cup];
+
+        append_preseason_friendlies(&mut competitions, today);
+
+        competitions[0]
+            .fixtures
+            .iter()
+            .filter(|fixture| fixture.competition == FixtureCompetition::Friendly)
+            .map(|fixture| fixture.date.clone())
+            .collect()
     }
 
     #[test]
