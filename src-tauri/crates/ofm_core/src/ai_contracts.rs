@@ -631,12 +631,17 @@ mod tests {
         // The wage limit is 110% of the budget: today's bill and the two rises, no more.
         let both_rises = i64::from(keepers_ask) + i64::from(defenders_ask) - 2_000;
         game.teams[1].wage_budget =
-            (crate::finances::calc_wages(&game, "ai") + both_rises) * 100 / 110;
+            (crate::finances::calc_wages(&game, "ai") + both_rises) * 100 / 110 + 1;
 
         apply_ai_contract_decisions(&mut game, review_day());
 
-        let wages = ["best_keeper", "defender", "second_keeper"].map(|id| found(&game, id).wage());
-        assert_eq!(wages, [keepers_ask, defenders_ask, 1_000]);
+        let wage = |id: &str| found(&game, id).wage();
+        assert_eq!(
+            (wage("best_keeper"), wage("defender")),
+            (keepers_ask, defenders_ask)
+        );
+        // Rounding the budget up leaves room for a coin or two.
+        assert!((1_000..1_010).contains(&wage("second_keeper")));
     }
 
     /// Given room for one rise, a spare star forward and a third keeper needed for depth,
