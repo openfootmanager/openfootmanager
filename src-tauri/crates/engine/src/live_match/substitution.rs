@@ -449,16 +449,17 @@ impl LiveMatchState {
             &on_the_pitch,
             [num_def, num_mid, num_fwd],
         );
-        self.list_the_injured_where_they_are_missed(side, [num_def, num_mid, num_fwd]);
+        self.list_the_missing_where_they_are_missed(side, [num_def, num_mid, num_fwd]);
         self.team_mut(side)
             .players
             .sort_by_key(|player| line_rank(player.position));
     }
 
-    /// Whoever comes on for a player off injured plays in the line he is listed in, so after a
-    /// change of shape that is a line with a place free: his own while it has one, otherwise the
-    /// nearest. A player sent off stays in his, as nobody comes on for him.
-    fn list_the_injured_where_they_are_missed(&mut self, side: Side, wanted: [usize; 3]) {
+    /// Whoever comes on for a player off injured plays in the line he is listed in, and so does an
+    /// outfielder in goal who goes back to the place a departed keeper is listed in. After a change
+    /// of shape that is a line with a place free: his own while it has one, otherwise the nearest.
+    /// Anybody else sent off stays in his, as nobody takes his place.
+    fn list_the_missing_where_they_are_missed(&mut self, side: Side, wanted: [usize; 3]) {
         let players = &self.team_ref(side).players;
         let mut free: [usize; 3] = std::array::from_fn(|line| {
             let playing = players.iter().filter(|player| {
@@ -466,12 +467,16 @@ impl LiveMatchState {
             });
             wanted[line].saturating_sub(playing.count())
         });
+        let place_will_be_taken = |player: &PlayerData| {
+            self.injured_off.contains_key(&player.id)
+                || self.place_of_the_stand_in.get(&side) == Some(&player.id)
+        };
         let mut without_a_place = Vec::new();
         for (index, player) in players.iter().enumerate() {
             let line = OUTFIELD_LINES
                 .iter()
                 .position(|line| *line == player.position);
-            if let Some(line) = line.filter(|_| self.injured_off.contains_key(&player.id)) {
+            if let Some(line) = line.filter(|_| place_will_be_taken(player)) {
                 if free[line] > 0 {
                     free[line] -= 1;
                 } else {

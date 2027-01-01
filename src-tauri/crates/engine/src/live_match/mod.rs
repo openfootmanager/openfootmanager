@@ -319,6 +319,9 @@ pub struct LiveMatchState {
     /// goal and the keeper he changed places with, and a player off injured whom a change of shape
     /// listed in another line after he had gone.
     rated_as: HashMap<String, Position>,
+    /// For a side with an outfielder in goal, who is listed in the place he left: the keeper he
+    /// changed places with.
+    place_of_the_stand_in: HashMap<Side, String>,
 
     // Substitutions
     home_subs_made: u8,
@@ -397,6 +400,7 @@ impl LiveMatchState {
             injured_off: HashMap::new(),
             minutes_in_goal: HashMap::new(),
             rated_as: HashMap::new(),
+            place_of_the_stand_in: HashMap::new(),
             home_subs_made: 0,
             away_subs_made: 0,
             max_subs: 5,

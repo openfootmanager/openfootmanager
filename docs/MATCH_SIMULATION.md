@@ -82,7 +82,7 @@ The shooter is any outfield player on the pitch, weighted by the line he plays i
 In a live match no minute is played, and no shootout kick is taken, while a side has no goalkeeper on the pitch: `step_minute` refuses with `be.error.liveMatch.noKeeper` and changes nothing. A goalkeeper sent off in the middle of a minute ends the play of that minute. Somebody then goes in goal before the next one, either a reserve goalkeeper as a substitute or an outfielder from the pitch (`MatchCommand::PutInGoal`):
 
 - The outfielder keeps his own attributes and plays at his goalkeeping familiarity. He takes the goalkeeper's slot, and the gap is in the line he came from.
-- A reserve goalkeeper who comes on later takes the goal from him, whoever makes way, and the outfielder plays where that player did.
+- A reserve goalkeeper who comes on later takes the goal from him, whoever makes way. The outfielder goes back to the line and slot he left, so the gap is now where the player who made way was. If somebody has already come on in the outfielder's old place, he plays where that player did.
 - Both are still rated as what they were before.
 - A computer side brings on its reserve goalkeeper while it has a substitution left, and otherwise puts in the outfielder with the most handling, reflexes and positioning together, the first by id of equals (`LiveMatchState::order_a_stand_in`).
 - On the user's own side the assistant puts that outfielder in goal and spends no substitution. Asking the manager is still to come (#1843).

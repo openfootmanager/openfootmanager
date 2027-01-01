@@ -51,8 +51,9 @@ impl LiveMatchState {
             players[goal].position = line;
             players.swap(goal, index);
             self.rated_as
-                .entry(keeper_id)
+                .entry(keeper_id.clone())
                 .or_insert(Position::Goalkeeper);
+            self.place_of_the_stand_in.insert(side, keeper_id);
         }
         self.rated_as.entry(player_id.to_string()).or_insert(line);
         self.move_to_line(side, goal, Position::Goalkeeper);
@@ -81,8 +82,11 @@ impl LiveMatchState {
             })
     }
 
-    /// `stand_in` hands the goal to the goalkeeper who has just come on at `keeper_index`, and
-    /// takes the place in `line` that the goalkeeper came on for.
+    /// `stand_in` hands the goal to the goalkeeper who has just come on at `keeper_index` for a
+    /// player of `line`, and goes back to the place he left. The keeper who left the pitch was
+    /// listed there, and is now listed where the goalkeeper came on, so that is where the gap is.
+    /// When somebody has already filled the place, the stand-in takes the one the goalkeeper came
+    /// on for.
     pub(super) fn leave_goal_for(
         &mut self,
         side: Side,
@@ -90,12 +94,23 @@ impl LiveMatchState {
         keeper_index: usize,
         line: Position,
     ) {
+        let his_place = self.place_of_the_stand_in.remove(&side);
         let players = &mut self.team_mut(side).players;
         let Some(goal) = players.iter().position(|player| player.id == stand_in) else {
             return;
         };
         players.swap(goal, keeper_index);
-        self.move_to_line(side, keeper_index, line);
+        let his_place = players
+            .iter()
+            .position(|player| his_place.as_ref() == Some(&player.id));
+        let Some(place) = his_place else {
+            self.move_to_line(side, keeper_index, line);
+            return;
+        };
+        let his_line = players[place].position;
+        players[place].position = line;
+        players.swap(place, keeper_index);
+        self.move_to_line(side, place, his_line);
     }
 
     /// The player at `index` plays in `line` from now on, on the Standard role if his slot there
@@ -522,6 +537,81 @@ mod tests {
 
             assert_eq!(keepers(&state), ["h_sub_gk"], "for {off}");
         }
+    }
+
+    /// Given a defender in goal for a keeper who is off, by a red card or injured,
+    /// When the reserve keeper comes on for a forward,
+    /// Then the defender is back in his own place, and the gap is up front, where the forward was;
+    ///      and whoever comes on for the injured keeper fills it.
+    #[test]
+    fn a_reserve_keeper_for_a_forward_leaves_the_gap_up_front() {
+        for injured in [false, true] {
+            let mut state = kick_off();
+            state
+                .home_bench
+                .push(player("h_sub_fwd", Position::Forward));
+            if injured {
+                state.take_off_injured(Side::Home, "h_gk");
+            } else {
+                state.test_send_off("h_gk");
+            }
+            put_in_goal(&mut state, "h_def1").unwrap();
+
+            substitute(&mut state, "h_fwd0", "h_sub_gk");
+
+            let listed = |index: usize| {
+                let player = &state.team(Side::Home).players[index];
+                (player.id.as_str(), player.position)
+            };
+            assert_eq!(listed(0), ("h_sub_gk", Position::Goalkeeper));
+            assert_eq!(listed(2), ("h_def1", Position::Defender));
+            assert_eq!(listed(9), ("h_gk", Position::Forward));
+            if injured {
+                let plays = substitute(&mut state, "h_gk", "h_sub_fwd");
+                assert_eq!(plays, Position::Forward);
+            }
+        }
+    }
+
+    /// Given a defender in goal for a keeper sent off, and a plan that brings the reserve keeper on
+    ///       for a forward and then a midfielder on for the defender,
+    /// When the plan is asked about,
+    /// Then the midfielder would play in the defender's own place.
+    #[test]
+    fn a_plan_knows_the_stand_in_goes_back_to_the_place_he_left() {
+        let mut state = kick_off();
+        state
+            .home_bench
+            .push(player("h_sub_mid", Position::Midfielder));
+        state.test_send_off("h_gk");
+        put_in_goal(&mut state, "h_def1").unwrap();
+
+        let plan = [("h_fwd0", "h_sub_gk"), ("h_def1", "h_sub_mid")];
+        let predicted = state.arrivals_in_order(Side::Home, &plan);
+
+        let last = predicted[1].as_ref().unwrap();
+        assert_eq!((last.off_index, last.position), (2, Position::Defender));
+    }
+
+    /// Given a midfielder in goal for a keeper sent off, in a side that then changes to 4-3-3,
+    /// When the reserve keeper comes on for a defender,
+    /// Then the midfielder goes where the new shape is short, and the gap is in the back line.
+    #[test]
+    fn a_stand_in_goes_back_to_a_place_the_new_shape_has() {
+        let mut state = kick_off();
+        state.test_send_off("h_gk");
+        put_in_goal(&mut state, "h_mid0").unwrap();
+        state.apply_formation(Side::Home, "4-3-3");
+
+        substitute(&mut state, "h_def0", "h_sub_gk");
+
+        let players = &state.team(Side::Home).players;
+        let line_of = |id: &str| {
+            let player = players.iter().find(|player| player.id == id).unwrap();
+            player.position
+        };
+        assert_eq!(line_of("h_mid0"), Position::Forward);
+        assert_eq!(line_of("h_gk"), Position::Defender);
     }
 
     /// Given an injured keeper whose reserve came on for a midfielder instead of for him,
