@@ -229,6 +229,19 @@ impl From<SystemTime> for Moment {
 mod tests {
     use super::*;
 
+    /// One reported test per case, so a failure names the case that broke.
+    macro_rules! each {
+        (#[doc = $doc:literal] $check:ident { $($name:ident: $case:expr,)+ }) => {
+            $(
+                #[doc = $doc]
+                #[test]
+                fn $name() {
+                    $check($case);
+                }
+            )+
+        };
+    }
+
     /// Given a single digit day and a short year, when printed in a summary, then both keep their zeros.
     #[test]
     fn english_summary_dates_pad_the_day_and_year() {
@@ -572,6 +585,292 @@ mod tests {
     #[test]
     fn a_leap_day_moment_has_no_match_in_a_common_year() {
         assert_eq!(day("2024-02-29").noon().with_year(2025), None);
+    }
+
+    fn reads_as((text, iso): (&str, &str)) {
+        assert_eq!(Day::parse_lenient(text), Some(day(iso)));
+    }
+
+    each! {
+        /// Given a day written short, signed or with blanks before a number, when read, then it is that day.
+        reads_as {
+            a_day_with_a_plus_sign_is_read: ("+2026-7-1", "2026-07-01"),
+            a_day_with_blanks_before_its_numbers_is_read: ("\t2026- 07-\u{a0}1", "2026-07-01"),
+            a_signed_year_with_extra_zeros_is_read: ("+0002026-7-01", "2026-07-01"),
+            a_one_digit_year_is_read: ("7-1-2", "0007-01-02"),
+            minus_zero_is_the_year_zero: ("-0-1-2", "0000-01-02"),
+        }
+    }
+
+    fn no_day(text: &str) {
+        assert_eq!(Day::parse_lenient(text), None);
+    }
+
+    each! {
+        /// Given a blank where no number follows, when read, then there is no day.
+        no_day {
+            a_blank_after_the_year_is_refused: "2026 -07-01",
+            a_blank_after_the_month_is_refused: "2026-07 -01",
+            a_blank_after_the_day_is_refused: "2026-07-01 ",
+        }
+    }
+
+    each! {
+        /// Given a field with too many digits, a stray sign or none at all, when read, then there is no day.
+        no_day {
+            a_five_digit_year_without_a_sign_is_refused: "20260-07-01",
+            a_three_digit_month_is_refused: "2026-007-01",
+            a_three_digit_day_is_refused: "2026-07-011",
+            a_signed_month_is_refused: "2026-+7-01",
+            a_missing_month_is_refused: "2026--1",
+            two_signs_before_the_year_are_refused: "+-2026-07-01",
+            a_blank_after_the_sign_is_refused: "+ 2026-07-01",
+            a_day_with_slashes_is_refused: "2026/07/01",
+            digits_of_another_script_are_refused: "\u{662}026-07-01",
+        }
+    }
+
+    fn not_in_the_calendar((year, month, day): (i32, u32, u32)) {
+        assert_eq!(Day::from_ymd(year, month, day), None);
+    }
+
+    each! {
+        /// Given a number no date has, when a day is built, then it never wraps into a real one.
+        not_in_the_calendar {
+            a_year_past_sixteen_bits_does_not_wrap: (65_536 * 8 + 2026, 7, 1),
+            the_largest_year_number_has_no_day: (i32::MAX, 7, 1),
+            the_smallest_year_number_has_no_day: (i32::MIN, 7, 1),
+            a_month_past_eight_bits_does_not_wrap: (2026, 256 + 7, 1),
+            a_day_past_eight_bits_does_not_wrap: (2026, 7, 256 + 1),
+            the_largest_day_number_has_no_day: (2026, 7, u32::MAX),
+            month_zero_has_no_day: (2026, 0, 1),
+            day_zero_is_no_day: (2026, 7, 0),
+        }
+    }
+
+    fn replaces_no_year(year: i32) {
+        assert_eq!(day("2026-07-01").with_year(year), None);
+        assert_eq!(day("2026-07-01").noon().with_year(year), None);
+    }
+
+    each! {
+        /// Given a year that no date has, when it replaces a day's year, then there is no such day.
+        replaces_no_year {
+            the_smallest_year_number_replaces_nothing: i32::MIN,
+            the_largest_year_number_replaces_nothing: i32::MAX,
+        }
+    }
+
+    /// Given a day before year zero, when written, then the sign comes before four digits.
+    #[test]
+    fn a_year_before_zero_keeps_four_digits_after_its_sign() {
+        let date = Day::from_ymd(-1, 7, 2).unwrap();
+        assert_eq!(date.to_iso(), "-0001-07-02");
+        assert_eq!(date.file_stamp(), "-00010702");
+        assert_eq!(date.to_english_padded(), "02 July -0001");
+        assert_eq!(date.midnight().to_rfc3339_z(), "-0001-07-02T00:00:00Z");
+        assert_eq!(date.noon().file_stamp_minutes(), "-00010702-1200");
+    }
+
+    /// Given each month, when printed in a summary, then its English name is written in full.
+    #[test]
+    fn a_summary_spells_every_month_in_english() {
+        let names: Vec<String> = (1..=12)
+            .map(|month| Day::from_ymd(2026, month, 1).unwrap().to_english_padded())
+            .collect();
+        assert_eq!(
+            names.join(","),
+            "01 January 2026,01 February 2026,01 March 2026,01 April 2026,01 May 2026,\
+             01 June 2026,01 July 2026,01 August 2026,01 September 2026,01 October 2026,\
+             01 November 2026,01 December 2026"
+        );
+    }
+
+    /// Given the first and the last day, when shifted by the days between them, then each reaches the other.
+    #[test]
+    fn a_shift_can_cross_the_whole_calendar() {
+        let span = Day::MAX.days_since(Day::MIN);
+        assert_eq!(Day::MIN.checked_add_days(span), Some(Day::MAX));
+        assert_eq!(Day::MAX.checked_add_days(-span), Some(Day::MIN));
+        assert_eq!(Day::MIN.checked_add_days(span + 1), None);
+    }
+
+    /// Given a shift of no time at all, when applied, then the day stays.
+    #[test]
+    fn a_shift_of_zero_keeps_the_day() {
+        let leap = day("2024-02-29");
+        assert_eq!(leap.add_days(0), leap);
+        assert_eq!(leap.checked_add_months(0), Some(leap));
+        assert_eq!(leap.noon().add_days(0), leap.noon());
+    }
+
+    /// Given the last day of a month, when shifted back over New Year, then a shorter month clips it.
+    #[test]
+    fn months_count_back_across_new_year() {
+        assert_eq!(
+            day("2025-03-31").checked_add_months(-13),
+            Some(day("2024-02-29"))
+        );
+        assert_eq!(
+            day("2025-01-31").checked_add_months(-2),
+            Some(day("2024-11-30"))
+        );
+    }
+
+    /// Given more days or months than any calendar holds, when shifted, then there is no day.
+    #[test]
+    fn the_largest_shifts_have_no_day() {
+        assert_eq!(Day::UNIX_EPOCH.checked_add_days(i64::MAX), None);
+        assert_eq!(Day::UNIX_EPOCH.checked_add_weeks(i64::MIN), None);
+        assert_eq!(Day::UNIX_EPOCH.checked_add_months(i32::MAX), None);
+    }
+
+    /// Given the last day of the calendar, when its noon is taken, then it is still that day.
+    #[test]
+    fn the_last_day_has_a_noon() {
+        assert_eq!(Day::MAX.noon().day(), Day::MAX);
+        assert_eq!(Day::MIN.midnight().day(), Day::MIN);
+    }
+
+    fn panics_when_moved((start, days): (Day, i64)) {
+        assert!(std::panic::catch_unwind(|| start.noon().add_days(days)).is_err());
+    }
+
+    each! {
+        /// Given a moment at an end of the calendar, when moved past that end, then it panics.
+        panics_when_moved {
+            a_moment_cannot_move_past_the_last_day: (Day::MAX, 1),
+            a_moment_cannot_move_before_the_first_day: (Day::MIN, -1),
+            a_moment_cannot_move_by_an_impossible_span: (Day::UNIX_EPOCH, i64::MIN),
+        }
+    }
+
+    fn falls_in_second((text, seconds): (&str, i64)) {
+        let at = Moment::parse_rfc3339(text).unwrap();
+        assert_eq!(at.unix_seconds(), seconds);
+    }
+
+    each! {
+        /// Given part of a second, when counted from 1970, then it belongs to the second it fell in.
+        falls_in_second {
+            half_a_second_before_1970_is_second_minus_one: ("1969-12-31T23:59:59.5Z", -1),
+            a_nanosecond_before_second_minus_one_is_minus_two: ("1969-12-31T23:59:58.999999999Z", -2),
+            a_whole_second_before_1970_is_minus_one: ("1969-12-31T23:59:59Z", -1),
+            a_fraction_after_1970_is_dropped: ("1970-01-01T00:00:00.999Z", 0),
+        }
+    }
+
+    /// Given a nanosecond less than a day, when whole days are counted, then there are none either way.
+    #[test]
+    fn almost_a_day_is_no_whole_day() {
+        let midnight = day("2026-07-01").midnight();
+        let almost = Moment::parse_rfc3339("2026-07-01T23:59:59.999999999Z").unwrap();
+        assert_eq!(almost.whole_days_since(midnight), 0);
+        assert_eq!(midnight.whole_days_since(almost), 0);
+        assert_eq!(midnight.add_days(-1).whole_days_since(almost), -1);
+    }
+
+    /// Given two places' clocks, when compared, then the earlier instant comes first, whatever its local time.
+    #[test]
+    fn moments_are_ordered_by_instant() {
+        let at = |text| Moment::parse_rfc3339(text).unwrap();
+        assert!(at("2026-07-01T09:00:00+09:00") < at("2026-07-01T00:00:00.001Z"));
+        assert_eq!(at("2026-07-01T09:00:00+09:00"), at("2026-07-01T00:00:00Z"));
+    }
+
+    fn reads_as_noon(text: &str) {
+        assert_eq!(Moment::parse_rfc3339(text), Some(day("2026-07-01").noon()));
+    }
+
+    each! {
+        /// Given a spelling the standard allows, when read, then it names the same moment.
+        reads_as_noon {
+            a_moment_in_lower_case_is_read: "2026-07-01t12:00:00z",
+            a_moment_with_a_space_for_the_t_is_read: "2026-07-01 12:00:00Z",
+            a_moment_at_minus_zero_is_read: "2026-07-01T12:00:00-00:00",
+            a_moment_with_ten_zeros_of_fraction_is_read: "2026-07-01T12:00:00.0000000000Z",
+            a_moment_at_the_largest_offset_is_read: "2026-07-02T11:59:00+23:59",
+            a_moment_with_a_typeset_minus_is_read: "2026-07-01T10:30:00\u{2212}01:30",
+        }
+    }
+
+    /// Given more digits than a nanosecond has, when read, then the rest are dropped, not rounded.
+    #[test]
+    fn a_fraction_longer_than_a_nanosecond_is_cut() {
+        let at = Moment::parse_rfc3339("2026-07-01T12:00:00.1234567899999Z").unwrap();
+        assert_eq!(at.to_rfc3339_z(), "2026-07-01T12:00:00.123456789Z");
+    }
+
+    /// Given one digit of a second, when written, then the fraction is filled to three digits.
+    #[test]
+    fn a_tenth_of_a_second_is_written_as_milliseconds() {
+        let at = Moment::parse_rfc3339("2026-07-01T12:00:00.1Z").unwrap();
+        assert_eq!(at.to_rfc3339_offset(), "2026-07-01T12:00:00.100+00:00");
+    }
+
+    fn no_moment(text: &str) {
+        assert_eq!(Moment::parse_rfc3339(text), None);
+    }
+
+    each! {
+        /// Given a timestamp that is nearly in the standard form, when read, then it names no moment.
+        no_moment {
+            a_moment_without_seconds_is_refused: "2026-07-01T12:00Z",
+            an_offset_without_a_colon_is_refused: "2026-07-01T12:00:00+0100",
+            an_offset_of_hours_alone_is_refused: "2026-07-01T12:00:00+01",
+            an_offset_of_a_whole_day_is_refused: "2026-07-01T12:00:00+24:00",
+            an_offset_of_sixty_minutes_is_refused: "2026-07-01T12:00:00+01:60",
+            an_offset_with_seconds_is_refused: "2026-07-01T12:00:00+01:00:00",
+            a_time_zone_name_after_the_offset_is_refused: "2026-07-01T12:00:00+01:00[Europe/Lisbon]",
+            a_time_zone_name_after_the_z_is_refused: "2026-07-01T12:00:00Z[UTC]",
+            the_letters_utc_are_refused: "2026-07-01T12:00:00 UTC",
+            a_fraction_after_a_comma_is_refused: "2026-07-01T12:00:00,5Z",
+            a_point_without_a_fraction_is_refused: "2026-07-01T12:00:00.Z",
+            hour_twenty_four_is_refused: "2026-07-01T24:00:00Z",
+            minute_sixty_is_refused: "2026-07-01T12:60:00Z",
+            second_sixty_one_is_refused: "2026-07-01T12:00:61Z",
+            a_moment_with_a_short_month_is_refused: "2026-7-01T12:00:00Z",
+            a_moment_with_a_plus_sign_is_refused: "+002026-07-01T12:00:00Z",
+            a_moment_with_a_minus_sign_is_refused: "-0001-07-01T12:00:00Z",
+            a_blank_before_a_moment_is_refused: " 2026-07-01T12:00:00Z",
+            a_blank_after_a_moment_is_refused: "2026-07-01T12:00:00Z ",
+            a_moment_without_separators_is_refused: "20260701T120000Z",
+        }
+    }
+
+    /// Given the first hour of year zero east of UTC, when read, then the moment is in the year before.
+    #[test]
+    fn an_offset_can_lead_into_the_year_before_zero() {
+        let at = Moment::parse_rfc3339("0000-01-01T00:30:00+01:00").unwrap();
+        assert_eq!(at.to_rfc3339_offset(), "-0001-12-31T23:30:00+00:00");
+    }
+
+    /// Given a number where a date belongs in JSON, when read, then it is refused.
+    #[test]
+    fn a_number_in_json_is_no_date() {
+        assert!(serde_json::from_str::<Day>("20260701").is_err());
+        assert!(serde_json::from_str::<Moment>("1782864000").is_err());
+    }
+
+    /// Given dates inside a JSON value instead of a text, when read, then both types take them.
+    #[test]
+    fn dates_are_read_from_a_json_value() {
+        let text = |text: &str| serde_json::Value::from(text);
+        assert_eq!(
+            serde_json::from_value::<Day>(text("2026-7-1")).unwrap(),
+            day("2026-07-01")
+        );
+        assert_eq!(
+            serde_json::from_value::<Moment>(text("2026-07-01T12:00:00Z")).unwrap(),
+            day("2026-07-01").noon()
+        );
+    }
+
+    /// Given a day that does not exist, when read from JSON, then it is refused.
+    #[test]
+    fn an_impossible_day_in_json_is_refused() {
+        assert!(serde_json::from_str::<Day>(r#""2026-02-29""#).is_err());
+        assert!(serde_json::from_str::<Moment>(r#""2026-02-29T12:00:00Z""#).is_err());
     }
 
     /// Given the last day in range, when a year of eligibility is added, then there is no expiry date.
