@@ -78,7 +78,7 @@ fn historical_snapshot_startup_preserves_league_news_history_and_stats() {
     let startup_options = StartupOptions {
         start_year: 2032,
         start_phase: StartPhase::MidSeason,
-        history_depth_years: 0,
+        history_depth_years: DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
     };
     let world = make_historical_snapshot_world();
     let clock = game_clock_for_world(&startup_options, &world.metadata).unwrap();
@@ -345,7 +345,7 @@ fn imported_historical_snapshot_preserves_state_while_backfilling_staff() {
     let startup_options = StartupOptions {
         start_year: 2032,
         start_phase: StartPhase::MidSeason,
-        history_depth_years: 0,
+        history_depth_years: DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
     };
     let mut world = make_historical_snapshot_world();
     world.staff.clear();
@@ -463,7 +463,7 @@ fn beginning_a_career_preserves_an_imported_snapshot() {
     let startup_options = StartupOptions {
         start_year: 2032,
         start_phase: StartPhase::MidSeason,
-        history_depth_years: 0,
+        history_depth_years: DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
     };
     let world = make_historical_snapshot_world();
     let clock = game_clock_for_world(&startup_options, &world.metadata).unwrap();

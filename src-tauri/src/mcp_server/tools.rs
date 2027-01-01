@@ -3011,18 +3011,28 @@ mod tests {
         );
     }
 
-    /// Given a history_depth_years of 0, one that is absent and a negative one
+    fn history_depth(given: serde_json::Value) -> Result<Option<u32>, CallToolResult> {
+        optional_u32_param(&args(given), "history_depth_years")
+    }
+
+    /// Given a history_depth_years of 0 and one that is absent
     /// When each is read
-    /// Then 0 is kept apart from absent, which means the default, and the negative one is refused.
+    /// Then 0 is kept apart from absent, which means the default.
     #[test]
     fn a_history_depth_of_zero_is_not_an_absent_one() {
-        let depth = |given| optional_u32_param(&args(given), "history_depth_years");
-        assert_eq!(
-            depth(serde_json::json!({"history_depth_years": 0})).ok(),
-            Some(Some(0))
-        );
-        assert_eq!(depth(serde_json::json!({})).ok(), Some(None));
-        let negative = depth(serde_json::json!({"history_depth_years": -1}));
+        let zero = history_depth(serde_json::json!({"history_depth_years": 0}));
+        let absent = history_depth(serde_json::json!({}));
+
+        assert_eq!(zero.ok(), Some(Some(0)));
+        assert_eq!(absent.ok(), Some(None));
+    }
+
+    /// Given a negative history_depth_years
+    /// When it is read
+    /// Then it is refused.
+    #[test]
+    fn a_negative_history_depth_is_refused() {
+        let negative = history_depth(serde_json::json!({"history_depth_years": -1}));
         assert_eq!(
             failure_text(negative.unwrap_err()),
             "Parameter history_depth_years must be a non-negative integer below 2^32"

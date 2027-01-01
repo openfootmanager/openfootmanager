@@ -581,11 +581,8 @@ mod tests {
         assert!(miss.contains(&league.id), "{miss}");
     }
 
-    /// Given a career's world with four seasons behind it, the last three of them played
-    /// When an agent asks for a league's awards of a played season, and of the one before
-    /// Then it reads the first, and is told that the other has none and which seasons do.
-    #[test]
-    fn a_played_seasons_awards_are_read_and_an_older_one_has_none() {
+    /// A world with four seasons behind it, the last three of them played, and its first league.
+    fn with_four_past_seasons() -> (StateManager, domain::league::League) {
         let game = crate::commands::board_preview::tests::world_with_a_past(4);
         let league = game
             .competitions
@@ -595,17 +592,33 @@ mod tests {
             .clone();
         let state = StateManager::new();
         state.set_game(game);
-        let awards_of = |years_back: u32| {
-            league_awards_for_state(&state, &league.id, league.season - years_back)
-        };
+        (state, league)
+    }
 
-        let played = awards_of(3).unwrap();
-        let older = awards_of(4).unwrap_err();
+    /// Given a career's world whose last three seasons were played
+    /// When an agent asks for a league's awards of the first of them
+    /// Then it reads that season's top scorer.
+    #[test]
+    fn a_played_past_seasons_awards_are_read() {
+        let (state, league) = with_four_past_seasons();
 
-        assert_eq!(played.golden_boot.len(), 1);
-        assert!(played.golden_boot[0].value > 0.0);
+        let awards = league_awards_for_state(&state, &league.id, league.season - 3).unwrap();
+
+        assert_eq!(awards.golden_boot.len(), 1);
+        assert!(awards.golden_boot[0].value > 0.0);
+    }
+
+    /// Given a career's world with an older season that was not played
+    /// When an agent asks for a league's awards of that season
+    /// Then it is told that there are none, and which seasons have them.
+    #[test]
+    fn a_past_season_nobody_played_has_no_awards() {
+        let (state, league) = with_four_past_seasons();
+
+        let miss = league_awards_for_state(&state, &league.id, league.season - 4).unwrap_err();
+
         assert_eq!(
-            older,
+            miss,
             format!(
                 "No league's awards are recorded for season {}. Seasons with awards: {}, {}, {}",
                 league.season - 4,

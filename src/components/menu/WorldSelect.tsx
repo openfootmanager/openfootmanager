@@ -142,7 +142,7 @@ export default function GenerationStep({
             // Leaving would not stop the world being built: it would open over whatever came next.
             disabled={isStarting}
             aria-label={t("common.back")}
-            className="text-gray-400 enabled:hover:text-gray-700 dark:enabled:hover:text-white transition-colors p-1 rounded-lg enabled:hover:bg-gray-100 dark:enabled:hover:bg-navy-600 disabled:cursor-not-allowed disabled:opacity-50"
+            className="text-fg-muted enabled:hover:text-fg transition-colors p-1 rounded-lg enabled:hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
@@ -155,7 +155,7 @@ export default function GenerationStep({
           onClick={onClose}
           disabled={isStarting}
           aria-label={t("common.close")}
-          className="text-gray-400 enabled:hover:text-gray-700 dark:enabled:hover:text-white transition-colors p-1 rounded-lg enabled:hover:bg-gray-100 dark:enabled:hover:bg-navy-600 disabled:cursor-not-allowed disabled:opacity-50"
+          className="text-fg-muted enabled:hover:text-fg transition-colors p-1 rounded-lg enabled:hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           <X className="w-5 h-5" />
         </button>

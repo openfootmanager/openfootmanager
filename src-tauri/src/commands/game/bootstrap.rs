@@ -568,10 +568,10 @@ mod mcp_career_tests {
     }
 
     /// Given no career
-    /// When an agent asks for one with no history, and for one with more than the app offers
-    /// Then the first world has no past, and the second is refused.
+    /// When an agent asks for one with more history than the app offers
+    /// Then it is refused.
     #[test]
-    fn the_history_depth_reaches_the_world() {
+    fn more_history_than_the_app_offers_is_refused() {
         let sandbox = sandbox();
         let too_deep = McpCareerOptions {
             history_depth_years: Some(25),
@@ -581,6 +581,14 @@ mod mcp_career_tests {
             start(&sandbox, None, too_deep).unwrap_err(),
             "be.error.createManager.historyDepthMax"
         );
+    }
+
+    /// Given no career
+    /// When an agent asks for one with no history
+    /// Then no club of its world has a past.
+    #[test]
+    fn a_world_without_history_has_no_past() {
+        let sandbox = sandbox();
 
         start(&sandbox, None, seeded(7)).unwrap();
 

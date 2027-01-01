@@ -91,19 +91,24 @@ describe("GenerationStep (WorldSelect)", () => {
 
   /**
    * Given an active database package, whose world is given the history its author did not write
-   * When the world screen is shown with 24 seasons of history, and then with none
-   * Then the choice is there, and the summary tells a world with added history from one without
+   * When the world screen is shown with 24 seasons of history
+   * Then the choice is there, and the summary speaks of a world with added history
    */
   it("lets the player choose the history of a package's world", () => {
-    const { rerender } = render(
-      <GenerationStep {...baseProps} startPhase="seasonStart" activePackages={[dbPackage]} />,
-    );
+    render(<GenerationStep {...baseProps} startPhase="seasonStart" activePackages={[dbPackage]} />);
 
     expect(screen.getByText("generation.coverage")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "worldSelect.historyDepth.option:24" })).toBeChecked();
     expect(screen.getByText("worldSelect.summary.seasonStart.hybrid")).toBeInTheDocument();
+  });
 
-    rerender(
+  /**
+   * Given an active database package
+   * When the world screen is shown with no history chosen
+   * Then the summary speaks of the world as its author made it
+   */
+  it("says that a package's world without history is its author's", () => {
+    render(
       <GenerationStep
         {...baseProps}
         startPhase="seasonStart"

@@ -74,10 +74,10 @@ vi.mock("../components/menu/PackageBuildStep", () => ({
 const LABEL = "Disputando as últimas três temporadas";
 
 async function goToTheWorldScreen() {
-  fireEvent.click(screen.getByText(ptBR.menu.newGame));
-  fireEvent.click(await screen.findByText("fill-in"));
-  fireEvent.click(screen.getByText("to-packages"));
-  fireEvent.click(await screen.findByText("to-world"));
+  fireEvent.click(screen.getByRole("button", { name: ptBR.menu.newGame }));
+  fireEvent.click(await screen.findByRole("button", { name: "fill-in" }));
+  fireEvent.click(screen.getByRole("button", { name: "to-packages" }));
+  fireEvent.click(await screen.findByRole("button", { name: "to-world" }));
 }
 
 /**
