@@ -1096,26 +1096,7 @@ pub(crate) fn continue_world_cup_qualifying_with_history(
         return;
     }
 
-    // Fixtures dated before the new season's first window belong to the
-    // finished half of the campaign; play them out now — as the cup-summer
-    // rollover does — instead of dragging them into the new season and
-    // double-booking nations on its opening window.
-    let mut stranded: Vec<String> = game
-        .competitions
-        .iter()
-        .filter(|competition| is_world_cup_qualifying(competition))
-        .flat_map(|competition| competition.fixtures.iter())
-        .filter(|fixture| {
-            fixture.status == FixtureStatus::Scheduled
-                && fixture.date.as_str() < window_dates[0].as_str()
-        })
-        .map(|fixture| fixture.date.clone())
-        .collect();
-    stranded.sort();
-    stranded.dedup();
-    for date in stranded {
-        process_world_cup_fixtures_due_with_history(game, &date, Some(published));
-    }
+    settling::settle_first_half(game, &window_dates[0], published);
 
     // Squads next: the campaign's second half should field current players.
     let codes: Vec<String> = qualifying_indices

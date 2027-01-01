@@ -2,12 +2,13 @@
 
 use super::{
     is_world_cup_playoff, is_world_cup_qualifying, process_world_cup_fixtures_due,
-    qualified_field_from_game,
+    process_world_cup_fixtures_due_with_history, qualified_field_from_game,
 };
 use crate::game::Game;
 use domain::date::Day;
 use domain::league::FixtureStatus;
 use domain::player::{Injury, Player};
+use std::collections::BTreeSet;
 
 /// What a national match changes in a player.
 pub(super) struct PlayerState {
@@ -35,6 +36,45 @@ fn put_back(players: &mut [Player], states: Vec<PlayerState>) {
         player.fitness = state.fitness;
         player.morale = state.morale;
         player.injury = state.injury;
+    }
+}
+
+/// Keeps in `before_their_day` the players as they are now when `date` is the first after today.
+fn keep_players_before(date: &str, game: &Game, before_their_day: &mut Option<Vec<PlayerState>>) {
+    let today = game.clock.today();
+    if before_their_day.is_none() && Day::parse_lenient(date).is_some_and(|day| day > today) {
+        *before_their_day = Some(states_of(&game.players));
+    }
+}
+
+/// Plays the fixtures of a campaign's first half still scheduled at the season end in its middle:
+/// those dated before `next_window`, the new season's first. Dragged into that season, they would
+/// double-book nations on its opening window. As in [`field_of_outstanding_qualifying`], those whose
+/// day has not come leave no mark on the players once all are played.
+pub(super) fn settle_first_half(
+    game: &mut Game,
+    next_window: &str,
+    published: &BTreeSet<(String, String)>,
+) {
+    let mut dates: Vec<String> = game
+        .competitions
+        .iter()
+        .filter(|competition| is_world_cup_qualifying(competition))
+        .flat_map(|competition| competition.fixtures.iter())
+        .filter(|fixture| {
+            fixture.status == FixtureStatus::Scheduled && fixture.date.as_str() < next_window
+        })
+        .map(|fixture| fixture.date.clone())
+        .collect();
+    dates.sort();
+    dates.dedup();
+    let mut before_their_day = None;
+    for date in dates {
+        keep_players_before(&date, game, &mut before_their_day);
+        process_world_cup_fixtures_due_with_history(game, &date, Some(published));
+    }
+    if let Some(states) = before_their_day {
+        put_back(&mut game.players, states);
     }
 }
 
@@ -70,7 +110,6 @@ pub(crate) fn field_of_outstanding_qualifying(
 ///
 /// Returns the players as they were before the first match dated after today, if there was one.
 pub(super) fn settle_outstanding_qualifying(game: &mut Game) -> Option<Vec<PlayerState>> {
-    let today = game.clock.today();
     let mut before_their_day = None;
     // Each pass drains one generation of fixtures (the groups, then the
     // playoff preliminaries its completion stages, then the finals), so four
@@ -92,11 +131,7 @@ pub(super) fn settle_outstanding_qualifying(game: &mut Game) -> Option<Vec<Playe
         dates.sort();
         dates.dedup();
         for date in dates {
-            if before_their_day.is_none()
-                && Day::parse_lenient(&date).is_some_and(|day| day > today)
-            {
-                before_their_day = Some(states_of(&game.players));
-            }
+            keep_players_before(&date, game, &mut before_their_day);
             process_world_cup_fixtures_due(game, &date);
         }
     }

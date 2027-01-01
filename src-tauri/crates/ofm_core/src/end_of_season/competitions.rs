@@ -732,6 +732,47 @@ mod tests {
         assert_eq!(entrants_state(&game), entrants_state(&only_today));
     }
 
+    /// Given the first season of a two-season campaign, which ends in May with three days of
+    ///       qualifiers left for June
+    /// When the season end plays them and carries the campaign into the next season
+    /// Then the players are as they were, and the rankings are those of matches played in June.
+    #[test]
+    fn qualifiers_settled_in_the_middle_of_a_campaign_do_not_reach_the_players() {
+        let mut game = calendar_game(at(2029, 5, 20));
+        add_division(&mut game, "eng", "europe", at(2028, 8, 1));
+        add_unfinished_qualifying(&mut game);
+        let campaign = game.competitions.last_mut().unwrap();
+        for fixture in &mut campaign.fixtures {
+            fixture.date = fixture.date.replace("2030-03-", "2029-06-");
+        }
+        add_entrants_squads(&mut game);
+        let before = entrants_state(&game);
+        let mut in_june = game.clone();
+        for date in ["2029-06-24", "2029-06-27", "2029-06-30"] {
+            crate::world_cup::process_world_cup_fixtures_due(&mut in_june, date);
+        }
+        assert_ne!(entrants_state(&in_june), before, "the matches are played");
+
+        renew(&mut game, 2028, "2029-05-19");
+
+        let campaign = game
+            .competitions
+            .iter()
+            .find(|c| crate::world_cup::is_world_cup_qualifying(c))
+            .expect("the campaign goes on");
+        assert!(
+            campaign
+                .fixtures
+                .iter()
+                .all(|f| f.status == FixtureStatus::Completed)
+        );
+        assert_eq!(entrants_state(&game), before);
+        let rankings = |game: &Game| {
+            ["ES", "FR", "DE", "ENG"].map(|code| game.world_history.ranking_points(code))
+        };
+        assert_eq!(rankings(&game), rankings(&in_june));
+    }
+
     /// Given a manager whose league ends on 5 December and opens again on 3 January
     /// When the season is renewed on 6 December
     /// Then the friendlies of that day are given up, and the clubs play again from 13 December.
