@@ -314,9 +314,10 @@ pub struct LiveMatchState {
 
     /// The minutes each player has stood in goal, for the clean sheet.
     minutes_in_goal: HashMap<String, u8>,
-    /// The line each player was in before an outfielder went in goal: the outfielder, and the
-    /// keeper he changed places with. Each is still rated as what he was.
-    line_before_goal: HashMap<String, Position>,
+    /// The line a player is rated in, where the one he is listed in is not it: an outfielder put in
+    /// goal and the keeper he changed places with, and a player off injured whom a change of shape
+    /// listed in another line after he had gone.
+    rated_as: HashMap<String, Position>,
 
     // Substitutions
     home_subs_made: u8,
@@ -394,7 +395,7 @@ impl LiveMatchState {
             off_the_pitch: HashSet::new(),
             injured_off: HashMap::new(),
             minutes_in_goal: HashMap::new(),
-            line_before_goal: HashMap::new(),
+            rated_as: HashMap::new(),
             home_subs_made: 0,
             away_subs_made: 0,
             max_subs: 5,
@@ -558,7 +559,7 @@ impl LiveMatchState {
             report.home_penalties = Some(self.penalty_state.home_scored);
             report.away_penalties = Some(self.penalty_state.away_scored);
         }
-        let moved = self.players_moved_by_the_goal();
+        let moved = self.players_rated_in_another_line();
         let home_squad: Vec<&PlayerData> = self
             .squad(Side::Home)
             .map(|player| as_he_was(&moved, player))

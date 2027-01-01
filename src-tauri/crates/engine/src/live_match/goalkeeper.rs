@@ -50,13 +50,11 @@ impl LiveMatchState {
             let keeper_id = players[goal].id.clone();
             players[goal].position = line;
             players.swap(goal, index);
-            self.line_before_goal
+            self.rated_as
                 .entry(keeper_id)
                 .or_insert(Position::Goalkeeper);
         }
-        self.line_before_goal
-            .entry(player_id.to_string())
-            .or_insert(line);
+        self.rated_as.entry(player_id.to_string()).or_insert(line);
         self.move_to_line(side, goal, Position::Goalkeeper);
         self.clear_formation_slots(side);
         Ok(())
@@ -112,13 +110,12 @@ impl LiveMatchState {
         }
     }
 
-    /// Everyone an outfielder's move into goal moved, each in the line he was in before it: what
-    /// he is rated as.
-    pub(super) fn players_moved_by_the_goal(&self) -> Vec<PlayerData> {
+    /// Everyone who is rated in another line than the one he is listed in, each in that line.
+    pub(super) fn players_rated_in_another_line(&self) -> Vec<PlayerData> {
         self.squad(Side::Home)
             .chain(self.squad(Side::Away))
             .filter_map(|player| {
-                let line = *self.line_before_goal.get(&player.id)?;
+                let line = *self.rated_as.get(&player.id)?;
                 Some(PlayerData {
                     position: line,
                     ..player.clone()
@@ -137,7 +134,7 @@ impl LiveMatchState {
 
     /// Whether `player_id`, who is in goal, is an outfielder put there.
     pub(super) fn is_a_stand_in(&self, player_id: &str) -> bool {
-        self.line_before_goal
+        self.rated_as
             .get(player_id)
             .is_some_and(|line| *line != Position::Goalkeeper)
     }
@@ -557,7 +554,7 @@ mod tests {
         state.test_send_off("h_gk");
         put_in_goal(&mut state, "h_mid0").unwrap();
 
-        let moved = state.players_moved_by_the_goal();
+        let moved = state.players_rated_in_another_line();
 
         let rated_as: Vec<(&str, Position)> = state
             .squad(Side::Home)

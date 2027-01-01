@@ -545,8 +545,48 @@ impl LiveMatchState {
             &on_the_pitch,
             [num_def, num_mid, num_fwd],
         );
-        team.players
+        self.list_the_injured_where_they_are_missed(side, [num_def, num_mid, num_fwd]);
+        self.team_mut(side)
+            .players
             .sort_by_key(|player| line_rank(player.position));
+    }
+
+    /// Whoever comes on for a player off injured plays in the line he is listed in, so after a
+    /// change of shape that is a line with a place free: his own while it has one, otherwise the
+    /// nearest. A player sent off stays in his, as nobody comes on for him.
+    fn list_the_injured_where_they_are_missed(&mut self, side: Side, wanted: [usize; 3]) {
+        let players = &self.team_ref(side).players;
+        let mut free: [usize; 3] = std::array::from_fn(|line| {
+            let playing = players.iter().filter(|player| {
+                player.position == OUTFIELD_LINES[line] && self.is_on_the_pitch(side, &player.id)
+            });
+            wanted[line].saturating_sub(playing.count())
+        });
+        let mut without_a_place = Vec::new();
+        for (index, player) in players.iter().enumerate() {
+            let line = OUTFIELD_LINES
+                .iter()
+                .position(|line| *line == player.position);
+            if let Some(line) = line.filter(|_| self.injured_off.contains_key(&player.id)) {
+                if free[line] > 0 {
+                    free[line] -= 1;
+                } else {
+                    without_a_place.push((index, line));
+                }
+            }
+        }
+        for (index, line) in without_a_place {
+            let nearest = (0..3)
+                .filter(|&other| free[other] > 0)
+                .min_by_key(|&other| other.abs_diff(line));
+            if let Some(nearest) = nearest {
+                free[nearest] -= 1;
+                let player = &mut self.team_mut(side).players[index];
+                player.position = OUTFIELD_LINES[nearest];
+                let id = player.id.clone();
+                self.rated_as.entry(id).or_insert(OUTFIELD_LINES[line]);
+            }
+        }
     }
 }
 
@@ -1481,5 +1521,107 @@ mod arrivals_in_order_tests {
             made[1],
             Err("be.error.liveMatch.playerAlreadySubstitutedOff".to_string())
         );
+    }
+}
+
+#[cfg(test)]
+mod change_of_shape_tests {
+    use crate::live_match::{LiveMatchState, MatchCommand};
+    use crate::test_support::{full_side, keeper_match_config, player};
+    use crate::types::{Position, Side};
+
+    fn kick_off() -> LiveMatchState {
+        LiveMatchState::new(
+            full_side("h"),
+            full_side("a"),
+            keeper_match_config(),
+            vec![player("h_sub_fwd", Position::Forward)],
+            vec![],
+            false,
+        )
+    }
+
+    fn change_to(state: &mut LiveMatchState, formation: &str) {
+        state
+            .apply_command(MatchCommand::ChangeFormation {
+                side: Side::Home,
+                formation: formation.into(),
+            })
+            .unwrap();
+    }
+
+    fn line_of(state: &LiveMatchState, player_id: &str) -> Option<Position> {
+        let players = &state.team(Side::Home).players;
+        players
+            .iter()
+            .find(|player| player.id == player_id)
+            .map(|player| player.position)
+    }
+
+    /// The defenders, midfielders and forwards on the pitch.
+    fn lines(state: &LiveMatchState) -> [usize; 3] {
+        super::OUTFIELD_LINES.map(|line| {
+            let players = state.team(Side::Home).players.iter();
+            players
+                .filter(|player| {
+                    player.position == line && state.is_on_the_pitch(Side::Home, &player.id)
+                })
+                .count()
+        })
+    }
+
+    /// Given a 4-4-2 with a midfielder off injured,
+    /// When the manager changes to 4-3-3 and then brings a forward on for him,
+    /// Then the forward plays up front, and the side is the 4-3-3 he asked for.
+    #[test]
+    fn a_substitute_for_an_injured_player_completes_the_new_shape() {
+        let mut state = kick_off();
+        state.take_off_injured(Side::Home, "h_mid1");
+
+        change_to(&mut state, "4-3-3");
+        state
+            .apply_command(MatchCommand::Substitute {
+                side: Side::Home,
+                player_off_id: "h_mid1".into(),
+                player_on_id: "h_sub_fwd".into(),
+            })
+            .unwrap();
+
+        assert_eq!(line_of(&state, "h_sub_fwd"), Some(Position::Forward));
+        assert_eq!(lines(&state), [4, 3, 3]);
+    }
+
+    /// Given a 4-4-2 with a midfielder off injured,
+    /// When the manager changes to 4-3-3,
+    /// Then the injured man is still rated as the midfielder he played as.
+    #[test]
+    fn a_change_of_shape_does_not_change_what_an_injured_player_is_rated_as() {
+        let mut state = kick_off();
+        state.take_off_injured(Side::Home, "h_mid1");
+
+        change_to(&mut state, "4-3-3");
+
+        let rated: Vec<(String, Position)> = state
+            .players_rated_in_another_line()
+            .into_iter()
+            .map(|player| (player.id, player.position))
+            .collect();
+        assert_eq!(rated, [("h_mid1".to_string(), Position::Midfielder)]);
+    }
+
+    /// Given a 4-4-2 with a midfielder off injured and another sent off,
+    /// When the manager changes to 4-3-3,
+    /// Then the injured one keeps the place midfield still has, and the sent-off one stays where
+    ///      he was.
+    #[test]
+    fn an_injured_player_keeps_his_line_while_it_has_a_place_for_him() {
+        let mut state = kick_off();
+        state.test_send_off("h_mid0");
+        state.take_off_injured(Side::Home, "h_mid1");
+
+        change_to(&mut state, "4-3-3");
+
+        assert_eq!(line_of(&state, "h_mid0"), Some(Position::Midfielder));
+        assert_eq!(line_of(&state, "h_mid1"), Some(Position::Midfielder));
     }
 }
