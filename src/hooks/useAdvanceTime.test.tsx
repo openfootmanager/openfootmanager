@@ -237,7 +237,9 @@ describe("useAdvanceTime", (): void => {
       if (command === "skip_to_match_day") {
         return {
           action: "arrived",
+          date: "2026-07-05",
           days_skipped: 3,
+          reached_match_day: true,
           results: [],
           game: { clock: { current_date: "2026-07-05T00:00:00Z" } },
         };
@@ -295,7 +297,9 @@ describe("useAdvanceTime", (): void => {
       if (command === "skip_to_match_day") {
         return {
           action: "arrived",
+          date: "2026-07-07",
           days_skipped: 6,
+          reached_match_day: true,
           results: [],
           game: { clock: { current_date: "2026-07-07T00:00:00Z" } },
           auto_save_error: "be.error.autoSave.failed",

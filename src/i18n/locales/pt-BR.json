@@ -189,6 +189,7 @@
     "digestSimulating": "Simulando...",
     "digestMatchDay": "Dia de jogo",
     "digestMatchDayDesc": "Seu time tem uma partida programada para hoje.",
+    "digestNoMatch": "Dias passados sem partida: {{days}}",
     "matchModeMenu": "Escolher modo de partida",
     "digestReturnHome": "Voltar ao início",
     "digestBlocked": "Ação necessária",

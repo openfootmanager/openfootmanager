@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import type { GameStateData } from "../store/gameStore";
 import { useGameStore } from "../store/gameStore";
+import type { TimeBlocker } from "../store/generated/TimeBlocker";
 import type { BlockerModal } from "./useAdvanceTime.helpers";
 import {
   advanceTimeWithMode,
@@ -43,6 +44,8 @@ export interface AdvanceTimeState {
   resumeDigest: () => void;
   /** Re-run the flow that hit a mid-advance blocker ("Continue Anyway"). */
   resumeAfterBlocker: () => void;
+  /** Skip on towards the match day, from where a skip ended without one. */
+  skipOn: () => void;
 }
 
 export function useAdvanceTime(
@@ -72,6 +75,9 @@ export function useAdvanceTime(
   // Anyway" lands before the state commit re-renders, so both clicks would
   // read the stale false and fire two concurrent backend calls.
   const advanceInFlightRef = useRef(false);
+  // The same for the check before an advance. The backend can answer a second click's check after the
+  // first click's days have passed, and those days would then be followed by more.
+  const isCheckingBlockersRef = useRef(false);
 
   // Nothing advances while the backend holds a live match, and the dashboard has no other way back
   // to one: the match screen asks for the match it holds and opens where it stands. Returns whether
@@ -162,7 +168,12 @@ export function useAdvanceTime(
         });
       } else {
         setGameState(result.game);
-        showStaticDigest(buildDigestEntries(result.game, sinceDate, result.results), null);
+        const isSacked = result.action === "fired";
+        if (isSacked) setShowFiredModal(true);
+        showStaticDigest(
+          buildDigestEntries(result.game, sinceDate, result.results),
+          isSacked ? { kind: "fired" } : null,
+        );
       }
     } catch (err) {
       if (!rejoinMatchInProgress(err)) console.error("Failed to advance time:", err);
@@ -170,6 +181,23 @@ export function useAdvanceTime(
       console.info("[useAdvanceTime] doAdvance:complete", { effectiveMode });
       advanceInFlightRef.current = false;
       setIsAdvancing(false);
+    }
+  };
+
+  /** Asks the backend for blockers, then advances if there are none and hands them on if there are. */
+  const advanceUnlessBlocked = async (
+    label: string,
+    advance: () => void,
+    onBlocked: (blockers: TimeBlocker[]) => void,
+  ) => {
+    if (isCheckingBlockersRef.current) return;
+    isCheckingBlockersRef.current = true;
+    try {
+      const blockers = await checkBlockingActions(label);
+      if (blockers.length > 0) onBlocked(blockers);
+      else advance();
+    } finally {
+      isCheckingBlockersRef.current = false;
     }
   };
 
@@ -198,12 +226,9 @@ export function useAdvanceTime(
     const runContinue = continueToNextEvent
       ? () => runStreamingDigest()
       : () => doAdvance(resolvedMode);
-    const blockers = await checkBlockingActions("handleContinue");
-    if (blockers.length > 0) {
-      setBlockerModal({ blockers, pendingAction: runContinue });
-      return;
-    }
-    runContinue();
+    await advanceUnlessBlocked("handleContinue", runContinue, (blockers) =>
+      setBlockerModal({ blockers, pendingAction: runContinue }),
+    );
   };
 
   const handleConfirmMatch = () => {
@@ -214,12 +239,10 @@ export function useAdvanceTime(
   const handleSkipToMatchDay = async () => {
     if (isAdvancing) return;
     console.info("[useAdvanceTime] handleSkipToMatchDay:start");
-    const blockers = await checkBlockingActions("handleSkipToMatchDay");
-    if (blockers.length > 0) {
-      setBlockerModal({ blockers, pendingAction: () => doSkipToMatchDay() });
-      return;
-    }
-    doSkipToMatchDay();
+    const skip = () => void doSkipToMatchDay();
+    await advanceUnlessBlocked("handleSkipToMatchDay", skip, (blockers) =>
+      setBlockerModal({ blockers, pendingAction: skip }),
+    );
   };
 
   // Shared driver for the batch multi-day advances: roll forward in one
@@ -264,8 +287,10 @@ export function useAdvanceTime(
       } else if (result.action === "blocked") {
         stopReason = { kind: "blocked", blockers: result.blockers };
       } else {
-        // "arrived": the skip landed on the user's match day.
-        stopReason = { kind: "match_day" };
+        stopReason =
+          result.reached_match_day === false
+            ? { kind: "no_match", days: result.days_skipped }
+            : { kind: "match_day" };
       }
       showStaticDigest(merged, stopReason);
     } catch (err) {
@@ -281,6 +306,15 @@ export function useAdvanceTime(
     resumeAfterBlockerRef.current = () => void doSkipToMatchDay({ append: true });
     return runMultiDayAdvance(skipToMatchDay, "doSkipToMatchDay", options);
   };
+
+  // The backend takes a skip's first day as confirmed, so a blocker that came up on the last day of
+  // the one before is asked about here, in the digest that is already open.
+  const skipOn = () =>
+    advanceUnlessBlocked(
+      "skipOn",
+      () => void doSkipToMatchDay({ append: true }),
+      (blockers) => showStaticDigest(digestEntriesRef.current, { kind: "blocked", blockers }),
+    );
 
   return {
     isAdvancing,
@@ -304,5 +338,6 @@ export function useAdvanceTime(
     dismissDigest,
     resumeDigest: () => runStreamingDigest({ resume: true }),
     resumeAfterBlocker: () => resumeAfterBlockerRef.current(),
+    skipOn: () => void skipOn(),
   };
 }

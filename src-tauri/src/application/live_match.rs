@@ -1,5 +1,6 @@
 use log::info;
 
+use super::dismissal::JobAtStart;
 use crate::commands::round_summary::{build_round_summary_dto, RoundSummaryDto};
 use domain::league::{Fixture, FixtureStatus};
 use ofm_core::game::Game;
@@ -20,6 +21,9 @@ pub struct FinishLiveMatchResponse {
     /// a level tie; `None` for a watched match between two other clubs.
     #[serde(default)]
     pub user_result: Option<MatchOutcome>,
+    /// Whether the board sacked the manager on the day this match ended.
+    #[serde(default)]
+    pub fired: bool,
 }
 
 /// The match a screen saw, as far as its snapshot names it: its two clubs, home and away.
@@ -106,6 +110,7 @@ pub fn finish_observed_live_match(
     let mut captures = Vec::new();
     let response =
         state.update_game_for(career, |game| -> Result<FinishLiveMatchResponse, String> {
+            let job = JobAtStart::of(game);
             // Check the authoritative competition before changing the legacy
             // mirror. A stale session must not replay a completed fixture or
             // leave the mirror pointing at a cup when finish is rejected.
@@ -210,6 +215,7 @@ pub fn finish_observed_live_match(
                 game: game.clone(),
                 round_summary,
                 user_result,
+                fired: job.was_lost(game),
             })
         })??;
     for capture in captures {
