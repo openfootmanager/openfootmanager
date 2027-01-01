@@ -116,7 +116,7 @@
     "installPackage": "Pasang Paket (.ofm)",
     "installingPackage": "Memasang paket…",
     "noInstalledPackages": "Belum ada paket yang terpasang",
-    "removePackage": "Hapus",
+    "removePackage": "Hapus {{name}}",
     "packageStackErrors": "Kesalahan kombinasi paket",
     "stackConflictWarnings": "{{count}} konflik paket — permainan akan menggunakan versi terakhir dalam tumpukan",
     "competitions": "{{count}} kompetisi",

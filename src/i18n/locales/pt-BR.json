@@ -116,7 +116,7 @@
     "installPackage": "Instalar pacote (.ofm)",
     "installingPackage": "Instalando pacote…",
     "noInstalledPackages": "Nenhum pacote instalado",
-    "removePackage": "Remover",
+    "removePackage": "Remover {{name}}",
     "packageStackErrors": "Erros de combinação de pacotes",
     "stackConflictWarnings": "{{count}} conflito(s) de pacote — a versão do último da lista será usada",
     "competitions": "{{count}} competições",

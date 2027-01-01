@@ -378,19 +378,14 @@ function InboxOfCareer({
     setCategoryFilter(null);
   }
 
-  function handleShowUnread(): void {
-    setSelectedMessageIds([]);
-    setCategoryFilter("__unread");
-  }
-
-  function handleToggleCategory(category: string): void {
+  function handleToggleFilter(filter: string): void {
     setSelectedMessageIds([]);
     setCategoryFilter((currentFilter) => {
-      if (currentFilter === category) {
+      if (currentFilter === filter) {
         return null;
       }
 
-      return category;
+      return filter;
     });
   }
 
@@ -428,10 +423,9 @@ function InboxOfCareer({
           void handleMarkAllRead();
         }}
         onShowAll={handleShowAll}
-        onShowUnread={handleShowUnread}
         onSortOrderChange={handleSortOrderChange}
         onToggleBulkSelectionMode={handleToggleBulkSelectionMode}
-        onToggleCategory={handleToggleCategory}
+        onToggleFilter={handleToggleFilter}
       />
 
       {/* The archive below grows with each page of old mail: past this height the page scrolls,
