@@ -87,11 +87,8 @@ fn params(pairs: &[(&str, &str)]) -> HashMap<String, String> {
         .collect()
 }
 
-/// Scouts can only handle one assignment at a time across player and youth scouting.
-pub fn scout_max_assignments(judging_ability: u8) -> usize {
-    let _ = judging_ability;
-    1
-}
+/// How many assignments a scout holds at a time, player and youth searches together.
+pub const MAX_ASSIGNMENTS_PER_SCOUT: usize = 1;
 
 fn scout_assignment_count(game: &Game, scout_id: &str) -> usize {
     game.scouting_assignments
@@ -103,6 +100,20 @@ fn scout_assignment_count(game: &Game, scout_id: &str) -> usize {
             .iter()
             .filter(|assignment| assignment.scout_id == scout_id)
             .count()
+}
+
+fn refuse_full_scout(game: &Game, scout_id: &str) -> Result<(), String> {
+    let current_count = scout_assignment_count(game, scout_id);
+    if current_count >= MAX_ASSIGNMENTS_PER_SCOUT {
+        return Err(scouting_error_with_params(
+            "be.error.scouting.scoutAssignmentFull",
+            &[
+                ("currentCount", current_count.to_string()),
+                ("maxSlots", MAX_ASSIGNMENTS_PER_SCOUT.to_string()),
+            ],
+        ));
+    }
+    Ok(())
 }
 
 fn resolve_user_scout<'a>(
@@ -190,17 +201,7 @@ pub fn send_scout(game: &mut Game, scout_id: &str, player_id: &str) -> Result<()
     }
 
     // Check scout capacity across both player and youth scouting.
-    let max_slots = scout_max_assignments(scout.attributes.judging_ability);
-    let current_count = scout_assignment_count(game, scout_id);
-    if current_count >= max_slots {
-        return Err(scouting_error_with_params(
-            "be.error.scouting.scoutAssignmentFull",
-            &[
-                ("currentCount", current_count.to_string()),
-                ("maxSlots", max_slots.to_string()),
-            ],
-        ));
-    }
+    refuse_full_scout(game, scout_id)?;
 
     // Check if player is already being scouted
     if game
@@ -234,17 +235,7 @@ pub fn start_youth_scouting(
     target_position: Option<Position>,
 ) -> Result<(), String> {
     let scout = resolve_user_scout(game, scout_id)?;
-    let max_slots = scout_max_assignments(scout.attributes.judging_ability);
-    let current_count = scout_assignment_count(game, scout_id);
-    if current_count >= max_slots {
-        return Err(scouting_error_with_params(
-            "be.error.scouting.scoutAssignmentFull",
-            &[
-                ("currentCount", current_count.to_string()),
-                ("maxSlots", max_slots.to_string()),
-            ],
-        ));
-    }
+    refuse_full_scout(game, scout_id)?;
 
     let target_position = target_position.map(|position| position.to_group_position());
     if game.youth_scouting_assignments.iter().any(|assignment| {
@@ -301,18 +292,8 @@ pub fn reassign_youth_scouting(
         return Err(ERR_SCOUT_ALREADY_ASSIGNED_TO_SEARCH.to_string());
     }
 
-    let scout = resolve_user_scout(game, scout_id)?;
-    let max_slots = scout_max_assignments(scout.attributes.judging_ability);
-    let current_count = scout_assignment_count(game, scout_id);
-    if current_count >= max_slots {
-        return Err(scouting_error_with_params(
-            "be.error.scouting.scoutAssignmentFull",
-            &[
-                ("currentCount", current_count.to_string()),
-                ("maxSlots", max_slots.to_string()),
-            ],
-        ));
-    }
+    resolve_user_scout(game, scout_id)?;
+    refuse_full_scout(game, scout_id)?;
 
     game.youth_scouting_assignments[assignment_index].scout_id = scout_id.to_string();
     Ok(())

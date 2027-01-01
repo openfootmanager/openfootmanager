@@ -10,6 +10,7 @@ export const TRAINING_DAYS = { Intense: [0, 1, 2, 3, 4, 5], Balanced: [0, 1, 3, 
 export const REGULATION_SHOOTOUT_KICKS = 5;
 export const MANAGER_NAME_MAX_LENGTH = 30;
 export const MAX_TRAINING_GROUPS = 5;
+export const MAX_ASSIGNMENTS_PER_SCOUT = 1;
 export const TRAIT_REQUIREMENTS = {
   Speedster: [{"attribute":"pace","operator":">=","value":85}],
   Tank: [{"attribute":"strength","operator":">=","value":85},{"attribute":"stamina","operator":">=","value":75}],

@@ -161,6 +161,7 @@ fn export_game_rules(dir: &Path) -> Result<(), String> {
     use ofm_core::player_rating::{
         WONDERKID_MAX_AGE, WONDERKID_MIN_GROWTH_ROOM, WONDERKID_POTENTIAL_TIER,
     };
+    use ofm_core::scouting::MAX_ASSIGNMENTS_PER_SCOUT;
     use ofm_core::training::MAX_TRAINING_GROUPS;
     use ofm_core::transfers::{MAX_LOAN_DAYS, MIN_LOAN_DAYS};
     use openfootmanager_lib::MANAGER_NAME_MAX_LENGTH;
@@ -182,6 +183,7 @@ fn export_game_rules(dir: &Path) -> Result<(), String> {
          export const REGULATION_SHOOTOUT_KICKS = {REGULATION_SHOOTOUT_KICKS};\n\
          export const MANAGER_NAME_MAX_LENGTH = {MANAGER_NAME_MAX_LENGTH};\n\
          export const MAX_TRAINING_GROUPS = {MAX_TRAINING_GROUPS};\n\
+         export const MAX_ASSIGNMENTS_PER_SCOUT = {MAX_ASSIGNMENTS_PER_SCOUT};\n\
          export const TRAIT_REQUIREMENTS = {trait_requirements} as const;\n"
     );
     std::fs::write(dir.join("GameRules.ts"), output).map_err(|e| e.to_string())

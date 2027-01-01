@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ScoutingAssignment, StaffData } from "../../store/gameStore";
-import {
-  calculateAvailableScouts,
-  scoutAssignmentCount,
-  scoutMaxSlots,
-} from "./ScoutingTab.helpers";
+import { calculateAvailableScouts, scoutAssignmentCount } from "./ScoutingTab.helpers";
 
 function createScout(overrides: Partial<StaffData> = {}): StaffData {
   return {
@@ -41,14 +37,6 @@ function createAssignment(overrides: Partial<ScoutingAssignment> = {}): Scouting
 }
 
 describe("ScoutingTab.helpers", () => {
-  it("caps every scout to one assignment", () => {
-    expect(scoutMaxSlots(10)).toBe(1);
-    expect(scoutMaxSlots(20)).toBe(1);
-    expect(scoutMaxSlots(40)).toBe(1);
-    expect(scoutMaxSlots(60)).toBe(1);
-    expect(scoutMaxSlots(80)).toBe(1);
-  });
-
   it("counts assignments for a specific scout", () => {
     const assignments = [
       createAssignment({ id: "a1", scout_id: "staff-1" }),
