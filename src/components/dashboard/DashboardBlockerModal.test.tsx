@@ -39,7 +39,6 @@ describe("DashboardBlockerModal", () => {
             {
               id: "key_contract_risk",
               severity: "warn",
-              text: "Key player contract risk in squad planning: Barbosa",
               text_key: "notifications.blockers.keyContractRisk",
               text_params: { players: "Barbosa" },
               tab: "Squad",

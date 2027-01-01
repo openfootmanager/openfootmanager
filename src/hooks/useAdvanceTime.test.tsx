@@ -155,10 +155,11 @@ describe("useAdvanceTime", (): void => {
   it("checks blocking actions before a normal continue and stops when blockers exist", async (): Promise<void> => {
     mockedInvoke.mockResolvedValueOnce([
       {
-        id: "urgent_messages",
-        severity: "info",
-        tab: "Inbox",
-        text: "1 urgent unread message(s)",
+        id: "injured_xi",
+        severity: "warn",
+        tab: "Squad",
+        text_key: "notifications.blockers.injuredXi",
+        text_params: { count: "1", players: "Barbosa" },
       },
     ]);
 
@@ -186,6 +187,7 @@ describe("useAdvanceTime", (): void => {
     mockedInvoke.mockResolvedValueOnce([]).mockResolvedValueOnce({
       action: "advanced",
       game: advancedGame,
+      results: [],
     });
 
     render(<HookHarness hasMatchToday={false} defaultMatchMode="live" />);
@@ -206,10 +208,11 @@ describe("useAdvanceTime", (): void => {
   it("checks blocking actions before skipping to match day and stops when blockers exist", async (): Promise<void> => {
     mockedInvoke.mockResolvedValueOnce([
       {
-        id: "contract_expiry",
-        severity: "warning",
+        id: "contract_wage_risk",
+        severity: "warn",
         tab: "Finances",
-        text: "A contract decision is still pending",
+        text_key: "notifications.blockers.contractWageRisk",
+        text_params: { amount: "€1M" },
       },
     ]);
 
@@ -263,6 +266,7 @@ describe("useAdvanceTime", (): void => {
     mockedInvoke.mockResolvedValueOnce([]).mockResolvedValueOnce({
       action: "advanced",
       game: { clock: { current_date: "2026-07-06", start_date: "2026-07-01" } },
+      results: [],
       auto_save_error: "be.error.autoSave.failed",
     });
 

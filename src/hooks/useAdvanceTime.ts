@@ -148,27 +148,21 @@ export function useAdvanceTime(
       console.info("[useAdvanceTime] doAdvance:result", {
         action: result.action,
         fixtureIndex: result.fixture_index,
-        mode: result.mode || effectiveMode,
-        hasGame: !!result.game,
-        hasSnapshot: !!result.snapshot,
+        mode: result.mode ?? effectiveMode,
       });
-      if (result.action === "fired") {
-        if (result.game) setGameState(result.game as GameStateData);
-        setShowFiredModal(true);
-      } else if (result.action === "live_match") {
+      if (result.action === "live_match") {
         navigate("/match", {
           state: {
             fixtureIndex: result.fixture_index,
             competitionId: result.competition_id,
             fixtureId: result.fixture_id,
-            mode: result.mode || effectiveMode,
+            mode: result.mode,
             snapshot: result.snapshot,
           },
         });
-      } else if (result.action === "advanced" && result.game) {
-        const game = result.game as GameStateData;
-        setGameState(game);
-        showStaticDigest(buildDigestEntries(game, sinceDate, result.results ?? []), null);
+      } else {
+        setGameState(result.game);
+        showStaticDigest(buildDigestEntries(result.game, sinceDate, result.results), null);
       }
     } catch (err) {
       if (!rejoinMatchInProgress(err)) console.error("Failed to advance time:", err);
@@ -257,21 +251,18 @@ export function useAdvanceTime(
       console.info(`[useAdvanceTime] ${label}:result`, {
         action: result.action,
         daysSkipped: result.days_skipped,
-        blockerCount: result.blockers?.length ?? 0,
-        hasGame: !!result.game,
+        blockerCount: result.action === "blocked" ? result.blockers.length : 0,
       });
-      const game = result.game as GameStateData | undefined;
-      if (game) setGameState(game);
-      if (!game) return;
+      setGameState(result.game);
 
-      const entries = buildDigestEntries(game, sinceDate, result.results ?? []);
+      const entries = buildDigestEntries(result.game, sinceDate, result.results);
       const merged = options?.append ? [...digestEntriesRef.current, ...entries] : entries;
       let stopReason: DigestStopReason | null = null;
       if (result.action === "fired") {
         stopReason = { kind: "fired" };
         setShowFiredModal(true);
       } else if (result.action === "blocked") {
-        stopReason = { kind: "blocked", blockers: result.blockers ?? [] };
+        stopReason = { kind: "blocked", blockers: result.blockers };
       } else {
         // "arrived": the skip landed on the user's match day.
         stopReason = { kind: "match_day" };

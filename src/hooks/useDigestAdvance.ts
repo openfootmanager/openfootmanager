@@ -1,7 +1,7 @@
 import { useState, useRef } from "react";
 
 import type { GameStateData } from "../store/gameStore";
-import type { BlockerData } from "../services/advanceTimeService";
+import type { TimeBlocker } from "../store/generated/TimeBlocker";
 import { advanceOneDay } from "../services/advanceTimeService";
 import { buildAdvanceRecap, detectAttentionEvents } from "../components/dashboard/advanceRecap";
 import type { AttentionEventKind, DigestEntry } from "../components/dashboard/advanceRecap";
@@ -10,7 +10,7 @@ export type { DigestEntry } from "../components/dashboard/advanceRecap";
 
 export type DigestStopReason =
   | { kind: "match_day" }
-  | { kind: "blocked"; blockers: BlockerData[] }
+  | { kind: "blocked"; blockers: TimeBlocker[] }
   | { kind: "event"; events: AttentionEventKind[] }
   | { kind: "fired" }
   | { kind: "stopped" }
@@ -66,7 +66,7 @@ export function useDigestAdvance(
         }
 
         if (result.action === "fired") {
-          if (result.game) setGameState(result.game as GameStateData);
+          setGameState(result.game);
           setStopReason({ kind: "fired" });
           onFired();
           return;
@@ -78,22 +78,19 @@ export function useDigestAdvance(
         }
 
         if (result.action === "blocked") {
-          setStopReason({ kind: "blocked", blockers: result.blockers ?? [] });
+          setStopReason({ kind: "blocked", blockers: result.blockers });
           return;
         }
 
         // action === "advanced"
-        if (result.game) {
-          const game = result.game as GameStateData;
-          setGameState(game);
-          const recap = buildAdvanceRecap(game, result.date, result.results ?? []);
-          setEntries((prev) => [...prev, { date: result.date, recap }]);
-          daysProcessed++;
-          const events = detectAttentionEvents(game, recap);
-          if (events.length > 0) {
-            setStopReason({ kind: "event", events });
-            return;
-          }
+        setGameState(result.game);
+        const recap = buildAdvanceRecap(result.game, result.date, result.results);
+        setEntries((prev) => [...prev, { date: result.date, recap }]);
+        daysProcessed++;
+        const events = detectAttentionEvents(result.game, recap);
+        if (events.length > 0) {
+          setStopReason({ kind: "event", events });
+          return;
         }
       }
     } catch (err) {

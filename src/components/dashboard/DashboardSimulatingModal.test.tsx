@@ -54,6 +54,8 @@ function match(overrides: Partial<RecapMatch> = {}): RecapMatch {
     away_team: "France",
     home_goals: 1,
     away_goals: 1,
+    home_penalties: null,
+    away_penalties: null,
     involves_user: false,
     ...overrides,
   };
