@@ -184,7 +184,7 @@ pub fn refresh_player_derived(player: &mut Player, on: Day) {
     let ovr = natural_rating_from(player, &player.attributes);
 
     // 2. Compute potential if not yet set (initial generation or legacy saves)
-    let age = domain::age::playing_age(on.into(), &player.date_of_birth);
+    let age = domain::age::playing_age(on, &player.date_of_birth);
     let potential = if player.potential == 0 {
         // A player with no potential yet (a legacy save, a hand-built player): drawn from
         // the player's own id, so the same player gets the same ceiling every time.
@@ -211,7 +211,7 @@ pub fn refresh_player_derived(player: &mut Player, on: Day) {
 /// when he qualifies and lacks it, take it off when he has it and no longer qualifies. `true` when a
 /// trait changed. Used on load, so a save written under an older rule is judged by the current one.
 pub fn reconcile_wonderkid_trait(player: &mut Player, on: Day) -> bool {
-    let age = domain::age::playing_age(on.into(), &player.date_of_birth);
+    let age = domain::age::playing_age(on, &player.date_of_birth);
     let qualifies = qualifies_for_wonderkid(age, player.potential, player.ovr);
     let tagged = player.traits.contains(&PlayerTrait::Wonderkid);
     match (qualifies, tagged) {
@@ -1990,7 +1990,7 @@ mod tests {
         player.natural_position = Position::Striker;
         player.potential = 95;
 
-        refresh_player_derived(&mut player, domain::age::season_midpoint(2026).into());
+        refresh_player_derived(&mut player, domain::age::season_midpoint(2026));
 
         assert!(player.traits.contains(&PlayerTrait::Wonderkid));
     }
@@ -2004,7 +2004,7 @@ mod tests {
         player.natural_position = Position::Striker;
         player.potential = 95;
 
-        refresh_player_derived(&mut player, domain::age::season_midpoint(2026).into());
+        refresh_player_derived(&mut player, domain::age::season_midpoint(2026));
 
         assert!(player.traits.contains(&PlayerTrait::Wonderkid));
     }
@@ -2024,7 +2024,7 @@ mod tests {
         player.attributes.aerial = 55;
         player.potential = 80;
 
-        refresh_player_derived(&mut player, domain::age::season_midpoint(2026).into());
+        refresh_player_derived(&mut player, domain::age::season_midpoint(2026));
 
         assert!(player.potential >= player.ovr.saturating_add(14));
         assert!(!player.traits.contains(&PlayerTrait::Wonderkid));

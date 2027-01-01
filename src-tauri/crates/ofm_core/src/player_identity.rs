@@ -911,7 +911,7 @@ mod tests {
         upgrade_game_player_identities(&mut game);
 
         let player = &game.players[0];
-        let age = domain::age::playing_age(start.into(), &player.date_of_birth);
+        let age = domain::age::playing_age(start, &player.date_of_birth);
         assert!(
             player.ovr < 71,
             "the fixture must re-rate him well below his ceiling"

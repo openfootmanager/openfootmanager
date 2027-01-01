@@ -53,7 +53,7 @@ pub fn wage_snapshot(game: &Game) -> Vec<ClubWages> {
     let mut worth_bills: HashMap<&str, i64> = HashMap::new();
     for player in game.players.iter().filter(|player| !player.retired) {
         if let Some(team_id) = player.team_id.as_deref() {
-            let age = domain::age::age_on_or_unknown(on.into(), &player.date_of_birth);
+            let age = domain::age::age_on_or_unknown(on, &player.date_of_birth);
             let worth = ofm_core::contracts::player_worth(u32::from(player.ovr), age);
             *worth_bills.entry(team_id).or_default() +=
                 i64::from(ofm_core::contracts::weekly_wage_for_worth(worth));

@@ -22,7 +22,7 @@ pub fn young_enough_for_youth_academy(
     date_of_birth: &str,
     today: domain::date::Day,
 ) -> Option<bool> {
-    domain::age::age_on(today.into(), date_of_birth).map(|age| age <= YOUTH_ACADEMY_MAX_AGE)
+    domain::age::age_on(today, date_of_birth).map(|age| age <= YOUTH_ACADEMY_MAX_AGE)
 }
 
 /// Decide which jersey number `player` should wear at `team`.

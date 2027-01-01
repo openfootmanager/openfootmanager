@@ -17,7 +17,7 @@ const RETIREMENT_AGE: u32 = 65;
 const CEILING_PER_CLUB: usize = 4;
 
 fn age_on(manager: &Manager, today: Day) -> Option<u32> {
-    u32::try_from(domain::age::age_on(today.into(), &manager.date_of_birth)?).ok()
+    u32::try_from(domain::age::age_on(today, &manager.date_of_birth)?).ok()
 }
 
 /// Moves old and surplus unemployed managers into the archive. Returns how many moved.

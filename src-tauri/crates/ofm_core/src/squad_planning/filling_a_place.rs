@@ -216,7 +216,7 @@ fn best_academy_player(
 }
 
 fn is_at_least(youngest: i32, player: &Player, today: Day) -> bool {
-    domain::age::age_on_or_unknown(today.into(), &player.date_of_birth) >= youngest
+    domain::age::age_on_or_unknown(today, &player.date_of_birth) >= youngest
 }
 
 /// Whether a computer club that is not short may bring `player` into its first team.

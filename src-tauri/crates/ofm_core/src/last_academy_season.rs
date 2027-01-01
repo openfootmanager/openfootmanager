@@ -101,7 +101,7 @@ fn last_season_letter(
     today: Day,
     ends_on: Day,
 ) -> InboxMessage {
-    let age = age_on_or_unknown(ends_on.into(), &player.date_of_birth);
+    let age = age_on_or_unknown(ends_on, &player.date_of_birth);
     letter(letter_id(game, player), today)
         .with_action(MessageAction {
             id: "view_academy".to_string(),

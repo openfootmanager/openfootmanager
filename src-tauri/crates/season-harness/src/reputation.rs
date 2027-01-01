@@ -57,7 +57,7 @@ pub fn reputation_report(game: &Game) -> ReputationReport {
         .players
         .iter()
         .filter(|player| {
-            !player.retired && age_on_or_unknown(on.into(), &player.date_of_birth) >= SENIOR_MIN_AGE
+            !player.retired && age_on_or_unknown(on, &player.date_of_birth) >= SENIOR_MIN_AGE
         })
         .collect();
     let mut by_club: HashMap<&str, Vec<&Player>> = HashMap::new();

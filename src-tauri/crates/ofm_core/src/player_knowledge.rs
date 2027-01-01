@@ -519,7 +519,7 @@ fn coaches_opinion(game: &Game, player: &Player) -> Option<PotentialOpinion> {
 fn seen_today(game: &Game, player: &Player, rating: u8) -> SeenPlayer {
     let today = game.clock.today();
     SeenPlayer {
-        age: domain::age::playing_age(today.into(), &player.date_of_birth),
+        age: domain::age::playing_age(today, &player.date_of_birth),
         rating,
     }
 }
@@ -2274,7 +2274,7 @@ mod tests {
     fn truly_a_wonderkid(game: &Game) -> bool {
         let far = &game.players[0];
         let today = game.clock.today();
-        let age = domain::age::playing_age(today.into(), &far.date_of_birth);
+        let age = domain::age::playing_age(today, &far.date_of_birth);
         crate::player_rating::qualifies_for_wonderkid(age, far.potential, far.ovr)
     }
 
@@ -2347,7 +2347,7 @@ mod tests {
         let max_age = crate::player_rating::WONDERKID_MAX_AGE;
         let age_on = |date: &str| {
             let on = Day::parse_lenient(date).unwrap();
-            domain::age::playing_age(on.into(), "2005-06-01")
+            domain::age::playing_age(on, "2005-06-01")
         };
 
         assert_eq!(

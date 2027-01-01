@@ -422,7 +422,7 @@ fn matches_all_but_status(
         return false;
     }
 
-    let age = age_on_or_unknown(context.today.into(), &player.date_of_birth);
+    let age = age_on_or_unknown(context.today, &player.date_of_birth);
     if query.age_min.is_some_and(|min| age < min) || query.age_max.is_some_and(|max| age > max) {
         return false;
     }
@@ -511,8 +511,8 @@ fn compare_by_key(
         }
         // Ascending age = youngest first. Within one age the later birth date is the younger, so
         // the whole date breaks the tie rather than the year alone.
-        PlayerSortKey::Age => age_on_or_unknown(today.into(), &a.date_of_birth)
-            .cmp(&age_on_or_unknown(today.into(), &b.date_of_birth))
+        PlayerSortKey::Age => age_on_or_unknown(today, &a.date_of_birth)
+            .cmp(&age_on_or_unknown(today, &b.date_of_birth))
             .then_with(|| b.date_of_birth.cmp(&a.date_of_birth)),
         PlayerSortKey::Ovr | PlayerSortKey::Value => Ordering::Equal,
         PlayerSortKey::Team => team_name_for(a, teams).cmp(team_name_for(b, teams)),
@@ -535,7 +535,7 @@ fn project_summary(
         full_name: player.full_name.clone(),
         match_name: player.match_name.clone(),
         date_of_birth: player.date_of_birth.clone(),
-        age: age_on_or_unknown(today.into(), &player.date_of_birth),
+        age: age_on_or_unknown(today, &player.date_of_birth),
         wage: seen.wage.clone(),
         nationality: player.nationality.clone(),
         position: player.position.clone(),

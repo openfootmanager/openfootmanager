@@ -124,7 +124,7 @@ pub enum LoanOutlook {
 /// Clubs judge the player on the day of talks, even if registration is months away.
 /// The middle band earns only the smaller concession on the borrower's wage share.
 pub fn loan_outlook(on: Day, date_of_birth: &str, rating: u8) -> LoanOutlook {
-    let age = domain::age::age_on_or_unknown(on.into(), date_of_birth);
+    let age = domain::age::age_on_or_unknown(on, date_of_birth);
     let max_age = if rating >= RATED_PROSPECT_MIN_OVR {
         RATED_PROSPECT_MAX_AGE
     } else {

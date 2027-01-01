@@ -7,7 +7,7 @@ use domain::date::Day;
 
 /// What a player is paid at his worth on `on`: the wage the budget rule prices him at.
 fn worth_wage(player: &Player, on: Day) -> i64 {
-    let age = domain::age::age_on_or_unknown(on.into(), &player.date_of_birth);
+    let age = domain::age::age_on_or_unknown(on, &player.date_of_birth);
     let worth = ofm_core::contracts::player_worth(u32::from(player.ovr), age);
     i64::from(ofm_core::contracts::weekly_wage_for_worth(worth))
 }

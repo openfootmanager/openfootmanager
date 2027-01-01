@@ -521,7 +521,7 @@ pub(crate) fn age_for_readers(today: Day, date_of_birth: &str) -> Option<i32> {
     if today == Day::MIN {
         return None;
     }
-    age_on(today.into(), date_of_birth)
+    age_on(today, date_of_birth)
 }
 
 /// A career as the club may see it: each season's rating (`CareerEntry::ovr`) only when the club

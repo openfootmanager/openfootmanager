@@ -73,7 +73,7 @@ pub fn age_profile(staff: &[Staff], on: Day) -> [RoleAges; 4] {
     let mut profile: [RoleAges; 4] = std::array::from_fn(|_| RoleAges::default());
     for member in staff.iter().filter(|member| member.team_id.is_some()) {
         let ages = &mut profile[role_index(&member.role)];
-        let age = domain::age::age_on_or_unknown(on.into(), &member.date_of_birth);
+        let age = domain::age::age_on_or_unknown(on, &member.date_of_birth);
         ages.at_clubs += 1;
         ages.age_total += i64::from(age);
         ages.aged_60_or_more += usize::from(age >= 60);

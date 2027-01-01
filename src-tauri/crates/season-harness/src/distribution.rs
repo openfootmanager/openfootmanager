@@ -53,7 +53,7 @@ fn distribution_of(players: &[Player], on: Day) -> DistributionReport {
     let (mut club_seniors, mut club_ovr_s, mut club_ovr_a) = (0usize, 0usize, 0usize);
     let mut wonderkids = 0usize;
     for player in &players {
-        let age = age_on_or_unknown(on.into(), &player.date_of_birth);
+        let age = age_on_or_unknown(on, &player.date_of_birth);
         if qualifies_for_wonderkid(age.max(0) as u32, player.potential, player.ovr) {
             wonderkids += 1;
         }

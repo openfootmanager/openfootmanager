@@ -48,7 +48,7 @@ pub fn age_pyramid(game: &Game) -> AgePyramid {
         .players
         .iter()
         .filter(|player| !player.retired)
-        .map(|player| age_on_or_unknown(on.into(), &player.date_of_birth))
+        .map(|player| age_on_or_unknown(on, &player.date_of_birth))
         .collect();
     let seniors = ages.iter().filter(|age| **age >= SENIOR_MIN_AGE).count();
     let share = |count: usize, of: usize| {

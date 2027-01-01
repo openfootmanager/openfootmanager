@@ -155,7 +155,7 @@ fn wage_asked_at_worth(
     team: &Team,
     current_date: Day,
 ) -> u32 {
-    let age = domain::age::age_on_or_unknown(current_date.into(), &player.date_of_birth);
+    let age = domain::age::age_on_or_unknown(current_date, &player.date_of_birth);
     let mut wage = weekly_wage_for_worth(worth) as f32;
 
     if age <= 27 {
@@ -206,7 +206,7 @@ pub(crate) fn reference_player_wage(player: &Player, current_date: Day) -> u32 {
 }
 
 pub(crate) fn expected_contract_years(player: &Player, current_date: Day) -> u32 {
-    let age = domain::age::age_on_or_unknown(current_date.into(), &player.date_of_birth);
+    let age = domain::age::age_on_or_unknown(current_date, &player.date_of_birth);
 
     if age <= 28 {
         return 3;

@@ -128,7 +128,7 @@ fn set_back(copy: &mut Game, year: i32) {
     // Nobody follows this season. An empty list would follow all of it, with an article per match.
     copy.followed_competition_ids = vec!["none".to_string()];
 
-    let first_of_july = Day::from(domain::age::season_midpoint(year));
+    let first_of_july = domain::age::season_midpoint(year);
     copy.clock = GameClock::at(first_of_july.noon());
     let opening = copy.clock.current_date;
     let of_this_world: HashSet<String> = copy.competitions.iter().map(|c| c.id.clone()).collect();

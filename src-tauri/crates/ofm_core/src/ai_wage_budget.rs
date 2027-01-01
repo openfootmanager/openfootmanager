@@ -26,7 +26,7 @@ pub(crate) fn restamp_ai_wage_budgets(game: &mut Game, clubs: &HashSet<String>, 
     let on = game.clock.today();
     let mut worth_bills: HashMap<String, i64> = HashMap::new();
     for player in game.players.iter().filter(|player| !player.retired) {
-        let age = domain::age::age_on_or_unknown(on.into(), &player.date_of_birth);
+        let age = domain::age::age_on_or_unknown(on, &player.date_of_birth);
         let worth_wage = i64::from(weekly_wage_for_worth(player_worth(
             u32::from(player.ovr),
             age,
