@@ -399,6 +399,106 @@ describe("useTeamSelection countries", () => {
   });
 });
 
+/**
+ * An English league with a Welsh club in it, and one more Welsh club: in a Welsh league when there is
+ * one, else in no league.
+ */
+function buildCrossBorderGameState({ welshLeague }: { welshLeague: boolean }): GameStateData {
+  const english = {
+    scope: "Domestic",
+    kind: "League",
+    region_id: "europe",
+    needed_region_ids: ["europe"],
+    country_id: "ENG",
+    participant_ids: ["london", "cardiff"],
+  };
+  return {
+    teams: [
+      createTeam({ id: "london", country: "ENG", reputation: 800 }),
+      createTeam({ id: "cardiff", country: "WAL", reputation: 700 }),
+      createTeam({ id: "bangor", country: "WAL", reputation: 300 }),
+    ],
+    players: [],
+    competitions: [
+      league({ ...english, id: "eng-1", priority: 1 }),
+      // The second half of a split season lists the same clubs again.
+      league({ ...english, id: "eng-1-closing", priority: 2 }),
+      ...(welshLeague
+        ? [
+            league({
+              ...english,
+              id: "wal-1",
+              country_id: "WAL",
+              participant_ids: ["bangor"],
+              priority: 3,
+            }),
+          ]
+        : []),
+    ],
+    league: null,
+    manager: { first_name: "Sam", last_name: "Boss" },
+  } as unknown as GameStateData;
+}
+
+function renderCrossBorder(world: { welshLeague: boolean }) {
+  const gameState = buildCrossBorderGameState(world);
+  const externals = { setGameState: vi.fn(), setGameActive: vi.fn(), navigate: vi.fn() };
+  return renderHook(() => useTeamSelection({ gameState, ...externals }));
+}
+
+const listedClubs = (groups: { id: string; teams: { id: string }[] }[]) =>
+  groups.map((group) => [group.id, group.teams.map((team) => team.id)]);
+
+describe("useTeamSelection clubs in another country's league", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBackend([clubFacts("cardiff", ["eng-1"])]);
+  });
+
+  /**
+   * Given a Welsh club in the English league, in a world with no Welsh league, and the English
+   *       league played in two halves that list the same clubs
+   * When England is picked, then the Welsh club, and the career is started
+   * Then England is the only country to pick, its league lists both clubs once each, and the Welsh
+   *      club is the one the career starts with. The Welsh club in no league is not offered.
+   */
+  it("offers the club with the league it plays in, once, and starts the career with it", async () => {
+    const { result } = renderCrossBorder({ welshLeague: false });
+
+    expect(result.current.allCountryCodes).toEqual(["ENG"]);
+    expect(listedClubs(result.current.leagueGroups)).toEqual([["eng-1", ["london", "cardiff"]]]);
+
+    act(() => result.current.setSelectedTeamId("cardiff"));
+    expect(result.current.selectedTeam?.country).toBe("WAL");
+    await act(async () => {
+      await result.current.handleConfirm();
+    });
+
+    expect(invoke).toHaveBeenCalledWith("select_team", {
+      teamId: "cardiff",
+      followedRegionIds: ["europe"],
+      followedCompetitionIds: ["eng-1", "eng-1-closing"],
+      onProgress: expect.anything(),
+    });
+  });
+
+  /**
+   * Given the same Welsh club in the English league, in a world that has a Welsh league too
+   * When England is picked, and then Wales
+   * Then the club is under England alone: Wales lists the club of its own league and no other.
+   */
+  it("does not list the club under its own country as well", () => {
+    const { result } = renderCrossBorder({ welshLeague: true });
+
+    expect(result.current.allCountryCodes).toEqual(["ENG", "WAL"]);
+    act(() => result.current.handleSelectCountry("ENG"));
+    expect(listedClubs(result.current.leagueGroups)).toEqual([["eng-1", ["london", "cardiff"]]]);
+
+    act(() => result.current.handleSelectCountry("WAL"));
+    expect(listedClubs(result.current.leagueGroups)).toEqual([["wal-1", ["bangor"]]]);
+  });
+});
+
 describe("useTeamSelection club table", () => {
   /**
    * Given a game with clubs and a league to show

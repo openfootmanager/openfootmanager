@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { GameStateData, LeagueData, TeamData } from "../store/gameStore";
+import type { GameStateData, TeamData } from "../store/gameStore";
 import { getFollowedCompetitions } from "../lib/helpers";
 import { useCareerStart } from "./useCareerStart";
 import { useTeamSelectionRatings } from "./useTeamSelectionRatings";
@@ -13,6 +13,7 @@ import {
   lockedRegions,
   type ScopeDraft,
 } from "../components/teamSelection/simulationScope";
+import { domesticLeagueByClub, listedCountry } from "../components/teamSelection/clubCountry";
 import { regionsFromCompetitions, sortCompetitions } from "./TeamSelection.helpers";
 
 type CompetitionSelection = Record<string, boolean>;
@@ -54,8 +55,10 @@ export function useTeamSelection({
     [gameState],
   );
 
+  const leagueByClub = useMemo(() => domesticLeagueByClub(competitions), [competitions]);
+
   // The game carries no region list: the regions are the ones the competitions declare for the
-  // clubs' countries.
+  // countries the clubs are listed under.
   const regions = useMemo(
     () => (gameState ? regionsFromCompetitions(t, gameState, competitions) : []),
     [competitions, gameState, t],
@@ -121,10 +124,10 @@ export function useTeamSelection({
 
   const teams = (gameState?.teams ?? []).filter((team) => {
     if (selectedCountryCode) {
-      return team.country === selectedCountryCode;
+      return listedCountry(team, leagueByClub) === selectedCountryCode;
     }
     if (selectedHomeRegionId) {
-      return regionCountries.includes(team.country);
+      return regionCountries.includes(listedCountry(team, leagueByClub));
     }
     return true;
   });
@@ -132,25 +135,13 @@ export function useTeamSelection({
   // Group the country's clubs by their domestic league/division (strongest first), with any club
   // not in a league falling into an "other" bucket: the rail lists these, and the table shows one.
   const leagueGroups = useMemo(() => {
-    const leagueByTeam = new Map<string, LeagueData>();
-    for (const competition of competitions) {
-      if (competition.kind !== "League" || competition.scope !== "Domestic") {
-        continue;
-      }
-      for (const teamId of competition.participant_ids ?? []) {
-        if (!leagueByTeam.has(teamId)) {
-          leagueByTeam.set(teamId, competition);
-        }
-      }
-    }
-
     const groups = new Map<
       string,
       { id: string; name: string; order: number; teams: TeamData[] }
     >();
     const ungrouped: TeamData[] = [];
     for (const team of teams) {
-      const league = leagueByTeam.get(team.id);
+      const league = leagueByClub.get(team.id);
       if (!league) {
         ungrouped.push(team);
         continue;
@@ -181,7 +172,7 @@ export function useTeamSelection({
       });
     }
     return ordered;
-  }, [competitions, teams, t]);
+  }, [leagueByClub, teams, t]);
 
   // The league the table shows: the one picked in the rail, else the strongest of the country.
   const activeLeagueGroup =

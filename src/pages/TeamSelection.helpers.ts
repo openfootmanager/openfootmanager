@@ -2,10 +2,14 @@ import type { TFunction } from "i18next";
 
 import type { GameStateData, LeagueData, WorldRegionData } from "../store/gameStore";
 import { buildRegionLabel } from "../lib/teamRegions";
+import { domesticLeagueByClub, listedCountry } from "../components/teamSelection/clubCountry";
 
 /**
- * The regions a new career can be scoped to: each region a competition declares for a club's
- * country, with the countries it covers. The game itself carries no region list.
+ * The regions a new career can be scoped to: each region a competition declares for a country clubs
+ * are chosen under, with the countries it covers. The game itself carries no region list.
+ *
+ * A club in no league, from a country no competition declares a region for, is in none of them and
+ * cannot be chosen.
  */
 export function regionsFromCompetitions(
   t: TFunction,
@@ -13,19 +17,22 @@ export function regionsFromCompetitions(
   competitions: LeagueData[],
 ): WorldRegionData[] {
   const byRegion = new Map<string, Set<string>>();
+  const leagueByClub = domesticLeagueByClub(competitions);
 
   for (const team of gameState.teams) {
+    const country = listedCountry(team, leagueByClub);
     // Only a region an authored competition declares: guessing one from the country code filed
     // every club the guess did not know under Europe.
-    const regionId = competitions.find(
-      (competition) => competition.country_id === team.country,
-    )?.region_id;
+    const regionId =
+      competitions.find(
+        (competition) => competition.country_id === country && competition.region_id,
+      )?.region_id ?? leagueByClub.get(team.id)?.region_id;
     if (!regionId) {
       continue;
     }
 
     const existing = byRegion.get(regionId) ?? new Set<string>();
-    existing.add(team.country);
+    existing.add(country);
     byRegion.set(regionId, existing);
   }
 
