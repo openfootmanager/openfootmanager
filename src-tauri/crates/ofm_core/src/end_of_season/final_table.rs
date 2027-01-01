@@ -30,12 +30,7 @@ pub fn final_table_on_show<'a>(
     competitions: &'a [League],
     archive: &'a [CompletedEdition],
 ) -> Option<FinalTable<'a>> {
-    let division = domestic_division(competition)?;
-    let halves: Vec<&League> = competitions
-        .iter()
-        .filter(|other| other.country_id == competition.country_id)
-        .filter(|other| domestic_division(other).as_ref() == Some(&division))
-        .collect();
+    let halves = halves_of(competition, competitions);
     if halves.iter().any(|half| season_has_started(half)) {
         return None;
     }
@@ -53,6 +48,19 @@ pub fn final_table_on_show<'a>(
         competition,
         new_season_starts_on,
     })
+}
+
+/// The leagues of `competition`'s division: itself alone, or the two halves of a split season. None
+/// for a cup.
+fn halves_of<'a>(competition: &League, competitions: &'a [League]) -> Vec<&'a League> {
+    let Some(division) = domestic_division(competition) else {
+        return Vec::new();
+    };
+    competitions
+        .iter()
+        .filter(|other| other.country_id == competition.country_id)
+        .filter(|other| domestic_division(other).as_ref() == Some(&division))
+        .collect()
 }
 
 /// The season before the one that opens on `opens`. An edition that ended more than a year before
@@ -81,7 +89,11 @@ pub fn clubs_table_on_show<'a>(
         final_table_on_show(league, competitions, archive)
             .is_some_and(|table| table.edition.participant_ids.iter().any(|id| id == club))
     };
-    if own.is_some_and(|league| season_has_started(league) || finished_in(&league)) {
+    let has_a_result = |league| {
+        let mut halves = halves_of(league, competitions).into_iter();
+        halves.any(season_has_started)
+    };
+    if own.is_some_and(|league| has_a_result(league) || finished_in(&league)) {
         return own;
     }
     competitions.iter().find(finished_in).or(own)
@@ -386,5 +398,29 @@ mod tests {
 
         assert_eq!(before.as_deref(), Some("second"));
         assert_eq!(after.as_deref(), Some("first"));
+    }
+
+    /// Given the same club, whose new division plays a split season with the closing half listed
+    ///       first, and whose old division has yet to kick off
+    /// When the opening half has its first result
+    /// Then the club's own table is its new division's
+    #[test]
+    fn a_result_in_the_other_half_gives_a_promoted_club_its_new_table() {
+        let (places, archive, [first, second, third]) = after_the_exchange();
+        let half = |id: &str| League {
+            id: id.into(),
+            ..first.clone()
+        };
+        let mut competitions = [
+            half("first-clausura"),
+            half("first-apertura"),
+            second,
+            third,
+        ];
+        competitions[1].fixtures[0].status = FixtureStatus::Completed;
+
+        let own = clubs_table_on_show(&places[0], Some(&competitions[0]), &competitions, &archive);
+
+        assert_eq!(own.map(|league| league.id.as_str()), Some("first-clausura"));
     }
 }

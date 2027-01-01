@@ -539,7 +539,7 @@ fn standings_of(state: &StateManager, competition_id: Option<&str>) -> Result<St
 
 fn league_by_id<'a>(game: &'a Game, competition_id: &str) -> Result<&'a League, String> {
     let leagues = || {
-        game.competitions
+        game.competitions_in_play()
             .iter()
             .filter(|competition| ofm_core::world::ladder::is_ladder_table(competition))
     };
@@ -824,6 +824,21 @@ mod competition_mirror_tests {
             refusal.ends_with("Leagues: league1 (First Division)"),
             "{refusal}"
         );
+    }
+
+    /// Given a save from before competitions, whose only league is the legacy copy
+    /// When an agent asks for that league's table by id
+    /// Then it gets it
+    #[test]
+    fn the_standings_of_an_old_saves_only_league_can_be_asked_for_by_id() {
+        let mut game = game_with_cup_tomorrow();
+        game.league = Some(game.competitions[0].clone());
+        game.competitions.clear();
+        let app = McpTestApp::with_game(game);
+
+        let table = standings_of(&app.ctx.state_manager, Some("league1")).unwrap();
+
+        assert_eq!(table.rows[0].team, "Alpha FC");
     }
 
     /// Given an offset crossing midnight, when reading the game summary, then the UTC day is padded.
