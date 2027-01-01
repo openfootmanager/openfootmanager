@@ -2421,6 +2421,12 @@
       "orderFailed": "No se pudo fijar tu orden. Inténtalo de nuevo."
     },
     "fullTime": "Tiempo Completo",
+    "abandoned": {
+      "title": "Partido suspendido",
+      "oneShort": "{{team}} se quedó con menos de siete jugadores en el campo en el minuto {{minute}}, así que la victoria es para {{opponent}}.",
+      "bothShort": "Los dos equipos se quedaron con menos de siete jugadores en el campo en el minuto {{minute}}, así que se mantiene el marcador.",
+      "recordsCount": "Los goles, las tarjetas y los minutos siguen contando para los jugadores."
+    },
     "ft": "TC",
     "firstHalfEvents": "Eventos del Primer Tiempo",
     "noMajorEvents": "Sin eventos importantes.",
@@ -2720,7 +2726,8 @@
       "Corner": "Córner",
       "FreeKick": "Tiro Libre",
       "Foul": "Falta",
-      "PenaltyAwarded": "Penalti Señalado"
+      "PenaltyAwarded": "Penalti Señalado",
+      "MatchAbandoned": "Partido Suspendido"
     },
     "commentary": {
       "Goal": {
@@ -2946,6 +2953,13 @@
         "lines": {
           "0": "¡Y aquí termina — tiempo reglamentario!",
           "1": "El árbitro pita el final del partido."
+        }
+      },
+      "MatchAbandoned": {
+        "headline": "PARTIDO SUSPENDIDO",
+        "lines": {
+          "0": "{{team}} se queda con menos de siete jugadores. El árbitro termina el partido.",
+          "1": "El árbitro detiene el partido: {{team}} ya no tiene siete jugadores."
         }
       }
     },

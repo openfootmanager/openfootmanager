@@ -2421,6 +2421,12 @@
       "orderFailed": "Deine Reihenfolge konnte nicht gesetzt werden. Versuche es erneut."
     },
     "fullTime": "Vollzeit",
+    "abandoned": {
+      "title": "Spielabbruch",
+      "oneShort": "{{team}} hatte in Minute {{minute}} weniger als sieben Spieler auf dem Platz, deshalb geht der Sieg an {{opponent}}.",
+      "bothShort": "Beide Mannschaften hatten in Minute {{minute}} weniger als sieben Spieler auf dem Platz, deshalb zählt der Spielstand.",
+      "recordsCount": "Tore, Karten und Minuten zählen weiterhin für die Spieler."
+    },
     "ft": "VZ",
     "firstHalfEvents": "Ereignisse der 1. Halbzeit",
     "noMajorEvents": "Keine besonderen Ereignisse.",
@@ -2720,7 +2726,8 @@
       "Corner": "Ecke",
       "FreeKick": "Freistoß",
       "Foul": "Foul",
-      "PenaltyAwarded": "Elfmeter gegeben"
+      "PenaltyAwarded": "Elfmeter gegeben",
+      "MatchAbandoned": "Spielabbruch"
     },
     "commentary": {
       "Goal": {
@@ -2946,6 +2953,13 @@
         "lines": {
           "0": "Das war's — Abpfiff!",
           "1": "Der Schiedsrichter beendet das Spiel."
+        }
+      },
+      "MatchAbandoned": {
+        "headline": "SPIELABBRUCH",
+        "lines": {
+          "0": "{{team}} hat weniger als sieben Spieler übrig. Der Schiedsrichter beendet das Spiel.",
+          "1": "Der Schiedsrichter bricht das Spiel ab: {{team}} hat keine sieben Spieler mehr."
         }
       }
     },

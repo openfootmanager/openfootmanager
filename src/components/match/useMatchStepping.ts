@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { invoke } from "@tauri-apps/api/core";
 import { invokeForCareer } from "../../services/careerInvoke";
+import { abandonmentOf } from "./abandonment";
 import { getEventDisplay } from "./helpers";
 import {
   type MatchEvent,
@@ -115,7 +116,8 @@ export function useMatchStepping({
           if (lastResult.is_finished && !signaledRef.current.has("Finished")) {
             signaledRef.current.add("Finished");
             beginTransition();
-            setTimeout(() => onFullTime(), 600);
+            // An abandoned match waits for the manager to read why: its notice moves on.
+            if (!abandonmentOf(lastResult.events)) setTimeout(() => onFullTime(), 600);
             return;
           }
         }

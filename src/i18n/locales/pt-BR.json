@@ -2364,6 +2364,12 @@
       "orderFailed": "Não foi possível definir sua ordem. Tente de novo."
     },
     "fullTime": "Fim de Jogo",
+    "abandoned": {
+      "title": "Partida interrompida",
+      "oneShort": "{{team}} ficou com menos de sete jogadores em campo no minuto {{minute}}, então a vitória vai para {{opponent}}.",
+      "bothShort": "Os dois times ficaram com menos de sete jogadores em campo no minuto {{minute}}, então o placar está mantido.",
+      "recordsCount": "Gols, cartões e minutos continuam valendo para os jogadores."
+    },
     "ft": "FJ",
     "firstHalfEvents": "Eventos do 1º Tempo",
     "noMajorEvents": "Sem eventos importantes.",
@@ -2663,7 +2669,8 @@
       "Corner": "Escanteio",
       "FreeKick": "Falta",
       "Foul": "Falta",
-      "PenaltyAwarded": "Pênalti Marcado"
+      "PenaltyAwarded": "Pênalti Marcado",
+      "MatchAbandoned": "Partida Interrompida"
     },
     "commentary": {
       "Goal": {
@@ -2889,6 +2896,13 @@
         "lines": {
           "0": "É isso — fim de jogo!",
           "1": "O árbitro encerra a partida."
+        }
+      },
+      "MatchAbandoned": {
+        "headline": "PARTIDA INTERROMPIDA",
+        "lines": {
+          "0": "O {{team}} fica com menos de sete jogadores. O árbitro encerra a partida.",
+          "1": "O árbitro para a partida: o {{team}} não tem mais sete jogadores."
         }
       }
     },
@@ -3471,11 +3485,11 @@
         }
       },
       "matchAbandoned": {
-        "subject": "Partida encerrada: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+        "subject": "Partida interrompida: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
         "body": {
-          "us": "Chefe, ficamos com menos de sete jogadores e o árbitro encerrou a partida no minuto {{minute}}. O placar fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "opponent": "Chefe, {{opponent}} ficou com menos de sete jogadores e o árbitro encerrou a partida no minuto {{minute}}. A vitória é nossa: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "both": "Chefe, tanto nós quanto {{opponent}} ficamos com menos de sete jogadores e o árbitro encerrou a partida no minuto {{minute}}. O placar está mantido: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+          "us": "Chefe, ficamos com menos de sete jogadores e o árbitro interrompeu a partida no minuto {{minute}}. O placar fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Chefe, {{opponent}} ficou com menos de sete jogadores e o árbitro interrompeu a partida no minuto {{minute}}. A vitória é nossa: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "both": "Chefe, tanto nós quanto {{opponent}} ficamos com menos de sete jogadores e o árbitro interrompeu a partida no minuto {{minute}}. O placar está mantido: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
       "staffAdvice": {
@@ -4071,7 +4085,7 @@
             "1": "{{home}} e {{away}} Dividem os Pontos",
             "2": "Empate no Campo do {{home}}"
           },
-          "abandoned": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Partida Encerrada"
+          "abandoned": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Partida Interrompida"
         },
         "body0": "Na ação da Rodada {{matchday}}, o jogo terminou {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. O resultado pode ter implicações na classificação ao longo da temporada.\n\nGols: {{scorers}}",
         "body1": "O jogo terminou {{home}} {{homeGoals}} - {{awayGoals}} {{away}} em um confronto da Rodada {{matchday}}. Os dois times deram tudo em um jogo envolvente.\n\nGols: {{scorers}}",
@@ -4080,8 +4094,8 @@
         "body1.noScorers": "O jogo terminou {{home}} {{homeGoals}} - {{awayGoals}} {{away}} em um confronto da Rodada {{matchday}}. Os dois times deram tudo em um jogo envolvente.",
         "body2.noScorers": "A Rodada {{matchday}} trouxe mais um jogo emocionante entre {{home}} e {{away}} ({{homeGoals}}-{{awayGoals}}). Os torcedores assistiram a uma partida competitiva.",
         "bodyAbandoned": {
-          "oneShort": "A partida entre {{home}} e {{away}} foi encerrada no minuto {{minute}} porque {{shortSide}} ficou com menos de sete jogadores em campo. O placar fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}",
-          "bothShort": "A partida entre {{home}} e {{away}} foi encerrada no minuto {{minute}} porque os dois times ficaram com menos de sete jogadores em campo. O placar está mantido: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}"
+          "oneShort": "A partida entre {{home}} e {{away}} foi interrompida no minuto {{minute}} porque {{shortSide}} ficou com menos de sete jogadores em campo. O placar fica em {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}",
+          "bothShort": "A partida entre {{home}} e {{away}} foi interrompida no minuto {{minute}} porque os dois times ficaram com menos de sete jogadores em campo. O placar está mantido: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}"
         },
         "scorer": "{{player}} ({{minute}}', {{team}})",
         "scorersSection": "\n\nGols: {{scorers}}",

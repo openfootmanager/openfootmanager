@@ -87,6 +87,15 @@ const HALF_TIME: MinuteResult = {
   is_finished: false,
 };
 
+const ABANDONED: MatchEvent = {
+  minute: 45,
+  event_type: "MatchAbandoned",
+  side: "Away",
+  zone: "Midfield",
+  player_id: null,
+  secondary_player_id: null,
+};
+
 const GAME = { teams: [], players: [] } as unknown as GameStateData;
 
 function renderLive(overrides: Partial<React.ComponentProps<typeof MatchLive>> = {}) {
@@ -227,6 +236,46 @@ describe("MatchLive", () => {
 
     expect(screen.getByText("1'")).toBeInTheDocument();
     expect(panel.scrollTop).toBe(480);
+  });
+
+  /**
+   * Given a match that is being played
+   * When a minute abandons it because the away side fell short
+   * Then the screen stays until the manager moves on, instead of leaving by itself
+   */
+  it("waits for the manager when the match is abandoned", async () => {
+    const abandoned: MinuteResult = {
+      ...HALF_TIME,
+      phase: "Finished",
+      is_finished: true,
+      events: [ABANDONED],
+    };
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "step_live_match" ? [abandoned] : SNAPSHOT,
+    );
+    const { onFullTime, onImportantEvent } = renderLive();
+
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+
+    expect(onImportantEvent).toHaveBeenCalledWith(ABANDONED);
+    expect(onFullTime).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Given a match that has just been abandoned
+   * When the manager reads why and continues
+   * Then the match screen hands over to what follows full time
+   */
+  it("says why an abandoned match ended and moves on from there", () => {
+    const { onFullTime } = renderLive({
+      snapshot: { ...SNAPSHOT, phase: "Finished", events: [ABANDONED] },
+    });
+
+    const notice = screen.getByRole("alert");
+    expect(notice).toHaveTextContent("match.abandoned.oneShort");
+    fireEvent.click(within(notice).getByRole("button", { name: "match.continue" }));
+
+    expect(onFullTime).toHaveBeenCalledOnce();
   });
 
   /** Given older plays are being read, when new plays arrive, then the reading position stays put. */

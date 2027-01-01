@@ -63,6 +63,19 @@ describe("getCommentary", () => {
     expect(result!.line).toContain("Haaland");
   });
 
+  /** Given a side left too short to play on, when the feed tells it, then it names that side. */
+  it("says which side an abandoned match ended for", () => {
+    const evt: MatchEvent = { ...goal(71, ""), event_type: "MatchAbandoned", side: "Away" };
+    const result = getCommentary(
+      { ...evt, player_id: null, detail: null },
+      snapshot([evt]),
+      i18n.t.bind(i18n),
+    );
+    expect(result?.headline).toBe("MATCH ABANDONED");
+    expect(result?.line).toContain("Away FC");
+    expect(result?.line).toContain("fewer than seven players");
+  });
+
   it("is deterministic — same event yields the same line", () => {
     const evt = goal(10, "p1");
     const a = getCommentary(evt, snapshot([evt]), i18n.t.bind(i18n));

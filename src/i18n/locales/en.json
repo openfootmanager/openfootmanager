@@ -2421,6 +2421,12 @@
       "orderFailed": "Your order couldn't be set. Try again."
     },
     "fullTime": "Full Time",
+    "abandoned": {
+      "title": "Match abandoned",
+      "oneShort": "{{team}} had fewer than seven players left on the pitch in minute {{minute}}, so the win goes to {{opponent}}.",
+      "bothShort": "Both sides had fewer than seven players left on the pitch in minute {{minute}}, so the score stands.",
+      "recordsCount": "Goals, cards and minutes still count for the players."
+    },
     "ft": "FT",
     "firstHalfEvents": "First Half Events",
     "noMajorEvents": "No major events.",
@@ -2720,7 +2726,8 @@
       "Corner": "Corner",
       "FreeKick": "Free Kick",
       "Foul": "Foul",
-      "PenaltyAwarded": "Penalty Awarded"
+      "PenaltyAwarded": "Penalty Awarded",
+      "MatchAbandoned": "Match Abandoned"
     },
     "commentary": {
       "Goal": {
@@ -2946,6 +2953,13 @@
         "lines": {
           "0": "That's it — full time!",
           "1": "The referee brings the match to an end."
+        }
+      },
+      "MatchAbandoned": {
+        "headline": "MATCH ABANDONED",
+        "lines": {
+          "0": "{{team}} have fewer than seven players left. The referee ends the match.",
+          "1": "The referee stops the match: {{team}} are down to fewer than seven players."
         }
       }
     },

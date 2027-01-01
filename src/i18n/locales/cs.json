@@ -2421,6 +2421,12 @@
       "orderFailed": "Vaše pořadí se nepodařilo nastavit. Zkuste to znovu."
     },
     "fullTime": "Konec zápasu",
+    "abandoned": {
+      "title": "Zápas předčasně ukončen",
+      "oneShort": "Týmu {{team}} zbylo v {{minute}}. minutě na hřišti méně než sedm hráčů, výhru proto získává {{opponent}}.",
+      "bothShort": "Oběma týmům zbylo v {{minute}}. minutě na hřišti méně než sedm hráčů, stav zápasu proto platí.",
+      "recordsCount": "Góly, karty a minuty se hráčům počítají i tak."
+    },
     "ft": "KZ",
     "firstHalfEvents": "Události v prvním poločase",
     "noMajorEvents": "Žádné významné události.",
@@ -2720,7 +2726,8 @@
       "Corner": "Rohový kop",
       "FreeKick": "Přímý kop",
       "Foul": "Faul",
-      "PenaltyAwarded": "Nařízená penalta"
+      "PenaltyAwarded": "Nařízená penalta",
+      "MatchAbandoned": "Předčasný konec zápasu"
     },
     "commentary": {
       "Goal": {
@@ -2946,6 +2953,13 @@
         "lines": {
           "0": "A je to tady — konec zápasu!",
           "1": "Rozhodčí ukončil dnešní utkání."
+        }
+      },
+      "MatchAbandoned": {
+        "headline": "PŘEDČASNÝ KONEC ZÁPASU",
+        "lines": {
+          "0": "Týmu {{team}} zbylo méně než sedm hráčů. Rozhodčí zápas ukončuje.",
+          "1": "Rozhodčí zastavuje zápas: tým {{team}} už nemá sedm hráčů."
         }
       }
     },

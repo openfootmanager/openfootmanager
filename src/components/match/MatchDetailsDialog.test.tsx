@@ -105,3 +105,39 @@ it("uses the full name for a scorer with a blank match name", () => {
   expect(dialog).toHaveTextContent("Paulo Luz (assist: Unknown)");
   expect(dialog).toHaveTextContent("Paulo Luz 14'");
 });
+
+/**
+ * Given the report of a match abandoned because its away side ran out of players
+ * When it opens
+ * Then it says why the match ended, and the event is not put down to an unknown player
+ */
+it("says why an abandoned match ended", () => {
+  render(
+    <MatchDetailsDialog
+      match={{ ...match, result: { home_goals: 3, away_goals: 0 } }}
+      teams={[]}
+      players={[]}
+      report={namedReport({
+        total_minutes: 71,
+        home_stats: stats,
+        away_stats: stats,
+        events: [
+          {
+            minute: 71,
+            event_type: "MatchAbandoned",
+            side: "Away",
+            player_id: null,
+            secondary_player_id: null,
+          },
+        ],
+      })}
+      onClose={vi.fn()}
+    />,
+  );
+
+  const dialog = screen.getByRole("dialog", { name: "Match Details" });
+  expect(dialog).toHaveTextContent("Rovers had fewer than seven players left on the pitch");
+  expect(dialog).toHaveTextContent("the win goes to Atlas");
+  expect(within(dialog).getByText("Match Abandoned")).toBeInTheDocument();
+  expect(dialog).not.toHaveTextContent("Unknown");
+});

@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 import MatchEventSideBadge from "./MatchEventSideBadge";
 import { type MatchPace, MatchSpeedControl } from "./MatchSpeedControl";
 import { ShapeFailure } from "./ShapeFailure";
-import { getEventDisplay, getPlayerName } from "./helpers";
+import { MATCH_ABANDONED } from "./abandonment";
+import { getEventDisplay, keyEventText } from "./helpers";
 import { FORMATIONS, type MatchEvent, type MatchSnapshot } from "./types";
 import { INSET_FOCUS_RING } from "../ui/focusRing";
 
@@ -73,6 +74,7 @@ export function MatchSidebar({
         "Substitution",
         "PenaltyMiss",
         "Injury",
+        MATCH_ABANDONED,
       ].includes(e.event_type),
     )
     .slice(-12)
@@ -195,7 +197,7 @@ export function MatchSidebar({
                   </span>
                   <span>{display.icon}</span>
                   <span className={`${display.color} font-medium truncate`}>
-                    {getPlayerName(snapshot, evt.player_id)}
+                    {keyEventText(snapshot, evt, t)}
                   </span>
                   <MatchEventSideBadge side={evt.side} homeTeam={homeTeam} awayTeam={awayTeam} />
                 </div>

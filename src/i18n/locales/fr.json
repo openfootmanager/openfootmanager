@@ -2421,6 +2421,12 @@
       "orderFailed": "Votre ordre n’a pas pu être enregistré. Réessayez."
     },
     "fullTime": "Temps Plein",
+    "abandoned": {
+      "title": "Match arrêté",
+      "oneShort": "{{team}} n'avait plus sept joueurs sur le terrain à la minute {{minute}} : la victoire revient à {{opponent}}.",
+      "bothShort": "Les deux équipes n'avaient plus sept joueurs sur le terrain à la minute {{minute}} : le score reste acquis.",
+      "recordsCount": "Les buts, les cartons et les minutes comptent toujours pour les joueurs."
+    },
     "ft": "TP",
     "firstHalfEvents": "Événements de la 1ère Mi-Temps",
     "noMajorEvents": "Pas d'événements majeurs.",
@@ -2720,7 +2726,8 @@
       "Corner": "Corner",
       "FreeKick": "Coup franc",
       "Foul": "Faute",
-      "PenaltyAwarded": "Penalty accordé"
+      "PenaltyAwarded": "Penalty accordé",
+      "MatchAbandoned": "Match arrêté"
     },
     "commentary": {
       "Goal": {
@@ -2946,6 +2953,13 @@
         "lines": {
           "0": "Et voilà — c'est terminé !",
           "1": "L'arbitre siffle la fin du match."
+        }
+      },
+      "MatchAbandoned": {
+        "headline": "MATCH ARRÊTÉ",
+        "lines": {
+          "0": "{{team}} n'a plus sept joueurs. L'arbitre met fin au match.",
+          "1": "L'arbitre arrête le match : il reste moins de sept joueurs à {{team}}."
         }
       }
     },

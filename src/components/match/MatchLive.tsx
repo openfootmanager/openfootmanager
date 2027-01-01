@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { GameStateData } from "../../store/gameStore";
 import type { MatchSnapshot, MatchEvent } from "./types";
+import { AbandonedMatchNotice } from "./AbandonedMatchNotice";
+import { abandonmentOf } from "./abandonment";
 import { makeTeamFallback } from "./helpers";
 import { useSettingsStore } from "../../store/settingsStore";
 import MatchScreenLayout from "./MatchScreenLayout";
@@ -80,6 +82,7 @@ export default function MatchLive({
   const playerJerseyMap = useJerseyNumbers(gameState.players);
 
   const isFinished = snapshot.phase === "Finished";
+  const abandonment = isFinished ? abandonmentOf(snapshot.events) : null;
   // The engine refuses substitutions from the final whistle of extra time on (#1043), so the control
   // closes with it rather than opening a panel whose every change comes back refused.
   const subsClosed = snapshot.phase === "ExtraTimeEnd" || snapshot.phase === "PenaltyShootout";
@@ -115,6 +118,16 @@ export default function MatchLive({
         />
       }
     >
+      {abandonment && (
+        <div className="shrink-0 p-4">
+          <AbandonedMatchNotice
+            abandonment={abandonment}
+            homeName={snapshot.home_team.name}
+            awayName={snapshot.away_team.name}
+            onContinue={onFullTime}
+          />
+        </div>
+      )}
       <div className="min-h-0 flex-1 flex overflow-hidden">
         <MatchLivePanels
           activePanel={activePanel}

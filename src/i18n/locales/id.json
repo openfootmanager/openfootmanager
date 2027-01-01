@@ -2421,6 +2421,12 @@
       "orderFailed": "Urutanmu tidak dapat diatur. Coba lagi."
     },
     "fullTime": "Waktu Penuh",
+    "abandoned": {
+      "title": "Pertandingan dihentikan",
+      "oneShort": "Pemain {{team}} di lapangan kurang dari tujuh pada menit ke-{{minute}}, jadi kemenangan diberikan kepada {{opponent}}.",
+      "bothShort": "Pemain kedua tim di lapangan kurang dari tujuh pada menit ke-{{minute}}, jadi skor tetap berlaku.",
+      "recordsCount": "Gol, kartu, dan menit bermain tetap dihitung untuk para pemain."
+    },
     "ft": "FT",
     "firstHalfEvents": "Peristiwa Babak Pertama",
     "noMajorEvents": "Tidak ada peristiwa besar.",
@@ -2720,7 +2726,8 @@
       "Corner": "Tendangan Sudut",
       "FreeKick": "Tendangan Bebas",
       "Foul": "Pelanggaran",
-      "PenaltyAwarded": "Penalti Diberikan"
+      "PenaltyAwarded": "Penalti Diberikan",
+      "MatchAbandoned": "Pertandingan Dihentikan"
     },
     "commentary": {
       "Goal": {
@@ -2946,6 +2953,13 @@
         "lines": {
           "0": "Selesai — waktu penuh!",
           "1": "Wasit mengakhiri pertandingan."
+        }
+      },
+      "MatchAbandoned": {
+        "headline": "PERTANDINGAN DIHENTIKAN",
+        "lines": {
+          "0": "Pemain {{team}} kurang dari tujuh. Wasit mengakhiri pertandingan.",
+          "1": "Wasit menghentikan pertandingan: {{team}} tidak lagi punya tujuh pemain."
         }
       }
     },

@@ -35,6 +35,8 @@ const FINISHED_FOLDERS = [
   "./components/teams/",
   // The penalty shootout's kick sheet (shootout redesign B, approved 31 Oct 2026).
   "./components/match/KickSheet.tsx",
+  // Why a match ended early, on the match, post-match and report screens (#1843).
+  "./components/match/AbandonedMatchNotice.tsx",
   "./components/match/PenaltyShootoutScreen.tsx",
   // Its order picker, step 1 of the same redesign.
   "./components/match/ShootoutOrderPicker.tsx",

@@ -2421,6 +2421,12 @@
       "orderFailed": "Sıranız ayarlanamadı. Tekrar deneyin."
     },
     "fullTime": "Maç Sonu",
+    "abandoned": {
+      "title": "Maç tatil edildi",
+      "oneShort": "{{minute}}. dakikada {{team}} takımının sahada yediden az oyuncusu kaldı, bu yüzden galibiyet {{opponent}} takımına verildi.",
+      "bothShort": "{{minute}}. dakikada iki takımın da sahada yediden az oyuncusu kaldı, bu yüzden skor geçerli.",
+      "recordsCount": "Goller, kartlar ve süreler oyuncuların hanesine yine yazılır."
+    },
     "ft": "MS",
     "firstHalfEvents": "İlk Yarı Olayları",
     "noMajorEvents": "Önemli olay yok.",
@@ -2720,7 +2726,8 @@
       "Corner": "Korner",
       "FreeKick": "Serbest Vuruş",
       "Foul": "Faul",
-      "PenaltyAwarded": "Penaltı Kazanıldı"
+      "PenaltyAwarded": "Penaltı Kazanıldı",
+      "MatchAbandoned": "Maç Tatil Edildi"
     },
     "commentary": {
       "Goal": {
@@ -2946,6 +2953,13 @@
         "lines": {
           "0": "İşte bu kadar — maç bitti!",
           "1": "Hakem maçı sona erdiriyor."
+        }
+      },
+      "MatchAbandoned": {
+        "headline": "MAÇ TATİL EDİLDİ",
+        "lines": {
+          "0": "{{team}} takımının yediden az oyuncusu kaldı. Hakem maçı bitiriyor.",
+          "1": "Hakem maçı durduruyor: {{team}} takımında artık yedi oyuncu yok."
         }
       }
     },

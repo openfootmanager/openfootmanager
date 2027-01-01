@@ -2421,6 +2421,12 @@
       "orderFailed": "无法设置你的顺序，请重试。"
     },
     "fullTime": "全场结束",
+    "abandoned": {
+      "title": "比赛中止",
+      "oneShort": "第 {{minute}} 分钟，{{team}} 场上不足七人，因此判 {{opponent}} 获胜。",
+      "bothShort": "第 {{minute}} 分钟，双方场上都不足七人，因此比分有效。",
+      "recordsCount": "进球、红黄牌和出场时间仍计入球员的个人数据。"
+    },
     "ft": "全场",
     "firstHalfEvents": "上半场事件",
     "noMajorEvents": "没有重要事件。",
@@ -2720,7 +2726,8 @@
       "Corner": "角球",
       "FreeKick": "任意球",
       "Foul": "犯规",
-      "PenaltyAwarded": "判罚点球"
+      "PenaltyAwarded": "判罚点球",
+      "MatchAbandoned": "比赛中止"
     },
     "commentary": {
       "Goal": {
@@ -2946,6 +2953,13 @@
         "lines": {
           "0": "就是这样——全场结束！",
           "1": "裁判吹响终场哨声。"
+        }
+      },
+      "MatchAbandoned": {
+        "headline": "比赛中止",
+        "lines": {
+          "0": "{{team}}场上不足七人，裁判结束了比赛。",
+          "1": "裁判中止比赛：{{team}}已不足七名球员。"
         }
       }
     },

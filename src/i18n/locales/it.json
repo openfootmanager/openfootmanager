@@ -2440,6 +2440,12 @@
       "orderFailed": "Impossibile impostare il tuo ordine. Riprova."
     },
     "fullTime": "Fine partita",
+    "abandoned": {
+      "title": "Partita sospesa",
+      "oneShort": "{{team}} è rimasto con meno di sette giocatori in campo al minuto {{minute}}, quindi la vittoria va a {{opponent}}.",
+      "bothShort": "Entrambe le squadre sono rimaste con meno di sette giocatori in campo al minuto {{minute}}, quindi resta valido il punteggio.",
+      "recordsCount": "Gol, cartellini e minuti contano comunque per i giocatori."
+    },
     "ft": "FIN",
     "firstHalfEvents": "Eventi del primo tempo",
     "noMajorEvents": "Nessun evento rilevante.",
@@ -2739,7 +2745,8 @@
       "Corner": "Calcio d'angolo",
       "FreeKick": "Punizione",
       "Foul": "Fallo",
-      "PenaltyAwarded": "Rigore Assegnato"
+      "PenaltyAwarded": "Rigore Assegnato",
+      "MatchAbandoned": "Partita Sospesa"
     },
     "commentary": {
       "Goal": {
@@ -2965,6 +2972,13 @@
         "lines": {
           "0": "È tutto — fischio finale!",
           "1": "L'arbitro pone fine all'incontro."
+        }
+      },
+      "MatchAbandoned": {
+        "headline": "PARTITA SOSPESA",
+        "lines": {
+          "0": "Il {{team}} resta con meno di sette giocatori. L'arbitro chiude la partita.",
+          "1": "L'arbitro ferma la partita: il {{team}} non ha più sette giocatori."
         }
       }
     },
