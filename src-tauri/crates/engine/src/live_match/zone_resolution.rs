@@ -826,16 +826,16 @@ mod box_foul_tests {
     use crate::test_support::{box_fouls_see_red, full_side, player};
     use crate::types::{PlayerData, Position, Side, Zone};
 
-    /// A live match in which a player whose id starts with `fouler` has just been sent off for a
+    /// Live matches in which a player whose id starts with `fouler` has just been sent off for a
     /// foul in the away box that gave a penalty, in `minute` of the first half; and that minute.
     /// `gone` had been sent off before. There is no stoppage time.
-    fn sent_off_for_a_penalty(
+    fn minutes_ending_in_a_penalty(
         fouler: &str,
         minute: u8,
         gone: &[&str],
         away_bench: Vec<PlayerData>,
-    ) -> (LiveMatchState, StdRng, MinuteResult) {
-        for seed in 0..5_000 {
+    ) -> impl Iterator<Item = (LiveMatchState, StdRng, MinuteResult)> {
+        (0..20_000).filter_map(move |seed| {
             let mut state = LiveMatchState::new(
                 full_side("h"),
                 full_side("a"),
@@ -860,11 +860,20 @@ mod box_foul_tests {
                         .as_ref()
                         .is_some_and(|id| id.starts_with(fouler))
             });
-            if sent_off {
-                return (state, rng, played);
-            }
-        }
-        panic!("nobody was sent off");
+            sent_off.then_some((state, rng, played))
+        })
+    }
+
+    /// The first of those matches.
+    fn sent_off_for_a_penalty(
+        fouler: &str,
+        minute: u8,
+        gone: &[&str],
+        away_bench: Vec<PlayerData>,
+    ) -> (LiveMatchState, StdRng, MinuteResult) {
+        minutes_ending_in_a_penalty(fouler, minute, gone, away_bench)
+            .next()
+            .expect("nobody was sent off")
     }
 
     fn event_types(minute: &MinuteResult) -> Vec<EventType> {
@@ -931,6 +940,19 @@ mod box_foul_tests {
         assert_eq!((kick.minute, kick.events.len()), (11, 1));
         assert!(is_a_kick(&kick.events[0].event_type));
         assert_eq!(kick.events[0].side, Side::Home);
+    }
+
+    /// Given ten matches in which a goalkeeper gives a penalty away and is sent off for it,
+    /// When the minute is over,
+    /// Then the other side still has the ball in his box in all ten. Left to the contest that ends
+    ///      a minute, which equal sides win as often as they lose, that would be one in 1,000.
+    #[test]
+    fn the_ball_stays_with_the_side_that_is_to_take_the_penalty() {
+        let had_by: Vec<(Side, Zone)> = minutes_ending_in_a_penalty("a_gk", 10, &[], vec![])
+            .take(10)
+            .map(|(_, _, minute)| (minute.possession, minute.ball_zone))
+            .collect();
+        assert_eq!(had_by, [(Side::Home, Zone::attacking_box(Side::Home)); 10]);
     }
 
     /// Given a goalkeeper who gives a penalty away and is sent off for it in a live match,

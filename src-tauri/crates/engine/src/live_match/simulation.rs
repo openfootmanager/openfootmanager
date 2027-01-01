@@ -200,38 +200,9 @@ impl LiveMatchState {
             None => self.play_actions(minute, rng),
         };
 
-        // Possession contest. Tempo (retention) and pressing (ball-winning)
-        // weight the battle here; neutral dials are ×1.0 and the transition
-        // rolls only fire for non-neutral dials, so a default-vs-default match is
-        // byte-identical to the pre-dial engine.
-        let poss_side = self.possession;
-        let def_side = poss_side.opposite();
-        let poss_tactics = self.team_ref(poss_side).tactics.clone();
-        let def_tactics = self.team_ref(def_side).tactics.clone();
-        let mid_att = self.effective_midfield(poss_side) * tactics_tempo_retention(&poss_tactics);
-        let mid_def = self.effective_midfield(def_side)
-            * tactics_pressing_contest(&def_tactics)
-            * tactics_defensive_line_recovery(&def_tactics);
-        let retain = mid_att / (mid_att + mid_def);
-        if rng.random_range(0.0..1.0f64) > retain {
-            // Counter-press: the side losing the ball may win it straight back.
-            let rewin = tactics_counter_press_rewin(&poss_tactics);
-            if rewin > 0.0 && rng.random_range(0.0..1.0f64) < rewin {
-                // Ball retained; possession and zone unchanged.
-            } else {
-                self.possession = def_side;
-                // Break speed: the winner may spring a fast counter forward —
-                // and a beaten counter-press leaves the space for one whether
-                // the winner intended to break quickly or not.
-                let breakaway = tactics_break_speed_counter(&def_tactics)
-                    * tactics_break_distance(&def_tactics)
-                    + tactics_counter_press_exposure(&poss_tactics);
-                if breakaway > 0.0 && rng.random_range(0.0..1.0f64) < breakaway {
-                    self.ball_zone = Zone::attacking_third(def_side);
-                } else {
-                    self.ball_zone = Zone::Midfield;
-                }
-            }
+        // The ball stays with the side that is to take the penalty.
+        if self.penalty_to_take.is_none() {
+            self.contest_possession(rng);
         }
 
         // Record ball zone for AI zone-pressure tracking (cap at 10)
@@ -270,6 +241,42 @@ impl LiveMatchState {
             events.extend(new_events);
         }
         events
+    }
+
+    /// Which side has the ball at the end of a minute, and where. Tempo (retention) and pressing
+    /// (ball-winning) weight the battle here; neutral dials are ×1.0 and the transition rolls only
+    /// fire for non-neutral dials, so a default-vs-default match is byte-identical to the pre-dial
+    /// engine.
+    fn contest_possession<R: Rng>(&mut self, rng: &mut R) {
+        let poss_side = self.possession;
+        let def_side = poss_side.opposite();
+        let poss_tactics = self.team_ref(poss_side).tactics.clone();
+        let def_tactics = self.team_ref(def_side).tactics.clone();
+        let mid_att = self.effective_midfield(poss_side) * tactics_tempo_retention(&poss_tactics);
+        let mid_def = self.effective_midfield(def_side)
+            * tactics_pressing_contest(&def_tactics)
+            * tactics_defensive_line_recovery(&def_tactics);
+        let retain = mid_att / (mid_att + mid_def);
+        if rng.random_range(0.0..1.0f64) > retain {
+            // Counter-press: the side losing the ball may win it straight back.
+            let rewin = tactics_counter_press_rewin(&poss_tactics);
+            if rewin > 0.0 && rng.random_range(0.0..1.0f64) < rewin {
+                // Ball retained; possession and zone unchanged.
+            } else {
+                self.possession = def_side;
+                // Break speed: the winner may spring a fast counter forward —
+                // and a beaten counter-press leaves the space for one whether
+                // the winner intended to break quickly or not.
+                let breakaway = tactics_break_speed_counter(&def_tactics)
+                    * tactics_break_distance(&def_tactics)
+                    + tactics_counter_press_exposure(&poss_tactics);
+                if breakaway > 0.0 && rng.random_range(0.0..1.0f64) < breakaway {
+                    self.ball_zone = Zone::attacking_third(def_side);
+                } else {
+                    self.ball_zone = Zone::Midfield;
+                }
+            }
+        }
     }
 
     /// Set the clock for a period that kicks off at `earliest` or, after
