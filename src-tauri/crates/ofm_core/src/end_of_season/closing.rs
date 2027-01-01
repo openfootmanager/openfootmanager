@@ -721,7 +721,8 @@ mod tests {
     }
 
     /// Given England's cup, played out in January, when its leagues end on an ordinary day,
-    /// then both divisions have their four weeks of friendlies in July.
+    /// then both divisions have their friendlies in July: three weeks of them, as four clubs have only
+    /// three others to meet.
     #[test]
     fn a_country_with_a_finished_cup_still_has_a_preseason() {
         let mut game = england_after_a_rollover_abroad();
@@ -757,7 +758,7 @@ mod tests {
                 .filter(|f| f.competition == domain::league::FixtureCompetition::Friendly)
                 .map(|f| f.date.as_str())
                 .collect();
-            assert_eq!(friendlies.len(), 8, "{id}");
+            assert_eq!(friendlies.len(), 6, "{id}");
             assert!(friendlies.iter().all(|date| date.starts_with("2028-07-")));
         }
     }
