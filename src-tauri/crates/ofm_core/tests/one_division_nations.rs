@@ -9,7 +9,10 @@ const OPENING_YEAR: u32 = 2026;
 
 /// The digest of the clubs and players of every nation with one division, recorded with the stretch
 /// of #1524 taken out of the generator.
-const ONE_DIVISION_NATIONS: u64 = 14_845_190_545_798_478_922;
+///
+/// Recorded again after #869, which changed the ages and the lift every club opens with. With both
+/// put back the generator still gives the value recorded before, 14_845_190_545_798_478_922.
+const ONE_DIVISION_NATIONS: u64 = 2_104_923_493_688_498_485;
 
 /// FNV-1a, whose answer does not depend on the toolchain.
 fn fnv1a(bytes: &[u8]) -> u64 {
