@@ -460,8 +460,9 @@ Some messages have more than one wording, drawn on a seeded stream so that a rep
 
 ### The sent-ledger
 
-Every message goes into the inbox through `ofm_core/inbox.rs` — `emit`, `emit_once`, or `emit_all`.
-Nothing pushes to `game.messages` directly.
+A message about a condition the game checks again and again goes into the inbox through
+`ofm_core/inbox.rs`: `emit`, `emit_once` or `emit_all`. A message that answers something that happens
+once, such as a signing, a sacking or a scout's report, may be pushed to `game.messages` directly.
 
 The reason is that **the inbox is not a record of what has been sent.** It is the player's mailbox:
 they read it, delete from it, bulk-delete from it, and clear it. Scanning it for a message id
