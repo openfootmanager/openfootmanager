@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use chrono::NaiveDate;
 use domain::age::age_on_or_unknown;
 use domain::date::Day;
-use domain::player::{Player, PlayerMovementKind, SquadRole};
+use domain::player::{LoanOfferStatus, Player, PlayerMovementKind, SquadRole};
 
 use crate::aging::{players_at_a_world_cup, retire_players};
 use crate::end_of_season::RunAt;
@@ -42,9 +42,8 @@ pub(crate) fn before_the_clubs_plan(game: &mut Game, date: Day, season: u32, at:
 }
 
 /// The part that comes after: the youngsters who have outgrown the academy, and whom no club
-/// promoted when it planned, leave the game. One whose sale is agreed stays: a club has picked him,
-/// and the deal only waits for the window. The user's go only once a letter has said so, and another
-/// one says who went.
+/// promoted when it planned, leave the game, unless a move keeps them ([`a_move_keeps_him`]). The
+/// user's go only once a letter has said so, and another one says who went.
 pub(crate) fn after_the_clubs_planned(game: &mut Game, date: Day, season: u32, at: RunAt) {
     let at_a_world_cup = players_at_a_world_cup(game);
     let leaving: Vec<usize> = game
@@ -53,7 +52,7 @@ pub(crate) fn after_the_clubs_planned(game: &mut Game, date: Day, season: u32, a
         .enumerate()
         .filter(|(_, player)| has_outgrown_the_academy(player, date.into()))
         .filter(|(_, player)| !moves_up_by_himself(player))
-        .filter(|(_, player)| !has_pending_transfer_registration(player))
+        .filter(|(_, player)| !a_move_keeps_him(game, player, date))
         .filter(|(_, player)| {
             !is_the_users(game, player) || crate::last_academy_season::was_announced(game, player)
         })
@@ -145,6 +144,37 @@ pub(crate) fn moves_up_by_himself(player: &Player) -> bool {
     player.protected_from_leaving || is_a_tier(player) || was_bought(player)
 }
 
+/// Whether a move keeps `player` in the game for another year, should the world turn a year older on
+/// `day`.
+///
+/// A sale agreed does: a club has picked him, and the deal only waits for the window. So does a loan
+/// into or out of the user's club, begun or agreed, that has not ended by then: a manager can not
+/// promote a player who is away, and has one he borrowed until the day he was promised. Lent by one
+/// computer club to another, a youngster has nobody waiting for him, and leaves all the same.
+pub(crate) fn a_move_keeps_him(game: &Game, player: &Player, day: Day) -> bool {
+    has_pending_transfer_registration(player)
+        || game
+            .manager
+            .team_id
+            .as_deref()
+            .is_some_and(|club| is_on_loan_through(player, club, day))
+}
+
+/// Whether `club` has lent or borrowed `player`, or agreed to, until `day` or longer. A loan that
+/// ends on `day` counts, for the year can turn before he is sent back.
+fn is_on_loan_through(player: &Player, club: &str, day: Day) -> bool {
+    let lasts = |end_date: &str| Day::parse_lenient(end_date).is_none_or(|end| end >= day);
+    let on_loan = player.active_loan.as_ref().is_some_and(|loan| {
+        (loan.parent_team_id == club || loan.loan_team_id == club) && lasts(&loan.end_date)
+    });
+    on_loan
+        || player.loan_offers.iter().any(|offer| {
+            offer.status == LoanOfferStatus::PendingRegistration
+                && offer.involves(club)
+                && lasts(&offer.end_date)
+        })
+}
+
 fn was_bought(player: &Player) -> bool {
     player.movement_history.iter().any(|entry| {
         matches!(
@@ -159,7 +189,8 @@ mod tests {
     use super::*;
     use crate::end_of_season::run_the_worlds_year;
     use crate::squad_planning::test_fixtures::{
-        academy, agree_a_sale, found, free_agent, player, waiting_for, world,
+        academy, add_club_of_reputation, agree_a_loan, agree_a_sale, found, free_agent, lend,
+        player, waiting_for, world,
     };
     use domain::player::{CareerEntry, PlayerMovementEntry, Position, TransferOfferStatus};
 
@@ -290,6 +321,58 @@ mod tests {
             bought.transfer_offers[0].status,
             TransferOfferStatus::PendingRegistration
         );
+    }
+
+    /// The day a loan ends that outlasts the year's turn on 3 August 2026.
+    fn next_june() -> Day {
+        Day::from_ymd(2027, 6, 30).unwrap()
+    }
+
+    /// Given the same youngster of a computer club, on loan at the user's
+    /// When a year turns
+    /// Then he is still there, and still belongs to the academy he comes from
+    #[test]
+    fn a_youngster_the_user_has_borrowed_stays_another_year() {
+        let mut borrowed = of_21((66, 72));
+        lend(&mut borrowed, "user", next_june());
+
+        let game = after_a_year(borrowed);
+
+        let borrowed = found(&game, "youngster");
+        assert_eq!(borrowed.team_id.as_deref(), Some("user"));
+        assert_eq!(borrowed.contract_club_id(), Some("ai"));
+        assert_eq!(borrowed.squad_role, SquadRole::Youth);
+    }
+
+    /// Given the same youngster, whom the user has agreed to borrow when the window opens
+    /// When a year turns
+    /// Then he is still in the academy: the loan waits for him
+    #[test]
+    fn a_youngster_the_user_has_agreed_to_borrow_stays_for_the_loan() {
+        let mut youngster = of_21((66, 72));
+        agree_a_loan(&mut youngster, "user", next_june());
+
+        let game = after_a_year(youngster);
+
+        assert_eq!(found(&game, "youngster").squad_role, SquadRole::Youth);
+    }
+
+    /// Given the same youngster, on loan at another computer club, or due to go there
+    /// When a year turns
+    /// Then he leaves the game
+    #[test]
+    fn a_youngster_one_computer_club_lent_another_still_leaves() {
+        for send in [lend, agree_a_loan] {
+            let mut game = world();
+            add_club_of_reputation(&mut game, "big", 900);
+            let mut lent = of_21((66, 72));
+            send(&mut lent, "big", next_june());
+            game.players.push(lent);
+
+            a_year_turns(&mut game);
+
+            assert!(!is_in_the_game(&game, "youngster"));
+        }
     }
 
     /// Given a club with a gap in goal, and its keeper of 21 rated 66 with a potential of 72

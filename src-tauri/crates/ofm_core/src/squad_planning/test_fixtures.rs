@@ -1,6 +1,7 @@
 //! The two clubs the renewal and planning tests play with.
 
 use chrono::{Duration, NaiveDate, TimeZone, Utc};
+use domain::date::Day;
 use domain::manager::Manager;
 use domain::player::{Player, Position, SquadRole};
 use domain::team::Team;
@@ -83,6 +84,26 @@ pub(crate) fn agree_a_sale(player: &mut Player, buyer: &str) {
         "status": "PendingRegistration", "date": "2026-08-01"
     }));
     player.transfer_offers.push(offer.unwrap());
+}
+
+/// Sends `player` on loan to `borrower` until `ends_on`.
+pub(crate) fn lend(player: &mut Player, borrower: &str, ends_on: Day) {
+    let lender = player.team_id.replace(borrower.to_string());
+    let loan = serde_json::from_value(serde_json::json!({
+        "parent_team_id": lender, "loan_team_id": borrower, "start_date": "2026-08-01",
+        "end_date": ends_on.to_iso(), "wage_contribution_pct": 100
+    }));
+    player.active_loan = Some(loan.unwrap());
+}
+
+/// Has `player`'s club agree to lend him to `borrower`, until `ends_on`, when the window opens.
+pub(crate) fn agree_a_loan(player: &mut Player, borrower: &str, ends_on: Day) {
+    let offer = serde_json::from_value(serde_json::json!({
+        "id": "agreed_loan", "from_team_id": borrower, "parent_team_id": player.team_id,
+        "start_date": "2026-08-01", "end_date": ends_on.to_iso(), "wage_contribution_pct": 100,
+        "status": "PendingRegistration", "date": "2026-08-01"
+    }));
+    player.loan_offers.push(offer.unwrap());
 }
 
 fn team(id: &str) -> Team {

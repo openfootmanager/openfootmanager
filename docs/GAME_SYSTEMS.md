@@ -852,7 +852,9 @@ Both leave in the yearly work, and both are archived as retired.
 had his last season there. He becomes a senior at his club, the player's included, if his rating or
 potential is 77 or more, or if another club paid a fee for him. Every other one leaves the game, after the
 computer clubs have planned their squads and had their last chance to promote him. A youngster whose sale
-is agreed and waits for the transfer window stays too, whichever clubs made the deal.
+is agreed and waits for the transfer window stays too, whichever clubs made the deal. So does one on
+loan, or due to go, whom the player's club owns or has borrowed: nobody can promote him while he is away.
+One whom a computer club lent to another still leaves.
 
 An academy season ends with the yearly work, not with a league. After a manager's move abroad that is
 the anniversary, so a season's end that does not run the work lets nobody go, and nobody is judged
@@ -861,7 +863,7 @@ twice in a year.
 The player's own youngsters leave only with notice. 90 days before the academy season ends a letter
 comes about each who will be 21 (`ofm_core::last_academy_season`), and he goes only if it has been sent.
 A manager who takes a club with fewer than 30 days left gets no letter, and the youngster stays another
-year. The letter says the same about everyone, also about those who will move up by themselves, so it
+year. No letter comes either about one whose sale is agreed, or whose loan runs until that day or longer. The letter says the same about everyone, also about those who will move up by themselves, so it
 tells nothing about anyone's potential. After the yearly work a second letter names everyone who left.
 
 **A free agent nobody signs.** One rated under 70 retires after 600 days without a club, and one rated
