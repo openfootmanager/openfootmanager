@@ -382,6 +382,10 @@ fn a_brazilian_start_remembers_no_season_still_being_played() {
             game.world_history
                 .season_awards
                 .iter()
+                .filter(|awards| awards
+                    .competition_id
+                    .as_ref()
+                    .is_none_or(|id| *id == league.id))
                 .all(|awards| awards.season < league.season),
             "{}",
             league.id

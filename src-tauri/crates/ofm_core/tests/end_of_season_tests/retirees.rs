@@ -65,14 +65,14 @@ fn retired_player_creates_manager_candidate_with_deterministic_id() {
     );
 }
 
-/// Given two retirees of one ability, one with the three seasons a new world records and one with twelve
+/// Given a retiree with the three seasons a new world records, and the same one with twelve
 /// When the season ends
-/// Then both start managing with the same reputation: the record is short because the world is new
+/// Then he starts managing with the same reputation: the record is short because the world is new
 #[test]
 fn a_short_record_does_not_lower_a_retirees_standing() {
-    let mut game = make_completed_season_game();
-    for (id, seasons) in [("recent", 3), ("long", 12)] {
-        let mut player = make_retired_player(id);
+    let standing_after = |seasons: u32| {
+        let mut game = make_completed_season_game();
+        let mut player = make_retired_player("retiree");
         let season = player.career[0].clone();
         player.career = (1..=seasons)
             .map(|year| domain::player::CareerEntry {
@@ -81,16 +81,16 @@ fn a_short_record_does_not_lower_a_retirees_standing() {
             })
             .collect();
         game.players.push(player);
-    }
 
-    process_end_of_season(&mut game);
+        process_end_of_season(&mut game);
 
-    let standing = |id: &str| {
-        let id = format!("mgr_retired_{id}");
-        let manager = game.managers.iter().find(|manager| manager.id == id);
+        let manager = game
+            .managers
+            .iter()
+            .find(|manager| manager.id == "mgr_retired_retiree");
         manager.expect("he is on the market").reputation
     };
-    assert_eq!(standing("recent"), standing("long"));
+    assert_eq!(standing_after(3), standing_after(12));
 }
 
 #[test]
