@@ -1,6 +1,7 @@
 use crate::game::Game;
 use domain::manager::{Manager, ManagerCareerEntry};
 use domain::staff::{Staff, StaffRole};
+use std::collections::BTreeSet;
 
 pub(crate) const BASE_AI_MANAGER_SATISFACTION: i32 = 50;
 const AI_MANAGER_REPLACEMENT_DELAY_DAYS: u32 = 7;
@@ -158,6 +159,23 @@ pub(crate) fn took_charge_on(manager: &Manager) -> Option<&str> {
         .map(|entry| entry.start_date.as_str())
 }
 
+/// Dates the spells of the managers the world seated from today, where they would begin later: it
+/// seats them on the day it is built, and a career can set the clock back from it to the start of its
+/// club's season. A spell an author dated keeps its date.
+pub(crate) fn date_appointments_by_today(game: &mut Game) {
+    let today = game.clock.today().to_iso();
+    let seated = &game.world_history.managers_seated_by_the_world;
+    for spell in game
+        .managers
+        .iter_mut()
+        .filter(|manager| seated.contains(&manager.id))
+        .flat_map(|manager| &mut manager.career_history)
+        .filter(|spell| spell.end_date.is_none() && spell.start_date > today)
+    {
+        spell.start_date = today.clone();
+    }
+}
+
 fn team_has_manager_history(game: &Game, team_id: &str) -> bool {
     game.managers
         .iter()
@@ -171,33 +189,52 @@ fn team_has_manager_history(game: &Game, team_id: &str) -> bool {
         })
 }
 
+/// Gives a new manager to every club that never had one. A club whose manager has left it is not
+/// filled here: that is a vacancy, and [`process_vacant_ai_clubs`] fills it in time.
 pub fn seed_ai_managers(game: &mut Game) {
+    record_the_user(game);
+    let never_managed: Vec<String> = clubs_without_a_manager(game)
+        .into_iter()
+        .filter(|team_id| !team_has_manager_history(game, team_id))
+        .collect();
+    appoint_new_managers(game, never_managed);
+}
+
+/// Gives a new manager to every club without one, whoever has managed it before: on the day a world
+/// is built no club is between two managers. The world remembers whom it seated.
+pub(crate) fn fill_vacant_clubs(game: &mut Game) {
+    record_the_user(game);
+    let vacant = clubs_without_a_manager(game);
+    game.world_history.managers_seated_by_the_world = appoint_new_managers(game, vacant);
+}
+
+fn record_the_user(game: &mut Game) {
     if game.manager_id.is_empty() {
         game.manager_id = game.manager.id.clone();
     }
     game.sync_user_manager_record();
+}
 
-    let user_team_id = game.manager.team_id.clone();
-
-    let team_ids_to_seed: Vec<String> = game
-        .teams
+/// The clubs, other than the user's, that name no manager on record.
+fn clubs_without_a_manager(game: &Game) -> Vec<String> {
+    let user_team_id = game.manager.team_id.as_deref();
+    game.teams
         .iter()
-        .filter(|team| Some(team.id.clone()) != user_team_id)
+        .filter(|team| Some(team.id.as_str()) != user_team_id)
         .filter(|team| {
-            team.manager_id
-                .as_ref()
-                .and_then(|manager_id| {
-                    game.managers
-                        .iter()
-                        .find(|manager| &manager.id == manager_id)
-                })
-                .is_none()
+            !game
+                .managers
+                .iter()
+                .any(|manager| Some(&manager.id) == team.manager_id.as_ref())
         })
-        .filter(|team| !team_has_manager_history(game, &team.id))
         .map(|team| team.id.clone())
-        .collect();
+        .collect()
+}
 
-    for team_id in team_ids_to_seed {
+/// Gives each of these clubs a new manager, and returns their ids.
+fn appoint_new_managers(game: &mut Game, team_ids: Vec<String>) -> BTreeSet<String> {
+    let mut appointed = BTreeSet::new();
+    for team_id in team_ids {
         let Some(manager) = create_generated_manager(game, &team_id) else {
             continue;
         };
@@ -209,9 +246,11 @@ pub fn seed_ai_managers(game: &mut Game) {
         let started_on = game.clock.today().to_iso();
         game.managers.push(manager);
         crate::board_state::open_stint(game, &manager_id, &team_id, &started_on);
+        appointed.insert(manager_id);
     }
 
     game.sync_user_manager_record();
+    appointed
 }
 
 pub fn process_vacant_ai_clubs(game: &mut Game) {

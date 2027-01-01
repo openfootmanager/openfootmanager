@@ -2481,6 +2481,8 @@
     "otherMatchesUnavailable": "Le contexte des autres matchs n'est pas encore disponible pour cette rencontre.",
     "viewDetails": "Voir les détails",
     "matchDetails": "Détails du Match",
+    "reportLoadFailed": "Impossible de charger le rapport du match.",
+    "noReport": "Aucun détail n’a été conservé pour ce match.",
     "scorers": "Buteurs",
     "noGoals": "Aucun but marqué.",
     "matchComplete": "Match terminé.",

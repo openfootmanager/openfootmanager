@@ -139,14 +139,14 @@ fn match_report_of(
     competition_id: &str,
     fixture_id: &str,
 ) -> Result<MatchReport, String> {
-    let report = crate::commands::slices::get_match_report_internal(
+    let named = crate::commands::slices::get_match_report_internal(
         state,
         ofm_core::state::Career::Active,
         competition_id,
         fixture_id,
     )?;
     Ok(MatchReport {
-        report: serde_json::to_value(report).map_err(|e| e.to_string())?,
+        report: serde_json::to_value(named.map(|named| named.report)).map_err(|e| e.to_string())?,
     })
 }
 

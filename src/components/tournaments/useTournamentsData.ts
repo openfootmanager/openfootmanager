@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { clubCompetitionFromGame, competitionsOnShow } from "../../lib/fixtures";
+import {
+  clubCompetitionFromGame,
+  competitionsOnShow,
+  includingPlayedCompetitions,
+} from "../../lib/fixtures";
 import type { GameStateData, LeagueData } from "../../store/gameStore";
 import type { SeasonContextData, WorldCupChampionData } from "../../store/types";
 import {
@@ -18,6 +22,7 @@ interface UseTournamentsDataResult {
   seasonContext: SeasonContextData;
   isPreseason: boolean;
   activeCompetitions: LeagueData[];
+  selectableCompetitions: LeagueData[];
   setSelectedCompetitionId: (id: string | null) => void;
   league: LeagueData | null;
   currentSeason: number;
@@ -33,7 +38,9 @@ interface UseTournamentsDataResult {
  * the screen populated on first paint instead of flashing an empty table.
  */
 export function useTournamentsData(gameState: GameStateData): UseTournamentsDataResult {
-  const [competitionsView, setCompetitionsView] = useState<CompetitionsView | null>(null);
+  const careerToken = gameState.career_token ?? 0;
+  const [read, setRead] = useState<{ token: number; view: CompetitionsView } | null>(null);
+  const competitionsView = read?.token === careerToken ? read.view : null;
   const [selectedCompetitionId, setSelectedCompetitionId] = useState<string | null>(null);
 
   const currentDate = gameState.clock?.current_date;
@@ -44,19 +51,19 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     let cancelled = false;
     fetchCompetitionsView()
       .then((view) => {
-        if (!cancelled) setCompetitionsView(view);
+        if (!cancelled) setRead({ token: careerToken, view });
       })
       // A failed slice fetch is not fatal: every field below falls back to
       // gameState, so the screen still renders from the world already in
       // memory. The answer from before goes, since it may be for another club.
       // Worth surfacing once the screen has somewhere to show it.
       .catch(() => {
-        if (!cancelled) setCompetitionsView(null);
+        if (!cancelled) setRead(null);
       });
     return () => {
       cancelled = true;
     };
-  }, [currentDate, managedClubId]);
+  }, [currentDate, managedClubId, careerToken]);
 
   // Fall back to name maps built from gameState while the slice loads. Each is
   // a separate binding, so its initializer runs on every render whether or not
@@ -91,7 +98,8 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     competitionsView?.active_competition_ids ?? gameState.active_competition_ids ?? [];
   const activeCompetitions = competitionsOnShow(allCompetitions, activeIds, userTeamId ?? null);
 
-  const selected = activeCompetitions.find((c) => c.id === selectedCompetitionId);
+  const selectableCompetitions = includingPlayedCompetitions(activeCompetitions, allCompetitions);
+  const selected = selectableCompetitions.find((c) => c.id === selectedCompetitionId);
   const clubCompetitionId = competitionsView
     ? competitionsView.user_competition_id
     : clubCompetitionFromGame(gameState, activeCompetitions)?.id;
@@ -104,6 +112,7 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     followedClubCompetition ??
     activeCompetitions.find((c) => userTeamId && c.participant_ids?.includes(userTeamId)) ??
     activeCompetitions[0] ??
+    selectableCompetitions[0] ??
     gameState.league ??
     null;
   const currentSeason = league?.season ?? 0;
@@ -127,6 +136,7 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     seasonContext,
     isPreseason,
     activeCompetitions,
+    selectableCompetitions,
     setSelectedCompetitionId,
     league,
     currentSeason,

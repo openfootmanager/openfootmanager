@@ -70,6 +70,15 @@ pub(crate) fn issue_opening_mandates(game: &mut Game) {
     issue_mandates(game, Editions::StillPlayed);
 }
 
+/// Issues the contracts for the matches left again, for stints whose first day has moved: one that
+/// now starts before its club's season answers for all of it.
+pub(crate) fn reissue_contracts(game: &mut Game) {
+    game.board
+        .mandates
+        .retain(|mandate| mandate.kind != MandateKind::Remaining);
+    issue_opening_mandates(game);
+}
+
 fn issue_mandates(game: &mut Game, editions: Editions) {
     let today = game.clock.current_date.format("%Y-%m-%d").to_string();
     let mut issued: Vec<SeasonMandate> = Vec::new();

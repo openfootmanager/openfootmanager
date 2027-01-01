@@ -165,8 +165,7 @@ pub fn finish_observed_live_match(
 
             // The digest describes the user's league round, and `build_round_summary` reads the
             // competition `sync_legacy_league` has just mirrored — so its context has to come
-            // from that same competition. The session's `round_matchday` and
-            // `round_previous_standings` describe whatever the user *played*, which on a cup day
+            // from that same competition, not from whatever the user *played*, which on a cup day
             // is the cup: a knockout cup has no table at all, so its standings would be an empty
             // baseline for the league's deltas, and its matchday would select the wrong round.
             //
