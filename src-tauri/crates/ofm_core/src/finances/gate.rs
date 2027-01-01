@@ -58,23 +58,29 @@ pub fn gate_takings(capacity: u32, attendance_percent: i64, ticket_price: i64) -
 /// not played yet, and every completed one the coming payday has still to pay. A day's payday runs
 /// when the turn leaves that day, so Saturday's gate is still owed on Sunday and all of Monday.
 pub fn expected_gate_next_week(game: &Game, team_id: &str, host_capacity: u32) -> i64 {
-    gated_fixtures_next_week(game)
-        .into_iter()
+    let today = game.clock.today();
+    let owed = due_fixtures(game, settlement_window_start(game, today), today);
+    fixtures_to_play_next_week(game)
+        .chain(owed)
         .filter(|fixture| fixture.home_team_id == team_id)
         .filter_map(|fixture| expected_gate(game, host_capacity, fixture))
         .sum()
 }
 
 /// [`expected_gate_next_week`] for every club at once, each at its own stadium's capacity, in one
-/// pass over the fixtures. A club with no gate due is absent.
-pub(super) fn expected_gates_next_week_by_club(game: &Game) -> HashMap<String, i64> {
+/// pass over the fixtures. `owed` is what today's settlement left unpaid ([`settle_gate_income`]), so
+/// the journal is not read for it again. A club with no gate due is absent.
+pub(super) fn expected_gates_next_week_by_club(
+    game: &Game,
+    owed: &[Fixture],
+) -> HashMap<String, i64> {
     let capacities: HashMap<&str, u32> = game
         .teams
         .iter()
         .map(|team| (team.id.as_str(), team.stadium_capacity))
         .collect();
     let mut gates: HashMap<String, i64> = HashMap::new();
-    for fixture in gated_fixtures_next_week(game) {
+    for fixture in fixtures_to_play_next_week(game).chain(owed) {
         let Some(&capacity) = capacities.get(fixture.home_team_id.as_str()) else {
             continue;
         };
@@ -85,28 +91,25 @@ pub(super) fn expected_gates_next_week_by_club(game: &Game) -> HashMap<String, i
     gates
 }
 
-/// Every fixture whose gate is due over the next seven days, counting today, whoever hosts it.
-fn gated_fixtures_next_week(game: &Game) -> Vec<&Fixture> {
+/// Every fixture still to be played over the next seven days, counting today, whoever hosts it.
+fn fixtures_to_play_next_week(game: &Game) -> impl Iterator<Item = &Fixture> {
     let today = game.clock.today();
     let week_end = today.add_days(7);
-    let to_play = game
-        .competitions_in_play()
+    game.competitions_in_play()
         .iter()
         .flat_map(|competition| competition.fixtures.iter())
         .filter(|fixture| fixture.status != FixtureStatus::Completed)
-        .filter(|fixture| {
+        .filter(move |fixture| {
             fixture_date(fixture).is_some_and(|date| date >= today && date < week_end)
-        });
-    let owed = due_fixtures(game, settlement_window_start(game, today), today);
-    to_play.chain(owed).collect()
+        })
 }
 
 /// Pay every club for each home fixture it has completed and not yet been paid for.
 ///
 /// Each fixture is its own journal batch: a gate that cannot be posted leaves the rest posted and
-/// itself unpaid, so the next settlement tries it again.
-pub fn settle_gate_income(game: &mut Game, today: Day) {
-    settle_gates(game, today, |_| true);
+/// itself unpaid, so the next settlement tries it again. Returns those fixtures, still owed.
+pub fn settle_gate_income(game: &mut Game, today: Day) -> Vec<Fixture> {
+    settle_gates(game, today, |_| true)
 }
 
 /// [`settle_gate_income`] for the home fixtures of `competitions` only, whose tables are about to be
@@ -117,7 +120,11 @@ pub(crate) fn settle_gates_of(game: &mut Game, today: Day, competitions: &HashSe
     });
 }
 
-fn settle_gates(game: &mut Game, today: Day, is_settled_now: impl Fn(&Fixture) -> bool) {
+fn settle_gates(
+    game: &mut Game,
+    today: Day,
+    is_settled_now: impl Fn(&Fixture) -> bool,
+) -> Vec<Fixture> {
     let settled_from = settlement_start(game, today);
     let due: Vec<Fixture> = due_fixtures(game, settled_from, today)
         .into_iter()
@@ -125,23 +132,37 @@ fn settle_gates(game: &mut Game, today: Day, is_settled_now: impl Fn(&Fixture) -
         .cloned()
         .collect();
 
+    let mut owed = Vec::new();
     for fixture in due {
-        let Some(capacity) = game
-            .teams
-            .iter()
-            .find(|team| team.id == fixture.home_team_id)
-            .map(|team| team.stadium_capacity)
-        else {
-            continue;
-        };
-        let Some(takings) = expected_gate(game, capacity, &fixture) else {
-            log::error!("gate for fixture {} cannot be priced", fixture.id);
-            continue;
-        };
-        let request = PostRequest::new(&fixture.home_team_id, takings, CashKind::Matchday, today)
-            .with_id(gate_post_id(&fixture.id));
-        if let Err(err) = post_all(game, std::slice::from_ref(&request)) {
+        if !pay_gate(game, &fixture, today) {
+            owed.push(fixture);
+        }
+    }
+    owed
+}
+
+/// Whether `fixture`'s gate is in the journal now. It is not when the gate can't be priced or posted,
+/// or takes nothing.
+fn pay_gate(game: &mut Game, fixture: &Fixture, today: Day) -> bool {
+    let Some(capacity) = game
+        .teams
+        .iter()
+        .find(|team| team.id == fixture.home_team_id)
+        .map(|team| team.stadium_capacity)
+    else {
+        return false;
+    };
+    let Some(takings) = expected_gate(game, capacity, fixture) else {
+        log::error!("gate for fixture {} cannot be priced", fixture.id);
+        return false;
+    };
+    let request = PostRequest::new(&fixture.home_team_id, takings, CashKind::Matchday, today)
+        .with_id(gate_post_id(&fixture.id));
+    match post_all(game, std::slice::from_ref(&request)) {
+        Ok(posted) => !posted.is_empty(),
+        Err(err) => {
             log::error!("gate post for fixture {} failed: {err}", fixture.id);
+            false
         }
     }
 }
@@ -714,7 +735,12 @@ mod tests {
         )];
         game.sync_legacy_league();
 
-        let gates = expected_gates_next_week_by_club(&game);
+        let today = game.clock.today();
+        let owed: Vec<Fixture> = due_fixtures(&game, settlement_window_start(&game, today), today)
+            .into_iter()
+            .cloned()
+            .collect();
+        let gates = expected_gates_next_week_by_club(&game, &owed);
 
         for team in &game.teams {
             assert_eq!(
@@ -727,6 +753,42 @@ mod tests {
         let mut due: Vec<&str> = gates.keys().map(String::as_str).collect();
         due.sort_unstable();
         assert_eq!(due, ["rival", "user"]);
+    }
+
+    /// Given a payday with a gate it pays, one it cannot post (the club's cash would overflow), one
+    ///       at an empty ground, and a match still to play
+    /// When the week ahead is forecast from what the settlement left owed
+    /// Then every club's forecast is the one its own reading of the journal gives, and the gate that
+    ///      failed is in it
+    #[test]
+    fn the_forecast_after_a_payday_counts_what_it_left_owed() {
+        let mut game = monday();
+        game.teams[2].finance = i64::MAX;
+        game.teams[3].stadium_capacity = 0;
+        game.competitions = vec![competition(
+            "league",
+            vec![
+                played("paid", "2025-06-14", "user", "rival"),
+                played("failed", "2025-06-14", "hosts", "guests"),
+                played("nobody-came", "2025-06-15", "guests", "user"),
+                scheduled("to-play", "2025-06-18", "rival", "hosts"),
+            ],
+        )];
+
+        let owed = settle_gate_income(&mut game, Day::from_ymd(2025, 6, 16).unwrap());
+        let gates = expected_gates_next_week_by_club(&game, &owed);
+
+        for team in &game.teams {
+            assert_eq!(
+                gates.get(&team.id).copied().unwrap_or(0),
+                expected_gate_next_week(&game, &team.id, team.stadium_capacity),
+                "{}",
+                team.id
+            );
+        }
+        assert_eq!(gates.get("user"), None, "its gate was paid");
+        assert_eq!(gates["hosts"], gate_for(&game, "failed"));
+        assert_eq!(gates["rival"], gate_for(&game, "to-play"));
     }
 
     /// Given a home fixture completed today and not yet paid,

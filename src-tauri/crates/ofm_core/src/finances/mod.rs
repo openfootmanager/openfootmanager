@@ -1264,12 +1264,12 @@ pub fn process_weekly_finances(game: &mut Game) {
         }
     }
 
-    gate::settle_gate_income(game, post_date);
+    let owed = gate::settle_gate_income(game, post_date);
 
     // The board's charge first, so the user's message reports the charge actually made. Every
     // club's health reads the same four inputs (wages, gates, standing income and place in the table), so they are worked out once for all of them.
     let wage_bills = wage_bills_by_club(game);
-    let gates = gate::expected_gates_next_week_by_club(game);
+    let gates = gate::expected_gates_next_week_by_club(game, &owed);
     let positions = league_positions(game);
     let overall_status = |game: &Game, club_id: &str| {
         let team = game.teams.iter().find(|team| team.id == club_id)?;
