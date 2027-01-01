@@ -90,8 +90,8 @@ pub fn match_step<R: tauri::Runtime>(
         .collect();
 
     // Get the latest snapshot for score
-    let snapshot = crate::application::live_match::get_match_snapshot(&ctx.state_manager)?;
-    let own_side = crate::application::live_match::live_match_user_side(&ctx.state_manager)?;
+    let (snapshot, own_side) =
+        crate::application::live_match::snapshot_with_user_side(&ctx.state_manager)?;
     // A step ends at the minute that costs the side a player, so only the last can report one.
     let incidents = results
         .last()
@@ -148,8 +148,8 @@ pub fn match_command<R: tauri::Runtime>(
 
 /// Get current match snapshot without advancing time.
 pub fn match_snapshot<R: tauri::Runtime>(ctx: Arc<McpContext<R>>) -> Result<MatchSnapshot, String> {
-    let snapshot = crate::application::live_match::get_match_snapshot(&ctx.state_manager)?;
-    let own_side = crate::application::live_match::live_match_user_side(&ctx.state_manager)?;
+    let (snapshot, own_side) =
+        crate::application::live_match::snapshot_with_user_side(&ctx.state_manager)?;
     Ok(snapshot_view(&snapshot, own_side))
 }
 
