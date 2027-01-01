@@ -29,11 +29,15 @@ pub struct RawStartupOptions {
 
 impl RawStartupOptions {
     #[cfg(feature = "mcp")]
-    pub(super) fn new(start_year: Option<i32>, start_phase: Option<String>) -> Self {
+    pub(super) fn new(
+        start_year: Option<i32>,
+        start_phase: Option<String>,
+        history_depth_years: Option<u32>,
+    ) -> Self {
         Self {
             start_year,
             start_phase,
-            history_depth_years: None,
+            history_depth_years,
         }
     }
 }

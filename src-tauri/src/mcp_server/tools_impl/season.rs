@@ -376,7 +376,7 @@ mod tests {
     };
     use crate::commands::season::{advance_to_next_season_internal, tests::completed_checkpoint};
     use crate::mcp_server::tools_impl::testkit::McpTestApp;
-    use domain::league::FixtureStatus;
+    use domain::league::{CompetitionType, FixtureStatus};
     use mcp_results::season::{JobApplication, JobApplicationOutcome, SeasonStatus};
     use ofm_core::game::{BoardObjective, ObjectiveType};
     use ofm_core::state::StateManager;
@@ -579,6 +579,41 @@ mod tests {
         let miss = league_awards_for_state(&state, "nowhere", league.season).unwrap_err();
 
         assert!(miss.contains(&league.id), "{miss}");
+    }
+
+    /// Given a career's world with four seasons behind it, the last three of them played
+    /// When an agent asks for a league's awards of a played season, and of the one before
+    /// Then it reads the first, and is told that the other has none and which seasons do.
+    #[test]
+    fn a_played_seasons_awards_are_read_and_an_older_one_has_none() {
+        let game = crate::commands::board_preview::tests::world_with_a_past(4);
+        let league = game
+            .competitions
+            .iter()
+            .find(|competition| competition.kind == CompetitionType::League)
+            .expect("the world has a league")
+            .clone();
+        let state = StateManager::new();
+        state.set_game(game);
+        let awards_of = |years_back: u32| {
+            league_awards_for_state(&state, &league.id, league.season - years_back)
+        };
+
+        let played = awards_of(3).unwrap();
+        let older = awards_of(4).unwrap_err();
+
+        assert_eq!(played.golden_boot.len(), 1);
+        assert!(played.golden_boot[0].value > 0.0);
+        assert_eq!(
+            older,
+            format!(
+                "No league's awards are recorded for season {}. Seasons with awards: {}, {}, {}",
+                league.season - 4,
+                league.season - 1,
+                league.season - 2,
+                league.season - 3
+            )
+        );
     }
 
     /// The completed checkpoint with a second English division that has kicked off and still has a

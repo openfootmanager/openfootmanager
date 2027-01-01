@@ -351,6 +351,15 @@ fn optional_flag_param(
     Ok(optional_bool_param(args, key)?.unwrap_or(false))
 }
 
+fn optional_u32_param(
+    args: &Option<serde_json::Map<String, serde_json::Value>>,
+    key: &str,
+) -> Result<Option<u32>, CallToolResult> {
+    present_param(args, key)
+        .map(|_| require_u32_param(args, key))
+        .transpose()
+}
+
 fn optional_bool_param(
     args: &Option<serde_json::Map<String, serde_json::Value>>,
     key: &str,
@@ -444,7 +453,7 @@ async fn complete(
 //     to docs/MCP_SERVER.md. See the checklist at tool_catalog().
 
 const GAME_NEW_DESCRIPTION: &str =
-    "Create a manager and load a world from world_source or generate one with an optional seed, start_year and start_phase. Set team_id to start and save at a club. A new manager starts clubless without team_id. Use game_select_team to choose the first club.";
+    "Create a manager and load a world from world_source or generate one with an optional seed, start_year, start_phase and history_depth_years. The last three seasons before the career are played match by match, which takes a while; history_depth_years 0 skips them. Set team_id to start and save at a club. A new manager starts clubless without team_id. Use game_select_team to choose the first club.";
 const GAME_SELECT_TEAM_DESCRIPTION: &str =
     "Choose a club and save the career. This works only for your first club. After leaving a club, use jobs_available to find vacancies and jobs_apply to apply. If a match is open, call match_finish first.";
 const GAME_PREVIEW_TEAM_DESCRIPTION: &str =
@@ -1842,6 +1851,11 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                     "seasonStart (default) or midSeason"
                 ),
                 (
+                    "history_depth_years",
+                    "integer",
+                    "Seasons before the career, 0 to 24 (default: 12). The last three are played and have scorers and awards; older ones have tables and champions only. 0 gives the world no past and no wait"
+                ),
+                (
                     "team_id",
                     "string",
                     "First club ID. Omit it to choose a new manager's first club later with game_select_team."
@@ -1878,6 +1892,8 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 Ok(phase) => phase,
                 Err(e) => return Ok(e),
             };
+            let history_depth_years =
+                parameter!(optional_u32_param(args, "history_depth_years"));
             let request = crate::commands::game::McpNewCareer {
                 world_source: world.as_deref(),
                 team_id: team.as_deref(),
@@ -1888,6 +1904,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                     seed,
                     start_year,
                     start_phase,
+                    history_depth_years,
                 },
             };
             match tools_impl::game::game_new(ctx, request) {
@@ -2991,6 +3008,24 @@ mod tests {
         assert_eq!(
             optional_text_param(&args(serde_json::json!({})), "start_phase").ok(),
             Some(None)
+        );
+    }
+
+    /// Given a history_depth_years of 0, one that is absent and a negative one
+    /// When each is read
+    /// Then 0 is kept apart from absent, which means the default, and the negative one is refused.
+    #[test]
+    fn a_history_depth_of_zero_is_not_an_absent_one() {
+        let depth = |given| optional_u32_param(&args(given), "history_depth_years");
+        assert_eq!(
+            depth(serde_json::json!({"history_depth_years": 0})).ok(),
+            Some(Some(0))
+        );
+        assert_eq!(depth(serde_json::json!({})).ok(), Some(None));
+        let negative = depth(serde_json::json!({"history_depth_years": -1}));
+        assert_eq!(
+            failure_text(negative.unwrap_err()),
+            "Parameter history_depth_years must be a non-negative integer below 2^32"
         );
     }
 

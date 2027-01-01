@@ -81,13 +81,16 @@ pub(crate) fn create_new_save(
 pub const AUTO_START_NEEDS_CLUB_ERROR: &str = "--mcp-auto-start requires a team_id when the world's manager has never had a team. Format: \"world.json,team_id\" or \"random,team_id\" for a generated world (the same --mcp-seed gives the same team ids)";
 
 /// What an MCP client may choose when it creates a career. Everything is optional,
-/// and the defaults are the app's: this year, joining at the start of the season.
+/// and the defaults are the app's: this year, joining at the start of the season, twelve seasons of
+/// history.
 #[cfg(feature = "mcp")]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct McpCareerOptions {
     pub seed: Option<u64>,
     pub start_year: Option<i32>,
     pub start_phase: Option<String>,
+    /// Seasons before the career. The last three are played, which takes a while; 0 skips them.
+    pub history_depth_years: Option<u32>,
 }
 
 #[cfg(feature = "mcp")]
@@ -132,6 +135,7 @@ pub fn start_career_for_mcp(
     let startup_options = normalize_startup_options(Some(RawStartupOptions::new(
         request.options.start_year,
         request.options.start_phase.clone(),
+        request.options.history_depth_years,
     )))?;
     let mut world = load_world_for_mcp(request.world_source, request.options.seed)?;
 
@@ -463,6 +467,7 @@ mod mcp_career_tests {
     fn seeded(seed: u64) -> McpCareerOptions {
         McpCareerOptions {
             seed: Some(seed),
+            history_depth_years: Some(0),
             ..Default::default()
         }
     }
@@ -543,6 +548,7 @@ mod mcp_career_tests {
                 seed: Some(7),
                 start_year: Some(2030),
                 start_phase: Some(phase.to_string()),
+                history_depth_years: Some(0),
             };
 
             let save_id = start(&sandbox, Some(&club), options).unwrap();
@@ -559,6 +565,29 @@ mod mcp_career_tests {
                 .unwrap();
             assert_eq!((year, started), (2030, expected));
         }
+    }
+
+    /// Given no career
+    /// When an agent asks for one with no history, and for one with more than the app offers
+    /// Then the first world has no past, and the second is refused.
+    #[test]
+    fn the_history_depth_reaches_the_world() {
+        let sandbox = sandbox();
+        let too_deep = McpCareerOptions {
+            history_depth_years: Some(25),
+            ..seeded(7)
+        };
+        assert_eq!(
+            start(&sandbox, None, too_deep).unwrap_err(),
+            "be.error.createManager.historyDepthMax"
+        );
+
+        start(&sandbox, None, seeded(7)).unwrap();
+
+        let has_a_past = sandbox
+            .state
+            .get_game(|game| game.teams.iter().any(|team| !team.history.is_empty()));
+        assert_eq!(has_a_past, Some(false));
     }
 
     /// Given no career
