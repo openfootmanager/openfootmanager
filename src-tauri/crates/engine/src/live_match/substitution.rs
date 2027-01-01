@@ -107,6 +107,7 @@ impl LiveMatchState {
             .keeper_on_the_pitch(side)
             .map(|keeper| keeper.id.clone());
         let in_goal = keeper_id.as_deref().map(|id| self.in_goal(id));
+        let nobody_in_goal = in_goal.is_none();
 
         let bench = match side {
             Side::Home => &mut self.home_bench,
@@ -132,12 +133,13 @@ impl LiveMatchState {
         );
         let takes_over_from =
             keeper_id.filter(|keeper| position == Position::Goalkeeper && keeper != player_off_id);
-        match (player_on.position, position) {
+        let his_own = player_on.position;
+        match (his_own, position) {
             (Position::Goalkeeper, line) if line != Position::Goalkeeper => {
                 self.goalkeepers_in_the_outfield
                     .insert(player_on.id.clone());
             }
-            (his_own, Position::Goalkeeper) if his_own != Position::Goalkeeper => {
+            (_, Position::Goalkeeper) if his_own != Position::Goalkeeper => {
                 self.rated_as.entry(player_on.id.clone()).or_insert(his_own);
             }
             _ => {}
@@ -152,6 +154,8 @@ impl LiveMatchState {
         self.team_mut(side).players.insert(off_idx, player_on);
         if let Some(stand_in) = takes_over_from {
             self.leave_goal_for(side, &stand_in, off_idx, player_off.position);
+        } else if nobody_in_goal && his_own == Position::Goalkeeper {
+            self.take_the_empty_goal(side, off_idx, player_off.position);
         }
         self.clear_formation_slots(side);
 

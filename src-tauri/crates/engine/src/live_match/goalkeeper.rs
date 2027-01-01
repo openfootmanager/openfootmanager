@@ -49,19 +49,12 @@ impl LiveMatchState {
             .ok_or("be.error.liveMatch.playerNotOnPitch")?;
         let line = players[index].position;
         let is_a_goalkeeper = self.goalkeepers_in_the_outfield.contains(player_id);
-        let departed = players
-            .iter()
-            .position(|player| player.position == Position::Goalkeeper);
 
-        let goal = departed.unwrap_or(index);
-        if let Some(goal) = departed {
-            let players = &mut self.team_mut(side).players;
-            let keeper_id = players[goal].id.clone();
-            players[goal].position = line;
-            players.swap(goal, index);
-            self.rated_as
-                .entry(keeper_id.clone())
-                .or_insert(Position::Goalkeeper);
+        let mut goal = index;
+        if let Some((keepers_slot, keeper_id)) =
+            self.change_places_with_the_departed_keeper(side, index, line)
+        {
+            goal = keepers_slot;
             if is_a_goalkeeper {
                 // He is there to stay, so no place is kept for him.
                 self.place_of_the_stand_in.remove(&side);
@@ -80,6 +73,35 @@ impl LiveMatchState {
         self.move_to_line(side, goal, Position::Goalkeeper);
         self.clear_formation_slots(side);
         Ok(())
+    }
+
+    /// The player at `index`, who is to keep goal, takes the slot of the keeper who left the pitch,
+    /// and that keeper is listed at `index`, in `line`, where the gap now is. Says which slot it
+    /// was and whose; `None` when no keeper who left is listed.
+    fn change_places_with_the_departed_keeper(
+        &mut self,
+        side: Side,
+        index: usize,
+        line: Position,
+    ) -> Option<(usize, String)> {
+        let players = &mut self.team_mut(side).players;
+        let goal = players.iter().enumerate().position(|(listed_at, player)| {
+            listed_at != index && player.position == Position::Goalkeeper
+        })?;
+        let keeper_id = players[goal].id.clone();
+        players[goal].position = line;
+        players.swap(goal, index);
+        self.rated_as
+            .entry(keeper_id.clone())
+            .or_insert(Position::Goalkeeper);
+        Some((goal, keeper_id))
+    }
+
+    /// The goalkeeper who has just come on at `index` for a player of `line` takes a goal nobody
+    /// was in. He is there to stay, so no place is kept for a stand-in.
+    pub(super) fn take_the_empty_goal(&mut self, side: Side, index: usize, line: Position) {
+        self.change_places_with_the_departed_keeper(side, index, line);
+        self.place_of_the_stand_in.remove(&side);
     }
 
     /// The order that puts somebody from the outfield in goal while `side` has nobody there: the
@@ -805,9 +827,71 @@ mod tests {
         assert_eq!(line_of("h_gk"), Position::Defender);
     }
 
+    /// The player listed at `index` of the home eleven, and his line.
+    fn listed(state: &LiveMatchState, index: usize) -> (&str, Position) {
+        let player = &state.team(Side::Home).players[index];
+        (player.id.as_str(), player.position)
+    }
+
+    /// Given an injured keeper and nobody in goal yet,
+    /// When the reserve keeper comes on for a forward, and a forward then for the injured keeper,
+    /// Then the reserve has the keeper's slot, the injured keeper is listed where the forward was
+    ///      and still rated as a keeper, and the second substitute plays there.
+    #[test]
+    fn a_reserve_keeper_for_a_forward_takes_the_empty_goals_slot() {
+        let mut state = kick_off();
+        state
+            .home_bench
+            .push(player("h_sub_fwd", Position::Forward));
+        state.take_off_injured(Side::Home, "h_gk");
+
+        substitute(&mut state, "h_fwd0", "h_sub_gk");
+
+        assert_eq!(listed(&state, 0), ("h_sub_gk", Position::Goalkeeper));
+        assert_eq!(listed(&state, 9), ("h_gk", Position::Forward));
+        assert_eq!(rated_line(&state, "h_gk"), Position::Goalkeeper);
+        substitute(&mut state, "h_gk", "h_sub_fwd");
+        assert_eq!(listed(&state, 9), ("h_sub_fwd", Position::Forward));
+    }
+
+    /// Given a keeper sent off whose reserve came on for a forward with nobody in goal,
+    /// When the side changes to 4-3-3,
+    /// Then the reserve is in the first slot and the four defenders in the next four.
+    #[test]
+    fn a_new_shape_keeps_its_slots_after_a_reserve_took_an_empty_goal() {
+        let mut state = kick_off();
+        state.test_send_off("h_gk");
+        substitute(&mut state, "h_fwd0", "h_sub_gk");
+
+        state.apply_formation(Side::Home, "4-3-3");
+
+        assert_eq!(listed(&state, 0), ("h_sub_gk", Position::Goalkeeper));
+        for index in 1..=4 {
+            assert_eq!(listed(&state, index).1, Position::Defender, "slot {index}");
+        }
+    }
+
+    /// Given a keeper sent off and a defender who went in goal for him sent off too,
+    /// When the reserve keeper comes on for a forward and the side changes to 3-5-2,
+    /// Then the first keeper stays listed in defence: no outfielder in goal is to come back there.
+    #[test]
+    fn no_place_is_kept_for_a_stand_in_who_was_sent_off() {
+        let mut state = kick_off();
+        state.test_send_off("h_gk");
+        put_in_goal(&mut state, "h_def1").unwrap();
+        state.test_send_off("h_def1");
+        substitute(&mut state, "h_fwd0", "h_sub_gk");
+
+        state.apply_formation(Side::Home, "3-5-2");
+
+        let players = &state.team(Side::Home).players;
+        let first_keeper = players.iter().find(|player| player.id == "h_gk").unwrap();
+        assert_eq!(first_keeper.position, Position::Defender);
+    }
+
     /// Given an injured keeper whose reserve came on for a midfielder instead of for him,
     /// When a defender, or a third keeper, then comes on for the injured keeper,
-    /// Then he plays in the outfield: the goal is taken.
+    /// Then he plays in midfield, where the gap is: the goal is taken.
     #[test]
     fn a_substitute_for_a_keeper_whose_goal_is_taken_plays_in_the_outfield() {
         for (substitute_id, natural) in [
@@ -821,7 +905,7 @@ mod tests {
 
             let plays = substitute(&mut state, "h_gk", substitute_id);
 
-            assert_eq!(plays, Position::Defender, "{substitute_id}");
+            assert_eq!(plays, Position::Midfielder, "{substitute_id}");
             assert_eq!(keepers(&state), ["h_sub_gk"]);
         }
     }
