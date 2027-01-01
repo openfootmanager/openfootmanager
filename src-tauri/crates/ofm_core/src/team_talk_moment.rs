@@ -16,6 +16,27 @@ pub const NOT_AT_A_BREAK_ERROR: &str = "be.error.teamTalk.notAtABreak";
 /// The team talk of this moment has been given.
 pub const ALREADY_GIVEN_ERROR: &str = "be.error.teamTalk.alreadyGiven";
 
+/// A recognised tone for a team talk.
+#[derive(Clone, Copy)]
+pub struct TeamTalkTone<'a>(&'a str);
+
+impl<'a> TeamTalkTone<'a> {
+    /// Check the exact lowercase spelling before claiming the talk so a typo leaves it available.
+    pub fn parse(name: &'a str) -> Result<Self, &'static str> {
+        match name {
+            "calm" | "motivational" | "assertive" | "aggressive" | "praise" | "disappointed" => {
+                Ok(Self(name))
+            }
+            _ => Err("be.error.teamTalk.unknownTone"),
+        }
+    }
+
+    /// Use this exact spelling in both the morale seed and the player's treatment history.
+    pub fn name(self) -> &'a str {
+        self.0
+    }
+}
+
 /// A moment a talk may be given in: its identity (one talk per key) and how the match stands for
 /// the user's side.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,9 +81,9 @@ pub fn interval_moment(
 /// match moves the clock on a day, and the post-match tab is read after that.
 pub fn post_match_moment(game: &Game) -> Option<TeamTalkMoment> {
     let team_id = game.manager.team_id.as_deref()?;
-    let day = |date: chrono::DateTime<chrono::Utc>| date.format("%Y-%m-%d").to_string();
-    let today = day(game.clock.current_date);
-    let yesterday = day(game.clock.current_date - chrono::Duration::days(1));
+    let today = game.clock.today().to_iso();
+    // A saved leap second can put the start of the last 24 hours on today's date.
+    let yesterday = game.clock.now().add_days(-1).day().to_iso();
     let fixture = game
         .competitions
         .iter()
@@ -82,10 +103,10 @@ pub fn post_match_moment(game: &Game) -> Option<TeamTalkMoment> {
     };
     // A tie level after extra time is settled by the shootout, and the post-match tab judges it so
     // too: penalties only break a level score.
-    let (home, away) = match (result.home_penalties, result.away_penalties) {
-        (Some(home), Some(away)) if result.home_goals == result.away_goals => (home, away),
-        _ => (result.home_goals, result.away_goals),
-    };
+    let (home, away) = domain::league::deciding_score(
+        (result.home_goals, result.away_goals),
+        (result.home_penalties, result.away_penalties),
+    );
     Some(TeamTalkMoment {
         key: format!("{}/PostMatch", fixture.id),
         context: team_talk_context(side, home, away),
@@ -153,11 +174,11 @@ mod tests {
 
     fn game_managing(team_id: &str, fixtures: Vec<Fixture>) -> Game {
         use crate::clock::GameClock;
-        use chrono::{TimeZone, Utc};
+        use domain::date::Day;
         use domain::league::League;
         use domain::manager::Manager;
 
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 5, 20).unwrap().noon());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Test".to_string(),
@@ -226,6 +247,14 @@ mod tests {
             post_match_moment(&game).map(|moment| moment.context),
             Some("winning")
         );
+    }
+
+    /// Given the last leap second of 2016, when looking back 24 hours, then a match on 30 December is too old.
+    #[test]
+    fn a_leap_second_does_not_reopen_the_previous_days_talk() {
+        let mut game = game_managing("me", vec![played("f1", "2016-12-30", "me", "them", (1, 0))]);
+        game.clock = crate::clock::GameClock::at("2016-12-31T23:59:60Z".parse().unwrap());
+        assert_eq!(post_match_moment(&game), None);
     }
 
     /// Given a match played two days ago, one dated today with no result, and one between other

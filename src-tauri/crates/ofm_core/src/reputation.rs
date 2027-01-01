@@ -146,11 +146,11 @@ mod tests {
     use super::{next_reputation, update_team_reputation};
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::StandingEntry;
 
     fn make_game_with_reputations(reputations: &[(&str, u32)]) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap());
+        let clock = GameClock::at(Day::from_ymd(2026, 5, 20).unwrap().noon());
         let manager = domain::manager::Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),

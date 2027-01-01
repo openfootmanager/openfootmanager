@@ -8,6 +8,7 @@ import type {
   FoulSeverity,
   GoalContext,
 } from "./types";
+import { MATCH_ABANDONED } from "./abandonment";
 import { getPlayerName } from "./helpers";
 
 /** Event types that get the full headline + prose treatment. */
@@ -29,6 +30,7 @@ const COMMENTARY_EVENTS = new Set([
   "HalfTime",
   "SecondHalfStart",
   "FullTime",
+  MATCH_ABANDONED,
 ]);
 
 export interface Commentary {

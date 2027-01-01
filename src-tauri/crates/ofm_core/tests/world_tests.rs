@@ -9,7 +9,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{TimeZone, Utc};
-use domain::league::{CompetitionFormat, League};
+use domain::date::Day;
+use domain::league::{
+    CompetitionFormat, CompetitionType, FixtureStatus, League, MatchResult, UnplayedReason,
+};
 use domain::manager::Manager;
 
 use ofm_core::clock::GameClock;
@@ -78,7 +81,11 @@ fn production_world(start_year: i32, user_team: &str) -> Game {
             ));
         }
     }
-    let clock = GameClock::new(start_date_for_year(start_year).expect("valid start year"));
+    let clock = GameClock::new(
+        start_date_for_year(start_year)
+            .expect("valid start year")
+            .into(),
+    );
     let mut game = Game::new(clock, manager_for(user_team), teams, vec![], vec![], vec![]);
     ensure_multi_competition_foundations(&mut game);
     game.sync_legacy_league();
@@ -96,9 +103,68 @@ fn assert_one_league_per_club(game: &Game, sizes: &BTreeMap<String, usize>, labe
     assert!(violations.is_empty(), "{label}: {violations:#?}");
 }
 
-/// A catch-up draws from a generator it is handed; these tests do not care which.
+/// Matches are settled with a generator handed over; these tests do not care which.
 fn game_seeded_rng(n: u64) -> impl rand::Rng {
     ofm_core::seed::rng_for_seed(n, "world-tests", "2100-01-01")
+}
+
+/// Gives every match of `competition` before `day` a score of one goal to nil, the rounds a cup
+/// draws from them included. The clubs of these worlds have no players, so the match engine could
+/// only forfeit their matches, and it is the rollover that is under test.
+fn decide_matches_before(competition: &mut League, day: Day, rng: &mut impl rand::Rng) {
+    use rand::RngExt;
+    let eve = day.previous_day().expect("a day before it");
+    while let Some(index) = competition
+        .fixtures
+        .iter()
+        .position(|fixture| ofm_core::matchday::is_stranded(fixture, eve))
+    {
+        let home_wins = rng.random_bool(0.5);
+        let (home_goals, away_goals) = (u8::from(home_wins), u8::from(!home_wins));
+        let fixture = &mut competition.fixtures[index];
+        fixture.status = FixtureStatus::Completed;
+        fixture.result = Some(MatchResult {
+            home_goals,
+            away_goals,
+            unplayed: Some(UnplayedReason::BeforeTheCareer),
+            ..Default::default()
+        });
+        if fixture.counts_for_league_standings() {
+            for (club, scored, conceded) in [
+                (&fixture.home_team_id, home_goals, away_goals),
+                (&fixture.away_team_id, away_goals, home_goals),
+            ] {
+                if let Some(entry) = competition
+                    .standings
+                    .iter_mut()
+                    .find(|entry| entry.team_id == *club)
+                {
+                    entry.record_result(scored, conceded);
+                }
+            }
+        }
+        ofm_core::group_stage::process_completed_fixture(competition, index);
+        ofm_core::schedule::advance_knockout_competition_round(competition);
+    }
+}
+
+/// Given a new world, some of whose competitions began before the day it opens
+/// When it is built
+/// Then no club match has a score: those dated before that day are left to be played
+#[test]
+fn building_a_world_gives_no_club_match_a_score() {
+    let game = production_world(2035, "eng-00");
+    let opening = game.clock.current_date.format("%Y-%m-%d").to_string();
+
+    let club_matches: Vec<_> = game
+        .competitions
+        .iter()
+        .filter(|competition| competition.kind != CompetitionType::InternationalNation)
+        .flat_map(|competition| &competition.fixtures)
+        .collect();
+
+    assert!(club_matches.iter().any(|fixture| fixture.date < opening));
+    assert!(club_matches.iter().all(|fixture| fixture.result.is_none()));
 }
 
 #[test]
@@ -117,11 +183,10 @@ fn a_generated_world_promotes_and_relegates_for_three_seasons_running() {
         .collect();
 
     for rollover in 1..=3 {
-        let far_future = Utc.with_ymd_and_hms(2100, 1, 1, 0, 0, 0).unwrap();
-        let players = game.players.clone();
+        let far_future = Day::from_ymd(2100, 1, 1).unwrap();
         for competition in game.competitions.iter_mut() {
             let mut rng = game_seeded_rng(rollover);
-            ofm_core::catchup::simulate_past_fixtures(competition, &players, far_future, &mut rng);
+            decide_matches_before(competition, far_future, &mut rng);
         }
         let last_match_day = game
             .competitions
@@ -227,10 +292,9 @@ fn a_brazilian_career_promotes_and_relegates_every_season() {
                 .expect("midnight is a valid time"),
         ) + chrono::Duration::days(1);
         for _ in 0..40 {
-            let players = game.players.clone();
             for competition in game.competitions.iter_mut() {
                 let mut rng = game_seeded_rng(0);
-                ofm_core::catchup::simulate_past_fixtures(competition, &players, cutoff, &mut rng);
+                decide_matches_before(competition, cutoff.date_naive().into(), &mut rng);
             }
             game.clock.current_date = cutoff;
             if ofm_core::end_of_season::is_season_complete(&game) {

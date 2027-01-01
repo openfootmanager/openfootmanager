@@ -1,7 +1,12 @@
 import { DollarSign, Star, Trophy, Users } from "lucide-react";
 
 import { weeklyWageAmount } from "../../lib/finance";
-import { formatVal, formatWeeklyWage } from "../../lib/helpers";
+import {
+  formatExactMoney,
+  formatMarketValue,
+  formatVal,
+  formatWeeklyWage,
+} from "../../lib/helpers";
 import type { TeamData } from "../../store/gameStore";
 import { Card, CardBody, CardHeader } from "../ui";
 import type { TeamProfileTranslate, TeamProfileViewModel } from "./TeamProfile.types";
@@ -9,6 +14,9 @@ import { InfoRow } from "./TeamProfile.primitives";
 
 interface TeamProfileSummaryCardProps {
   team: TeamData;
+  availableTransferBudget: number | null;
+  /** The transfer room could not be loaded, so the dash needs a reason. */
+  transferBudgetFailed: boolean;
   isOwnTeam: boolean;
   viewModel: TeamProfileViewModel;
   /** The squad's average rating as the backend gives it; null when the club may not see it. */
@@ -18,6 +26,8 @@ interface TeamProfileSummaryCardProps {
 
 export default function TeamProfileSummaryCard({
   team,
+  availableTransferBudget,
+  transferBudgetFailed,
   isOwnTeam,
   viewModel,
   clubOvr,
@@ -41,18 +51,29 @@ export default function TeamProfileSummaryCard({
             />
             <InfoRow
               icon={<DollarSign className="w-4 h-4" />}
-              label={t("finances.transferBudget")}
-              value={formatVal(team.transfer_budget)}
+              label={t("finances.availableTransferBudget")}
+              value={
+                availableTransferBudget === null ? "–" : formatExactMoney(availableTransferBudget)
+              }
             />
+            {transferBudgetFailed ? (
+              <p role="alert" className="text-caption text-danger">
+                {t("finances.snapshotLoadFailed")}
+              </p>
+            ) : null}
             <InfoRow
               icon={<DollarSign className="w-4 h-4" />}
               label={t("teamProfile.totalWages")}
-              value={formatWeeklyWage(weeklyWageAmount(viewModel.totalWages), "compact")}
+              value={
+                viewModel.totalWages === null
+                  ? "–"
+                  : formatWeeklyWage(weeklyWageAmount(viewModel.totalWages), "compact")
+              }
             />
             <InfoRow
               icon={<DollarSign className="w-4 h-4" />}
               label={t("finances.squadValue")}
-              value={formatVal(viewModel.totalValue)}
+              value={formatMarketValue(viewModel.totalValue, viewModel.totalValueTo)}
             />
             <InfoRow
               icon={<DollarSign className="w-4 h-4" />}
@@ -78,7 +99,7 @@ export default function TeamProfileSummaryCard({
           <InfoRow
             icon={<DollarSign className="w-4 h-4" />}
             label={t("finances.squadValue")}
-            value={formatVal(viewModel.totalValue)}
+            value={formatMarketValue(viewModel.totalValue, viewModel.totalValueTo)}
           />
           {/* A squad the club does not know shows the club's public standing instead of its
               average: never an average of the few players a scout has seen (maintainer, L2c). */}

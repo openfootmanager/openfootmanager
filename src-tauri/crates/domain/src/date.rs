@@ -1,0 +1,539 @@
+use chrono::{DateTime, Datelike, Duration, Months, NaiveDate, NaiveTime, SecondsFormat, Utc};
+use serde::{Deserialize, Serialize};
+use std::time::SystemTime;
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Day(NaiveDate);
+
+impl Day {
+    pub const MIN: Self = Self(NaiveDate::MIN);
+    pub const MAX: Self = Self(NaiveDate::MAX);
+    pub const UNIX_EPOCH: Self = Self(DateTime::UNIX_EPOCH.naive_utc().date());
+
+    pub fn from_ymd(year: i32, month: u32, day: u32) -> Option<Self> {
+        NaiveDate::from_ymd_opt(year, month, day).map(Self)
+    }
+
+    /// The day `text` names, only when it is spelled exactly as [`Self::to_iso`] would spell it.
+    pub fn parse_strict(text: &str) -> Option<Self> {
+        let day = Self::parse_lenient(text)?;
+        (text.len() == 10 && day.to_iso() == text).then_some(day)
+    }
+
+    /// Older saves can omit the padding. Some package fields also check the byte length separately.
+    pub fn parse_lenient(text: &str) -> Option<Self> {
+        NaiveDate::parse_from_str(text, "%Y-%m-%d").ok().map(Self)
+    }
+
+    /// A rumour belongs to the day at the place it was written, even across UTC midnight.
+    pub fn parse_in_own_offset(text: &str) -> Option<Self> {
+        parse_timestamp(text).map(|stamp| Self(stamp.date_naive()))
+    }
+
+    pub fn to_iso(self) -> String {
+        self.0.to_string()
+    }
+
+    pub fn to_english_padded(self) -> String {
+        self.0.format("%d %B %Y").to_string()
+    }
+
+    pub fn year(self) -> i32 {
+        self.0.year()
+    }
+
+    pub fn month(self) -> u32 {
+        self.0.month()
+    }
+
+    pub fn day(self) -> u32 {
+        self.0.day()
+    }
+
+    pub fn day_of_year(self) -> u32 {
+        self.0.ordinal()
+    }
+
+    /// Training schedules count Monday as zero.
+    pub fn weekday_from_monday(self) -> u32 {
+        self.0.weekday().num_days_from_monday()
+    }
+
+    /// The ISO week year and week number belong together across New Year.
+    pub fn iso_week(self) -> (i32, u32) {
+        let week = self.0.iso_week();
+        (week.year(), week.week())
+    }
+
+    pub fn with_year(self, year: i32) -> Option<Self> {
+        self.0.with_year(year).map(Self)
+    }
+
+    pub fn days_since(self, other: Self) -> i64 {
+        (self.0 - other.0).num_days()
+    }
+
+    /// Fixed schedules have always panicked on overflow. Searches use checked_add_days instead.
+    pub fn add_days(self, days: i64) -> Self {
+        Self(self.0 + Duration::days(days))
+    }
+
+    pub fn checked_add_days(self, days: i64) -> Option<Self> {
+        self.0
+            .checked_add_signed(Duration::try_days(days)?)
+            .map(Self)
+    }
+
+    pub fn checked_add_weeks(self, weeks: i64) -> Option<Self> {
+        self.checked_add_days(weeks.checked_mul(7)?)
+    }
+
+    /// The same day of another month, or that month's last day when it is shorter.
+    pub fn checked_add_months(self, months: i32) -> Option<Self> {
+        let span = Months::new(months.unsigned_abs());
+        if months < 0 {
+            self.0.checked_sub_months(span)
+        } else {
+            self.0.checked_add_months(span)
+        }
+        .map(Self)
+    }
+
+    pub fn next_day(self) -> Option<Self> {
+        self.0.succ_opt().map(Self)
+    }
+
+    pub fn previous_day(self) -> Option<Self> {
+        self.0.pred_opt().map(Self)
+    }
+
+    pub fn midnight(self) -> Moment {
+        Moment(self.0.and_time(NaiveTime::MIN).and_utc())
+    }
+
+    pub fn noon(self) -> Moment {
+        Moment(self.midnight().0 + Duration::hours(12))
+    }
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Moment(DateTime<Utc>);
+
+impl std::str::FromStr for Moment {
+    type Err = &'static str;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        text.parse::<DateTime<Utc>>()
+            .map(Self)
+            .map_err(|_| "invalid timestamp")
+    }
+}
+
+fn parse_timestamp(text: &str) -> Option<DateTime<chrono::FixedOffset>> {
+    DateTime::parse_from_rfc3339(text).ok()
+}
+
+impl Moment {
+    pub fn parse_rfc3339(text: &str) -> Option<Self> {
+        let value = parse_timestamp(text)?;
+        Some(Self(value.with_timezone(&Utc)))
+    }
+
+    /// Save metadata, news and mail use +00:00. Some lookups compare the exact text.
+    pub fn to_rfc3339_offset(self) -> String {
+        self.0.to_rfc3339()
+    }
+
+    /// Clock JSON uses Z.
+    pub fn to_rfc3339_z(self) -> String {
+        self.0.to_rfc3339_opts(SecondsFormat::AutoSi, true)
+    }
+
+    pub fn day(self) -> Day {
+        Day(self.0.date_naive())
+    }
+
+    pub fn with_year(self, year: i32) -> Option<Self> {
+        self.0.with_year(year).map(Self)
+    }
+
+    pub fn file_stamp_minutes(self) -> String {
+        self.0.format("%Y%m%d-%H%M").to_string()
+    }
+
+    pub fn file_stamp_seconds(self) -> String {
+        self.0.format("%Y%m%d_%H%M%S").to_string()
+    }
+
+    pub fn file_stamp_millis(self) -> String {
+        self.0.format("%Y%m%dT%H%M%S%.3fZ").to_string()
+    }
+
+    pub fn unix_seconds(self) -> i64 {
+        self.0.timestamp()
+    }
+
+    /// Panics on overflow, as advancing the game clock always has.
+    pub fn add_days(self, days: i64) -> Self {
+        Self(self.0 + Duration::days(days))
+    }
+
+    /// Full 24-hour spans since `other`. The part of a day left over is dropped, on either side of zero.
+    pub fn whole_days_since(self, other: Self) -> i64 {
+        (self.0 - other.0).num_days()
+    }
+}
+
+// Step 5 removes these aliases and conversions once all callers use the game types.
+pub(crate) type LegacyDay = NaiveDate;
+
+/// The two clock fields still have callers that read and set the original wire type directly.
+pub type LegacyMoment = DateTime<Utc>;
+
+impl From<NaiveDate> for Day {
+    fn from(day: NaiveDate) -> Self {
+        Self(day)
+    }
+}
+
+impl From<Day> for NaiveDate {
+    fn from(day: Day) -> Self {
+        day.0
+    }
+}
+
+/// The computer's time, for saves and reports. The caller reads it (`SystemTime::now()`), so this
+/// crate never does. The game clock can be years away from it.
+impl From<SystemTime> for Moment {
+    fn from(time: SystemTime) -> Self {
+        Self(time.into())
+    }
+}
+
+impl From<DateTime<Utc>> for Moment {
+    fn from(moment: DateTime<Utc>) -> Self {
+        Self(moment)
+    }
+}
+
+impl From<Moment> for DateTime<Utc> {
+    fn from(moment: Moment) -> Self {
+        moment.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Given a single digit day and a short year, when printed in a summary, then both keep their zeros.
+    #[test]
+    fn english_summary_dates_pad_the_day_and_year() {
+        assert_eq!(day("0007-09-01").to_english_padded(), "01 September 0007");
+        assert_eq!(day("2024-02-29").to_english_padded(), "29 February 2024");
+    }
+
+    /// Given a time just before UTC midnight, when naming a report, then seconds are dropped.
+    #[test]
+    fn a_report_name_keeps_the_utc_minute() {
+        let at = Moment::parse_rfc3339("2024-03-01T00:05:59.999+01:00").unwrap();
+        assert_eq!(at.file_stamp_minutes(), "20240229-2305");
+    }
+
+    /// Given a time before the epoch, when naming an import, then seconds keep their padding.
+    #[test]
+    fn an_import_name_keeps_the_utc_second() {
+        let at = Moment::parse_rfc3339("1969-01-02T03:04:05.999Z").unwrap();
+        assert_eq!(at.file_stamp_seconds(), "19690102_030405");
+    }
+
+    /// Given a fraction of a second, when setting aside history, then milliseconds are truncated.
+    #[test]
+    fn a_history_name_keeps_three_fraction_digits() {
+        let at = Moment::parse_rfc3339("2024-02-29T23:59:59.009999999Z").unwrap();
+        assert_eq!(at.file_stamp_millis(), "20240229T235959.009Z");
+        assert_eq!(
+            Day::UNIX_EPOCH.midnight().file_stamp_millis(),
+            "19700101T000000.000Z"
+        );
+    }
+
+    fn day(text: &str) -> Day {
+        Day::parse_strict(text).unwrap()
+    }
+
+    /// Given the Unix epoch day, when it starts in UTC, then the timestamp is zero.
+    #[test]
+    fn the_unix_epoch_day_starts_at_second_zero() {
+        assert_eq!(Day::UNIX_EPOCH.to_iso(), "1970-01-01");
+        assert_eq!(Day::UNIX_EPOCH.midnight().unix_seconds(), 0);
+    }
+
+    /// Given a leap day, when shifting across February in either direction, then the day is counted.
+    #[test]
+    fn signed_day_shifts_count_leap_day() {
+        let leap = day("2024-02-29");
+        assert_eq!(leap.add_days(-1), day("2024-02-28"));
+        assert_eq!(leap.add_days(1), day("2024-03-01"));
+    }
+
+    /// Given a shift beyond the calendar or duration limit, when applied, then it still panics.
+    #[test]
+    fn shifting_a_day_out_of_range_panics() {
+        for (start, days) in [(Day::MAX, 1), (Day::MIN, -1), (Day::MIN, i64::MAX)] {
+            assert!(std::panic::catch_unwind(|| start.add_days(days)).is_err());
+        }
+    }
+
+    /// Given an offset across midnight, when parsed for a draw, then the key keeps the UTC fraction.
+    #[test]
+    fn a_draw_start_parses_as_a_utc_instant() {
+        let start: Moment = "2024-03-01T00:30:00.123+01:00".parse().unwrap();
+        assert_eq!(start.to_rfc3339_offset(), "2024-02-29T23:30:00.123+00:00");
+    }
+
+    /// Given an impossible date, when parsed for a draw, then no start is returned.
+    #[test]
+    fn a_draw_start_rejects_an_impossible_day() {
+        assert!("2023-02-29T00:00:00Z".parse::<Moment>().is_err());
+    }
+
+    /// Given a real calendar day, when stored and read back, then all three fields keep their values.
+    #[test]
+    fn a_day_round_trips_as_padded_text() {
+        for (year, month, date, text) in [
+            (0, 1, 1, "0000-01-01"),
+            (1969, 12, 31, "1969-12-31"),
+            (2000, 2, 29, "2000-02-29"),
+        ] {
+            let value = Day::from_ymd(year, month, date).unwrap();
+            assert_eq!(value.to_iso(), text);
+            assert_eq!(day(text), value);
+            assert_eq!(
+                (value.year(), value.month(), value.day()),
+                (year, month, date)
+            );
+            let json = format!(r#""{text}""#);
+            assert_eq!(serde_json::to_string(&value).unwrap(), json);
+            assert_eq!(serde_json::from_str::<Day>(&json).unwrap(), value);
+            assert_eq!(Day::from(NaiveDate::from(value)), value);
+        }
+    }
+
+    /// Given old date spellings, when read, then only the lenient reader accepts them.
+    #[test]
+    fn strict_dates_require_the_exact_spelling() {
+        for (text, canonical) in [
+            ("2026-7-1", "2026-07-01"),
+            ("2026- 7-01", "2026-07-01"),
+            (" 2026-7-01", "2026-07-01"),
+            ("-001-07-01", "-0001-07-01"),
+            ("-0001-07-01", "-0001-07-01"),
+        ] {
+            assert_eq!(Day::parse_strict(text), None, "{text}");
+            assert_eq!(Day::parse_lenient(text).unwrap().to_iso(), canonical);
+        }
+    }
+
+    /// Given impossible dates or extra text, when read either way, then no day is returned.
+    #[test]
+    fn both_readers_reject_bad_dates() {
+        for text in [
+            "",
+            "bad",
+            "1900-02-29",
+            "2026-13-01",
+            "2026-07-01T00:00:00Z",
+        ] {
+            assert_eq!(Day::parse_strict(text), None, "{text}");
+            assert_eq!(Day::parse_lenient(text), None, "{text}");
+        }
+        assert_eq!(Day::from_ymd(2025, 2, 29), None);
+    }
+
+    /// Given days near New Year, when grouped by week, then Monday starts at zero in the ISO week year.
+    #[test]
+    fn the_iso_week_has_its_own_year() {
+        for (text, weekday, week, ordinal) in [
+            ("2019-12-30", 0, (2020, 1), 364),
+            ("2020-12-31", 3, (2020, 53), 366),
+            ("2021-01-03", 6, (2020, 53), 3),
+            ("2021-01-04", 0, (2021, 1), 4),
+        ] {
+            let date = day(text);
+            assert_eq!(date.weekday_from_monday(), weekday, "{text}");
+            assert_eq!(date.iso_week(), week, "{text}");
+            assert_eq!(date.day_of_year(), ordinal, "{text}");
+        }
+    }
+
+    /// Given consecutive days across a boundary, when stepping either way, then they stay one day apart.
+    #[test]
+    fn neighbouring_days_cross_year_ends_and_leap_days() {
+        for (before, after) in [
+            ("1969-12-31", "1970-01-01"),
+            ("2024-02-28", "2024-02-29"),
+            ("2024-02-29", "2024-03-01"),
+        ] {
+            let (first, last) = (day(before), day(after));
+            assert!(first < last);
+            assert_eq!(first.next_day(), Some(last));
+            assert_eq!(last.previous_day(), Some(first));
+            assert_eq!(last.days_since(first), 1);
+            assert_eq!(first.days_since(last), -1);
+        }
+    }
+
+    /// Given a span across leap day, when shifted in either direction, then each week counts seven days.
+    #[test]
+    fn signed_weeks_and_days_cover_the_same_span() {
+        for (weeks, end) in [(-2, "2024-02-16"), (0, "2024-03-01"), (2, "2024-03-15")] {
+            let start = day("2024-03-01");
+            assert_eq!(start.checked_add_weeks(weeks), Some(day(end)));
+            assert_eq!(start.checked_add_days(weeks * 7), Some(day(end)));
+        }
+    }
+
+    /// Given a late day of the month, when shifted by months, then only a shorter month clips the day.
+    #[test]
+    fn months_clamp_to_the_last_available_day() {
+        for (start, months, end) in [
+            ("2024-01-31", 1, "2024-02-29"),
+            ("2024-03-31", -1, "2024-02-29"),
+            ("2024-02-29", 12, "2025-02-28"),
+            ("2024-01-31", 2, "2024-03-31"),
+        ] {
+            assert_eq!(day(start).checked_add_months(months), Some(day(end)));
+        }
+    }
+
+    /// Given leap day, when replacing only its year, then it must exist in the target year.
+    #[test]
+    fn replacing_the_year_never_moves_a_birthday() {
+        let leap = day("2024-02-29");
+        assert_eq!(leap.with_year(2025), None);
+        assert_eq!(leap.with_year(2028), Some(day("2028-02-29")));
+    }
+
+    /// Given a calendar limit or an oversized span, when stepping beyond it, then checked shifts fail.
+    #[test]
+    fn checked_shifts_never_wrap() {
+        assert_eq!(Day::MIN.previous_day(), None);
+        assert_eq!(Day::MAX.next_day(), None);
+        assert_eq!(Day::MAX.checked_add_days(1), None);
+        assert_eq!(Day::MIN.checked_add_days(i64::MIN), None);
+        assert_eq!(Day::MAX.checked_add_weeks(i64::MAX), None);
+        assert_eq!(Day::MIN.checked_add_months(i32::MIN), None);
+    }
+
+    /// Given a day before the epoch, when turned into UTC moments, then noon follows midnight on that day.
+    #[test]
+    fn midnight_and_noon_fall_on_the_requested_utc_day() {
+        let date = day("1969-12-31");
+        let midnight = date.midnight();
+        let noon = date.noon();
+        assert!(midnight < noon);
+        assert_eq!(midnight.to_rfc3339_z(), "1969-12-31T00:00:00Z");
+        assert_eq!(noon.to_rfc3339_z(), "1969-12-31T12:00:00Z");
+        assert_eq!(noon.day(), date);
+        assert_eq!(noon.unix_seconds(), -43_200);
+    }
+
+    /// Given either stored suffix, when a moment is read and written, then each writer keeps its spelling and precision.
+    #[test]
+    fn both_utc_spellings_round_trip_with_fractional_seconds() {
+        for fraction in ["", ".001", ".123400", ".000000001"] {
+            let base = format!("2024-02-29T23:59:59{fraction}");
+            let offset = format!("{base}+00:00");
+            let z = format!("{base}Z");
+            for text in [&offset, &z] {
+                let value = Moment::parse_rfc3339(text).unwrap();
+                assert_eq!(value.to_rfc3339_offset(), offset);
+                assert_eq!(value.to_rfc3339_z(), z);
+                let json = format!(r#""{text}""#);
+                assert_eq!(serde_json::from_str::<Moment>(&json).unwrap(), value);
+                assert_eq!(serde_json::to_string(&value).unwrap(), format!(r#""{z}""#));
+                assert_eq!(Moment::from(DateTime::<Utc>::from(value)), value);
+            }
+        }
+    }
+
+    /// Given an offset across midnight, when advancing and rewinding, then the UTC time of day stays fixed.
+    #[test]
+    fn moving_by_days_preserves_the_utc_time() {
+        let start = Moment::parse_rfc3339("1970-01-01T00:30:00.125+01:00").unwrap();
+        assert_eq!(start.day(), day("1969-12-31"));
+        let end = start.add_days(2);
+        assert_eq!(end.to_rfc3339_z(), "1970-01-02T23:30:00.125Z");
+        assert_eq!(end.add_days(-2), start);
+        let epoch = day("1970-01-01").midnight();
+        assert_eq!(end.whole_days_since(epoch), 1);
+        assert_eq!(epoch.whole_days_since(end), -1);
+    }
+
+    /// Given incomplete or impossible timestamps, when read, then none names a moment.
+    #[test]
+    fn a_moment_needs_a_real_date_time_and_offset() {
+        for text in [
+            "bad",
+            "2024-01-01",
+            "2024-01-01T12:00:00",
+            "2025-02-29T12:00:00Z",
+        ] {
+            assert_eq!(Moment::parse_rfc3339(text), None, "{text}");
+        }
+    }
+
+    /// Given a time read from the computer, before and after 1970, when it becomes a moment, then the
+    /// day and the fraction of the second stay.
+    #[test]
+    fn a_computer_time_becomes_the_same_moment() {
+        let hour_and_a_bit = std::time::Duration::from_millis(3_600_250);
+        let epoch = SystemTime::UNIX_EPOCH;
+        for (time, text) in [
+            (epoch + hour_and_a_bit, "1970-01-01T01:00:00.250Z"),
+            (epoch - hour_and_a_bit, "1969-12-31T22:59:59.750Z"),
+        ] {
+            assert_eq!(Moment::from(time).to_rfc3339_z(), text);
+        }
+    }
+
+    /// Given a timestamp just after midnight, when read in its own offset, then the day can differ from UTC.
+    #[test]
+    fn the_written_offset_decides_the_day() {
+        assert_eq!(
+            Day::parse_in_own_offset("2025-01-01T00:15:00+01:00"),
+            Some(day("2025-01-01"))
+        );
+    }
+
+    /// Given a date without an offset, when read as a timestamp, then no day is returned.
+    #[test]
+    fn an_incomplete_timestamp_has_no_offset_day() {
+        assert_eq!(Day::parse_in_own_offset("2025-01-01T00:15:00"), None);
+    }
+
+    /// Given a leap day with a fractional second, when moved to another leap year, then only the year changes.
+    #[test]
+    fn changing_the_year_keeps_the_utc_time_and_day() {
+        let instant = Moment::parse_rfc3339("2024-02-29T23:45:01.125Z").unwrap();
+        assert_eq!(
+            instant.with_year(2028).unwrap().to_rfc3339_z(),
+            "2028-02-29T23:45:01.125Z"
+        );
+    }
+
+    /// Given a leap day, when the target year has no such day, then the replacement fails.
+    #[test]
+    fn a_leap_day_moment_has_no_match_in_a_common_year() {
+        assert_eq!(day("2024-02-29").noon().with_year(2025), None);
+    }
+
+    /// Given the last day in range, when a year of eligibility is added, then there is no expiry date.
+    #[test]
+    fn twelve_months_beyond_the_calendar_have_no_end_date() {
+        assert_eq!(Day::MAX.checked_add_months(12), None);
+    }
+}

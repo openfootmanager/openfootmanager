@@ -14,17 +14,25 @@ import { baseAmountForInput, type PrefilledMoney, prefillMoney } from "../../lib
 import type { LoanCounterTarget } from "./TransfersTab.types";
 interface Input {
   loanRegistrationDate: string;
+  /** The backend's end date for a season-long loan. */
+  seasonLoanEnd: string | null | undefined;
   onGameUpdate: ((game: GameStateData) => void) | undefined;
   transferWindowBlocksRegistration: boolean;
 }
 export function useLoanCounterFlow({
   loanRegistrationDate,
+  seasonLoanEnd,
   onGameUpdate,
   transferWindowBlocksRegistration,
 }: Input) {
+  const loanDates = (contractEnd: string | null | undefined) => ({
+    today: loanRegistrationDate,
+    contractEnd,
+    seasonEnd: seasonLoanEnd,
+  });
   const [loanCounterTarget, setLoanCounterTarget] = useState<LoanCounterTarget | null>(null);
   const [loanCounterPeriodId, setLoanCounterPeriodId] = useState<LoanPeriodOptionId | "">(
-    getDefaultLoanPeriodId(loanRegistrationDate, null),
+    getDefaultLoanPeriodId(loanDates(null)),
   );
   const [loanCounterWageContributionPct, setLoanCounterWageContributionPct] = useState(100);
   const [loanCounterBuyOptionEnabled, setLoanCounterBuyOptionEnabled] = useState(false);
@@ -45,8 +53,7 @@ export function useLoanCounterFlow({
     setLoanCounterTarget({ player, offer });
     setLoanCounterPeriodId(
       getLoanPeriodIdForEndDate(
-        loanRegistrationDate,
-        player.contract_end,
+        loanDates(player.contract_end),
         offer.suggested_end_date ?? offer.end_date,
       ),
     );
@@ -75,7 +82,7 @@ export function useLoanCounterFlow({
   };
   const closeLoanCounterOffer = () => {
     setLoanCounterTarget(null);
-    setLoanCounterPeriodId(getDefaultLoanPeriodId(loanRegistrationDate, null));
+    setLoanCounterPeriodId(getDefaultLoanPeriodId(loanDates(null)));
     setLoanCounterWageContributionPct(100);
     setLoanCounterBuyOptionEnabled(false);
     setLoanCounterBuyOptionFee("");
@@ -122,8 +129,7 @@ export function useLoanCounterFlow({
         if (response.suggested_end_date) {
           setLoanCounterPeriodId(
             getLoanPeriodIdForEndDate(
-              loanRegistrationDate,
-              loanCounterTarget.player.contract_end,
+              loanDates(loanCounterTarget.player.contract_end),
               response.suggested_end_date,
             ),
           );
@@ -153,8 +159,7 @@ export function useLoanCounterFlow({
     null;
   const loanCounterPeriodOptions = loanCounterTarget
     ? buildLoanPeriodOptions(
-        loanRegistrationDate,
-        loanCounterTarget.player.contract_end,
+        loanDates(loanCounterTarget.player.contract_end),
         loanCounterReferenceEndDate,
       )
     : [];

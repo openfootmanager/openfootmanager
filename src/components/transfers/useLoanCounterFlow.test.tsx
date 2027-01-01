@@ -80,6 +80,7 @@ function gameWith(player: PlayerData): GameStateData {
 function Harness({ player }: { player: PlayerData }): JSX.Element {
   const flow = useLoanCounterFlow({
     loanRegistrationDate: "2026-08-01",
+    seasonLoanEnd: "2027-05-24",
     onGameUpdate: undefined,
     transferWindowBlocksRegistration: false,
   });

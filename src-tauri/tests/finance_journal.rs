@@ -36,7 +36,6 @@ fn is_allowed_cash_writer(path: &Path) -> bool {
         || path
             .components()
             .any(|component| component == Component::Normal(OsStr::new("generator")))
-        || path.ends_with("history_generation.rs")
 }
 
 fn brace_delta(line: &str) -> i32 {
@@ -129,7 +128,6 @@ fn allowed_writer_paths_are_component_aware() {
             .join("generator")
             .join("clubs.rs")
     ));
-    assert!(is_allowed_cash_writer(Path::new("history_generation.rs")));
     assert!(!is_allowed_cash_writer(
         &Path::new("crates")
             .join("ofm_core")

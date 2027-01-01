@@ -1,3 +1,4 @@
+import { CONTRAST_FLAG } from "./contrast";
 import * as FlagIcons from "country-flag-icons/react/3x2";
 import {
   countryName,
@@ -76,7 +77,7 @@ export function CountryFlag({
         aria-hidden={decorative || undefined}
         aria-label={describedLabel}
         focusable="false"
-        className="h-[1em] w-[1.5em] rounded-[2px] shadow-sm"
+        className={`h-[1em] w-[1.5em] rounded-[2px] shadow-sm ${CONTRAST_FLAG}`}
       />
     </span>
   );

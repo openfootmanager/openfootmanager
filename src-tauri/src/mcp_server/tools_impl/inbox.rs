@@ -5,13 +5,17 @@ use mcp_results::inbox::{
     InboxActionOption, InboxMessage, InboxMessages, MessageDeleted, MessageMarkedRead,
     OldMessagesCleared,
 };
+use mcp_results::season::BoardPreview;
 
 use crate::mcp_server::backend_text;
 use crate::mcp_server::context::McpContext;
 use crate::mcp_server::tools_impl::helpers::require_game;
+use crate::mcp_server::tools_impl::season::job_board_preview;
 use ofm_core::game::Game;
 use ofm_core::inbox_archive::{ArchiveCursor, ArchivedMessagesPage};
-use ofm_core::state::Career;
+use ofm_core::state::{Career, StateManager};
+use std::collections::hash_map::Entry;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Archive messages per page when the agent does not say.
@@ -24,12 +28,45 @@ pub fn inbox_get_messages(
     category: Option<String>,
     unread_only: Option<bool>,
 ) -> Result<InboxMessages, String> {
-    let game = require_game(&ctx.state_manager)?;
-    Ok(inbox_messages_result(
-        &game,
-        category.as_deref(),
-        unread_only,
-    ))
+    inbox_for_state(&ctx.state_manager, category.as_deref(), unread_only)
+}
+
+fn inbox_for_state(
+    state: &StateManager,
+    category: Option<&str>,
+    unread_only: Option<bool>,
+) -> Result<InboxMessages, String> {
+    let mut game = require_game(state)?;
+    let mut inbox = inbox_messages_result(&game, category, unread_only);
+    ofm_core::board_preview::drop_what_no_preview_reads(&mut game);
+    add_board_previews(&game, &mut inbox);
+    Ok(inbox)
+}
+
+/// Puts on each job offer still to be answered what that club's board would ask, as the inbox
+/// screen shows it above the reply. Worked out once for a club that wrote more than once.
+fn add_board_previews(game: &Game, inbox: &mut InboxMessages) {
+    let mut by_club: HashMap<&str, Option<BoardPreview>> = HashMap::new();
+    let offers = inbox
+        .messages
+        .iter_mut()
+        .filter(|message| ofm_core::job_offers::is_job_offer_id(&message.id));
+    for offer in offers {
+        let club = game
+            .messages
+            .iter()
+            .find(|message| message.id == offer.id)
+            .filter(|message| ofm_core::job_offers::is_open_job_offer(message))
+            .and_then(|message| message.context.team_id.as_deref());
+        let Some(club) = club else {
+            continue;
+        };
+        let preview = match by_club.entry(club) {
+            Entry::Occupied(known) => known.into_mut(),
+            Entry::Vacant(first) => first.insert(job_board_preview(game, club)),
+        };
+        offer.board_preview = preview.clone();
+    }
 }
 
 /// The inbox as the player sees it, in words: the subject, body and sender are the English text
@@ -50,13 +87,16 @@ fn inbox_messages_result(
             .filter(|m| ofm_core::slices::inbox::message_is_visible(&m.date, &today))
             .filter(|m| category.is_none_or(|cat| format!("{:?}", m.category) == cat))
             .filter(|m| !(unread_only == Some(true) && m.read))
-            .map(inbox_message_result)
+            .map(|message| inbox_message_result(message, &game.extra_translations))
             .collect(),
     }
 }
 
-fn inbox_message_result(message: &domain::message::InboxMessage) -> InboxMessage {
-    let text = backend_text::resolve_message(message);
+fn inbox_message_result(
+    message: &domain::message::InboxMessage,
+    translations: &backend_text::ExtraTranslations,
+) -> InboxMessage {
+    let text = backend_text::resolve_message(message, translations);
     InboxMessage {
         id: message.id.clone(),
         subject: text.subject,
@@ -87,38 +127,43 @@ fn inbox_message_result(message: &domain::message::InboxMessage) -> InboxMessage
             })
             .collect(),
         details: text.details,
+        board_preview: None,
     }
 }
 
 // ─── inbox_get_archived ─────────────────────────────────────────────────────
 
 /// Read mail older than half a year, which `inbox_get_messages` no longer lists. Newest first.
-pub fn inbox_get_archived(
-    ctx: Arc<McpContext>,
+pub fn inbox_get_archived<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
     before_date: Option<String>,
     before_id: Option<String>,
     limit: Option<u64>,
 ) -> Result<ArchivedMessages, String> {
     let before = ArchiveCursor::from_parts(before_date, before_id)?;
     let limit = limit.map_or(DEFAULT_ARCHIVE_PAGE, |n| n as usize);
-    let page = crate::commands::messages::get_archived_messages_internal(
+    let (page, translations) = crate::commands::messages::read_archived_messages_internal(
         &ctx.state_manager,
         before,
         limit,
+        |page, translations| (page, translations.clone()),
     )?;
-    Ok(archived_messages_result(page))
+    Ok(archived_messages_result(page, &translations))
 }
 
 /// The page as an agent reads it: each message's text through the one resolver the live inbox uses
 /// (mail written with keys has a blank plain subject and body), and the cursor split into the two
 /// values it passes back.
-fn archived_messages_result(page: ArchivedMessagesPage) -> ArchivedMessages {
+fn archived_messages_result(
+    page: ArchivedMessagesPage,
+    translations: &backend_text::ExtraTranslations,
+) -> ArchivedMessages {
     ArchivedMessages {
         messages: page
             .items
             .into_iter()
             .map(|m| {
-                let text = backend_text::resolve_message(&m);
+                let text = backend_text::resolve_message(&m, translations);
                 ArchivedMessage {
                     id: m.id,
                     subject: text.subject,
@@ -208,8 +253,8 @@ pub fn inbox_clear_old(ctx: Arc<McpContext>) -> Result<OldMessagesCleared, Strin
 
 // ─── inbox_resolve_action ───────────────────────────────────────────────────
 
-pub fn inbox_resolve_action(
-    ctx: Arc<McpContext>,
+pub fn inbox_resolve_action<R: tauri::Runtime>(
+    ctx: Arc<McpContext<R>>,
     message_id: String,
     action_id: String,
     option_id: Option<String>,
@@ -238,11 +283,12 @@ pub fn inbox_resolve_action(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mcp_server::backend_text::ExtraTranslations;
+    use crate::mcp_server::tools_impl::testkit::McpTestApp;
     use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
     use domain::message::{ActionOption, ActionType, InboxMessage, MessageAction};
     use ofm_core::clock::GameClock;
-    use std::collections::HashMap;
 
     fn game_with(messages: Vec<InboxMessage>) -> Game {
         let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
@@ -277,8 +323,133 @@ mod tests {
         )
     }
 
+    fn division_change(kind: &str, key: &str) -> Game {
+        let notice = keyed(
+            kind,
+            &format!("be.msg.{kind}.subject"),
+            &format!("be.msg.{kind}.body"),
+            &[
+                ("division", "Division Two"),
+                ("divisionKey", key),
+                ("divisionCountry", "IE"),
+                ("divisionSeason", "2030"),
+                ("season", "2030"),
+            ],
+        );
+        let mut game = game_with(vec![notice]);
+        game.messages[0].date = "2030-01-01".into();
+        game.clock.current_date = Utc.with_ymd_and_hms(2031, 1, 1, 12, 0, 0).unwrap();
+        game.extra_translations.insert(
+            "en-gb".into(),
+            serde_json::json!({
+                "emerald": { "second": "Emerald League {{year}}" },
+                "tournaments": { "competitions": { "secondDivision": "Package override" } }
+            }),
+        );
+        game
+    }
+
+    /// Given a package with regional English, when the inbox lists a promotion,
+    /// then both the subject and body name the division for the season on the notice.
+    #[test]
+    fn a_promotion_names_the_package_division_for_the_saved_season() {
+        let game = division_change("promotion", "emerald.second");
+        let inbox = inbox_messages_result(&game, None, None);
+
+        assert_eq!(
+            inbox.messages[0].subject,
+            "Promoted to the Emerald League 2030!"
+        );
+        assert!(inbox.messages[0]
+            .body
+            .contains("in the Emerald League 2030 in Season 2030"));
+    }
+
+    /// Given a package that also defines a built-in key, when a promotion uses that key,
+    /// then the game's English name wins.
+    #[test]
+    fn a_package_cannot_replace_a_builtin_division_name() {
+        let game = division_change("promotion", "tournaments.competitions.secondDivision");
+        let inbox = inbox_messages_result(&game, None, None);
+
+        assert_eq!(
+            inbox.messages[0].subject,
+            "Promoted to the Ireland Second Division!"
+        );
+    }
+
+    /// Given a relegation filed in the archive, when it is read again,
+    /// then the subject and body still use the package name and the saved season.
+    #[test]
+    fn an_archived_relegation_keeps_the_package_division_and_season() {
+        let mut game = division_change("relegation", "emerald.second");
+        game.messages[0].read = true;
+        assert_eq!(ofm_core::inbox_archive::archive_old_mail(&mut game), 1);
+        let app = McpTestApp::with_game(game);
+
+        let archive = inbox_get_archived(app.ctx.clone(), None, None, None).unwrap();
+
+        assert_eq!(
+            archive.messages[0].subject,
+            "Relegated to the Emerald League 2030"
+        );
+        assert!(archive.messages[0]
+            .body
+            .contains("in the Emerald League 2030 in Season 2030"));
+    }
+
+    /// Given a job offer still to be answered
+    /// When the agent reads the inbox, declines the offer and reads it again
+    /// Then the open offer carries what the club's board would ask, and the text says it; the
+    ///      answered one carries nothing, and no other message ever does
+    #[test]
+    fn an_open_job_offer_carries_what_the_board_would_ask() {
+        use crate::commands::board_preview::tests::{
+            career_with_a_vacant_club, offer_id, offered_a_job,
+        };
+        let (game, club) = career_with_a_vacant_club();
+        let state = StateManager::new();
+        state.set_game(offered_a_job(game, &club));
+        let offer = offer_id(&club);
+        let previews = |inbox: &InboxMessages| -> Vec<(String, BoardPreview)> {
+            inbox
+                .messages
+                .iter()
+                .filter_map(|m| Some((m.id.clone(), m.board_preview.clone()?)))
+                .collect()
+        };
+
+        let open = inbox_for_state(&state, None, None).expect("a game is loaded");
+
+        let game = state.get_game(Clone::clone).expect("a game is loaded");
+        let asked = job_board_preview(&game, &club).expect("its board would set a target");
+        assert_eq!(previews(&open), [(offer.clone(), asked.clone())]);
+        // The text lists the first twenty messages; this one alone is enough to read.
+        let alone = InboxMessages {
+            messages: open
+                .messages
+                .into_iter()
+                .filter(|message| message.id == offer)
+                .collect(),
+        };
+        assert!(alone
+            .to_string()
+            .contains(&format!("The board would ask: {asked}.")));
+
+        crate::commands::messages::resolve_message_action_internal(
+            &state,
+            Career::Active,
+            &offer,
+            &format!("action-{offer}"),
+            Some("decline"),
+        )
+        .expect("the offer is declined");
+        let answered = inbox_for_state(&state, None, None).expect("a game is loaded");
+        assert!(previews(&answered).is_empty());
+    }
+
     /// Given the messages the game writes with keys and params (the board's season objectives,
-    ///       an incoming offer, a completed transfer, the assistant's advice)
+    ///       an incoming offer, a completed transfer, the assistant's advice, a forfeited match)
     /// When an agent lists the inbox
     /// Then every subject and body is English text: not blank, not the key, no placeholder left
     ///      (#1195: agents saw blank subjects for nearly every message)
@@ -296,11 +467,24 @@ mod tests {
             ),
             ofm_core::messages::transfer_complete_message("Jo Doe", 800_001, "2026-07-30"),
             ofm_core::messages::staff_advice_message("Northfield", "t1", "2026-07-30"),
+            ofm_core::messages::match_forfeited_message(
+                "f1",
+                domain::message::ContextMatchResult {
+                    home_team_id: "t1".to_string(),
+                    away_team_id: "t2".to_string(),
+                    home_team_name: "Northfield".to_string(),
+                    away_team_name: "Southgate".to_string(),
+                    home_goals: 0,
+                    away_goals: 3,
+                },
+                "t1",
+                "2026-07-30",
+            ),
         ]);
 
         let listed = inbox_messages_result(&game, None, None).messages;
 
-        assert_eq!(listed.len(), 4);
+        assert_eq!(listed.len(), 5);
         for message in &listed {
             for (field, text) in [("subject", &message.subject), ("body", &message.body)] {
                 assert!(!text.trim().is_empty(), "{}: blank {field}", message.id);
@@ -323,6 +507,10 @@ mod tests {
             "Southgate have submitted an offer of €1.25M for Jo Doe. Review the bid in the Transfers tab to accept or reject it."
         );
         assert_eq!(listed[0].sender, "Board of Directors");
+        assert_eq!(
+            listed[4].subject,
+            "Match Forfeited: Northfield 0 - 3 Southgate"
+        );
     }
 
     /// Given a message that asks for a choice, and one that asks to be acknowledged
@@ -444,7 +632,7 @@ mod tests {
             }),
         };
 
-        let result = archived_messages_result(page);
+        let result = archived_messages_result(page, &ExtraTranslations::new());
 
         assert_eq!(result.messages[0].subject, "Old news");
         assert_eq!(result.messages[0].body, "Body");
@@ -468,7 +656,7 @@ mod tests {
             next_before: None,
         };
 
-        let result = archived_messages_result(page);
+        let result = archived_messages_result(page, &ExtraTranslations::new());
 
         assert!(
             result.messages[0].subject.contains("Season Objectives"),
@@ -491,11 +679,15 @@ mod tests {
     fn an_archived_message_reads_as_it_did_in_the_live_inbox() {
         let message =
             ofm_core::messages::board_expectations_message("Northfield", "t1", "2026-07-30");
-        let live = inbox_message_result(&message);
-        let archived = archived_messages_result(ArchivedMessagesPage {
-            items: vec![message],
-            next_before: None,
-        });
+        let translations = ExtraTranslations::new();
+        let live = inbox_message_result(&message, &translations);
+        let archived = archived_messages_result(
+            ArchivedMessagesPage {
+                items: vec![message],
+                next_before: None,
+            },
+            &translations,
+        );
 
         assert_eq!(archived.messages[0].subject, live.subject);
         assert_eq!(archived.messages[0].body, live.body);

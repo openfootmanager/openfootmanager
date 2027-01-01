@@ -12,6 +12,7 @@ const career: PlayerCareer = {
   by_season: [],
   by_club: [],
   totals: { appearances: 30, goals: 4, assists: 2 },
+  earlier_seasons_unrecorded: false,
 };
 
 beforeEach(() => {

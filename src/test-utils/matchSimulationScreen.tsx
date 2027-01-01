@@ -7,6 +7,7 @@
  * `vi.mock("../components/match/MatchLive", async () => (await import(...)).matchLiveModule())`.
  */
 
+import { defaultTeamTraining } from "./factories";
 import { emptyTeamStats } from "./teamStats";
 
 /** A stand-in for the `PreMatchSetup` screen. */
@@ -244,6 +245,7 @@ export function makeSnapshot(
     home_yellows: {},
     away_yellows: {},
     sent_off: [],
+    injured_off: [],
     ...overrides,
   };
 }
@@ -292,9 +294,7 @@ export function makeGameState(): Record<string, unknown> {
         season_expenses: 0,
         formation: "4-4-2",
         play_style: "Balanced",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1900,
         colors: { primary: "#00ff00", secondary: "#ffffff" },
         starting_xi_ids: [],
@@ -318,9 +318,7 @@ export function makeGameState(): Record<string, unknown> {
         season_expenses: 0,
         formation: "4-4-2",
         play_style: "Balanced",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1900,
         colors: { primary: "#0000ff", secondary: "#ffffff" },
         starting_xi_ids: [],

@@ -1,7 +1,7 @@
 //! A club never runs out of players — proven over seasons, not asserted.
 //!
 //! These play whole seasons of seeded generated worlds through the real day
-//! (`turn::process_day`), with the season end's squad turnover between them —
+//! (`turn::process_day`), with the world's yearly work between them —
 //! aging, retirements, every club's youth intake and every AI club rebuilding —
 //! and check that ordinary squad management keeps every AI club at the squad
 //! floor without the emergency top-up ever firing, and that the world's
@@ -69,7 +69,7 @@ fn seeded_world(seed: u64) -> Game {
         "Floor League",
         2026,
         &team_ids,
-        start,
+        start.into(),
     ));
     ofm_core::season_context::refresh_game_context(&mut game);
     game
@@ -92,9 +92,9 @@ struct Census {
     free_agents: usize,
     /// Senior players at each AI club.
     ai_seniors: Vec<usize>,
-    /// AI clubs that took no youngster into their academy at this season's end,
-    /// and whether each was in debt at the time.
-    ai_without_recruits: Vec<(String, bool)>,
+    /// Clubs that took no youngster into their academy at this season's end, the
+    /// player's club among them.
+    without_recruits: Vec<String>,
 }
 
 /// The census at a season's end, `before` being the players there before its
@@ -110,16 +110,11 @@ fn census(game: &Game, before: &HashSet<String>, season_end: &str) -> Census {
         })
     };
     Census {
-        ai_without_recruits: ai_clubs(game)
-            .into_iter()
+        without_recruits: game
+            .teams
+            .iter()
+            .map(|team| team.id.clone())
             .filter(|club| !took_someone(club))
-            .map(|club| {
-                let in_debt = game
-                    .teams
-                    .iter()
-                    .any(|team| team.id == club && team.finance < 0);
-                (club, in_debt)
-            })
             .collect(),
         active: active.len(),
         free_agents: active.iter().filter(|p| p.team_id.is_none()).count(),
@@ -136,22 +131,10 @@ fn census(game: &Game, before: &HashSet<String>, season_end: &str) -> Census {
     }
 }
 
-/// Play `years` seasons — every day, then the season end's squad turnover —
+/// Play `years` seasons — every day, then the world's yearly work —
 /// and fail on the first AI club found below the floor at a season's end.
 /// Returns the census at each season's end.
 fn play_seasons(game: &mut Game, years: u32, label: &str) -> Vec<Census> {
-    play_seasons_watching(game, years, label, |_, _| {})
-}
-
-/// [`play_seasons`], handing each season's census to `after_each` as that season
-/// ends, with the one before it — so a check fails on the season it is about,
-/// before a later season's floor check can fail first.
-fn play_seasons_watching(
-    game: &mut Game,
-    years: u32,
-    label: &str,
-    mut after_each: impl FnMut(&Census, Option<&Census>),
-) -> Vec<Census> {
     let mut censuses: Vec<Census> = Vec::new();
     for year in 0..years {
         for _ in 0..365 {
@@ -159,7 +142,12 @@ fn play_seasons_watching(
         }
         let today = game.clock.current_date.date_naive();
         let before: HashSet<String> = game.players.iter().map(|p| p.id.clone()).collect();
-        ofm_core::end_of_season::apply_season_end_squad_turnover(game, today, 2026 + year);
+        ofm_core::end_of_season::run_the_worlds_year(
+            game,
+            today.into(),
+            2026 + year,
+            ofm_core::end_of_season::RunAt::SeasonEnd,
+        );
         for club in ai_clubs(game) {
             assert!(
                 squad_shortfall(game, &club).is_empty(),
@@ -167,9 +155,7 @@ fn play_seasons_watching(
                 squad_shortfall(game, &club)
             );
         }
-        let this_season = census(game, &before, &today.format("%Y-%m-%d").to_string());
-        after_each(&this_season, censuses.last());
-        censuses.push(this_season);
+        censuses.push(census(game, &before, &today.format("%Y-%m-%d").to_string()));
     }
     censuses
 }
@@ -344,7 +330,12 @@ fn a_world_with_no_free_agents_and_no_academies_still_finishes_every_day() {
         })
         .sum();
     let today = game.clock.current_date.date_naive();
-    ofm_core::end_of_season::apply_season_end_squad_turnover(&mut game, today, 2026);
+    ofm_core::end_of_season::run_the_worlds_year(
+        &mut game,
+        today.into(),
+        2026,
+        ofm_core::end_of_season::RunAt::SeasonEnd,
+    );
     for _ in 0..30 {
         turn::process_day(&mut game);
     }
@@ -418,39 +409,21 @@ fn the_worlds_population_stays_stable_over_twelve_seasons() {
     }
 }
 
-/// Given seeded generated worlds, when twelve seasons are played, then no AI club
-/// goes two season ends running without taking a youngster into its academy,
-/// unless it was in debt both times. The board may turn an intake away on wages;
-/// it may not starve a solvent club of youth season after season.
-///
-/// The bound is measured, not chosen. On these worlds, and on a three-nation
-/// pyramid of 80 clubs over five seasons (`youth_intake_wages_probe`), the board
-/// turned away none of the intake: no club ever took nobody. Two seasons running
-/// leaves one season's slack over what was seen.
+/// Given seeded generated worlds, when twelve seasons are played, then every club,
+/// the player's included, takes at least one youngster into its academy at every
+/// season's end. A club can always sign its recruits on the youth minimum, so its
+/// wage limit never costs it an intake (the maintainer's ruling, 29 Dec 2026, #1694).
 #[test]
-fn no_solvent_ai_club_goes_without_youngsters_two_seasons_running() {
+fn every_club_takes_a_youngster_every_season() {
     for seed in SEEDS {
         let mut game = seeded_world(seed);
         let label = format!("seed {seed}");
-        let mut season = 0;
-        let censuses = play_seasons_watching(&mut game, SEASONS, &label, |this, last| {
-            for (club, in_debt) in &this.ai_without_recruits {
-                let also_last_season = last
-                    .into_iter()
-                    .flat_map(|census| &census.ai_without_recruits)
-                    .find(|(other, _)| other == club);
-                if let Some((_, was_in_debt)) = also_last_season {
-                    assert!(
-                        *in_debt && *was_in_debt,
-                        "{label}: {club} took no youngster after seasons {} and {season}, \
-                         and was not in debt both times",
-                        season - 1
-                    );
-                }
-            }
-            season += 1;
-        });
-        let without: usize = censuses.iter().map(|c| c.ai_without_recruits.len()).sum();
-        println!("{label}: AI club-seasons without a recruit: {without}");
+        for (year, census) in play_seasons(&mut game, SEASONS, &label).iter().enumerate() {
+            assert_eq!(
+                census.without_recruits,
+                Vec::<String>::new(),
+                "{label}: clubs that took no youngster after season {year}"
+            );
+        }
     }
 }

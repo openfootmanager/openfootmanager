@@ -12,18 +12,19 @@
 
 use crate::game::Game;
 use crate::live_match_manager;
-use chrono::NaiveDate;
-use domain::league::{Fixture, FixtureStatus, StandingEntry};
+use domain::date::Day;
+use domain::league::{Fixture, FixtureStatus, MATCH_ABANDONED_EVENT, StandingEntry};
 use domain::stats::StatsState;
 use engine::report::MatchReport;
 
 /// What a played matchday hands back to the caller.
 pub struct UserMatchdayOutcome {
-    /// The user's own match, for callers that persist or display it.
-    pub report: MatchReport,
+    /// The user's own match, for callers that persist or display it. `None` when it was forfeited,
+    /// because a side had too few players to field.
+    pub report: Option<MatchReport>,
     /// The user's league table and round number as they stood *before* the day, for the round
-    /// digest. Captured at session creation, because by the time the day is finished the round has
-    /// been played and every delta would read as zero.
+    /// digest. Captured before the match is settled, because by the time the day is finished the
+    /// round has been played and every delta would read as zero.
     pub league_round_context: Option<LeagueRoundContext>,
 }
 
@@ -51,7 +52,7 @@ pub struct LeagueRoundContext {
 /// before `competitions` existed, where the mirror *is* the league. Reaching for it whenever no
 /// league is found would hand a cup-only club whatever the mirror happened to hold.
 pub fn user_league_round_context(game: &Game) -> Option<LeagueRoundContext> {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let league = game.user_league().or_else(|| {
         game.competitions
             .is_empty()
@@ -110,6 +111,9 @@ pub fn fixture_allows_extra_time(game: &Game, fixture_index: usize) -> bool {
 /// engine — benches, both managers, a full report — but not a steppable session, because nobody
 /// makes an in-match decision. A harness mode named for this should say so, or it claims coverage of
 /// the `Live` lifecycle it does not have.
+///
+/// A match a side has too few players for is forfeited, and the day goes on around it all the same
+/// ([`finish_forfeited_matchday_with_capture`]).
 pub fn play_user_matchday_with_capture<F>(
     game: &mut Game,
     competition_index: Option<usize>,
@@ -119,15 +123,14 @@ pub fn play_user_matchday_with_capture<F>(
 where
     F: FnMut(StatsState),
 {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     crate::turn::begin_day(game);
 
     // The mirror is swapped in before the session is built, because the kick-off gate and
-    // `create_live_match` both read the fixture out of it. So a failure to kick off has to put it
-    // back: an empty squad nobody can fill is a handled `Err`, `update_game` mutates the live game
-    // in place, and an early return would leave the player's game pointing at another competition
-    // entirely — with no match played to explain why their fixture list changed. Players the gate
-    // brought in before the refusal stay: the club needed them either way.
+    // `create_live_match` both read the fixture out of it. So a kick-off that is refused has to put
+    // it back: `update_game` mutates the live game in place, and an early return would leave the
+    // player's game pointing at another competition entirely, with no match played to explain why
+    // their fixture list changed.
     let mirror_before_the_swap = game.league.clone();
     if let Some(competition_index) = competition_index {
         // `None` means "the mirror already holds the fixture" — a save written before `competitions`
@@ -141,9 +144,21 @@ where
         game.league = Some(competition);
     }
 
+    let league_round_context = user_league_round_context(game);
     let played = match live_match_manager::play_unwatched_fixture(game, fixture_index) {
         Ok(played) => played,
         Err(error) => {
+            if finish_forfeited_matchday_with_capture(
+                game,
+                competition_index,
+                fixture_index,
+                on_capture,
+            ) {
+                return Ok(UserMatchdayOutcome {
+                    report: None,
+                    league_round_context,
+                });
+            }
             game.league = mirror_before_the_swap;
             return Err(error);
         }
@@ -152,7 +167,6 @@ where
         report,
         home_team_id,
         away_team_id,
-        league_round_context,
         expected_points,
     } = played;
 
@@ -167,19 +181,63 @@ where
         on_capture,
     );
 
+    put_the_competition_back(game, competition_index);
+    crate::turn::finish_live_match_day_with_capture(game, on_capture);
+
+    Ok(UserMatchdayOutcome {
+        report: Some(report),
+        league_round_context,
+    })
+}
+
+/// Finishes the user's match day when their match could not kick off because a side has too few
+/// players to field: the match is forfeited by the rule every match is, and the day goes on around it.
+///
+/// For whoever kicked the match off, delegated or to be watched, once [`crate::turn::begin_day`] has
+/// run and with the competition in the legacy slot, as kick-off left it. `false`, with nothing
+/// changed, when the match was kept from starting by something else: the day is not played, and the
+/// caller puts the mirror back.
+pub fn finish_forfeited_matchday_with_capture<F>(
+    game: &mut Game,
+    competition_index: Option<usize>,
+    fixture_index: usize,
+    on_capture: &mut F,
+) -> bool
+where
+    F: FnMut(StatsState),
+{
+    if !crate::turn::settle_by_forfeit(game, fixture_index) {
+        return false;
+    }
+    let today = game.clock.today().to_iso();
+    crate::turn::simulate_other_matches_with_capture(game, &today, Some(fixture_index), on_capture);
+    put_the_competition_back(game, competition_index);
+    crate::turn::finish_live_match_day_with_capture(game, on_capture);
+    true
+}
+
+/// Moves the competition in the legacy slot back to its place among the competitions. A save with no
+/// competition to name keeps it where it is.
+fn put_the_competition_back(game: &mut Game, competition_index: Option<usize>) {
     if let Some(competition_index) = competition_index
         && let Some(updated_competition) = game.league.take()
     {
         game.competitions[competition_index] = updated_competition;
         game.sync_legacy_league();
     }
+}
 
-    crate::turn::finish_live_match_day_with_capture(game, on_capture);
-
-    Ok(UserMatchdayOutcome {
-        report,
-        league_round_context,
-    })
+/// Empties the events of each match's report, most of the memory a match takes. The report stays: by
+/// it the awards and the boards tell a match that was played from one that was given a score. So do the
+/// events that say a match was abandoned, without which a level cup tie looks undecided
+/// (`MatchResult::abandonment`).
+pub(crate) fn drop_match_events<'a>(fixtures: impl Iterator<Item = &'a mut Fixture>) {
+    for report in fixtures.filter_map(|fixture| fixture.result.as_mut()?.report.as_mut()) {
+        report
+            .events
+            .retain(|event| event.event_type == MATCH_ABANDONED_EVENT);
+        report.events.shrink_to_fit();
+    }
 }
 
 /// Whether `fixture` is still `Scheduled` although its day is `on_or_before` or earlier — a
@@ -187,10 +245,9 @@ where
 ///
 /// An unreadable date is *not* stranded. Rewriting a fixture whose date cannot even be read is
 /// the more destructive of the two mistakes.
-pub fn is_stranded(fixture: &Fixture, on_or_before: NaiveDate) -> bool {
+pub fn is_stranded(fixture: &Fixture, on_or_before: Day) -> bool {
     fixture.status == FixtureStatus::Scheduled
-        && NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d")
-            .is_ok_and(|date| date <= on_or_before)
+        && Day::parse_lenient(&fixture.date).is_some_and(|date| date <= on_or_before)
 }
 
 /// A fixture [`stranded_fixtures`] found, and where it lives.
@@ -208,7 +265,7 @@ pub struct StrandedFixture {
 ///
 /// The core tests and load-time repair share this definition of a stranded fixture. The
 /// season harness can use the same query when its integration lands.
-pub fn stranded_fixtures(game: &Game, on_or_before: NaiveDate) -> Vec<StrandedFixture> {
+pub fn stranded_fixtures(game: &Game, on_or_before: Day) -> Vec<StrandedFixture> {
     let club = game.competitions_in_play().iter().flat_map(|competition| {
         competition
             .fixtures
@@ -231,12 +288,14 @@ pub fn stranded_fixtures(game: &Game, on_or_before: NaiveDate) -> Vec<StrandedFi
 
 #[cfg(test)]
 mod tests {
-    use super::user_league_round_context;
+    use super::{drop_match_events, play_user_matchday_with_capture, user_league_round_context};
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{TimeZone, Utc};
+    use crate::test_support::{club_in_442, squad_of_fifteen};
+    use domain::date::Day;
     use domain::league::{
-        CompetitionType, Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry,
+        CompactMatchEvent, CompactMatchReport, CompetitionType, Fixture, FixtureCompetition,
+        FixtureStatus, League, MATCH_ABANDONED_EVENT, MatchResult, StandingEntry,
     };
     use domain::manager::Manager;
 
@@ -251,7 +310,7 @@ mod tests {
             "England".to_string(),
         );
         manager.hire(team_id.to_string());
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2036, 5, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2036, 5, 1).unwrap().noon().into());
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
     }
 
@@ -407,11 +466,86 @@ mod tests {
         );
     }
 
+    /// **Given** the user's cup tie and a round of the user's league between two other clubs, both
+    /// today, **when** the user delegates the tie, **then** the digest gets the league's round and its
+    /// table from before the day.
+    #[test]
+    fn a_delegated_match_still_answers_with_the_users_league_round() {
+        let clubs = ["user", "cup-guest", "home", "away"];
+        let mut game = game_managing("user");
+        game.teams = clubs.into_iter().map(club_in_442).collect();
+        game.players = clubs.into_iter().flat_map(squad_of_fifteen).collect();
+        let league = competition(
+            "league",
+            CompetitionType::League,
+            &["home", "away", "user", "cup-guest"],
+            32,
+        );
+        let mut cup = competition("cup", CompetitionType::Cup, &["user", "cup-guest"], 7);
+        cup.fixtures[0].competition = FixtureCompetition::Cup;
+        game.competitions = vec![league, cup];
+        game.sync_legacy_league();
+
+        let outcome = play_user_matchday_with_capture(&mut game, Some(1), 0, &mut |_| {})
+            .expect("the tie is played");
+
+        assert!(outcome.report.is_some(), "the tie was not forfeited");
+        let context = outcome.league_round_context.expect("the league's round");
+        assert_eq!(context.matchday, 32, "the league's round, not the cup's");
+        assert_eq!(context.previous_standings.len(), clubs.len());
+        assert!(context.previous_standings.iter().all(|row| row.played == 0));
+        assert!(
+            game.competitions[0]
+                .standings
+                .iter()
+                .any(|row| row.played == 1),
+            "the round was played after the table was kept"
+        );
+    }
+
+    /// Given the stored report of a match with a goal that was then abandoned
+    /// When its events are dropped to save memory
+    /// Then the goal is gone, and the match is still known as abandoned
+    #[test]
+    fn a_match_without_its_events_is_still_known_as_abandoned() {
+        let event = |event_type: &str| CompactMatchEvent {
+            minute: 71,
+            event_type: event_type.to_string(),
+            side: "Home".to_string(),
+            player_id: None,
+            secondary_player_id: None,
+        };
+        let mut fixture = Fixture {
+            postponement: None,
+            id: "tie".to_string(),
+            competition_id: "cup".to_string(),
+            matchday: 1,
+            date: TODAY.to_string(),
+            home_team_id: "a".to_string(),
+            away_team_id: "b".to_string(),
+            competition: FixtureCompetition::Cup,
+            status: FixtureStatus::Completed,
+            result: Some(MatchResult {
+                report: Some(CompactMatchReport {
+                    events: vec![event("Goal"), event(MATCH_ABANDONED_EVENT)],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+        };
+
+        drop_match_events(std::iter::once(&mut fixture));
+
+        let result = fixture.result.expect("the result stays");
+        assert!(result.abandonment().is_some());
+        assert_eq!(result.report.map(|report| report.events.len()), Some(1));
+    }
+
     mod stranded_tests {
         use super::super::{StrandedFixture, stranded_fixtures};
         use crate::clock::GameClock;
         use crate::game::Game;
-        use chrono::{NaiveDate, TimeZone, Utc};
+        use domain::date::Day;
         use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League};
         use domain::manager::Manager;
         use domain::national_team::NationalTeam;
@@ -440,7 +574,7 @@ mod tests {
                 "England".to_string(),
             );
             let mut game = Game::new(
-                GameClock::new(Utc.with_ymd_and_hms(2030, 9, 10, 0, 0, 0).unwrap()),
+                GameClock::new(Day::from_ymd(2030, 9, 10).unwrap().midnight().into()),
                 manager,
                 vec![],
                 vec![],
@@ -453,8 +587,8 @@ mod tests {
             game
         }
 
-        fn day(date: &str) -> NaiveDate {
-            NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap()
+        fn day(date: &str) -> Day {
+            Day::parse_lenient(date).unwrap()
         }
 
         /// Given a game with one Scheduled fixture dated yesterday,
@@ -544,6 +678,15 @@ mod tests {
                     ("other".to_string(), "elsewhere".to_string())
                 ]
             );
+        }
+
+        /// Given an unpadded fixture, when checked on its due day, then its original spelling survives.
+        #[test]
+        fn a_stranded_fixture_keeps_its_unpadded_date() {
+            let game = game_with(vec![fixture("old", "2030-9-10", FixtureStatus::Scheduled)]);
+            let stranded = stranded_fixtures(&game, game.clock.today());
+            assert_eq!(stranded.len(), 1);
+            assert_eq!(stranded[0].date, "2030-9-10");
         }
 
         /// Given a fixture whose date cannot be read,

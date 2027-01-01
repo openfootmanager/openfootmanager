@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { knownAttributes, type PlayerAttribute } from "../../lib/playerAttributes";
 import type { PlayersPageQuery } from "../../services/playersService";
 
 export const SQUAD_FIT_STATUS_OPTIONS = [
@@ -77,11 +78,39 @@ export type SquadListSortKey =
   | "condition"
   | "morale"
   | "ovr"
-  | "contract";
+  | "contract"
+  | PlayerAttribute;
 
-export interface SquadListSortState {
+interface SquadColumnSort {
   sortKey: SquadListSortKey;
   sortDir: "asc" | "desc";
+}
+
+export interface SquadListSortState extends SquadColumnSort {
+  /** The columns sorted by before this one, the latest first: each orders the ties of the last. */
+  before?: readonly SquadColumnSort[];
+}
+
+/** The columns where low to high comes first; in the others (figures) the best does. */
+const LOW_FIRST: readonly SquadListSortKey[] = ["jersey", "name", "pos", "age", "contract"];
+
+/**
+ * The sort after a column is asked for: the same one turns round, another starts in its own first
+ * direction and leaves its ties in the order the list had.
+ */
+export function nextSquadSort(
+  current: SquadListSortState,
+  key: SquadListSortKey,
+): SquadListSortState {
+  if (current.sortKey === key) {
+    return { ...current, sortDir: current.sortDir === "asc" ? "desc" : "asc" };
+  }
+  const { before = [], ...latest } = current;
+  return {
+    sortKey: key,
+    sortDir: LOW_FIRST.includes(key) ? "asc" : "desc",
+    before: [latest, ...before.filter(({ sortKey }) => sortKey !== key)],
+  };
 }
 
 /**
@@ -95,6 +124,24 @@ export const DEFAULT_SQUAD_LIST_SORT_STATE: SquadListSortState = {
   sortKey: "pos",
   sortDir: "asc",
 };
+
+/**
+ * The sort among the columns the list has now. An attribute's column can go in more ways than the
+ * user taking it away (a settings save that fails puts the old choice back), and a list is never left
+ * in the order of a column that is not there to say so: without the one it is sorted by, it is in
+ * its first order.
+ */
+export function sortByShownColumns(
+  sort: SquadListSortState,
+  shown: readonly PlayerAttribute[],
+): SquadListSortState {
+  const isGone = ({ sortKey }: SquadColumnSort) =>
+    knownAttributes([sortKey]).some((attribute) => !shown.includes(attribute));
+  if (isGone(sort)) return DEFAULT_SQUAD_LIST_SORT_STATE;
+  return sort.before?.some(isGone)
+    ? { ...sort, before: sort.before.filter((earlier) => !isGone(earlier)) }
+    : sort;
+}
 
 interface HeldSquadList {
   careerToken: number;

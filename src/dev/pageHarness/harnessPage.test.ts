@@ -2,9 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   HARNESS_PAGES,
+  HARNESS_BOARDS,
+  HARNESS_OFFERS,
   HARNESS_PROFILES,
   readHarnessLanguage,
+  readHarnessMatch,
+  readHarnessOffer,
   readHarnessPage,
+  readHarnessBoard,
   readHarnessProfile,
   readHarnessWorlds,
 } from "./harnessPage";
@@ -23,6 +28,22 @@ describe("readHarnessWorlds", () => {
     expect(readHarnessWorlds("?page=squad")).toBeNull();
     expect(readHarnessWorlds("?theme=dark")).toBeNull();
     expect(readHarnessPage("?page=worlds")).toBeNull();
+  });
+});
+
+describe("readHarnessMatch", () => {
+  /**
+   * Given ?page=match with a case, or without one
+   * When it is read
+   * Then the live match is mounted with that case, an injured outfielder by default; any other page
+   *      is not the match.
+   */
+  it("reads the live match and whom it loses", () => {
+    expect(readHarnessMatch("?page=match")).toBe("injured");
+    expect(readHarnessMatch("?theme=dark&page=match&lost=keeperSentOff")).toBe("keeperSentOff");
+    expect(readHarnessMatch("?page=match&lost=nonsense")).toBe("injured");
+    expect(readHarnessMatch("?page=squad")).toBeNull();
+    expect(readHarnessPage("?page=match")).toBeNull();
   });
 });
 
@@ -104,5 +125,55 @@ describe("readHarnessProfile", () => {
   it("falls back to the club's own player", () => {
     expect(readHarnessProfile("?page=profile")).toBe("own");
     expect(readHarnessProfile("?page=profile&player=nobody")).toBe("own");
+  });
+});
+
+describe("readHarnessBoard", () => {
+  /** Given each state of the board's card, then that one is read. */
+  it("reads each state the board's card can be in", () => {
+    expect(HARNESS_BOARDS).toEqual([
+      "fixture",
+      "offCourse",
+      "onCourse",
+      "takeover",
+      "inDebt",
+      "finalWarning",
+      "unjudged",
+      "olderSave",
+    ]);
+    for (const board of HARNESS_BOARDS) {
+      expect(readHarnessBoard(`?page=home&board=${board}`)).toBe(board);
+    }
+  });
+
+  /** Given no board state, or one the harness doesn't know, then the generated career's own. */
+  it("falls back to the generated career's board", () => {
+    expect(readHarnessBoard("?page=home")).toBe("fixture");
+    expect(readHarnessBoard("?page=home&board=sacked")).toBe("fixture");
+  });
+});
+
+describe("readHarnessOffer", () => {
+  /**
+   * Given ?page=inbox and each job offer it can open on
+   * When the offer is read from the address
+   * Then it is that one
+   */
+  it("reads each job offer the inbox can open on", () => {
+    expect(readHarnessPage("?page=inbox&offer=midSeason")).toBe("inbox");
+    expect(HARNESS_OFFERS).toEqual(["beforeSeason", "midSeason", "noTarget"]);
+    for (const offer of HARNESS_OFFERS) {
+      expect(readHarnessOffer(`?page=inbox&offer=${offer}`)).toBe(offer);
+    }
+  });
+
+  /**
+   * Given no offer, or one the harness doesn't know
+   * When the offer is read from the address
+   * Then it is the one before the season
+   */
+  it("falls back to the offer before the season", () => {
+    expect(readHarnessOffer("?page=inbox")).toBe("beforeSeason");
+    expect(readHarnessOffer("?page=inbox&offer=expired")).toBe("beforeSeason");
   });
 });

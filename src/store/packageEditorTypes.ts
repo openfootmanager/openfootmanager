@@ -10,9 +10,7 @@ import type { TeamDef } from "./generated/TeamDef";
 import type { WorldMetaDef } from "./generated/WorldMetaDef";
 
 export type { CompetitionDefinition as CompetitionDef } from "./generated/CompetitionDefinition";
-export type { CompetitionFormat } from "./generated/CompetitionFormat";
 export type { CompetitionScope } from "./generated/CompetitionScope";
-export type { CompetitionType } from "./generated/CompetitionType";
 export type { ConfederationDef } from "./generated/ConfederationDef";
 export type { CountryDef } from "./generated/CountryDef";
 export type { FallbackLeagueConfig } from "./generated/FallbackLeagueConfig";

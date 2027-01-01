@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 use domain::league::{CompetitionScope, CompetitionType};
 use ofm_core::game::Game;
-use ofm_core::history_generation::generate_past_world_history;
+use ofm_core::history::generate_past_tables;
 use season_harness::worlds::WorldSpec;
 
 /// The app's default depth for a generated world (`DEFAULT_GENERATED_HISTORY_DEPTH_YEARS`).
@@ -105,7 +105,7 @@ fn spread(values: &[u32]) -> f64 {
 
 fn measure(name: &str, spec: WorldSpec, depth: u32, print_leagues: bool) {
     let mut game = spec.build().expect("the world builds");
-    generate_past_world_history(&mut game, spec.start_year, depth);
+    generate_past_tables(&mut game, spec.start_year, depth);
     let rows = rows(&game, spec.start_year, depth);
     let n = rows.len() as f64;
     let mean = |f: &dyn Fn(&LeagueRow) -> f64| rows.iter().map(f).sum::<f64>() / n;

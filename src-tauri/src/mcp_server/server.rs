@@ -52,9 +52,9 @@ fn server_version() -> String {
 }
 
 impl ServerHandler for OfmMcpHandler {
-    fn get_info(&self) -> rmcp::model::ServerInfo {
+    fn get_info(&self) -> rmcp::model::ServerConfig {
         let capabilities = ServerCapabilities::builder().enable_tools().build();
-        rmcp::model::ServerInfo::new(capabilities).with_server_info(Implementation::new(
+        rmcp::model::ServerConfig::new(capabilities).with_server_info(Implementation::new(
             "OpenFoot Manager MCP Server",
             server_version(),
         ))
@@ -77,7 +77,7 @@ impl ServerHandler for OfmMcpHandler {
         &self,
         request: rmcp::model::CallToolRequestParams,
         context: RequestContext<RoleServer>,
-    ) -> impl Future<Output = Result<rmcp::model::CallToolResult, McpError>> + MaybeSendFuture + '_
+    ) -> impl Future<Output = Result<rmcp::model::CallToolResponse, McpError>> + MaybeSendFuture + '_
     {
         // ToolCallContext borrows the service, so we need to pass &Arc<McpContext>
         // which our context field is. The borrow lives as long as self.

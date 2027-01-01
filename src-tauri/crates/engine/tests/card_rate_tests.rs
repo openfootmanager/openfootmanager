@@ -66,7 +66,7 @@ fn play_equal_sides() -> Cards {
         );
         let mut rng = StdRng::seed_from_u64(seed);
         loop {
-            let minute = state.step_minute(&mut rng);
+            let minute = state.step_minute(&mut rng).unwrap();
             minute.events.iter().for_each(|event| cards.count(event));
             if minute.is_finished {
                 break;

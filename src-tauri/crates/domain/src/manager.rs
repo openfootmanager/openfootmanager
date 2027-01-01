@@ -225,11 +225,11 @@ impl Manager {
         format!("{} {}", self.first_name, self.last_name)
     }
 
-    pub fn win_rate(&self) -> f32 {
-        if self.career_stats.matches_managed == 0 {
-            return 0.0;
-        }
-        self.career_stats.wins as f32 / self.career_stats.matches_managed as f32 * 100.0
+    // Rating thresholds depend on the original single-precision calculation.
+    pub fn win_rate(&self) -> Option<f32> {
+        let stats = &self.career_stats;
+        (stats.matches_managed > 0)
+            .then(|| stats.wins as f32 / stats.matches_managed as f32 * 100.0)
     }
 
     /// A player-OVR-style overall rating (≈30–95) summarising the manager's
@@ -247,7 +247,7 @@ impl Manager {
     pub fn rating(&self) -> u8 {
         let reputation = ((f64::from(self.reputation) - 300.0) / 600.0).clamp(0.0, 1.0);
         let experience = (f64::from(self.career_stats.matches_managed) / 250.0).clamp(0.0, 1.0);
-        let win_rate = (f64::from(self.win_rate()) / 100.0).clamp(0.0, 1.0);
+        let win_rate = (f64::from(self.win_rate().unwrap_or_default()) / 100.0).clamp(0.0, 1.0);
         let trophies = (f64::from(self.career_stats.trophies) / 10.0).clamp(0.0, 1.0);
         let track_record = 0.7 * win_rate + 0.3 * trophies;
         let score = 0.50 * reputation + 0.30 * track_record + 0.20 * experience;
@@ -258,6 +258,31 @@ impl Manager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a new manager, when the career is read, then there is no percentage yet.
+    #[test]
+    fn an_unplayed_career_has_no_win_rate() {
+        assert_eq!(manager().win_rate(), None);
+    }
+
+    /// Given one defeat, when the career is read, then zero is a measured rate.
+    #[test]
+    fn a_winless_career_has_a_zero_win_rate() {
+        let mut boss = manager();
+        boss.career_stats.matches_managed = 1;
+        boss.career_stats.losses = 1;
+        assert_eq!(boss.win_rate(), Some(0.0));
+    }
+
+    /// Given a score just below a half, when the career is rated, then it still rounds down.
+    #[test]
+    fn the_rating_keeps_the_original_career_precision() {
+        let mut boss = manager();
+        boss.reputation = 522;
+        boss.career_stats.matches_managed = 30;
+        boss.career_stats.wins = 13;
+        assert_eq!(boss.rating(), 49);
+    }
 
     fn manager() -> Manager {
         Manager::new(

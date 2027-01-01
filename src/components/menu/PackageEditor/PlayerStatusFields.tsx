@@ -1,3 +1,4 @@
+import { choiceContrast } from "../../ui/contrast";
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { POSITIONS, WIRE_MAX, parseOptionalWhole } from "./helpers";
@@ -10,8 +11,8 @@ interface PlayerStatusFieldsProps {
 }
 
 const chipClass =
-  "px-2.5 py-1 text-[11px] font-heading font-bold uppercase tracking-wide rounded-full border transition focus:outline-none focus:ring-2 focus:ring-primary-400";
-const chipOnClass = "bg-primary-500 text-white border-primary-500";
+  "px-2.5 py-1 text-[11px] font-heading font-bold uppercase tracking-wide rounded-full border transition focus:outline-hidden focus:ring-2 focus:ring-primary-400";
+const chipOnClass = "bg-selected-fill text-on-brand border-selected-fill";
 const chipOffClass =
   "bg-white dark:bg-navy-700 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-navy-600 hover:bg-gray-50 dark:hover:bg-navy-600";
 
@@ -78,7 +79,7 @@ export function PlayerStatusFields({ editing, updateField }: PlayerStatusFieldsP
                 type="button"
                 aria-pressed={pressed}
                 onClick={() => toggle(position)}
-                className={`${chipClass} ${pressed ? chipOnClass : chipOffClass}`}
+                className={`${choiceContrast(pressed)} ${chipClass} ${pressed ? chipOnClass : chipOffClass}`}
               >
                 {t(`common.positions.${position}`)}
               </button>

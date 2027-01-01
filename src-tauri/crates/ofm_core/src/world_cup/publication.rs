@@ -10,11 +10,7 @@ pub(super) fn publish_with_history(
     crate::calendar_identity::ensure_competition_calendar(&mut competition);
     let id = competition.id.clone();
     game.competitions.push(competition);
-    crate::national_team::settle_drawn_tournaments(
-        game,
-        game.clock.current_date.date_naive(),
-        published,
-    );
+    crate::national_team::settle_drawn_tournaments(game, game.clock.today(), published);
     if !game.active_competition_ids.is_empty() {
         game.active_competition_ids.push(id);
     }
@@ -31,7 +27,7 @@ pub(super) struct QualifyingWindows {
 
 pub(super) fn qualifying_windows(wc_year: i32, dates: &[String]) -> QualifyingWindows {
     // A campaign opening two years before the finals has two seasons of windows.
-    let first_year = chrono::NaiveDate::parse_from_str(&dates[0], "%Y-%m-%d")
+    let first_year = Day::parse_lenient(&dates[0])
         .map(|date| date.year())
         .unwrap_or(wc_year - 1);
     let full_campaign = wc_year - first_year >= 2;
@@ -100,7 +96,7 @@ pub(super) fn qualifying_competition(wc_year: i32) -> League {
     competition
 }
 
-pub(super) fn announce_finals(game: &mut Game, year: i32, nations: usize, kickoff: DateTime<Utc>) {
+pub(super) fn announce_finals(game: &mut Game, year: i32, nations: usize, kickoff: Day) {
     // The whole world hears about a World Cup, participant or not.
     let kickoff_news_id = format!("world_cup_kickoff_{year}");
     if !game
@@ -117,7 +113,7 @@ pub(super) fn announce_finals(game: &mut Game, year: i32, nations: usize, kickof
                 String::new(),
                 String::new(),
                 String::new(),
-                kickoff.format("%Y-%m-%d").to_string(),
+                kickoff.to_iso(),
                 NewsCategory::Editorial,
             )
             .with_i18n(

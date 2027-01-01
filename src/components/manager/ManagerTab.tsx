@@ -3,13 +3,14 @@ import { Card, CardHeader, CardBody, ProgressBar, CountryFlag } from "../ui";
 import { ManagerCareerChart } from "./ManagerCareerChart";
 import { formatDate } from "../../lib/helpers";
 import { useTranslation } from "react-i18next";
+import { careerWinRate } from "../../lib/winRate";
 import { countryName } from "../../lib/countries";
 import ContextMenu from "../ContextMenu";
 import { buildViewTeamMenuItem } from "../playerActions/playerContextMenuItems";
 import type { BoardMood } from "../../store/generated/BoardMood";
 import type { BoardWarning } from "../../store/generated/BoardWarning";
 import type { FansMood } from "../../store/generated/FansMood";
-import { useManagerStanding } from "./useManagerStanding";
+import type { ManagerStanding } from "../../store/generated/ManagerStanding";
 
 /** The words for each board mood the backend sends; every mood has one. */
 const BOARD_MOOD_KEYS: Record<BoardMood, string> = {
@@ -36,13 +37,14 @@ const FANS_MOOD_KEYS: Record<FansMood, string> = {
 
 interface ManagerTabProps {
   gameState: GameStateData;
+  /** The board's and the fans' view of the manager; null until the backend has answered. */
+  standing: ManagerStanding | null;
   onSelectTeam?: (id: string) => void;
 }
 
-export default function ManagerTab({ gameState, onSelectTeam }: ManagerTabProps) {
+export default function ManagerTab({ gameState, standing, onSelectTeam }: ManagerTabProps) {
   const { t, i18n } = useTranslation();
   const mgr = gameState.manager;
-  const standing = useManagerStanding(gameState);
   const myTeam = gameState.teams.find((tm) => tm.id === mgr.team_id);
   const stats = mgr.career_stats;
 
@@ -104,14 +106,7 @@ export default function ManagerTab({ gameState, onSelectTeam }: ManagerTabProps)
             <StatBlock label={t("manager.draws")} value={stats.draws} />
             <StatBlock label={t("manager.losses")} value={stats.losses} />
             <StatBlock label={t("manager.trophies")} value={stats.trophies} />
-            <StatBlock
-              label={t("manager.winPercent")}
-              value={
-                stats.matches_managed > 0
-                  ? `${((stats.wins / stats.matches_managed) * 100).toFixed(0)}%`
-                  : "—"
-              }
-            />
+            <StatBlock label={t("manager.winPercent")} value={careerWinRate(stats)} />
           </div>
         </CardBody>
       </Card>

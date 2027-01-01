@@ -58,7 +58,7 @@ fn tournament_game(active: bool) -> Game {
         "Continental nations",
         2033,
         &ids,
-        start,
+        start.into(),
         CompetitionType::InternationalNation,
         CompetitionScope::Continental,
         &GroupStageConfig {
@@ -100,7 +100,10 @@ fn snapshot(game: &Game) -> (BTreeMap<String, serde_json::Value>, serde_json::Va
 
 fn assert_fresh_load_keeps_tournament(game: &Game) -> Game {
     let mut probe = game.clone();
-    assert_eq!(ofm_core::catchup::repair_stranded_fixtures(&mut probe), 0);
+    assert_eq!(
+        ofm_core::catchup::repair_stranded_fixtures(&mut probe).count,
+        0
+    );
     assert_eq!(
         ofm_core::calendar_repair::repair_loaded_calendar(&mut probe),
         0
@@ -215,7 +218,10 @@ fn play_tournament_on_its_days(active: bool, live_day: bool) {
             .iter()
             .all(|f| f.status == FixtureStatus::Completed);
         let mut probe = game.clone();
-        assert_eq!(ofm_core::catchup::repair_stranded_fixtures(&mut probe), 0);
+        assert_eq!(
+            ofm_core::catchup::repair_stranded_fixtures(&mut probe).count,
+            0
+        );
         if reached_knockouts && !loaded_after_groups {
             game = assert_fresh_load_keeps_tournament(&game);
             loaded_after_groups = true;
@@ -394,7 +400,7 @@ fn competing_tournaments() -> Game {
         "Continental nations",
         2033,
         &nations,
-        game.clock.current_date,
+        game.clock.now(),
         CompetitionType::InternationalNation,
         CompetitionScope::Continental,
         &GroupStageConfig {
@@ -817,7 +823,10 @@ fn a_legacy_tournament_collision_is_repaired_without_replaying_wear() {
     assert_eq!(qualifier.status, FixtureStatus::Completed);
     assert_national_rest(&game);
     let wear_and_ranking = serde_json::to_value((&game.players, &game.world_history)).unwrap();
-    assert_eq!(ofm_core::catchup::repair_stranded_fixtures(&mut game), 0);
+    assert_eq!(
+        ofm_core::catchup::repair_stranded_fixtures(&mut game).count,
+        0
+    );
     assert_eq!(
         serde_json::to_value((&game.players, &game.world_history)).unwrap(),
         wear_and_ranking
@@ -877,7 +886,7 @@ fn a_world_cup_replay_draw_keeps_an_unrelated_friendly_on_its_date() {
         "World Cup replay",
         2034,
         &entrants,
-        Utc.with_ymd_and_hms(2033, 2, 4, 12, 0, 0).unwrap(),
+        Utc.with_ymd_and_hms(2033, 2, 4, 12, 0, 0).unwrap().into(),
         CompetitionType::InternationalNation,
         CompetitionScope::International,
     )];
@@ -914,7 +923,11 @@ fn a_new_world_cup_publishes_dates_without_false_postponements() {
     let mut game = tournament_game(false);
     game.competitions.clear();
     let kickoff = game.clock.current_date;
-    ofm_core::world_cup::schedule_world_cup(&mut game, kickoff, &ofm_core::world_cup::FORMAT_16);
+    ofm_core::world_cup::schedule_world_cup(
+        &mut game,
+        kickoff.into(),
+        &ofm_core::world_cup::FORMAT_16,
+    );
     let fixtures = &game.competitions[0].fixtures;
     assert_eq!(fixtures.len(), 24);
     assert!(

@@ -3,7 +3,7 @@ use std::cmp::Reverse;
 use rand::{Rng, RngExt};
 
 use crate::event::{EventType, MatchEvent};
-use crate::shared::PlayerSnap;
+use crate::shared::{PlayerSnap, pick_penalty_taker};
 use crate::types::{PlayerData, Position, Side, Zone};
 
 use super::{
@@ -110,6 +110,7 @@ impl LiveMatchState {
             possession: kicking_side,
             ball_zone: Zone::Midfield,
             is_finished: self.phase == super::MatchPhase::Finished,
+            incidents: Vec::new(),
         }
     }
 
@@ -118,13 +119,8 @@ impl LiveMatchState {
         let home_order = self.automatic_shootout_order(Side::Home);
         let away_order = self.automatic_shootout_order(Side::Away);
         // A side may use only as many kickers as the side with fewer players on the pitch. The
-        // side with more keeps everyone in its order, so its manager can choose who sits out. A
-        // side with nobody left does not hold the other to nobody: the other then kicks in its
-        // full order.
-        let kickers = match home_order.len().min(away_order.len()) {
-            0 => home_order.len().max(away_order.len()),
-            fewer => fewer,
-        };
+        // side with more keeps everyone in its order, so its manager can choose who sits out.
+        let kickers = home_order.len().min(away_order.len());
         self.penalty_state = PenaltyShootoutState {
             home_order,
             away_order,
@@ -219,8 +215,8 @@ impl LiveMatchState {
                 self.penalty_state.away_taken,
             ),
         };
-        // No kickers only when a side has nobody left on the pitch. A blank kicker is then the
-        // honest answer, as it is for the goalkeeper in `pick_goalkeeper`.
+        // No kickers only when a side has nobody left on the pitch, and then no kick is taken
+        // (`step_minute`).
         match self.penalty_state.kickers {
             0 => PlayerSnap::nobody(),
             kickers => order
@@ -232,21 +228,6 @@ impl LiveMatchState {
 
     pub(super) fn check_penalty_decided(&self) -> bool {
         self.penalty_state.decided()
-    }
-
-    /// The position a side picks its penalty taker from when it has no designated taker on
-    /// the pitch: a forward, else a midfielder, else a defender. Only a side with nobody but
-    /// its goalkeeper left asks for the goalkeeper; asking for a position nobody holds would
-    /// have picked from everyone, the goalkeeper included.
-    fn penalty_takers_position(&self, side: Side) -> Position {
-        [Position::Forward, Position::Midfielder, Position::Defender]
-            .into_iter()
-            .find(|position| {
-                self.team_ref(side).players.iter().any(|player| {
-                    player.position == *position && self.is_on_the_pitch(side, &player.id)
-                })
-            })
-            .unwrap_or(Position::Goalkeeper)
     }
 
     pub(super) fn resolve_in_match_penalty<R: Rng>(
@@ -268,9 +249,19 @@ impl LiveMatchState {
             .filter(|id| self.is_on_the_pitch(att_side, id));
         let taker = match designated {
             Some(id) => self.snap_player_by_id(&id, att_side),
-            None => self.snap_player(att_side, self.penalty_takers_position(att_side), rng),
+            None => pick_penalty_taker(
+                &self.team_ref(att_side).players,
+                &self.off_the_pitch,
+                &[
+                    Position::Forward,
+                    Position::Midfielder,
+                    Position::Defender,
+                    Position::Goalkeeper,
+                ],
+                rng,
+            ),
         };
-        let gk = self.snap_player(att_side.opposite(), Position::Goalkeeper, rng);
+        let gk = self.goalkeeper_facing(att_side.opposite(), rng);
 
         let shoot_skill = (taker.shooting as f64 + taker.decisions as f64) / 2.0;
         let gk_skill = (gk.positioning as f64 + gk.decisions as f64) / 2.0;
@@ -433,5 +424,117 @@ mod tests {
     #[test]
     fn a_shootout_ends_after_homes_fifth_kick_when_away_cannot_draw_level() {
         assert!(state(5, 4, 5, 3).decided());
+    }
+}
+
+#[cfg(test)]
+mod stand_in_tests {
+    use super::*;
+    use crate::live_match::MatchCommand;
+    use crate::test_support::full_side;
+    use crate::types::MatchConfig;
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+
+    fn put_in_goal(state: &mut LiveMatchState, player_id: &str) {
+        state
+            .apply_command(MatchCommand::PutInGoal {
+                side: Side::Away,
+                player_id: player_id.into(),
+            })
+            .unwrap();
+    }
+
+    /// An away side whose keeper, or the defender who goes in goal for him once he is sent off, is
+    /// its only player worth anything in goal.
+    fn penalty_match(keeper_off: bool) -> LiveMatchState {
+        let mut away = full_side("a");
+        for player in &mut away.players {
+            if player.id == "a_def0" || (!keeper_off && player.id == "a_gk") {
+                continue;
+            }
+            player.positioning = 1;
+            player.decisions = 1;
+            player.handling = 1;
+            player.reflexes = 1;
+        }
+        let mut state = LiveMatchState::new(
+            full_side("h"),
+            away,
+            MatchConfig::default(),
+            vec![],
+            vec![],
+            true,
+        );
+        if keeper_off {
+            state.test_send_off("a_gk");
+            put_in_goal(&mut state, "a_def0");
+        }
+        state
+    }
+
+    /// Given a dismissed keeper and one defender as good as him in goal,
+    /// when the home side takes penalties, then it faces that defender every time.
+    #[test]
+    fn the_stand_in_faces_every_live_penalty() {
+        let mut regular = penalty_match(false);
+        let mut short = penalty_match(true);
+        let mut rng = StdRng::seed_from_u64(1773);
+        let mut control = StdRng::seed_from_u64(1773);
+        for minute in 1..=90 {
+            let expected = regular.resolve_in_match_penalty(minute, Side::Home, &mut control);
+            let actual = short.resolve_in_match_penalty(minute, Side::Home, &mut rng);
+            assert_eq!(
+                actual[0].event_type, expected[0].event_type,
+                "kick {minute}"
+            );
+        }
+        assert!((1..90).contains(&regular.home_score));
+    }
+
+    /// Given a dismissed keeper and one defender with his handling and reflexes,
+    /// when a shootout starts, then that defender faces each home kick.
+    #[test]
+    fn the_stand_in_faces_every_home_shootout_kick() {
+        let mut rng = StdRng::seed_from_u64(1773);
+        let mut control = StdRng::seed_from_u64(1773);
+        let mut misses = 0;
+        for _ in 0..32 {
+            let mut regular = penalty_match(false);
+            let mut short = penalty_match(true);
+            for state in [&mut regular, &mut short] {
+                state.phase = MatchPhase::PenaltyShootout;
+                state.begin_penalty_shootout();
+            }
+            // Both sides must take at least three kicks, even in a one-sided shootout.
+            for _ in 0..3 {
+                let expected = regular.play_penalty_round(&mut control);
+                let actual = short.play_penalty_round(&mut rng);
+                assert_eq!(actual.events[0].event_type, expected.events[0].event_type);
+                if actual.events[0].event_type == EventType::ShootoutMiss {
+                    misses += 1;
+                }
+                regular.play_penalty_round(&mut control);
+                short.play_penalty_round(&mut rng);
+            }
+        }
+        assert!((1..96).contains(&misses));
+    }
+
+    /// Given the only forward is standing in goal, when the live match picks a penalty taker,
+    /// then a midfielder takes the kick.
+    #[test]
+    fn a_lone_forward_in_goal_leaves_live_penalties_to_midfielders() {
+        let mut state = penalty_match(false);
+        state.away.players[1].position = Position::Forward;
+        state.test_send_off("a_gk");
+        put_in_goal(&mut state, "a_def0");
+        state.test_send_off("a_fwd0");
+        state.test_send_off("a_fwd1");
+        let mut rng = StdRng::seed_from_u64(1773);
+        for minute in 1..=20 {
+            let kicks = state.resolve_in_match_penalty(minute, Side::Away, &mut rng);
+            assert!(kicks[0].player_id.as_deref().unwrap().starts_with("a_mid"));
+        }
     }
 }

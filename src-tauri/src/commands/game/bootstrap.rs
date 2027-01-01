@@ -6,7 +6,9 @@
 use db::save_manager::SaveManager;
 use domain::stats::StatsState;
 #[cfg(feature = "mcp")]
-use ofm_core::career::{begin_career, date_opening_contracts, CareerScope};
+use ofm_core::career::{begin_career, resume_career, CareerScope};
+#[cfg(feature = "mcp")]
+use ofm_core::career_stage::{career_stage, CareerStage};
 use ofm_core::game::Game;
 
 // Only `start_career_for_mcp` needs these, and it is behind the feature.
@@ -76,16 +78,19 @@ pub(crate) fn create_new_save(
 }
 
 #[cfg(feature = "mcp")]
-pub const AUTO_START_NEEDS_CLUB_ERROR: &str = "--mcp-auto-start requires a team_id when the world's manager has no team. Format: \"world.json,team_id\" or \"random,team_id\" for a generated world (the same --mcp-seed gives the same team ids)";
+pub const AUTO_START_NEEDS_CLUB_ERROR: &str = "--mcp-auto-start requires a team_id when the world's manager has never had a team. Format: \"world.json,team_id\" or \"random,team_id\" for a generated world (the same --mcp-seed gives the same team ids)";
 
 /// What an MCP client may choose when it creates a career. Everything is optional,
-/// and the defaults are the app's: this year, joining at the start of the season.
+/// and the defaults are the app's: this year, joining at the start of the season, twelve seasons of
+/// history.
 #[cfg(feature = "mcp")]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct McpCareerOptions {
     pub seed: Option<u64>,
     pub start_year: Option<i32>,
     pub start_phase: Option<String>,
+    /// Seasons before the career. The last three are played, which takes a while; 0 skips them.
+    pub history_depth_years: Option<u32>,
 }
 
 #[cfg(feature = "mcp")]
@@ -112,8 +117,10 @@ pub struct McpCareerStarted {
 /// Creates a manager and a world for an MCP client.
 ///
 /// With a club (named, or already the world's manager's) the career begins and is
-/// saved, and the save id comes back. Without one the game is installed clubless,
-/// as the app's first step leaves it, and `game_select_team` finishes the job.
+/// saved, and the save id comes back. So does one whose manager has had a club and is
+/// out of work: they find the next by applying, and no later step would save it. A
+/// manager who has never had one is installed clubless, as the app's first step leaves
+/// them, and `game_select_team` finishes the job.
 #[cfg(feature = "mcp")]
 pub fn start_career_for_mcp(
     state_manager: &StateManager,
@@ -128,6 +135,7 @@ pub fn start_career_for_mcp(
     let startup_options = normalize_startup_options(Some(RawStartupOptions::new(
         request.options.start_year,
         request.options.start_phase.clone(),
+        request.options.history_depth_years,
     )))?;
     let mut world = load_world_for_mcp(request.world_source, request.options.seed)?;
 
@@ -147,6 +155,7 @@ pub fn start_career_for_mcp(
             &startup_options,
             world,
             ofm_core::generator::ReputationBasis::Stored,
+            &mut |_| {},
         )
     } else {
         build_game_from_world_data(clock, manager, &startup_options, world)
@@ -159,15 +168,16 @@ pub fn start_career_for_mcp(
         game.manager.team_id,
     );
 
-    // A manager the world already placed at a club is resuming a career, so the
-    // clock stays where the world put it. Otherwise a club is being chosen, which
-    // is `begin_career`'s job, and it dates contracts itself after placing the clock.
-    let stats_state = if game.manager.team_id.is_some() {
-        date_opening_contracts(&mut game, None);
-        ofm_core::ai_hiring::seed_ai_managers(&mut game);
-        ofm_core::season_context::refresh_game_context(&mut game);
-        ofm_core::transfers::seed_opening_ai_loan_market(&mut game);
-        current_stats_state
+    // A manager who already has a career in this world is resuming it, so the clock
+    // stays where the world put it. Otherwise a club is being chosen, which is
+    // `begin_career`'s job, and it dates contracts itself after placing the clock.
+    let resumes = match career_stage(&game) {
+        CareerStage::Employed => true,
+        CareerStage::Unemployed => request.team_id.is_none(),
+        CareerStage::AwaitingClub => false,
+    };
+    let stats_state = if resumes {
+        resume_career(&mut game, current_stats_state)
     } else if let Some(team_id) = request.team_id {
         begin_career(
             &mut game,
@@ -283,9 +293,9 @@ mod tests {
             create_new_save(&mut save_manager, &game, &stats_state, "Stats Career").unwrap();
         let loaded_stats = save_manager.load_stats_state(&save_id).unwrap();
 
-        assert_eq!(loaded_stats.team_matches.len(), 1);
-        assert_eq!(loaded_stats.player_matches.len(), 1);
-        assert_eq!(loaded_stats.team_matches[0].team_id, "team1");
+        assert_eq!(loaded_stats.team_matches().len(), 1);
+        assert_eq!(loaded_stats.player_matches().len(), 1);
+        assert_eq!(loaded_stats.team_matches().next().unwrap().team_id, "team1");
 
         std::fs::remove_dir_all(&saves_dir).unwrap();
     }
@@ -392,12 +402,16 @@ mod tests {
 #[cfg(all(test, feature = "mcp"))]
 mod mcp_career_tests {
     use super::*;
+    use crate::commands::game::testkit::{
+        assert_every_match_was_played_and_saved, at_noon, league_of_two_matches,
+        make_historical_snapshot_world, statistics_in_save,
+    };
     use ofm_core::career::{start_phase_for_game, StartPhase};
 
     struct Sandbox {
         state: StateManager,
         saves: crate::SaveManagerState,
-        _dir: tempfile::TempDir,
+        dir: tempfile::TempDir,
     }
 
     fn sandbox() -> Sandbox {
@@ -408,7 +422,7 @@ mod mcp_career_tests {
         Sandbox {
             state: StateManager::new(),
             saves,
-            _dir: dir,
+            dir,
         }
     }
 
@@ -453,6 +467,7 @@ mod mcp_career_tests {
     fn seeded(seed: u64) -> McpCareerOptions {
         McpCareerOptions {
             seed: Some(seed),
+            history_depth_years: Some(0),
             ..Default::default()
         }
     }
@@ -533,6 +548,7 @@ mod mcp_career_tests {
                 seed: Some(7),
                 start_year: Some(2030),
                 start_phase: Some(phase.to_string()),
+                history_depth_years: Some(0),
             };
 
             let save_id = start(&sandbox, Some(&club), options).unwrap();
@@ -549,6 +565,37 @@ mod mcp_career_tests {
                 .unwrap();
             assert_eq!((year, started), (2030, expected));
         }
+    }
+
+    /// Given no career
+    /// When an agent asks for one with more history than the app offers
+    /// Then it is refused.
+    #[test]
+    fn more_history_than_the_app_offers_is_refused() {
+        let sandbox = sandbox();
+        let too_deep = McpCareerOptions {
+            history_depth_years: Some(25),
+            ..seeded(7)
+        };
+        assert_eq!(
+            start(&sandbox, None, too_deep).unwrap_err(),
+            "be.error.createManager.historyDepthMax"
+        );
+    }
+
+    /// Given no career
+    /// When an agent asks for one with no history
+    /// Then no club of its world has a past.
+    #[test]
+    fn a_world_without_history_has_no_past() {
+        let sandbox = sandbox();
+
+        start(&sandbox, None, seeded(7)).unwrap();
+
+        let has_a_past = sandbox
+            .state
+            .get_game(|game| game.teams.iter().any(|team| !team.history.is_empty()));
+        assert_eq!(has_a_past, Some(false));
     }
 
     /// Given no career
@@ -661,6 +708,39 @@ mod mcp_career_tests {
 
         assert_eq!(manager.first_name, "Grace");
         assert_eq!(manager.nationality, "Scotland");
+    }
+
+    /// Given a snapshot of 20 November whose manager has a club, and whose league's two matches of
+    ///       earlier that month were never played
+    /// When a client auto-starts from it, which chooses no club
+    /// Then both matches were played, and their statistics are in the save's file
+    #[test]
+    fn a_resumed_snapshot_plays_the_matches_it_left_unplayed() {
+        let sandbox = sandbox();
+        let mut world = make_historical_snapshot_world();
+        world.league = Some(league_of_two_matches(at_noon(2031, 11, 1)));
+        let mut manager = world_with_a_snapshot_manager().managers.remove(0);
+        manager.hire("team2".to_string());
+        world.teams[1].manager_id = Some(manager.id.clone());
+        world.managers.push(manager);
+        let world_file = sandbox.dir.path().join("snapshot-world.json");
+        std::fs::write(&world_file, serde_json::to_string(&world).unwrap()).unwrap();
+
+        let started = start_career_for_mcp(
+            &sandbox.state,
+            &sandbox.saves,
+            &McpNewCareer {
+                world_source: world_file.to_str(),
+                ..named(None, None, None)
+            },
+        )
+        .unwrap();
+
+        let game = sandbox.state.get_game(Clone::clone).unwrap();
+        assert_eq!(game.manager.team_id.as_deref(), Some("team2"));
+        let save_id = started.save_id.expect("the career is saved");
+        let saved = statistics_in_save(sandbox.dir.path(), &save_id);
+        assert_every_match_was_played_and_saved(&game, &saved);
     }
 
     #[test]

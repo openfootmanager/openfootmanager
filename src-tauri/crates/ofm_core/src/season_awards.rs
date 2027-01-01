@@ -1,6 +1,6 @@
 use crate::game::Game;
 use domain::career_stints::ClosedStint;
-use domain::league::{FixtureStatus, League};
+use domain::league::{FixtureStatus, League, UnplayedReason};
 use domain::manager::Manager;
 use domain::player::{CareerEntry, Player, PlayerMovementKind, PlayerSeasonStats, Position};
 use domain::world_history::{
@@ -27,7 +27,8 @@ pub struct ManagerAwardEntry {
     pub team_id: String,
     pub team_name: String,
     pub value: f64,
-    pub win_rate: f64,
+    #[serde(default)]
+    pub win_rate: Option<f64>,
 }
 
 /// Season award standings — top 5 in each category.
@@ -127,7 +128,7 @@ struct ManagerAwardContext<'a> {
     team_name: String,
     league_position: u32,
     points: u32,
-    win_rate: f64,
+    win_rate: Option<f64>,
 }
 
 fn resolve_team_info(game: &Game, team_id: Option<&str>) -> (String, String) {
@@ -507,11 +508,8 @@ fn build_manager_award_contexts<'a>(
                         latest_record.won,
                     )
                 };
-            let win_rate = if matches_played == 0 {
-                0.0
-            } else {
-                (wins as f64 / matches_played as f64) * 100.0
-            };
+            let win_rate =
+                (matches_played > 0).then(|| f64::from(wins) / f64::from(matches_played) * 100.0);
 
             Some(ManagerAwardContext {
                 manager,
@@ -551,7 +549,8 @@ fn top_manager_awards(contexts: &[ManagerAwardContext<'_>]) -> Vec<ManagerAwardE
             .then_with(|| {
                 right
                     .win_rate
-                    .partial_cmp(&left.win_rate)
+                    .unwrap_or_default()
+                    .partial_cmp(&left.win_rate.unwrap_or_default())
                     .unwrap_or(std::cmp::Ordering::Equal)
             })
             .then_with(|| left.manager_name.cmp(&right.manager_name))
@@ -585,7 +584,7 @@ where
 }
 
 /// Compute current season award standings from player stats, across the whole
-/// game world (legacy behaviour, used for transfers and generated history).
+/// game world (legacy behaviour, used for transfers).
 pub fn compute_season_awards(game: &Game) -> SeasonAwards {
     compute_awards(game, None)
 }
@@ -604,6 +603,56 @@ pub fn user_division_season_awards(game: &Game) -> SeasonAwards {
 /// since left it. Its manager award ranks the participating clubs by that division's table.
 pub fn compute_division_season_awards(game: &Game, division: &League) -> SeasonAwards {
     compute_awards(game, Some(division))
+}
+
+/// The awards of a league whose season is over, for its record and for the season-end screen and
+/// news alike. During the season the awards screen shows `compute_division_season_awards`, the
+/// current leaders.
+///
+/// A league whose season was partly scoreline-only has no player awards: nobody was credited with
+/// those matches, so its stats leave part of the season out. Its manager award rests on the
+/// table, which has every result.
+pub(crate) fn final_season_awards(game: &Game, league: &League) -> SeasonAwards {
+    let awards = compute_division_season_awards(game, league);
+    if is_partly_scoreline_only(league) {
+        SeasonAwards {
+            manager_of_season: awards.manager_of_season,
+            ..SeasonAwards::default()
+        }
+    } else {
+        awards
+    }
+}
+
+/// The most matchdays of a season a league can have missed matches on and still name player awards.
+const MISSED_MATCHDAYS_ALLOWED: usize = 1;
+
+/// Whether part of `league`'s season was given scores and never played: before the career began, or
+/// in a build that settled the leagues nobody followed that way, which left no reason.
+///
+/// An odd match in a season that was played costs the league nothing (maintainer ruling, 23 Dec
+/// 2026): one a side could not be fielded for, or one missed on its day. A league that missed
+/// matches on more than [`MISSED_MATCHDAYS_ALLOWED`] matchdays lost weeks of its season (#608), and
+/// that counts, whichever loads settled them.
+fn is_partly_scoreline_only(league: &League) -> bool {
+    let mut missed_matchdays = HashSet::new();
+    for fixture in &league.fixtures {
+        let Some(result) = fixture
+            .result
+            .as_ref()
+            .filter(|result| fixture.counts_for_league_standings() && result.report.is_none())
+        else {
+            continue;
+        };
+        match result.unplayed {
+            None | Some(UnplayedReason::BeforeTheCareer) => return true,
+            Some(UnplayedReason::MissedDay) => {
+                missed_matchdays.insert(fixture.matchday);
+            }
+            Some(UnplayedReason::NoSideToField) => {}
+        }
+    }
+    missed_matchdays.len() > MISSED_MATCHDAYS_ALLOWED
 }
 
 fn compute_awards(game: &Game, division: Option<&League>) -> SeasonAwards {
@@ -1495,6 +1544,25 @@ mod tests {
         assert_eq!(manager_ids(&awards), vec!["m-a", "m-c", "m-b"]);
     }
 
+    /// Given a club yet to play, when the award is recorded, then neither copy invents a rate.
+    #[test]
+    fn an_unplayed_season_has_no_win_rate_in_the_race_or_archive() {
+        let mut game = make_game(vec![], vec![make_team("a", "Alpha")]);
+        game.managers = vec![make_manager("m", "Alex", "Boss", Some("a"))];
+        game.league = Some(League::new(
+            "league".into(),
+            "League".into(),
+            1,
+            &["a".into()],
+        ));
+        let awards = compute_season_awards(&game);
+        assert_eq!(awards.manager_of_season[0].win_rate, None);
+        assert_eq!(
+            awards.winners(1, None).manager_of_season.unwrap().win_rate,
+            None
+        );
+    }
+
     #[test]
     fn manager_of_season_uses_current_season_win_rate() {
         let mut alpha = make_team("team1", "Alpha FC");
@@ -1526,7 +1594,7 @@ mod tests {
 
         let awards = compute_season_awards(&game);
 
-        assert_eq!(awards.manager_of_season[0].win_rate, 50.0);
+        assert_eq!(awards.manager_of_season[0].win_rate, Some(50.0));
     }
 
     #[test]

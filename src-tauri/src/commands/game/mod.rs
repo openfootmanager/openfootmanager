@@ -1,6 +1,6 @@
 use log::info;
 use std::sync::Arc;
-use tauri::{Manager as TauriManager, State};
+use tauri::{ipc::Channel, Manager as TauriManager, State};
 
 use db::save_index::SaveEntry;
 use domain::manager::Manager;
@@ -31,7 +31,9 @@ pub(crate) use bootstrap::{
 pub(crate) use helpers::{
     default_save_name, first_package_error_message, map_save_manager_lock_error, second_career_name,
 };
-pub(crate) use ofm_core::career::{begin_career, CareerScope};
+use ofm_core::career::begin_career_with_progress;
+pub(crate) use ofm_core::career::CareerScope;
+use ofm_core::turn::missed_days::Progress;
 use ofm_core::world::*;
 use startup::*;
 use world_build::*;
@@ -68,6 +70,9 @@ pub(crate) struct NewGameRequest {
 /// Step 1: Create manager + generate world. No team assigned yet.
 /// Returns the Game object so the frontend can show team selection.
 /// world_source: "random" (default) or a file path to a JSON world database.
+///
+/// `on_progress` hears of each day played of the seasons before the career, and nothing when the world
+/// gets no past.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn start_new_game(
@@ -81,6 +86,7 @@ pub async fn start_new_game(
     world_source: Option<String>,
     competition_definitions_json: Option<String>,
     package_ids: Option<Vec<String>>,
+    on_progress: Channel<Progress>,
 ) -> Result<Game, String> {
     let environment = StartEnvironment {
         packages_dir: app_handle
@@ -104,6 +110,7 @@ pub async fn start_new_game(
             package_ids,
         },
         &environment,
+        shown_on(on_progress, "start_new_game"),
     )
 }
 
@@ -113,6 +120,7 @@ pub(crate) fn start_new_game_internal(
     state: &StateManager,
     request: NewGameRequest,
     environment: &StartEnvironment,
+    mut on_progress: impl FnMut(Progress) + Send,
 ) -> Result<Game, String> {
     let NewGameRequest {
         first_name,
@@ -214,7 +222,14 @@ pub(crate) fn start_new_game_internal(
     } else {
         build_game_from_world_data_ranked
     };
-    let built = build(clock, manager, &startup_options, world, reputation_basis);
+    let built = build(
+        clock,
+        manager,
+        &startup_options,
+        world,
+        reputation_basis,
+        &mut on_progress,
+    );
     Ok(install_new_game(state, built, package_lockfile))
 }
 
@@ -232,10 +247,19 @@ fn install_new_game(
         new_game.players.len(),
         new_game.staff.len()
     );
-    crate::application::career::install_career_for_screen(state, new_game, stats_state, None)
+    crate::application::career::install_career_for_screen(
+        state,
+        new_game,
+        stats_state,
+        None,
+        crate::application::live_session::operation(),
+    )
 }
 
 /// Step 2: User picks a team. Assigns manager, generates welcome message, saves to DB.
+///
+/// `on_progress` hears of each day the career opened too late for, as its matches are played, and
+/// nothing when it missed none.
 #[tauri::command]
 pub async fn select_team(
     state: State<'_, Arc<StateManager>>,
@@ -243,6 +267,7 @@ pub async fn select_team(
     team_id: String,
     active_region_ids: Option<Vec<String>>,
     active_competition_ids: Option<Vec<String>>,
+    on_progress: Channel<Progress>,
 ) -> Result<Game, String> {
     info!("[cmd] select_team: team_id={}", team_id);
     let mut sm = map_save_manager_lock_error(sm_state.0.lock())?;
@@ -255,32 +280,47 @@ pub async fn select_team(
             competitions: active_competition_ids,
         },
         |_| Ok(()),
+        shown_on(on_progress, "select_team"),
     )
     .map(|(game, _)| game)
+}
+
+/// Sends each step of the matches being played to the screen that called `command`. The screen may
+/// have gone: a career is not lost for a message nobody reads.
+fn shown_on(screen: Channel<Progress>, command: &'static str) -> impl FnMut(Progress) {
+    move |progress| {
+        if let Err(error) = screen.send(progress) {
+            log::debug!("[cmd] {command}: progress not shown: {error}");
+        }
+    }
 }
 
 /// Takes the club, saves the career and installs it; returns the game as the screen must hold it,
 /// and the id of its save.
 ///
-/// The caller holds the save manager throughout, so two choices cannot both start from the same
-/// clubless career. `check` is a caller's own reason to refuse. It is asked about the very copy
-/// the club goes into: a job application needs only the game, so one can land at any moment before
-/// that copy is taken, whoever holds the save manager.
+/// Both callers hold the save manager before taking the operation lock, as saving does.
+/// Check the snapshot in case the manager took a job while waiting for either lock.
 pub(crate) fn select_team_internal(
     state: &StateManager,
     sm: &mut db::save_manager::SaveManager,
     team_id: &str,
     scope: CareerScope,
     check: impl FnOnce(&Game) -> Result<(), String>,
+    mut on_progress: impl FnMut(Progress),
 ) -> Result<(Game, String), String> {
-    let (mut game, loaded_save_id) = crate::application::career::snapshot_career(state)
-        .ok_or("be.error.noActiveGameSession".to_string())?;
+    let (mut game, loaded_save_id, operation) = crate::application::career::snapshot_career(state)?;
     check(&game)?;
     let current_stats_state = state
         .get_stats_state(|stats| stats.clone())
         .unwrap_or_default();
     // `game` is a copy of the active game, so a refusal leaves the session untouched.
-    let stats_state = begin_career(&mut game, team_id, scope, current_stats_state)?;
+    let stats_state = begin_career_with_progress(
+        &mut game,
+        team_id,
+        scope,
+        current_stats_state,
+        &mut on_progress,
+    )?;
 
     let save_id = persist_chosen_club(loaded_save_id.as_deref(), sm, &game, &stats_state)?;
     let shown = crate::application::career::install_career_for_screen(
@@ -288,6 +328,7 @@ pub(crate) fn select_team_internal(
         game,
         stats_state,
         Some(save_id.clone()),
+        operation,
     );
     Ok((shown, save_id))
 }
@@ -301,6 +342,39 @@ pub async fn get_saves(
     sm.load_saves()
 }
 
+/// By default keep returning every pending name. The menu can also ask which were read
+/// but could not be compared with the listed copy.
+#[tauri::command]
+pub async fn get_unread_save_files(
+    sm_state: State<'_, Arc<SaveManagerState>>,
+    only_uncompared: Option<bool>,
+) -> Result<Vec<String>, String> {
+    let sm = map_save_manager_lock_error(sm_state.0.lock())?;
+    Ok(if only_uncompared == Some(true) {
+        sm.uncompared_save_files()
+    } else {
+        sm.unread_save_files()
+    })
+}
+
+/// How many bytes are kept of a career from before it was upgraded, or null when nothing is: what a
+/// delete takes besides the career, for its confirmation to say (#1704).
+#[tauri::command]
+pub async fn get_bytes_kept_from_before_upgrades(
+    sm_state: State<'_, Arc<SaveManagerState>>,
+    save_id: String,
+) -> Result<Option<u64>, String> {
+    let sm = map_save_manager_lock_error(sm_state.0.lock())?;
+    get_bytes_kept_from_before_upgrades_internal(&sm, &save_id)
+}
+
+pub(crate) fn get_bytes_kept_from_before_upgrades_internal(
+    sm: &db::save_manager::SaveManager,
+    save_id: &str,
+) -> Result<Option<u64>, String> {
+    sm.bytes_kept_from_before_upgrades(save_id)
+}
+
 #[tauri::command]
 pub async fn delete_save(
     state: State<'_, Arc<StateManager>>,
@@ -312,15 +386,18 @@ pub async fn delete_save(
     delete_save_internal(&state, &mut sm, &save_id)
 }
 
+/// `on_progress` hears of each day whose matches the save missed, as they are played, and nothing
+/// when it missed none.
 #[tauri::command]
 pub async fn load_game(
     state: State<'_, Arc<StateManager>>,
     sm_state: State<'_, Arc<SaveManagerState>>,
     save_id: String,
+    on_progress: Channel<Progress>,
 ) -> Result<String, String> {
     info!("[cmd] load_game: save_id={}", save_id);
     let mut sm = map_save_manager_lock_error(sm_state.0.lock())?;
-    load_game_internal(&state, &mut sm, save_id)
+    load_game_internal(&state, &mut sm, save_id, shown_on(on_progress, "load_game"))
 }
 
 /// Loads a save as the active career, and returns its manager's name.
@@ -328,11 +405,12 @@ pub(crate) fn load_game_internal(
     state: &StateManager,
     sm: &mut db::save_manager::SaveManager,
     save_id: String,
+    mut on_progress: impl FnMut(Progress),
 ) -> Result<String, String> {
-    let mut game = sm.load_game(&save_id)?;
-    let stats_state = sm.load_stats_state(&save_id)?;
+    let (mut game, stats_state) = sm.load_career_with_progress(&save_id, &mut on_progress)?;
     ofm_core::ai_hiring::seed_ai_managers(&mut game);
     ofm_core::season_context::refresh_game_context(&mut game);
+    ofm_core::turn::settle_the_new_days_loans(&mut game);
 
     let mgr_name = format!("{} {}", game.manager.first_name, game.manager.last_name);
 
@@ -406,3 +484,9 @@ pub(crate) mod testkit;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod load_tests;
+
+#[cfg(test)]
+mod missed_match_tests;

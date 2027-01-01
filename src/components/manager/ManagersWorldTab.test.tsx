@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameStateData, ManagerData, TeamData } from "../../store/gameStore";
 import { useSettingsStore } from "../../store/settingsStore";
 import ManagersWorldTab from "./ManagersWorldTab";
-import { createSeasonContext } from "../../test-utils/factories";
+import { createSeasonContext, defaultTeamTraining } from "../../test-utils/factories";
 
 // The view switch saves the choice through the backend; a save that fails puts the view back.
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(async () => undefined) }));
@@ -81,9 +81,7 @@ function createTeam(overrides: Partial<TeamData> = {}): TeamData {
     season_expenses: 0,
     formation: "4-3-3",
     play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
+    ...defaultTeamTraining,
     founded_year: 1900,
     colors: { primary: "#000000", secondary: "#ffffff" },
     starting_xi_ids: [],
@@ -171,6 +169,27 @@ function setListView(view: "table" | "cards") {
 
 describe("ManagersWorldTab", () => {
   beforeEach(() => setListView("cards"));
+
+  /** Given a new manager, when the directory opens, then the win rate is a dash. */
+  it("shows a dash on a manager card before the first match", () => {
+    const state = createGameState();
+    state.managers = [
+      createManager({
+        career_stats: {
+          matches_managed: 0,
+          wins: 0,
+          draws: 0,
+          losses: 0,
+          trophies: 0,
+          best_finish: null,
+        },
+      }),
+    ];
+
+    render(<ManagersWorldTab gameState={state} />);
+
+    expect(screen.getByRole("group", { name: "Win rate" })).toHaveTextContent("\u2014");
+  });
 
   it("renders employed managers, unemployed managers, and explicit vacancies", () => {
     render(<ManagersWorldTab gameState={createGameState()} />);

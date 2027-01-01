@@ -89,7 +89,7 @@ export function EntityCard({
                 type="button"
                 onClick={onOpen}
                 // The offset keeps the ring clear of the kit-washed header behind the name.
-                className="rounded-sm text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+                className="rounded-sm text-left focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
               >
                 {name}
               </button>

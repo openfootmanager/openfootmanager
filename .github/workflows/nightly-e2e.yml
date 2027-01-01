@@ -120,8 +120,9 @@ jobs:
     needs: revision
     if: github.repository == 'openfootmanager/openfootmanager' && !(github.event_name == 'workflow_dispatch' && inputs.rehearse_failure)
     runs-on: ubuntu-latest
-    # The nightly tier takes a few minutes; the settled-world band (two seeds, twenty seasons of 440
-    # clubs, release build) takes about forty on top, so a miss in the world's tiers is seen here.
+    # The nightly tier takes a few minutes; the settled-world band (two seeds at the same time, twenty
+    # seasons of 440 clubs, release build) takes about forty on top, so a miss in the world's tiers is
+    # seen here.
     timeout-minutes: 90
     steps:
       - name: Checkout the resolved develop revision

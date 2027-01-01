@@ -1,12 +1,18 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { assert, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
-import type { FixtureData, GameStateData, TeamData } from "../../store/gameStore";
+import type { FixtureData, GameStateData } from "../../store/gameStore";
 import type { MatchdayGroup, ScheduleSlice } from "../../services/scheduleService";
 import { formatMatchDate } from "../../lib/dateFormatting";
 import ScheduleTab from "./ScheduleTab";
-import { createSeasonContext } from "../../test-utils/factories";
+import {
+  createPlayer,
+  createSeasonContext,
+  createTeam as makeTeam,
+} from "../../test-utils/factories";
+import { matchReport, retiredName } from "../../test-utils/matchReport";
+import { tableOrderCases } from "../../test-utils/tableOrder";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -65,36 +71,6 @@ vi.mock("react-i18next", () => ({
 const mockedInvoke = vi.mocked(invoke);
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
-
-function makeTeam(overrides: Partial<TeamData> = {}): TeamData {
-  return {
-    id: "team-1",
-    name: "Alpha FC",
-    short_name: "ALP",
-    country: "GB",
-    city: "London",
-    stadium_name: "Alpha Ground",
-    stadium_capacity: 30000,
-    finance: 500000,
-    manager_id: "manager-1",
-    reputation: 50,
-    wage_budget: 50000,
-    transfer_budget: 250000,
-    season_income: 0,
-    season_expenses: 0,
-    formation: "4-4-2",
-    play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
-    founded_year: 1900,
-    colors: { primary: "#000000", secondary: "#ffffff" },
-    starting_xi_ids: [],
-    form: [],
-    history: [],
-    ...overrides,
-  };
-}
 
 function makeFixture(overrides: Partial<FixtureData> = {}): FixtureData {
   return {
@@ -418,7 +394,32 @@ describe("ScheduleTab", () => {
     expect(onSelectTeam).toHaveBeenCalledWith("team-2");
   });
 
-  it("marks promotion and relegation zones in standings", async () => {
+  /** Given the schedule, when standings open, then the first column announces a league place. */
+  it("names the schedule rank column with the table position label", async () => {
+    render(<ScheduleTab gameState={makeGameState(true)} onSelectTeam={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Standings" }));
+
+    expect(
+      await screen.findByRole("columnheader", { name: "endOfSeason.position" }),
+    ).toBeInTheDocument();
+  });
+
+  /** Given the active competition, when standings open, then the rows follow league order. */
+  it.each(tableOrderCases())("uses $rule in the schedule", async ({ standings, order }) => {
+    const game = makeGameState(true);
+    const league = game.competitions?.[0];
+    assert(league);
+    league.standings = standings;
+    render(<ScheduleTab gameState={game} onSelectTeam={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Standings" }));
+
+    const clubs = await screen.findAllByRole("cell", { name: /^(Alpha|Beta) FC$/ });
+    expect(clubs.map((cell) => cell.textContent)).toEqual(order);
+  });
+
+  /** Given a mid-table berth, when standings open, then only the supplied places are marked. */
+  it("draws the supplied places in the schedule table", async () => {
     const state = makeGameState(true);
     const standing = (teamId: string, points: number) => ({
       team_id: teamId,
@@ -434,6 +435,7 @@ describe("ScheduleTab", () => {
       {
         id: "eng-1",
         name: "First Division",
+        zones: { promotion: [2], relegation: [3, 4] },
         season: 1,
         country_id: "ENG",
         priority: 0,
@@ -462,12 +464,31 @@ describe("ScheduleTab", () => {
     render(<ScheduleTab gameState={state} onSelectTeam={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /Standings/i }));
 
-    await waitFor(() => {
-      expect(screen.getByTestId("standings-relegation-team-4")).toBeInTheDocument();
-    });
-    expect(screen.queryByTestId("standings-relegation-team-3")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("standings-promotion-team-1")).not.toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: "4 Relegation" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "3 Relegation" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "2 Promotion" })).toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: /^1 / })).not.toBeInTheDocument();
     expect(screen.getByText("Relegation")).toBeInTheDocument();
+  });
+
+  /** Given a completed fixture, when the calendar shows it, then the club stays at full opacity. */
+  it("sets past results apart without fading the club name", async () => {
+    const past = makeGroup({ key: "past", date: "2026-08-01" });
+    past.fixtures = past.fixtures.map((fixture) => ({
+      ...fixture,
+      id: "completed",
+      date: past.date,
+      status: "Completed",
+      result: { home_goals: 1, away_goals: 0 },
+    }));
+    mockedInvoke.mockResolvedValue(makeSlice({ past_groups: [past] }));
+    render(<ScheduleTab gameState={makeGameState(true)} onSelectTeam={vi.fn()} />);
+
+    const result = await screen.findByTestId("schedule-fixture-completed");
+    const club = within(result).getByText("Alpha FC");
+    expect(club.closest('[class*="opacity-"]')).toBeNull();
+    expect(club.closest(".bg-sunken")).not.toBeNull();
+    expect(screen.getByTestId("schedule-fixture-fix-1").closest(".bg-sunken")).toBeNull();
   });
 
   it("calendar shows past groups with load-more when there are many", async () => {
@@ -508,6 +529,60 @@ describe("ScheduleTab", () => {
     expect(screen.getByTestId("schedule-fixture-fix-past-4")).toBeInTheDocument();
     expect(screen.getByTestId("schedule-fixture-fix-past-6")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Load more/i })).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a cup with a table before the league the game selected for the club
+   * When Schedule opens
+   * Then it requests the league fixtures first.
+   */
+  it("opens the club's league ahead of a cup with standings", async () => {
+    const state = makeGameState(true);
+    const league = state.competitions?.[0];
+    assert(league);
+    league.kind = "League";
+    league.scope = "Domestic";
+    const cup = { ...league, id: "cup", name: "City Cup", kind: "Cup", fixtures: [] };
+    state.competitions = [cup, league];
+    state.active_competition_ids = ["cup", league.id];
+
+    render(<ScheduleTab gameState={state} onSelectTeam={vi.fn()} />);
+
+    // The first request: a cup asked for first and replaced later would still flash on screen.
+    await waitFor(() => {
+      expect(mockedInvoke.mock.calls.find(([command]) => command === "get_schedule")).toEqual([
+        "get_schedule",
+        { query: { competition_id: league.id } },
+      ]);
+    });
+    expect(screen.getByRole("combobox", { name: "Competition" })).toHaveTextContent(
+      "Premier League",
+    );
+  });
+
+  /**
+   * Given the season starts with an empty cup and league table
+   * When Schedule opens before either has rows
+   * Then it requests the league selected by the game.
+   */
+  it("opens the league even before the tables have rows", async () => {
+    const state = makeGameState(true);
+    const league = state.competitions?.[0];
+    assert(league);
+    league.kind = "League";
+    league.standings = [];
+    const cup = { ...league, id: "cup", name: "City Cup", kind: "Cup", fixtures: [] };
+    state.competitions = [cup, league];
+    state.active_competition_ids = ["cup", league.id];
+
+    render(<ScheduleTab gameState={state} onSelectTeam={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(mockedInvoke.mock.calls.find(([command]) => command === "get_schedule")).toEqual([
+        "get_schedule",
+        { query: { competition_id: league.id } },
+      ]);
+    });
   });
 
   it("competition switcher triggers a new fetch", async () => {
@@ -552,6 +627,44 @@ describe("ScheduleTab", () => {
         query: { competition_id: "bra-1" },
       });
     });
+  });
+
+  /**
+   * Given a career that follows only a Brazilian league, and a club in the English one
+   * When the schedule opens
+   * Then it opens on the club's own league, and offers the followed one beside it.
+   */
+  it("opens on the club's league though the career does not follow it", async () => {
+    const state = makeGameState(true);
+    state.competitions = [
+      {
+        id: "bra-1",
+        name: "Brazil First Division",
+        season: 1,
+        participant_ids: ["team-3", "team-4"],
+        fixtures: [],
+        standings: [],
+      },
+      {
+        id: "eng-1",
+        name: "England First Division",
+        season: 1,
+        participant_ids: ["team-1", "team-2"],
+        fixtures: [],
+        standings: [],
+      },
+    ];
+    state.active_competition_ids = ["bra-1"];
+
+    render(<ScheduleTab gameState={state} onSelectTeam={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(mockedInvoke).toHaveBeenCalledWith("get_schedule", {
+        query: { competition_id: "eng-1" },
+      });
+    });
+    fireEvent.click(screen.getByRole("combobox", { name: "Competition" }));
+    expect(screen.getByRole("option", { name: "Brazil First Division" })).toBeInTheDocument();
   });
 
   /**
@@ -709,5 +822,171 @@ describe("ScheduleTab", () => {
 
     expect(screen.getByTestId("schedule-callup-p1")).toBeInTheDocument();
     expect(screen.getByTestId("schedule-international-int-fix-1")).toBeInTheDocument();
+  });
+
+  function completedGroup(competitionId: string) {
+    return makeGroup({
+      key: "played",
+      date: "2026-08-02",
+      fixtures: [
+        {
+          ...makeGroup().fixtures[0],
+          date: "2026-08-02",
+          competition_id: competitionId,
+          status: "Completed",
+          result: { home_goals: 1, away_goals: 0 },
+        },
+      ],
+    });
+  }
+
+  /** Given a finished match outside the career's leagues, when its score opens in Fixtures,
+   * then the report comes from that competition and supplies the scorers missing from the row. */
+  it("opens an unfollowed league's report from the schedule fixture list", async () => {
+    const game = makeGameState(true);
+    game.career_token = 57;
+    game.players = [createPlayer({ team_id: "east", match_name: "R. Reis" })];
+    const other = makeFixture({
+      id: "fix-1",
+      home_team_id: "east",
+      away_team_id: "west",
+      result: {
+        home_goals: 1,
+        away_goals: 0,
+        home_scorers: [{ player_id: "player-1", minute: 14 }],
+        away_scorers: [],
+      },
+    });
+    game.competitions?.push({
+      id: "coast",
+      name: "Coastal League",
+      season: 1,
+      fixtures: [other],
+      standings: [],
+    });
+    const group = completedGroup("coast");
+    group.fixtures[0] = {
+      ...group.fixtures[0],
+      home_team_id: "east",
+      home_team_name: "East FC",
+      away_team_id: "west",
+      away_team_name: "West FC",
+    };
+    const own = makeSlice();
+    const abroad = makeSlice({
+      competition_id: "coast",
+      competition_name: "Coastal League",
+      upcoming_groups: [],
+      past_groups: [group],
+      next_user_match_date: null,
+    });
+    mockedInvoke.mockImplementation(async (command, args) => {
+      if (command === "get_match_report") return matchReport();
+      return (args as { query: { competition_id: string } }).query.competition_id === "coast"
+        ? abroad
+        : own;
+    });
+    const select = vi.fn();
+    render(<ScheduleTab gameState={game} onSelectTeam={select} />);
+    fireEvent.click(screen.getByRole("button", { name: "Fixtures" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Competition" }));
+    fireEvent.click(screen.getByRole("option", { name: "Coastal League" }));
+    const score = await screen.findByRole("button", { name: /East FC 1 - 0 West FC/ });
+    fireEvent.click(screen.getByRole("button", { name: "East FC" }));
+    expect(select).toHaveBeenCalledWith("east");
+    const reads = () => mockedInvoke.mock.calls.filter(([cmd]) => cmd === "get_match_report");
+    expect(reads()).toHaveLength(0);
+
+    fireEvent.click(score);
+
+    expect(await screen.findByRole("heading", { name: "match.scorers" })).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "match.matchDetails" });
+    expect(dialog).toHaveTextContent("R. Reis 14'");
+    expect(reads()).toEqual([
+      ["get_match_report", { careerToken: 57, competitionId: "coast", fixtureId: "fix-1" }],
+    ]);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(score).toHaveFocus();
+  });
+
+  /** Given a scorer who has retired and left the game's players, when his match's report opens,
+   * then the report names him. */
+  it("names a retired scorer in the opened report", async () => {
+    const game = makeGameState(true);
+    const slice = makeSlice({ upcoming_groups: [], past_groups: [completedGroup("league-1")] });
+    const report = matchReport("gone", { gone: retiredName("C. Alves") });
+    mockedInvoke.mockImplementation(async (cmd) => (cmd === "get_schedule" ? slice : report));
+    render(<ScheduleTab gameState={game} onSelectTeam={vi.fn()} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Alpha FC 1 - 0 Beta FC/ }));
+
+    expect(await screen.findByRole("heading", { name: "match.scorers" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toHaveTextContent("C. Alves 14'");
+  });
+
+  /** Given a past result in Calendar, when details open from its menu, then the score owns focus on close. */
+  it("opens the calendar result from its menu and returns to the score", async () => {
+    const slice = makeSlice({
+      upcoming_groups: [],
+      past_groups: [completedGroup("league-1")],
+      next_user_match_date: null,
+    });
+    mockedInvoke.mockImplementation(async (command) => (command === "get_schedule" ? slice : null));
+    render(<ScheduleTab gameState={makeGameState(true)} onSelectTeam={vi.fn()} />);
+    const score = await screen.findByRole("button", { name: /Alpha FC 1 - 0 Beta FC/ });
+    fireEvent.contextMenu(score);
+    fireEvent.click(screen.getByRole("menuitem", { name: "match.matchDetails" }));
+    expect(await screen.findByRole("dialog", { name: "match.matchDetails" })).toHaveTextContent(
+      "Alpha FC 1 – 0 Beta FC",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "common.close" }));
+    expect(score).toHaveFocus();
+  });
+
+  /** Given a played score, when the same league loads in another career, then old rows go away. */
+  it("hides the previous career's scores while the new schedule loads", async () => {
+    mockedInvoke.mockResolvedValue(
+      makeSlice({ upcoming_groups: [], past_groups: [completedGroup("league-1")] }),
+    );
+    const score = { name: /Alpha FC 1 - 0 Beta FC/ };
+    const page = render(
+      <ScheduleTab
+        gameState={{ ...makeGameState(true), career_token: 7 }}
+        onSelectTeam={vi.fn()}
+      />,
+    );
+    expect(await screen.findByRole("button", score)).toBeInTheDocument();
+    mockedInvoke.mockReturnValue(new Promise(() => {}));
+    page.rerender(
+      <ScheduleTab
+        gameState={{ ...makeGameState(true), career_token: 8 }}
+        onSelectTeam={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", score)).toBeNull();
+  });
+
+  /** Given the fixture list stays open, when matchday passes, then vs becomes a report button. */
+  it("offers the new result when the day advances on the schedule", async () => {
+    const game = makeGameState(true);
+    const group = completedGroup("league-1");
+    group.date = "2026-08-10";
+    group.fixtures[0].date = group.date;
+    const upcoming = { ...group.fixtures[0], status: "Scheduled", result: null };
+    mockedInvoke.mockResolvedValue(
+      makeSlice({ today: group.date, upcoming_groups: [{ ...group, fixtures: [upcoming] }] }),
+    );
+    const page = render(<ScheduleTab gameState={game} onSelectTeam={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Fixtures" }));
+    expect(await screen.findByText("common.vs")).toBeInTheDocument();
+    mockedInvoke.mockResolvedValue(makeSlice({ upcoming_groups: [], past_groups: [group] }));
+
+    const clock = { ...game.clock, current_date: "2026-08-11T00:00:00Z" };
+    page.rerender(<ScheduleTab gameState={{ ...game, clock }} onSelectTeam={vi.fn()} />);
+
+    expect(
+      await screen.findByRole("button", { name: /Alpha FC 1 - 0 Beta FC/ }),
+    ).toBeInTheDocument();
+    expect(mockedInvoke.mock.calls.some(([cmd]) => cmd === "get_match_report")).toBe(false);
   });
 });

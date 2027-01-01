@@ -5,7 +5,7 @@
 //! at home: every attribute is the same, so before the handicap the two arms played exactly the
 //! same matches, and every delta below was zero.
 
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry};
 use domain::manager::Manager;
 use domain::player::{Player, PlayerAttributes, Position};
@@ -119,7 +119,7 @@ fn game(seed: u64, alpha: Vec<Player>) -> Game {
         .take(11)
         .map(|player| player.id.clone())
         .collect();
-    let date = Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2025, 6, 15).unwrap().noon();
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Probe".to_string(),
@@ -152,7 +152,7 @@ fn game(seed: u64, alpha: Vec<Player>) -> Game {
         ..Default::default()
     };
     let mut game = Game::new(
-        GameClock::new(date),
+        GameClock::at(date),
         manager,
         vec![alpha_club, club("bravo")],
         players,
@@ -198,7 +198,7 @@ fn against(
             live_match_manager::create_live_match(&game(seed, alpha()), 0, MatchMode::Live, false)
                 .expect("the fixture starts");
         before_kick_off(&mut session);
-        session.run_to_completion();
+        session.run_to_completion().unwrap();
         for event in session
             .snapshot()
             .events
@@ -494,7 +494,7 @@ fn a_change_to_the_same_shape_before_kick_off_changes_no_familiarity() {
 #[test]
 fn a_change_of_shape_in_play_leaves_the_kick_off_familiarity_alone() {
     let mut session = at_kick_off(natural_side_with_a_left_back_who_can_play_midfield());
-    session.step();
+    session.step().unwrap();
     assert_ne!(
         session.match_state.phase(),
         engine::MatchPhase::PreKickOff,

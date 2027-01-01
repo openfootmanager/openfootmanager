@@ -1,16 +1,14 @@
 export { getPlayerOvr } from "./playerOvr";
-export {
-  getTeamName,
-  getTeamShort,
-} from "./team";
+export { getTeamName } from "./team";
 export {
   findNextFixture,
   getActiveCompetitions,
+  getClubFixtures,
+  getCompetitionsOnShow,
   getCompetitiveFixtures,
   getFixtureCompetitionName,
   getFixtureDisplayLabel,
   getUserCompetition,
-  getUserCompetitions,
   getUserNextFixture,
 } from "./fixtures";
 export {
@@ -19,7 +17,6 @@ export {
   getUserCalledUpPlayers,
   nationalTeamDisplayName,
 } from "./nationalTeams";
-export { getPromotionRelegationZones } from "./pyramid";
 
 export {
   formatDate,
@@ -35,8 +32,11 @@ export {
 export {
   calcAge,
   formatExactMoney,
+  formatFigureOrRange,
+  formatMarketValue,
   formatPreciseCompact,
   formatVal,
   formatWeeklyAmount,
   formatWeeklyWage,
+  formatWeeklyWageOrRange,
 } from "./valueFormatting";

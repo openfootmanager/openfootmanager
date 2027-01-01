@@ -7,7 +7,7 @@ use std::collections::{BTreeSet, HashSet};
 use crate::calendar_notice;
 use crate::calendar_reconcile;
 use crate::game::Game;
-use chrono::NaiveDate;
+use domain::date::Day;
 
 /// Fixtures of competitions with a knockout bracket, as the day found them: a round drawn during
 /// the day is new, so its dates were never shown and moving one is not a postponement.
@@ -20,7 +20,7 @@ fn has_bracket(competition: &domain::league::League) -> bool {
 /// Notes, once per day and before anything is played, which bracket fixtures the player has been
 /// shown. Calling it again the same day changes nothing.
 pub(super) fn begin_day(game: &mut Game) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     if game
         .day_start
         .as_ref()
@@ -61,7 +61,7 @@ pub(super) fn shown_bracket_fixtures(game: &Game) -> ShownFixtures {
 /// fixture added or moved, or a window that has come into force, can create a clash, so a day that
 /// left all of this alone needs no sweep. That is nearly every day, and settling the whole
 /// calendar costs milliseconds.
-fn calendar_fingerprint(game: &Game, blackout: &BTreeSet<NaiveDate>) -> u64 {
+fn calendar_fingerprint(game: &Game, blackout: &BTreeSet<Day>) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     for competition in &game.competitions {
@@ -79,10 +79,10 @@ fn calendar_fingerprint(game: &Game, blackout: &BTreeSet<NaiveDate>) -> u64 {
 /// moved matches. A calendar that cannot be settled is a defect: it is logged and left as it is.
 /// Returns whether it ran: it is skipped when nothing it looks at has changed since it last did.
 pub(super) fn reconcile_calendar(game: &mut Game, today: &str, shown: &ShownFixtures) -> bool {
-    let Ok(day) = NaiveDate::parse_from_str(today, "%Y-%m-%d") else {
+    let Some(day) = Day::parse_lenient(today) else {
         return false;
     };
-    let Some(tomorrow) = day.succ_opt() else {
+    let Some(tomorrow) = day.next_day() else {
         return false;
     };
     reconcile_from(game, today, day, tomorrow, shown)
@@ -90,7 +90,7 @@ pub(super) fn reconcile_calendar(game: &mut Game, today: &str, shown: &ShownFixt
 
 /// Before simulation, today's unplayed club fixtures may still yield to national duty.
 pub(super) fn prepare_calendar(game: &mut Game, today: &str, shown: &ShownFixtures) -> bool {
-    let Ok(day) = NaiveDate::parse_from_str(today, "%Y-%m-%d") else {
+    let Some(day) = Day::parse_lenient(today) else {
         return false;
     };
     reconcile_from(game, today, day, day, shown)
@@ -99,8 +99,8 @@ pub(super) fn prepare_calendar(game: &mut Game, today: &str, shown: &ShownFixtur
 fn reconcile_from(
     game: &mut Game,
     today: &str,
-    day: NaiveDate,
-    first_day: NaiveDate,
+    day: Day,
+    first_day: Day,
     shown: &ShownFixtures,
 ) -> bool {
     let blackout = crate::national_team::international_blackout_around(game, day);
@@ -129,8 +129,8 @@ fn reconcile_from(
 /// Settles from the first still-playable day and returns moves of fixtures already shown.
 fn settle_calendar_today(
     game: &mut Game,
-    first_day: NaiveDate,
-    blackout: &BTreeSet<NaiveDate>,
+    first_day: Day,
+    blackout: &BTreeSet<Day>,
     shown: &ShownFixtures,
 ) -> Vec<calendar_reconcile::Move> {
     let bracket_competitions: HashSet<String> = game
@@ -149,7 +149,7 @@ fn settle_calendar_today(
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+
     use domain::league::{
         CompetitionFormat, Fixture, FixtureCompetition, KnockoutRoundState, League,
     };
@@ -164,7 +164,7 @@ mod tests {
             "ENG".into(),
         );
         manager.hire(user_club.to_string());
-        let clock = GameClock::new(Utc.with_ymd_and_hms(year, month, day, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(year, month, day).unwrap().noon().into());
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
     }
 
@@ -316,8 +316,8 @@ mod tests {
         let feeder = date_of(&game, "cup", "r1");
         let successor = date_of(&game, "cup", "r2");
         assert_ne!(feeder, "2033-09-09", "the feeder was on the window");
-        let days = |s: &str| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap();
-        assert!(days(&successor) >= days(&feeder) + chrono::Duration::days(3));
+        let days = |s: &str| Day::parse_lenient(s).unwrap();
+        assert!(days(&successor) >= days(&feeder).add_days(3));
     }
 
     /// Given a calendar with no clash, When the sweep runs, Then nothing changes and nobody is told.

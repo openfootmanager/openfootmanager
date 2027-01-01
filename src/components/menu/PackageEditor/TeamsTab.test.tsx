@@ -69,6 +69,12 @@ function editButtons() {
 }
 
 describe("TeamsTab", () => {
+  /** Given a club with just an id, when the list opens, then its row has a visible title. */
+  it("shows the id of an unnamed club", () => {
+    renderTab({ teams: [{ ...emptyTeam(), id: "unnamed-fc" }] });
+    expect(screen.getByText("unnamed-fc")).toBeInTheDocument();
+  });
+
   it("renders a window of rows rather than every team", () => {
     renderTab();
 
@@ -118,5 +124,16 @@ describe("TeamsTab", () => {
     renderTab({ teams: teams(4) });
 
     expect(editButtons()).toHaveLength(4);
+  });
+
+  it("keeps duplicate ids distinct when a search swaps the visible record", () => {
+    renderTab({ teams: teams(2, () => ({ id: "shared" })) });
+    const search = screen.getByRole("textbox", { name: "worldEditor.searchTeams" });
+    fireEvent.change(search, { target: { value: "Team 0" } });
+    const first = screen.getByText("Team 0").closest('[role="listitem"]');
+    expect(first).not.toBeNull();
+
+    fireEvent.change(search, { target: { value: "Team 1" } });
+    expect(screen.getByText("Team 1").closest('[role="listitem"]')).not.toBe(first);
   });
 });

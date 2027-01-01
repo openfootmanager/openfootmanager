@@ -5,7 +5,7 @@
 //! carries its name key, country, season, tier and phase, so the name reads as every other screen
 //! names it. `src/utils/backendTextGolden.json` holds the two sides to the same text.
 
-use super::{english, interpolate, resolve, Params};
+use super::{english, interpolate, resolve, ExtraTranslations, Params};
 use domain::league::{Fixture, FixtureCompetition, League};
 use ofm_core::end_of_season::{
     division_phase as division_phase_of, division_tier as division_tier_of,
@@ -16,6 +16,7 @@ const DIVISION_CHANGE_SUBJECTS: [&str; 2] =
     ["be.msg.promotion.subject", "be.msg.relegation.subject"];
 const REPORT_COMPETITION_BODY: &str = "be.news.matchReport.reportCompetition.body";
 const SEASON_PREVIEW_BODY: &str = "be.news.seasonPreview.body";
+const SEASON_AWARDS_BODY: &str = "be.news.seasonAwards.";
 
 /// The names with a tier in them, which a split-season division's phase is appended to.
 const TIER_TEMPLATES: [&str; 4] = [
@@ -31,6 +32,7 @@ const PHASE_CLOSING: &str = "tournaments.competitions.phaseClosing";
 /// parts a template can read.
 struct NamedCompetition<'a> {
     stored: &'a str,
+    translations: &'a ExtraTranslations,
     name_key: &'a str,
     country_id: Option<&'a str>,
     season: Option<String>,
@@ -42,7 +44,11 @@ struct NamedCompetition<'a> {
 
 /// A promotion or relegation names the division the club moved to by its name key, country, season,
 /// tier and phase (`normalizeDivisionName`); without a key the stored name stands.
-pub(super) fn apply_message(subject_key: Option<&str>, params: &mut Params) {
+pub(super) fn apply_message(
+    subject_key: Option<&str>,
+    params: &mut Params,
+    translations: &ExtraTranslations,
+) {
     let is_division_change = subject_key.is_some_and(|key| DIVISION_CHANGE_SUBJECTS.contains(&key));
     if !is_division_change {
         return;
@@ -52,6 +58,7 @@ pub(super) fn apply_message(subject_key: Option<&str>, params: &mut Params) {
     };
     let name = display_name(&NamedCompetition {
         stored: params.get("division").map_or("", String::as_str),
+        translations,
         name_key,
         country_id: params.get("divisionCountry").map(String::as_str),
         season: season_year(params.get("divisionSeason")),
@@ -61,19 +68,27 @@ pub(super) fn apply_message(subject_key: Option<&str>, params: &mut Params) {
     params.insert("division".to_string(), name);
 }
 
-/// A competition's match report and a season preview name their competition the same way
+/// A match report, a season preview and the season awards name their competition the same way
 /// (`normalizeReportCompetitionName`: the key, country, season and, when the article carries them,
 /// the tier and phase). A preview written before it named its division has none, and says "The
 /// league" rather than show a placeholder (`normalizeSeasonPreviewDivision`).
-pub(super) fn apply_article(body_key: Option<&str>, params: &mut Params) {
-    let names_a_competition =
-        body_key == Some(REPORT_COMPETITION_BODY) || body_key == Some(SEASON_PREVIEW_BODY);
+pub(super) fn apply_article(
+    body_key: Option<&str>,
+    params: &mut Params,
+    translations: &ExtraTranslations,
+) {
+    let names_a_competition = body_key.is_some_and(|key| {
+        key == REPORT_COMPETITION_BODY
+            || key == SEASON_PREVIEW_BODY
+            || key.starts_with(SEASON_AWARDS_BODY)
+    });
     if !names_a_competition {
         return;
     }
     if let Some(name_key) = params.get("competitionKey").filter(|key| !key.is_empty()) {
         let name = display_name(&NamedCompetition {
             stored: params.get("competition").map_or("", String::as_str),
+            translations,
             name_key,
             country_id: params.get("competitionCountry").map(String::as_str),
             season: season_year(params.get("competitionSeason")),
@@ -91,6 +106,17 @@ pub(super) fn apply_article(body_key: Option<&str>, params: &mut Params) {
         );
         params.insert("competition".to_string(), league);
     }
+}
+
+/// The league last season's awards were won in, once [`apply_article`] has named it. The player reads
+/// it at the head of the ceremony, and no sentence of the article says it. An article from before the
+/// league was saved has none.
+pub(super) fn of_season_awards<'a>(body_key: Option<&str>, params: &'a Params) -> Option<&'a str> {
+    body_key.filter(|key| key.starts_with(SEASON_AWARDS_BODY))?;
+    params
+        .get("competition")
+        .map(String::as_str)
+        .filter(|league| !league.is_empty())
 }
 
 /// `getFixtureDisplayLabel` in `src/lib/fixtures.ts` for the kinds that are no competition's, and
@@ -114,7 +140,8 @@ pub(super) fn of_fixture(game: &Game, competition: &League, fixture: &Fixture) -
 fn of(competition: &League, game: &Game) -> String {
     let name_key = competition.name_key.as_deref().unwrap_or_default();
     display_name(&NamedCompetition {
-        stored: package_text(game, name_key).unwrap_or(&competition.name),
+        stored: &competition.name,
+        translations: &game.extra_translations,
         name_key,
         country_id: competition.country_id.as_deref(),
         season: Some(competition.season.to_string()),
@@ -124,21 +151,29 @@ fn of(competition: &League, game: &Game) -> String {
 }
 
 /// The English text the career's packages give `key`. The screens read it only for a key the game
-/// has no text for (`src/lib/extraTranslations.ts`), and so does [`display_name`].
-fn package_text<'a>(game: &'a Game, key: &str) -> Option<&'a str> {
-    let bundle = game.extra_translations.get("en")?;
-    key.split('.')
-        .try_fold(bundle, |texts, part| texts.get(part))?
-        .as_str()
+/// has no text for (`src/lib/extraTranslations.ts`), and so does [`display_name`]. A regional
+/// English (`en-us`) is English there, and here; plain `en` is read first.
+fn package_text<'a>(translations: &'a ExtraTranslations, key: &str) -> Option<&'a str> {
+    let mut bundles: Vec<_> = translations
+        .iter()
+        .filter(|(locale, _)| locale.split(['-', '_']).next() == Some("en"))
+        .collect();
+    bundles.sort_by(|a, b| a.0.cmp(b.0));
+    bundles.into_iter().find_map(|(_, bundle)| {
+        key.split('.')
+            .try_fold(bundle, |texts, part| texts.get(part))?
+            .as_str()
+    })
 }
 
 /// `competitionDisplayName` for a name key, in English: the key's text with the season, the
 /// country's name and the tier filled in, and the phase of a split-season division after it. A
 /// stored name stands when there is no key, when a `...tierDivision` key has no tier to name, or
-/// when the locale file has no text for the key.
+/// when neither the locale file nor a package has text for the key.
 fn display_name(competition: &NamedCompetition) -> String {
     let NamedCompetition {
         stored,
+        translations,
         name_key,
         country_id,
         season,
@@ -168,7 +203,11 @@ fn display_name(competition: &NamedCompetition) -> String {
         "tier".to_string(),
         tier.map(|tier| tier.to_string()).unwrap_or_default(),
     );
-    let template = english().get(*name_key).map_or(*stored, String::as_str);
+    let template = english()
+        .get(*name_key)
+        .map(String::as_str)
+        .or_else(|| package_text(translations, name_key))
+        .unwrap_or(stored);
     let name = interpolate(template, &params, false).trim().to_string();
     let phase_key = match *phase {
         Some("opening") => PHASE_OPENING,
@@ -236,7 +275,7 @@ mod tests {
             ("divisionSeason", "2029"),
         ]);
         notice.extend(params(extra));
-        apply_message(PROMOTION, &mut notice);
+        apply_message(PROMOTION, &mut notice, &ExtraTranslations::new());
         notice["division"].clone()
     }
 
@@ -244,14 +283,22 @@ mod tests {
     fn competition_named(key: &str, extra: &[(&str, &str)]) -> String {
         let mut report = params(&[("competition", "Stored Cup"), ("competitionKey", key)]);
         report.extend(params(extra));
-        apply_article(Some(REPORT_COMPETITION_BODY), &mut report);
+        apply_article(
+            Some(REPORT_COMPETITION_BODY),
+            &mut report,
+            &ExtraTranslations::new(),
+        );
         report["competition"].clone()
     }
 
     /// The English text a season preview's division resolves to, for the preview's `extra` params.
     fn preview_competition(extra: &[(&str, &str)]) -> Params {
         let mut preview = params(extra);
-        apply_article(Some(SEASON_PREVIEW_BODY), &mut preview);
+        apply_article(
+            Some(SEASON_PREVIEW_BODY),
+            &mut preview,
+            &ExtraTranslations::new(),
+        );
         preview
     }
 
@@ -373,7 +420,7 @@ mod tests {
             ("divisionCountry", "XL"),
         ]);
 
-        apply_message(PROMOTION, &mut notice);
+        apply_message(PROMOTION, &mut notice, &ExtraTranslations::new());
 
         assert_eq!(notice["division"], "XL League");
     }
@@ -389,9 +436,13 @@ mod tests {
             ("divisionKey", "tournaments.competitions.secondDivision"),
             ("divisionCountry", "ES"),
         ]);
-        apply_message(Some("be.msg.intlCallup.subject"), &mut other);
+        apply_message(
+            Some("be.msg.intlCallup.subject"),
+            &mut other,
+            &ExtraTranslations::new(),
+        );
         let mut keyless = params(&[("division", "Stored Name")]);
-        apply_message(PROMOTION, &mut keyless);
+        apply_message(PROMOTION, &mut keyless, &ExtraTranslations::new());
 
         assert_eq!(other["division"], "Stored Name");
         assert_eq!(keyless["division"], "Stored Name");
@@ -425,9 +476,13 @@ mod tests {
             ])
         };
         let mut roundup = carrying();
-        apply_article(Some("be.news.roundup.body"), &mut roundup);
+        apply_article(
+            Some("be.news.roundup.body"),
+            &mut roundup,
+            &ExtraTranslations::new(),
+        );
         let mut keyless = carrying();
-        apply_article(None, &mut keyless);
+        apply_article(None, &mut keyless, &ExtraTranslations::new());
 
         assert_eq!(roundup["competition"], "Stored Cup");
         assert_eq!(keyless["competition"], "Stored Cup");
@@ -440,7 +495,11 @@ mod tests {
     fn a_report_without_a_key_keeps_the_stored_name() {
         let mut report = params(&[("competition", "The Shield")]);
 
-        apply_article(Some(REPORT_COMPETITION_BODY), &mut report);
+        apply_article(
+            Some(REPORT_COMPETITION_BODY),
+            &mut report,
+            &ExtraTranslations::new(),
+        );
 
         assert_eq!(report["competition"], "The Shield");
     }

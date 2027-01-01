@@ -101,6 +101,29 @@ pub(crate) mod tests {
         config.get(key).and_then(serde_json::Value::as_str)
     }
 
+    /// Given the data folders used for packages and saves, when a reader follows the platform
+    /// table, then each column ends in the identifier of the corresponding build.
+    #[test]
+    fn the_data_folder_table_matches_both_channels() {
+        let guide = include_str!("../../docs/SAVE_SYSTEM_DESIGN.md");
+        for platform in ["Linux", "macOS", "Windows"] {
+            let prefix = format!("| {platform} |");
+            let row = guide
+                .lines()
+                .find(|line| line.starts_with(&prefix))
+                .unwrap();
+            let mut paths = row.split('|').skip(2);
+            for id in [STABLE_IDENTIFIER, NIGHTLY_IDENTIFIER] {
+                let path = paths.next().unwrap().trim().trim_matches('`');
+                assert_eq!(
+                    path.rsplit(['/', '\\']).find(|part| !part.is_empty()),
+                    Some(id),
+                    "{platform}: {path}"
+                );
+            }
+        }
+    }
+
     /// Given the stable build's config,
     /// when the copy offer looks for the stable data folder by `STABLE_IDENTIFIER`,
     /// then that constant is the identifier the stable build really runs with.

@@ -13,6 +13,7 @@ type TransfersMarketFiltersProps = {
     | "view"
     | "marketQuery"
     | "patchMarketQuery"
+    | "marketLoaded"
     | "marketTotal"
     | "marketStatusCounts"
     | "myTeam"
@@ -40,10 +41,12 @@ export function TransfersMarketFilters({ state }: TransfersMarketFiltersProps) {
         showInBudget={view === "players" && myTeam !== null}
         trailing={<ViewSwitch value={listView} onChange={setListView} />}
       />
-      <p className="text-xs text-gray-500 dark:text-gray-300 font-heading uppercase tracking-wider mb-4">
-        <Filter className="w-3.5 h-3.5 inline mr-1 -mt-0.5" />
-        {t("common.nResults", { count: marketTotal })}
-      </p>
+      {state.marketLoaded && (
+        <p className="mb-4 font-heading text-caption font-medium text-fg-subtle">
+          <Filter className="w-3.5 h-3.5 inline mr-1 -mt-0.5" />
+          {t("common.nResults", { count: marketTotal })}
+        </p>
+      )}
     </div>
   );
 }

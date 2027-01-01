@@ -1,13 +1,15 @@
 use super::evaluate_transfer_market;
 use crate::clock::GameClock;
 use crate::game::Game;
-use chrono::{NaiveDate, TimeZone, Utc};
+use domain::date::Day;
 use domain::manager::Manager;
-use domain::player::{LoanOfferStatus, Player, PlayerAttributes, Position, TransferOfferStatus};
+use domain::player::{
+    LoanOfferStatus, Player, PlayerAttributes, PlayerMovementKind, Position, TransferOfferStatus,
+};
 use domain::season::TransferWindowStatus;
 use domain::team::Team;
 
-fn make_team(id: &str, name: &str, reputation: u32) -> Team {
+pub(super) fn make_team(id: &str, name: &str, reputation: u32) -> Team {
     let mut team = Team::new(
         id.to_string(),
         name.to_string(),
@@ -49,7 +51,7 @@ pub(super) fn sample_attributes() -> PlayerAttributes {
 }
 
 pub(super) fn make_game() -> Game {
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 1, 12, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 1, 12).unwrap().noon().into());
     let mut manager = Manager::new(
         "mgr-user".to_string(),
         "Alex".to_string(),
@@ -117,31 +119,32 @@ fn evaluate_transfer_market_targets_award_leaderboard_user_player() {
     );
 }
 
+/// Given two clubs able to buy the user's standout player, one in a league the player does not follow
+/// When the transfer market runs on two days
+/// Then both bid for him
 #[test]
-fn dormant_clubs_outside_the_active_scope_skip_the_market() {
+fn a_club_the_player_does_not_follow_shops_the_market_too() {
     use domain::league::{League, StandingEntry};
 
     let mut game = make_game();
-    // team3 plays in the actively-simulated competition; team2 is moved into
-    // a dormant competition the player isn't simulating in full.
     game.teams.push(make_team("team3", "Gamma FC", 700));
-
-    let active = League {
-        id: "active-league".to_string(),
-        standings: vec![
-            StandingEntry::new("team1".to_string()),
-            StandingEntry::new("team3".to_string()),
-        ],
+    let league = |id: &str, clubs: &[&str]| League {
+        id: id.to_string(),
+        standings: clubs
+            .iter()
+            .map(|club| StandingEntry::new((*club).to_string()))
+            .collect(),
         ..Default::default()
     };
-    let dormant = League {
-        id: "dormant-league".to_string(),
-        standings: vec![StandingEntry::new("team2".to_string())],
-        ..Default::default()
-    };
-    game.competitions = vec![active, dormant];
-    game.active_competition_ids = vec!["active-league".to_string()];
+    game.competitions = vec![
+        league("followed-league", &["team1", "team3"]),
+        league("unfollowed-league", &["team2"]),
+    ];
+    game.active_competition_ids = vec!["followed-league".to_string()];
 
+    evaluate_transfer_market(&mut game);
+    // One new bid a day for one player: the second club gets its turn on the next.
+    game.clock.advance_days(1);
     evaluate_transfer_market(&mut game);
 
     let player = game
@@ -149,21 +152,15 @@ fn dormant_clubs_outside_the_active_scope_skip_the_market() {
         .iter()
         .find(|player| player.id == "player-award")
         .expect("award leaderboard player should exist");
-
-    assert!(
-        player
-            .transfer_offers
-            .iter()
-            .any(|offer| offer.from_team_id == "team3"),
-        "an active club should still bid on the user's standout player"
-    );
-    assert!(
-        !player
-            .transfer_offers
-            .iter()
-            .any(|offer| offer.from_team_id == "team2"),
-        "a dormant club outside the active simulation scope must not shop the market"
-    );
+    for club in ["team3", "team2"] {
+        assert!(
+            player
+                .transfer_offers
+                .iter()
+                .any(|offer| offer.from_team_id == club),
+            "{club} did not bid"
+        );
+    }
 }
 
 // Shared fixtures for the acceptance routes, with enough depth to permit a departure.
@@ -210,6 +207,8 @@ pub(super) fn incoming_transfer(game: &mut Game) -> String {
         None,
         None,
     )
+    .id
+    .clone()
 }
 
 pub(super) fn incoming_loan(game: &mut Game) -> String {
@@ -278,7 +277,7 @@ fn squad_player(id: &str, club: &str, position: Position, wage: u32) -> Player {
 
 /// A senior squad that can spare one forward: two keepers, five defenders, five midfielders and
 /// three forwards, each on a token wage.
-fn full_squad(club: &str) -> Vec<Player> {
+pub(super) fn full_squad(club: &str) -> Vec<Player> {
     [
         (Position::Goalkeeper, 2),
         (Position::Defender, 5),
@@ -294,7 +293,7 @@ fn full_squad(club: &str) -> Vec<Player> {
 }
 
 /// A forward on the transfer list with a contract about to end: the AI clubs go for him.
-fn bargain(id: &str, club: &str, wage: u32) -> Player {
+pub(super) fn bargain(id: &str, club: &str, wage: u32) -> Player {
     let mut player = squad_player(id, club, Position::Forward, wage);
     player.transfer_listed = true;
     player.stage_contract_end(Some("2026-02-20".to_string()));
@@ -309,6 +308,8 @@ fn bargain(id: &str, club: &str, wage: u32) -> Player {
 #[test]
 fn a_club_that_just_sold_is_held_to_the_wage_bill_it_has_after_the_sale() {
     let mut game = make_game();
+    // Beta must buy before Atlas checks its wage bill on 12 January.
+    game.seed = 7;
     game.players.clear();
     game.teams = vec![
         make_team("team1", "Alpha FC", 700),
@@ -371,7 +372,7 @@ fn a_buyer_moves_on_from_a_target_its_board_would_refuse() {
     modest.ovr = 50;
     let wage_for_a = |game: &Game, player: &Player| {
         i64::from(
-            super::execution::buyers_standard_terms(game, player, "a")
+            super::execution::buyers_standard_terms(game, player, "a", 0)
                 .expect("the buyer can be given a standard contract")
                 .1,
         )
@@ -424,6 +425,8 @@ fn a_buyer_moves_on_from_a_target_its_board_would_refuse() {
 /// day's market in which club "b" buys him.
 fn market_sale_with_open_talks_from(bidder: &str) -> Game {
     let mut game = make_game();
+    // Beta must buy before Cobra can win the player it may already be bidding for.
+    game.seed = 7;
     game.players.clear();
     game.teams = vec![
         make_team("team1", "Alpha FC", 700),
@@ -509,14 +512,16 @@ fn the_user_is_told_once_when_another_clubs_purchase_ends_their_talks() {
         1,
         "one letter for the sale, not one per approach"
     );
-    let buyer = game.teams.iter().find(|team| team.id == "b").unwrap();
     let wanted = game.players.iter().find(|p| p.id == "wanted").unwrap();
+    let fee = wanted
+        .movement_history
+        .iter()
+        .find(|entry| entry.kind == PlayerMovementKind::PermanentTransfer)
+        .and_then(|entry| entry.fee)
+        .expect("the sale records its fee");
     assert_eq!(letters[0].i18n_params["player"], wanted.full_name);
     assert_eq!(letters[0].i18n_params["buyer"], "Beta FC");
-    assert_eq!(
-        letters[0].i18n_params["fee"],
-        (5_000_000 - buyer.transfer_budget).to_string()
-    );
+    assert_eq!(letters[0].i18n_params["fee"], fee.to_string());
     assert_eq!(letters[0].context.player_id.as_deref(), Some("wanted"));
     // The card is the club that signed him, not the user's own.
     assert_eq!(letters[0].context.team_id.as_deref(), Some("b"));
@@ -554,7 +559,7 @@ fn mover(morale: u8, appearances: u32) -> Player {
 
 fn openness_towards(player: &Player, buyer_reputation: u32) -> i32 {
     super::player_move_openness_score(
-        NaiveDate::from_ymd_opt(2026, 8, 1).unwrap(),
+        Day::from_ymd(2026, 8, 1).unwrap(),
         player,
         &make_team("owner", "Owner FC", 500),
         &make_team("buyer", "Buyer FC", buyer_reputation),
@@ -599,11 +604,48 @@ fn an_open_player_lowers_the_asking_price_by_a_tenth() {
     assert_eq!(openness_towards(&player, 750), 40);
 
     let asking = super::minimum_acceptable_fee(
-        NaiveDate::from_ymd_opt(2026, 8, 1).unwrap(),
+        Day::from_ymd(2026, 8, 1).unwrap(),
         &player,
         &make_team("owner", "Owner FC", 500),
         &make_team("buyer", "Buyer FC", 750),
     );
 
     assert_eq!(asking, 1_100_000);
+}
+
+/// Given a fringe player, when morale rises past 40, then the seller's discount ends.
+#[test]
+fn the_seller_discounts_a_player_at_forty() {
+    let mut game = make_game();
+    let player = &mut game.players[0];
+    let fees = [40, 41].map(|morale| {
+        player.morale = morale;
+        super::minimum_acceptable_fee(game.clock.today(), player, &game.teams[0], &game.teams[1])
+    });
+    assert_eq!(fees, [690_000, 720_000]);
+}
+
+/// Given a buying club, when morale crosses 45, then the incoming bid discount ends.
+#[test]
+fn the_buyer_discounts_a_player_through_forty_five() {
+    let mut game = make_game();
+    let player = &mut game.players[0];
+    let fees = [45, 46].map(|morale| {
+        player.morale = morale;
+        super::suggested_incoming_fee(game.clock.today(), player)
+    });
+    assert_eq!(fees, [570_000, 600_000]);
+}
+
+/// Given a listed loan, when morale rises past 55, then interest loses five points.
+#[test]
+fn loan_interest_is_higher_through_fifty_five() {
+    let mut game = make_game();
+    let player = &mut game.players[0];
+    player.loan_listed = true;
+    let [lower, higher] = [55, 56].map(|morale| {
+        player.morale = morale;
+        super::incoming_loan_interest_score(player, super::LoanOutlook::Established)
+    });
+    assert_eq!(lower, higher + 5);
 }

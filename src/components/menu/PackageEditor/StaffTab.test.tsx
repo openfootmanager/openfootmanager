@@ -118,4 +118,15 @@ describe("StaffTab", () => {
 
     expect(onEdit).toHaveBeenCalledWith(2);
   });
+
+  it("keeps duplicate ids distinct when a search swaps the visible record", () => {
+    renderTab({ staff: staffList(2, () => ({ id: "shared" })) });
+    const search = screen.getByRole("textbox", { name: "worldEditor.searchStaff" });
+    fireEvent.change(search, { target: { value: "Staff 0" } });
+    const first = screen.getByText("Staff 0").closest('[role="listitem"]');
+    expect(first).not.toBeNull();
+
+    fireEvent.change(search, { target: { value: "Staff 1" } });
+    expect(screen.getByText("Staff 1").closest('[role="listitem"]')).not.toBe(first);
+  });
 });

@@ -4,15 +4,15 @@
 // was staged; leaving with something staged asks first. A formation or a play style is not staged:
 // it takes effect at once, and the Shape tab says so. The pitch and both tables read the same
 // selection, and every figure's band, tone and role comes from the backend.
-import { RefreshCw } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { usePositionTable } from "../../../hooks/usePositionGroups";
 import type { ConditionStatus, PlayerRole } from "../../../store/types";
-import { Dialog, DialogCloseButton, TabPanel, Tabs } from "../../ui";
+import { Dialog, TabPanel } from "../../ui";
 import type { EnginePlayerData, MatchSnapshot } from "../types";
 import { ChangesTray } from "./ChangesTray";
+import { type DialogTab, DialogHeader } from "./DialogHeader";
 import { PlayersTab } from "./PlayersTab";
 import { ShapeTab } from "./ShapeTab";
 import { sideView } from "./sideView";
@@ -20,6 +20,15 @@ import { stageSwap, stagedRoleOf, stagedSwaps, swapsStaged } from "./stagedChang
 import { buildTrayLines } from "./trayLines";
 import { useRolesAfterComingOn } from "./useRolesAfterComingOn";
 import { useStagedConfirm } from "./useStagedConfirm";
+
+/** What the dialog opens on, when the screen that opens it knows what the manager came for. */
+export interface OpensOn {
+  tab?: DialogTab;
+  /** The starter already chosen to come off. */
+  comingOffId?: string;
+  /** The bench player in the preview until another is pointed at. Nothing is staged for him. */
+  previewId?: string;
+}
 
 export interface SubstitutionsDialogProps {
   snapshot: MatchSnapshot;
@@ -37,6 +46,7 @@ export interface SubstitutionsDialogProps {
   shapeFailure: string | null;
   /** A formation change is not answered yet: the plan cannot be confirmed until it is. */
   formationPending: boolean;
+  opensOn?: OpensOn;
   onClose: () => void;
 }
 
@@ -60,15 +70,16 @@ export function SubstitutionsDialog({
   onPlayStyleChange,
   shapeFailure,
   formationPending,
+  opensOn,
   onClose,
 }: SubstitutionsDialogProps) {
   const { t } = useTranslation();
   const ids = useId();
   const positions = usePositionTable();
   const view = sideView(snapshot, side);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [previewId, setPreviewId] = useState<string | null>(null);
-  const [tab, setTab] = useState<"players" | "shape">("players");
+  const [selectedId, setSelectedId] = useState<string | null>(opensOn?.comingOffId ?? null);
+  const [previewId, setPreviewId] = useState<string | null>(opensOn?.previewId ?? null);
+  const [tab, setTab] = useState<DialogTab>(opensOn?.tab ?? "players");
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
   const staged = useStagedConfirm({
     side,
@@ -143,11 +154,6 @@ export function SubstitutionsDialog({
     focusStarterRow(panel, selectedId);
   }
 
-  const tabs = [
-    { id: "players", label: t("substitutions.tabPlayers") },
-    { id: "shape", label: t("substitutions.tabShape") },
-  ];
-
   return (
     <Dialog
       label={t("match.substitutions")}
@@ -157,24 +163,15 @@ export function SubstitutionsDialog({
       busy={staged.busy}
       className="flex max-h-full w-full max-w-6xl flex-col overflow-hidden rounded-xl"
     >
-      <header className="flex shrink-0 items-center gap-3 border-b border-line px-4 py-2">
-        <RefreshCw aria-hidden="true" className="size-5 text-fg-muted" />
-        <h2 className="font-heading text-heading font-semibold uppercase tracking-label">
-          {t("match.substitutions")}
-        </h2>
-        <span className="rounded-full bg-hover px-2 text-caption font-semibold">
-          {t("match.subsUsed", { used: view.subsMade, max: snapshot.max_subs })}
-        </span>
-        <span className="flex-1" />
-        <Tabs
-          idPrefix={ids}
-          label={t("match.substitutions")}
-          tabs={tabs}
-          selectedId={tab}
-          onSelect={(id) => setTab(id === "shape" ? "shape" : "players")}
-        />
-        <DialogCloseButton onClose={staged.requestClose} disabled={staged.busy} />
-      </header>
+      <DialogHeader
+        idPrefix={ids}
+        subsMade={view.subsMade}
+        maxSubs={snapshot.max_subs}
+        tab={tab}
+        onTab={setTab}
+        onClose={staged.requestClose}
+        busy={staged.busy}
+      />
 
       <div ref={setPanel} className="@container flex min-h-0 flex-1 flex-col gap-3 bg-page p-3">
         <TabPanel
@@ -186,6 +183,7 @@ export function SubstitutionsDialog({
           <PlayersTab
             view={view}
             sentOff={snapshot.sent_off}
+            injuredOff={snapshot.injured_off}
             conditionOf={conditionOf}
             moraleOf={moraleOf}
             numberOf={numberOf}

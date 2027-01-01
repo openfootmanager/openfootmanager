@@ -11,6 +11,7 @@
 //! migration that loses or rewrites any of them fails here. The tracked fixture is never opened in
 //! place: loading migrates the file, so each test works on a copy.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use db::played_on_there::played_on_there;
@@ -167,6 +168,71 @@ fn a_v020_save_is_listed() {
     assert_eq!(listed[0].manager_name, MANAGER_NAME);
 }
 
+/// Each row of a JSON `column` of `table`, by the id of whose it is, as the numbers in `fields`.
+fn stored_numbers(
+    saves: &Path,
+    (table, column): (&str, &str),
+    fields: [&str; 3],
+) -> BTreeMap<String, Vec<[u64; 3]>> {
+    let conn = rusqlite::Connection::open(saves.join(format!("{SAVE_ID}.db"))).expect("it opens");
+    let mut statement = conn
+        .prepare(&format!("SELECT id, {column} FROM {table}"))
+        .expect("the table has the column");
+    statement
+        .query_map([], |row| Ok((row.get(0)?, row.get::<_, String>(1)?)))
+        .expect("the rows are read")
+        .map(|row| {
+            let (id, rows) = row.expect("a row");
+            let rows: Vec<serde_json::Value> = serde_json::from_str(&rows).expect("JSON");
+            let numbers = rows
+                .iter()
+                .map(|row| fields.map(|field| row[field].as_u64().expect("a number")))
+                .collect();
+            (id, numbers)
+        })
+        .collect()
+}
+
+/// Given a v0.2.0 save, whose world made up twelve past seasons for its clubs and players
+/// When this build, which plays the last three, opens it
+/// Then every one of those rows is as it was, the awards of all twelve are there, and no season counts
+///      as played before the career
+#[test]
+fn a_v020_save_keeps_the_past_it_was_given() {
+    let saves = copied_saves();
+    let season = ["season", "appearances", "goals"];
+    let careers = stored_numbers(saves.path(), ("players", "career"), season);
+    let table_row = ["season", "league_position", "won"];
+    let histories = stored_numbers(saves.path(), ("teams", "history"), table_row);
+    assert!(careers.values().all(|rows| rows.len() == 12));
+    assert!(histories.values().all(|rows| rows.len() == 12));
+
+    let game = load_as_the_game_does(saves.path());
+
+    let loaded_careers: BTreeMap<String, Vec<[u64; 3]>> = game
+        .players
+        .iter()
+        .map(|player| {
+            let rows = player.career.iter();
+            let rows = rows.map(|row| [row.season, row.appearances, row.goals].map(u64::from));
+            (player.id.clone(), rows.collect())
+        })
+        .collect();
+    let loaded_histories: BTreeMap<String, Vec<[u64; 3]>> = game
+        .teams
+        .iter()
+        .map(|team| {
+            let rows = team.history.iter();
+            let rows = rows.map(|row| [row.season, row.league_position, row.won].map(u64::from));
+            (team.id.clone(), rows.collect())
+        })
+        .collect();
+    assert_eq!(loaded_careers, careers);
+    assert_eq!(loaded_histories, histories);
+    assert_eq!(game.world_history.season_awards.len(), 12);
+    assert_eq!(game.world_history.first_played_season, None);
+}
+
 /// Given the v0.2.0 career copied into this build, played on in the build that began with it,
 ///       and offered for copying again
 /// When the copy, the second-career rule and the delete offer run
@@ -243,6 +309,40 @@ fn a_v020_career_loads_as_it_was_saved() {
     let game = load_as_the_game_does(saves.path());
 
     assert_the_career_v020_saved(&game);
+}
+
+/// Given the real v0.2.0 club budget, when the save upgrades and is saved again,
+/// then both the season limit and available room match the original database.
+#[test]
+fn the_v020_transfer_budget_survives_upgrade_and_reload() {
+    let saves = copied_saves();
+    let original: i64 = rusqlite::Connection::open(saves.path().join(format!("{SAVE_ID}.db")))
+        .unwrap()
+        .query_row(
+            "SELECT transfer_budget FROM teams WHERE id = ?1",
+            [CLUB_ID],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert!(original > 0);
+    let check = |game: &Game| {
+        let club = game.teams.iter().find(|team| team.id == CLUB_ID).unwrap();
+        assert_eq!(club.transfer_budget, original);
+        assert_eq!(
+            ofm_core::transfers::available_transfer_budget(game, club),
+            original
+        );
+    };
+
+    let mut manager = SaveManager::init(saves.path()).unwrap();
+    let (game, stats) = manager.load_career(SAVE_ID).unwrap();
+    check(&game);
+    manager
+        .save_game_with_stats(&game, &stats, SAVE_ID)
+        .unwrap();
+    drop(manager);
+
+    check(&load_as_the_game_does(saves.path()));
 }
 
 /// Given the v0.2.0 career, loaded and saved again by this build

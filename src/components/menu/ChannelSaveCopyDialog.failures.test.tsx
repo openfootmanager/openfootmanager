@@ -85,11 +85,11 @@ describe("ChannelSaveCopyDialog: why a copy was refused, on the stable build", (
    * When this one's copy is refused as busy
    * Then the message names neither build.
    */
-  it("says another window of this version is copying, without naming a build", async () => {
+  it("says another window is using the saves without naming a build", async () => {
     openOnTheStableBuild(() => Promise.reject("be.error.saveCopy.busy"));
 
     const failed = await screen.findByRole("dialog", { name: "The careers could not be copied" });
-    expect(failed).toHaveTextContent("Another window of this version is already copying");
+    expect(failed).toHaveTextContent("Another window is using these saves. Try again shortly.");
     expect(failed).not.toHaveTextContent(NAMES_A_BUILD);
   });
 });

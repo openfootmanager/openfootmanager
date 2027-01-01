@@ -24,6 +24,9 @@ pub struct Team {
 
     // Financial breakdown
     pub wage_budget: i64,
+    /// Board season limit for transfer fees. Settlement posts cash; it does not
+    /// debit this scalar. Available room is the limit minus reserved
+    /// pending-registration fees minus net settled transfer-fee spend this season.
     pub transfer_budget: i64,
     pub season_income: i64,
     pub season_expenses: i64,
@@ -296,8 +299,7 @@ pub enum TrainingSchedule {
 }
 
 impl TrainingSchedule {
-    /// Returns true if the given weekday (chrono::Weekday) is a training day.
-    /// Mon=0, Tue=1, Wed=2, Thu=3, Fri=4, Sat=5, Sun=6
+    /// Weekdays follow [`crate::date::Day::weekday_from_monday`], with Monday at zero.
     pub fn is_training_day(&self, weekday_num: u32) -> bool {
         match self {
             // Intense: rest only on Sunday (6)

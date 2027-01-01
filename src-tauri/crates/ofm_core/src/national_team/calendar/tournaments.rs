@@ -2,38 +2,38 @@
 
 use super::immutable_bookings;
 use crate::{calendar_reconcile, game::Game, knockout_dates};
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::league::{CompetitionType, FixtureStatus, RescheduleReason};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A historical/scoped replay must not drag unrelated, earlier tournaments up to its own date.
 /// Their original dates still participate in conflict resolution, even if that adapter won't play them.
-pub(crate) fn settle_for_replay(game: &mut Game, day: NaiveDate) -> usize {
+pub(crate) fn settle_for_replay(game: &mut Game, day: Day) -> usize {
     let first = replay_first_day(game, day);
     settle_tournaments(game, first) + super::settle_friendlies(game, first)
 }
 
-fn replay_first_day(game: &Game, day: NaiveDate) -> NaiveDate {
+fn replay_first_day(game: &Game, day: Day) -> Day {
     game.competitions
         .iter()
         .filter(|c| c.kind == CompetitionType::InternationalNation)
         .flat_map(|c| &c.fixtures)
         .chain(game.national_teams.iter().flat_map(|n| &n.fixtures))
         .filter(|f| f.status == FixtureStatus::Scheduled)
-        .filter_map(|f| NaiveDate::parse_from_str(&f.date, "%Y-%m-%d").ok())
-        .fold(day, NaiveDate::min)
+        .filter_map(|f| Day::parse_lenient(&f.date))
+        .fold(day, Day::min)
 }
 
 /// Immutable matches keep their dates. Scheduled tournaments settle by the same numeric priority
 /// as club competitions (smaller wins), before lower-priority friendlies and club fixtures.
-pub(crate) fn settle_tournaments(game: &mut Game, first_day: NaiveDate) -> usize {
+pub(crate) fn settle_tournaments(game: &mut Game, first_day: Day) -> usize {
     settle_marking(game, first_day, |_| true)
 }
 
 /// Rollover retains publication history only for editions the player could already see.
 pub(crate) fn settle_tournaments_with_history(
     game: &mut Game,
-    first_day: NaiveDate,
+    first_day: Day,
     published: &BTreeSet<(String, String)>,
 ) -> usize {
     settle_marking(game, first_day, |m| {
@@ -52,7 +52,7 @@ pub(crate) fn published_tournament_fixtures(game: &Game) -> BTreeSet<(String, St
 /// Newly drawn fixtures were never shown; existing rivals still keep their postponement record.
 pub(crate) fn settle_drawn_tournaments(
     game: &mut Game,
-    day: NaiveDate,
+    day: Day,
     published: &BTreeSet<(String, String)>,
 ) -> usize {
     let first = replay_first_day(game, day);
@@ -61,7 +61,7 @@ pub(crate) fn settle_drawn_tournaments(
 
 fn settle_marking(
     game: &mut Game,
-    first_day: NaiveDate,
+    first_day: Day,
     was_shown: impl FnMut(&calendar_reconcile::Move) -> bool,
 ) -> usize {
     let plan = tournament_plan(game, first_day);
@@ -70,7 +70,7 @@ fn settle_marking(
     moved
 }
 
-fn tournament_plan(game: &Game, first_day: NaiveDate) -> calendar_reconcile::Plan {
+fn tournament_plan(game: &Game, first_day: Day) -> calendar_reconcile::Plan {
     let rounds = calendar_reconcile::round_index(&game.competitions);
     let mut fixtures: Vec<_> = game
         .competitions
@@ -105,7 +105,7 @@ fn tournament_plan(game: &Game, first_day: NaiveDate) -> calendar_reconcile::Pla
     }
     let mut plan = calendar_reconcile::Plan::default();
     for (competition, fixture) in fixtures {
-        let Ok(from) = NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d") else {
+        let Some(from) = Day::parse_lenient(&fixture.date) else {
             continue;
         };
         let earliest =
@@ -142,7 +142,7 @@ fn tournament_plan(game: &Game, first_day: NaiveDate) -> calendar_reconcile::Pla
 }
 
 // Completed feeders constrain a pre-seeded successor even outside the participant rest horizon.
-fn settled_history(game: &Game) -> BTreeMap<(&str, &str), NaiveDate> {
+fn settled_history(game: &Game) -> BTreeMap<(&str, &str), Day> {
     game.competitions
         .iter()
         .filter(|c| c.kind == CompetitionType::InternationalNation)
@@ -151,9 +151,7 @@ fn settled_history(game: &Game) -> BTreeMap<(&str, &str), NaiveDate> {
                 .iter()
                 .filter(|f| f.status != FixtureStatus::Scheduled)
                 .filter_map(|f| {
-                    NaiveDate::parse_from_str(&f.date, "%Y-%m-%d")
-                        .ok()
-                        .map(|date| ((c.id.as_str(), f.id.as_str()), date))
+                    Day::parse_lenient(&f.date).map(|date| ((c.id.as_str(), f.id.as_str()), date))
                 })
         })
         .collect()
@@ -163,8 +161,8 @@ fn settled_history(game: &Game) -> BTreeMap<(&str, &str), NaiveDate> {
 fn full_calendar_days(
     competition: &domain::league::League,
     fixture_id: &str,
-    per_day: &BTreeMap<(&str, NaiveDate), usize>,
-) -> BTreeSet<NaiveDate> {
+    per_day: &BTreeMap<(&str, Day), usize>,
+) -> BTreeSet<Day> {
     let limit = if competition.is_knockout_fixture(fixture_id) {
         Some(competition.rules.knockout_matches_per_day.max(1))
     } else if crate::world_cup::is_world_cup_finals(competition) {
@@ -185,8 +183,8 @@ fn full_calendar_days(
 pub(crate) fn settle_retained_calendar(
     game: &mut Game,
     published: &std::collections::BTreeSet<(String, String)>,
-) -> BTreeSet<NaiveDate> {
-    let first_day = game.clock.current_date.date_naive();
+) -> BTreeSet<Day> {
+    let first_day = game.clock.today();
     settle_tournaments_with_history(game, first_day, published);
     super::settle_friendlies(game, first_day);
     crate::national_team::international_blackout_around(game, first_day)

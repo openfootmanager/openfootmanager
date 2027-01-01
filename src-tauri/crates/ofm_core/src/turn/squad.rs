@@ -16,6 +16,21 @@ use std::collections::{HashMap, HashSet};
 // Domain → Engine conversion with starting XI / bench split
 // ---------------------------------------------------------------------------
 
+/// Match day and Sim Lab share this mapping. Every club style must have an explicit
+/// engine counterpart so a new style cannot silently become `Balanced`.
+pub fn domain_to_engine_play_style(style: &domain::team::PlayStyle) -> PlayStyle {
+    use domain::team::PlayStyle as ClubStyle;
+    match style {
+        ClubStyle::Balanced => PlayStyle::Balanced,
+        ClubStyle::Attacking => PlayStyle::Attacking,
+        ClubStyle::Defensive => PlayStyle::Defensive,
+        ClubStyle::Possession => PlayStyle::Possession,
+        ClubStyle::Counter => PlayStyle::Counter,
+        ClubStyle::HighPress => PlayStyle::HighPress,
+    }
+}
+
+#[cfg(test)]
 pub(crate) fn build_team_with_bench(game: &Game, team_id: &str) -> (TeamData, Vec<PlayerData>) {
     let club = crate::match_day_eligibility::club_players(&game.players, team_id);
     build_team_with_bench_from(game, team_id, &club, None)
@@ -33,14 +48,7 @@ pub(crate) fn build_team_with_bench_from(
     let (name, play_style, tactics) = match team {
         Some(t) => (
             t.name.clone(),
-            match t.play_style {
-                domain::team::PlayStyle::Attacking => PlayStyle::Attacking,
-                domain::team::PlayStyle::Defensive => PlayStyle::Defensive,
-                domain::team::PlayStyle::Possession => PlayStyle::Possession,
-                domain::team::PlayStyle::Counter => PlayStyle::Counter,
-                domain::team::PlayStyle::HighPress => PlayStyle::HighPress,
-                _ => PlayStyle::Balanced,
-            },
+            domain_to_engine_play_style(&t.play_style),
             domain_to_engine_tactics(&t.tactics_phase),
         ),
         None => (
@@ -216,26 +224,42 @@ pub(crate) fn reconcile_user_starting_xi(game: &mut Game, team_id: &str) {
         return;
     };
 
-    let (side, _) = build_team_with_bench(game, team_id);
-    let side_ids: Vec<String> = side.players.into_iter().map(|p| p.id).collect();
+    refill_saved_slots(game, team_id, saved, &benched_youth);
+}
+
+/// Saves `saved` as the user's eleven with each slot held by one of `gone`, who can no longer be
+/// picked, given to the player the match-day side fields there, or, when that is one of the other
+/// starters, to the best one for it who has no slot. Everyone else keeps his slot.
+pub(crate) fn refill_saved_slots(
+    game: &mut Game,
+    team_id: &str,
+    saved: Vec<String>,
+    gone: &HashSet<String>,
+) {
+    let Some(team) = game.teams.iter_mut().find(|t| t.id == team_id) else {
+        return;
+    };
+    team.starting_xi_ids.clone_from(&saved);
+    let club = crate::match_day_eligibility::club_players(&game.players, team_id);
+    let side = match_day_selection(game, team_id, &club, None);
     let mut lineup = saved.clone();
-    for (slot, id) in saved.iter().enumerate() {
-        if !benched_youth.contains(id) {
+    for (index, (id, slot)) in saved.iter().zip(&side.slots).enumerate() {
+        if !gone.contains(id) {
             continue;
         }
-        let replacement = side_ids
-            .get(slot)
-            .filter(|candidate| !lineup.contains(candidate))
-            .or_else(|| {
-                side_ids
-                    .iter()
-                    .find(|candidate| !lineup.contains(candidate))
-            });
+        let has_no_slot = |player: &&&domain::player::Player| !lineup.contains(&player.id);
+        let replacement = side.eleven.get(index).filter(has_no_slot).or_else(|| {
+            side.eleven
+                .iter()
+                .chain(&side.bench)
+                .filter(has_no_slot)
+                .max_by(|left, right| compare_for_the_slot(left, right, slot))
+        });
         if let Some(replacement) = replacement {
-            lineup[slot] = replacement.clone();
+            lineup[index].clone_from(&replacement.id);
         }
     }
-    lineup.retain(|id| !benched_youth.contains(id));
+    lineup.retain(|id| !gone.contains(id));
     if let Some(team) = game.teams.iter_mut().find(|t| t.id == team_id) {
         team.starting_xi_ids = lineup;
     }
@@ -376,13 +400,7 @@ fn select_starting_xi<'a>(
             .iter()
             .copied()
             .filter(|player| !used_ids.contains(&player.id))
-            .max_by(|left, right| {
-                compare_goalkeeper_fit(left, right, slot).then_with(|| {
-                    effective_rating_for_assignment(left, slot)
-                        .partial_cmp(&effective_rating_for_assignment(right, slot))
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                })
-            });
+            .max_by(|left, right| compare_for_the_slot(left, right, slot));
         if let Some(player) = best {
             used_ids.insert(player.id.clone());
             *chosen_slot = Some(player);
@@ -398,6 +416,19 @@ fn select_starting_xi<'a>(
     }
 
     chosen.into_iter().map(Option::unwrap).collect()
+}
+
+/// Who fills `slot` better today, in the saved eleven and in the side that kicks off alike.
+fn compare_for_the_slot(
+    left: &domain::player::Player,
+    right: &domain::player::Player,
+    slot: &DomainPosition,
+) -> std::cmp::Ordering {
+    compare_goalkeeper_fit(left, right, slot).then_with(|| {
+        effective_rating_for_assignment(left, slot)
+            .partial_cmp(&effective_rating_for_assignment(right, slot))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    })
 }
 
 /// A natural keeper covers the goalkeeper slot before outfield rating matters.
@@ -425,13 +456,7 @@ fn auto_select_starting_xi<'a>(
             .iter()
             .copied()
             .filter(|player| !used_ids.contains(&player.id))
-            .max_by(|left, right| {
-                compare_goalkeeper_fit(left, right, slot).then_with(|| {
-                    effective_rating_for_assignment(left, slot)
-                        .partial_cmp(&effective_rating_for_assignment(right, slot))
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                })
-            });
+            .max_by(|left, right| compare_for_the_slot(left, right, slot));
 
         let Some(player) = best_player else {
             break;
@@ -559,8 +584,7 @@ fn fixtures_due_soon(game: &Game) -> impl Iterator<Item = &domain::league::Fixtu
     // fixture seen twice cannot change an `any`.
     //
     // Every competition counts, followed or not: one calendar rule for every club (#869), as
-    // in training's matchday and taper. A dormant match is still settled by scoreline and costs
-    // no condition today, but it is a match the club plays.
+    // in training's matchday and taper.
     game.competitions
         .iter()
         .chain(game.league.iter())

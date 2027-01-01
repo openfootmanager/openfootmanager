@@ -14,13 +14,13 @@ vi.mock("../../i18n", () => ({
 vi.mock("../ui/ThemeToggle", () => ({ ThemeToggle: () => null }));
 vi.mock("../ui/Select", () => ({ Select: () => null }));
 
-function renderTopBar(issueCount: number, warningCount: number) {
+function renderTopBar(issueCount: number, warningCount: number, isBusy = false) {
   render(
     <WorldEditorTopBar
       packageName="Pkg"
       packageDir="/p"
       saveState="idle"
-      isBusy={false}
+      isBusy={isBusy}
       issueCount={issueCount}
       warningCount={warningCount}
       autoSave={false}
@@ -38,6 +38,15 @@ function renderTopBar(issueCount: number, warningCount: number) {
 }
 
 describe("WorldEditorTopBar findings", () => {
+  /** Given a busy editor, when actions are unavailable, then their labels remain at full opacity. */
+  it.each(["save", "validate"])("keeps the %s label readable while busy", (action) => {
+    renderTopBar(0, 0, true);
+    const button = screen.getByRole("button", { name: `worldEditor.${action}` });
+    expect(button).toBeDisabled();
+    expect(button.className).not.toContain("opacity-");
+    expect(button).toHaveClass("disabled:cursor-wait");
+  });
+
   // Given errors and warnings
   // When the top bar renders
   // Then the Validate button carries a red error count and a separate amber warning count.

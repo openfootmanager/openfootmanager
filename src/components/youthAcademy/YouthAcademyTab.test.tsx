@@ -1,10 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
-import type { GameStateData, PlayerData, StaffData, TeamData } from "../../store/gameStore";
+import type { GameStateData, PlayerData, StaffData } from "../../store/gameStore";
 import { useSettingsStore } from "../../store/settingsStore";
-import { createSeasonContext } from "../../test-utils/factories";
+import { createSeasonContext, createTeam } from "../../test-utils/factories";
 import { squadPageFor } from "../squad/SquadTab.testMocks";
 import YouthAcademyTab from "./YouthAcademyTab";
 import { i18nReady } from "../../i18n";
@@ -101,36 +102,6 @@ vi.mock("../TraitBadge", () => ({
 }));
 
 const mockedInvoke = vi.mocked(invoke);
-
-function createTeam(overrides: Partial<TeamData> = {}): TeamData {
-  return {
-    id: "team-1",
-    name: "Alpha FC",
-    short_name: "ALP",
-    country: "GB",
-    city: "London",
-    stadium_name: "Alpha Ground",
-    stadium_capacity: 30000,
-    finance: 500000,
-    manager_id: "manager-1",
-    reputation: 50,
-    wage_budget: 50000,
-    transfer_budget: 250000,
-    season_income: 0,
-    season_expenses: 0,
-    formation: "4-4-2",
-    play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
-    founded_year: 1900,
-    colors: { primary: "#000000", secondary: "#ffffff" },
-    starting_xi_ids: [],
-    form: [],
-    history: [],
-    ...overrides,
-  };
-}
 
 function createPlayer(overrides: Partial<PlayerData> = {}): PlayerData {
   return {
@@ -269,7 +240,7 @@ describe("YouthAcademyTab", () => {
     mockedInvoke.mockReset();
   });
 
-  it("renders the empty state when the squad has no youth players", async () => {
+  function renderEligibleSenior() {
     const player = createPlayer({
       id: "player-young-senior",
       full_name: "Senior Prospect",
@@ -282,7 +253,30 @@ describe("YouthAcademyTab", () => {
       return state;
     });
 
-    render(<YouthAcademyTab gameState={state} onSelectPlayer={vi.fn()} />);
+    const onSelectPlayer = vi.fn();
+    render(<YouthAcademyTab gameState={state} onSelectPlayer={onSelectPlayer} />);
+    return onSelectPlayer;
+  }
+
+  /** Given an eligible senior, when Tab reaches his name, then focus is visible and Enter opens his profile. */
+  it("shows keyboard focus on an eligible senior and opens the player", async () => {
+    const user = userEvent.setup();
+    const onSelectPlayer = renderEligibleSenior();
+    const button = await screen.findByRole("button", { name: "Senior Prospect" });
+
+    await user.tab();
+    expect(button).toHaveFocus();
+    expect(button).toHaveClass(
+      "focus-visible:ring-2",
+      "focus-visible:ring-focus",
+      "focus-visible:ring-offset-sunken",
+    );
+    await user.keyboard("{Enter}");
+    expect(onSelectPlayer).toHaveBeenCalledWith("player-young-senior");
+  });
+
+  it("renders the empty state when the squad has no youth players", async () => {
+    renderEligibleSenior();
 
     await waitFor(() => {
       expect(screen.getByText("No youth players")).toBeInTheDocument();

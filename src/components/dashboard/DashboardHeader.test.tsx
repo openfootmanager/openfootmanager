@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { MatchModeType } from "../../hooks/useAdvanceTime";
 import { resetPositionGroupsCache } from "../../hooks/usePositionGroups";
 import { getPositionGroups } from "../../services/positionService";
-import type { PlayerData, TeamData } from "../../store/gameStore";
+import type { PlayerData } from "../../store/gameStore";
+import { createTeam } from "../../test-utils/factories";
 import DashboardHeader, { type DashboardMatchModeMeta } from "./DashboardHeader";
 
 vi.mock("../../services/positionService", () => ({
@@ -25,6 +26,7 @@ vi.mock("react-i18next", () => ({
       if (key === "dashboard.saveGame") return "Save game";
       if (key === "common.save") return "Save";
       if (key === "dashboard.continue") return "Continue";
+      if (key === "endOfSeason.seasonComplete") return "Season Complete";
       if (key === "dashboard.matchModeMenu") return "Choose match mode";
       if (key === "common.back") return "Back";
       if (key === "squad.viewProfile") return "View profile";
@@ -42,36 +44,6 @@ vi.mock("../ui", async (importOriginal) => {
     ThemeToggle: () => <div data-testid="theme-toggle" />,
   };
 });
-
-function createTeam(overrides: Partial<TeamData> = {}): TeamData {
-  return {
-    id: "team-1",
-    name: "Alpha FC",
-    short_name: "ALP",
-    country: "GB",
-    city: "London",
-    stadium_name: "Alpha Ground",
-    stadium_capacity: 30000,
-    finance: 500000,
-    manager_id: "manager-1",
-    reputation: 50,
-    wage_budget: 50000,
-    transfer_budget: 250000,
-    season_income: 0,
-    season_expenses: 0,
-    formation: "4-4-2",
-    play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
-    founded_year: 1900,
-    colors: { primary: "#000000", secondary: "#ffffff" },
-    starting_xi_ids: [],
-    form: [],
-    history: [],
-    ...overrides,
-  };
-}
 
 function createPlayer(overrides: Partial<PlayerData> = {}): PlayerData {
   return {
@@ -334,6 +306,40 @@ function renderHeader(overrides: Partial<React.ComponentProps<typeof DashboardHe
     />,
   );
 }
+
+describe("DashboardHeader between jobs", () => {
+  /**
+   * Given a manager without a club
+   * When the season ends
+   * Then Continue is disabled and no match day shortcut is available.
+   */
+  it("stops a manager between jobs from continuing past season end", () => {
+    const onContinue = vi.fn();
+    renderHeader({ isUnemployed: true, seasonComplete: true, showContinueMenu: true, onContinue });
+
+    const button = screen.getByRole("button", { name: "Season Complete" });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(onContinue).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Choose match mode" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /continueMenu\.skipToMatchDay/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a manager without a club during the season
+   * When the manager clicks Continue
+   * Then the header requests the next day.
+   */
+  it("lets a manager between jobs continue during the season", () => {
+    const onContinue = vi.fn();
+    renderHeader({ isUnemployed: true, onContinue });
+
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(onContinue).toHaveBeenCalledOnce();
+  });
+});
 
 describe("DashboardHeader search", () => {
   /**

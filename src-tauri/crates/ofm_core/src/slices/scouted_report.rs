@@ -36,16 +36,13 @@ pub fn query_scouted_report(game: &Game, player_id: &str) -> Option<ScoutedRepor
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::Utc;
+    use domain::date::Day;
     use domain::manager::Manager;
 
     // Every game here has a season that starts on 1 August, after the rollover, so a test that
     // passes cannot be reading the season start.
     fn game_with_report(scouted_on: &str, last_rollover: Option<&str>) -> Game {
-        let clock = GameClock {
-            current_date: Utc::now(),
-            start_date: Utc::now(),
-        };
+        let clock = GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon().into());
         let manager = Manager::new(
             "m1".to_string(),
             "A".to_string(),

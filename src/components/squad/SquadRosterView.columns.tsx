@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 
 import { calcAge, getPlayerOvr } from "../../lib/helpers";
 import {
@@ -8,11 +8,14 @@ import {
   getContractRiskBadgeVariant,
 } from "../../lib/contractUtils";
 import { formatDate } from "../../lib/dateFormatting";
+import { attributeHeaders, type PlayerAttribute } from "../../lib/playerAttributes";
+import { ratingTierClass } from "../../lib/ratingTier";
 import type { RatingTier } from "../../services/squadService";
 import type { PlayerData } from "../../store/gameStore";
 import { traitsForLists } from "../../lib/playerKnowledge";
 import { TraitList } from "../TraitBadge";
 import {
+  MoraleValue,
   Badge,
   ConditionMeter,
   CountryFlag,
@@ -30,6 +33,8 @@ interface SquadColumnContext {
   riskLevelOf: (playerId: string) => ContractRiskLevel;
   /** The natural position and alternates, with where a starter is deployed: the roster's own. */
   renderPositions: (player: PlayerData) => ReactNode;
+  /** The attributes the user wants beside the rating. */
+  attributes: readonly PlayerAttribute[];
 }
 
 /** A column the roster sorts by: its key is the sort key, so a header asks for that sort. */
@@ -99,24 +104,67 @@ function ContractCell({ player, context }: { player: PlayerData; context: SquadC
   );
 }
 
+function rosterHeaders(t: TFunction) {
+  const pos = t("squad.pos");
+  // The default table needs no attribute translations, even on its first render.
+  let names: ReturnType<typeof attributeHeaders> | undefined;
+  return {
+    jersey: t("squad.jerseyNumber"),
+    jerseyLabel: t("squad.jerseyNumberFull"),
+    name: t("common.name"),
+    pos,
+    traits: t("squad.traits"),
+    age: t("common.age"),
+    condition: t("common.condition"),
+    morale: t("common.morale"),
+    ovr: t("common.ovr"),
+    contract: t("common.contract"),
+    attribute(key: PlayerAttribute) {
+      names ??= attributeHeaders(t, [pos]);
+      return names[key];
+    },
+  };
+}
+
+function attributeColumn(
+  attribute: PlayerAttribute,
+  heading: Pick<SquadColumn, "header" | "headerLabel">,
+  tierOf: SquadColumnContext["tierOf"],
+): SquadColumn {
+  return {
+    key: attribute,
+    ...heading,
+    numeric: true,
+    sortable: true,
+    drawer: true,
+    cell: ({ attributes }) => (
+      <span className={ratingTierClass(tierOf(attributes[attribute]), "text")}>
+        {attributes[attribute]}
+      </span>
+    ),
+  };
+}
+
 /**
  * The roster's columns, as table C draws them. Traits, age, morale and the contract fold into a
- * row's details in a narrow window; the number, name, positions, condition and rating stay.
+ * row's details in a narrow window, and so do the chosen attributes that do not fit
+ * (`SquadRosterTable`); the number, name, positions, condition and rating stay.
  */
-export function squadRosterColumns(context: SquadColumnContext): SquadColumn[] {
-  const { t, tierOf, renderPositions } = context;
+export function useSquadRosterColumns(context: SquadColumnContext): SquadColumn[] {
+  const { t, language, tierOf, renderPositions, attributes } = context;
+  const headers = useMemo(() => rosterHeaders(t), [t, language]);
   return [
     {
       key: "jersey",
-      header: t("squad.jerseyNumber"),
-      headerLabel: t("squad.jerseyNumberFull"),
+      header: headers.jersey,
+      headerLabel: headers.jerseyLabel,
       numeric: true,
       sortable: true,
       cell: (player) => player.jersey_number ?? "—",
     },
     {
       key: "name",
-      header: t("common.name"),
+      header: headers.name,
       primary: true,
       sortable: true,
       cell: (player) => (
@@ -126,10 +174,10 @@ export function squadRosterColumns(context: SquadColumnContext): SquadColumn[] {
         </span>
       ),
     },
-    { key: "pos", header: t("squad.pos"), sortable: true, cell: renderPositions },
+    { key: "pos", header: headers.pos, sortable: true, cell: renderPositions },
     {
       key: "traits",
-      header: t("squad.traits"),
+      header: headers.traits,
       drawer: true,
       cell: (player) => (
         <TraitList traits={traitsForLists(player.traits || [])} size="xs" max={2} oneLine />
@@ -137,7 +185,7 @@ export function squadRosterColumns(context: SquadColumnContext): SquadColumn[] {
     },
     {
       key: "age",
-      header: t("common.age"),
+      header: headers.age,
       numeric: true,
       sortable: true,
       drawer: true,
@@ -145,7 +193,7 @@ export function squadRosterColumns(context: SquadColumnContext): SquadColumn[] {
     },
     {
       key: "condition",
-      header: t("common.condition"),
+      header: headers.condition,
       sortable: true,
       cell: (player) => (
         <ConditionMeter value={player.condition} status={player.condition_status} />
@@ -153,24 +201,25 @@ export function squadRosterColumns(context: SquadColumnContext): SquadColumn[] {
     },
     {
       key: "morale",
-      header: t("common.morale"),
+      header: headers.morale,
       numeric: true,
       sortable: true,
       drawer: true,
-      cell: (player) => player.morale,
+      cell: (player) => <MoraleValue value={player.morale} hasVisibleLabel />,
     },
     {
       key: "ovr",
-      header: t("common.ovr"),
+      header: headers.ovr,
       sortable: true,
       cell: (player) => {
         const ovr = getPlayerOvr(player);
         return <RatingChip value={ovr} tier={tierOf(ovr)} />;
       },
     },
+    ...attributes.map((key) => attributeColumn(key, headers.attribute(key), tierOf)),
     {
       key: "contract",
-      header: t("common.contract"),
+      header: headers.contract,
       sortable: true,
       drawer: true,
       cell: (player) => <ContractCell player={player} context={context} />,

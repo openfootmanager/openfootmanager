@@ -35,8 +35,13 @@ pub(crate) fn operation() -> MutexGuard<'static, ()> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// Whether a match is open, being played or waiting for its result to be recorded.
+pub(crate) fn match_is_open(state: &StateManager) -> bool {
+    state.with_live_match(|_| ()).is_some()
+}
+
 pub(crate) fn ensure_idle(state: &StateManager) -> Result<(), String> {
-    if state.with_live_match(|_| ()).is_some() {
+    if match_is_open(state) {
         Err("be.error.liveMatch.inProgress".to_string())
     } else {
         Ok(())
@@ -56,7 +61,7 @@ pub(crate) fn player_role_operation<T>(
     write: impl FnOnce() -> Result<T, String>,
 ) -> Result<T, String> {
     let _operation = operation();
-    if state.with_live_match(|_| ()).is_none() {
+    if !match_is_open(state) {
         return write();
     }
     let before = state.get_game(|game| {

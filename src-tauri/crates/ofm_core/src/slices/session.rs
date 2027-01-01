@@ -88,7 +88,7 @@ pub fn project_session(game: &Game) -> SessionState {
         unread_news_count: {
             // Don't count future-dated articles (e.g. a World Cup kickoff dated
             // at kickoff) — they aren't shown in the feed until their day.
-            let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+            let today = game.clock.today().to_iso();
             game.news
                 .iter()
                 .filter(|a| !a.read && crate::slices::news::article_is_visible(&a.date, &today))
@@ -102,10 +102,7 @@ pub fn project_session(game: &Game) -> SessionState {
 fn build_user_competition(game: &Game) -> Option<UserCompetitionSummary> {
     let team_id = game.manager.team_id.as_deref()?;
 
-    let comp = game
-        .competitions
-        .iter()
-        .find(|c| c.participant_ids.iter().any(|id| id == team_id))?;
+    let comp = &game.competitions[game.user_competition_index()?];
 
     let team_name_map: BTreeMap<&str, &str> = game
         .teams
@@ -174,7 +171,7 @@ mod tests {
     use super::*;
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::Utc;
+    use domain::date::Day;
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry};
     use domain::manager::Manager;
     use domain::message::InboxMessage;
@@ -182,10 +179,7 @@ mod tests {
     use domain::team::Team;
 
     fn make_clock() -> GameClock {
-        GameClock {
-            current_date: Utc::now(),
-            start_date: Utc::now(),
-        }
+        GameClock::new(Day::from_ymd(2025, 8, 18).unwrap().noon().into())
     }
 
     fn make_manager(team_id: Option<&str>) -> Manager {
@@ -300,9 +294,8 @@ mod tests {
 
     #[test]
     fn session_unread_news_excludes_future_dated_articles() {
-        use chrono::TimeZone;
         let mut game = make_game_with_team();
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 2, 15, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 2, 15).unwrap().noon().into();
         game.news = vec![
             news_article("past-unread", "2026-02-10", false),
             news_article("today-unread", "2026-02-15T08:00:00+00:00", false),
@@ -325,6 +318,34 @@ mod tests {
         assert_eq!(session.manager.team_id, Some("t1".to_string()));
         assert!(session.team.is_some());
         assert_eq!(session.team.as_ref().unwrap().id, "t1");
+    }
+
+    /// Given a cup before the league, when the session is read, then it shows the league.
+    #[test]
+    fn the_session_shows_the_clubs_league_before_its_cup() {
+        let mut game = make_game_with_team();
+        game.competitions.insert(
+            0,
+            League {
+                id: "cup".into(),
+                kind: domain::league::CompetitionType::Cup,
+                participant_ids: vec!["t1".into()],
+                ..Default::default()
+            },
+        );
+        let session = project_session(&game);
+        assert_eq!(session.user_competition.unwrap().competition_id, "league1");
+    }
+
+    /// Given a club listed only in the league table, when the session opens, then it finds the league.
+    #[test]
+    fn the_session_finds_a_club_by_its_standing() {
+        let mut game = make_game_with_team();
+        game.competitions[0].participant_ids.clear();
+
+        let session = project_session(&game);
+
+        assert_eq!(session.user_competition.unwrap().competition_id, "league1");
     }
 
     #[test]

@@ -1,7 +1,10 @@
 use crate::game::Game;
-use domain::league::{Fixture, FixtureCompetition, FixtureStatus};
+use crate::national_team::INTERNATIONAL_FRIENDLY_COMPETITION_ID;
+use crate::slices::player_names::{PlayerNameEntry, retired_names};
+use domain::league::{CompactMatchReport, Fixture, FixtureCompetition, FixtureStatus};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use ts_rs::TS;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct ScheduleQuery {
@@ -63,13 +66,75 @@ pub struct ScheduleSlice {
     pub next_user_match_date: Option<String>,
 }
 
+/// A match's report, with the names of the players in it who have retired since, by player id. The
+/// season's end retires players while other leagues still play, and then the game a screen holds has
+/// nobody by that id.
+#[derive(Debug, PartialEq, Serialize, TS)]
+pub struct NamedMatchReport {
+    pub report: CompactMatchReport,
+    pub retired_player_names: BTreeMap<String, PlayerNameEntry>,
+}
+
+/// The report of one match, by the competition it belongs to and its own id. The game a screen holds
+/// carries only the user's own matches' reports (`crate::wire`), so another match's is read here.
+/// `Ok(None)` is a match with none: not played yet, or its score never came from a played match.
+pub fn query_match_report(
+    game: &Game,
+    competition_id: &str,
+    fixture_id: &str,
+) -> Result<Option<NamedMatchReport>, String> {
+    let fixture = fixture_in(game, competition_id, fixture_id)?;
+    let report = fixture
+        .result
+        .as_ref()
+        .and_then(|result| result.report.as_ref());
+    Ok(report.map(|report| NamedMatchReport {
+        report: report.clone(),
+        retired_player_names: retired_names(game, &player_ids_in(report)),
+    }))
+}
+
+fn player_ids_in(report: &CompactMatchReport) -> BTreeSet<&str> {
+    report
+        .events
+        .iter()
+        .flat_map(|event| [&event.player_id, &event.secondary_player_id])
+        .flatten()
+        .map(String::as_str)
+        .collect()
+}
+
+/// National friendlies are in no competition of the game: each is kept by its home side.
+fn fixture_in<'a>(
+    game: &'a Game,
+    competition_id: &str,
+    fixture_id: &str,
+) -> Result<&'a Fixture, String> {
+    let is_wanted = |fixture: &&Fixture| fixture.id == fixture_id;
+    let fixture = if competition_id == INTERNATIONAL_FRIENDLY_COMPETITION_ID {
+        game.national_teams
+            .iter()
+            .flat_map(|team| &team.fixtures)
+            .find(is_wanted)
+    } else {
+        game.competitions_in_play()
+            .iter()
+            .find(|competition| competition.id == competition_id)
+            .ok_or("be.error.competitionNotFound")?
+            .fixtures
+            .iter()
+            .find(is_wanted)
+    };
+    fixture.ok_or_else(|| "be.error.liveMatch.fixtureNotFound".to_string())
+}
+
 pub fn query_schedule(game: &Game, query: &ScheduleQuery) -> Option<ScheduleSlice> {
     let competition = game
         .competitions
         .iter()
         .find(|c| c.id == query.competition_id)?;
 
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let user_team_id = game.manager.team_id.as_deref().unwrap_or("");
 
     let team_name: BTreeMap<&str, &str> = game
@@ -234,7 +299,11 @@ fn project_fixture(fixture: &Fixture, team_name: &BTreeMap<&str, &str>) -> Fixtu
 mod tests {
     use super::*;
     use crate::game::Game;
-    use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, MatchResult};
+    use domain::league::{
+        CompactMatchEvent, Fixture, FixtureCompetition, FixtureStatus, League, MatchResult,
+    };
+    use domain::player::{Player, Position};
+    use domain::retired_player::RetiredPlayer;
 
     fn make_fixture(
         id: &str,
@@ -436,12 +505,13 @@ mod tests {
                 home_penalties: None,
                 away_penalties: None,
                 expected_points: None,
+                unplayed: None,
             }),
         }
     }
 
     fn make_game(fixtures: Vec<Fixture>, today: &str, user_team: &str) -> Game {
-        use chrono::DateTime;
+        use domain::date::Moment;
         use domain::manager::Manager;
         use domain::team::Team;
 
@@ -453,9 +523,8 @@ mod tests {
             ..Default::default()
         };
 
-        let start: DateTime<chrono::Utc> =
-            format!("{today}T00:00:00Z").parse().expect("valid date");
-        let clock = crate::clock::GameClock::new(start);
+        let start: Moment = format!("{today}T00:00:00Z").parse().expect("valid date");
+        let clock = crate::clock::GameClock::new(start.into());
 
         let mut manager = Manager::new(
             "mgr-1".to_string(),
@@ -489,6 +558,26 @@ mod tests {
         game.competitions = vec![competition];
         game.sync_legacy_league();
         game
+    }
+
+    /// Given a match scheduled today, when the clock reaches noon, then the match is still next.
+    #[test]
+    fn a_match_scheduled_today_is_still_next_at_noon() {
+        let fixtures = vec![make_fixture(
+            "f1",
+            1,
+            "2024-02-29",
+            "user-team",
+            "other-team",
+            FixtureStatus::Scheduled,
+        )];
+        let mut game = make_game(fixtures, "2024-02-29", "user-team");
+        game.clock.current_date = game.clock.today().noon().into();
+        let query = ScheduleQuery {
+            competition_id: "league-1".into(),
+        };
+        let slice = query_schedule(&game, &query).unwrap();
+        assert_eq!(slice.next_user_match_date.as_deref(), Some("2024-02-29"));
     }
 
     #[test]
@@ -698,5 +787,234 @@ mod tests {
         let fixture = &slice.upcoming_groups[0].fixtures[0];
         assert_eq!(fixture.home_team_name, "User FC");
         assert_eq!(fixture.away_team_name, "Other FC");
+    }
+
+    /// Given a played match with a report, one with a score and no report, and one to come
+    /// When each match's report is asked for
+    /// Then the first is answered with it and the other two with none
+    #[test]
+    fn a_matchs_report_is_read_by_its_competition_and_id() {
+        let mut game = make_game(
+            vec![
+                make_completed_fixture("f1", 1, "2026-08-15", "a", "b", 2, 1),
+                make_completed_fixture("f2", 1, "2026-08-15", "c", "d", 0, 0),
+                make_fixture("f3", 2, "2026-08-22", "b", "a", FixtureStatus::Scheduled),
+            ],
+            "2026-08-15",
+            "user-team",
+        );
+        let report = CompactMatchReport {
+            total_minutes: 94,
+            ..Default::default()
+        };
+        game.competitions[0].fixtures[0]
+            .result
+            .as_mut()
+            .unwrap()
+            .report = Some(report.clone());
+
+        let report_of = |fixture_id| query_match_report(&game, "league-1", fixture_id);
+
+        assert_eq!(
+            report_of("f1"),
+            Ok(Some(NamedMatchReport {
+                report,
+                retired_player_names: BTreeMap::new(),
+            }))
+        );
+        assert_eq!(report_of("f2"), Ok(None));
+        assert_eq!(report_of("f3"), Ok(None));
+    }
+
+    fn player(id: &str, name: &str) -> Player {
+        Player::new(
+            id.to_string(),
+            format!("{name} (match)"),
+            name.to_string(),
+            "1988-01-01".to_string(),
+            "England".to_string(),
+            Position::Midfielder,
+            crate::test_support::uniform_attributes(60),
+        )
+    }
+
+    /// A match "f1" in which "scorer" scored from a pass of "assister" and "booked" was booked.
+    fn game_with_a_goal_and_a_booking() -> Game {
+        let event =
+            |event_type: &str, player_id: &str, secondary: Option<&str>| CompactMatchEvent {
+                minute: 14,
+                event_type: event_type.to_string(),
+                side: "Home".to_string(),
+                player_id: Some(player_id.to_string()),
+                secondary_player_id: secondary.map(str::to_string),
+            };
+        let mut played = make_completed_fixture("f1", 1, "2026-08-15", "a", "b", 1, 0);
+        played.result.as_mut().unwrap().report = Some(CompactMatchReport {
+            events: vec![
+                event("Goal", "scorer", Some("assister")),
+                event("YellowCard", "booked", None),
+            ],
+            ..Default::default()
+        });
+        make_game(vec![played], "2026-08-15", "user-team")
+    }
+
+    fn retire(game: &mut Game, id: &str, name: &str) {
+        game.retired_players.push(RetiredPlayer::from_player(
+            &player(id, name),
+            "2026-08-15",
+            2026,
+        ));
+    }
+
+    /// The full names that come with the report of "f1", by player id.
+    fn retired_names_with_the_report(game: &Game) -> Vec<(String, String)> {
+        query_match_report(game, "league-1", "f1")
+            .unwrap()
+            .expect("the match has a report")
+            .retired_player_names
+            .into_iter()
+            .map(|(id, name)| (id, name.full_name))
+            .collect()
+    }
+
+    /// Given a match whose scorer, assister and booked player have all retired since, and a retired
+    ///       player who was not in it
+    /// When its report is asked for
+    /// Then the three come with it by name, and the fourth does not
+    #[test]
+    fn a_report_comes_with_the_names_of_its_retired_players() {
+        let mut game = game_with_a_goal_and_a_booking();
+        retire(&mut game, "scorer", "Sam Scorer");
+        retire(&mut game, "assister", "Ada Assister");
+        retire(&mut game, "booked", "Bo Booked");
+        retire(&mut game, "elsewhere", "Eli Elsewhere");
+
+        let expected = [
+            ("assister", "Ada Assister"),
+            ("booked", "Bo Booked"),
+            ("scorer", "Sam Scorer"),
+        ]
+        .map(|(id, name)| (id.to_string(), name.to_string()));
+        assert_eq!(retired_names_with_the_report(&game), expected);
+    }
+
+    /// Given a match whose scorer has retired since and whose assister still plays
+    /// When its report is asked for
+    /// Then only the scorer's name comes with it: the screens have the assister's
+    #[test]
+    fn a_report_does_not_name_a_player_still_in_the_game() {
+        let mut game = game_with_a_goal_and_a_booking();
+        retire(&mut game, "scorer", "Sam Scorer");
+        game.players.push(player("assister", "Ada Assister"));
+
+        assert_eq!(
+            retired_names_with_the_report(&game),
+            [("scorer".to_string(), "Sam Scorer".to_string())]
+        );
+    }
+
+    /// Given a career with one competition
+    /// When the report of a match in another competition, and of an unknown match, is asked for
+    /// Then each is refused with a key that says which of the two is unknown
+    #[test]
+    fn an_unknown_matchs_report_is_refused() {
+        let game = make_game(vec![], "2026-08-15", "user-team");
+
+        assert_eq!(
+            query_match_report(&game, "cup", "f1"),
+            Err("be.error.competitionNotFound".to_string())
+        );
+        assert_eq!(
+            query_match_report(&game, "league-1", "f1"),
+            Err("be.error.liveMatch.fixtureNotFound".to_string())
+        );
+    }
+
+    /// Given a career that holds its league only in the legacy mirror
+    /// When a match's report is asked for
+    /// Then the mirror answers it
+    #[test]
+    fn a_legacy_careers_match_report_is_read_from_its_one_league() {
+        let mut game = make_game(
+            vec![make_completed_fixture(
+                "f1",
+                1,
+                "2026-08-15",
+                "a",
+                "b",
+                2,
+                1,
+            )],
+            "2026-08-15",
+            "user-team",
+        );
+        game.league = game.competitions.pop();
+
+        assert_eq!(query_match_report(&game, "league-1", "f1"), Ok(None));
+    }
+
+    /// Given a career whose list of competitions holds only a cup, and a legacy mirror that holds
+    ///       another league
+    /// When the report of a match in that league is asked for
+    /// Then the league is unknown: the mirror answers only for a career with no list
+    #[test]
+    fn the_mirror_answers_no_report_beside_a_list_of_competitions() {
+        let mut game = make_game(vec![], "2026-08-15", "user-team");
+        let mut mirrored = game.competitions[0].clone();
+        let mut played = make_completed_fixture("f1", 1, "2026-08-15", "a", "b", 2, 1);
+        played.result.as_mut().unwrap().report = Some(CompactMatchReport::default());
+        mirrored.fixtures = vec![played];
+        game.league = Some(mirrored);
+        game.competitions[0].id = "cup".to_string();
+
+        assert_eq!(
+            query_match_report(&game, "league-1", "f1"),
+            Err("be.error.competitionNotFound".to_string())
+        );
+    }
+
+    /// A career with one national friendly, "ntf-1", played and without a report.
+    fn game_with_a_national_friendly() -> Game {
+        let mut friendly = make_completed_fixture("ntf-1", 1, "2026-08-15", "nt-br", "nt-ar", 1, 0);
+        friendly.competition_id = INTERNATIONAL_FRIENDLY_COMPETITION_ID.to_string();
+        friendly.competition = FixtureCompetition::InternationalNation;
+        let mut game = make_game(vec![], "2026-08-15", "user-team");
+        game.national_teams = vec![domain::national_team::NationalTeam {
+            id: "nt-br".to_string(),
+            fixtures: vec![friendly],
+            ..Default::default()
+        }];
+        game
+    }
+
+    /// Given a national friendly, which its home side keeps and no competition of the game holds
+    /// When its report is asked for
+    /// Then the match is known and has none
+    #[test]
+    fn a_national_friendly_has_no_report() {
+        assert_eq!(
+            query_match_report(
+                &game_with_a_national_friendly(),
+                INTERNATIONAL_FRIENDLY_COMPETITION_ID,
+                "ntf-1"
+            ),
+            Ok(None)
+        );
+    }
+
+    /// Given a career with one national friendly
+    /// When the report of another is asked for
+    /// Then the match is the unknown one, not the competition
+    #[test]
+    fn an_unknown_national_friendly_is_an_unknown_match() {
+        assert_eq!(
+            query_match_report(
+                &game_with_a_national_friendly(),
+                INTERNATIONAL_FRIENDLY_COMPETITION_ID,
+                "ntf-2"
+            ),
+            Err("be.error.liveMatch.fixtureNotFound".to_string())
+        );
     }
 }

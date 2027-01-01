@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 
 import { fetchRetiredPlayer } from "../../services/retireesService";
-import type { PlayerData } from "../../store/types";
+import type { GamePlayerData } from "../../store/types";
 
 /**
  * A retired player who is no longer in the roster. Pass `null` when the player is
  * already in the roster, or when nobody is selected: nothing is fetched then.
  */
-export function useRetiredPlayer(playerId: string | null): PlayerData | null {
-  const [loaded, setLoaded] = useState<PlayerData | null>(null);
+export function useRetiredPlayer(playerId: string | null): GamePlayerData | null {
+  const [loaded, setLoaded] = useState<GamePlayerData | null>(null);
 
   useEffect(() => {
     if (playerId === null) return;

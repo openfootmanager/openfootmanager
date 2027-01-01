@@ -1,4 +1,4 @@
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::manager::Manager;
 use domain::player::{Player, PlayerAttributes, Position};
 use domain::staff::{Staff, StaffAttributes, StaffRole};
@@ -87,7 +87,7 @@ fn make_youth_assignment(id: &str, scout_id: &str) -> YouthScoutingAssignment {
 }
 
 fn make_game(staff: Vec<Staff>) -> Game {
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().midnight().into());
     let manager = Manager::new(
         "m".to_string(),
         "M".to_string(),

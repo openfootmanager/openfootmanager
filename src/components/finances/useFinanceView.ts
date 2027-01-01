@@ -208,6 +208,7 @@ export function useFinanceView({
     handleUpgradeFacility,
     handleReallocateBoardEnvelopes,
     reallocationFeedback,
+    availableTransferBudget: previewsCurrent ? financeSnapshot.availableTransferBudget : null,
     raiseWagePreview: recoveryPreviews?.raiseWage ?? null,
     raiseTransferPreview: recoveryPreviews?.raiseTransfer ?? null,
     roster,

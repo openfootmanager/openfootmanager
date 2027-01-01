@@ -85,6 +85,32 @@ pub(crate) fn natural_eleven(
         .collect()
 }
 
+/// Fifteen seniors for `club_id`, the squad floor's number in each group, with room to grow: a
+/// natural eleven rated 65 named `{club_id}-xi0..10`, and a spare per group rated 60 named
+/// `{club_id}-spare0..3`.
+pub(crate) fn squad_of_fifteen(club_id: &str) -> Vec<domain::player::Player> {
+    use domain::player::Position;
+    let spares = [
+        Position::Goalkeeper,
+        Position::Defender,
+        Position::Midfielder,
+        Position::Forward,
+    ];
+    let mut squad = natural_eleven(&format!("{club_id}-xi"), club_id, 65);
+    for (index, position) in spares.into_iter().enumerate() {
+        squad.push(rated_player(
+            &format!("{club_id}-spare{index}"),
+            club_id,
+            position,
+            60,
+        ));
+    }
+    for player in &mut squad {
+        player.potential = 95;
+    }
+    squad
+}
+
 /// A game on 1 Sep 2026 whose user manages club "user"; every other club is the AI's.
 pub(crate) fn game_with_user_at_user(
     teams: Vec<domain::team::Team>,
@@ -106,4 +132,26 @@ pub(crate) fn game_with_user_at_user(
             .unwrap_or_default(),
     );
     crate::game::Game::new(clock, manager, teams, players, vec![], vec![])
+}
+
+/// A World Cup still to be played from `kickoff`, with these players in one of its squads.
+pub(crate) fn pick_for_a_world_cup(
+    game: &mut crate::game::Game,
+    player_ids: &[&str],
+    kickoff: domain::date::Day,
+) {
+    let mut nation =
+        domain::national_team::NationalTeam::new("nt".into(), "nt".into(), "NT".into(), None);
+    nation.squad_player_ids = player_ids.iter().map(|id| id.to_string()).collect();
+    game.national_teams.push(nation);
+    let mut cup = crate::schedule::generate_league(
+        "World Cup",
+        kickoff.year() as u32,
+        &["nt".into(), "other".into()],
+        kickoff.midnight(),
+    );
+    cup.id = format!("world-cup-{}", kickoff.year());
+    cup.kind = domain::league::CompetitionType::InternationalNation;
+    cup.scope = domain::league::CompetitionScope::International;
+    game.competitions.push(cup);
 }

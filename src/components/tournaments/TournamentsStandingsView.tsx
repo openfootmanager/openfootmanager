@@ -8,7 +8,7 @@ import TournamentsPreseasonNote from "./TournamentsPreseasonNote";
 import { localizedRoundName } from "./TournamentsTab.helpers";
 import type { TournamentsTeamLookup } from "./teamLookup";
 import { competitionDisplayName } from "../../lib/competitionName";
-import { Card, CardBody } from "../ui";
+import { Card, CardBody, StandingsLegend } from "../ui";
 import type { LeagueData, StandingData } from "../../store/gameStore";
 
 type Group = NonNullable<LeagueData["groups"]>[number];
@@ -21,7 +21,6 @@ interface TournamentsStandingsViewProps {
   knockoutRounds: KnockoutRound[];
   isKnockout: boolean;
   isPreseason: boolean;
-  zones: { promotionSlots: number; relegationSlots: number };
   teams: TournamentsTeamLookup;
 }
 
@@ -38,7 +37,6 @@ export default function TournamentsStandingsView({
   knockoutRounds,
   isKnockout,
   isPreseason,
-  zones,
   teams,
 }: TournamentsStandingsViewProps) {
   const { t } = useTranslation();
@@ -117,24 +115,9 @@ export default function TournamentsStandingsView({
           variant="full"
           teams={teams}
           testIdPrefix="tournaments-standing"
-          zones={zones}
+          zones={league.zones}
         />
-        {(zones.promotionSlots > 0 || zones.relegationSlots > 0) && (
-          <div className="flex gap-5 border-t border-gray-100 px-4 py-2.5 text-xs text-gray-500 dark:border-navy-600 dark:text-gray-400">
-            {zones.promotionSlots > 0 && (
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-primary-500" />
-                {t("schedule.promotionZone")}
-              </span>
-            )}
-            {zones.relegationSlots > 0 && (
-              <span className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-red-500" />
-                {t("schedule.relegationZone")}
-              </span>
-            )}
-          </div>
-        )}
+        <StandingsLegend zones={league.zones} />
       </div>
     </Card>
   );

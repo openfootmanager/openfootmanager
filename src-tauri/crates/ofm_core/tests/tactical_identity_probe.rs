@@ -48,7 +48,7 @@
 //! still matters at this spread; re-run before using it for further calibration.
 //! Unifying the match paths would also re-price every blueprint.
 
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry};
 use domain::manager::Manager;
 use domain::player::{Player, PlayerAttributes, Position};
@@ -167,7 +167,7 @@ fn make_club(id: &str, style: &PlayStyle) -> Team {
 
 /// One world, one fixture per day, `matches` of them — home always `home_style`.
 fn build_world(home_style: &PlayStyle, away_style: &PlayStyle, matches: usize) -> Game {
-    let start = Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap();
+    let start = Day::from_ymd(2025, 6, 16).unwrap().noon();
     let (home_id, away_id) = ("home", "away");
 
     let mut players = make_squad(home_id);
@@ -177,9 +177,7 @@ fn build_world(home_style: &PlayStyle, away_style: &PlayStyle, matches: usize) -
         .map(|day| Fixture {
             id: format!("m{day}"),
             matchday: day as u32 + 1,
-            date: (start + chrono::Duration::days(day as i64))
-                .format("%Y-%m-%d")
-                .to_string(),
+            date: start.day().add_days(day as i64).to_iso(),
             home_team_id: home_id.to_string(),
             away_team_id: away_id.to_string(),
             competition: FixtureCompetition::League,
@@ -215,7 +213,7 @@ fn build_world(home_style: &PlayStyle, away_style: &PlayStyle, matches: usize) -
     };
 
     let mut game = Game::new(
-        GameClock::new(start),
+        GameClock::at(start),
         manager,
         vec![
             make_club(home_id, home_style),

@@ -3,6 +3,7 @@
 //! announcement message.
 
 use super::*;
+use crate::player_knowledge::VisibleExpectedWage;
 
 pub fn project_free_agent_contract_impact(
     game: &Game,
@@ -20,17 +21,27 @@ pub fn project_free_agent_contract_impact(
     ))
 }
 
-/// The terms the manager's first offer to a free agent starts from: the wage he expects from the
-/// manager's club, for the years a player his age expects. Never under the wage that would insult
-/// him, which is a share of what he expects (the maintainer's ruling, 29 Oct 2026); the manager
-/// may still offer less and take the risk. The screen asks for these rather than working out a
-/// wage or a length of its own.
+/// What a free agent would ask of the manager's club, as far as the club can tell: a range until it
+/// holds a current scout report on him.
+pub fn free_agent_expected_wage(
+    game: &Game,
+    player_id: &str,
+) -> Result<VisibleExpectedWage, String> {
+    let team = managed_team(game)?;
+    let player = free_agent(game, player_id)?;
+    Ok(visible_expected_wage(game, player, team))
+}
+
+/// The terms the manager's first offer to a free agent starts from: the wage he expects as far as
+/// the club can tell, or the middle of a range ([`opening_wage`]), for the years a player his age
+/// expects. A player who improved since the report can ask for more, but [`offer_free_agent_contract`] never takes this
+/// wage as an insult.
 pub fn free_agent_opening_offer(game: &Game, player_id: &str) -> Result<RenewalOffer, String> {
     let team = managed_team(game)?;
     let player = free_agent(game, player_id)?;
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     Ok(RenewalOffer {
-        weekly_wage: expected_wage(player, team, today),
+        weekly_wage: opening_wage(game, player, team),
         contract_years: expected_contract_years(player, today),
     })
 }
@@ -63,14 +74,19 @@ pub fn offer_free_agent_contract(
     let team = managed_team(game)?.clone();
     let player_index = free_agent_index(game, player_id)?;
 
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     let cooled_off = cool_stale_renewal_session(&mut game.players[player_index], current_date);
-    let today = current_date.format("%Y-%m-%d").to_string();
+    let today = current_date.to_iso();
     let round = next_renewal_round(&game.players[player_index], Some(today.as_str()));
     let expected_wage = expected_wage(&game.players[player_index], &team, current_date);
     let expected_years = expected_contract_years(&game.players[player_index], current_date);
-    let reference_wage = reference_player_wage(&game.players[player_index]);
+    let reference_wage = reference_player_wage(&game.players[player_index], current_date);
     let minimum_wage = minimum_acceptable_wage(reference_wage).min(expected_wage);
+    // The first offer the game itself suggests must not end the talks (the maintainer's ruling, 29 Oct
+    // 2026), however much more than his report he asks today.
+    let suggested_wage = opening_wage(game, &game.players[player_index], &team);
+    let is_insulting = offer.weekly_wage < suggested_wage
+        && is_insulting_wage_offer(expected_wage, offer.weekly_wage);
 
     if offer.contract_years == 0 || offer.contract_years > MAX_CONTRACT_YEARS {
         return Ok(renewal_outcome(
@@ -92,7 +108,7 @@ pub fn offer_free_agent_contract(
         ));
     }
 
-    if is_insulting_wage_offer(expected_wage, offer.weekly_wage) {
+    if is_insulting {
         let blocked_until = renewal_blocked_until(current_date);
         let player = &mut game.players[player_index];
         let state = player
@@ -102,7 +118,7 @@ pub fn offer_free_agent_contract(
         state.last_attempt_date = Some(today.clone());
         state.conversation_round = round;
         state.status = RenewalSessionStatus::Blocked;
-        state.manager_blocked_until = blocked_until;
+        state.manager_blocked_until = blocked_until.map(Day::to_iso);
         state.last_outcome = Some(RenewalSessionOutcome::BlockedByManager);
 
         return Ok(renewal_outcome(
@@ -263,7 +279,7 @@ pub(crate) fn sign_free_agent(
     team: &Team,
     weekly_wage: u32,
     contract_years: u32,
-    current_date: NaiveDate,
+    current_date: Day,
 ) -> Result<(), String> {
     let new_contract_end = contract_end_after(current_date, contract_years)
         .ok_or(ERR_UNABLE_TO_CALCULATE_CONTRACT_END_DATE.to_string())?;
@@ -304,4 +320,92 @@ pub(crate) fn sign_free_agent(
     player.morale = (i16::from(player.morale) + 6).clamp(0, 100) as u8;
     player.morale_core.manager_trust = player.morale_core.manager_trust.max(55);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{
+        club_in_442, game_with_user_at_user, rated_player, uniform_attributes,
+    };
+    use domain::player::Position;
+
+    fn free_agent_scouted_at(reported: u8, now: u8) -> Game {
+        let mut club = club_in_442("user");
+        club.reputation = 50;
+        let mut target = rated_player("target", "former", Position::Striker, now);
+        target.team_id = None;
+        target.date_of_birth = "2000-01-01".into();
+        let mut game = game_with_user_at_user(vec![club], vec![target]);
+        game.scouted_players.push(crate::game::ScoutedPlayer {
+            player_id: "target".into(),
+            scouted_on: "2026-08-01".into(),
+            attributes: uniform_attributes(reported),
+            potential: None,
+            scout_name: None,
+        });
+        game
+    }
+
+    /// Given a free agent rated 74 when scouted and 76 today
+    /// When the manager sends the opening offer
+    /// Then he counters the request in the report with his own
+    #[test]
+    fn an_improved_free_agent_counters_the_opening_offer_at_his_own_rating() {
+        let mut game = free_agent_scouted_at(74, 76);
+
+        let offer = free_agent_opening_offer(&game, "target").unwrap();
+        assert_eq!(offer.weekly_wage, 17_000);
+        let reply = offer_free_agent_contract(&mut game, "target", offer).unwrap();
+
+        assert_eq!(reply.decision, RenewalDecision::CounterOffer);
+        assert_eq!(reply.suggested_wage, Some(18_000));
+    }
+
+    /// Given a free agent who improved from 60 to 70 since the report, more than a season brings
+    /// When the manager sends the opening offer
+    /// Then he may turn it down, but he is not insulted: the manager can offer again at once
+    #[test]
+    fn a_free_agent_who_improved_by_ten_is_not_insulted_by_the_opening_offer() {
+        let mut game = free_agent_scouted_at(60, 70);
+
+        let offer = free_agent_opening_offer(&game, "target").unwrap();
+        let reply = offer_free_agent_contract(&mut game, "target", offer).unwrap();
+
+        assert_ne!(reply.session_status, RenewalSessionStatus::Blocked);
+        let talks = game.players[0].morale_core.renewal_state.as_ref();
+        assert!(talks.is_none_or(|talks| talks.manager_blocked_until.is_none()));
+    }
+
+    /// Given a low-rated free agent who asks for far more than his report says, as the wages of such
+    ///       players are rounded to a few steps
+    /// When the manager sends the opening offer, or a little less than it
+    /// Then the opening offer keeps the talks open, and the lower one is the insult it is to him
+    #[test]
+    fn only_an_offer_under_the_opening_one_can_insult_a_free_agent() {
+        let mut game = free_agent_scouted_at(21, 24);
+        game.players[0].date_of_birth = "2005-01-01".into();
+        game.players[0].morale = 75;
+        let opening = free_agent_opening_offer(&game, "target").unwrap();
+        let ask = expected_wage(&game.players[0], &game.teams[0], game.clock.today());
+        assert!(is_insulting_wage_offer(ask, opening.weekly_wage));
+        let status_after = |weekly_wage: u32| {
+            let offer = RenewalOffer {
+                weekly_wage,
+                contract_years: opening.contract_years,
+            };
+            offer_free_agent_contract(&mut game.clone(), "target", offer)
+                .unwrap()
+                .session_status
+        };
+
+        assert_eq!(
+            status_after(opening.weekly_wage),
+            RenewalSessionStatus::Stalled
+        );
+        assert_eq!(
+            status_after(opening.weekly_wage - 1),
+            RenewalSessionStatus::Blocked
+        );
+    }
 }

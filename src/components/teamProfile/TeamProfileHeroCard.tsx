@@ -81,7 +81,7 @@ export default function TeamProfileHeroCard({
         <QuickStat
           label={t("clubRating.label")}
           value={visibleRatingText(clubOvr)}
-          color="text-primary-500"
+          color={clubOvr === null ? "text-fg-subtle" : "text-fg"}
         />
         <QuickStat label={t("teams.rep")} value={String(team.reputation)} color="text-accent-500" />
         <QuickStat

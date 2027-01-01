@@ -13,12 +13,12 @@
 
 use std::collections::HashMap;
 
-use chrono::{Datelike, Duration, NaiveDate};
+use domain::date::{Day, Moment};
 use domain::finance::CashKind;
 use domain::league::{CompetitionFormat, League};
 use domain::message::{ActionType, InboxMessage, MessageCategory, MessagePriority};
 
-use crate::end_of_season::is_league_season_ended;
+use crate::end_of_season::{RunAt, is_league_season_ended};
 use crate::game::Game;
 
 /// The share of a club's weekly income its wage budget is set to. The board's 110% cap then sits
@@ -57,20 +57,29 @@ pub(crate) fn trimmed_budget(ceiling: i64, previous: i64, weekly_income: Option<
 /// such posts for its early weeks). Empty when the game is less than half a season old, or its
 /// journal does not yet hold a whole window.
 pub(crate) fn weekly_income_by_club(game: &Game) -> HashMap<String, i64> {
-    let today = game.clock.current_date.date_naive();
-    let weeks = ((today - game.clock.start_date.date_naive()).num_days() / 7).min(WINDOW_WEEKS);
+    weekly_income_by_club_at(game, RunAt::SeasonEnd)
+}
+
+/// [`weekly_income_by_club`], also for a league that ends in the middle of the season's days.
+pub(crate) fn weekly_income_by_club_at(game: &Game, at: RunAt) -> HashMap<String, i64> {
+    let today = game.clock.today();
+    let weeks = (today.days_since(Moment::from(game.clock.start_date).day()) / 7).min(WINDOW_WEEKS);
     if weeks < SHORTEST_HISTORY_WEEKS || !journal_covers_a_window(game, today) {
         return HashMap::new();
     }
-    // Weekly finances run before the clock moves, so today's payday has not happened yet: the
-    // `weeks * 7` days before today hold exactly `weeks` paydays. What is dated today is the
-    // rollover's own settlement of the home gates, and counts.
-    let first_day = today - Duration::days(weeks * 7);
+    // Weekly finances run before the clock moves, so at a season end today's payday has not happened
+    // yet: the `weeks * 7` days before today hold exactly `weeks` paydays. What is dated today is the
+    // rollover's own settlement of the home gates, and counts. A league that closes at the end of a
+    // day has had that day's payday, so the same days end with today.
+    let first_day = match at {
+        RunAt::SeasonEnd => today.add_days(-weeks * 7),
+        RunAt::MidSeason => today.add_days(1 - weeks * 7),
+    };
     let mut earned: HashMap<&str, i64> = HashMap::new();
     // The whole journal is read: a journal backfilled from a legacy save's ledgers is ordered club
     // by club, not by date, so an old post says nothing about what follows it.
     for post in game.cash_journal.iter() {
-        let Ok(date) = NaiveDate::parse_from_str(&post.date, "%Y-%m-%d") else {
+        let Some(date) = Day::parse_lenient(&post.date) else {
             continue;
         };
         if date < first_day || date > today {
@@ -93,12 +102,12 @@ pub(crate) fn weekly_income_by_club(game: &Game) -> HashMap<String, i64> {
 
 /// Whether the journal can be trusted for a whole window: always, unless this save's was only
 /// complete from a later day than its career's first, and that day is under a window ago.
-fn journal_covers_a_window(game: &Game, today: NaiveDate) -> bool {
+fn journal_covers_a_window(game: &Game, today: Day) -> bool {
     game.board
         .income_history_from
         .as_deref()
-        .and_then(|from| NaiveDate::parse_from_str(from, "%Y-%m-%d").ok())
-        .is_none_or(|from| (today - from).num_days() >= WINDOW_WEEKS * 7)
+        .and_then(Day::parse_lenient)
+        .is_none_or(|from| today.days_since(from) >= WINDOW_WEEKS * 7)
 }
 
 /// What a post adds to a club's earnings: the gate, prize money, sponsor deals and other income
@@ -127,8 +136,8 @@ fn earned_amount(kind: CashKind, amount: i64) -> Option<i64> {
 
 /// The clubs whose budget this rollover sets, each with the season it answers for: a club with a
 /// league season that has finished and has not had a budget set for that year. The two halves of
-/// a split season carry one year, so they set one budget between them, and a half still running
-/// does not hold back the one that has finished (on some calendars one always is). Read before the
+/// a split season carry one year, so they set one budget between them. Even in older saves with
+/// overlapping halves, a half still running cannot hold back a finished one. Read before the
 /// rollover regenerates the competitions. A club in no league table answers to the calendar year.
 pub(crate) fn clubs_due_a_budget(game: &Game) -> HashMap<String, u32> {
     let tables: Vec<&League> = if game.competitions.is_empty() {
@@ -139,7 +148,7 @@ pub(crate) fn clubs_due_a_budget(game: &Game) -> HashMap<String, u32> {
             .filter(|competition| competition.rules.format == CompetitionFormat::LeagueTable)
             .collect()
     };
-    let year = game.clock.current_date.year().unsigned_abs();
+    let year = game.clock.today().year().unsigned_abs();
     game.teams
         .iter()
         .filter_map(|team| {
@@ -188,7 +197,7 @@ pub(crate) fn trim_users_wage_budget(game: &mut Game) {
         return;
     }
     team.wage_budget = trimmed;
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let message =
         wage_budget_trimmed_message(&today, previous, trimmed, income_budget(weekly_income));
     crate::inbox::emit(game, message);
@@ -237,7 +246,6 @@ mod tests {
     use crate::finances::commercial::weekly_commercial;
     use crate::finances::post;
     use crate::world::test_fixtures::{manager_for, nation_team};
-    use chrono::{NaiveDate, TimeZone, Utc};
     use domain::finance::CashKind;
 
     // --- The rule -------------------------------------------------------------------------
@@ -288,14 +296,14 @@ mod tests {
 
     // --- The trailing income ---------------------------------------------------------------
 
-    fn day(year: i32, month: u32, date: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(year, month, date).unwrap()
+    fn day(year: i32, month: u32, date: u32) -> Day {
+        Day::from_ymd(year, month, date).unwrap()
     }
 
     /// Two clubs of reputation 600, "user" (the player's) and "ai", with a journal of a year: the
     /// game started on 1 July 2025 and it is 30 June 2026, 52 weeks on.
     fn a_year_in() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 7, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2025, 7, 1).unwrap().noon().into());
         let mut game = Game::new(
             clock,
             manager_for("user"),
@@ -307,7 +315,7 @@ mod tests {
             vec![],
             vec![],
         );
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 6, 30, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 6, 30).unwrap().noon().into();
         game
     }
 
@@ -396,7 +404,7 @@ mod tests {
 
     /// "user" with a sponsor paying 52,000 every Monday, played day by day from the career's
     /// first day until the clock reads `until`, a day not yet processed.
-    fn played_until(until: NaiveDate) -> Game {
+    fn played_until(until: Day) -> Game {
         let mut game = a_year_in();
         game.clock.current_date = game.clock.start_date;
         game.teams[0].sponsorship = Some(domain::team::Sponsorship {
@@ -405,7 +413,7 @@ mod tests {
             remaining_weeks: 100,
             bonus_criteria: Vec::new(),
         });
-        while game.clock.current_date.date_naive() < until {
+        while game.clock.today() < until {
             crate::turn::process_day(&mut game);
         }
         game
@@ -434,6 +442,20 @@ mod tests {
         let game = played_until(day(2026, 7, 7));
 
         assert_eq!(sponsor_income(&game), 52_000);
+    }
+
+    /// Given the same sponsor, and a Monday whose payments have been made
+    /// When the weekly income is read at the end of that day
+    /// Then it is still 52 paydays, not 53
+    #[test]
+    fn the_end_of_a_monday_reads_52_paydays() {
+        let mut game = played_until(day(2026, 7, 7));
+        game.clock.current_date = day(2026, 7, 6).noon().into();
+        let standing = crate::finances::commercial::weekly_commercial_by_club(&game)["user"];
+
+        let income = weekly_income_by_club_at(&game, RunAt::MidSeason);
+
+        assert_eq!(income["user"] - standing, 52_000);
     }
 
     /// Given a home gate the rollover itself settles, dated the day it runs
@@ -515,11 +537,11 @@ mod tests {
     #[test]
     fn a_game_under_half_a_season_old_has_no_income_to_follow() {
         let mut young = a_year_in();
-        young.clock.start_date = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
-        young.clock.current_date = Utc.with_ymd_and_hms(2026, 6, 25, 12, 0, 0).unwrap();
+        young.clock.start_date = Day::from_ymd(2026, 1, 1).unwrap().noon().into();
+        young.clock.current_date = Day::from_ymd(2026, 6, 25).unwrap().noon().into();
         let mut older = a_year_in();
-        older.clock.start_date = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
-        older.clock.current_date = Utc.with_ymd_and_hms(2026, 7, 2, 12, 0, 0).unwrap();
+        older.clock.start_date = Day::from_ymd(2026, 1, 1).unwrap().noon().into();
+        older.clock.current_date = Day::from_ymd(2026, 7, 2).unwrap().noon().into();
 
         assert!(weekly_income_by_club(&young).is_empty());
         assert_eq!(weekly_income_by_club(&older)["ai"], standing_per_week());
@@ -627,7 +649,7 @@ mod tests {
     #[test]
     fn a_young_game_does_not_trim_the_players_budget() {
         let mut game = a_year_in();
-        game.clock.start_date = Utc.with_ymd_and_hms(2026, 5, 1, 12, 0, 0).unwrap();
+        game.clock.start_date = Day::from_ymd(2026, 5, 1).unwrap().noon().into();
         game.teams[0].wage_budget = 200_000;
 
         trim_users_wage_budget(&mut game);

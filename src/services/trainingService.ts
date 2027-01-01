@@ -1,5 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 
+import type { TrainingFocus } from "../store/generated/TrainingFocus";
+import type { TrainingIntensity } from "../store/generated/TrainingIntensity";
+import type { TrainingSchedule } from "../store/generated/TrainingSchedule";
 import type { GameStateData } from "../store/gameStore";
 import type { TrainingFocusAttributesData, TrainingGroupData } from "../store/types";
 import { invokeForCareer } from "./careerInvoke";
@@ -9,14 +12,17 @@ import { invokeForCareer } from "./careerInvoke";
 // Re-exported here so existing imports keep working.
 export type { TrainingGroupData } from "../store/types";
 
-export async function setTraining(focus: string, intensity: string): Promise<GameStateData> {
+export async function setTraining(
+  focus: TrainingFocus,
+  intensity: TrainingIntensity,
+): Promise<GameStateData> {
   return invokeForCareer<GameStateData>("set_training", {
     focus,
     intensity,
   });
 }
 
-export async function setTrainingSchedule(schedule: string): Promise<GameStateData> {
+export async function setTrainingSchedule(schedule: TrainingSchedule): Promise<GameStateData> {
   return invokeForCareer<GameStateData>("set_training_schedule", {
     schedule,
   });
@@ -30,7 +36,7 @@ export async function setTrainingGroups(groups: TrainingGroupData[]): Promise<Ga
 
 export async function setPlayerTrainingFocus(
   playerId: string,
-  focus: string | null,
+  focus: TrainingFocus | null,
 ): Promise<GameStateData> {
   return invokeForCareer<GameStateData>("set_player_training_focus", {
     playerId,

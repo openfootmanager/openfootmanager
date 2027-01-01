@@ -36,7 +36,7 @@
 //! career takes, including moving the competition being played into the legacy
 //! slot while it runs.
 
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry};
 use domain::manager::Manager;
 use domain::player::{Player, PlayerAttributes, Position};
@@ -187,11 +187,7 @@ fn make_staff(team_id: &str, physio: u8) -> Vec<Staff> {
 
 /// One fixture per club per week, every club playing every week — the load a
 /// league season actually applies.
-fn weekly_fixtures(
-    team_ids: &[String],
-    start: chrono::DateTime<Utc>,
-    settings: &Settings,
-) -> Vec<Fixture> {
+fn weekly_fixtures(team_ids: &[String], start: Day, settings: &Settings) -> Vec<Fixture> {
     let mut fixtures = Vec::new();
     for week in 0..settings.weeks {
         // Circle method: club 0 is fixed, the rest rotate, so the pairings differ
@@ -208,10 +204,9 @@ fn weekly_fixtures(
 
         // Saturday, then the Wednesday before it when a midweek round is asked for.
         for (round, day_offset) in (0..settings.per_week).map(|r| (r, [0i64, -3][r as usize])) {
-            let date = (start
-                + chrono::Duration::days(FIRST_MATCHDAY_OFFSET + 7 * i64::from(week) + day_offset))
-            .format("%Y-%m-%d")
-            .to_string();
+            let date = start
+                .add_days(FIRST_MATCHDAY_OFFSET + 7 * i64::from(week) + day_offset)
+                .to_iso();
             for i in 0..CLUBS / 2 {
                 // Flip home and away in the midweek round so a club does not play
                 // the same fixture twice in one week.
@@ -238,9 +233,7 @@ fn weekly_fixtures(
 }
 
 fn build_world(settings: &Settings) -> Game {
-    let start = Utc
-        .with_ymd_and_hms(START.0, START.1, START.2, 12, 0, 0)
-        .unwrap();
+    let start = Day::from_ymd(START.0, START.1, START.2).unwrap().noon();
     let team_ids: Vec<String> = (0..CLUBS).map(|i| format!("club{i}")).collect();
 
     let mut teams = Vec::new();
@@ -273,21 +266,14 @@ fn build_world(settings: &Settings) -> Game {
         id: "league1".to_string(),
         name: "Probe League".to_string(),
         season: 1,
-        fixtures: weekly_fixtures(&team_ids, start, settings),
+        fixtures: weekly_fixtures(&team_ids, start.day(), settings),
         standings: team_ids.iter().cloned().map(StandingEntry::new).collect(),
         transfer_log: vec![],
         transfer_rumours: vec![],
         ..Default::default()
     };
 
-    let mut game = Game::new(
-        GameClock::new(start),
-        manager,
-        teams,
-        players,
-        staff,
-        vec![],
-    );
+    let mut game = Game::new(GameClock::at(start), manager, teams, players, staff, vec![]);
     // Laid out the way a save is: `competitions` is the source of truth and the
     // legacy `league` slot mirrors it. A probe that held its fixtures in the
     // legacy slot alone would take a code path no real career takes — and it
@@ -376,7 +362,7 @@ fn likely_xi_condition(game: &Game, team_id: &str) -> f64 {
 }
 
 fn is_matchday(game: &Game) -> bool {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     game.competitions.iter().any(|competition| {
         competition
             .fixtures

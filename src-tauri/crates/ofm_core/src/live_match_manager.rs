@@ -5,7 +5,8 @@
 // one answer to "who is playing" rather than one per code path.
 use crate::custom_tactics::INVALID_FORMATION_ERROR;
 use crate::player_rating::{formation_slots, parse_formation, team_slots_for};
-use crate::turn::matchday_lookups::MatchdayLookups;
+use crate::turn::MatchInjuries;
+use crate::turn::matchday_lookups::{MatchdayLookups, SquadsAtKickOff};
 pub use crate::turn::squad::auto_select_set_pieces;
 use crate::turn::squad::{
     admitted_roles_for_slots, build_team_with_bench_from, domain_to_engine_role,
@@ -19,14 +20,14 @@ use std::collections::{HashMap, HashSet};
 
 use crate::game::Game;
 
-use domain::league::{FixtureStatus, StandingEntry};
+use domain::league::FixtureStatus;
 use domain::manager::Manager;
 use domain::player::{Player, Position as DomainPosition};
 use domain::team::{MatchRoles, PlayerRole as DomainPlayerRole};
 use engine::ai::{self, AiPersonality, AiProfile};
 use engine::{
-    LiveMatchState, MatchCommand, MatchConfig, MatchPhase, MatchReport, MatchSnapshot,
-    MinuteResult, Side, TeamData,
+    EventType, IncidentKind, LiveMatchState, MatchCommand, MatchConfig, MatchEvent, MatchIncident,
+    MatchPhase, MatchReport, MatchSnapshot, MinuteResult, Side, TeamData,
 };
 
 const LIVE_MATCH_NO_LEAGUE_ERROR: &str = "be.error.liveMatch.noLeague";
@@ -152,21 +153,17 @@ pub struct LiveMatchSession {
     /// Id of the competition (league or cup) this fixture belongs to; the
     /// finish path uses it to apply the report to the right competition.
     pub competition_id: String,
-    /// The matchday and table of the competition *being played* — a cup, if the user is in a cup
-    /// tie. Kept for callers that describe the tie itself.
-    pub round_matchday: u32,
-    pub round_previous_standings: Vec<StandingEntry>,
     /// The matchday and table of the user's own league, as they stood before any of today's
     /// fixtures were played, for the round digest.
     ///
-    /// Two separate things, because they are two separate competitions on a cup day. The digest
+    /// Not the round of the competition being played, which on a cup day is another one. The digest
     /// describes the user's league round, so it needs that league's baseline — and it has to be
     /// captured here, at session creation, because the GUI simulates the rest of the round
     /// immediately afterwards. Reading the table at finish time instead reports every delta as
     /// zero, since by then the round has been played.
     ///
     /// `None` when the user has no competition, in which case the finish path falls back to
-    /// today's context.
+    /// today's context, and in a match nobody watches.
     pub league_round_context: Option<crate::matchday::LeagueRoundContext>,
     pub home_team_id: String,
     pub away_team_id: String,
@@ -177,7 +174,8 @@ pub struct LiveMatchSession {
     /// step, command or finish meant for another career is refused instead of landing here.
     pub career_token: u64,
     /// Both clubs' players as the game knows them, by id, so a swap before kick-off can work
-    /// out what the newcomer's slot asks of him (`refit_pre_match_swap`).
+    /// out what the newcomer's slot asks of him (`refit_pre_match_swap`). Empty in a match nobody
+    /// watches, where no one can swap.
     squad_players: HashMap<String, Player>,
     /// The roles the user's team has saved, by player, as the session last saw them: seeded when
     /// the match is built and kept current by `follow_saved_role_before_kick_off` (a role saved
@@ -193,19 +191,88 @@ pub struct LiveMatchSession {
     /// (#1509): a formation changed in play cannot move what the boards judge it against. `None`
     /// for a match nobody is judged on.
     pub expected_points: Option<domain::league::ExpectedPoints>,
+    /// Who an injury in this match takes off the pitch.
+    injuries: MatchInjuries,
 }
 
 impl LiveMatchSession {
-    /// Step one minute and apply AI decisions for computer-controlled sides.
-    pub fn step(&mut self) -> MinuteResult {
-        let result = self.match_state.step_minute(&mut self.rng);
+    /// Step one minute and apply AI decisions for computer-controlled sides. An `Err` is the
+    /// engine's refusal to play the minute, with nothing changed.
+    pub fn step(&mut self) -> Result<MinuteResult, String> {
+        let played = self.match_state.step_minute(&mut self.rng)?;
+        let result = self.end_the_minute(played);
 
         // Apply AI decisions for non-user sides (only during playing phases)
         if !result.is_finished {
             self.apply_ai_decisions();
         }
 
-        result
+        Ok(result)
+    }
+
+    /// `minute` with everyone it hurt badly off the pitch, and whom the manager lost in it. It is
+    /// the last of the match when that, or a red card, leaves a side too short to play on: nobody
+    /// on the touchline has a say first.
+    fn end_the_minute(&mut self, mut minute: MinuteResult) -> MinuteResult {
+        self.take_off_the_seriously_injured(&minute.events);
+        let Some(mut abandoned) = self.match_state.abandon_for_a_short_side() else {
+            minute.incidents = self.incidents_for_the_manager(&minute.events);
+            return minute;
+        };
+        minute.events.append(&mut abandoned.events);
+        MinuteResult {
+            events: minute.events,
+            ..abandoned
+        }
+    }
+
+    /// Whom the manager's side lost in a minute with these `events`, in the order it happened: what
+    /// the match stops for, so nobody when it does not go on. Only a live match has a side of his
+    /// (`user_side_of`).
+    fn incidents_for_the_manager(&self, events: &[MatchEvent]) -> Vec<MatchIncident> {
+        let mut incidents: Vec<MatchIncident> = Vec::new();
+        if !self.match_state.has_more_to_play() {
+            return incidents;
+        }
+        for event in events
+            .iter()
+            .filter(|event| Some(event.side) == self.user_side)
+        {
+            let Some(player_id) = event.player_id.as_deref() else {
+                continue;
+            };
+            let kind = match event.event_type {
+                EventType::RedCard | EventType::SecondYellow => IncidentKind::SentOff,
+                EventType::Injury if self.match_state.went_off_injured(player_id) => {
+                    IncidentKind::SeriousInjury
+                }
+                _ => continue,
+            };
+            // He can be hurt twice in the minute he goes off.
+            if incidents.iter().all(|other| other.player_id != player_id) {
+                incidents.push(MatchIncident {
+                    kind,
+                    player_id: player_id.to_string(),
+                });
+            }
+        }
+        incidents
+    }
+
+    /// Everyone the minute hurt badly enough leaves the pitch, on either side and in every match.
+    /// The engine says who is hurt; how badly is rolled on a stream of its own, so asking moves
+    /// nothing in the match.
+    fn take_off_the_seriously_injured(&mut self, events: &[MatchEvent]) {
+        for event in events
+            .iter()
+            .filter(|event| event.event_type == EventType::Injury)
+        {
+            if let Some(player_id) = event.player_id.as_deref()
+                && self.injuries.end_the_match_of(player_id)
+            {
+                self.match_state.take_off_injured(event.side, player_id);
+            }
+        }
     }
 
     /// Step multiple minutes at once (for fast-forward / instant sim).
@@ -214,48 +281,63 @@ impl LiveMatchSession {
     /// Callers decide what to do from the last result, so batching straight through half time
     /// would leave the last result reading "second half" and the half-time team talk would never
     /// be offered. Stopping on the transition means a caller sees the same sequence of decision
-    /// points it would have seen stepping a minute at a time.
+    /// points it would have seen stepping a minute at a time. For the same reason it stops after a
+    /// minute in which the manager's side lost a player (`MinuteResult::incidents`).
+    ///
+    /// A minute the engine refuses ends the call too. The minutes played before it are returned, or
+    /// the caller would never hear of them; the refusal is the answer to the next call.
     ///
     /// Use [`Self::run_to_completion`] to simulate a whole match without stopping.
-    pub fn step_many(&mut self, count: u16) -> Vec<MinuteResult> {
+    pub fn step_many(&mut self, count: u16) -> Result<Vec<MinuteResult>, String> {
         // Callers include MCP tools, where the count comes from a model and can be any u16.
         // Reserving for the request rather than for a plausible match would let `match_step(65535)`
         // allocate ~65k slots to return about 45.
         let mut results = Vec::with_capacity((count as usize).min(MAX_MATCH_MINUTES));
         let starting_phase = self.match_state.phase();
         for _ in 0..count {
-            let result = self.step();
+            let result = match self.step() {
+                Ok(result) => result,
+                Err(_) if !results.is_empty() => break,
+                Err(refusal) => return Err(refusal),
+            };
             let finished = result.is_finished;
-            let needs_manager = result.phase != starting_phase && phase_needs_manager(result.phase);
+            let needs_manager = !result.incidents.is_empty()
+                || (result.phase != starting_phase && phase_needs_manager(result.phase));
             results.push(result);
             if finished || needs_manager {
                 break;
             }
         }
-        results
+        Ok(results)
     }
 
     /// The rest of a match nobody is left to manage, played out at once: the AI takes the
     /// user's dugout too, as it does for a delegated match. For a caller that finishes a live
     /// match early (MCP `match_finish`): the user is gone, and a side the AI skips would play
     /// the rest of it with no substitutions and no replacement keeper (#1231).
-    pub fn play_out_unmanaged(&mut self) -> Vec<MinuteResult> {
+    pub fn play_out_unmanaged(&mut self) -> Result<Vec<MinuteResult>, String> {
         self.user_side = None;
         self.run_to_completion()
     }
 
-    /// Run the entire match to completion instantly.
-    pub fn run_to_completion(&mut self) -> Vec<MinuteResult> {
+    /// Run the entire match to completion instantly. Nobody is asked anything on the way, so the
+    /// AI fills a goal the manager left empty: no minute is played before somebody is in it.
+    pub fn run_to_completion(&mut self) -> Result<Vec<MinuteResult>, String> {
         let mut results = Vec::with_capacity(100);
         loop {
-            let result = self.step();
+            for side in [Side::Home, Side::Away] {
+                if self.match_state.needs_a_keeper(side) {
+                    self.let_the_ai_decide_for(side);
+                }
+            }
+            let result = self.step()?;
             let finished = result.is_finished;
             results.push(result);
             if finished {
                 break;
             }
         }
-        results
+        Ok(results)
     }
 
     /// The match as the user may see it. Of the shootout orders, only the user's own side's is
@@ -328,6 +410,12 @@ impl LiveMatchSession {
             self.sync_slot_roles(side);
             self.normalize_formation_roles(side);
             self.refit_formation_change(side);
+            return Ok(());
+        }
+        if let MatchCommand::PutInGoal { side, .. } = &cmd {
+            let side = *side;
+            self.match_state.apply_command(cmd)?;
+            self.normalize_formation_roles(side);
             return Ok(());
         }
         let role_change = match &cmd {
@@ -741,20 +829,20 @@ impl LiveMatchSession {
     }
 
     fn apply_ai_decisions(&mut self) {
-        // AI for home team (if not user-controlled)
-        if self.user_side != Some(Side::Home) {
-            let cmds = ai::ai_decide(&self.match_state, Side::Home, &self.ai_home, &mut self.rng);
-            for cmd in cmds {
-                self.apply_ai_command(Side::Home, cmd);
+        for side in [Side::Home, Side::Away] {
+            if self.user_side != Some(side) {
+                self.let_the_ai_decide_for(side);
             }
         }
+    }
 
-        // AI for away team (if not user-controlled)
-        if self.user_side != Some(Side::Away) {
-            let cmds = ai::ai_decide(&self.match_state, Side::Away, &self.ai_away, &mut self.rng);
-            for cmd in cmds {
-                self.apply_ai_command(Side::Away, cmd);
-            }
+    fn let_the_ai_decide_for(&mut self, side: Side) {
+        let profile = match side {
+            Side::Home => &self.ai_home,
+            Side::Away => &self.ai_away,
+        };
+        for cmd in ai::ai_decide(&self.match_state, side, profile, &mut self.rng) {
+            self.apply_ai_command(side, cmd);
         }
     }
 
@@ -780,7 +868,7 @@ impl LiveMatchSession {
                 // reads it: a reserve keeper going in goal for an outfielder takes the
                 // goalkeeper's slot, not the outfielder's.
                 let slot = slots
-                    .get(arrival.off_index)
+                    .get(arrival.slot_index)
                     .map(|slot| slot_at_simulated_line(slot, arrival.position));
                 Some(match slot {
                     Some(slot) => self.intended_role_at(on, &slot),
@@ -799,16 +887,24 @@ impl LiveMatchSession {
         };
         let (side, on) = (*side, player_on_id.clone());
         self.match_state.apply_command(cmd)?;
-        if let Some(slot) = self.slot_of(side, &on).as_ref() {
-            self.refit_swapped_in_role(side, &on, slot);
+        if let Some(slot) = self.slot_of(side, &on) {
+            self.refit_swapped_in_role(side, &on, &slot);
+            // A goalkeeper who relieves an outfielder in goal sends him back to his own slot, and
+            // so to the role he has there.
+            if slot == DomainPosition::Goalkeeper {
+                self.normalize_formation_roles(side);
+            }
         }
         Ok(())
     }
 
     fn apply_ai_command(&mut self, side: Side, cmd: MatchCommand) {
-        let formation_changed = matches!(cmd, MatchCommand::ChangeFormation { .. });
+        let slots_changed = matches!(
+            cmd,
+            MatchCommand::ChangeFormation { .. } | MatchCommand::PutInGoal { .. }
+        );
         match self.apply_substitution(cmd) {
-            Ok(()) if formation_changed => {
+            Ok(()) if slots_changed => {
                 self.sync_slot_roles(side);
                 self.normalize_formation_roles(side);
             }
@@ -835,12 +931,19 @@ impl LiveMatchSession {
 /// [`crate::squad_floor::ready_for_kick_off`]). Every path that plays a club
 /// fixture goes through this before building the teams — the unwatched path
 /// directly, the player's own matches through [`kick_off_live_match`] — so no
-/// match starts with a side that cannot be fielded.
+/// match starts with a side that cannot be fielded. The exceptions are a match a loaded save catches
+/// up on and one of a season before the career ([`SquadsAtKickOff::AsTheyStand`]): they may sign nobody.
 pub(crate) fn prepare_kick_off(
     game: &mut Game,
     fixture_index: usize,
     lookups: Option<&mut MatchdayLookups>,
 ) {
+    if lookups
+        .as_deref()
+        .is_some_and(|lookups| lookups.squads_at_kick_off() == SquadsAtKickOff::AsTheyStand)
+    {
+        return;
+    }
     let Some((home_team_id, away_team_id)) = game.league.as_ref().and_then(|league| {
         league
             .fixtures
@@ -888,21 +991,22 @@ pub fn kick_off_live_match(
     mode: MatchMode,
     allows_extra_time: bool,
 ) -> Result<LiveMatchSession, String> {
-    kick_off_live_match_with(game, fixture_index, mode, allows_extra_time, None)
+    prepare_kick_off(game, fixture_index, None);
+    create_live_match(game, fixture_index, mode, allows_extra_time)
 }
 
-fn kick_off_live_match_with(
+/// [`kick_off_live_match`] for a match no one can step into.
+fn kick_off_unwatched_match(
     game: &mut Game,
     fixture_index: usize,
-    mode: MatchMode,
-    allows_extra_time: bool,
     mut lookups: Option<&mut MatchdayLookups>,
 ) -> Result<LiveMatchSession, String> {
+    let allows_extra_time = crate::matchday::fixture_allows_extra_time(game, fixture_index);
     prepare_kick_off(game, fixture_index, lookups.as_deref_mut());
-    create_live_match_with(
+    build_session(
         game,
         fixture_index,
-        mode,
+        MatchMode::Instant,
         allows_extra_time,
         lookups.as_deref(),
     )
@@ -930,7 +1034,14 @@ pub fn create_live_match(
     mode: MatchMode,
     allows_extra_time: bool,
 ) -> Result<LiveMatchSession, String> {
-    create_live_match_with(game, fixture_index, mode, allows_extra_time, None)
+    let mut session = build_session(game, fixture_index, mode, allows_extra_time, None)?;
+    session.squad_players = [&session.home_team_id, &session.away_team_id]
+        .into_iter()
+        .flat_map(|team_id| club_players_of(game, None, team_id))
+        .map(|player| (player.id.clone(), player.clone()))
+        .collect();
+    session.league_round_context = crate::matchday::user_league_round_context(game);
+    Ok(session)
 }
 
 /// The roles the user's team has saved, for the session to remember (`LiveMatchSession::saved_roles`).
@@ -1037,9 +1148,10 @@ fn capture_side_slots(
     SideSlots { formation, slots }
 }
 
-/// [`create_live_match`] for a matchday that has already found the clubs with a match soon
-/// (`lookups`: where each club's players stand, and who plays again soon).
-fn create_live_match_with(
+/// The session every match is played on, watched or not, without what only a watched one needs:
+/// [`create_live_match`] adds that. `lookups` is for a matchday that has already found the clubs with
+/// a match soon: where each club's players stand, and who plays again soon.
+fn build_session(
     game: &Game,
     fixture_index: usize,
     mode: MatchMode,
@@ -1064,17 +1176,8 @@ fn create_live_match_with(
         club_players_of(game, lookups, &home_team_id),
         club_players_of(game, lookups, &away_team_id),
     );
-    let expected_points = crate::board_judgement::expected_for_fixture(
-        game,
-        league,
-        fixture,
-        (&home_club, &away_club),
-    );
-    let squad_players = home_club
-        .iter()
-        .chain(&away_club)
-        .map(|player| (player.id.clone(), (*player).clone()))
-        .collect();
+    let expected_points =
+        crate::board_judgement::expected_for_fixture(game, fixture, (&home_club, &away_club));
     let (home_xi, home_bench) =
         build_team_with_bench_from(game, &home_team_id, &home_club, lookups);
     let (away_xi, away_bench) =
@@ -1084,7 +1187,10 @@ fn create_live_match_with(
     let home_auto_selection = set_piece_takers_among(&starters_among(&home_xi, &home_club));
     let away_auto_selection = set_piece_takers_among(&starters_among(&away_xi, &away_club));
 
-    if home_xi.players.is_empty() || away_xi.players.is_empty() {
+    if [&home_xi, &away_xi]
+        .iter()
+        .any(|side| !crate::turn::has_enough_to_start(side.players.len()))
+    {
         return Err(LIVE_MATCH_EMPTY_SQUAD_ERROR.to_string());
     }
 
@@ -1146,21 +1252,20 @@ fn create_live_match_with(
         fixture_index,
         fixture_id: fixture.id.clone(),
         competition_id: league.id.clone(),
-        round_matchday: fixture.matchday,
-        round_previous_standings: league.standings.clone(),
-        league_round_context: crate::matchday::user_league_round_context(game),
+        league_round_context: None,
         home_team_id,
         away_team_id,
         user_side,
         ai_home,
         ai_away,
         career_token: game.career_token,
-        squad_players,
+        squad_players: HashMap::new(),
         saved_roles,
         intended_roles,
         home_slots,
         away_slots,
         expected_points,
+        injuries: MatchInjuries::at_kick_off(game, &fixture.id, &[&home_club, &away_club]),
     })
 }
 
@@ -1171,27 +1276,25 @@ pub struct UnwatchedFixture {
     pub report: MatchReport,
     pub home_team_id: String,
     pub away_team_id: String,
-    /// The user's league round as it stood before this fixture was played, for
-    /// the round digest — see [`crate::matchday::user_league_round_context`].
-    pub league_round_context: Option<crate::matchday::LeagueRoundContext>,
     /// What each side was expected to take, frozen at kick-off (#1509).
     pub expected_points: Option<domain::league::ExpectedPoints>,
 }
 
 /// Play a fixture nobody is watching, start to finish.
 ///
-/// The same session the player's own match runs on, with one difference: no side
-/// belongs to the user. `create_live_match` reads the user's club off
-/// `game.manager`, which is the right answer while the player is sitting through
-/// the match and exactly the wrong one here — it would leave one dugout empty,
-/// and the empty one would always be the player's. A match nobody watches has an
-/// AI manager on both touchlines.
+/// The same session the player's own match runs on, with two differences. It has
+/// no copies of the squads or the league round, which only a manager on the
+/// touchline and the digest after the match read. And no side belongs to the user.
+/// `build_session` reads the user's club off `game.manager`, which is the right
+/// answer while the player is sitting through the match and exactly the wrong one
+/// here: it would leave one dugout empty, and the empty one would always be the
+/// player's. A match nobody watches has an AI manager on both touchlines.
 ///
 /// The one way a fixture in `game.league` is played without anyone watching:
 /// the matchday loop plays every other fixture of the day through it, and
 /// [`crate::matchday::play_user_matchday_with_capture`] the player's own when
 /// they delegate. It kicks off through the squad floor's gate
-/// ([`kick_off_live_match`]) and decides extra time by the one predicate,
+/// (`prepare_kick_off`) and decides extra time by the one predicate,
 /// [`crate::matchday::fixture_allows_extra_time`], so no caller can pass the
 /// wrong answer (#601). An `Err` is a side nobody could field.
 pub fn play_unwatched_fixture(
@@ -1207,23 +1310,14 @@ pub(crate) fn play_unwatched_fixture_with(
     fixture_index: usize,
     lookups: Option<&mut MatchdayLookups>,
 ) -> Result<UnwatchedFixture, String> {
-    let allows_extra_time = crate::matchday::fixture_allows_extra_time(game, fixture_index);
-    let mut session = kick_off_live_match_with(
-        game,
-        fixture_index,
-        MatchMode::Instant,
-        allows_extra_time,
-        lookups,
-    )?;
-    let league_round_context = session.league_round_context.clone();
-    session.run_to_completion();
+    let mut session = kick_off_unwatched_match(game, fixture_index, lookups)?;
+    session.run_to_completion()?;
 
     Ok(UnwatchedFixture {
         home_team_id: session.home_team_id.clone(),
         away_team_id: session.away_team_id.clone(),
         expected_points: session.expected_points.clone(),
         report: session.match_state.into_report(),
-        league_round_context,
     })
 }
 
@@ -1419,7 +1513,7 @@ mod tests {
                 .role,
             engine::PlayerRole::SweeperKeeper
         );
-        session.step();
+        session.step().unwrap();
         let keeper = session.match_state.team(engine::Side::Away).players[0]
             .id
             .clone();
@@ -1474,6 +1568,333 @@ mod tests {
         assert_substitute_keeper_role(&session);
     }
 
+    /// Given a live match the user leaves with his own goal empty, in play or at half-time,
+    /// When the rest of it is played out without him,
+    /// Then the computer fills the goal first, with the reserve keeper, and the match is played to
+    ///      its end.
+    #[test]
+    fn a_match_left_with_an_empty_goal_is_played_out() {
+        use engine::{MatchPhase, Side};
+        for phase in [MatchPhase::FirstHalf, MatchPhase::HalfTime] {
+            let mut session = formation_role_fixture();
+            session.user_side = Some(Side::Away);
+            session.step().unwrap();
+            session.match_state.test_set_phase(phase);
+            let keeper = session.match_state.team(Side::Away).players[0].id.clone();
+            session.match_state.test_send_off(&keeper);
+
+            session.play_out_unmanaged().unwrap();
+
+            assert!(session.is_finished(), "{phase:?}");
+            let reserve_came_on = session
+                .match_state
+                .snapshot()
+                .substitutions
+                .iter()
+                .any(|change| change.player_on_id == "away-keeper-reserve");
+            assert!(reserve_came_on, "{phase:?}");
+        }
+    }
+
+    /// Given a live match whose user has lost his goalkeeper, with a reserve keeper on the bench,
+    /// When the match is asked to go on before anybody is in goal, and again once somebody is,
+    /// Then it is refused first, with nobody moved or brought on for him, and then plays.
+    #[test]
+    fn the_users_empty_goal_is_his_to_fill() {
+        use engine::Side;
+        let mut session = formation_role_fixture();
+        session.user_side = Some(Side::Away);
+        session.step().unwrap();
+        let keeper = session.match_state.team(Side::Away).players[0].id.clone();
+        session.match_state.take_off_injured(Side::Away, &keeper);
+        let before = session.snapshot();
+
+        let refused = session.step_many(10).unwrap_err();
+
+        assert_eq!(refused, "be.error.liveMatch.noKeeper");
+        let after = session.snapshot();
+        assert!(after.away_needs_keeper);
+        assert_eq!(after.current_minute, before.current_minute);
+        assert!(after.substitutions.is_empty());
+        assert_eq!(after.away_team.players[0].id, keeper);
+
+        let order = session.match_state.order_a_stand_in(Side::Away).unwrap();
+        session.apply_command(order).unwrap();
+        assert!(!session.step_many(10).unwrap().is_empty());
+    }
+
+    /// `side` with seven players on the pitch, one of whom an injury in this match would take off:
+    /// his id.
+    fn leave_seven_with_one_to_be_hurt(
+        session: &mut super::LiveMatchSession,
+        side: engine::Side,
+    ) -> String {
+        let eleven: Vec<String> = session
+            .match_state
+            .team(side)
+            .players
+            .iter()
+            .map(|player| player.id.clone())
+            .collect();
+        let hurt = eleven
+            .iter()
+            .find(|id| session.injuries.end_the_match_of(id))
+            .expect("one of eleven is badly hurt")
+            .clone();
+        for id in eleven.iter().filter(|id| **id != hurt).take(4) {
+            session.match_state.test_send_off(id);
+        }
+        hurt
+    }
+
+    /// The minute in which each of `hurt` was injured, as the engine reports it.
+    fn minute_hurting(
+        session: &super::LiveMatchSession,
+        hurt: &[(engine::Side, &str)],
+    ) -> engine::MinuteResult {
+        let snapshot = session.match_state.snapshot();
+        engine::MinuteResult {
+            minute: snapshot.current_minute,
+            phase: snapshot.phase,
+            events: hurt
+                .iter()
+                .map(|(side, id)| {
+                    engine::MatchEvent::new(
+                        snapshot.current_minute,
+                        engine::EventType::Injury,
+                        *side,
+                        engine::Zone::Midfield,
+                    )
+                    .with_player(id)
+                })
+                .collect(),
+            home_score: snapshot.home_score,
+            away_score: snapshot.away_score,
+            possession: snapshot.possession,
+            ball_zone: snapshot.ball_zone,
+            is_finished: false,
+            incidents: Vec::new(),
+        }
+    }
+
+    fn event_types(minute: &engine::MinuteResult) -> Vec<(engine::EventType, engine::Side)> {
+        minute
+            .events
+            .iter()
+            .map(|event| (event.event_type.clone(), event.side))
+            .collect()
+    }
+
+    /// Given a side with seven left, and a bench and substitutions to use,
+    /// When one of the seven is badly hurt,
+    /// Then that minute is the last: its events end with the match abandoned, and the other side
+    ///      has won 3-0.
+    #[test]
+    fn an_injury_that_leaves_six_ends_the_match_in_that_minute() {
+        use engine::{EventType, Side};
+        let mut session = formation_role_fixture();
+        session.step().unwrap();
+        let hurt = leave_seven_with_one_to_be_hurt(&mut session, Side::Away);
+        assert!(!session.match_state.bench(Side::Away).is_empty());
+        let minute = minute_hurting(&session, &[(Side::Away, &hurt)]);
+
+        let last = session.end_the_minute(minute);
+
+        assert_eq!(
+            event_types(&last),
+            [
+                (EventType::Injury, Side::Away),
+                (EventType::MatchAbandoned, Side::Away)
+            ]
+        );
+        assert!(last.is_finished && session.match_state.is_finished());
+        assert_eq!((last.home_score, last.away_score), (3, 0));
+    }
+
+    /// Who was lost in `minute`, and how.
+    fn lost(minute: &engine::MinuteResult) -> Vec<(engine::IncidentKind, &str)> {
+        minute
+            .incidents
+            .iter()
+            .map(|incident| (incident.kind, incident.player_id.as_str()))
+            .collect()
+    }
+
+    /// The first of `side`'s players an injury in this match takes off, and the first it does not.
+    fn badly_and_slightly_hurt(
+        session: &super::LiveMatchSession,
+        side: engine::Side,
+    ) -> (String, String) {
+        let players = session.match_state.team(side).players.iter();
+        let (badly, slightly): (Vec<String>, Vec<String>) = players
+            .map(|player| player.id.clone())
+            .partition(|id| session.injuries.end_the_match_of(id));
+        (badly[0].clone(), slightly[0].clone())
+    }
+
+    /// Given a live match the user manages at home,
+    /// When in one minute a player of his is badly hurt twice over, another takes a knock, a third
+    ///      is sent off and one of the other side is badly hurt,
+    /// Then the minute reports the injured one and then the man sent off, each once, and nobody
+    ///      else.
+    #[test]
+    fn a_minute_reports_everyone_the_managers_side_lost() {
+        use engine::{EventType, IncidentKind, Side};
+        let mut session = formation_role_fixture();
+        session.user_side = Some(Side::Home);
+        session.step().unwrap();
+        let (badly, slightly) = badly_and_slightly_hurt(&session, Side::Home);
+        let (theirs, _) = badly_and_slightly_hurt(&session, Side::Away);
+        let hurt = [
+            (Side::Home, badly.as_str()),
+            (Side::Away, theirs.as_str()),
+            (Side::Home, badly.as_str()),
+            (Side::Home, slightly.as_str()),
+        ];
+        let mut minute = minute_hurting(&session, &hurt);
+        let players = &session.match_state.team(Side::Home).players;
+        let dismissed = players
+            .iter()
+            .map(|player| player.id.clone())
+            .find(|id| *id != badly && *id != slightly)
+            .unwrap();
+        session.match_state.test_send_off(&dismissed);
+        minute.events.push(
+            engine::MatchEvent::new(1, EventType::RedCard, Side::Home, engine::Zone::Midfield)
+                .with_player(&dismissed),
+        );
+
+        let minute = session.end_the_minute(minute);
+
+        assert_eq!(
+            lost(&minute),
+            [
+                (IncidentKind::SeriousInjury, badly.as_str()),
+                (IncidentKind::SentOff, dismissed.as_str()),
+            ]
+        );
+    }
+
+    /// Given a match the user manages that full time has decided, or that is abandoned in that
+    ///       minute, or one he only watches,
+    /// When a player of his side is badly hurt,
+    /// Then the minute reports nobody: there is nothing for him to do about it.
+    #[test]
+    fn a_minute_reports_nobody_when_the_manager_has_nothing_to_decide() {
+        use engine::{MatchPhase, Side};
+        for case in ["decided", "abandoned", "watched"] {
+            let mut session = formation_role_fixture();
+            session.user_side = (case != "watched").then_some(Side::Home);
+            session.step().unwrap();
+            let hurt = if case == "abandoned" {
+                leave_seven_with_one_to_be_hurt(&mut session, Side::Home)
+            } else {
+                badly_and_slightly_hurt(&session, Side::Home).0
+            };
+            if case == "decided" {
+                session.match_state.test_set_phase(MatchPhase::FullTime);
+            }
+            let minute = minute_hurting(&session, &[(Side::Home, &hurt)]);
+
+            let minute = session.end_the_minute(minute);
+
+            assert!(session.match_state.went_off_injured(&hurt), "{case}");
+            assert!(lost(&minute).is_empty(), "{case}");
+        }
+    }
+
+    /// Given two sides with seven left each,
+    /// When a player of each is badly hurt in the same minute,
+    /// Then they are judged together: both fell short, and nobody is given the win.
+    #[test]
+    fn two_sides_short_in_one_minute_are_judged_together() {
+        use engine::{EventType, Side};
+        let mut session = formation_role_fixture();
+        session.step().unwrap();
+        let home = leave_seven_with_one_to_be_hurt(&mut session, Side::Home);
+        let away = leave_seven_with_one_to_be_hurt(&mut session, Side::Away);
+        let minute = minute_hurting(&session, &[(Side::Home, &home), (Side::Away, &away)]);
+
+        let last = session.end_the_minute(minute);
+
+        assert_eq!(
+            event_types(&last)[2..],
+            [
+                (EventType::MatchAbandoned, Side::Home),
+                (EventType::MatchAbandoned, Side::Away)
+            ]
+        );
+        assert_eq!((last.home_score, last.away_score), (0, 0));
+    }
+
+    /// Given a live match whose away side is reduced to six,
+    /// When the rest of it is asked for, however it is asked for,
+    /// Then it ends there and the report says 3-0.
+    #[test]
+    fn a_match_stepped_or_run_to_its_end_stops_when_a_side_is_short() {
+        type Play = fn(&mut super::LiveMatchSession) -> Result<Vec<engine::MinuteResult>, String>;
+        let ways: [(&str, Play); 3] = [
+            ("stepped", |session| session.step_many(20)),
+            ("run to its end", super::LiveMatchSession::run_to_completion),
+            ("left", super::LiveMatchSession::play_out_unmanaged),
+        ];
+        for (way, play) in ways {
+            let mut session = formation_role_fixture();
+            session.step().unwrap();
+            for player in ["away-1", "away-2", "away-3", "away-9", "away-10"] {
+                session.match_state.test_send_off(player);
+            }
+
+            let minutes = play(&mut session).unwrap();
+
+            assert_eq!(minutes.len(), 1, "{way}");
+            assert!(minutes[0].is_finished, "{way}");
+            let report = session.match_state.into_report();
+            assert_eq!((report.home_goals, report.away_goals), (3, 0), "{way}");
+        }
+    }
+
+    /// Given the user's goalkeeper off injured and a full-back on an attacking role,
+    /// When the full-back goes in goal and the reserve keeper then comes on for the injured one,
+    /// Then the full-back is on the Standard role in goal, and has his own again at the back.
+    #[test]
+    fn a_full_back_gets_his_role_back_when_he_leaves_the_goal() {
+        use engine::{MatchCommand, Side};
+        let mut session = formation_role_fixture();
+        session.user_side = Some(Side::Away);
+        session.step().unwrap();
+        let full_back = |session: &super::LiveMatchSession| {
+            let players = &session.match_state.team(Side::Away).players;
+            let found = players.iter().find(|player| player.id == "away-4").unwrap();
+            (found.position, found.role)
+        };
+        let at_the_back = (engine::Position::Defender, engine::PlayerRole::AttackingFB);
+        assert_eq!(full_back(&session), at_the_back);
+        let keeper = session.match_state.team(Side::Away).players[0].id.clone();
+        assert!(session.match_state.take_off_injured(Side::Away, &keeper));
+
+        session
+            .apply_command(MatchCommand::PutInGoal {
+                side: Side::Away,
+                player_id: "away-4".into(),
+            })
+            .unwrap();
+
+        assert_eq!(
+            full_back(&session),
+            (engine::Position::Goalkeeper, engine::PlayerRole::Standard)
+        );
+        session
+            .apply_command(MatchCommand::Substitute {
+                side: Side::Away,
+                player_off_id: keeper,
+                player_on_id: "away-keeper-reserve".into(),
+            })
+            .unwrap();
+        assert_eq!(full_back(&session), at_the_back);
+        assert_substitute_keeper_role(&session);
+    }
+
     /// Given an AI reserve whose full-back role is suppressed on the bench, when the AI brings
     /// him into a compatible slot, then he plays his intended role.
     #[test]
@@ -1492,7 +1913,7 @@ mod tests {
         let off = session.match_state.team(engine::Side::Away).players[4]
             .id
             .clone();
-        session.step();
+        session.step().unwrap();
         session.apply_ai_command(
             engine::Side::Away,
             engine::MatchCommand::Substitute {
@@ -1531,7 +1952,7 @@ mod tests {
                 .role
         };
         assert_eq!(role(&session), engine::PlayerRole::AttackingFB);
-        session.step();
+        session.step().unwrap();
         assert_ne!(session.match_state.phase(), engine::MatchPhase::PreKickOff);
         session.apply_ai_command(
             Side::Away,
@@ -1563,7 +1984,7 @@ mod tests {
             if session.match_state.minute() >= 60 {
                 break;
             }
-            session.match_state.step_minute(&mut session.rng);
+            session.match_state.step_minute(&mut session.rng).unwrap();
         }
         assert_eq!(session.match_state.minute(), 60);
         session.match_state.test_set_score(1, 0);
@@ -1592,7 +2013,7 @@ mod tests {
         let mut session = formation_role_fixture();
         let mut guard = 0;
         while session.match_state.phase() != engine::MatchPhase::HalfTime {
-            session.step_many(60);
+            session.step_many(60).unwrap();
             guard += 1;
             assert!(guard < 5, "the match never reached half-time");
         }
@@ -1688,7 +2109,7 @@ mod tests {
                 .map(|id| (id, morale))
                 .collect();
             session.refit_morale(&morales);
-            format!("{:?}", session.run_to_completion())
+            format!("{:?}", session.run_to_completion().unwrap())
         };
 
         assert_ne!(play_second_half(100), play_second_half(0));
@@ -1701,9 +2122,165 @@ mod tests {
     fn a_second_half_without_a_talk_is_reproducible() {
         let play = || {
             let mut session = at_half_time();
-            format!("{:?}", session.run_to_completion())
+            format!("{:?}", session.run_to_completion().unwrap())
         };
 
         assert_eq!(play(), play());
+    }
+
+    mod prepared_at_kick_off {
+        use std::collections::HashMap;
+
+        use super::super::{
+            LiveMatchSession, MatchMode, kick_off_live_match, kick_off_unwatched_match,
+        };
+        use crate::game::Game;
+        use crate::player_rating::formation_slots;
+        use crate::test_support::{
+            club_in_442, game_with_user_at_user, rated_player, squad_of_fifteen,
+        };
+        use crate::turn::squad::line_familiarity;
+        use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League};
+        use domain::player::Position;
+        use engine::{MatchCommand, Side};
+
+        /// The entry of `line_familiarity` the midfield reads.
+        const MIDFIELD: usize = 2;
+
+        const CAN_PLAY: f64 = 1.0 - 0.10 / 3.0;
+        const OUT_OF_POSITION: f64 = 0.90;
+
+        /// Round 3 of the user's league, its natural 4-4-2 at home to "away" today. On its bench is a
+        /// right-back who can also play right midfield.
+        fn the_users_league_match() -> Game {
+            let mut user = club_in_442("user");
+            user.starting_xi_ids = (0..11).map(|slot| format!("user-xi{slot}")).collect();
+            let mut full_back = rated_player("user-full-back", "user", Position::RightBack, 60);
+            full_back.alternate_positions = vec![Position::RightMidfielder];
+            let mut players = squad_of_fifteen("user");
+            players.push(full_back);
+            players.extend(squad_of_fifteen("away"));
+            let mut game = game_with_user_at_user(vec![user, club_in_442("away")], players);
+            let mut league = League::new(
+                "league".to_string(),
+                "League".to_string(),
+                2026,
+                &["user".to_string(), "away".to_string()],
+            );
+            league.fixtures = vec![Fixture {
+                id: "match".to_string(),
+                competition_id: "league".to_string(),
+                matchday: 3,
+                date: game.clock.today().to_iso(),
+                home_team_id: "user".to_string(),
+                away_team_id: "away".to_string(),
+                competition: FixtureCompetition::League,
+                status: FixtureStatus::Scheduled,
+                ..Fixture::default()
+            }];
+            game.competitions = vec![league.clone()];
+            game.league = Some(league);
+            game
+        }
+
+        fn waiting_at_kick_off(game: &mut Game) -> LiveMatchSession {
+            kick_off_live_match(game, 0, MatchMode::Live, false).expect("the match kicks off")
+        }
+
+        /// Given a round of the user's league
+        /// When a match of it that nobody watches kicks off
+        /// Then it carries no copy of the two squads and none of the league's table
+        #[test]
+        fn a_match_nobody_watches_copies_neither_the_squads_nor_the_table() {
+            let mut game = the_users_league_match();
+
+            let session = kick_off_unwatched_match(&mut game, 0, None).expect("it kicks off");
+
+            assert!(session.squad_players.is_empty());
+            assert!(session.league_round_context.is_none());
+        }
+
+        /// Given a round of the user's league
+        /// When the manager's own match kicks off to be watched
+        /// Then it carries every player of both clubs and the league's round, as the screens need
+        #[test]
+        fn a_watched_match_keeps_both_squads_and_the_league_round() {
+            let mut game = the_users_league_match();
+
+            let session = waiting_at_kick_off(&mut game);
+
+            assert_eq!(session.squad_players.len(), game.players.len());
+            let round = session.league_round_context.expect("the league's round");
+            assert_eq!(round.matchday, 3);
+            assert_eq!(round.previous_standings.len(), 2);
+        }
+
+        /// What each of the user's players in the match plays at in each line.
+        fn familiarity(session: &LiveMatchSession) -> HashMap<String, [f64; 4]> {
+            let starters = session.match_state.team(Side::Home).players.iter();
+            starters
+                .chain(session.match_state.bench(Side::Home).iter())
+                .map(|player| (player.id.clone(), player.line_familiarity))
+                .collect()
+        }
+
+        /// Given a match waiting at kick-off, and a right-back on the bench who can play right midfield
+        /// When the manager swaps him in for a central midfielder
+        /// Then he plays midfield out of position, and no longer at the right midfielder's figure he
+        ///      had on the bench
+        #[test]
+        fn a_swap_before_kick_off_still_fits_the_newcomer_to_his_slot() {
+            let mut game = the_users_league_match();
+            let mut session = waiting_at_kick_off(&mut game);
+            let on_the_bench = familiarity(&session)["user-full-back"][MIDFIELD];
+            assert!((on_the_bench - CAN_PLAY).abs() < 1e-12, "{on_the_bench}");
+
+            session
+                .apply_command(MatchCommand::PreMatchSwap {
+                    side: Side::Home,
+                    player_off_id: "user-xi6".to_string(),
+                    player_on_id: "user-full-back".to_string(),
+                })
+                .expect("the swap is valid");
+
+            let in_the_slot = familiarity(&session)["user-full-back"][MIDFIELD];
+            assert!(
+                (in_the_slot - OUT_OF_POSITION).abs() < 1e-12,
+                "{in_the_slot}"
+            );
+        }
+
+        /// Given a match waiting at kick-off in a 4-4-2
+        /// When the manager changes it to a 3-5-2
+        /// Then every starter plays at the figure of the slot he now stands in
+        #[test]
+        fn a_change_of_shape_before_kick_off_still_moves_every_starters_familiarity() {
+            let mut game = the_users_league_match();
+            let mut session = waiting_at_kick_off(&mut game);
+            let before = familiarity(&session);
+
+            session
+                .apply_command(MatchCommand::ChangeFormation {
+                    side: Side::Home,
+                    formation: "3-5-2".to_string(),
+                })
+                .expect("the shape is valid");
+
+            assert_ne!(familiarity(&session), before, "somebody changed slot");
+            let starters = &session.match_state.team(Side::Home).players;
+            for (starter, slot) in starters.iter().zip(formation_slots("3-5-2")) {
+                let player = game
+                    .players
+                    .iter()
+                    .find(|player| player.id == starter.id)
+                    .expect("the starter is at the club");
+                assert_eq!(
+                    starter.line_familiarity,
+                    line_familiarity(player, Some(&slot)),
+                    "{} at {slot:?}",
+                    starter.id
+                );
+            }
+        }
     }
 }

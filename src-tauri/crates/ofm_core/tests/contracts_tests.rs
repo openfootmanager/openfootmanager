@@ -5,7 +5,7 @@ mod renewal_feedback;
 #[path = "contracts_tests/renewal_terms.rs"]
 mod renewal_terms;
 
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::manager::Manager;
 use domain::player::{
     ActiveLoan, ContractExitIntent, ContractRenewalState, Player, PlayerAttributes, Position,
@@ -18,13 +18,14 @@ use ofm_core::clock::GameClock;
 use ofm_core::contracts::{
     ContractWarningStage, DelegatedRenewalOptions, DelegatedRenewalResultStatus, RenewalDecision,
     RenewalOffer, clear_contract_exit_intent, contract_warning_stages, delegate_renewals,
-    evaluate_renewal_offer, free_agent_opening_offer, has_let_expire_intent,
-    offer_free_agent_contract, preview_contract_termination, project_free_agent_contract_impact,
-    project_renewal_financial_impact, propose_renewal, set_contract_exit_intent,
-    terminate_contract_now,
+    evaluate_renewal_offer, free_agent_expected_wage, free_agent_opening_offer,
+    has_let_expire_intent, offer_free_agent_contract, preview_contract_termination,
+    project_free_agent_contract_impact, project_renewal_financial_impact, propose_renewal,
+    set_contract_exit_intent, terminate_contract_now,
 };
 use ofm_core::finances::calc_wages;
-use ofm_core::game::Game;
+use ofm_core::game::{Game, ScoutedPlayer};
+use ofm_core::player_knowledge::VisibleExpectedWage;
 use proptest::prelude::*;
 
 fn default_attrs() -> PlayerAttributes {
@@ -124,7 +125,7 @@ fn make_assistant_manager() -> Staff {
 }
 
 fn make_game() -> Game {
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon().into());
     let mut manager = Manager::new(
         "manager-1".to_string(),
         "Jane".to_string(),
@@ -664,10 +665,7 @@ fn renewal_offer_rejects_contracts_longer_than_five_years() {
 
 #[test]
 fn high_value_star_expects_more_than_fringe_player() {
-    let current_date = Utc
-        .with_ymd_and_hms(2026, 8, 1, 12, 0, 0)
-        .unwrap()
-        .date_naive();
+    let current_date = Day::from_ymd(2026, 8, 1).unwrap();
     let team = make_team();
 
     let mut star = make_player();
@@ -774,7 +772,7 @@ fn free_agent_offer_returns_counter_when_terms_are_close_but_short() {
         &mut game,
         "free-agent-1",
         RenewalOffer {
-            weekly_wage: 3_000,
+            weekly_wage: 3_500,
             contract_years: 2,
         },
     )
@@ -876,7 +874,7 @@ fn free_agent_offer_rejects_contracts_longer_than_five_years() {
 
 /// Given a 26-year-old free agent rated 45 (worth 1,215,000, a wage of 6,075), content (morale 75),
 ///       with no contract left, and a manager at a club of reputation 50
-/// When the manager opens contract talks with him
+/// When the manager, whose scout has a current report on him, opens contract talks with him
 /// Then the opening offer is the wage he expects from that club: his 6,075 raised for his age, his
 ///      worth (6,075 x 1.05 for his age, 6,379, to the nearest 500: 6,500), for the three years a
 ///      player his age expects
@@ -885,6 +883,7 @@ fn a_free_agents_opening_offer_is_the_wage_he_expects_from_the_managers_club() {
     let mut game = make_free_agent_game();
     game.players[0].market_value = 1_210_000;
     game.players[0].ovr = 45;
+    scout_the_free_agent(&mut game, "2026-07-20");
 
     let offer = free_agent_opening_offer(&game, "free-agent-1").expect("opening offer");
 
@@ -897,8 +896,200 @@ fn a_free_agents_opening_offer_is_the_wage_he_expects_from_the_managers_club() {
     );
 }
 
+/// A scout's report on the free agent, dated `scouted_on`.
+fn scout_the_free_agent(game: &mut Game, scouted_on: &str) {
+    let player = &mut game.players[0];
+    ofm_core::player_rating::move_attributes_to(
+        &mut player.attributes,
+        &player.natural_position,
+        player.ovr,
+    );
+    // A step in the attributes can skip a rating, especially below 45.
+    ofm_core::player_rating::refresh_player_derived(player, game.clock.today());
+    game.scouted_players.push(ScoutedPlayer {
+        player_id: player.id.clone(),
+        scouted_on: scouted_on.to_string(),
+        attributes: player.attributes.clone(),
+        potential: None,
+        scout_name: None,
+    });
+}
+
+/// A free agent of 26 rated 45, content, who asks 6,500 of the manager's club; his worth of
+/// 1,215,000 falls between 1,000,000 and 1,500,000, and the asks at those two are 5,500 and 8,000.
+fn free_agent_asking_6500() -> Game {
+    let mut game = make_free_agent_game();
+    game.players[0].ovr = 45;
+    game.players[0].market_value = 1_215_000;
+    game
+}
+
+/// Given a free agent who asks 6,500, whom no scout has reported on
+/// When the manager opens contract talks with him
+/// Then the club can tell only that he asks between 5,500 and 8,000, and the offer opens at 6,750,
+///      the middle
+#[test]
+fn a_strangers_opening_offer_is_the_middle_of_the_range_he_asks_in() {
+    let game = free_agent_asking_6500();
+
+    let expected = free_agent_expected_wage(&game, "free-agent-1").expect("a range");
+    let offer = free_agent_opening_offer(&game, "free-agent-1").expect("opening offer");
+
+    assert_eq!(
+        expected,
+        VisibleExpectedWage {
+            from: 5_500,
+            to: Some(8_000)
+        }
+    );
+    assert_eq!((offer.weekly_wage, offer.contract_years), (6_750, 3));
+}
+
+/// Given a free agent who asks 6,500, and a current scout report on him
+/// When the club asks what he expects
+/// Then it is exactly 6,500
+#[test]
+fn a_current_report_tells_exactly_what_a_free_agent_asks() {
+    let mut game = free_agent_asking_6500();
+    game.last_season_rollover_on = Some("2026-06-30".to_string());
+    scout_the_free_agent(&mut game, "2026-07-20");
+
+    let expected = free_agent_expected_wage(&game, "free-agent-1").expect("a figure");
+
+    assert_eq!(
+        expected,
+        VisibleExpectedWage {
+            from: 6_500,
+            to: None
+        }
+    );
+}
+
+/// Given a free agent who asks 6,500 and never comes down, half a year without a club, and a current
+///       report on him
+/// When the club asks what he expects
+/// Then it is exactly 6,500: a club that has seen him is not told he may have come down
+#[test]
+fn a_current_report_tells_that_a_waiting_free_agent_holds_to_his_ask() {
+    let mut game = free_agent_asking_6500();
+    game.players[0].potential = 60;
+    game.players[0].free_since = Some("2026-02-01".to_string());
+    game.last_season_rollover_on = Some("2026-06-30".to_string());
+    scout_the_free_agent(&mut game, "2026-07-20");
+
+    let expected = free_agent_expected_wage(&game, "free-agent-1").expect("a figure");
+
+    assert_eq!(
+        expected,
+        VisibleExpectedWage {
+            from: 6_500,
+            to: None
+        }
+    );
+}
+
+/// Given an unscouted free agent who asks 6,500 and never comes down, half a year without a club, so
+///       that the range he shows starts at 2,500
+/// When the manager offers 3,500, inside that range and under 65% of his ask
+/// Then he takes it as an insult: only the offer the game suggests is safe from that
+#[test]
+fn an_offer_low_in_a_wide_range_can_insult() {
+    let mut game = free_agent_asking_6500();
+    game.players[0].potential = 60;
+    game.players[0].free_since = Some("2026-02-01".to_string());
+    let range = free_agent_expected_wage(&game, "free-agent-1").expect("a range");
+    assert_eq!(range.from, 2_500);
+
+    let offer = RenewalOffer {
+        weekly_wage: 3_500,
+        contract_years: 3,
+    };
+    let outcome = offer_free_agent_contract(&mut game, "free-agent-1", offer).expect("an answer");
+
+    assert_eq!(outcome.session_status, RenewalSessionStatus::Blocked);
+}
+
+/// Given the same free agent with a potential of 80, half a year without a club, and a current report
+/// When the club asks what he expects
+/// Then it is one figure under 6,500: he tells a club that has seen him what he has come down to
+#[test]
+fn a_current_report_tells_what_a_waiting_free_agent_has_come_down_to() {
+    let mut game = free_agent_asking_6500();
+    game.players[0].potential = 80;
+    game.players[0].free_since = Some("2026-02-01".to_string());
+    game.last_season_rollover_on = Some("2026-06-30".to_string());
+    scout_the_free_agent(&mut game, "2026-07-20");
+
+    let expected = free_agent_expected_wage(&game, "free-agent-1").expect("a figure");
+
+    assert_eq!(expected.to, None);
+    assert!(expected.from < 6_500, "{expected:?}");
+}
+
+/// Given a free agent who asks 6,500, and a report from before the last season ended
+/// When the club asks what he expects
+/// Then it is the range of a player nobody scouted: an old report counts as none
+#[test]
+fn an_out_of_date_report_leaves_what_a_free_agent_asks_a_range() {
+    let mut game = free_agent_asking_6500();
+    game.last_season_rollover_on = Some("2026-06-30".to_string());
+    scout_the_free_agent(&mut game, "2026-05-20");
+
+    let expected = free_agent_expected_wage(&game, "free-agent-1").expect("a range");
+
+    assert_eq!(
+        expected,
+        VisibleExpectedWage {
+            from: 5_500,
+            to: Some(8_000)
+        }
+    );
+}
+
+/// Given an unscouted free agent who asks 6,500, whose author valued him at 40,000,000 against the
+///       1,215,000 his rating and age are worth
+/// When the club asks what he expects
+/// Then it is still 5,500 to 8,000, which holds his 6,500: the range follows his worth, as his ask
+///      does, where one built on the author's value would start at 157,500
+#[test]
+fn an_authored_value_leaves_the_expected_range_around_what_he_asks() {
+    let mut game = free_agent_asking_6500();
+    game.players[0].market_value = 40_000_000;
+
+    let expected = free_agent_expected_wage(&game, "free-agent-1").expect("a range");
+
+    assert_eq!(
+        expected,
+        VisibleExpectedWage {
+            from: 5_500,
+            to: Some(8_000)
+        }
+    );
+}
+
+/// Given an unscouted free agent who asks 6,500
+/// When the manager offers 6,000, inside the range the club was shown but under his ask
+/// Then he counters with his own 6,500: the range changes what is shown and not what he wants
+#[test]
+fn a_range_does_not_change_what_the_free_agent_wants() {
+    let mut game = free_agent_asking_6500();
+
+    let outcome = offer_free_agent_contract(
+        &mut game,
+        "free-agent-1",
+        RenewalOffer {
+            weekly_wage: 6_000,
+            contract_years: 3,
+        },
+    )
+    .expect("an answer");
+
+    assert_eq!(outcome.decision, RenewalDecision::CounterOffer);
+    assert_eq!(outcome.suggested_wage, Some(6_500));
+}
+
 /// A free agent whose demands stack: young, rated 58 (worth 2,018,400), unhappy, out of contract,
-/// and approached by a small club. His reference wage is 10,000; what he expects there is 12,000
+/// and approached by a small club. His reference wage is 11,000; what he expects there is 12,000
 /// (10,092, +5% for his age, +10% for his morale, +5% for the club: 12,238), so anything under
 /// 7,800 (65% of that) insults him.
 fn demanding_free_agent_game() -> Game {
@@ -913,11 +1104,12 @@ fn demanding_free_agent_game() -> Game {
 /// Given a free agent who expects 12,000 a week from the manager's club, and is insulted below
 ///       7,800 (the maintainer's ruling, 29 Oct 2026: the opener is what he expects, never under
 ///       the insult floor)
-/// When the manager opens contract talks with him
-/// Then the opening offer is the 12,000 he expects, not his 10,000 reference wage
+/// When the manager, whose scout has a current report on him, opens contract talks with him
+/// Then the opening offer is the 12,000 he expects, not his 11,000 reference wage
 #[test]
 fn a_free_agents_opening_offer_is_never_below_the_wage_that_would_insult_him() {
-    let game = demanding_free_agent_game();
+    let mut game = demanding_free_agent_game();
+    scout_the_free_agent(&mut game, "2026-07-20");
 
     let offer = free_agent_opening_offer(&game, "free-agent-1").expect("opening offer");
 
@@ -940,22 +1132,25 @@ fn sending_the_opening_offer_does_not_block_talks() {
 proptest! {
     #![proptest_config(ProptestConfig { cases: 256, failure_persistence: None, ..ProptestConfig::default() })]
 
-    /// Given any free agent (age 16 to 40, any morale, rated anywhere from 0 to 100) and a
-    ///       manager at a club of any reputation
-    /// When the manager sends the opening offer as it stands
-    /// Then the player never breaks off talks at the insult; the board may still refuse the wage
+    /// Given a free agent with no report or one that still matches his rating,
+    /// when the manager sends the opening offer as it stands,
+    /// then the player never breaks off talks over the wage.
     #[test]
-    fn the_opening_offer_never_insults_any_free_agent(
+    fn the_opening_offer_does_not_insult_an_unknown_or_unchanged_free_agent(
         birth_year in 1986..=2010_i32,
         morale in 0..=100_u8,
         ovr in 0..=100_u8,
         club_reputation in 0..=1000_u32,
+        scouted in any::<bool>(),
     ) {
         let mut game = make_free_agent_game();
         game.players[0].date_of_birth = format!("{birth_year}-03-15");
         game.players[0].morale = morale;
         game.players[0].ovr = ovr;
         game.teams[0].reputation = club_reputation;
+        if scouted {
+            scout_the_free_agent(&mut game, "2026-07-20");
+        }
         let offer = free_agent_opening_offer(&game, "free-agent-1").expect("opening offer");
 
         match offer_free_agent_contract(&mut game, "free-agent-1", offer) {
@@ -1040,10 +1235,7 @@ fn free_agent_projection_uses_manager_team_wage_context() {
 
 #[test]
 fn low_morale_player_becomes_harder_to_renew_than_content_player() {
-    let current_date = Utc
-        .with_ymd_and_hms(2026, 8, 1, 12, 0, 0)
-        .unwrap()
-        .date_naive();
+    let current_date = Day::from_ymd(2026, 8, 1).unwrap();
     let team = make_team();
 
     let mut content_player = make_player();
@@ -1078,10 +1270,7 @@ fn low_morale_player_becomes_harder_to_renew_than_content_player() {
 /// Then both accept: the end of a contract adds nothing to an ask (the maintainer's choice, #1535)
 #[test]
 fn a_shorter_remaining_term_does_not_raise_renewal_demands() {
-    let current_date = Utc
-        .with_ymd_and_hms(2026, 8, 1, 12, 0, 0)
-        .unwrap()
-        .date_naive();
+    let current_date = Day::from_ymd(2026, 8, 1).unwrap();
     let team = make_team();
 
     let mut secure_player = make_player();
@@ -1163,7 +1352,7 @@ fn stale_manual_renewal_talks_cool_off_and_restart_from_round_one() {
         conversation_round: 3,
         exit_intent: None,
     });
-    game.clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 26, 12, 0, 0).unwrap());
+    game.clock = GameClock::new(Day::from_ymd(2026, 8, 26).unwrap().noon().into());
 
     let outcome = propose_renewal(
         &mut game,
@@ -2146,7 +2335,7 @@ fn a_player_who_expires_again_after_re_signing_is_reported_again() {
 
     game.players[0].team_id = Some("team-1".to_string());
     game.players[0].stage_contract_end(Some("2027-06-30".to_string()));
-    game.clock = GameClock::new(Utc.with_ymd_and_hms(2027, 7, 1, 12, 0, 0).unwrap());
+    game.clock = GameClock::new(Day::from_ymd(2027, 7, 1).unwrap().noon().into());
     ofm_core::contracts::process_contract_expiries(&mut game);
 
     let ids: Vec<&str> = expiry_messages(&game)
@@ -2362,13 +2551,14 @@ fn a_renewal_the_board_will_not_fund_is_stalled_by_the_wage_policy() {
     );
 }
 
-/// Given an assistant rated 20 throughout, so player-1 scores him 87 (20 + 16 + 37 + 14)
+/// Given an assistant rated 42 throughout, so player-1, worth 2,693,400, scores him 87
+///       (42 + 16 + 37 + 14 - 22)
 /// When the manager delegates player-1's renewal
 /// Then the player would rather talk to the manager: the case stalls and talks stay open
 #[test]
 fn a_player_the_assistant_scores_between_72_and_94_is_left_for_the_manager() {
     let mut game = make_game();
-    game.staff.push(assistant_rated(20));
+    game.staff.push(assistant_rated(42));
 
     let report = delegate(&mut game, only_player_1(), 35).expect("a report");
 
@@ -2393,7 +2583,7 @@ fn a_player_the_assistant_scores_between_72_and_94_is_left_for_the_manager() {
 }
 
 /// Given an assistant rated 10 throughout, and player-1 with no trust in the manager and morale
-///       20, so he scores the assistant 34
+///       20, so he scores the assistant 12
 /// When the manager delegates his renewal
 /// Then the player refuses: the case fails over the relationship, counted once
 #[test]
@@ -2424,7 +2614,7 @@ fn a_player_the_assistant_scores_below_72_refuses_him() {
 fn a_one_year_renewal_on_29_june_ends_on_30_june_next_year() {
     let mut game = make_game();
     game.players[0].date_of_birth = "1990-01-01".to_string();
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 6, 29, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 6, 29).unwrap().noon().into();
     let outcome = propose_renewal(
         &mut game,
         "player-1",
@@ -2445,7 +2635,7 @@ fn a_one_year_renewal_on_29_june_ends_on_30_june_next_year() {
 fn a_one_year_renewal_on_30_june_ends_on_30_june_next_year() {
     let mut game = make_game();
     game.players[0].date_of_birth = "1990-01-01".to_string();
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 6, 30, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 6, 30).unwrap().noon().into();
     let outcome = propose_renewal(
         &mut game,
         "player-1",
@@ -2466,7 +2656,7 @@ fn a_one_year_renewal_on_30_june_ends_on_30_june_next_year() {
 fn a_one_year_renewal_on_1_july_ends_on_30_june_next_year() {
     let mut game = make_game();
     game.players[0].date_of_birth = "1990-01-01".to_string();
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 7, 1).unwrap().noon().into();
     let outcome = propose_renewal(
         &mut game,
         "player-1",
@@ -2487,7 +2677,7 @@ fn a_one_year_renewal_on_1_july_ends_on_30_june_next_year() {
 fn a_one_year_renewal_on_31_december_ends_on_30_june_next_year() {
     let mut game = make_game();
     game.players[0].date_of_birth = "1990-01-01".to_string();
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 12, 31, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 12, 31).unwrap().noon().into();
     let outcome = propose_renewal(
         &mut game,
         "player-1",
@@ -2508,7 +2698,7 @@ fn a_one_year_renewal_on_31_december_ends_on_30_june_next_year() {
 fn a_one_year_renewal_on_1_january_ends_on_30_june_next_year() {
     let mut game = make_game();
     game.players[0].date_of_birth = "1990-01-01".to_string();
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 1, 1).unwrap().noon().into();
     let outcome = propose_renewal(
         &mut game,
         "player-1",

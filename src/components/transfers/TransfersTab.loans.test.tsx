@@ -195,7 +195,7 @@ describe("TransfersTab", (): void => {
       expect(mockedInvoke).toHaveBeenCalledWith("make_loan_offer", {
         careerToken: 0,
         playerId: "loan-buy-target",
-        endDate: "2027-06-30",
+        endDate: "2027-06-01",
         wageContributionPct: 75,
         buyOptionFee: 1250000,
       });

@@ -11,7 +11,7 @@ pub fn set_contract_exit_intent(
     reason: Option<String>,
 ) -> Result<(), String> {
     let player_index = owned_player_index(game, player_id)?;
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let player = &mut game.players[player_index];
 
     if player.contract_end().is_none() {
@@ -72,7 +72,7 @@ pub fn preview_contract_termination(
         return Err(ERR_PLAYER_ON_ACTIVE_LOAN.to_string());
     }
 
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     Ok(ContractTerminationPreview {
         player_id: player.id.clone(),
         player_name: player.match_name.clone(),
@@ -105,8 +105,8 @@ pub fn terminate_contract_now(
         .contract_club_id()
         .ok_or(ERR_PLAYER_NOT_OWNED_BY_CLUB.to_string())?
         .to_string();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    let date = game.clock.current_date.date_naive();
+    let today = game.clock.today().to_iso();
+    let date = game.clock.today();
     if game.teams.iter().any(|team| team.id == team_id) {
         crate::finances::post(
             game,
@@ -156,7 +156,7 @@ pub fn has_let_expire_intent(player: &Player) -> bool {
         .is_some_and(|intent| matches!(intent, ContractExitIntent::LetExpire { .. }))
 }
 
-pub(crate) fn termination_severance_cost(player: &Player, current_date: NaiveDate) -> i64 {
+pub(crate) fn termination_severance_cost(player: &Player, current_date: Day) -> i64 {
     let remaining_days = contract_days_remaining(player.contract_end(), current_date)
         .unwrap_or(0)
         .max(0);

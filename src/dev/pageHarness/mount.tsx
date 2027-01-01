@@ -5,11 +5,12 @@ import ReactDOM from "react-dom/client";
 import { ThemeProvider } from "../../context/ThemeContext";
 import { changeAppLanguage, type SupportedLanguageCode } from "../../i18n";
 import { STYLE_GUIDE_THEME_KEY, type StyleGuideOptions } from "../styleGuide/styleGuideOptions";
+import { boardHandlers } from "./boardCases";
 import { fixtureHandlers } from "./fixtureAnswers";
-import { gameState } from "./fixture.generated";
 import { createHarnessIpc } from "./harnessIpc";
 import { elementsPastEdge } from "./layoutProbe";
-import type { HarnessPage, HarnessProfile } from "./harnessPage";
+import type { HarnessBoard, HarnessOffer, HarnessPage, HarnessProfile } from "./harnessPage";
+import { offerHandlers } from "./offerCases";
 import { PageHarness } from "./PageHarness";
 
 declare global {
@@ -29,11 +30,16 @@ export async function mountPageHarness(
   options: StyleGuideOptions,
   language: SupportedLanguageCode,
   profile: HarnessProfile = "own",
+  board: HarnessBoard = "fixture",
+  offer: HarnessOffer = "beforeSeason",
 ): Promise<ReactDOM.Root> {
   await changeAppLanguage(language);
-  const ipc = createHarnessIpc(
-    fixtureHandlers(options, language, page === "profile" ? profile : null),
-  );
+  const ipc = createHarnessIpc({
+    ...fixtureHandlers(options, language, page === "profile" ? profile : null),
+    // The board's states are Home's; any other page keeps the generated career's answers.
+    ...boardHandlers(page === "home" ? board : "fixture"),
+    ...(page === "inbox" ? offerHandlers(offer) : {}),
+  });
   mockWindows("main");
   mockIPC(ipc.handle, { shouldMockEvents: true });
   window.__pageHarness = {
@@ -42,16 +48,11 @@ export async function mountPageHarness(
     pastEdge: () => elementsPastEdge(root),
   };
 
-  const manager = gameState.manager;
   const reactRoot = ReactDOM.createRoot(root);
   reactRoot.render(
     <React.StrictMode>
       <ThemeProvider storageKey={STYLE_GUIDE_THEME_KEY}>
-        <PageHarness
-          page={page}
-          profile={profile}
-          managerName={`${manager.first_name} ${manager.last_name}`}
-        />
+        <PageHarness page={page} profile={profile} />
       </ThemeProvider>
     </React.StrictMode>,
   );

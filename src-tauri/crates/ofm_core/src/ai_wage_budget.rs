@@ -12,20 +12,21 @@
 //! and `wage_budget_income` trims it. The squad's worth is the ceiling; what the club earns trims
 //! it (`wage_budget_income::trimmed_budget`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::contracts::{player_worth, weekly_wage_for_worth};
+use crate::end_of_season::RunAt;
 use crate::finances::weekly_commitment_at_wage;
 use crate::game::Game;
 use crate::generator::normalized_wage_budget;
 
-/// Set the weekly wage budget of every AI club whose season has finished from its squad's worth now
-/// and its staff's wages. A club with neither keeps the budget it has.
-pub(crate) fn restamp_ai_wage_budgets(game: &mut Game) {
-    let on = game.clock.current_date.date_naive();
+/// Set the weekly wage budget of every AI club among `clubs` whose season has finished from its
+/// squad's worth now and its staff's wages. A club with neither keeps the budget it has.
+pub(crate) fn restamp_ai_wage_budgets(game: &mut Game, clubs: &HashSet<String>, at: RunAt) {
+    let on = game.clock.today();
     let mut worth_bills: HashMap<String, i64> = HashMap::new();
     for player in game.players.iter().filter(|player| !player.retired) {
-        let age = domain::age::age_on_or_unknown(on, &player.date_of_birth);
+        let age = domain::age::age_on_or_unknown(on.into(), &player.date_of_birth);
         let worth_wage = i64::from(weekly_wage_for_worth(player_worth(
             u32::from(player.ovr),
             age,
@@ -47,10 +48,10 @@ pub(crate) fn restamp_ai_wage_budgets(game: &mut Game) {
         }
     }
     let user_club = game.manager.team_id.clone();
-    let income = crate::wage_budget_income::weekly_income_by_club(game);
+    let income = crate::wage_budget_income::weekly_income_by_club_at(game, at);
     let due = crate::wage_budget_income::clubs_due_a_budget(game);
     for team in &mut game.teams {
-        if user_club.as_deref() == Some(team.id.as_str()) {
+        if user_club.as_deref() == Some(team.id.as_str()) || !clubs.contains(&team.id) {
             continue;
         }
         // A budget is a season's: a club whose own season is not over, or already has one, keeps it.
@@ -77,11 +78,28 @@ pub(crate) fn restamp_ai_wage_budgets(game: &mut Game) {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position};
     use domain::staff::{Staff, StaffAttributes, StaffRole};
     use domain::team::Team;
+
+    fn restamp_ai_wage_budgets(game: &mut Game) {
+        let everyone = game.teams.iter().map(|team| team.id.clone()).collect();
+        super::restamp_ai_wage_budgets(game, &everyone, RunAt::SeasonEnd);
+    }
+
+    /// Given an AI club due a budget that is not among the clubs whose season ends now
+    /// When the budgets are set
+    /// Then it keeps the one it has.
+    #[test]
+    fn a_club_whose_country_is_still_playing_waits_for_its_budget() {
+        let mut game = game_of(vec![player("p", "ai", 80)], vec![]);
+
+        super::restamp_ai_wage_budgets(&mut game, &HashSet::new(), RunAt::SeasonEnd);
+
+        assert_eq!(budget_of(&game, "ai"), 1);
+    }
 
     fn club(id: &str, reputation: u32, wage_budget: i64) -> Team {
         let mut team = Team::new(
@@ -157,7 +175,7 @@ mod tests {
     /// The player's club "user" and the AI club "ai" (reputation 500, so the world generator's rule
     /// sizes a budget at 93% usage), on 1 August 2026.
     fn game_of(players: Vec<Player>, staff: Vec<Staff>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon().into());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Una".to_string(),
@@ -215,6 +233,27 @@ mod tests {
         restamp_ai_wage_budgets(&mut game);
 
         assert_eq!(budget_of(&game, "ai"), 37_527);
+    }
+
+    /// Given an AI club whose player rated 60 is worth 2,160,000 and stored at 90,000,000
+    /// When the values are updated before the budgets are set
+    /// Then its budget is the 11,613 it is without the update: a budget never reads a stored value
+    #[test]
+    fn an_update_of_the_values_moves_no_budget() {
+        let mut dear = player("a", "ai", 60);
+        dear.market_value = 90_000_000;
+        let mut game = game_of(vec![dear], vec![]);
+        let mut updated = game.clone();
+        crate::contracts::refresh_market_values(&mut updated);
+
+        restamp_ai_wage_budgets(&mut game);
+        restamp_ai_wage_budgets(&mut updated);
+
+        assert_eq!(updated.players[0].market_value, 2_160_000);
+        assert_eq!(
+            [budget_of(&game, "ai"), budget_of(&updated, "ai")],
+            [11_613, 11_613]
+        );
     }
 
     /// Given the player's own club with a squad and a budget of 77,777
@@ -297,7 +336,7 @@ mod tests {
             .map(|n| player(&format!("p{n}"), "ai", 80))
             .collect();
         let mut game = game_of(players, vec![]);
-        game.clock.start_date = Utc.with_ymd_and_hms(2025, 8, 1, 12, 0, 0).unwrap();
+        game.clock.start_date = Day::from_ymd(2025, 8, 1).unwrap().noon().into();
         game.teams[1].wage_budget = previous;
         game
     }
@@ -331,7 +370,7 @@ mod tests {
             "ai",
             52_000_000,
             domain::finance::CashKind::Matchday,
-            chrono::NaiveDate::from_ymd_opt(2026, 3, 1).unwrap(),
+            Day::from_ymd(2026, 3, 1).unwrap(),
         )
         .unwrap();
 

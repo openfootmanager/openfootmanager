@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 const WORLD_PARSE_FAILED_ERROR: &str = "be.error.worldParseFailed";
 const WORLD_READ_FILE_FAILED_ERROR: &str = "be.error.worldReadFileFailed";
 const WORLD_SERIALIZE_FAILED_ERROR: &str = "be.error.worldSerializeFailed";
+const OUTPUT_INSIDE_SOURCE: &str = "be.error.package.outputInsideSource";
 const RANDOM_WORLD_NAME_KEY: &str = "be.msg.world.randomName";
 const RANDOM_WORLD_DESCRIPTION_KEY: &str = "be.msg.world.randomDescription";
 
@@ -245,6 +246,13 @@ fn has_world_shape(value: &serde_json::Value) -> bool {
     })
 }
 
+/// A world file does not say which of its players an author made, so all of them are taken for one.
+fn protect_everyone(players: &mut [domain::player::Player]) {
+    for player in players {
+        player.protected_from_leaving = true;
+    }
+}
+
 /// Parse a JSON string into a `WorldData`.
 pub fn load_world_from_json(json: &str) -> Result<WorldData, String> {
     let mut value: serde_json::Value =
@@ -254,8 +262,9 @@ pub fn load_world_from_json(json: &str) -> Result<WorldData, String> {
     }
     crate::league_stats_compat::upgrade_world_json(&mut value)
         .map_err(|_| WORLD_PARSE_FAILED_ERROR.to_string())?;
-    let world: WorldData =
+    let mut world: WorldData =
         serde_json::from_value(value).map_err(|_| WORLD_PARSE_FAILED_ERROR.to_string())?;
+    protect_everyone(&mut world.players);
     let world = normalize_world(world);
     validate_embedded_definitions(&world, super::ReputationBasis::Stored)?;
     Ok(world)
@@ -343,8 +352,9 @@ fn load_world_from_manifest_path(
         read_json_file(&manifest_shard_path(path, &manifest.shards.competitions))?;
     crate::league_stats_compat::upgrade_players_json(&mut players, &competitions)
         .map_err(|_| WORLD_PARSE_FAILED_ERROR.to_string())?;
-    let players =
+    let mut players: Vec<domain::player::Player> =
         serde_json::from_value(players).map_err(|_| WORLD_PARSE_FAILED_ERROR.to_string())?;
+    protect_everyone(&mut players);
     let national_teams =
         read_json_file(&manifest_shard_path(path, &manifest.shards.national_teams))?;
     let news = read_json_file(&manifest_shard_path(path, &manifest.shards.news))?;
@@ -480,14 +490,61 @@ pub fn export_world_package(world: &WorldData, manifest_path: &Path) -> Result<S
     Ok(manifest_path.to_string_lossy().to_string())
 }
 
+// The last component may not exist yet. Follow each output link relative to its own
+// directory and check even intermediate entries before staging anything.
+fn archive_target(dir: &Path, output: &Path) -> Result<PathBuf, String> {
+    let source = dir
+        .canonicalize()
+        .map_err(|_| WORLD_SERIALIZE_FAILED_ERROR)?;
+    let mut path = output.to_owned();
+    // Bound link loops even when a link changes while it is being resolved.
+    for _ in 0..40 {
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."))
+            .canonicalize()
+            .map_err(|_| WORLD_SERIALIZE_FAILED_ERROR)?;
+        let target = parent.join(path.file_name().ok_or(WORLD_SERIALIZE_FAILED_ERROR)?);
+        if target.starts_with(&source) {
+            return Err(OUTPUT_INSIDE_SOURCE.into());
+        }
+        match std::fs::symlink_metadata(&target) {
+            Ok(meta) if meta.is_symlink() => {
+                path = parent
+                    .join(std::fs::read_link(target).map_err(|_| WORLD_SERIALIZE_FAILED_ERROR)?);
+            }
+            Ok(_) => return Ok(target),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(target),
+            Err(_) => return Err(WORLD_SERIALIZE_FAILED_ERROR.into()),
+        }
+    }
+    Err(WORLD_SERIALIZE_FAILED_ERROR.into())
+}
+
 /// Pack a directory tree into a `.ofm` zip archive. All files under `dir` are
 /// included; asset files (images, etc.) are carried along with data files.
 pub fn export_directory_to_ofm(dir: &Path, output: &Path) -> Result<(), String> {
+    let target = archive_target(dir, output)?;
+
+    // Even an external path can be a hard link to an input. Replace the entry
+    // only after the archive is complete, without ever truncating that input.
+    let staged = target.with_file_name(format!(".{}.tmp", uuid::Uuid::new_v4()));
+    let file =
+        std::fs::File::create_new(&staged).map_err(|_| WORLD_SERIALIZE_FAILED_ERROR.to_string())?;
+    let result = write_archive(dir, &target, file).and_then(|()| {
+        std::fs::rename(&staged, &target).map_err(|_| WORLD_SERIALIZE_FAILED_ERROR.to_string())
+    });
+    if result.is_err() {
+        std::fs::remove_file(staged).map_err(|_| WORLD_SERIALIZE_FAILED_ERROR.to_string())?;
+    }
+    result
+}
+
+fn write_archive(dir: &Path, target: &Path, file: std::fs::File) -> Result<(), String> {
     use std::io::Write;
     use zip::write::SimpleFileOptions;
 
-    let file =
-        std::fs::File::create(output).map_err(|_| WORLD_SERIALIZE_FAILED_ERROR.to_string())?;
     let mut zip = zip::ZipWriter::new(file);
     let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
 
@@ -495,6 +552,7 @@ pub fn export_directory_to_ofm(dir: &Path, output: &Path) -> Result<(), String> 
         zip: &mut zip::ZipWriter<std::fs::File>,
         base: &Path,
         current: &Path,
+        target: &Path,
         options: SimpleFileOptions,
     ) -> Result<(), String> {
         // Propagate read failures instead of silently producing a partial
@@ -504,8 +562,16 @@ pub fn export_directory_to_ofm(dir: &Path, output: &Path) -> Result<(), String> 
         for entry in entries {
             let entry = entry.map_err(|_| WORLD_SERIALIZE_FAILED_ERROR.to_string())?;
             let path = entry.path();
+            if path.is_symlink()
+                && target.starts_with(
+                    path.canonicalize()
+                        .map_err(|_| WORLD_SERIALIZE_FAILED_ERROR.to_string())?,
+                )
+            {
+                return Err(OUTPUT_INSIDE_SOURCE.into());
+            }
             if path.is_dir() {
-                add_dir(zip, base, &path, options)?;
+                add_dir(zip, base, &path, target, options)?;
             } else {
                 let rel = path
                     .strip_prefix(base)
@@ -523,7 +589,7 @@ pub fn export_directory_to_ofm(dir: &Path, output: &Path) -> Result<(), String> 
         Ok(())
     }
 
-    add_dir(&mut zip, dir, dir, options)?;
+    add_dir(&mut zip, dir, dir, target, options)?;
     zip.finish()
         .map_err(|_| WORLD_SERIALIZE_FAILED_ERROR.to_string())?;
     Ok(())
@@ -592,6 +658,7 @@ pub fn scan_world_databases(dir: &std::path::Path) -> Vec<WorldDatabaseInfo> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use domain::date::Day;
     use std::fs;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -792,7 +859,7 @@ mod tests {
         assert!(world.managers.is_empty());
         assert!(world.league.is_none());
         assert!(world.news.is_empty());
-        assert!(world.stats.player_matches.is_empty());
+        assert!(world.stats.player_matches().next().is_none());
         assert_eq!(
             world.metadata.kind,
             crate::generator::WorldDataKind::RosterBaseline
@@ -1051,6 +1118,72 @@ mod tests {
         let result = load_world_from_path(&dir.path().join("nothing-here.json"));
 
         assert_eq!(result.unwrap_err(), WORLD_READ_FILE_FAILED_ERROR);
+    }
+
+    /// Given a world whose first player is marked, and has waited for a club since July
+    /// When the world is exported, as one JSON and as shards, and its game is sent to the screens
+    /// Then no copy names either fact
+    #[test]
+    fn the_mark_reaches_no_export_and_no_screen() {
+        let mut player = crate::test_support::rated_player(
+            "authored",
+            "user",
+            domain::player::Position::Forward,
+            66,
+        );
+        player.protected_from_leaving = true;
+        player.free_since = Some("2026-07-01".to_string());
+        let game = crate::test_support::game_with_user_at_user(
+            vec![crate::test_support::club_in_442("user")],
+            vec![player.clone()],
+        );
+        let world = WorldData {
+            players: vec![player],
+            ..Default::default()
+        };
+        let dir = TempWorldDir::new();
+        let manifest = dir.path().join("world.json");
+        export_world_package(&world, &manifest).expect("the world is written");
+        let shard = fs::read_to_string(dir.path().join("world.shards/players.json"))
+            .expect("the players are there");
+        assert!(shard.contains("authored"));
+
+        for written in [
+            export_world_to_json(&world).expect("the world is written"),
+            shard,
+            serde_json::to_string(&game).expect("the game is sent"),
+        ] {
+            assert!(!written.contains("protected_from_leaving"));
+            assert!(!written.contains("free_since"));
+        }
+    }
+
+    /// Given a world exported as one JSON and as shards, its players unmarked
+    /// When each is loaded, as a career does that starts from a world file
+    /// Then every player is marked: the file cannot say which of them an author made
+    #[test]
+    fn everyone_in_a_world_file_is_marked() {
+        let world = WorldData {
+            players: vec![crate::test_support::rated_player(
+                "someone",
+                "user",
+                domain::player::Position::Forward,
+                66,
+            )],
+            ..Default::default()
+        };
+        let dir = TempWorldDir::new();
+        let manifest = dir.path().join("world.json");
+        export_world_package(&world, &manifest).expect("the world is written");
+        let json = export_world_to_json(&world).expect("the world is written");
+
+        for loaded in [
+            load_world_from_json(&json).expect("the JSON loads"),
+            load_world_from_path(&manifest).expect("the shards load"),
+        ] {
+            assert_eq!(loaded.players.len(), 1);
+            assert!(loaded.players[0].protected_from_leaving);
+        }
     }
 
     fn world_with_archives() -> WorldData {
@@ -1431,6 +1564,140 @@ mod tests {
         );
     }
 
+    /// Given a previous output in a nested source folder, when packing over it,
+    /// then the exporter rejects the path before opening the file for writing.
+    #[test]
+    fn packing_inside_the_source_preserves_existing_files() {
+        let temp = TempWorldDir::new();
+        let src = temp.path().join("src");
+        fs::create_dir_all(src.join("nested")).unwrap();
+        let out = src.join("nested/existing.ofm");
+        fs::write(&out, b"previous").unwrap();
+        assert_eq!(
+            export_directory_to_ofm(&src, &out).unwrap_err(),
+            "be.error.package.outputInsideSource"
+        );
+        assert_eq!(fs::read(out).unwrap(), b"previous");
+    }
+
+    /// Given a dangling output link, when packing, then its target is created and the link survives.
+    #[cfg(unix)]
+    #[test]
+    fn packing_creates_a_missing_link_target() {
+        let temp = TempWorldDir::new();
+        let src = temp.path().join("src");
+        fs::create_dir(&src).unwrap();
+        let out = temp.path().join("link.ofm");
+        let target = temp.path().join("new.ofm");
+        std::os::unix::fs::symlink(&target, &out).unwrap();
+        export_directory_to_ofm(&src, &out).unwrap();
+        assert!(out.is_symlink());
+        assert!(zip::ZipArchive::new(fs::File::open(target).unwrap()).is_ok());
+    }
+
+    /// Given two relative links, when packing, then each hop uses its own directory.
+    #[cfg(unix)]
+    #[test]
+    fn packing_follows_relative_links_to_a_missing_target() {
+        let temp = TempWorldDir::new();
+        let src = temp.path().join("src");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(temp.path().join("links")).unwrap();
+        let out = temp.path().join("link.ofm");
+        let next = temp.path().join("links/next");
+        std::os::unix::fs::symlink("links/next", &out).unwrap();
+        std::os::unix::fs::symlink("../new.ofm", &next).unwrap();
+        export_directory_to_ofm(&src, &out).unwrap();
+        assert!(out.is_symlink() && next.is_symlink());
+        assert!(temp.path().join("new.ofm").is_file());
+    }
+
+    /// Given a chain back into the source, when its final file is missing, then no file is created.
+    #[cfg(unix)]
+    #[test]
+    fn a_dangling_link_chain_cannot_create_output_inside_the_source() {
+        let temp = TempWorldDir::new();
+        let src = temp.path().join("src");
+        fs::create_dir(&src).unwrap();
+        let out = temp.path().join("link.ofm");
+        std::os::unix::fs::symlink("next", &out).unwrap();
+        std::os::unix::fs::symlink("src/new.ofm", temp.path().join("next")).unwrap();
+        assert_eq!(
+            export_directory_to_ofm(&src, &out).unwrap_err(),
+            "be.error.package.outputInsideSource"
+        );
+        assert!(!src.join("new.ofm").exists());
+    }
+
+    /// Given a link loop, when packing, then resolution terminates without replacing the link.
+    #[cfg(unix)]
+    #[test]
+    fn packing_refuses_an_output_link_loop() {
+        let temp = TempWorldDir::new();
+        let src = temp.path().join("src");
+        fs::create_dir(&src).unwrap();
+        let out = temp.path().join("link.ofm");
+        std::os::unix::fs::symlink("link.ofm", &out).unwrap();
+        assert_eq!(
+            export_directory_to_ofm(&src, &out).unwrap_err(),
+            WORLD_SERIALIZE_FAILED_ERROR
+        );
+        assert!(out.is_symlink());
+    }
+
+    /// Given an external symlink to a source file, when packing to the link,
+    /// then the source file cannot be overwritten through the alias.
+    #[cfg(unix)]
+    #[test]
+    fn packing_rejects_a_link_to_the_source() {
+        let temp = TempWorldDir::new();
+        let src = temp.path().join("src");
+        fs::create_dir_all(&src).unwrap();
+        let out = temp.path().join("link.ofm");
+        fs::write(src.join("package.json"), b"{}").unwrap();
+        std::os::unix::fs::symlink(src.join("package.json"), &out).unwrap();
+        assert_eq!(
+            export_directory_to_ofm(&src, &out).unwrap_err(),
+            "be.error.package.outputInsideSource"
+        );
+        assert_eq!(fs::read(src.join("package.json")).unwrap(), b"{}");
+    }
+
+    /// Given an output hard-linked to a project file, when packing,
+    /// then the new archive replaces only the external directory entry.
+    #[test]
+    fn packing_over_a_hard_link_preserves_the_source() {
+        let temp = TempWorldDir::new();
+        let src = temp.path().join("src");
+        fs::create_dir_all(&src).unwrap();
+        let out = temp.path().join("external.ofm");
+        let input = src.join("package.json");
+        fs::write(&input, b"{}").unwrap();
+        fs::hard_link(&input, &out).unwrap();
+        export_directory_to_ofm(&src, &out).unwrap();
+        assert_eq!(fs::read(input).unwrap(), b"{}");
+        assert!(zip::ZipArchive::new(fs::File::open(out).unwrap()).is_ok());
+    }
+
+    /// Given a link to the previous archive among the source files,
+    /// when packing, then the recursive output is refused without leaving a partial archive.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_back_to_the_output_cannot_include_the_archive_in_itself() {
+        let temp = TempWorldDir::new();
+        let src = temp.path().join("src");
+        fs::create_dir_all(&src).unwrap();
+        let out = temp.path().join("external.ofm");
+        fs::write(&out, b"previous").unwrap();
+        std::os::unix::fs::symlink(&out, src.join("copy.ofm")).unwrap();
+        assert_eq!(
+            export_directory_to_ofm(&src, &out).unwrap_err(),
+            "be.error.package.outputInsideSource"
+        );
+        assert_eq!(fs::read(out).unwrap(), b"previous");
+        assert_eq!(fs::read_dir(temp.path()).unwrap().count(), 2);
+    }
+
     #[test]
     fn export_directory_to_ofm_includes_nested_subtree_files() {
         let temp = TempWorldDir::new();
@@ -1498,7 +1765,6 @@ mod tests {
 
     #[test]
     fn public_world_loader_honours_group_size_in_resolved_schedules() {
-        use chrono::TimeZone;
         for (entrants, format, sizes, fixtures) in [
             (
                 8,
@@ -1527,7 +1793,7 @@ mod tests {
         ] {
             let world = load_world_from_json(&group_world_json(entrants, format, false)).unwrap();
             let definitions = world.competition_definitions.as_ref().unwrap();
-            let start = chrono::Utc.with_ymd_and_hms(2031, 7, 1, 0, 0, 0).unwrap();
+            let start = Day::from_ymd(2031, 7, 1).unwrap().midnight();
             let cup = super::super::resolve_definitions(definitions, &world, 2031, start).remove(0);
             let mut actual: Vec<usize> = cup.groups.iter().map(|g| g.team_ids.len()).collect();
             actual.sort();
@@ -1567,7 +1833,6 @@ mod tests {
 
     #[test]
     fn selector_cups_with_fewer_than_two_resolved_clubs_still_load_and_skip() {
-        use chrono::TimeZone;
         for entrants in [0, 1] {
             let json = group_world_json(
                 entrants,
@@ -1575,7 +1840,7 @@ mod tests {
                 true,
             );
             let world = load_world_from_json(&json).expect("empty selectors remain skippable");
-            let start = chrono::Utc.with_ymd_and_hms(2031, 7, 1, 0, 0, 0).unwrap();
+            let start = Day::from_ymd(2031, 7, 1).unwrap().midnight();
             assert!(
                 super::super::resolve_definitions(
                     world.competition_definitions.as_ref().unwrap(),

@@ -4,7 +4,7 @@ import { type GameStateData, useGameStore } from "../../store/gameStore";
 import { createWriteQueue } from "../../lib/writeQueue";
 import { applyCustomTactic } from "../../services/customTacticsService";
 import type { TacticsLibraryEntry } from "./TacticPicker";
-import { useCareerBusy } from "./useCareerBusy";
+import { useCareerBusy } from "../../hooks/useCareerBusy";
 
 interface UseApplyTacticArgs {
   onApplyPreset: (formation: string, playStyle: string) => Promise<boolean>;

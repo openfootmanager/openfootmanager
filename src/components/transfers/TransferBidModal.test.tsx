@@ -49,6 +49,9 @@ vi.mock("react-i18next", () => ({
       if (key === "transfers.bidImpactOverWagePolicy") {
         return "The board would refuse his wage";
       }
+      if (key === "transfers.bidImpactMayBreakWagePolicy") {
+        return "The board would refuse the top of that range";
+      }
       if (key === "transfers.bidImpactOverBalance") {
         return "This bid would push the club into debt";
       }
@@ -245,6 +248,96 @@ describe("TransferBidModal", () => {
 
     expect(screen.getByText("Your club cannot afford this fee.")).toBeInTheDocument();
     expect(screen.queryByText("error")).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a player the club does not know, whose value arrives as a range
+   * When the bid dialog is shown
+   * Then both ends are shown, never one figure as if it were his value.
+   */
+  it("shows the range of a stranger's value", () => {
+    render(
+      <TransferBidModal
+        bidTarget={createPlayer({ market_value: 2_000_000, market_value_to: 3_000_000 })}
+        teams={[createTeam(), createTeam({ id: "team-2", name: "Seller FC" })]}
+        bidAmount="2"
+        onBidAmountChange={vi.fn()}
+        myTeam={createTeam()}
+        bidFee={2000000}
+        bidProjection={createProjection()}
+        bidFeedback={null}
+        activeBidOffer={null}
+        hasExistingOffer={false}
+        bidResult={null}
+        bidError={null}
+        bidLoading={false}
+        bidSubmitDisabled={false}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const range = `${formatExactMoney(2_000_000)}–${formatExactMoney(3_000_000)}`;
+    expect(screen.getByText(range, { exact: false })).toBeInTheDocument();
+  });
+
+  /** The dialog for a bid whose preview is `overrides` on the usual one. */
+  function renderPreview(overrides: Partial<TransferBidProjectionData["projection"]>) {
+    render(
+      <TransferBidModal
+        bidTarget={createPlayer()}
+        teams={[createTeam(), createTeam({ id: "team-2", name: "Seller FC" })]}
+        bidAmount="1.5"
+        onBidAmountChange={vi.fn()}
+        myTeam={createTeam()}
+        bidFee={1500000}
+        bidProjection={createProjection(overrides)}
+        bidFeedback={null}
+        activeBidOffer={null}
+        hasExistingOffer={false}
+        bidResult={null}
+        bidLoading={false}
+        bidSubmitDisabled={false}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+  }
+
+  /**
+   * Given a stranger who would ask between 10,500 and 15,500, at a club that pays 50,000 a week
+   * When his bid's impact is shown
+   * Then his wage, the bill after and its share of the budget are ranges, so none gives his ask away
+   */
+  it("shows a stranger's wage and every figure it moves as ranges", () => {
+    renderPreview({
+      current_weekly_wage_spend: 50_000,
+      projected_weekly_wage_spend: 60_500,
+      projected_weekly_wage_spend_to: 65_500,
+      incoming_player_weekly_wage: 10_500,
+      incoming_player_weekly_wage_to: 15_500,
+      projected_wage_budget_usage_pct: 76,
+      projected_wage_budget_usage_pct_to: 82,
+    });
+
+    const range = (from: number, to: number) => `${formatExactMoney(from)}–${formatWeeklyWage(to)}`;
+    expect(screen.getByText(`Incoming wage ${range(10_500, 15_500)}`)).toBeInTheDocument();
+    expect(
+      screen.getByText(`Weekly wage bill ${formatWeeklyWage(50_000)} -> ${range(60_500, 65_500)}`),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Projected wage budget usage 76–82%")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a stranger whose wage the board would refuse only at the top of the range
+   * When his bid's impact is shown
+   * Then the panel warns of that, and does not say the board would refuse him
+   */
+  it("warns when only the top of the range breaks the wage policy", () => {
+    renderPreview({ incoming_player_weekly_wage_to: 2_000, may_be_blocked_by_wage_policy: true });
+
+    expect(screen.getByText("The board would refuse the top of that range")).toBeInTheDocument();
+    expect(screen.queryByText("The board would refuse his wage")).not.toBeInTheDocument();
   });
 
   it("renders the active negotiation state for an existing offer", () => {

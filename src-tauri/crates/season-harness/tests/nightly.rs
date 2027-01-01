@@ -16,10 +16,35 @@ use ofm_core::squad_floor::{Shortage, can_put_a_side_out, squad_shortfall};
 use ofm_core::world_cup::{is_world_cup_competition, world_cup_champion};
 use season_harness::calendar::{reloaded, unplayed_clashes};
 use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
+use season_harness::economy::EconomyLog;
 use season_harness::invariants::Invariants;
 use season_harness::worlds::WorldSpec;
 
 const SEEDS: &[u64] = &[1, 2, 3];
+
+/// Given an impossible upper limit, when the driver finishes the first season,
+/// then it returns the offending club and stops before playing another season.
+#[test]
+#[ignore = "nightly tier"]
+fn a_club_above_a_bound_stops_the_run() {
+    let mut game = WorldSpec::gate(1).build().expect("the world builds");
+    let mut invariants = Invariants::new(&game);
+    let mut log = EconomyLog::with_bounds(BTreeMap::from([("squad_size".into(), [i64::MIN, -1])]));
+
+    let error = run_seasons(
+        &mut game,
+        RunOptions::seasons(2),
+        &mut (&mut invariants, &mut log),
+    )
+    .expect_err("even an empty squad exceeds this test limit");
+
+    assert_eq!(log.after_each_season.len(), 1);
+    let rows = &log.after_each_season[0];
+    assert_eq!(rows.len(), game.teams.len());
+    let message = error.to_string();
+    assert!(message.contains("[season 1] squad_size"), "{message}");
+    assert!(message.contains(&rows[0].club_id), "{message}");
+}
 
 /// AI clubs short of the squad floor, named, in the state the game is in right now.
 ///
@@ -462,7 +487,7 @@ fn a_club_with_no_players_is_a_floor_breach() {
 ///   fail without it; this test still passes (planning and renewals keep the floor);
 /// - AI contract renewals (`ai_contracts::renew`): 10 unit tests in `ai_contracts` fail without
 ///   them, e.g. `an_ai_club_keeps_its_squad_across_seasons_by_renewing_it`; this test still passes;
-/// - AI squad planning (`ai_contracts::plan_squads`): 6 unit tests fail without it, e.g.
+/// - AI squad planning (`squad_planning::plan_squads`): 6 unit tests fail without it, e.g.
 ///   `an_ai_club_at_the_floor_signs_a_free_agent_it_can_afford`; this test fails too (clubs short
 ///   from the first season), as it does with all three off.
 ///
@@ -691,7 +716,7 @@ fn four_seasons_generate_clash_free_calendars_with_reloads() {
     assert_eq!(clashes, Vec::<String>::new());
 }
 
-/// What the world holds after each season: how many players, how many of them joined this
+/// What the world holds after each season: how many players with a club, how many joined this
 /// season as academy recruits, how many clubs took at least one, and the median age of the
 /// players at clubs. The series is printed so a bound can be chosen from it.
 #[derive(Default)]
@@ -708,6 +733,13 @@ struct SupplySeason {
     clubs_with_recruits: usize,
     clubs: usize,
     median_age: i32,
+}
+
+fn with_a_club(game: &Game) -> usize {
+    game.players
+        .iter()
+        .filter(|player| player.team_id.is_some() && !player.retired)
+        .count()
 }
 
 impl SupplyWatch {
@@ -757,7 +789,7 @@ impl SeasonObserver for SupplyWatch {
         ages.sort_unstable();
         self.seasons.push(SupplySeason {
             season,
-            players: game.players.iter().filter(|p| !p.retired).count(),
+            players: with_a_club(game),
             recruits,
             clubs_with_recruits: recruits_by_club.len(),
             clubs: game.teams.len(),
@@ -769,9 +801,10 @@ impl SeasonObserver for SupplyWatch {
 
 /// Given generated worlds from three seeds,
 /// When each is played through ten seasons,
-/// Then the world is replaced as fast as it loses people (its player count does not fall every
-///      season, never drops below 90% of the start and ends at or above it), every recruit joins an academy
-///      inside the youth band with a readable birth date, and at least nine in ten clubs take an
+/// Then the clubs are supplied as fast as they lose people (the count of players with a club does
+///      not fall every season, never drops below 90% of the start and ends at or above it; free
+///      agents nobody wants leave the game by design, so they are not counted), every recruit joins an academy
+///      inside the youth band with a readable birth date, and every club takes an
 ///      intake each season (#528: "youth intake for every club, so the world replaces who it loses").
 ///      The series (players, recruits, clubs taking one, median age at clubs) is printed.
 #[test]
@@ -781,15 +814,15 @@ fn ten_seasons_keep_the_world_supplied_by_the_youth_intake() {
         let mut game = WorldSpec::gate(seed).build().expect("the world builds");
         let mut watch = SupplyWatch::default();
         watch.remember(&game);
-        let start = game.players.iter().filter(|p| !p.retired).count();
+        let start = with_a_club(&game);
 
         run_seasons(&mut game, RunOptions::seasons(10), &mut watch)
             .unwrap_or_else(|error| panic!("seed {seed}: {error}"));
 
-        eprintln!("seed {seed}: {start} players at the start");
+        eprintln!("seed {seed}: {start} players with a club at the start");
         for season in &watch.seasons {
             eprintln!(
-                "seed {seed} season {}: {} players, {} recruits, {} of {} clubs took an intake, median age at clubs {}",
+                "seed {seed} season {}: {} players with a club, {} recruits, {} of {} clubs took an intake, median age at clubs {}",
                 season.season,
                 season.players,
                 season.recruits,
@@ -805,8 +838,8 @@ fn ten_seasons_keep_the_world_supplied_by_the_youth_intake() {
             counts.windows(2).any(|pair| pair[1] >= pair[0]),
             "seed {seed}: the player count fell every season: {counts:?}"
         );
-        // Measured on all three seeds (3 563 to 3 744 players at the start): the count never fell
-        // below 96.8% of the start and ended 6 to 10% above it.
+        // Measured with 440 clubs on two seeds: 10 120 players at the start, never fewer after it, and
+        // 18% more after ten seasons.
         let floor = start * 9 / 10;
         assert!(
             counts.iter().all(|count| *count >= floor),
@@ -822,12 +855,10 @@ fn ten_seasons_keep_the_world_supplied_by_the_youth_intake() {
             watch.recruits_outside_the_band.join("\n")
         );
         for season in &watch.seasons {
-            assert!(
-                season.clubs_with_recruits * 10 >= season.clubs * 9,
-                "seed {seed} season {}: only {} of {} clubs took an intake",
-                season.season,
-                season.clubs_with_recruits,
-                season.clubs
+            assert_eq!(
+                season.clubs_with_recruits, season.clubs,
+                "seed {seed} season {}: a club took no intake",
+                season.season
             );
         }
     }

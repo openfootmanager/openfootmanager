@@ -1,9 +1,12 @@
-use chrono::{TimeZone, Utc};
 use db::save_manager::SaveManager;
+use domain::date::Day;
 use domain::{
-    league::{Fixture, FixtureStatus, League, MatchResult},
+    league::{Fixture, FixtureStatus, League, MatchResult, UnplayedReason},
     manager::Manager,
-    player::{Player, PlayerAttributes, PlayerSeasonStats, Position},
+    player::{
+        Player, PlayerAttributes, PlayerMovementEntry, PlayerMovementKind, PlayerSeasonStats,
+        Position,
+    },
     team::Team,
 };
 use ofm_core::{clock::GameClock, end_of_season::process_end_of_season, game::Game};
@@ -27,7 +30,10 @@ fn fixture(id: &str, competition_id: &str, clubs: [&str; 2], date: &str, played:
         } else {
             FixtureStatus::Scheduled
         },
-        result: played.then(MatchResult::default),
+        result: played.then(|| MatchResult {
+            report: Some(Default::default()),
+            ..Default::default()
+        }),
         ..Default::default()
     }
 }
@@ -77,7 +83,7 @@ fn scorer(id: &str, team_id: &str, born: &str, goals: u32) -> Player {
 
 /// A career at the end of the English season, with a match of the Brazilian one still to play.
 fn spring_career() -> Game {
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2031, 5, 1, 12, 0, 0).unwrap());
+    let clock = GameClock::at(Day::from_ymd(2031, 5, 1).unwrap().noon());
     let mut manager = Manager::new(
         "manager".into(),
         "A".into(),
@@ -125,13 +131,25 @@ fn spring_career() -> Game {
     game
 }
 
-/// Given a veteran leading a league still being played, retired by the user's rollover
+fn release_veteran(game: &mut Game) {
+    let player = game.players.iter_mut().find(|p| p.id == "veteran").unwrap();
+    let from_team_id = player.team_id.take();
+    player
+        .record_movement(PlayerMovementEntry {
+            from_team_id,
+            ..PlayerMovementEntry::new("2031-04-29", PlayerMovementKind::Released)
+        })
+        .unwrap();
+}
+
+/// Given a released veteran leading a league still being played, retired by the user's rollover
 /// When the career is saved, loaded by a fresh reader, and the league then finishes
 /// Then the league's top scorer is the veteran, with his club: what its awards need of him is in
 ///      the save, and is gone from it once they are recorded.
 #[test]
 fn a_retired_top_scorer_wins_after_the_career_is_saved_and_loaded() {
     let mut game = spring_career();
+    release_veteran(&mut game);
     process_end_of_season(&mut game);
     assert!(game.players.iter().all(|player| player.id != "veteran"));
 
@@ -163,6 +181,127 @@ fn a_retired_top_scorer_wins_after_the_career_is_saved_and_loaded() {
     assert!(reloaded.world_history.departed_contenders.is_empty());
 }
 
+/// Given an English and a Brazilian season over, one Brazilian match settled by scoreline
+/// When the career is saved, loaded by a fresh reader, and the season rolls over
+/// Then the Brazilian league has no top scorer and the English one has: which matches were played
+///      is in the save.
+#[test]
+fn a_season_partly_settled_by_scoreline_has_no_top_scorer_after_a_reload() {
+    let mut game = spring_career();
+    let mut english = scorer("english-star", "eng-a", "2005-01-01", 9);
+    let goals = english.league_stats_by_competition.remove("bra").unwrap();
+    english
+        .league_stats_by_competition
+        .insert("eng".into(), goals);
+    game.players.push(english);
+    let brazilian = &mut game.competitions[1];
+    brazilian.fixtures.truncate(1);
+    brazilian.fixtures[0].result.as_mut().unwrap().report = None;
+
+    let mut loaded = saved_and_loaded(&game);
+    process_end_of_season(&mut loaded);
+
+    let top_scorer = |league: &str| {
+        let record = loaded.world_history.league_season_awards(league, 2030);
+        record
+            .expect("the season is recorded")
+            .golden_boot
+            .as_ref()
+            .map(|winner| winner.player_id.as_str())
+    };
+    assert_eq!(top_scorer("bra"), None);
+    assert_eq!(top_scorer("eng"), Some("english-star"));
+}
+
+/// Gives `fixture` a score and no match behind it, as a load did in a build before 0.4.0 when the
+/// match had been missed on its day.
+fn scored_by_an_older_load(fixture: &mut Fixture) {
+    fixture.status = FixtureStatus::Completed;
+    fixture.result = Some(MatchResult {
+        unplayed: Some(UnplayedReason::MissedDay),
+        ..Default::default()
+    });
+}
+
+/// Given a Brazilian season whose one match an older build gave a score when it was missed
+/// When the career is saved and loaded twice, and the season rolls over
+/// Then the match still says it was missed, and the league has its top scorer.
+#[test]
+fn a_match_an_older_load_scored_costs_no_award_after_another_reload() {
+    let mut game = spring_career();
+    let brazilian = &mut game.competitions[1];
+    brazilian.fixtures.truncate(1);
+    scored_by_an_older_load(&mut brazilian.fixtures[0]);
+
+    let mut reloaded = saved_and_loaded(&saved_and_loaded(&game));
+
+    assert_eq!(missed_matches_of_the_brazilian_league(&reloaded), 1);
+
+    process_end_of_season(&mut reloaded);
+
+    let record = reloaded
+        .world_history
+        .league_season_awards("bra", 2030)
+        .expect("the season is recorded");
+    assert!(record.golden_boot.is_some());
+}
+
+/// The top scorer on record for a Brazilian season of two matches, the first on matchday 1 and the
+/// second on `matchday`, each missed on its day and given a score by an older build.
+fn top_scorer_after_an_older_load_scored_two_matches(matchday: u32) -> Option<String> {
+    let mut game = spring_career();
+    let [first, last] = &mut game.competitions[1].fixtures[..] else {
+        panic!("a season of two matches");
+    };
+    scored_by_an_older_load(first);
+    scored_by_an_older_load(last);
+    first.matchday = 1;
+    last.matchday = matchday;
+    game.clock.current_date = Day::from_ymd(2031, 9, 1).unwrap().noon().into();
+
+    let mut reloaded = saved_and_loaded(&game);
+    assert_eq!(missed_matches_of_the_brazilian_league(&reloaded), 2);
+
+    process_end_of_season(&mut reloaded);
+
+    let record = reloaded.world_history.league_season_awards("bra", 2030);
+    record
+        .expect("the season is recorded")
+        .golden_boot
+        .as_ref()
+        .map(|winner| winner.player_id.clone())
+}
+
+fn missed_matches_of_the_brazilian_league(game: &Game) -> usize {
+    game.competitions
+        .iter()
+        .filter(|competition| competition.id == "bra")
+        .flat_map(|competition| &competition.fixtures)
+        .filter_map(|fixture| fixture.result.as_ref())
+        .filter(|result| result.unplayed == Some(UnplayedReason::MissedDay))
+        .count()
+}
+
+/// Given two matches of one matchday, each missed and given a score by an older build
+/// When the career is loaded and the season rolls over
+/// Then the league has its top scorer.
+#[test]
+fn two_missed_matches_of_one_matchday_cost_no_award() {
+    let top_scorer = top_scorer_after_an_older_load_scored_two_matches(1);
+
+    assert_eq!(top_scorer.as_deref(), Some("veteran"));
+}
+
+/// Given matches of two matchdays, each missed and given a score by an older build
+/// When the career is loaded and the season rolls over
+/// Then the league has no top scorer: weeks of its season have no scorers.
+#[test]
+fn missed_matches_of_two_matchdays_cost_the_awards() {
+    let top_scorer = top_scorer_after_an_older_load_scored_two_matches(2);
+
+    assert_eq!(top_scorer, None);
+}
+
 /// The top scorer of the Brazilian league, its two scorers level on 20 goals and in the roster in
 /// this order, after a save and reload between the rollover that retires the veteran and the
 /// league's end.
@@ -171,6 +310,7 @@ fn top_of_a_tie_after_reloading(roster: [(&str, &str, &str); 2]) -> String {
     game.players = roster
         .map(|(id, club, born)| scorer(id, club, born, 20))
         .into();
+    release_veteran(&mut game);
     process_end_of_season(&mut game);
     assert!(game.players.iter().all(|player| player.id != "veteran"));
 
@@ -219,4 +359,122 @@ fn saved_and_loaded(game: &Game) -> Game {
         .unwrap()
         .load_game(&id)
         .unwrap()
+}
+
+/// Given a manager in Brazil while England is first in the competition list,
+/// when the season ends and a fresh reader loads the save,
+/// then the awards article still names the finished Brazilian edition in full.
+#[test]
+fn the_awards_article_keeps_its_division_after_a_reload() {
+    let mut game = spring_career();
+    game.manager.hire("bra-a".into());
+    let division = &mut game.competitions[1];
+    division.name = "Brazil Second Division".into();
+    division.name_key = Some("tournaments.competitions.secondDivision".into());
+    division.fixtures.truncate(1);
+
+    process_end_of_season(&mut game);
+    let loaded = saved_and_loaded(&game);
+    let article = loaded
+        .news
+        .iter()
+        .find(|article| article.id == "season_awards_2030")
+        .expect("the finished season's awards");
+    let params = &article.i18n_params;
+    assert_eq!(params["competitionId"], "bra");
+    assert_eq!(params["competition"], "Brazil Second Division");
+    assert_eq!(
+        params["competitionKey"],
+        "tournaments.competitions.secondDivision"
+    );
+    assert_eq!(params["competitionCountry"], "BR");
+    assert_eq!(params["competitionSeason"], "2030");
+}
+
+fn career_ready_to_roll() -> Game {
+    let mut game = spring_career();
+    game.competitions[0].fixtures.push(fixture(
+        "eng-first",
+        "eng",
+        ["eng-b", "eng-a"],
+        "2030-08-01",
+        true,
+    ));
+    game.last_season_rollover_on = Some("2030-05-01".into());
+    game.clock.start_date = Day::from_ymd(2030, 4, 1).unwrap().noon().into();
+    game.sync_legacy_league();
+    game
+}
+
+/// Given an older save with no retirement marker and a foreign match left,
+/// when the first rollover runs after loading, then the veteran plays on and develops once.
+#[test]
+fn an_older_save_keeps_the_veteran_through_his_unfinished_league() {
+    let game = career_ready_to_roll();
+    let saves = tempfile::tempdir().unwrap();
+    let mut writer = SaveManager::init(saves.path()).unwrap();
+    let id = writer.create_save(&game, "Legacy").unwrap();
+    let db =
+        db::game_database::GameDatabase::open_save(&writer.save_db_path(&id).unwrap()).unwrap();
+    assert_eq!(
+        db.conn()
+            .execute(
+                "UPDATE players SET season_stints = '{}' WHERE id = 'veteran'",
+                []
+            )
+            .unwrap(),
+        1
+    );
+    drop(db);
+    let mut loaded = SaveManager::init(saves.path())
+        .unwrap()
+        .load_game(&id)
+        .unwrap();
+    let mut expected = loaded
+        .players
+        .iter()
+        .find(|p| p.id == "veteran")
+        .unwrap()
+        .clone();
+    let mut stream = loaded.rng_for("development/veteran", "2031-05-01");
+    ofm_core::development::develop_one_season(&mut expected, 51, loaded.seed, &mut stream);
+    ofm_core::end_of_season::advance_to_next_season(&mut loaded).unwrap();
+    let veteran = loaded.players.iter().find(|p| p.id == "veteran").unwrap();
+    assert_eq!(veteran.attributes, expected.attributes);
+    assert_eq!(veteran.team_id.as_deref(), Some("bra-a"));
+}
+
+/// Given a league that still has a postponed fixture at a second rollover,
+/// when the first deferral is saved and read back, then its player cannot wait twice.
+#[test]
+fn a_retirement_deferral_survives_a_mid_season_save() {
+    let mut game = career_ready_to_roll();
+    game.competitions[1].fixtures[1].date = "2032-08-20".into();
+    ofm_core::end_of_season::advance_to_next_season(&mut game).unwrap();
+    let mut loaded = saved_and_loaded(&game);
+    assert!(loaded.players.iter().any(|p| p.id == "veteran"));
+    let league = loaded
+        .competitions
+        .iter_mut()
+        .find(|l| l.id == "eng")
+        .unwrap();
+    for f in &mut league.fixtures {
+        f.status = FixtureStatus::Completed;
+        f.result = Some(MatchResult::default());
+    }
+    loaded.clock.current_date = Day::from_ymd(2032, 5, 1).unwrap().noon().into();
+    ofm_core::end_of_season::advance_to_next_season(&mut loaded).unwrap();
+    let retired = loaded
+        .retired_players
+        .iter()
+        .find(|p| p.id == "veteran")
+        .unwrap();
+    assert_eq!(retired.retired_on, "2032-05-01");
+    let contender = loaded
+        .world_history
+        .departed_contenders
+        .iter()
+        .find(|c| c.player_id == "veteran" && c.competition_id == "bra")
+        .expect("the postponed league must keep its retired scorer");
+    assert_eq!(contender.team_id.as_deref(), Some("bra-a"));
 }

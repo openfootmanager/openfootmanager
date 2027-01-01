@@ -78,6 +78,7 @@ export default function PlayersCardsView({
         total={total}
         totalPages={totalPages}
         onPage={onPage}
+        failed={fetchError !== null}
       />
     </>
   );

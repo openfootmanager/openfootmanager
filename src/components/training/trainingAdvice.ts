@@ -1,11 +1,14 @@
+import type { TrainingFocus } from "../../store/generated/TrainingFocus";
+import type { TrainingSchedule } from "../../store/generated/TrainingSchedule";
+
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
 export interface TrainingAdviceParams {
   criticalCount: number;
   avgCondition: number;
   exhaustedCount: number;
-  currentSchedule: string;
-  currentFocus: string;
+  currentSchedule: TrainingSchedule;
+  currentFocus: TrainingFocus;
 }
 
 export interface TrainingAdvice {

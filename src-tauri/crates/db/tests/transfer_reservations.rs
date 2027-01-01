@@ -1,5 +1,5 @@
-use chrono::{TimeZone, Utc};
 use db::save_manager::SaveManager;
+use domain::date::Day;
 use domain::{
     manager::Manager,
     player::{Player, PlayerAttributes, Position},
@@ -42,7 +42,7 @@ fn agreed_transfer_reservations_survive_a_fresh_sqlite_reader() {
     next.id = "next".into();
     next.transfer_offers.clear();
     let game = Game::new(
-        GameClock::new(Utc.with_ymd_and_hms(2026, 1, 12, 12, 0, 0).unwrap()),
+        GameClock::at(Day::from_ymd(2026, 1, 12).unwrap().noon()),
         manager,
         vec![buyer, seller],
         vec![player, next],

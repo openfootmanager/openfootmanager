@@ -1,4 +1,5 @@
 use crate::career_stints::SeasonStints;
+use crate::negotiation::ClubMood;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -72,6 +73,11 @@ pub struct Player {
     // `wage`, `contract_start` and `contract_end` when a player is serialized, so the
     // frontend and the save columns keep the shape they always had.
     pub market_value: u64,
+    /// The price an author set for him, none when the game's formula priced him. No reader receives
+    /// it: it names an exact figure for a player the club may only know a range for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(skip)]
+    pub authored_value: Option<AuthoredValue>,
 
     // Season stats: every competitive match (`ofm_core::turn::post_match`).
     pub stats: PlayerSeasonStats,
@@ -89,6 +95,18 @@ pub struct Player {
     #[serde(skip)]
     #[ts(skip)]
     pub season_stints: SeasonStints,
+    /// Whether he is safe from the two rules that take an unwanted player out of the game: leaving
+    /// at 21 and retiring after seasons without a club. True for a player a package author made,
+    /// and for everyone in a save or a world file that cannot say who that was. Saved in its own
+    /// SQLite column; no screen and no exported world carries it.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub protected_from_leaving: bool,
+    /// The day (ISO date) he has been without a club since, for a free agent whose history holds no
+    /// release. Read it through [`Player::without_a_club_since`]. Saved like the field above.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub free_since: Option<String>,
     /// Every move and every contract. Flattened so the wire and the saves keep their
     /// keys: it reads and writes `movement_history`, `wage`, `contract_start` and
     /// `contract_end` itself.
@@ -116,6 +134,15 @@ pub struct Player {
     /// Jersey/squad number (1–99). None means unassigned.
     #[serde(default)]
     pub jersey_number: Option<u8>,
+}
+
+/// A market value an author set, with the point it is measured from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct AuthoredValue {
+    pub value: u64,
+    /// What his rating and age made him worth when the career opened. 0 until it has.
+    #[serde(default)]
+    pub worth_at_start: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
@@ -189,7 +216,7 @@ impl Position {
     ///
     /// The four coarse buckets are the legacy position groups, and they admit
     /// every role of every granular position beneath them — a squad generated
-    /// today is entirely coarse (`generation.rs` hands out `Goalkeeper`,
+    /// today is entirely coarse (`generation/slots.rs` hands out `Goalkeeper`,
     /// `Defender`, `Midfielder`, `Forward` and nothing finer), so these are the
     /// arms that get the most use, not the least.
     pub fn valid_roles(&self) -> &'static [crate::team::PlayerRole] {
@@ -814,6 +841,10 @@ pub struct TransferOffer {
     /// re-opens talks — so it can never answer "how long ago was this club turned away".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub closed_on: Option<String>,
+    /// Kept so that reopening the talks shows what the last answer showed. None for an approach
+    /// not yet answered, and in saves from before it was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub club_mood: Option<ClubMood>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
@@ -932,7 +963,9 @@ pub enum PlayerTrait {
     Engine,          // stamina >= 85 && pace >= 70 && teamwork >= 75
     SetPieceSpecialist, // passing >= 80 && shooting >= 75 && vision >= 75
     // Potential / Star
-    Wonderkid, // age <= 20 && an S-tier ceiling (potential >= 81) && (potential - ovr) >= 14; see ofm_core::player_rating::qualifies_for_wonderkid
+    // The stored trait uses true potential. The profile applies the same rule to the club's
+    // estimate. See ofm_core::player_rating::qualifies_for_wonderkid and PotentialOpinion::of.
+    Wonderkid,
 }
 
 /// Derive traits purely from a player's attributes (position-independent).
@@ -1065,10 +1098,13 @@ impl Player {
             ovr: 0,
             potential: 0,
             market_value: 0,
+            authored_value: None,
             stats: PlayerSeasonStats::default(),
             league_stats_by_competition: Default::default(),
             career: Vec::new(),
             season_stints: Default::default(),
+            protected_from_leaving: false,
+            free_since: None,
             movement_history: Default::default(),
             training_focus: None,
             transfer_listed: false,
@@ -1085,6 +1121,47 @@ impl Player {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given an offer with feedback, when it is serialized for the screen,
+    /// then its TypeScript declaration includes the optional mood that serde sends.
+    #[test]
+    fn the_transfer_offer_wire_type_includes_the_recorded_club_mood() {
+        let offer: TransferOffer = serde_json::from_value(serde_json::json!({
+            "id": "bid", "from_team_id": "buyer", "fee": 610000, "wage_offered": 0,
+            "club_mood": {"mood": "tense", "tension": 72, "patience": 40}
+        }))
+        .unwrap();
+        let sent = serde_json::to_value(offer).unwrap();
+        assert_eq!(sent["club_mood"]["mood"], "tense");
+        let declaration = TransferOffer::decl(&ts_rs::Config::new());
+        assert!(
+            declaration.contains("club_mood?: ClubMood"),
+            "{declaration}"
+        );
+    }
+
+    /// Given two offers with partial mood records, when the saved list is read,
+    /// then both offers survive with their recorded values and defaults for missing fields.
+    #[test]
+    fn partial_club_moods_preserve_the_offer_list() {
+        use crate::negotiation::NegotiationMood;
+
+        let offers: Vec<TransferOffer> = serde_json::from_value(serde_json::json!([
+            {"id": "first", "from_team_id": "a", "fee": 610000, "wage_offered": 0,
+             "club_mood": {"mood": "guarded"}},
+            {"id": "second", "from_team_id": "b", "fee": 750000, "wage_offered": 0,
+             "club_mood": {"tension": 61, "patience": 23}}
+        ]))
+        .unwrap();
+
+        assert_eq!(offers.len(), 2);
+        let first = offers[0].club_mood.as_ref().unwrap();
+        assert_eq!(first.mood, NegotiationMood::Guarded);
+        assert_eq!((first.tension, first.patience), (0, 0));
+        let second = offers[1].club_mood.as_ref().unwrap();
+        assert_eq!(second.mood, NegotiationMood::Calm);
+        assert_eq!((second.tension, second.patience), (61, 23));
+    }
 
     /// Given a career row written before seasons kept a snapshot (or by a package)
     /// When it is read
@@ -1315,5 +1392,6 @@ mod tests {
         assert_eq!(player.natural_position, Position::Midfielder);
         assert!(!player.retired);
         assert!(player.movement_history.is_empty());
+        assert_eq!(player.authored_value, None);
     }
 }

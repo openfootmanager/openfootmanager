@@ -6,8 +6,8 @@
 
 use std::collections::HashMap;
 
-use chrono::NaiveDate;
 use domain::age::age_on_or_unknown;
+use domain::date::Day;
 use domain::player::{Player, Position};
 use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::game::Game;
@@ -62,14 +62,17 @@ pub type Snapshot = HashMap<String, (u8, i32)>;
 /// keyed by id. The next report reads the change per age band against it, by the age each player
 /// had when the season began.
 pub fn snapshot_of(game: &Game) -> Snapshot {
-    let on = game.clock.current_date.date_naive();
+    let on = game.clock.today();
     game.players
         .iter()
         .filter(|player| !player.retired)
         .map(|player| {
             (
                 player.id.clone(),
-                (player.ovr, age_on_or_unknown(on, &player.date_of_birth)),
+                (
+                    player.ovr,
+                    age_on_or_unknown(on.into(), &player.date_of_birth),
+                ),
             )
         })
         .collect()
@@ -77,11 +80,11 @@ pub fn snapshot_of(game: &Game) -> Snapshot {
 
 /// What `players` look like on `on`, against `previous`. A player in only one of the two (a new
 /// signing of the academy, a retiree) has no change to report and is left out of the bands.
-pub fn ageing_report(previous: &Snapshot, players: &[Player], on: NaiveDate) -> AgeingReport {
+pub fn ageing_report(previous: &Snapshot, players: &[Player], on: Day) -> AgeingReport {
     let aged: Vec<(&Player, i32)> = players
         .iter()
         .filter(|player| !player.retired)
-        .map(|player| (player, age_on_or_unknown(on, &player.date_of_birth)))
+        .map(|player| (player, age_on_or_unknown(on.into(), &player.date_of_birth)))
         .collect();
     AgeingReport {
         bands: band_changes(previous, players),
@@ -221,7 +224,7 @@ impl AgeingLog {
 
 impl SeasonObserver for AgeingLog {
     fn on_season_end(&mut self, game: &Game, _summary: &EndOfSeasonSummary, _season: u32) {
-        let on = game.clock.current_date.date_naive();
+        let on = game.clock.today();
         self.after_each_season
             .push(ageing_report(&self.previous, &game.players, on));
         self.previous = snapshot_of(game);
@@ -233,8 +236,22 @@ mod tests {
     use super::*;
     use domain::player::{PlayerAttributes, Position};
 
-    fn on() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2030, 7, 1).unwrap()
+    /// Given a leap birthday, when February ends in a common year, then the player ages on March 1.
+    #[test]
+    fn a_leap_birthday_counts_from_march_in_a_common_year() {
+        let mut player = aged("a", 30, 70, Position::Midfielder);
+        player.date_of_birth = "2000-2-29".into();
+        let players = [player];
+        let age = |month, day| {
+            let date = Day::from_ymd(2031, month, day).unwrap();
+            ageing_report(&Snapshot::new(), &players, date).top100_median_age
+        };
+        assert_eq!(age(2, 28), 30.0);
+        assert_eq!(age(3, 1), 31.0);
+    }
+
+    fn on() -> Day {
+        Day::from_ymd(2030, 7, 1).unwrap()
     }
 
     fn attributes() -> PlayerAttributes {

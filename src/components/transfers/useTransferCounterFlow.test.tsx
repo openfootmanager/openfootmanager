@@ -2,7 +2,11 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n, { i18nReady } from "../../i18n";
-import { counterOffer } from "../../services/transfersService";
+import {
+  counterOffer,
+  getResumedTransferFeedback,
+  type TransferNegotiationFeedbackData,
+} from "../../services/transfersService";
 import type { TransferOfferData } from "../../store/gameStore";
 import { useSettingsStore } from "../../store/settingsStore";
 import { createGameState, createPlayer } from "./TransfersTab.testFixtures";
@@ -10,9 +14,22 @@ import { useTransferCounterFlow } from "./useTransferCounterFlow";
 
 vi.mock("../../services/transfersService", () => ({
   counterOffer: vi.fn(),
+  getResumedTransferFeedback: vi.fn(),
 }));
 
 const mockedCounterOffer = vi.mocked(counterOffer);
+const mockedResumed = vi.mocked(getResumedTransferFeedback);
+
+/** Numbers no rule of the screen's own would produce. */
+const resumed = (tension: number): TransferNegotiationFeedbackData => ({
+  mood: "guarded",
+  headline_key: "transfers.resumeNegotiationHeadline",
+  detail_key: "transfers.resumeNegotiationDetail",
+  tension,
+  patience: 93,
+  round: 1,
+  params: { fee: "5000000" },
+});
 
 const OFFER: TransferOfferData = {
   id: "offer-1",
@@ -33,6 +50,8 @@ beforeAll(async () => {
 
 beforeEach(() => {
   mockedCounterOffer.mockReset();
+  mockedResumed.mockReset();
+  mockedResumed.mockResolvedValue(resumed(7));
 });
 
 /** The flow with the counter dialog open on `OFFER`, and the real English texts. */
@@ -211,5 +230,48 @@ describe("useTransferCounterFlow errors", () => {
     const error = await submitRefusedWith("The connection to the game was lost");
 
     expect(error).toBe("The connection to the game was lost");
+  });
+});
+
+describe("useTransferCounterFlow reopening a negotiation", () => {
+  /**
+   * Given an incoming offer under negotiation
+   * When the counter dialog opens on it
+   * Then it shows the tension and patience the backend gives for that offer.
+   */
+  it("shows what the backend says the club showed", async () => {
+    const hook = openedFlow();
+    await act(async () => {});
+
+    expect(mockedResumed).toHaveBeenCalledWith("player-1", "offer-1");
+    expect(hook.result.current.counterFeedback).toMatchObject({ tension: 7, patience: 93 });
+  });
+
+  /**
+   * Given the dialog opened twice, the first opening's answer still on its way
+   * When that older answer arrives after the newer one
+   * Then the dialog keeps the newer one.
+   */
+  it("ignores the answer for an earlier opening", async () => {
+    let answerFirst: (feedback: TransferNegotiationFeedbackData) => void = () => {};
+    mockedResumed.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answerFirst = resolve;
+      }),
+    );
+    const hook = openedFlow();
+    mockedResumed.mockResolvedValue(resumed(41));
+    await act(async () => {
+      hook.result.current.openCounterNegotiation(
+        createPlayer({ id: "player-1", transfer_offers: [OFFER] }),
+        OFFER,
+      );
+    });
+
+    await act(async () => {
+      answerFirst(resumed(7));
+    });
+
+    expect(hook.result.current.counterFeedback).toMatchObject({ tension: 41 });
   });
 });

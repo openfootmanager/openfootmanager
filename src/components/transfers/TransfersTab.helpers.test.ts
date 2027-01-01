@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import en from "../../i18n/locales/en.json";
-import type { TransferOfferData } from "../../store/gameStore";
 import {
   buildLoanPeriodOptions,
-  buildResumedBidFeedback,
-  buildResumedCounterFeedback,
   formatTransferFeeInput,
   getDefaultLoanPeriodId,
   getLoanPeriodIdForEndDate,
@@ -19,27 +16,19 @@ import {
   parseTransferFeeInput,
 } from "./TransfersTab.helpers";
 
-function createOffer(overrides: Partial<TransferOfferData> = {}): TransferOfferData {
-  return {
-    id: "offer-1",
-    from_team_id: "team-2",
-    fee: 1200000,
-    wage_offered: 0,
-    last_manager_fee: null,
-    negotiation_round: 1,
-    suggested_counter_fee: null,
-    status: "Pending",
-    date: "2026-08-01",
-    ...overrides,
-  };
-}
-
 const t = (key: string) => key;
 
 function translateEnglishOfferLabel(key: string): string {
   const name = key.slice("transfers.".length) as keyof typeof en.transfers;
   return en.transfers[name] ?? key;
 }
+
+/** Loan dates with the backend naming the season's last day of loan, unless a test says other. */
+const dates = (today: string, contractEnd: string, seasonEnd: string | null = "2027-05-24") => ({
+  today,
+  contractEnd,
+  seasonEnd,
+});
 
 describe("TransfersTab.helpers", () => {
   // Given a funds-related registration void, when displaying it, then its label explains the funds failure.
@@ -91,47 +80,6 @@ describe("TransfersTab.helpers", () => {
     ).toBe("Registration blocked");
   });
 
-  /**
-   * Given a negotiation the club refused (a rejected offer, round 2)
-   * When the panel resumes it
-   * Then the feedback says the club turned the bid down rather than that it is waiting for the next
-   *      move; a live offer keeps the waiting copy.
-   */
-  it("words a refused negotiation as refused, not as waiting", () => {
-    const refused = buildResumedBidFeedback(
-      createOffer({ status: "Rejected", negotiation_round: 2 }),
-    );
-    const live = buildResumedBidFeedback(createOffer({ status: "Pending", negotiation_round: 2 }));
-
-    expect(refused?.headline_key).toBe("transfers.resumeRefusedHeadline");
-    expect(refused?.detail_key).toBe("transfers.resumeRefusedDetail");
-    expect(live?.headline_key).toBe("transfers.resumeNegotiationHeadline");
-  });
-
-  it("builds resumed bid feedback from the latest club signal", () => {
-    const feedback = buildResumedBidFeedback(
-      createOffer({ negotiation_round: 3, suggested_counter_fee: 1800000 }),
-    );
-
-    expect(feedback).toMatchObject({
-      mood: "tense",
-      round: 3,
-      params: { fee: "€1,800,000" },
-    });
-  });
-
-  it("builds resumed counter feedback from the current incoming offer", () => {
-    const feedback = buildResumedCounterFeedback(
-      createOffer({ negotiation_round: 2, fee: 1400000 }),
-    );
-
-    expect(feedback).toMatchObject({
-      mood: "firm",
-      round: 2,
-      params: { fee: "€1,400,000" },
-    });
-  });
-
   it("formats and parses transfer fee input as exact money units", () => {
     expect(formatTransferFeeInput(691920)).toBe("691920");
     expect(parseTransferFeeInput("691920")).toBe(691920);
@@ -139,20 +87,22 @@ describe("TransfersTab.helpers", () => {
   });
 
   it("builds loan period presets from the current game date", () => {
-    const options = buildLoanPeriodOptions("2026-08-01T12:00:00Z", "2028-06-30");
+    const options = buildLoanPeriodOptions(dates("2026-08-01T12:00:00Z", "2028-06-30"));
 
     expect(options.map((option) => [option.id, option.endDate])).toEqual([
       ["three_months", "2026-10-30"],
       ["january_window", "2027-01-01"],
-      ["end_of_season", "2027-06-30"],
+      ["end_of_season", "2027-05-24"],
       ["twelve_months", "2027-08-01"],
     ]);
     expect(options.every((option) => !option.disabled)).toBe(true);
-    expect(getDefaultLoanPeriodId("2026-08-01T12:00:00Z", "2028-06-30")).toBe("january_window");
+    expect(getDefaultLoanPeriodId(dates("2026-08-01T12:00:00Z", "2028-06-30"))).toBe(
+      "january_window",
+    );
   });
 
   it("disables loan period presets that outlive the player contract", () => {
-    const options = buildLoanPeriodOptions("2026-08-01T12:00:00Z", "2026-11-15");
+    const options = buildLoanPeriodOptions(dates("2026-08-01T12:00:00Z", "2026-11-15"));
 
     expect(options.find((option) => option.id === "three_months")).toMatchObject({
       disabled: false,
@@ -161,13 +111,15 @@ describe("TransfersTab.helpers", () => {
       disabled: true,
       disabledReasonKey: "transfers.loanPeriodUnavailableContract",
     });
-    expect(getDefaultLoanPeriodId("2026-08-01T12:00:00Z", "2026-11-15")).toBe("three_months");
+    expect(getDefaultLoanPeriodId(dates("2026-08-01T12:00:00Z", "2026-11-15"))).toBe(
+      "three_months",
+    );
   });
 
   // Given one year left on a contract, when choosing a year-long loan,
   // then the preset ending on the contract date remains available.
   it("allows a twelve month loan ending on the contract date", () => {
-    const options = buildLoanPeriodOptions("2026-08-01", "2027-08-01");
+    const options = buildLoanPeriodOptions(dates("2026-08-01", "2027-08-01"));
 
     expect(options.find((option) => option.id === "twelve_months")).toMatchObject({
       endDate: "2027-08-01",
@@ -176,22 +128,51 @@ describe("TransfersTab.helpers", () => {
     });
   });
 
-  // Given a contract ending this season, when choosing the season-end loan,
+  const seasonEndPreset = (today: string, named: string | null) =>
+    buildLoanPeriodOptions(dates(today, "2029-06-30", named)).find(
+      (option) => option.id === "end_of_season",
+    );
+
+  // Given a season the backend says ends for loans on 24 May, when the presets are built before
+  // it, then the season-end loan ends on that day.
+  it("takes the season-end loan's date from the backend", () => {
+    expect(seasonEndPreset("2026-08-01", "2027-05-24")).toMatchObject({
+      endDate: "2027-05-24",
+      disabled: false,
+    });
+  });
+
+  // Given a backend that names no season end, when the presets are built,
+  // then there is no season-end loan.
+  it("offers no season-end loan when the backend names no end", () => {
+    expect(seasonEndPreset("2026-08-01", null)).toBeUndefined();
+  });
+
+  // Given a season end already past, when the presets are built,
+  // then the season-end loan cannot be chosen.
+  it("disables the season-end loan once the season's end has passed", () => {
+    expect(seasonEndPreset("2027-06-01", "2027-05-24")).toMatchObject({ disabled: true });
+  });
+
+  // Given a contract ending on the season-end loan's last day, when choosing that loan,
   // then the matching preset is available and becomes the default in January.
   it("allows a season end loan ending on the contract date", () => {
-    const options = buildLoanPeriodOptions("2027-01-01", "2027-06-30");
+    const options = buildLoanPeriodOptions(dates("2027-01-01", "2027-06-30", "2027-06-30"));
 
     expect(options.find((option) => option.id === "end_of_season")).toMatchObject({
+      endDate: "2027-06-30",
       disabled: false,
       disabledReasonKey: null,
     });
-    expect(getDefaultLoanPeriodId("2027-01-01", "2027-06-30")).toBe("end_of_season");
+    expect(getDefaultLoanPeriodId(dates("2027-01-01", "2027-06-30", "2027-06-30"))).toBe(
+      "end_of_season",
+    );
   });
 
   // Given an incoming offer ending with the contract, when resuming its counter,
   // then its unmatched current period remains selectable.
   it("allows an incoming loan period ending on the contract date", () => {
-    const options = buildLoanPeriodOptions("2026-08-01", "2027-01-28", "2027-01-28");
+    const options = buildLoanPeriodOptions(dates("2026-08-01", "2027-01-28"), "2027-01-28");
 
     expect(options[0]).toMatchObject({
       id: "current_offer",
@@ -204,7 +185,7 @@ describe("TransfersTab.helpers", () => {
   // when presenting the current offer, then duration rules still block it.
   it("keeps duration limits for loans ending on the contract date", () => {
     for (const endDate of ["2026-08-30", "2027-08-07"]) {
-      const options = buildLoanPeriodOptions("2026-08-01", endDate, endDate);
+      const options = buildLoanPeriodOptions(dates("2026-08-01", endDate), endDate);
       expect(options[0]).toMatchObject({
         id: "current_offer",
         disabled: true,
@@ -214,7 +195,10 @@ describe("TransfersTab.helpers", () => {
   });
 
   it("preserves unmatched incoming loan offer dates as counter periods", () => {
-    const options = buildLoanPeriodOptions("2026-08-01T12:00:00Z", "2028-06-30", "2027-01-28");
+    const options = buildLoanPeriodOptions(
+      dates("2026-08-01T12:00:00Z", "2028-06-30"),
+      "2027-01-28",
+    );
 
     expect(options[0]).toMatchObject({
       id: "current_offer",
@@ -222,9 +206,9 @@ describe("TransfersTab.helpers", () => {
       endDate: "2027-01-28",
       disabled: false,
     });
-    expect(getLoanPeriodIdForEndDate("2026-08-01T12:00:00Z", "2028-06-30", "2027-01-28")).toBe(
-      "current_offer",
-    );
+    expect(
+      getLoanPeriodIdForEndDate(dates("2026-08-01T12:00:00Z", "2028-06-30"), "2027-01-28"),
+    ).toBe("current_offer");
   });
 
   it("normalizes transfer feedback fee params for display", () => {

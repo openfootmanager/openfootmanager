@@ -92,7 +92,7 @@ pub(crate) fn player_at(id: &str, team_id: &str, contract_end: &str) -> Player {
 /// Two clubs and a manager, which is all the simulation-scope tests need: they
 /// set `football_nation` and `competitions` themselves.
 pub(crate) fn scope_test_game() -> Game {
-    let clock = GameClock::new(start_date_for_year(2032).unwrap());
+    let clock = GameClock::new(start_date_for_year(2032).unwrap().into());
     let teams = vec![
         nation_team("team1", "England", 500),
         nation_team("team2", "England", 400),

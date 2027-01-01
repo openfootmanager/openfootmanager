@@ -8,15 +8,15 @@
 //! and an AI club's ordinary squad planning keeps it clear of it.
 //!
 //! When a club is short anyway, it is filled only from players who exist: its
-//! own academy first, then the free-agent market. The game never creates a
-//! player, or money, for a club. When neither source has anyone, the gap is
-//! reported, not papered over.
+//! own academy and the free-agent market, and for a lower club the youngsters
+//! others are about to let go. The game never creates a player, or money, for a
+//! club. When no source has anyone, the gap is reported, not papered over.
 
 use crate::game::Game;
+use crate::squad_planning::{BroughtIn, bring_in_one, has_someone_to_bring_in};
 use chrono::{Datelike, NaiveDate};
 use domain::message::{InboxMessage, MessageCategory, MessagePriority};
 use domain::player::{Player, Position, SquadRole};
-use domain::team::Team;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -34,14 +34,6 @@ pub const MIN_PLAYERS_PER_GROUP: [(Position, usize); 4] = [
 /// club cannot keep itself sound with fewer than fifteen — an eleven, a keeper
 /// to spare and enough cover for a normal run of injuries and suspensions.
 pub const MIN_SENIOR_PLAYERS: usize = 15;
-
-/// What an AI club's ordinary squad planning keeps above the floor: one more
-/// than the minimum in each group, and this many seniors in all. Three over
-/// [`MIN_SENIOR_PLAYERS`] because a season's end can retire two or three of a
-/// club's players at once, and planning only acts on the club's review day —
-/// a margin of one would put clubs below the floor every summer.
-pub(crate) const PLANNING_MARGIN_PER_GROUP: usize = 1;
-pub(crate) const PLANNING_TARGET_SENIORS: usize = 18;
 
 /// The floor for one position group, or 0 for a group with none.
 pub(crate) fn group_floor(group: &Position) -> usize {
@@ -113,7 +105,7 @@ fn stays_past(player: &Player, season_end: NaiveDate) -> bool {
         None => player.contract_end(),
     };
     end.and_then(crate::contracts::parse_contract_date)
-        .is_none_or(|end| end > season_end)
+        .is_none_or(|end| end > season_end.into())
 }
 
 /// [`senior_counts`] of the seniors who will still be there after the coming 30 June: the club's
@@ -198,11 +190,11 @@ fn returns_before(player: &Player, team_id: &str, season_end: NaiveDate) -> bool
         && player.team_id.as_deref() != Some(team_id)
         && player.squad_role == SquadRole::Senior
         && crate::contracts::parse_contract_date(&loan.end_date)
-            .is_some_and(|ends| ends <= season_end)
+            .is_some_and(|ends| ends <= season_end.into())
         && player
             .contract_end()
             .and_then(crate::contracts::parse_contract_date)
-            .is_none_or(|end| end > season_end)
+            .is_none_or(|end| end > season_end.into())
 }
 
 /// [`senior_counts`] for the two clubs of a fixture, in one pass over the world's players.
@@ -316,7 +308,7 @@ pub(crate) fn departure_would_leave_short(game: &Game, player_id: &str) -> Optio
 /// and it is short where he would play (a signing). An academy player of the
 /// club holds up no floor, so the answer for him is no.
 ///
-/// This is also the one case in which the board's wage policy yields — see
+/// This is also the one case in which the board's wage policy yields for a senior — see
 /// [`crate::contract_wage_policy::wage_policy_verdict`].
 pub(crate) fn club_needs_him_for_the_floor(game: &Game, team_id: &str, player: &Player) -> bool {
     if player.team_id.as_deref() == Some(team_id) && player.squad_role != SquadRole::Senior {
@@ -533,21 +525,23 @@ fn can_field_a_side(seniors: [usize; 4]) -> bool {
         && seniors[group_index(&Position::Goalkeeper)] > 0
 }
 
-/// Every club short of the floor, with its shortfall, in the order clubs are
-/// stored so what a day does does not depend on hashing.
+/// Every club short of the floor, with its shortfall, in the order they are
+/// repaired today.
 fn clubs_below_the_floor(game: &Game) -> Vec<(String, Vec<(Shortage, usize)>)> {
     let registered = registered_by_club(game);
-    game.teams
+    let mut shortfalls: HashMap<&str, Vec<(Shortage, usize)>> = game
+        .teams
         .iter()
-        .filter_map(|team| {
-            let shortfall = shortfall_of(
-                registered
-                    .get(team.id.as_str())
-                    .copied()
-                    .unwrap_or_default(),
-            );
-            (!shortfall.is_empty()).then(|| (team.id.clone(), shortfall))
+        .map(|team| {
+            let seniors = registered.get(team.id.as_str()).copied();
+            (team.id.as_str(), shortfall_of(seniors.unwrap_or_default()))
         })
+        .filter(|(_, shortfall)| !shortfall.is_empty())
+        .collect();
+    let short = shortfalls.keys().copied().collect();
+    crate::ai_tactics::in_turn(game, short, "squads/floor-order")
+        .into_iter()
+        .filter_map(|team_id| Some((team_id.to_string(), shortfalls.remove(team_id)?)))
         .collect()
 }
 
@@ -739,8 +733,8 @@ pub struct SquadFloorTopUp {
 /// Bring a club back to the floor from the players who exist, and say what was
 /// done. A club at the floor is left alone.
 ///
-/// Each missing player is looked for in the club's own academy first, and then
-/// on the free-agent market ([`bring_in_one`]). Nobody is created: when no
+/// Each missing player is looked for in the club's own academy and on the
+/// free-agent market ([`bring_in_one`]). Nobody is created: when no
 /// source has anyone, the gap is returned in [`TopUp::unfilled`] for the
 /// caller to report. Every top-up that found the club short is added to
 /// [`Game::squad_floor_top_ups`].
@@ -766,7 +760,7 @@ pub(crate) fn restore_minimum_squad(game: &mut Game, team_id: &str) -> TopUp {
                 .find_map(|group| bring_in_one(game, &team, group));
             match brought {
                 Some(BroughtIn::Promoted(id)) => top_up.promoted.push(id),
-                Some(BroughtIn::Signed(id)) => top_up.signed.push(id),
+                Some(BroughtIn::Signed { id, .. }) => top_up.signed.push(id),
                 None => {
                     top_up.unfilled.push((shortage.clone(), missing - filled));
                     break;
@@ -808,102 +802,33 @@ pub(crate) fn thinnest_first(have: [usize; 4], target: [usize; 4]) -> Vec<Positi
     groups.into_iter().map(|(_, group)| group).collect()
 }
 
-/// How one player came into a club's senior squad.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum BroughtIn {
-    Promoted(String),
-    Signed(String),
-}
-
-/// Bring one senior of `group` into `team`'s squad from where the rules allow,
-/// or `None` when nowhere has anyone.
-///
-/// The club's own academy comes first: promotion costs no new wages, and the
-/// player is already the club's. Then the free-agent market, best first, the
-/// first one the board lets the club pay ([`wage_policy_verdict`] — which
-/// always yields for a club below the floor). The shared source for the
-/// emergency top-up and an AI club's ordinary squad planning.
-///
-/// [`wage_policy_verdict`]: crate::contract_wage_policy::wage_policy_verdict
-pub(crate) fn bring_in_one(game: &mut Game, team: &Team, group: &Position) -> Option<BroughtIn> {
-    if let Some(index) = best_academy_player(game, &team.id, group) {
-        game.players[index].squad_role = SquadRole::Senior;
-        return Some(BroughtIn::Promoted(game.players[index].id.clone()));
-    }
-
-    let current_date = game.clock.current_date.date_naive();
-    // A club past its cap is refused every free agent in the pool: its bill and who stays are
-    // found once, and again only if a signing that failed may have changed them.
-    let mut facts = crate::contract_wage_policy::ClubWageFacts::of(game, &team.id);
-    for index in free_agents_best_first(game, group) {
-        let wage = crate::contracts::expected_wage(&game.players[index], team, current_date);
-        if !facts.verdict(team, &game.players[index], wage).permits() {
-            continue;
-        }
-        let years = crate::contracts::expected_contract_years(&game.players[index], current_date);
-        match crate::contracts::sign_free_agent(game, index, team, wage, years, current_date) {
-            Ok(()) => return Some(BroughtIn::Signed(game.players[index].id.clone())),
-            Err(error) => {
-                log::error!(
-                    "[squad_floor] could not sign {} for {}: {error}",
-                    game.players[index].id,
-                    team.id
-                );
-                facts = crate::contract_wage_policy::ClubWageFacts::of(game, &team.id);
-            }
-        }
-    }
-    None
-}
-
-/// The club's academy player of this group it would promote first: the best
-/// rated, then the oldest, then the lowest id, so the answer does not depend
-/// on the order players are stored in.
-fn best_academy_player(game: &Game, team_id: &str, group: &Position) -> Option<usize> {
-    game.players
-        .iter()
-        .enumerate()
-        .filter(|(_, player)| player.team_id.as_deref() == Some(team_id))
-        .filter(|(_, player)| player.squad_role == SquadRole::Youth)
-        .filter(|(_, player)| player.position.to_group_position() == *group)
-        .max_by(|(_, left), (_, right)| {
-            left.ovr
-                .cmp(&right.ovr)
-                .then_with(|| right.date_of_birth.cmp(&left.date_of_birth))
-                .then_with(|| right.id.cmp(&left.id))
+/// Whether a kick-off could still bring someone in for `team_id`: the club is short, and there is a
+/// player where it is in its academy or among those it can sign. The board may refuse his wage on
+/// one day and allow it on another ([`club_needs_him_for_the_floor`] counts who stays past the coming
+/// 30 June), so this does not say he would be signed.
+pub(crate) fn a_kick_off_may_bring_someone_in(game: &Game, team_id: &str) -> bool {
+    let is_short_in = |shortage: &Shortage, group: &Position| match shortage {
+        Shortage::Group(short) => short == group,
+        Shortage::Seniors => true,
+    };
+    let Some(team) = game.teams.iter().find(|team| team.id == team_id) else {
+        return false;
+    };
+    squad_shortfall(game, team_id).iter().any(|(shortage, _)| {
+        MIN_PLAYERS_PER_GROUP.iter().any(|(group, _)| {
+            is_short_in(shortage, group) && has_someone_to_bring_in(game, team, group)
         })
-        .map(|(index, _)| index)
-}
-
-/// Free agents of this group in the order a club would try to sign them: not
-/// retired, fit before injured, then the highest rating, then the lowest id.
-fn free_agents_best_first(game: &Game, group: &Position) -> Vec<usize> {
-    let mut candidates: Vec<usize> = game
-        .players
-        .iter()
-        .enumerate()
-        // Retiring archives a player at once, so none should be here; the filter keeps this
-        // list honest if one ever is (the same check free-agent signing makes).
-        .filter(|(_, player)| player.team_id.is_none() && !player.retired)
-        .filter(|(_, player)| player.position.to_group_position() == *group)
-        .map(|(index, _)| index)
-        .collect();
-    candidates.sort_by(|left, right| {
-        let (left, right) = (&game.players[*left], &game.players[*right]);
-        right
-            .injury
-            .is_none()
-            .cmp(&left.injury.is_none())
-            .then(right.ovr.cmp(&left.ovr))
-            .then_with(|| left.id.cmp(&right.id))
-    });
-    candidates
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::clock::GameClock;
+    use crate::squad_planning::test_fixtures::{
+        DAILY, assert_each_club_signs_him_some_day, assert_list_order_changes_no_signing,
+        assert_replaying_repeats_the_signings, two_clubs_with_keepers,
+    };
     use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes};
@@ -999,6 +924,41 @@ mod tests {
         agent.stage_contract_end(None);
         agent.stage_wage(0);
         agent
+    }
+
+    /// Given a club a keeper short, and a keeper among the free agents
+    /// When it is asked whether a kick-off may bring someone in
+    /// Then it may
+    #[test]
+    fn a_kick_off_may_bring_a_free_agent_to_a_short_club() {
+        let mut game = club_with([1, 6, 5, 3]);
+        game.players
+            .push(free_agent("keeper", Position::Goalkeeper, 60));
+
+        assert!(a_kick_off_may_bring_someone_in(&game, "club"));
+    }
+
+    /// Given a club a keeper short, and free agents of every kind but keepers
+    /// When it is asked whether a kick-off may bring someone in
+    /// Then it may not: a thin world stays as it is
+    #[test]
+    fn a_kick_off_brings_nobody_where_no_free_agent_fits() {
+        let mut game = club_with([1, 6, 5, 3]);
+        game.players
+            .push(free_agent("forward", Position::Forward, 60));
+
+        assert!(!a_kick_off_may_bring_someone_in(&game, "club"));
+    }
+
+    /// Given a sound club and a full pool of free agents
+    /// When it is asked whether a kick-off may bring someone in
+    /// Then it may not
+    #[test]
+    fn a_kick_off_brings_nobody_to_a_sound_club() {
+        let mut game = club_with(SOUND);
+        free_agent_pool(&mut game);
+
+        assert!(!a_kick_off_may_bring_someone_in(&game, "club"));
     }
 
     fn academy_player(id: &str, position: Position) -> Player {
@@ -1459,11 +1419,12 @@ mod tests {
 
     // --- The emergency top-up ----------------------------------------------------
 
-    /// Given a club one keeper short with an academy keeper and a free-agent
-    /// keeper, the academy keeper is promoted and the free agent left alone.
+    /// Given the user's club one keeper short with an academy keeper and a better
+    /// free-agent keeper, the academy keeper is promoted and the free agent left alone:
+    /// which of them is worth more to the club is the manager's call.
     #[test]
-    fn a_short_club_promotes_its_own_youth_first() {
-        let mut game = club_with([1, 5, 5, 4]);
+    fn the_users_short_club_promotes_its_own_youth_first() {
+        let mut game = users_club_with([1, 5, 5, 4]);
         game.players
             .push(academy_player("academy_keeper", Position::Goalkeeper));
         game.players
@@ -1711,6 +1672,72 @@ mod tests {
                 .any(|m| m.i18n_params.get("have").map(String::as_str) == Some("0")),
             "a worse shortfall went unreported"
         );
+    }
+
+    // --- Whose turn it is ---------------------------------------------------------
+
+    fn load_the_save(game: &mut Game) {
+        repair_squads_on_load(game);
+    }
+
+    /// Given two clubs one keeper below the floor and one free keeper, listed one way and the other
+    /// When the floor is checked on each of twenty days
+    /// Then the same club gets him
+    #[test]
+    fn moving_a_club_in_the_list_changes_no_signing_in_the_daily_check() {
+        assert_list_order_changes_no_signing(
+            &two_clubs_with_keepers(1),
+            DAILY,
+            keep_squads_at_the_floor,
+        );
+    }
+
+    /// Given two clubs one keeper below the floor and one free keeper, in one save
+    /// When the floor is checked twice on each of twenty days
+    /// Then the same club gets him both times
+    #[test]
+    fn replaying_a_day_repeats_the_signings_in_the_daily_check() {
+        assert_replaying_repeats_the_signings(
+            &two_clubs_with_keepers(1),
+            DAILY,
+            keep_squads_at_the_floor,
+        );
+    }
+
+    /// Given two clubs one keeper below the floor and one free keeper
+    /// When the floor is checked on each of twenty days
+    /// Then each club comes first, and gets him, at least once
+    #[test]
+    fn each_club_gets_the_first_turn_some_day_in_the_daily_check() {
+        assert_each_club_signs_him_some_day(
+            &two_clubs_with_keepers(1),
+            DAILY,
+            keep_squads_at_the_floor,
+        );
+    }
+
+    /// Given two clubs one keeper below the floor and one free keeper, listed one way and the other
+    /// When the save is loaded on each of twenty days
+    /// Then the same club gets him
+    #[test]
+    fn moving_a_club_in_the_list_changes_no_signing_on_load() {
+        assert_list_order_changes_no_signing(&two_clubs_with_keepers(1), DAILY, load_the_save);
+    }
+
+    /// Given two clubs one keeper below the floor and one free keeper, in one save
+    /// When the save is loaded twice on each of twenty days
+    /// Then the same club gets him both times
+    #[test]
+    fn replaying_a_day_repeats_the_signings_on_load() {
+        assert_replaying_repeats_the_signings(&two_clubs_with_keepers(1), DAILY, load_the_save);
+    }
+
+    /// Given two clubs one keeper below the floor and one free keeper
+    /// When the save is loaded on each of twenty days
+    /// Then each club comes first, and gets him, at least once
+    #[test]
+    fn each_club_gets_the_first_turn_some_day_on_load() {
+        assert_each_club_signs_him_some_day(&two_clubs_with_keepers(1), DAILY, load_the_save);
     }
 
     // --- The warning follows the shortfall (#787) ----------------------------------

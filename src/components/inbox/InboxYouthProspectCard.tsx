@@ -1,12 +1,13 @@
 import type { TFunction } from "i18next";
 import type { JSX } from "react";
 
-import { calcAge, formatDateFull, formatVal, formatWeeklyWage } from "../../lib/helpers";
+import { calcAge, formatDateFull, formatMarketValue, formatWeeklyWage } from "../../lib/helpers";
 import { countryName } from "../../lib/countries";
 import { visibleTraits } from "../../lib/playerKnowledge";
 import { naturalPositionOf } from "../../lib/positions";
-import type { MessageData, PlayerData } from "../../store/gameStore";
+import type { GamePlayerData, MessageData } from "../../store/gameStore";
 import type { PotentialOpinion } from "../../store/generated/PotentialOpinion";
+import type { VisibleValue } from "../../store/generated/VisibleValue";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 import PlayerProfilePotentialOpinion from "../playerProfile/PlayerProfilePotentialOpinion";
 import { TraitList } from "../TraitBadge";
@@ -14,12 +15,17 @@ import { Badge, Button, Card, CardBody, CountryFlag } from "../ui";
 import { isChooseOptionAction } from "./inboxHelpers";
 
 interface InboxYouthProspectCardProps {
-  prospect: PlayerData;
+  prospect: GamePlayerData;
   /**
    * The scout's opinion of his potential (`get_youth_prospect_opinions`); null when the report
    * gave none. His rating and true potential are never shown: the club has only seen a report.
    */
   opinion: PotentialOpinion | null;
+  /**
+   * His value as the club may see it (`get_youth_prospect_values`), null until the backend answers.
+   * The one his record carries is exact and would tell the rating this card never shows.
+   */
+  value: VisibleValue | null;
   /** The report's choice about this prospect (sign, shortlist, discard), if it is still open. */
   action: MessageData["actions"][number] | undefined;
   messageId: string;
@@ -36,6 +42,7 @@ interface InboxYouthProspectCardProps {
 export default function InboxYouthProspectCard({
   prospect,
   opinion,
+  value,
   action,
   messageId,
   currentTeamId,
@@ -50,7 +57,7 @@ export default function InboxYouthProspectCard({
   const chooseOptionActionId = action?.id ?? null;
   const options = chooseOptionActionType ? chooseOptionActionType.ChooseOption.options : [];
   const prospectPosition = naturalPositionOf(prospect);
-  const signedToAcademy = prospect.team_id === currentTeamId;
+  const signedToAcademy = currentTeamId != null && prospect.team_id === currentTeamId;
   const traits = visibleTraits(prospect.traits ?? [], opinion);
 
   return (
@@ -98,24 +105,28 @@ export default function InboxYouthProspectCard({
               {t("playerProfile.contractInfo")}
             </p>
             <div className="mt-2 flex flex-wrap gap-2 text-caption text-fg">
-              <Badge variant="neutral" size="sm">
-                {t("finances.wagePerWeek")}: {formatWeeklyWage(prospect.wage ?? 0, "compact")}
-              </Badge>
+              {prospect.wage != null ? (
+                <Badge variant="neutral" size="sm">
+                  {t("finances.wagePerWeek")}: {formatWeeklyWage(prospect.wage, "compact")}
+                </Badge>
+              ) : null}
               {prospect.contract_end ? (
                 <Badge variant="neutral" size="sm">
                   {formatDateFull(prospect.contract_end, language)}
                 </Badge>
               ) : null}
-              <Badge variant="neutral" size="sm">
-                {t("finances.marketValue")}: {formatVal(prospect.market_value ?? 0)}
-              </Badge>
+              {value ? (
+                <Badge variant="neutral" size="sm">
+                  {t("finances.marketValue")}: {formatMarketValue(value.from, value.to)}
+                </Badge>
+              ) : null}
             </div>
           </div>
         </div>
 
         {signedToAcademy ? (
           <div className="flex flex-wrap items-center gap-2">
-            <div className="text-xs font-heading font-bold uppercase tracking-wider text-primary-500">
+            <div className="text-xs font-heading font-bold uppercase tracking-wider text-positive">
               {t("inbox.youthProspectSigned")}
             </div>
             <Button
@@ -128,7 +139,7 @@ export default function InboxYouthProspectCard({
             </Button>
           </div>
         ) : action?.resolved ? (
-          <div className="mt-3 text-xs font-heading font-bold uppercase tracking-wider text-primary-500">
+          <div className="mt-3 text-xs font-heading font-bold uppercase tracking-wider text-fg-muted">
             {t("inbox.responded")}
           </div>
         ) : chooseOptionActionId && options.length > 0 ? (
