@@ -33,12 +33,13 @@ pub fn unread_count(game: &Game) -> usize {
 }
 
 pub fn query_messages(game: &Game, _query: &MessagesQuery) -> Vec<InboxMessage> {
-    let today = game.clock.today().to_iso();
+    let today = game.clock.today();
+    let today_iso = today.to_iso();
     game.messages
         .iter()
-        .filter(|message| message_is_visible(&message.date, &today))
+        .filter(|message| message_is_visible(&message.date, &today_iso))
         // A copy for the screens: a youth report's prospects without potential (`crate::wire`).
-        .map(crate::wire::message_for_readers)
+        .map(|message| crate::wire::message_for_readers(message, today))
         .collect()
 }
 

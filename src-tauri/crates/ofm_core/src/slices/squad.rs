@@ -12,6 +12,8 @@ use ts_rs::TS;
 pub struct SquadPlayer {
     #[serde(flatten)]
     pub player: Player,
+    /// Whole years today; none when his date of birth cannot be read.
+    pub age: Option<i32>,
     #[serde(default)]
     pub match_day_eligible: bool,
     /// Whether he is young enough for the youth academy today (`roster`'s one age rule).
@@ -53,6 +55,7 @@ pub fn query_squad(game: &Game, team_id: &str) -> Result<Vec<SquadPlayer>, Strin
         .map(|p| SquadPlayer {
             // A copy for the screens: never the potential (`crate::wire`).
             player: crate::wire::without_potential(p.clone()),
+            age: crate::wire::age_for_readers(today, &p.date_of_birth),
             match_day_eligible: eligible.contains(p.id.as_str()),
             youth_age_eligible: young_enough_for_youth_academy(&p.date_of_birth, today)
                 .unwrap_or(false),
@@ -65,6 +68,7 @@ pub fn query_squad(game: &Game, team_id: &str) -> Result<Vec<SquadPlayer>, Strin
 mod tests {
     use super::*;
     use crate::turn::squad::match_day_pool_tests::match_day_game;
+    use domain::date::Day;
 
     /// Given a manager at his club, and another club with players of its own
     /// When the squad of the other club is asked for
@@ -188,6 +192,28 @@ mod tests {
                     .any(|p| p.player.id == starter.id && p.match_day_eligible)
             );
         }
+    }
+
+    /// Given a player whose birthday is today, one whose birthday is tomorrow and one whose date of
+    ///       birth cannot be read
+    /// When the squad is asked for
+    /// Then each row gives his age on the game's date, and none for the third
+    #[test]
+    fn a_squad_row_gives_his_age_on_the_games_date() {
+        let mut game = match_day_game(true, 17, 3);
+        game.clock.current_date = Day::from_ymd(2026, 9, 15).unwrap().noon().into();
+        for (player, born) in
+            game.players
+                .iter_mut()
+                .zip(["2000-09-15", "2000-09-16", "not a date"])
+        {
+            player.date_of_birth = born.into();
+        }
+
+        let squad = query_squad(&game, "club").unwrap();
+
+        let ages: Vec<_> = squad.iter().take(3).map(|row| row.age).collect();
+        assert_eq!(ages, [Some(26), Some(25), None]);
     }
 
     /// Given two players at the club, one who turns 22 tomorrow and one who turned 22 today
