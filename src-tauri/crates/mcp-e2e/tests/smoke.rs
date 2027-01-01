@@ -500,17 +500,15 @@ fn a_competition_agent_cannot_delete_another_career() {
     let app = competition_app();
     let directory = app.saves_dir().unwrap();
     let mut saves = db::save_manager::SaveManager::init(&directory).unwrap();
-    let active = app
-        .client()
-        .game_list_saves()
-        .unwrap()
-        .saves
-        .pop()
-        .unwrap()
-        .id;
+    let active = saves.list_saves()[0].id.clone();
     let game = saves.load_game(&active).unwrap();
     let other = saves.create_save(&game, "Other career").unwrap();
     assert_ne!(active, other);
+    // A full save refreshes the app's index after another writer added the second career.
+    assert_eq!(app.client().game_save().unwrap().save_id, active);
+    let visible = app.client().game_list_saves().unwrap().saves;
+    assert!(visible.iter().any(|entry| entry.id == active));
+    assert!(visible.iter().any(|entry| entry.id == other));
     let before = Snapshot::take(&app).unwrap();
 
     let listed = app.client().list_tools().unwrap();
