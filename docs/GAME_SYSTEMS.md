@@ -605,7 +605,7 @@ generate_world(data_dir)
   - DEF: high defending/tackling/strength, lower shooting
   - MID: balanced, higher passing/vision/stamina
   - FWD: high shooting/pace/dribbling, lower defending
-- **Age**: 17–35, with attribute ranges scaled by age (younger = lower ceiling, older = higher but declining)
+- **Age**: 17–35, most often 23–26 and seldom over 32; one slot per position group is kept for a player of 17–21. Attribute ranges are scaled by age (younger = lower ceiling, older = higher but declining)
 - **Condition**: Starts at 75–100
 
 ### Definition Files
