@@ -4046,7 +4046,7 @@
       },
       "lastAcademySeason": {
         "subject": "{{player}}: last season in the academy",
-        "body": "{{player}} will be {{age}} when this academy season ends, around {{date}}, which is too old for the academy. Only clear talents move up to the senior squad on their own then. Everyone else leaves the club and gives up football, unless out on loan that day. A promotion to the senior squad before that day keeps {{player}} at the club.",
+        "body": "{{player}} will be {{age}} when this academy season ends, around {{date}}, which is too old for the academy. Only clear talents and players bought from another club move up to the senior squad on their own then. Everyone else leaves the club and gives up football, unless out on loan that day. A promotion to the senior squad before that day keeps {{player}} at the club.",
         "actionView": "View Academy"
       },
       "academyLeavers": {

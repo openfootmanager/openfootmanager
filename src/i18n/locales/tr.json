@@ -4046,7 +4046,7 @@
       },
       "lastAcademySeason": {
         "subject": "{{player}}: altyapıdaki son sezon",
-        "body": "Bu altyapı sezonu {{date}} civarında bitecek. {{player}} o gün {{age}} yaşında olacak ve artık altyapıda kalamayacak. O gün yalnızca belirgin yetenekler kendiliğinden A takıma çıkar. O gün kiralık olmayan diğerleri kulüpten ayrılır ve futbolu bırakır. O günden önce A takıma yükseltilmesi, {{player}} adlı oyuncuyu kulüpte tutar.",
+        "body": "Bu altyapı sezonu {{date}} civarında bitecek. {{player}} o gün {{age}} yaşında olacak ve artık altyapıda kalamayacak. O gün yalnızca belirgin yetenekler ve başka bir kulüpten satın alınan oyuncular kendiliğinden A takıma çıkar. O gün kiralık olmayan diğerleri kulüpten ayrılır ve futbolu bırakır. O günden önce A takıma yükseltilmesi, {{player}} adlı oyuncuyu kulüpte tutar.",
         "actionView": "Altyapıyı Görüntüle"
       },
       "academyLeavers": {

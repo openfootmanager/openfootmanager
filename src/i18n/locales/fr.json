@@ -4046,7 +4046,7 @@
       },
       "lastAcademySeason": {
         "subject": "{{player}} : dernière saison au centre de formation",
-        "body": "Cette saison du centre de formation se termine vers le {{date}}. {{player}} aura alors {{age}} ans et ne pourra plus rester au centre. À ce moment-là, seuls les talents évidents montent d'eux-mêmes en équipe première. Les autres quittent le club et le football, sauf s'ils sont en prêt ce jour-là. Une promotion en équipe première avant ce jour garde {{player}} au club.",
+        "body": "Cette saison du centre de formation se termine vers le {{date}}. {{player}} aura alors {{age}} ans et ne pourra plus rester au centre. À ce moment-là, seuls les talents évidents et les joueurs achetés à un autre club montent d'eux-mêmes en équipe première. Les autres quittent le club et le football, sauf s'ils sont en prêt ce jour-là. Une promotion en équipe première avant ce jour garde {{player}} au club.",
         "actionView": "Voir le centre de formation"
       },
       "academyLeavers": {

@@ -4046,7 +4046,7 @@
       },
       "lastAcademySeason": {
         "subject": "{{player}}: poslední sezóna v akademii",
-        "body": "Tato sezóna akademie končí kolem {{date}}. Hráči {{player}} bude v té době {{age}} let a v akademii už nebude moci zůstat. Do A-týmu se pak samy posunou jen jasné talenty. Ostatní opustí klub i fotbal, pokud ten den nebudou na hostování. Povýšení do A-týmu před tímto dnem udrží hráče v klubu.",
+        "body": "Tato sezóna akademie končí kolem {{date}}. Hráči {{player}} bude v té době {{age}} let a v akademii už nebude moci zůstat. Do A-týmu se pak samy posunou jen jasné talenty a hráči koupení z jiného klubu. Ostatní opustí klub i fotbal, pokud ten den nebudou na hostování. Povýšení do A-týmu před tímto dnem udrží hráče v klubu.",
         "actionView": "Zobrazit akademii"
       },
       "academyLeavers": {

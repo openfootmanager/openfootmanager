@@ -4046,7 +4046,7 @@
       },
       "lastAcademySeason": {
         "subject": "{{player}}: ultima stagione nel settore giovanile",
-        "body": "Questa stagione del settore giovanile finisce intorno a questa data: {{date}}. {{player}} avrà allora {{age}} anni e non potrà più restare nel settore giovanile. A quel punto solo i talenti evidenti salgono da soli in prima squadra. Gli altri lasciano il club e il calcio, a meno che quel giorno non siano in prestito. Una promozione in prima squadra prima di quel giorno trattiene {{player}} nel club.",
+        "body": "Questa stagione del settore giovanile finisce intorno a questa data: {{date}}. {{player}} avrà allora {{age}} anni e non potrà più restare nel settore giovanile. A quel punto solo i talenti evidenti e i giocatori acquistati da un altro club salgono da soli in prima squadra. Gli altri lasciano il club e il calcio, a meno che quel giorno non siano in prestito. Una promozione in prima squadra prima di quel giorno trattiene {{player}} nel club.",
         "actionView": "Vedi settore giovanile"
       },
       "academyLeavers": {
