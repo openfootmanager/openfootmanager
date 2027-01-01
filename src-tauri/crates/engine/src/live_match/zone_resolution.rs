@@ -933,6 +933,21 @@ mod box_foul_tests {
         assert_eq!(kick.events[0].side, Side::Home);
     }
 
+    /// Given a goalkeeper who gives a penalty away and is sent off for it in a live match,
+    /// When a snapshot is taken with the goal empty, with an outfielder in it, and after the kick,
+    /// Then the first two name the side that is to take the penalty, and the last names none.
+    #[test]
+    fn a_snapshot_names_the_side_with_a_penalty_to_take() {
+        let (mut state, mut rng, _) = sent_off_for_a_penalty("a_gk", 10, &[], vec![]);
+        assert_eq!(state.snapshot().penalty_to_take, Some(Side::Home));
+
+        put_in_goal(&mut state, "a_def0");
+        assert_eq!(state.snapshot().penalty_to_take, Some(Side::Home));
+
+        state.step_minute(&mut rng).unwrap();
+        assert_eq!(state.snapshot().penalty_to_take, None);
+    }
+
     /// Given the same penalty, one defender who is good in goal and one who is hopeless,
     /// When it is taken 400 times against each,
     /// Then the hopeless one lets in many more: about 368 (92%) to 261 (65%), and five standard
@@ -1004,7 +1019,7 @@ mod box_foul_tests {
 
     /// Given a goalkeeper sent off for a penalty who was one of his side's last seven,
     /// When the match is to go on,
-    /// Then it is abandoned, and the penalty is never taken.
+    /// Then it is abandoned, and the penalty is neither taken nor still waiting.
     #[test]
     fn a_penalty_lapses_when_the_red_card_ends_the_match() {
         let gone = ["a_def1", "a_def2", "a_def3", "a_fwd0"];
@@ -1019,5 +1034,6 @@ mod box_foul_tests {
             .iter()
             .filter(|event| is_a_kick(&event.event_type));
         assert_eq!(kicks.count(), 0);
+        assert_eq!(state.snapshot().penalty_to_take, None);
     }
 }

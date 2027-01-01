@@ -62,6 +62,7 @@ impl LiveMatchState {
             away_is_short,
         );
         self.phase = MatchPhase::Finished;
+        self.penalty_to_take = None;
         Some(MinuteResult {
             events,
             ..self.make_result(true)

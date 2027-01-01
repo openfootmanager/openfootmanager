@@ -146,6 +146,7 @@ impl LiveMatchState {
             away_needs_keeper: self.needs_a_keeper(Side::Away),
             home_can_come_on: self.can_come_on(Side::Home),
             away_can_come_on: self.can_come_on(Side::Away),
+            penalty_to_take: self.penalty_to_take,
         }
     }
 

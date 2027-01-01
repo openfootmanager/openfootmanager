@@ -247,6 +247,10 @@ pub struct MatchSnapshot {
     pub home_can_come_on: Vec<String>,
     #[serde(default)]
     pub away_can_come_on: Vec<String>,
+    /// The side with a penalty still to take, because the other side's goalkeeper was sent off for
+    /// it: whoever goes in goal for that side faces it in the next minute.
+    #[serde(default)]
+    pub penalty_to_take: Option<Side>,
 }
 
 // ---------------------------------------------------------------------------
