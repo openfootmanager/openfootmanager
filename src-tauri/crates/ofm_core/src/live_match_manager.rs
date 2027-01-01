@@ -333,10 +333,16 @@ impl LiveMatchSession {
         self.run_to_completion()
     }
 
-    /// Run the entire match to completion instantly.
+    /// Run the entire match to completion instantly. Nobody is asked anything on the way, so the
+    /// AI fills a goal the manager left empty: no minute is played before somebody is in it.
     pub fn run_to_completion(&mut self) -> Result<Vec<MinuteResult>, String> {
         let mut results = Vec::with_capacity(100);
         loop {
+            for side in [Side::Home, Side::Away] {
+                if self.match_state.needs_a_keeper(side) {
+                    self.let_the_ai_decide_for(side);
+                }
+            }
             let result = self.step()?;
             let finished = result.is_finished;
             results.push(result);
@@ -836,20 +842,20 @@ impl LiveMatchSession {
     }
 
     fn apply_ai_decisions(&mut self) {
-        // AI for home team (if not user-controlled)
-        if self.user_side != Some(Side::Home) {
-            let cmds = ai::ai_decide(&self.match_state, Side::Home, &self.ai_home, &mut self.rng);
-            for cmd in cmds {
-                self.apply_ai_command(Side::Home, cmd);
+        for side in [Side::Home, Side::Away] {
+            if self.user_side != Some(side) {
+                self.let_the_ai_decide_for(side);
             }
         }
+    }
 
-        // AI for away team (if not user-controlled)
-        if self.user_side != Some(Side::Away) {
-            let cmds = ai::ai_decide(&self.match_state, Side::Away, &self.ai_away, &mut self.rng);
-            for cmd in cmds {
-                self.apply_ai_command(Side::Away, cmd);
-            }
+    fn let_the_ai_decide_for(&mut self, side: Side) {
+        let profile = match side {
+            Side::Home => &self.ai_home,
+            Side::Away => &self.ai_away,
+        };
+        for cmd in ai::ai_decide(&self.match_state, side, profile, &mut self.rng) {
+            self.apply_ai_command(side, cmd);
         }
     }
 
@@ -1573,6 +1579,34 @@ mod tests {
             },
         );
         assert_substitute_keeper_role(&session);
+    }
+
+    /// Given a live match the user leaves with his own goal empty, in play or at half-time,
+    /// When the rest of it is played out without him,
+    /// Then the computer fills the goal first, with the reserve keeper, and the match is played to
+    ///      its end.
+    #[test]
+    fn a_match_left_with_an_empty_goal_is_played_out() {
+        use engine::{MatchPhase, Side};
+        for phase in [MatchPhase::FirstHalf, MatchPhase::HalfTime] {
+            let mut session = formation_role_fixture();
+            session.user_side = Some(Side::Away);
+            session.step().unwrap();
+            session.match_state.test_set_phase(phase);
+            let keeper = session.match_state.team(Side::Away).players[0].id.clone();
+            session.match_state.test_send_off(&keeper);
+
+            session.play_out_unmanaged().unwrap();
+
+            assert!(session.is_finished(), "{phase:?}");
+            let reserve_came_on = session
+                .match_state
+                .snapshot()
+                .substitutions
+                .iter()
+                .any(|change| change.player_on_id == "away-keeper-reserve");
+            assert!(reserve_came_on, "{phase:?}");
+        }
     }
 
     /// Given the user's goalkeeper off injured with a reserve keeper on the bench,
