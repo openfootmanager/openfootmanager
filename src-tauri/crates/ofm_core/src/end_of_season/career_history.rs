@@ -1,6 +1,6 @@
 //! The career row a season leaves on each player who played in it.
 
-use super::{rollover_division, world_year::last_rollover_on};
+use super::{rollover_division, world_year::career_rows_began_on};
 use crate::game::Game;
 use domain::player::Player;
 use domain::team::Team;
@@ -10,10 +10,10 @@ use domain::team::Team;
 /// arrived. A save from before stints has none, so its whole season goes to his club.
 ///
 /// Each row carries the days of its stint, and the day the season's stats began counting
-/// (`last_rollover_on`): the career projection places a row by them (#1402). That day
+/// (`career_rows_began_on`): the career projection places a row by them (#1402). That day
 /// is read here, BEFORE the rollover overwrites it with its own (`world_year::note_rollover`
-/// runs after this), so it is the start of the season that is ending, not of the next one. It is
-/// `None` until a first rollover has recorded one; the projection then uses the calendar's start.
+/// runs after this), so it is the start of the season that is ending, not of the next one. Older saves
+/// without a recorded start still fall back to the calendar.
 ///
 /// A season at no club stores no name: the screens say "free agent" in the player's language, and
 /// an older save's stored English literal is read the same way.
@@ -25,7 +25,7 @@ use domain::team::Team;
 pub(super) fn record_season_career_entries(game: &mut Game, season: u32) {
     let ending = OpenSeason {
         season,
-        began_on: last_rollover_on(game).map(str::to_string),
+        began_on: career_rows_began_on(game).map(str::to_string),
     };
     for player in game.players.iter_mut() {
         ending.write_rows(player, &game.teams);
@@ -45,7 +45,7 @@ impl OpenSeason {
         let this_year = || u32::try_from(game.clock.today().year()).unwrap_or_default();
         Self {
             season: rollover_division(game).map_or_else(this_year, |division| division.season),
-            began_on: last_rollover_on(game).map(str::to_string),
+            began_on: career_rows_began_on(game).map(str::to_string),
         }
     }
 
@@ -68,5 +68,30 @@ impl OpenSeason {
             entry.potential = (player.potential > 0).then_some(player.potential);
         }
         player.career.extend(entries);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::OpenSeason;
+    use crate::end_of_season::open_world_year;
+    use crate::test_support::{club_in_442, game_with_user_at_user, rated_player};
+    use domain::player::Position;
+
+    /// Given a player retiring before the first rollover, when his last row is written,
+    /// then it carries the date the career opened.
+    #[test]
+    fn a_first_season_retiree_has_a_dated_final_row() {
+        let mut player = rated_player("veteran", "user", Position::Forward, 68);
+        player.stats.appearances = 4;
+        let mut game = game_with_user_at_user(vec![club_in_442("user")], vec![player]);
+        open_world_year(&mut game);
+
+        OpenSeason::of(&game).write_rows(&mut game.players[0], &game.teams);
+
+        assert_eq!(
+            game.players[0].career[0].season_began_on.as_deref(),
+            Some("2026-09-01")
+        );
     }
 }

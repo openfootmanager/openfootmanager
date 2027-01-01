@@ -102,9 +102,15 @@ fn latest_return_of(day: Day, today: Day) -> Option<Day> {
         .or_else(|| after_years(years - 1))
 }
 
+/// A new career knows when its first figures began. Without that date its first rows
+/// look like the undated past of a league the manager moved to.
+pub(super) fn career_rows_began_on(game: &Game) -> Option<&str> {
+    last_rollover_on(game).or(game.world_year.counts_from.as_deref())
+}
+
 /// Records a season end that wrote its career rows under `season`.
 pub(super) fn note_rollover(game: &mut Game, season: u32) {
-    let before = last_rollover_on(game).map(str::to_string);
+    let before = career_rows_began_on(game).map(str::to_string);
     let today = game.clock.today().to_iso();
     let year = &mut game.world_year;
     year.rollover_before_on = before;
@@ -1054,6 +1060,53 @@ mod tests {
     }
 
     // -- who leaves the game early, for a manager who moves ---------------------------------
+
+    /// Given a December start in Brazil and a move to England before May,
+    /// when the first retirement review reads two rows labelled 2026,
+    /// then only the appearances since the career opened count.
+    #[test]
+    fn a_first_year_move_counts_only_the_live_season_for_retirement() {
+        let mut game = a_first_year_in_england();
+        move_to(&mut game, "user");
+        game.clock.start_date = day(2026, 12, 10).noon().into();
+        on(&mut game, day(2026, 12, 10));
+        open_world_year(&mut game);
+        let player = game
+            .players
+            .iter_mut()
+            .find(|p| p.team_id.as_deref() == Some("user"))
+            .unwrap();
+        let id = player.id.clone();
+        player.career.push(CareerEntry {
+            season: 2026,
+            team_id: "user".into(),
+            appearances: 30,
+            ..Default::default()
+        });
+        player.stats.appearances = 4;
+
+        move_to(&mut game, "eng");
+        play_out(&mut game.competitions[0]);
+        on(&mut game, day(2027, 5, 21));
+        process_end_of_season(&mut game);
+
+        let rows = rows_since_the_last_run(&game)
+            .expect("the English season ended before the anniversary");
+        let player = game.players.iter().find(|p| p.id == id).unwrap();
+        assert_eq!(player.career.len(), 2);
+        assert_eq!(player.career[0].season_began_on, None);
+        let counted: Vec<_> = player
+            .career
+            .iter()
+            .filter(|row| rows.include(row))
+            .map(|row| row.appearances)
+            .collect();
+        assert_eq!(counted, [4]);
+        assert_eq!(
+            player.career[1].season_began_on.as_deref(),
+            Some("2026-12-10")
+        );
+    }
 
     /// A career opened in England on 1 August 2026, before its first yearly run. England's last match
     /// is on 20 May 2027 and Brazil's on 1 December. Every club has two of everyone, none of them old
