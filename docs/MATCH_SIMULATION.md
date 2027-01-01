@@ -125,25 +125,25 @@ A goalkeeper only fouls in his own box, and his card follows the same rules as a
 
 His 20% share is **assumed**. We found no count of the penalties goalkeepers give away. The nearest is a **sourced** floor: in the Premier League of 2024/25 the five goalkeepers who gave away two or more gave away 12 ([Yahoo Sports](https://sports.yahoo.com/article/premier-league-penalties-won-them-100200926.html)) of the season's 83 (Fantasy Football Scout's count, which we saw quoted but could not open), which is 14% before counting any goalkeeper who gave away one.
 
-With that share about 0.13 fouls a match are a goalkeeper's, and about 0.6 goalkeepers are sent off in 1,000 matches. Both are **worked out** from the chances above, not measured. On 20 August 2015 Sky Sports wrote that in the Premier League at least one is sent off every season, and never more than four a season since 2000 ([Martin Tyler's stats](https://www.skysports.com/football/news/12038/9956837/martin-tylers-stats-red-card-records-and-same-scoreline-streaks)). Over 380 matches a season that is 2.6 to 10.5 in 1,000 matches (**sourced**, and up to that date only). The match is below that because it has no rule for denying a clear chance, the usual reason for a goalkeeper's red card. Most of the goalkeepers a side loses here are injured.
+With that share about 0.13 fouls a match are a goalkeeper's, and that is **worked out** from the chances above. About 1 goalkeeper is sent off in 1,000 matches (**measured**: 37 in four worlds' seasons of 9,413 matches each). On 20 August 2015 Sky Sports wrote that in the Premier League at least one is sent off every season, and never more than four a season since 2000 ([Martin Tyler's stats](https://www.skysports.com/football/news/12038/9956837/martin-tylers-stats-red-card-records-and-same-scoreline-streaks)). Over 380 matches a season that is 2.6 to 10.5 in 1,000 matches (**sourced**, and up to that date only). The match is below that because it has no rule for denying a clear chance, the usual reason for a goalkeeper's red card. Most of the goalkeepers a side loses here are injured.
 
 ### Who is hurt
 
 The match rolls for an injury when play stops for a foul, but most of the injuries in real football are not the fouled player's. So both engines first draw who it might be (`shared::hurt_in_a_foul`), then roll against his own risk. The number of injuries follows from the fouls, as it did when only the fouled player could be hurt.
 
 - In **21%** of cases it is the player who was fouled (**sourced**). In the UEFA injury study 21% of match injuries were due to foul play (Ekstrand, Hägglund and Waldén, "Injury incidence and injury patterns in professional football", 2011, [PubMed](https://pubmed.ncbi.nlm.nih.gov/19553225/); the figure is quoted from the full paper, its abstract does not give it).
-- Otherwise it is anyone on the pitch, weighted by line: goalkeeper **1.0**, defender **1.91**, midfielder **1.07**, forward **1.21** (**worked out** below).
+- Otherwise it is anyone on the pitch, weighted by line: goalkeeper **1.0**, defender **1.91**, midfielder **1.21**, forward **0.93** (**worked out** below).
 
-The weights are set so that the whole comes out as the **sourced** hazard ratios in a UEFA cohort of 26 clubs and 6,140 injuries: against a goalkeeper, 1.91 for a defender, 1.78 for a midfielder and 1.82 for a forward (Kristenson, Waldén, Ekstrand and Hägglund, "Lower injury rates for newcomers to professional soccer", 2013, [PubMed](https://pubmed.ncbi.nlm.nih.gov/23613443/)). Those count training as well as matches; that they hold for matches alone is **assumed**. In a 4-4-2 the ratios give each side 1 + 4 × 1.91 + 4 × 1.78 + 2 × 1.82 = 19.4 parts. The fouled players' 21% is 4.07 of them, and about 70% of fouls are on midfielders and 30% on forwards (**worked out** from the chances of each action, not counted in played matches), so 2.85 parts are already the midfielders' and 1.22 the forwards'. That leaves 4.27 parts for four midfielders and 2.42 for two forwards.
+The weights are set so that the whole comes out as the **sourced** hazard ratios in a UEFA cohort of 26 clubs and 6,140 injuries: against a goalkeeper, 1.91 for a defender, 1.78 for a midfielder and 1.82 for a forward (Kristenson, Waldén, Ekstrand and Hägglund, "Lower injury rates for newcomers to professional soccer", 2013, [PubMed](https://pubmed.ncbi.nlm.nih.gov/23613443/)). Those count training as well as matches; that they hold for matches alone is **assumed**. In a 4-4-2 the ratios give each side 1 + 4 × 1.91 + 4 × 1.78 + 2 × 1.82 = 19.4 parts. The fouled players' 21% is 4.07 of them, and 56% of fouls are on midfielders and 44% on forwards (**measured** over the same four seasons, in which a side averages very nearly this 4-4-2), so 2.29 parts are already the midfielders' and 1.79 the forwards'. That leaves 4.83 parts for four midfielders and 1.85 for two forwards.
 
-| Line (4-4-2) | Share of injuries | Injuries a match, of 0.58 |
+| Line | Share of injuries | Injuries a match, of 0.57 |
 |---|---|---|
 | Goalkeepers | 5% | 0.03 |
-| Defenders | 39% | 0.23 |
+| Defenders | 39% | 0.22 |
 | Midfielders | 37% | 0.21 |
 | Forwards | 19% | 0.11 |
 
-The 0.58 is **measured**: the average of four worlds' seasons before injuries were spread over the lines. The shares are **worked out** from the weights, not measured; `season-harness --test measure_injured_off` prints a season's.
+The table is **measured**, as the average of those four seasons, and counts each player in the line he plays in, not the position he is natural in. There were 0.585 injuries a match before they were spread over the lines. `season-harness --test measure_injured_off` prints a season's, by natural position.
 
 ### Serious injuries
 

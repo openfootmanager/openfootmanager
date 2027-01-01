@@ -383,13 +383,13 @@ const FOULED_PLAYER_INJURY_SHARE: f64 = 0.21;
 /// goalkeeper, 1.91 times as often in defence, 1.78 in midfield and 1.82 in attack (Kristenson and
 /// others, 2013, 6,140 injuries, <https://pubmed.ncbi.nlm.nih.gov/23613443/>). Midfielders and
 /// forwards weigh less than that here because they are the only ones the match fouls, midfielders
-/// in about 70% of fouls. `docs/MATCH_SIMULATION.md` has the sum.
+/// in 56% of fouls and forwards in 44%. `docs/MATCH_SIMULATION.md` has the sum.
 fn injury_weight(line: Position) -> f64 {
     match line {
         Position::Goalkeeper => 1.0,
         Position::Defender => 1.91,
-        Position::Midfielder => 1.07,
-        Position::Forward => 1.21,
+        Position::Midfielder => 1.21,
+        Position::Forward => 0.93,
     }
 }
 
@@ -1483,16 +1483,15 @@ mod hurt_in_a_foul_tests {
         "h_mid0".to_string()
     }
 
-    /// Given fouls shared as the match shares them, seven in ten on midfielders and three on
-    ///       forwards,
+    /// Given fouls shared as the match shares them, 56% on midfielders and 44% on forwards,
     /// When somebody is hurt in each,
     /// Then against a goalkeeper a defender is hurt 1.91 times as often, a midfielder 1.78 and a
     ///      forward 1.82, as in the source. The keepers' count, about 2,060, is within 2.2% of its
     ///      mean, so the band is over five standard errors wide.
     #[test]
     fn each_line_is_hurt_as_often_as_the_source_has_it() {
-        let hurt = hurt_in(40_000, 1.0, 1.0, &[], |foul| match foul % 10 {
-            0..=6 => format!("h_mid{}", foul % 4),
+        let hurt = hurt_in(40_000, 1.0, 1.0, &[], |foul| match foul % 25 {
+            0..=13 => format!("h_mid{}", foul % 4),
             _ => format!("h_fwd{}", foul % 2),
         });
         let each_of = |line: &str, players: f64| {

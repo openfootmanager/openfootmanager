@@ -356,9 +356,9 @@ mod seeded_match_tests {
     /// changed since, so a change to the rules or to the order of the draws is expected to move
     /// them.
     fn assert_original_match(report: MatchReport, mut rng: Xoshiro256PlusPlus, expected_log: u64) {
-        assert_eq!((report.home_goals, report.away_goals), (3, 3));
+        assert_eq!((report.home_goals, report.away_goals), (2, 3));
         assert_eq!(report.away_stats.penalties, 1);
-        assert_eq!(report.events.len(), 262);
+        assert_eq!(report.events.len(), 261);
         assert_eq!(rng.next_u64(), 2_512_729_875_704_602_000);
         // FNV-1a pins all the events, including player ids and live commentary, without
         // checking in two full logs. Seed 2 was chosen for its away penalty.
@@ -382,7 +382,7 @@ mod seeded_match_tests {
             &keeper_match_config(),
             &mut rng,
         );
-        assert_original_match(report, rng, 0x08f9_f6e9_46dd_fee6);
+        assert_original_match(report, rng, 0x038f_6601_3864_8013);
     }
 
     /// Given two starting keepers, when the live match runs with seed 2,
@@ -401,6 +401,6 @@ mod seeded_match_tests {
         while !state.is_finished() {
             play_minute(&mut state, &mut rng);
         }
-        assert_original_match(state.into_report(), rng, 0x5d41_d3a8_fca6_b7ca);
+        assert_original_match(state.into_report(), rng, 0xddba_5170_4c0d_69d7);
     }
 }
