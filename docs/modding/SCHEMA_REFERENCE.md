@@ -284,6 +284,9 @@ A club does not have to be in your package: give its `teamName` and leave `teamI
 that contains only Real Madrid can still record Zidane's years at Juventus. Two entries may
 share a season, for a player who moved clubs mid-year.
 
+A new world gives its players past seasons it makes up. A player with a `careerHistory` gets none of
+them, and no award of those seasons: his career opens with exactly the entries you wrote.
+
 ### `potential` — the career ceiling
 
 `potential` is how good a player can *become*, and it is independent of how you expressed how good

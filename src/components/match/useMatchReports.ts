@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { fetchMatchReport } from "../../services/scheduleService";
-import type { CompactMatchReportData } from "../../store/types";
+import { fetchMatchReport, type NamedMatchReport } from "../../services/scheduleService";
 
 /** Where a match is found: the competition it belongs to and its own id. */
 export interface MatchReference {
@@ -14,7 +13,7 @@ export function matchKey({ competitionId, fixtureId }: MatchReference): string {
   return JSON.stringify([competitionId, fixtureId]);
 }
 
-type MatchReports = Record<string, CompactMatchReportData | null>;
+type MatchReports = Record<string, NamedMatchReport | null>;
 
 const NO_REPORTS: MatchReports = {};
 

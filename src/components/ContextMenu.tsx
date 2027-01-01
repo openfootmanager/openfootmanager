@@ -15,6 +15,7 @@ import { INSET_FOCUS_RING } from "./ui/focusRing";
 
 export interface ContextMenuItem {
   label: string;
+  truncateLabel?: boolean;
   icon?: React.ReactNode;
   onClick?: () => void;
   danger?: boolean;
@@ -194,6 +195,7 @@ const ContextMenu = forwardRef<ContextMenuHandle, ContextMenuProps>(function Con
                   type="button"
                   key={i}
                   role="menuitem"
+                  title={item.truncateLabel ? item.label : undefined}
                   onClick={() => {
                     item.onClick?.();
                     closeAndRestoreFocus();
@@ -210,7 +212,11 @@ const ContextMenu = forwardRef<ContextMenuHandle, ContextMenuProps>(function Con
                   }`}
                 >
                   {item.icon && <span className="w-4 h-4 flex-shrink-0">{item.icon}</span>}
-                  <span className="font-medium">{item.label}</span>
+                  <span
+                    className={`font-medium ${item.truncateLabel ? "min-w-0 max-w-xs line-clamp-2 wrap-anywhere" : ""}`}
+                  >
+                    {item.label}
+                  </span>
                 </button>
               ),
             )}

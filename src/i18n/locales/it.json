@@ -2500,6 +2500,8 @@
     "otherMatchesUnavailable": "Il contesto delle altre partite non è ancora disponibile per questa gara.",
     "viewDetails": "Vedi dettagli",
     "matchDetails": "Dettagli Partita",
+    "reportLoadFailed": "Impossibile caricare il resoconto della partita.",
+    "noReport": "Non sono stati salvati dettagli per questa partita.",
     "scorers": "Marcatori",
     "noGoals": "Nessun gol segnato.",
     "matchComplete": "Partita completata.",
