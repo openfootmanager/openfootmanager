@@ -2,9 +2,10 @@ use crate::game::Game;
 use crate::turn::round_summary::RoundResultSummary;
 use domain::league::{CompetitionFormat, Fixture, FixtureStatus, League};
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 /// One cup tie that was played: the shared result row, how a level score was settled, and who went through.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 pub struct CupTieResult {
     #[serde(flatten)]
     pub result: RoundResultSummary,
@@ -16,7 +17,7 @@ pub struct CupTieResult {
 
 /// What one of the user's cups played on one date. Like the league summary it is scoped to the date,
 /// so a tie moved to another day is in the summary of the day it is played.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 pub struct CupRoundSummary {
     pub competition_id: String,
     pub competition_name: String,

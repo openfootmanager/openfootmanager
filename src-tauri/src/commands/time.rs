@@ -3,6 +3,7 @@ use log::info;
 use serde::Serialize;
 use std::sync::Arc;
 use tauri::State;
+use ts_rs::TS;
 
 use crate::application::auto_save;
 use crate::application::time_advancement::advance_time_with_mode as advance_time_with_mode_service;
@@ -13,7 +14,7 @@ use ofm_core::game::Game;
 use ofm_core::state::{Career, StateManager};
 
 /// How one day ended.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum OneDayOutcome {
     /// The user has a match to play that day, which did not pass.
@@ -30,13 +31,14 @@ pub enum OneDayOutcome {
 }
 
 /// What advancing one day answers: how it ended and the game as it then stood.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 pub struct OneDayResponse {
     #[serde(flatten)]
     pub outcome: OneDayOutcome,
     pub results: Vec<AdvanceMatchResult>,
     /// Set when a weekly auto-save was due and could not be written (#1181): a key the screen shows.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub auto_save_error: Option<String>,
     // Written straight to the reply's text, here and in `SkipResponse`: built as a JSON tree first
     // it took some 400 MB with every match played.
@@ -55,7 +57,7 @@ impl OneDayResponse {
 }
 
 /// How the days a skip passed ended.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum SkipOutcome {
     /// Something has to be settled before another day passes.
@@ -69,23 +71,26 @@ pub enum SkipOutcome {
     Arrived {
         /// The day a skip to the match day stopped on. A Continue to the next event leaves it out.
         #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
         date: Option<String>,
         days_skipped: u32,
         /// Whether a skip to the match day stopped on one, not out of days. A Continue to the next
         /// event leaves it out.
         #[serde(skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
         reached_match_day: Option<bool>,
     },
 }
 
 /// What a skip answers: how it ended and the game as it then stood.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 pub struct SkipResponse {
     #[serde(flatten)]
     pub outcome: SkipOutcome,
     pub results: Vec<AdvanceMatchResult>,
     /// Set when a weekly auto-save was due and could not be written (#1181): a key the screen shows.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub auto_save_error: Option<String>,
     pub game: Game,
 }

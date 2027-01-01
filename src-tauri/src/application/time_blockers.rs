@@ -2,6 +2,7 @@ use domain::date::Day;
 use log::info;
 use serde::Serialize;
 use std::collections::BTreeMap;
+use ts_rs::TS;
 
 use ofm_core::contracts::{contract_warning_stage, has_let_expire_intent};
 use ofm_core::game::Game;
@@ -21,7 +22,7 @@ fn user_team_context(game: &Game) -> Option<(&domain::team::Team, Vec<&domain::p
 }
 
 /// Whether a blocker stops time.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum BlockerSeverity {
     /// Stops time.
@@ -32,7 +33,7 @@ pub enum BlockerSeverity {
 }
 
 /// Something the user may want to settle before time moves on.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct TimeBlocker {
     pub id: &'static str,
     pub severity: BlockerSeverity,

@@ -1,6 +1,7 @@
 use domain::date::Day;
 use log::info;
 use serde::Serialize;
+use ts_rs::TS;
 
 use crate::commands::round_summary::{build_round_summary_dto, RoundSummaryDto};
 use ofm_core::advance_results::{collect_advance_results, AdvanceMatchResult};
@@ -11,12 +12,14 @@ use ofm_core::turn::{build_cup_round_summaries, CupRoundSummary};
 
 /// How a day advanced in a mode ended. Both endings are sent with the same fields, and a field that
 /// only the other one fills is sent as null, which is what `()` is in JSON.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum ModeAdvanceOutcome {
     /// The user's match is open, and the day waits for it to be finished.
     LiveMatch {
         game: (),
+        // The engine's types have no TypeScript yet, and some share a name with other wire types.
+        #[ts(type = "unknown")]
         snapshot: Box<engine::MatchSnapshot>,
         fixture_index: usize,
         competition_id: String,
@@ -35,7 +38,7 @@ pub enum ModeAdvanceOutcome {
 }
 
 /// What advancing in a mode answers: how the day ended, and what it brought.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, TS)]
 pub struct AdvanceTimeWithModeResponse {
     #[serde(flatten)]
     pub outcome: ModeAdvanceOutcome,
@@ -46,6 +49,7 @@ pub struct AdvanceTimeWithModeResponse {
     pub results: Vec<AdvanceMatchResult>,
     /// Set when a weekly auto-save was due and could not be written (#1181): a key the screen shows.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub auto_save_error: Option<String>,
 }
 

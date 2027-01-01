@@ -4,6 +4,7 @@ use domain::league::{Fixture, FixtureStatus, StandingEntry, sort_standings};
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::collections::HashMap;
+use ts_rs::TS;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct RoundSummary {
@@ -16,7 +17,7 @@ pub struct RoundSummary {
     pub top_scorer_delta: Vec<TopScorerDelta>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 pub struct RoundResultSummary {
     pub fixture_id: String,
     pub home_team_id: String,
@@ -27,7 +28,7 @@ pub struct RoundResultSummary {
     pub away_goals: u8,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 pub struct StandingDelta {
     pub team_id: String,
     pub team_name: String,
@@ -37,7 +38,7 @@ pub struct StandingDelta {
     pub points_delta: i32,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 pub struct NotableUpset {
     pub fixture_id: String,
     pub favorite_team_id: String,
@@ -51,7 +52,7 @@ pub struct NotableUpset {
     pub away_goals: u8,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 pub struct TopScorerDelta {
     pub player_id: String,
     pub player_name: String,
