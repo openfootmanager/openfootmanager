@@ -853,6 +853,8 @@ export interface NewsArticle {
   body_key?: string;
   source_key?: string;
   i18n_params?: Record<string, string>;
+  /** The season whose awards it presents; null for any other article. */
+  awards_season?: number | null;
 }
 
 export interface SeasonAwardEntryData {

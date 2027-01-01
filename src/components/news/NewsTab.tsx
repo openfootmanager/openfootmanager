@@ -82,24 +82,6 @@ function buildArticleTeamMenuItems(
   }));
 }
 
-function isSeasonAwardsArticle(article: NewsArticle): boolean {
-  return article.id.startsWith("season_awards_");
-}
-
-function seasonFromArticle(article: NewsArticle): number {
-  const seasonParam = article.i18n_params?.season;
-  if (seasonParam) {
-    const parsed = Number.parseInt(seasonParam, 10);
-    if (Number.isFinite(parsed)) {
-      return parsed;
-    }
-  }
-
-  const suffix = article.id.replace("season_awards_", "");
-  const parsed = Number.parseInt(suffix, 10);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
 function visibleNews(
   gameState: Pick<GameStateData, "news" | "teams" | "clock">,
   feed: NewsFeed | null,
@@ -175,10 +157,10 @@ export default function NewsTab({ gameState, onSelectTeam }: NewsTabProps) {
 
   // Article detail view
   if (selectedArticle) {
-    if (isSeasonAwardsArticle(selectedArticle)) {
+    if (selectedArticle.awards_season != null) {
       return (
         <AwardsCeremonyScreen
-          season={seasonFromArticle(selectedArticle)}
+          season={selectedArticle.awards_season}
           leagueName={selectedArticle.i18n_params?.competition ?? ""}
           gameState={gameState}
           article={selectedArticle}

@@ -57,6 +57,7 @@ use domain::league::{
     standings_in_order,
 };
 use domain::message::InboxMessage;
+use domain::news::NewsArticle;
 use domain::player::{
     ActiveLoan, CareerEntry, Footedness, Injury, LoanOffer, Player, PlayerAttributes, PlayerMedia,
     PlayerMoraleCore, PlayerMovementEntry, PlayerMovementKind, PlayerSeasonStats, PlayerTrait,
@@ -486,6 +487,31 @@ pub(crate) fn staff_for_reader<S: Serializer>(
     serializer.collect_seq(staff.iter().map(|staff| ReaderStaff {
         staff,
         age: age_for_readers(view.today(), &staff.date_of_birth),
+    }))
+}
+
+/// A news article as a reader receives it: everything the game holds, and the season whose awards
+/// it presents.
+#[derive(Serialize, TS)]
+#[ts(rename = "NewsArticle")]
+pub(crate) struct ReaderNewsArticle<'a> {
+    #[serde(flatten)]
+    article: &'a NewsArticle,
+    /// The season whose awards it presents, which opens them as a ceremony; none for any other.
+    awards_season: Option<u32>,
+}
+
+/// News for a reader, in the game and in the feed. In the truthful scope, the articles as they are.
+pub(crate) fn news_for_reader<S: Serializer>(
+    news: &[NewsArticle],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    if readers_view().is_none() {
+        return news.serialize(serializer);
+    }
+    serializer.collect_seq(news.iter().map(|article| ReaderNewsArticle {
+        article,
+        awards_season: crate::news::awards_season(article),
     }))
 }
 
@@ -2068,6 +2094,47 @@ mod tests {
         assert_eq!(saved[0].get("stage"), None);
         assert_eq!(truthful["competitions"][0]["knockout_rounds"], saved);
         assert_eq!(truthful["league"]["knockout_rounds"], saved);
+    }
+
+    fn article(id: &str) -> NewsArticle {
+        NewsArticle::new(
+            id.to_string(),
+            String::new(),
+            String::new(),
+            String::new(),
+            "2026-05-20".to_string(),
+            domain::news::NewsCategory::Editorial,
+        )
+    }
+
+    /// Given the article on the awards of season 2026 and another one
+    /// When the game is sent
+    /// Then the first names the season whose awards it presents, and the other none
+    #[test]
+    fn a_reader_receives_the_season_an_awards_article_presents() {
+        let mut game = world();
+        game.news = vec![article("season_awards_2026"), article("season_preview")];
+
+        let value = serde_json::to_value(&game).unwrap();
+
+        assert_eq!(value["news"][0]["awards_season"], 2026);
+        assert!(value["news"][1]["awards_season"].is_null());
+    }
+
+    /// Given the article on the awards of season 2026
+    /// When the news feed is sent
+    /// Then it names the season there too
+    #[test]
+    fn the_news_feed_gives_the_season_an_awards_article_presents() {
+        let mut game = world();
+        game.news = vec![article("season_awards_2026")];
+
+        let feed =
+            crate::slices::news::query_news_feed(&game, &crate::slices::news::NewsFeedQuery {});
+
+        let value = serde_json::to_value(feed).unwrap();
+        assert_eq!(value["articles"][0]["awards_season"], 2026);
+        assert_eq!(value["articles"][0]["id"], "season_awards_2026");
     }
 
     /// Given a player whose contract runs to 30 June 2029

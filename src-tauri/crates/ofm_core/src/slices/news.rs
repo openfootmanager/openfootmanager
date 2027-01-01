@@ -8,6 +8,7 @@ pub struct NewsFeedQuery {}
 
 #[derive(Debug, Serialize)]
 pub struct NewsFeed {
+    #[serde(serialize_with = "crate::wire::news_for_reader")]
     pub articles: Vec<NewsArticle>,
     /// Team names keyed by ID — only includes teams referenced in articles.
     pub team_names: BTreeMap<String, String>,
