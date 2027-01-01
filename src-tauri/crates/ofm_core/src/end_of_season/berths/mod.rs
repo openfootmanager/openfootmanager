@@ -40,6 +40,57 @@ fn division_changes(competitions: &[League], timing: Timing) -> Vec<DivisionPlan
     plan
 }
 
+/// The pairs of countries whose leagues exchange clubs along the promotion routes they declare.
+pub(crate) struct ExchangeLinks<'a>(Vec<(&'a str, &'a str)>);
+
+impl<'a> ExchangeLinks<'a> {
+    /// The links of `tables`, without those of a source and a target that `still_linked` refuses.
+    pub(crate) fn of(
+        tables: &'a [League],
+        still_linked: impl Fn(&League, &League) -> bool,
+    ) -> Self {
+        let leagues: std::collections::HashMap<&str, &'a League> = tables
+            .iter()
+            .filter(|table| crate::world::ladder::is_ladder_table(table))
+            .map(|table| (table.id.as_str(), table))
+            .collect();
+        let divisions =
+            std::cell::LazyCell::new(|| crate::world::ladder::league_divisions(tables.iter()));
+        let mut links = Vec::new();
+        for source in tables {
+            if !leagues.contains_key(source.id.as_str()) {
+                continue;
+            }
+            for berth in &source.berths {
+                if let Some(&target) = leagues.get(berth.target.as_str())
+                    && country_key(source) != country_key(target)
+                    && still_linked(source, target)
+                    && domestic::eligible(source, berth, &divisions)
+                {
+                    links.push((country_key(source), country_key(target)));
+                }
+            }
+        }
+        Self(links)
+    }
+
+    /// Adds every country linked to one of `countries`, through any number of others.
+    pub(crate) fn spread(&self, countries: &mut HashSet<String>) {
+        loop {
+            let before = countries.len();
+            for &(from, to) in &self.0 {
+                if countries.contains(from) || countries.contains(to) {
+                    countries.insert(from.to_string());
+                    countries.insert(to.to_string());
+                }
+            }
+            if countries.len() == before {
+                return;
+            }
+        }
+    }
+}
+
 /// Until both tables finish there is no movement plan to inspect. Follow declared
 /// promotion routes first so neither end loses its results before the exchange. An older save can
 /// have renewed one end alone: until that new season begins, its results are gone already.
@@ -49,15 +100,9 @@ pub(super) fn wait_for_exchange_partners(
     finished_during: impl Fn(&League, &League) -> bool,
     waiting: &mut HashSet<String>,
 ) {
-    let leagues: std::collections::HashMap<_, _> = tables
+    let under_way: HashSet<&str> = tables
         .iter()
-        .filter(|table| crate::world::ladder::is_ladder_table(table))
-        .map(|table| (table.id.as_str(), table))
-        .collect();
-    let under_way: HashSet<&str> = leagues
-        .values()
-        .copied()
-        .filter(|table| season_has_started(table))
+        .filter(|table| crate::world::ladder::is_ladder_table(table) && season_has_started(table))
         .map(country_key)
         .collect();
     let renewed_alone = |table: &League, partner: &League| {
@@ -65,36 +110,10 @@ pub(super) fn wait_for_exchange_partners(
             && !under_way.contains(country_key(table))
             && finished_during(table, partner)
     };
-    let divisions =
-        std::cell::LazyCell::new(|| crate::world::ladder::league_divisions(tables.iter()));
-    let mut links = Vec::new();
-    for source in tables {
-        if !leagues.contains_key(source.id.as_str()) {
-            continue;
-        }
-        for berth in &source.berths {
-            if let Some(&target) = leagues.get(berth.target.as_str())
-                && country_key(source) != country_key(target)
-                && !renewed_alone(source, target)
-                && !renewed_alone(target, source)
-                && domestic::eligible(source, berth, &divisions)
-            {
-                links.push((country_key(source), country_key(target)));
-            }
-        }
-    }
-    loop {
-        let before = waiting.len();
-        for &(from, to) in &links {
-            if waiting.contains(from) || waiting.contains(to) {
-                waiting.insert(from.to_string());
-                waiting.insert(to.to_string());
-            }
-        }
-        if waiting.len() == before {
-            return;
-        }
-    }
+    ExchangeLinks::of(tables, |source, target| {
+        !renewed_alone(source, target) && !renewed_alone(target, source)
+    })
+    .spread(waiting);
 }
 
 /// Moves the clubs of the `closing` leagues. A country with an exchange that touches a league that

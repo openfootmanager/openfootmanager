@@ -261,6 +261,8 @@ fn repair_legacy_roster_and_managers(game: &mut Game) -> bool {
     if ofm_core::retirees::archive_legacy_retirees(game) > 0 {
         needs_resave = true;
     }
+    // Before the squads are repaired, which signs free agents.
+    needs_resave |= ofm_core::without_a_club::note_who_is_free(game);
     // Before any path below that appoints a manager, so the managers already in post are
     // adopted with their real start dates and not the day of this load.
     if ofm_core::board_state::adopt(game) {
@@ -4395,6 +4397,186 @@ mod tests {
         assert_eq!(loaded.board, game.board);
     }
 
+    /// Takes a save's file back to the version before `migration`, wherever that sits now: a later
+    /// one must not make a test claim a layout its file does not have. Every table and column added
+    /// since is dropped, and every table removed since is put back empty.
+    fn take_back_to_before(save: &rusqlite::Connection, migration: &str) {
+        let version = crate::migrations::MIGRATIONS
+            .iter()
+            .position(|(name, _)| *name == migration)
+            .expect("the migration is registered");
+        let before = crate::migrations::expected_layout(version).unwrap();
+        let latest =
+            crate::migrations::expected_layout(crate::migrations::MIGRATION_COUNT).unwrap();
+        for (table, columns) in &latest {
+            let Some(kept) = before.get(table) else {
+                save.execute(&format!(r#"DROP TABLE "{table}""#), [])
+                    .unwrap();
+                continue;
+            };
+            for column in columns {
+                if !kept.contains(column) {
+                    save.execute(
+                        &format!(r#"ALTER TABLE "{table}" DROP COLUMN "{column}""#),
+                        [],
+                    )
+                    .unwrap();
+                }
+            }
+        }
+        let mut reference = rusqlite::Connection::open_in_memory().unwrap();
+        crate::migrations::all_migrations()
+            .to_version(&mut reference, version)
+            .unwrap();
+        for table in before.keys().filter(|table| !latest.contains_key(*table)) {
+            let sql: String = reference
+                .query_row(
+                    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                    [table],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            save.execute(&sql, []).unwrap();
+        }
+        assert_eq!(crate::migrations::layout_of(save).unwrap(), before);
+        save.pragma_update(None, "user_version", version as i64)
+            .unwrap();
+    }
+
+    /// A pre-SQLite `saves.db` in `folder` holding `game`, as a legacy save held one.
+    fn write_pre_sqlite_save(folder: &std::path::Path, game: &Game) {
+        let conn = rusqlite::Connection::open(folder.join("saves.db")).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE saves (
+                id              TEXT PRIMARY KEY,
+                name            TEXT NOT NULL,
+                manager_name    TEXT NOT NULL,
+                game_data       TEXT NOT NULL,
+                created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+                last_played_at  TEXT NOT NULL DEFAULT (datetime('now'))
+            );",
+        )
+        .unwrap();
+        let json = ofm_core::wire::truthful_value(game).unwrap().to_string();
+        conn.execute(
+            "INSERT INTO saves (id, name, manager_name, game_data) VALUES ('old', 'Old', 'M', ?1)",
+            [json],
+        )
+        .unwrap();
+    }
+
+    /// Given a v074 save and a save from before SQLite, their players unmarked, one without a club
+    /// When each is loaded, and the academies then take in recruits
+    /// Then every player of the save is marked, the free agent waits from the day of loading, and
+    ///      no recruit is marked
+    #[test]
+    fn everyone_in_an_older_save_is_marked() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves = dir.path().join("saves");
+        let mut game = sample_game_with_side_specific_starting_xi(false);
+        let mut agent = make_lineup_player("free", Position::Striker, Footedness::Right);
+        agent.team_id = None;
+        game.players.push(agent);
+        let from_v074 = SaveManager::init(&saves)
+            .unwrap()
+            .create_save(&game, "Before the marks")
+            .unwrap();
+        {
+            let old = rusqlite::Connection::open(saves.join(format!("{from_v074}.db"))).unwrap();
+            take_back_to_before(&old, "v075_player_leaving.sql");
+        }
+        write_pre_sqlite_save(dir.path(), &game);
+        let mut manager = SaveManager::init(&saves).unwrap();
+        let migrated =
+            crate::legacy_migration::migrate_legacy_saves(dir.path(), &mut manager).unwrap();
+        let [
+            crate::legacy_migration::LegacyMigrationResult::Success {
+                new_id: pre_sqlite, ..
+            },
+        ] = migrated.as_slice()
+        else {
+            panic!("the save from before SQLite was not migrated: {migrated:?}");
+        };
+
+        for id in [&from_v074, pre_sqlite] {
+            let mut loaded = manager.load_game(id).unwrap();
+            let known: Vec<String> = loaded.players.iter().map(|p| p.id.clone()).collect();
+            assert_eq!(known.len(), game.players.len());
+            assert!(loaded.players.iter().all(|p| p.protected_from_leaving));
+            let free = loaded.players.iter().find(|p| p.id == "free").unwrap();
+            assert_eq!(free.without_a_club_since(), Some("2026-07-01"));
+
+            let today = loaded.clock.current_date.date_naive();
+            ofm_core::youth_intake::apply_youth_intake(&mut loaded, today, 2026);
+
+            let recruits: Vec<_> = loaded
+                .players
+                .iter()
+                .filter(|p| !known.contains(&p.id))
+                .collect();
+            assert!(!recruits.is_empty());
+            assert!(recruits.iter().all(|p| !p.protected_from_leaving));
+        }
+    }
+
+    /// Given a v074 save whose computer club has no keeper, and two free keepers nobody marked
+    /// When it is loaded, which signs them both for that club
+    /// Then the two it signed are marked, and are so in the file the repair wrote
+    #[test]
+    fn a_player_signed_while_an_older_save_loads_is_marked() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(dir.path()).unwrap();
+        let mut game = two_sound_clubs();
+        release_the_keepers(&mut game);
+        assert!(game.players.iter().all(|p| !p.protected_from_leaving));
+        let id = manager.create_save(&game, "Before the marks").unwrap();
+        let file = dir.path().join(format!("{id}.db"));
+        {
+            let old = rusqlite::Connection::open(&file).unwrap();
+            take_back_to_before(&old, "v075_player_leaving.sql");
+        }
+
+        let loaded = SaveManager::init(dir.path())
+            .unwrap()
+            .load_game(&id)
+            .unwrap();
+
+        let db = GameDatabase::open(&file).unwrap();
+        let written = GamePersistenceReader::read_game(&db).unwrap();
+        for game in [&loaded, &written] {
+            let keepers: Vec<_> = game
+                .players
+                .iter()
+                .filter(|p| p.id.starts_with("team-002-Goalkeeper"))
+                .map(|p| (p.team_id.as_deref(), p.protected_from_leaving))
+                .collect();
+            assert_eq!(keepers, [(Some("team-002"), true); 2]);
+        }
+    }
+
+    /// Given a player made to fill a national squad, 100 days ago
+    /// When the career is saved and loaded
+    /// Then he has still been without a club for 100 days
+    #[test]
+    fn waiting_time_survives_a_save() {
+        use ofm_core::without_a_club::days_without_a_club;
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(&dir.path().join("saves")).unwrap();
+        let mut game = sample_game();
+        let mut rng = ofm_core::seed::rng_for_seed(597, "test", "-");
+        let mut agent = ofm_core::generator::generate_national_team_player("GB", 5, 2026, &mut rng);
+        agent.note_without_a_club(&game.clock.today().to_iso());
+        let id = agent.id.clone();
+        game.players.push(agent);
+        game.clock.advance_days(100);
+        let save = manager.create_save(&game, "Waiting").unwrap();
+
+        let loaded = manager.load_game(&save).unwrap();
+
+        let agent = loaded.players.iter().find(|p| p.id == id).unwrap();
+        assert_eq!(days_without_a_club(agent, loaded.clock.today()), 100);
+    }
+
     /// Given a save from before 0.4.0, with one match given a score when the career began and one
     ///       when a load found it missed, and a forecast made for a league settled that way
     /// When it is loaded
@@ -4490,50 +4672,7 @@ mod tests {
         SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
         {
             let old = rusqlite::Connection::open(saves.join(format!("{id}.db"))).unwrap();
-            // The version before the board migration, wherever it sits now: a migration added
-            // after it (the competition logo) must not make this fixture claim a layout it does
-            // not have. Every table and column such a migration adds is dropped, and every table it
-            // removes is put back empty, so the file's tables match the version it is given.
-            let version_before_the_board = crate::migrations::MIGRATIONS
-                .iter()
-                .position(|(name, _)| *name == "v069_board_state.sql")
-                .expect("the board migration is registered");
-            let before = crate::migrations::expected_layout(version_before_the_board).unwrap();
-            let latest =
-                crate::migrations::expected_layout(crate::migrations::MIGRATION_COUNT).unwrap();
-            for (table, columns) in &latest {
-                let Some(kept) = before.get(table) else {
-                    old.execute(&format!(r#"DROP TABLE "{table}""#), [])
-                        .unwrap();
-                    continue;
-                };
-                for column in columns {
-                    if !kept.contains(column) {
-                        old.execute(
-                            &format!(r#"ALTER TABLE "{table}" DROP COLUMN "{column}""#),
-                            [],
-                        )
-                        .unwrap();
-                    }
-                }
-            }
-            let mut reference = rusqlite::Connection::open_in_memory().unwrap();
-            crate::migrations::all_migrations()
-                .to_version(&mut reference, version_before_the_board)
-                .unwrap();
-            for table in before.keys().filter(|table| !latest.contains_key(*table)) {
-                let sql: String = reference
-                    .query_row(
-                        "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?1",
-                        [table],
-                        |row| row.get(0),
-                    )
-                    .unwrap();
-                old.execute(&sql, []).unwrap();
-            }
-            assert_eq!(crate::migrations::layout_of(&old).unwrap(), before);
-            old.pragma_update(None, "user_version", version_before_the_board as i64)
-                .unwrap();
+            take_back_to_before(&old, "v069_board_state.sql");
         }
 
         let loaded = SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
@@ -4921,19 +5060,8 @@ mod tests {
         assert_eq!(starting_xi_ids, team.starting_xi_ids);
     }
 
-    /// Given a save whose every other repair has already been written back,
-    /// and an AI club that has since lost both its keepers to free agency,
-    /// when the save is loaded, then the club signs two keepers back and the
-    /// signings are in the `.db` — read from the file, because a reload would
-    /// simply repair the world again. The first load settles every other
-    /// load-time repair, so nothing but the squad floor can be what rewrote the
-    /// file the second time.
-    #[test]
-    fn test_load_game_brings_a_short_ai_club_up_to_the_squad_floor_and_saves_it() {
-        let dir = tempfile::tempdir().unwrap();
-        let saves_dir = dir.path().join("saves");
-        let mut sm = SaveManager::init(&saves_dir).unwrap();
-
+    /// The user's club and "team-002", each with the fifteen seniors a sound club has.
+    fn two_sound_clubs() -> Game {
         let mut game = sample_opening_save_without_youth_academy();
         game.teams.push(Team::new(
             "team-002".to_string(),
@@ -4968,10 +5096,12 @@ mod tests {
         // floor repair asked for the write.
         ofm_core::ai_hiring::seed_ai_managers(&mut game);
         ofm_core::football_identity::upgrade_game_football_identities(&mut game);
-        let save_id = sm.create_save(&game, "Floor Career").unwrap();
-        let mut settled = sm.load_game(&save_id).unwrap();
+        game
+    }
 
-        for player in settled.players.iter_mut() {
+    /// Releases both keepers of "team-002".
+    fn release_the_keepers(game: &mut Game) {
+        for player in game.players.iter_mut() {
             if player.id.starts_with("team-002-Goalkeeper") {
                 // Released: his contract ends, which is a movement, not an edit.
                 player
@@ -4983,6 +5113,26 @@ mod tests {
                 player.team_id = None;
             }
         }
+    }
+
+    /// Given a save whose every other repair has already been written back,
+    /// and an AI club that has since lost both its keepers to free agency,
+    /// when the save is loaded, then the club signs two keepers back and the
+    /// signings are in the `.db` — read from the file, because a reload would
+    /// simply repair the world again. The first load settles every other
+    /// load-time repair, so nothing but the squad floor can be what rewrote the
+    /// file the second time.
+    #[test]
+    fn test_load_game_brings_a_short_ai_club_up_to_the_squad_floor_and_saves_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut sm = SaveManager::init(&saves_dir).unwrap();
+
+        let game = two_sound_clubs();
+        let save_id = sm.create_save(&game, "Floor Career").unwrap();
+        let mut settled = sm.load_game(&save_id).unwrap();
+
+        release_the_keepers(&mut settled);
         sm.save_game(&settled, &save_id).unwrap();
         let db_path = saves_dir.join(format!("{}.db", save_id));
         let db = GameDatabase::open(&db_path).unwrap();

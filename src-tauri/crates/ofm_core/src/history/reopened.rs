@@ -1,5 +1,6 @@
-//! A career that opens in Brazil sets the clock back to December, in the middle of the season the
-//! world was built after: that season's leagues are open again, so nobody has finished it.
+//! A career that opens in Brazil sets the clock back to December, and one in Argentina to January,
+//! in the middle of Europe's season before the world was built: its leagues are open again, so
+//! nobody there has finished it.
 
 use crate::game::Game;
 use crate::slices::teams::league_member_ids;

@@ -185,6 +185,11 @@ Defines a football club.
 
 Defines a specific player. Reference teams and countries by their `id`.
 
+Players the game generates leave it when no club wants them: at 21 if nobody promotes them from the
+academy, and as free agents after two or three seasons without a club. A player you define never does. At
+21 a youth player of yours joins the first team, and a free agent of yours stays available. He still
+retires when he is old. There is nothing to set for this.
+
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `id` | string | no | _(auto-UUID)_ | Stable slug. Auto-generated from `name` if empty. |

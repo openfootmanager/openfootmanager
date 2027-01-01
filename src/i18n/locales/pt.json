@@ -4087,6 +4087,15 @@
       "staffRetiring": {
         "subject": "{{name}} reforma-se no final da próxima época",
         "body": "{{name}} ({{role}}) reforma-se no final da próxima época. Convém procurar um substituto com tempo."
+      },
+      "lastAcademySeason": {
+        "subject": "{{player}}: última época na formação",
+        "body": "Esta época da formação termina por volta de {{date}}. {{player}} terá então {{age}} anos e já não poderá continuar na formação. Nessa altura, só os talentos evidentes e os jogadores comprados a outro clube sobem por si à equipa principal. Os restantes deixam o clube e o futebol, a não ser que estejam emprestados nesse dia. Uma promoção à equipa principal antes desse dia mantém {{player}} no clube.",
+        "actionView": "Ver formação"
+      },
+      "academyLeavers": {
+        "subject": "Saídas da formação: {{team}}",
+        "body": "Saídas da formação por idade, sem promoção à equipa principal e com adeus ao futebol: {{players}}."
       }
     },
     "news": {

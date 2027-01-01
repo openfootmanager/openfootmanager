@@ -24,6 +24,7 @@ use domain::league::{
 };
 use domain::national_team::NationalTeam;
 use domain::news::{NewsArticle, NewsCategory};
+use domain::player::Player;
 #[cfg(test)]
 use domain::world_history::WorldCupHostRecord;
 use rand::seq::SliceRandom;
@@ -67,7 +68,7 @@ pub const FORMAT_16: WorldCupFormat = WorldCupFormat {
 };
 
 /// Squads synthesised or topped up reach this size.
-const TOPPED_UP_POOL: usize = 18;
+pub(crate) const TOPPED_UP_POOL: usize = 18;
 /// Days between group matchdays — the tournament must fit the summer break.
 const GROUP_MATCHDAY_GAP_DAYS: i64 = 2;
 /// Days between knockout rounds, kept tight so the finals fit a real ~5-week
@@ -128,16 +129,23 @@ pub(crate) fn finals_period(cup: &League) -> Option<(Day, Day)> {
     Some((first, last))
 }
 
+/// The nation a player counts for: the one he plays for, or his nationality where none is known.
+pub(crate) fn nation_of(player: &Player) -> &str {
+    if player.football_nation.is_empty() {
+        &player.nationality
+    } else {
+        &player.football_nation
+    }
+}
+
 /// Player OVRs per nation, strongest first.
 fn national_pools(game: &Game) -> BTreeMap<String, Vec<u8>> {
     let mut pools: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     for player in &game.players {
-        let nation = if player.football_nation.is_empty() {
-            player.nationality.clone()
-        } else {
-            player.football_nation.clone()
-        };
-        pools.entry(nation).or_default().push(player.ovr);
+        pools
+            .entry(nation_of(player).to_string())
+            .or_default()
+            .push(player.ovr);
     }
     for ovrs in pools.values_mut() {
         ovrs.sort_unstable_by(|a, b| b.cmp(a));
@@ -529,19 +537,17 @@ fn draw_world_cup_groups(
 /// Top up thin national pools with generated free agents and (re)build the
 /// national-team squads for every nation in the field.
 fn prepare_national_squads(game: &mut Game, field: &[String]) {
-    let current_year = game.clock.today().year() as u32;
+    let today = game.clock.today();
+    let current_year = today.year() as u32;
     let pools = national_pools(game);
     let mut rng = game.rng_today("national-pool");
     for code in field {
         let have = pools.get(code).map(|ovrs| ovrs.len()).unwrap_or(0);
         for slot in have..TOPPED_UP_POOL {
-            game.players
-                .push(crate::generator::generate_national_team_player(
-                    code,
-                    slot,
-                    current_year,
-                    &mut rng,
-                ));
+            let mut agent =
+                crate::generator::generate_national_team_player(code, slot, current_year, &mut rng);
+            agent.note_without_a_club(&today.to_iso());
+            game.players.push(agent);
         }
     }
 
@@ -549,14 +555,7 @@ fn prepare_national_squads(game: &mut Game, field: &[String]) {
         let mut squad: Vec<(String, u8)> = game
             .players
             .iter()
-            .filter(|player| {
-                let nation = if player.football_nation.is_empty() {
-                    &player.nationality
-                } else {
-                    &player.football_nation
-                };
-                nation == code
-            })
+            .filter(|player| nation_of(player) == code)
             .map(|player| (player.id.clone(), player.ovr))
             .collect();
         squad.sort_by_key(|entry| std::cmp::Reverse(entry.1));

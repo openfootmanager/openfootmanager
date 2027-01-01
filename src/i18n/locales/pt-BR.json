@@ -4087,6 +4087,15 @@
       "staffRetiring": {
         "subject": "{{name}} vai se aposentar no fim da próxima temporada",
         "body": "{{name}} ({{role}}) vai se aposentar no fim da próxima temporada. Vale começar a procurar um substituto com antecedência."
+      },
+      "lastAcademySeason": {
+        "subject": "{{player}}: última temporada na base",
+        "body": "Esta temporada da base termina por volta de {{date}}. {{player}} terá então {{age}} anos e não poderá mais continuar na base. Nesse momento, só os talentos evidentes e os jogadores comprados de outro clube sobem sozinhos ao elenco principal. Os demais deixam o clube e o futebol, a não ser que estejam emprestados nesse dia. Uma promoção ao elenco principal antes desse dia mantém {{player}} no clube.",
+        "actionView": "Ver base"
+      },
+      "academyLeavers": {
+        "subject": "Saídas da base: {{team}}",
+        "body": "Saídas da base por idade, sem promoção ao elenco principal e com despedida do futebol: {{players}}."
       }
     },
     "news": {

@@ -965,6 +965,67 @@ fn a_current_report_tells_exactly_what_a_free_agent_asks() {
     );
 }
 
+/// Given a free agent who asks 6,500 and never comes down, half a year without a club, and a current
+///       report on him
+/// When the club asks what he expects
+/// Then it is exactly 6,500: a club that has seen him is not told he may have come down
+#[test]
+fn a_current_report_tells_that_a_waiting_free_agent_holds_to_his_ask() {
+    let mut game = free_agent_asking_6500();
+    game.players[0].potential = 60;
+    game.players[0].free_since = Some("2026-02-01".to_string());
+    game.last_season_rollover_on = Some("2026-06-30".to_string());
+    scout_the_free_agent(&mut game, "2026-07-20");
+
+    let expected = free_agent_expected_wage(&game, "free-agent-1").expect("a figure");
+
+    assert_eq!(
+        expected,
+        VisibleExpectedWage {
+            from: 6_500,
+            to: None
+        }
+    );
+}
+
+/// Given an unscouted free agent who asks 6,500 and never comes down, half a year without a club, so
+///       that the range he shows starts at 2,500
+/// When the manager offers 3,500, inside that range and under 65% of his ask
+/// Then he takes it as an insult: only the offer the game suggests is safe from that
+#[test]
+fn an_offer_low_in_a_wide_range_can_insult() {
+    let mut game = free_agent_asking_6500();
+    game.players[0].potential = 60;
+    game.players[0].free_since = Some("2026-02-01".to_string());
+    let range = free_agent_expected_wage(&game, "free-agent-1").expect("a range");
+    assert_eq!(range.from, 2_500);
+
+    let offer = RenewalOffer {
+        weekly_wage: 3_500,
+        contract_years: 3,
+    };
+    let outcome = offer_free_agent_contract(&mut game, "free-agent-1", offer).expect("an answer");
+
+    assert_eq!(outcome.session_status, RenewalSessionStatus::Blocked);
+}
+
+/// Given the same free agent with a potential of 80, half a year without a club, and a current report
+/// When the club asks what he expects
+/// Then it is one figure under 6,500: he tells a club that has seen him what he has come down to
+#[test]
+fn a_current_report_tells_what_a_waiting_free_agent_has_come_down_to() {
+    let mut game = free_agent_asking_6500();
+    game.players[0].potential = 80;
+    game.players[0].free_since = Some("2026-02-01".to_string());
+    game.last_season_rollover_on = Some("2026-06-30".to_string());
+    scout_the_free_agent(&mut game, "2026-07-20");
+
+    let expected = free_agent_expected_wage(&game, "free-agent-1").expect("a figure");
+
+    assert_eq!(expected.to, None);
+    assert!(expected.from < 6_500, "{expected:?}");
+}
+
 /// Given a free agent who asks 6,500, and a report from before the last season ended
 /// When the club asks what he expects
 /// Then it is the range of a player nobody scouted: an old report counts as none

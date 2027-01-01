@@ -595,6 +595,9 @@ impl ReaderPlayer {
             career,
             // Saved in its own column and never serialized (`#[serde(skip)]`): the wire carries none.
             season_stints: _,
+            // The same: who is protected, and since when he has waited, are the game's own business.
+            protected_from_leaving: _,
+            free_since: _,
             movement_history,
             training_focus,
             transfer_listed,
