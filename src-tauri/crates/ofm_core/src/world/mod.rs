@@ -47,7 +47,7 @@ pub fn start_date_for_year(start_year: i32) -> Result<Moment, String> {
 
 /// Whether `day` comes before the one a world of its year is built on. A career that opens there had
 /// its clock set back within the year, to the season of a club whose league opens early in it.
-pub(crate) fn is_before_the_worlds_date(day: Day) -> bool {
+fn is_before_the_worlds_date(day: Day) -> bool {
     start_date_for_year(day.year()).is_ok_and(|built_on| day < built_on.day())
 }
 

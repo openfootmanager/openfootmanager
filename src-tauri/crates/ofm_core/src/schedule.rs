@@ -617,9 +617,8 @@ pub fn generate_preseason_friendlies(
 /// continental one under way, belongs to the season before. The break between the halves of a split
 /// season is no preseason, so clubs whose league has begun get none.
 ///
-/// On the day a career opens, no match from before it has been played yet. Early in the year its
-/// date shows that a competition has begun. A Brazilian career opens in December and keeps its
-/// calendar: there, a club whose continental cup is under way gets no friendlies.
+/// On the day a career opens, no match from before it has been played yet, so a match dated before
+/// `today` shows that a competition has begun.
 pub fn append_preseason_friendlies(competitions: &mut [League], today: Day) {
     let clubs_in_season: std::collections::HashSet<String> = competitions
         .iter()
@@ -693,12 +692,10 @@ fn is_domestic_league(competition: &League) -> bool {
 }
 
 fn has_begun(competition: &League, today: Day) -> bool {
-    let dates_count = crate::world::is_before_the_worlds_date(today);
     competition.fixtures.iter().any(|fixture| {
         fixture.competition != FixtureCompetition::Friendly
             && (fixture.status == FixtureStatus::Completed
-                || dates_count
-                    && Day::parse_lenient(&fixture.date).is_some_and(|date| date < today))
+                || Day::parse_lenient(&fixture.date).is_some_and(|date| date < today))
     })
 }
 
@@ -963,15 +960,16 @@ mod tests {
 
     /// Given the same clubs in a league that begins on 28 January, as Brazil's does
     /// When friendlies are added on 15 December, the day a Brazilian career opens
-    /// Then there are none, as before early-year careers found a cup under way
+    /// Then the league gets its three weekly rounds too
     #[test]
-    fn a_december_opening_keeps_its_calendar_with_a_cup_under_way() {
+    fn a_brazilian_career_has_a_preseason_with_a_cup_under_way() {
         let friendly_days = friendly_days_with_a_cup_under_way(
             Day::from_ymd(2033, 1, 28).unwrap(),
             Day::from_ymd(2032, 12, 15).unwrap(),
         );
 
-        assert!(friendly_days.is_empty(), "{friendly_days:?}");
+        let weekly_rounds = ["2033-01-07", "2033-01-14", "2033-01-21"];
+        assert_eq!(friendly_days, weekly_rounds.map(str::to_string).into());
     }
 
     fn friendly_days_with_a_cup_under_way(
