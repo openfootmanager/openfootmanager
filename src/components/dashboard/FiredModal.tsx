@@ -61,7 +61,7 @@ export function FiredLetter({
 }
 
 export default function FiredModal(): JSX.Element | null {
-  const { showFiredModal, setShowFiredModal, gameState } = useGameStore();
+  const { showFiredModal, dismissSackingLetter, gameState } = useGameStore();
 
   if (!showFiredModal || !gameState) return null;
 
@@ -71,5 +71,5 @@ export default function FiredModal(): JSX.Element | null {
     : null;
   const teamName = lastEntry?.team_name || "";
 
-  return <FiredLetter teamName={teamName} onContinue={() => setShowFiredModal(false)} />;
+  return <FiredLetter teamName={teamName} onContinue={dismissSackingLetter} />;
 }

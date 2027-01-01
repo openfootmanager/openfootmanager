@@ -1,6 +1,7 @@
 // Shared types for match simulation components — mirrors Rust engine types
 
 import type { TFunction } from "i18next";
+import type { KnockoutStage } from "../../store/generated/KnockoutStage";
 
 // The live match's wire types live in the store, so services can use them; re-exported here
 // for the match screens.
@@ -41,6 +42,7 @@ export interface CupRoundSummary {
   competition_id: string;
   competition_name: string;
   round_name: string | null;
+  round_stage: KnockoutStage | null;
   is_complete: boolean;
   pending_fixture_count: number;
   results: CupTieResult[];

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { JSX } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
@@ -169,5 +169,35 @@ describe("a plain Continue and the board's letter", (): void => {
     await continueTo("2026-07-02");
 
     expect(screen.queryByRole("dialog", LETTER)).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a Continue whose answer is still on its way when an agent loads another career
+   * When the answer comes, and says that the old career's manager was sacked
+   * Then no letter and no digest open over the new career, whose manager has a club
+   */
+  it("opens nothing for the manager of a career loaded meanwhile", async (): Promise<void> => {
+    let answer = (_day: AdvanceTimeWithModeResponse): void => {};
+    const onItsWay = new Promise<AdvanceTimeWithModeResponse>((resolve) => {
+      answer = resolve;
+    });
+    openDashboardOn(gameOn("2026-07-01", spell("Alpha FC", null)));
+    mockedInvoke.mockImplementation(async (command: string) =>
+      command === "check_blocking_actions" ? [] : onItsWay,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Next day" }));
+    await waitFor(() =>
+      expect(mockedInvoke).toHaveBeenCalledWith("advance_time_with_mode", expect.anything()),
+    );
+
+    const loaded = { ...gameOn("2031-01-10", spell("Beta FC", null)), career_token: 9 };
+    act(() => useGameStore.getState().setGameState(loaded));
+    await act(async () => {
+      answer(passedDay("fired", gameOn("2026-07-02", spell("Alpha FC", "2026-07-01"))));
+    });
+
+    expect(screen.getByRole("status", { name: "Today" })).toHaveTextContent("2031-01-10");
+    expect(screen.queryByRole("dialog", LETTER)).not.toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Digest stop" })).toHaveTextContent("none");
   });
 });

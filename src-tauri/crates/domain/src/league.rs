@@ -97,7 +97,7 @@ pub struct GroupState {
     pub standings: Vec<StandingEntry>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(default)]
 pub struct KnockoutRoundState {
     pub id: String,
@@ -140,7 +140,7 @@ pub enum BerthRule {
     PlayoffWinner { from: u32, to: u32 },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct League {
     pub id: String,

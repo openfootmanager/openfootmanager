@@ -77,7 +77,9 @@ vi.mock("../store/gameStore", () => {
     markClean: markCleanMock,
   });
   // The service layer reads the career token from the store's current game.
-  return { useGameStore: Object.assign(state, { getState: state }) };
+  const useGameStore = (select?: (held: ReturnType<typeof state>) => unknown) =>
+    select ? select(state()) : state();
+  return { useGameStore: Object.assign(useGameStore, { getState: state }) };
 });
 
 vi.mock("../store/settingsStore", () => {

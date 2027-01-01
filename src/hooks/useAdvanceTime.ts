@@ -19,6 +19,15 @@ export type MatchModeType = "live" | "spectator" | "delegate";
 /** The backend's refusal to save, advance or start a match while it still holds a live one. */
 const MATCH_IN_PROGRESS_ERROR = "be.error.liveMatch.inProgress";
 
+/**
+ * Whether another career has been installed since this was called. An agent can load a save while the
+ * backend is still answering, and the answer, or what would follow from it, is then not this career's.
+ */
+function careerChangeCheck(): () => boolean {
+  const askedIn = useGameStore.getState().careerEpoch;
+  return () => useGameStore.getState().careerEpoch !== askedIn;
+}
+
 export interface AdvanceTimeState {
   isAdvancing: boolean;
   showContinueMenu: boolean;
@@ -58,7 +67,7 @@ export function useAdvanceTime(
   onAutoSaveFailed?: (error: string) => void,
 ): AdvanceTimeState {
   const navigate = useNavigate();
-  const setShowFiredModal = useGameStore((s) => s.setShowFiredModal);
+  const announceSacking = useGameStore((s) => s.announceSacking);
   const [isAdvancing, setIsAdvancing] = useState(false);
   const [showContinueMenu, setShowContinueMenu] = useState(false);
   const [showMatchConfirm, setShowMatchConfirm] = useState(false);
@@ -99,12 +108,7 @@ export function useAdvanceTime(
     showStaticDigest,
     abortDigest,
     dismissDigest,
-  } = useDigestAdvance(
-    setGameState,
-    () => setShowFiredModal(true),
-    onAutoSaveFailed,
-    rejoinMatchInProgress,
-  );
+  } = useDigestAdvance(setGameState, announceSacking, onAutoSaveFailed, rejoinMatchInProgress);
 
   // Sync matchMode with settings when loaded
   useEffect(() => {
@@ -148,8 +152,10 @@ export function useAdvanceTime(
     dismissDigest();
     // Clock date before advancing — the cursor for "what happened" in the digest.
     const sinceDate = toDatePart(useGameStore.getState().gameState?.clock?.current_date);
+    const isAnotherCareer = careerChangeCheck();
     try {
       const result = await advanceTimeWithMode(effectiveMode);
+      if (isAnotherCareer()) return;
       if (result.auto_save_error) onAutoSaveFailed?.(result.auto_save_error);
       console.info("[useAdvanceTime] doAdvance:result", {
         action: result.action,
@@ -169,7 +175,7 @@ export function useAdvanceTime(
       } else {
         setGameState(result.game);
         const isSacked = result.action === "fired";
-        if (isSacked) setShowFiredModal(true);
+        if (isSacked) announceSacking(result.game);
         showStaticDigest(
           buildDigestEntries(result.game, sinceDate, result.results),
           isSacked ? { kind: "fired" } : null,
@@ -192,8 +198,10 @@ export function useAdvanceTime(
   ) => {
     if (isCheckingBlockersRef.current) return;
     isCheckingBlockersRef.current = true;
+    const isAnotherCareer = careerChangeCheck();
     try {
       const blockers = await checkBlockingActions(label);
+      if (isAnotherCareer()) return;
       if (blockers.length > 0) onBlocked(blockers);
       else advance();
     } finally {
@@ -268,8 +276,10 @@ export function useAdvanceTime(
       dismissDigest();
     }
     const sinceDate = toDatePart(useGameStore.getState().gameState?.clock?.current_date);
+    const isAnotherCareer = careerChangeCheck();
     try {
       const result = await run();
+      if (isAnotherCareer()) return;
       if (result.auto_save_error) onAutoSaveFailed?.(result.auto_save_error);
       console.info(`[useAdvanceTime] ${label}:result`, {
         action: result.action,
@@ -283,7 +293,7 @@ export function useAdvanceTime(
       let stopReason: DigestStopReason | null = null;
       if (result.action === "fired") {
         stopReason = { kind: "fired" };
-        setShowFiredModal(true);
+        announceSacking(result.game);
       } else if (result.action === "blocked") {
         stopReason = { kind: "blocked", blockers: result.blockers };
       } else {

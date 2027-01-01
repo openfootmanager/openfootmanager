@@ -353,7 +353,7 @@ describe("useGameStore", () => {
      */
     it("waits through later snapshots of the same career", () => {
       useGameStore.getState().setGameState(career(3, 1));
-      useGameStore.getState().setShowFiredModal(true);
+      useGameStore.getState().announceSacking(career(3, 1));
 
       useGameStore.getState().setGameState(career(3, 2));
 
@@ -367,9 +367,22 @@ describe("useGameStore", () => {
      */
     it("does not follow into another career", () => {
       useGameStore.getState().setGameState(career(3, 1));
-      useGameStore.getState().setShowFiredModal(true);
+      useGameStore.getState().announceSacking(career(3, 1));
 
       useGameStore.getState().setGameState(career(4, 0));
+
+      expect(useGameStore.getState().showFiredModal).toBe(false);
+    });
+
+    /**
+     * Given another career on screen, installed while the old one's answer was on its way
+     * When the old career's manager is announced as sacked
+     * Then no letter opens for the manager on screen
+     */
+    it("does not open for the manager of another career", () => {
+      useGameStore.getState().setGameState(career(4, 0));
+
+      useGameStore.getState().announceSacking(career(3, 2));
 
       expect(useGameStore.getState().showFiredModal).toBe(false);
     });

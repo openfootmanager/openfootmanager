@@ -10,7 +10,7 @@ import { createGameState, foreignLeagueStillPlaying } from "./Dashboard.testFixt
 // depends on one must not run again for nothing.
 const actions = vi.hoisted(() => ({
   setGameState: vi.fn(),
-  setShowFiredModal: vi.fn(),
+  announceSacking: vi.fn(),
   clearGame: vi.fn(),
   markClean: vi.fn(),
   loadSettings: vi.fn(),
