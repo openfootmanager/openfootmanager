@@ -43,7 +43,7 @@ const SHOWS: Record<HarnessMatch, (prompt: ReturnType<typeof within>) => void> =
   keeperInjured: (prompt) =>
     expect(prompt.getByRole("button", { name: /^Bring on / })).toBeInTheDocument(),
   keeperSentOff: (prompt) =>
-    expect(prompt.getByRole("button", { name: "Make Substitution" })).toBeInTheDocument(),
+    expect(buttonsOf(prompt)).toEqual(["Put an outfielder in goal", "Make Substitution"]),
   goalkeeperPicker: (prompt) => expect(prompt.getAllByRole("radio")).toHaveLength(10),
 };
 
