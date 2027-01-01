@@ -353,7 +353,7 @@ pub struct LiveMatchState {
     /// goal, the keeper he changed places with, and a player off injured whom a change of shape
     /// listed in another line after he had gone.
     rated_as: HashMap<String, Position>,
-    /// The goalkeepers who came on in an outfield line. They are rated in that line while they play
+    /// The goalkeepers who came on, or were swapped in before kick-off, in an outfield line. They are rated in that line while they play
     /// there, and are goalkeepers still, not stand-ins, if they go in goal later.
     goalkeepers_in_the_outfield: HashSet<String>,
     /// For a side with an outfielder in goal, who is listed in the place he left: the keeper he

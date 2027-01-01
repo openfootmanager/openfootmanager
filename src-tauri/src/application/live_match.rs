@@ -607,6 +607,18 @@ pub fn get_match_snapshot(state: &StateManager) -> Result<engine::MatchSnapshot,
     Ok(snapshot)
 }
 
+/// The match in progress and the side the user manages in it, as [`live_match_user_side`] has it,
+/// read at the same moment. An agent's tool that read them one after the other could find the match
+/// finished in between, and would answer a step already played with an error.
+#[cfg(feature = "mcp")]
+pub fn snapshot_with_user_side(
+    state: &StateManager,
+) -> Result<(engine::MatchSnapshot, Option<engine::Side>), String> {
+    state
+        .with_live_match(|session| (session.snapshot(), session.user_side))
+        .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())
+}
+
 /// The side the user manages in the match in progress, or `None` for one the user only watches (a
 /// spectator match, or one between two other clubs). The snapshot does not say, and a screen that
 /// joins a match it did not start has nothing else to tell a managed match from a watched one.

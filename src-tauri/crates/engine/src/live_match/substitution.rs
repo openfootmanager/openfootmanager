@@ -391,6 +391,11 @@ impl LiveMatchState {
         // later starter into a different slot and dropped the newcomer into the
         // last one — the lineup visibly "reorganized" after a swap. Keep the
         // vacated index and adopt the slot's position instead.
+        if player_on.position == Position::Goalkeeper && player_off.position != Position::Goalkeeper
+        {
+            self.goalkeepers_in_the_outfield
+                .insert(player_on.id.clone());
+        }
         player_on.position = player_off.position;
         let has_slot_roles = match side {
             Side::Home => self.home_slot_roles.is_some(),
