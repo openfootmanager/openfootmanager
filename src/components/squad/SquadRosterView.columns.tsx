@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import { type ReactNode, useMemo } from "react";
 
-import { calcAge, getPlayerOvr } from "../../lib/helpers";
+import { getPlayerOvr, shownAge } from "../../lib/helpers";
 import {
   type ContractRiskLevel,
   contractExpiryLabel,
@@ -189,7 +189,7 @@ export function useSquadRosterColumns(context: SquadColumnContext): SquadColumn[
       numeric: true,
       sortable: true,
       drawer: true,
-      cell: (player) => calcAge(player.date_of_birth),
+      cell: (player) => shownAge(player),
     },
     {
       key: "condition",

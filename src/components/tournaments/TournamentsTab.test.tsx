@@ -209,18 +209,21 @@ describe("TournamentsTab", () => {
     expect(onSelectTeam).toHaveBeenCalledWith("team-2");
   });
 
-  /** Given a league, when tournament standings open, then the clubs appear in finishing order. */
-  it.each(tableOrderCases())("uses $rule in the league table", ({ standings, order }) => {
-    const game = createGameState();
-    assert(game.league);
-    game.league.standings = standings;
-    render(<TournamentsTab gameState={game} onSelectTeam={vi.fn()} />);
+  /** Given a league, when tournament standings open, then the rows are in the order they came. */
+  it.each(tableOrderCases())(
+    "shows a league table that came with $arrival",
+    ({ standings, order }) => {
+      const game = createGameState();
+      assert(game.league);
+      game.league.standings = standings;
+      render(<TournamentsTab gameState={game} onSelectTeam={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Standings" }));
+      fireEvent.click(screen.getByRole("button", { name: "Standings" }));
 
-    const clubs = screen.getAllByRole("button", { name: /^(Alpha|Beta) FC$/ });
-    expect(clubs.map((button) => button.textContent)).toEqual(order);
-  });
+      const clubs = screen.getAllByRole("button", { name: /^(Alpha|Beta) FC$/ });
+      expect(clubs.map((button) => button.textContent)).toEqual(order);
+    },
+  );
 
   it("offers fixture context menu actions to open a team", () => {
     const onSelectTeam = vi.fn();

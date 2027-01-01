@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
 
-import { sortedStandings } from "../../lib/standings";
 import type { TournamentsTeamLookup } from "./teamLookup";
 import type { LeagueData } from "../../store/gameStore";
 
@@ -21,7 +20,6 @@ interface TournamentsGroupTableProps {
 export default function TournamentsGroupTable({ group, teams }: TournamentsGroupTableProps) {
   const { t } = useTranslation();
   const { userTeamId, isClubTeam, resolveTeamName, onSelectTeam } = teams;
-  const groupStandings = sortedStandings(group.standings);
 
   return (
     <div data-testid={`tournaments-group-${group.id}`}>
@@ -45,7 +43,7 @@ export default function TournamentsGroupTable({ group, teams }: TournamentsGroup
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-100 dark:divide-navy-600">
-          {groupStandings.map((entry, idx) => {
+          {group.standings.map((entry, idx) => {
             const isUser = entry.team_id === userTeamId;
             const clickable = isClubTeam(entry.team_id);
             return (

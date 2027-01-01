@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { PlayerData } from "../../store/gameStore";
 import { Button, CountryFlag } from "../ui";
 import { Eye, GitCompareArrows, X } from "lucide-react";
-import { calcAge, getPlayerOvr } from "../../lib/helpers";
+import { getPlayerOvr, shownAge } from "../../lib/helpers";
 import { naturalPositionOf } from "../../lib/positions";
 import type { PositionTable } from "../../lib/positionTable";
 import PlayerPositionBadge from "../PlayerPositionBadge";
@@ -49,7 +49,7 @@ function PlayerSummary({ label, player }: { label: string; player: PlayerData })
             <PlayerPositionBadge position={displayPosition} long />
             <span className="text-xs text-gray-500 dark:text-gray-400">
               <CountryFlag code={player.nationality} className="text-xs leading-none mr-1" />
-              {t("common.age")} {calcAge(player.date_of_birth)}
+              {t("common.age")} {shownAge(player)}
             </span>
           </div>
         </div>

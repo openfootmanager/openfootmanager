@@ -803,18 +803,37 @@ impl League {
     pub fn sorted_standings(&self) -> Vec<StandingEntry> {
         sort_standings(self.standings.clone())
     }
+
+    /// The league with its own table and each group's in table order, for a copy a screen shows.
+    /// Never for the one the game keeps: its order is what separates clubs level on everything.
+    pub fn with_tables_in_order(mut self) -> League {
+        self.standings = sort_standings(self.standings);
+        for group in &mut self.groups {
+            group.standings = sort_standings(std::mem::take(&mut group.standings));
+        }
+        self
+    }
 }
 
 /// Orders a table: points, then goal difference, then goals scored. The one ordering of a league
 /// table, for a live table and for a snapshot of one alike.
 pub fn sort_standings(mut standings: Vec<StandingEntry>) -> Vec<StandingEntry> {
-    standings.sort_by(|a, b| {
-        b.points
-            .cmp(&a.points)
-            .then(b.goal_difference().cmp(&a.goal_difference()))
-            .then(b.goals_for.cmp(&a.goals_for))
-    });
+    standings.sort_by(table_order);
     standings
+}
+
+/// The same table as [`sort_standings`] gives, its rows borrowed.
+pub fn standings_in_order(standings: &[StandingEntry]) -> Vec<&StandingEntry> {
+    let mut rows: Vec<_> = standings.iter().collect();
+    rows.sort_by(|a, b| table_order(a, b));
+    rows
+}
+
+fn table_order(a: &StandingEntry, b: &StandingEntry) -> std::cmp::Ordering {
+    b.points
+        .cmp(&a.points)
+        .then(b.goal_difference().cmp(&a.goal_difference()))
+        .then(b.goals_for.cmp(&a.goals_for))
 }
 
 impl Default for Fixture {
@@ -1026,6 +1045,83 @@ mod tests {
             sorted,
             ["best_difference", "more_goals", "fewer_goals", "lowest"]
         );
+    }
+
+    fn order_of(standings: Vec<StandingEntry>) -> Vec<String> {
+        sort_standings(standings)
+            .into_iter()
+            .map(|entry| entry.team_id)
+            .collect()
+    }
+
+    /// Given two clubs level on points, when the table is sorted, then the better goal difference
+    /// leads although the other scored more.
+    #[test]
+    fn a_tie_on_points_goes_to_the_goal_difference() {
+        let table = vec![entry("scored_more", 1, 9, 7), entry("better", 1, 4, 1)];
+        assert_eq!(order_of(table), ["better", "scored_more"]);
+    }
+
+    /// Given two clubs level on points and goal difference, when the table is sorted, then the one
+    /// that scored more leads.
+    #[test]
+    fn a_tie_on_goal_difference_goes_to_the_goals_scored() {
+        let table = vec![entry("fewer", 1, 2, 1), entry("more", 1, 5, 4)];
+        assert_eq!(order_of(table), ["more", "fewer"]);
+    }
+
+    /// Given clubs level on everything, when the table is sorted, then they keep the order they
+    /// came in, whichever that was: no name or id decides it.
+    #[test]
+    fn clubs_level_on_everything_keep_the_order_they_came_in() {
+        let level = |team| entry(team, 1, 2, 1);
+        assert_eq!(
+            order_of(vec![level("b"), level("c"), level("a")]),
+            ["b", "c", "a"]
+        );
+        assert_eq!(
+            order_of(vec![level("a"), level("b"), level("c")]),
+            ["a", "b", "c"]
+        );
+    }
+
+    /// Given a table with a leader, a tie on points and two clubs level on everything, when it is
+    /// read without being copied, then its rows are in the order the sorted copy has.
+    #[test]
+    fn the_borrowed_table_is_in_the_order_of_the_sorted_one() {
+        let table = vec![
+            entry("level_b", 1, 1, 0),
+            entry("level_a", 1, 1, 0),
+            entry("better", 1, 4, 1),
+            entry("leader", 2, 1, 0),
+        ];
+
+        let borrowed: Vec<_> = standings_in_order(&table)
+            .into_iter()
+            .map(|entry| entry.team_id.clone())
+            .collect();
+
+        assert_eq!(borrowed, ["leader", "better", "level_b", "level_a"]);
+        assert_eq!(borrowed, order_of(table));
+    }
+
+    /// Given a league and a group stored out of order, when its tables are put in order, then both
+    /// are.
+    #[test]
+    fn a_league_put_in_order_has_its_groups_in_order_too() {
+        let league = League {
+            standings: vec![entry("second", 1, 1, 0), entry("first", 2, 1, 0)],
+            groups: vec![GroupState {
+                standings: vec![entry("runner_up", 1, 1, 0), entry("winner", 2, 1, 0)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+
+        let league = league.with_tables_in_order();
+
+        assert_eq!(league.standings[0].team_id, "first");
+        assert_eq!(league.groups[0].standings[0].team_id, "winner");
     }
 }
 

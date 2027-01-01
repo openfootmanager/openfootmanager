@@ -2,7 +2,7 @@ import { useConditionBands } from "../../hooks/useConditionBands";
 import { useRatingTiers } from "../../hooks/useRatingTiers";
 import { ratingTierClass } from "../../lib/ratingTier";
 import { countryName } from "../../lib/countries";
-import { calcAge, formatMarketValue } from "../../lib/helpers";
+import { formatMarketValue, shownAge } from "../../lib/helpers";
 import { knowsPlayerRating, visibleRatingText } from "../../lib/playerKnowledge";
 import type { PlayerKnowledge } from "../../services/scoutingService";
 import type { GamePlayerData } from "../../store/gameStore";
@@ -72,7 +72,7 @@ export default function TeamProfileRosterCard({
               {roster.map((player) => {
                 // The rating as the club may see it: its own player's, or a division rival's.
                 const ovr = knowsPlayerRating(knowledgeOf(player.id)) ? (player.ovr ?? null) : null;
-                const age = calcAge(player.date_of_birth);
+                const age = shownAge(player);
                 const conditionTone = conditionOf(player.condition)?.tone;
                 const contextItems = onSelectPlayer
                   ? [buildViewProfileMenuItem(t, () => onSelectPlayer(player.id))]

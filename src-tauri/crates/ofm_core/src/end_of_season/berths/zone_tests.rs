@@ -18,7 +18,7 @@ fn table(id: &str, priority: u32, size: u32) -> League {
         .map(|(club, points)| (club.as_str(), points))
         .collect();
     let mut league = division(id, priority, "BR", &rows);
-    // The wire array is not in finishing order.
+    // The stored rows are not in finishing order.
     league.standings.reverse();
     league
 }

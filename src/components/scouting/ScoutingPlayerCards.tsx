@@ -1,7 +1,7 @@
 import { ScanSearch } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import { calcAge, formatMarketValue } from "../../lib/helpers";
+import { formatMarketValue, shownAge } from "../../lib/helpers";
 import { naturalPositionOf } from "../../lib/positions";
 import type { GamePlayerData, TeamData } from "../../store/gameStore";
 import ContextMenu, { type ContextMenuItem } from "../ContextMenu";
@@ -87,7 +87,7 @@ export default function ScoutingPlayerCards({
                   name={player.full_name}
                   position={naturalPositionOf(player)}
                   nationality={player.nationality}
-                  age={calcAge(player.date_of_birth)}
+                  age={shownAge(player)}
                   teamName={player.team_id ? (team?.name ?? "") : t("common.freeAgent")}
                   onSelectTeam={
                     player.team_id && onSelectTeam

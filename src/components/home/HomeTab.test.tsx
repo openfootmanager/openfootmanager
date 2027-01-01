@@ -416,8 +416,8 @@ describe("HomeTab", (): void => {
     expect(await screen.findByTitle("common.morale · 50 · Very Good")).toHaveClass("text-tone-top");
   });
 
-  /** Given a league fixture, when Home opens, then both clubs show their table positions without moving the stored rows. */
-  it.each(tableOrderCases())("uses $rule for both clubs", ({ standings, order }) => {
+  /** Given a league fixture, when Home opens, then both clubs show the places their rows came in. */
+  it.each(tableOrderCases())("reads both clubs' places from $arrival", ({ standings, order }) => {
     const game = createGameState({ season_context: createSeasonContext({ phase: "InSeason" }) });
     assert(game.league);
     game.league.standings = standings;
@@ -426,7 +426,6 @@ describe("HomeTab", (): void => {
 
     expect(screen.getByText(`Place ${order.indexOf("Alpha FC") + 1}`)).toBeInTheDocument();
     expect(screen.getByText(`#${order.indexOf("Beta FC") + 1}`)).toBeInTheDocument();
-    expect(standings.map((row) => row.team_id)).toEqual(["team-2", "team-1"]);
   });
 
   it("resolves latest news articles before rendering the home widget", (): void => {

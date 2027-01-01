@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { NamedCompetition } from "../../lib/competitionName";
-import { formatDateFull } from "../../lib/helpers";
+import { formatDateFull, shownAge } from "../../lib/helpers";
 import type { MessageData } from "../../store/gameStore";
 import ScoutPlayerCard from "../ScoutPlayerCard";
 import SwitchClubConfirmModal from "../SwitchClubConfirmModal";
@@ -265,6 +265,9 @@ export default function InboxMessageDetailPane({
                       <InboxYouthProspectCard
                         key={prospect.id}
                         prospect={prospect}
+                        age={shownAge({
+                          age: selectedMessage.context?.youth_prospect_ages?.[prospect.id],
+                        })}
                         opinion={prospectOpinions[prospect.id] ?? null}
                         value={prospectValues[prospect.id] ?? null}
                         action={selectedMessage.actions.find(

@@ -1,5 +1,5 @@
 import { isIsoDay } from "../../../lib/dateFormatting";
-import { baseMoneyToDisplay, calcAgeOnDate } from "../../../lib/valueFormatting";
+import { baseMoneyToDisplay } from "../../../lib/valueFormatting";
 import type { PositionTable } from "../../../lib/positionTable";
 import { foldForSearch } from "../../../lib/searchText";
 import type { PlayersPageQuery, PositionFilter } from "../../../services/playersService";
@@ -11,13 +11,19 @@ export type EditorPlayerQuery = Pick<
   "search" | "positions" | "age_min" | "age_max" | "ovr_min" | "ovr_max" | "value_min" | "value_max"
 >;
 
+/** Whole years between two ISO days. The editor has no running game, so no backend age to show. */
+function wholeYears(from: string, to: string): number {
+  const years = Number(to.slice(0, 4)) - Number(from.slice(0, 4));
+  return to.slice(5) < from.slice(5) ? years - 1 : years;
+}
+
 /**
  * The age a date of birth gives on `today`: null when none is written, when it is no real day, or
  * when it is still to come.
  */
 export function ageFromBirth(dateOfBirth: string | null | undefined, today: string): number | null {
   if (!dateOfBirth || !isIsoDay(dateOfBirth)) return null;
-  const age = calcAgeOnDate(dateOfBirth, today);
+  const age = wholeYears(dateOfBirth, today);
   return age < 0 ? null : age;
 }
 

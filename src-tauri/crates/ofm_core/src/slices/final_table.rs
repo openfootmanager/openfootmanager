@@ -45,7 +45,8 @@ pub fn query_final_table(
 }
 
 /// The league with last season's facts and its own name, rules and place among the divisions. Its
-/// transfers are left out: no table shows them.
+/// transfers are left out: no table shows them. Its tables are in order, as a live league's reach
+/// the screens.
 fn as_it_ended(table: &FinalTable) -> League {
     let (edition, league) = (table.edition, table.competition);
     League {
@@ -73,6 +74,7 @@ fn as_it_ended(table: &FinalTable) -> League {
         calendar: league.calendar.clone(),
         logo: league.logo.clone(),
     }
+    .with_tables_in_order()
 }
 
 fn without_its_report(fixture: &Fixture) -> Fixture {
@@ -101,7 +103,8 @@ mod tests {
     use crate::test_support::rated_player;
     use domain::date::Day;
     use domain::league::{
-        CompactMatchReport, CompletedTransfer, FixtureStatus, GoalEvent, TransferRumour,
+        CompactMatchReport, CompletedTransfer, FixtureStatus, GoalEvent, GroupState, StandingEntry,
+        TransferRumour,
     };
     use domain::manager::Manager;
     use domain::player::Position;
@@ -207,6 +210,34 @@ mod tests {
 
         assert!(league.transfer_log.is_empty());
         assert!(league.transfer_rumours.is_empty());
+    }
+
+    /// Given an edition whose table and group are kept out of order
+    /// When its final table is asked for
+    /// Then both come in table order, and the archive keeps its own
+    #[test]
+    fn a_final_table_and_its_groups_come_in_table_order() {
+        let row = |team: &str, points| StandingEntry {
+            points,
+            ..StandingEntry::new(team.into())
+        };
+        let mut game = the_morning_after();
+        let mut edition = game.edition_archive[0].clone();
+        edition.standings = vec![row("second", 1), row("first", 3)];
+        edition.groups = vec![GroupState {
+            standings: vec![row("runner-up", 1), row("winner", 3)],
+            ..Default::default()
+        }];
+        game.edition_archive = vec![edition].into();
+
+        let league = query_final_table(&game, "br-d1")
+            .expect("a known league")
+            .expect("last season's table")
+            .competition;
+
+        assert_eq!(league.standings[0].team_id, "first");
+        assert_eq!(league.groups[0].standings[0].team_id, "winner");
+        assert_eq!(game.edition_archive[0].standings[0].team_id, "second");
     }
 
     /// Given a manager whose club went up from the league that ended yesterday

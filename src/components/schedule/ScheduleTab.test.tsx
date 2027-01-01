@@ -407,19 +407,22 @@ describe("ScheduleTab", () => {
     ).toBeInTheDocument();
   });
 
-  /** Given the active competition, when standings open, then the rows follow league order. */
-  it.each(tableOrderCases())("uses $rule in the schedule", async ({ standings, order }) => {
-    const game = makeGameState(true);
-    const league = game.competitions?.[0];
-    assert(league);
-    league.standings = standings;
-    render(<ScheduleTab gameState={game} onSelectTeam={vi.fn()} />);
+  /** Given the active competition, when standings open, then the rows are in the order they came. */
+  it.each(tableOrderCases())(
+    "shows a table that came with $arrival",
+    async ({ standings, order }) => {
+      const game = makeGameState(true);
+      const league = game.competitions?.[0];
+      assert(league);
+      league.standings = standings;
+      render(<ScheduleTab gameState={game} onSelectTeam={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Standings" }));
+      fireEvent.click(screen.getByRole("button", { name: "Standings" }));
 
-    const clubs = await screen.findAllByRole("cell", { name: /^(Alpha|Beta) FC$/ });
-    expect(clubs.map((cell) => cell.textContent)).toEqual(order);
-  });
+      const clubs = await screen.findAllByRole("cell", { name: /^(Alpha|Beta) FC$/ });
+      expect(clubs.map((cell) => cell.textContent)).toEqual(order);
+    },
+  );
 
   /** Given a mid-table berth, when standings open, then only the supplied places are marked. */
   it("draws the supplied places in the schedule table", async () => {

@@ -104,6 +104,24 @@ describe("the youth report's opinions of its prospects", () => {
   });
 
   /**
+   * Given a youth report on two prospects, one 16 today to the backend, the other with a birth date
+   *       it could not read
+   * When the report is open
+   * Then each card shows what came for that prospect: 16, and no number
+   */
+  it("shows each prospect's age as the backend sends it", () => {
+    const report = {
+      ...youthReport,
+      context: { ...youthReport.context, youth_prospect_ages: { judged: 16 } },
+    } as MessageData;
+
+    render(pane(report));
+
+    expect(screen.getByText("Age 16")).toBeInTheDocument();
+    expect(screen.getByText("Age NaN")).toBeInTheDocument();
+  });
+
+  /**
    * Given a youth report whose scout judged one of its two prospects 76-84, as the backend holds
    * When the report is open
    * Then the judged prospect's card shows her opinion, asked of the backend for this report, and
