@@ -12,6 +12,9 @@ use ::engine::*;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 
+mod play;
+use play::play_minute;
+
 // ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
@@ -183,7 +186,7 @@ fn a_match_stuck_at(
     let mut did = Interventions::default();
 
     loop {
-        if state.step_minute(&mut rng).unwrap().is_finished {
+        if play_minute(&mut state, &mut rng).is_finished {
             break;
         }
         if state.minute() < from_minute {
@@ -247,7 +250,7 @@ fn a_first_half_stuck_at(home_goals: u8, away_goals: u8, profile: &AiProfile) ->
     let mut did = Interventions::default();
 
     loop {
-        let result = state.step_minute(&mut rng).unwrap();
+        let result = play_minute(&mut state, &mut rng);
         if result.is_finished || state.phase() == MatchPhase::SecondHalf {
             break;
         }
@@ -339,7 +342,7 @@ fn a_player_already_taken_off_is_never_asked_to_come_back_on() {
     let mut taken_off: Vec<String> = Vec::new();
 
     loop {
-        if state.step_minute(&mut rng).unwrap().is_finished {
+        if play_minute(&mut state, &mut rng).is_finished {
             break;
         }
         for cmd in ai_decide(&state, Side::Home, &profile, &mut rng) {
@@ -416,7 +419,7 @@ fn a_side_chasing_the_game_uses_more_than_three_substitutions() {
     let mut made = 0usize;
 
     loop {
-        if state.step_minute(&mut rng).unwrap().is_finished {
+        if play_minute(&mut state, &mut rng).is_finished {
             break;
         }
         state.test_set_score(0, 2);
@@ -503,7 +506,7 @@ fn dials_turned_at(
     let mut turned = Vec::new();
 
     loop {
-        if state.step_minute(&mut rng).unwrap().is_finished {
+        if play_minute(&mut state, &mut rng).is_finished {
             break;
         }
         state.test_set_score(home_goals, away_goals);
@@ -743,7 +746,7 @@ fn the_player_taken_off_is_the_one_with_least_left_to_give() {
     let manager = profile(100, AiPersonality::Pragmatist);
 
     loop {
-        if state.step_minute(&mut rng).unwrap().is_finished {
+        if play_minute(&mut state, &mut rng).is_finished {
             break;
         }
         state.test_set_score(0, 2);
@@ -795,7 +798,7 @@ fn a_substitute_from_another_line_is_chosen_by_what_he_brings_to_it() {
     let manager = profile(100, AiPersonality::Pragmatist);
 
     loop {
-        if state.step_minute(&mut rng).unwrap().is_finished {
+        if play_minute(&mut state, &mut rng).is_finished {
             break;
         }
         for cmd in ai_decide(&state, Side::Home, &manager, &mut rng) {
@@ -834,7 +837,7 @@ fn home_substitutions(
     let mut rng = StdRng::seed_from_u64(5);
     let mut made = Vec::new();
     loop {
-        if state.step_minute(&mut rng).unwrap().is_finished {
+        if play_minute(&mut state, &mut rng).is_finished {
             break;
         }
         state.test_set_score(home_goals, away_goals);

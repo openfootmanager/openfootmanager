@@ -347,7 +347,7 @@ mod empty_squad_tests {
 mod seeded_match_tests {
     use super::*;
     use crate::live_match::LiveMatchState;
-    use crate::test_support::{full_side, keeper_match_config};
+    use crate::test_support::{full_side, keeper_match_config, play_minute};
     use rand::SeedableRng;
     use rand::rngs::Xoshiro256PlusPlus;
 
@@ -395,7 +395,7 @@ mod seeded_match_tests {
         );
         let mut rng = Xoshiro256PlusPlus::seed_from_u64(2);
         while !state.is_finished() {
-            state.step_minute(&mut rng).unwrap();
+            play_minute(&mut state, &mut rng);
         }
         assert_original_match(state.into_report(), rng, 0x5d41_d3a8_fca6_b7ca);
     }

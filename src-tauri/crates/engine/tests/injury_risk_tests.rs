@@ -9,6 +9,9 @@ use engine::{
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 
+mod play;
+use play::play_minute;
+
 const SEEDS: u64 = 400;
 
 fn player(id: &str, position: Position, injury_risk: f64) -> PlayerData {
@@ -115,7 +118,7 @@ fn injury_rate_ratio(engine: Engine) -> f64 {
             Engine::Live => {
                 let mut state = LiveMatchState::new(home, away, config(), vec![], vec![], false);
                 loop {
-                    let minute = state.step_minute(&mut rng).unwrap();
+                    let minute = play_minute(&mut state, &mut rng);
                     count(&minute.events);
                     if minute.is_finished {
                         break;

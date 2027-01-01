@@ -5,10 +5,12 @@
 //! not pinned.
 
 mod common;
+mod play;
 
 use common::equal_side;
 use engine::live_match::LiveMatchState;
 use engine::{EventType, MatchConfig, Side, TeamData, simulate_with_rng};
+use play::play_minute;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 
@@ -67,7 +69,7 @@ fn shot_difference(engine: Engine, home: &TeamData, seed: u64) -> f64 {
             );
             let mut difference = 0.0;
             loop {
-                let minute = state.step_minute(&mut rng).unwrap();
+                let minute = play_minute(&mut state, &mut rng);
                 for event in &minute.events {
                     if SHOTS.contains(&event.event_type) {
                         match event.side {

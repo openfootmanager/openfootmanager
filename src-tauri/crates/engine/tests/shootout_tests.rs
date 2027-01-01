@@ -11,6 +11,9 @@ use engine::{
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 
+mod play;
+use play::play_minute;
+
 const SEEDS: u64 = 300;
 
 /// A player with the two attributes a shootout kick uses.
@@ -136,7 +139,7 @@ fn step_until(state: &mut LiveMatchState, rng: &mut StdRng, phase: MatchPhase) {
         if state.phase() == MatchPhase::FullTime {
             state.test_set_score(0, 0);
         }
-        state.step_minute(rng).unwrap();
+        play_minute(state, rng);
     }
 }
 
@@ -147,7 +150,7 @@ fn play_out(mut state: LiveMatchState, mut rng: StdRng) -> Kickers {
         away: vec![],
     };
     loop {
-        let minute = state.step_minute(&mut rng).unwrap();
+        let minute = play_minute(&mut state, &mut rng);
         for event in &minute.events {
             if matches!(
                 event.event_type,
@@ -691,7 +694,7 @@ fn a_shootout_can_end_mid_round_in_the_first_five_kicks() {
         };
         let (mut home_kicks, mut away_kicks) = (0u8, 0u8);
         loop {
-            let minute = state.step_minute(&mut rng).unwrap();
+            let minute = play_minute(&mut state, &mut rng);
             for event in &minute.events {
                 if matches!(
                     event.event_type,

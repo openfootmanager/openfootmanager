@@ -1,8 +1,11 @@
 //! Players and sides for the engine's unit tests that pin an exact figure: every attribute is
 //! the same, so a figure moves only by what a test changes.
 
+use rand::Rng;
+
+use crate::live_match::{LiveMatchState, MinuteResult};
 use crate::types::{
-    MatchConfig, PlayStyle, PlayerData, PlayerRole, Position, TacticsConfig, TeamData,
+    MatchConfig, PlayStyle, PlayerData, PlayerRole, Position, Side, TacticsConfig, TeamData,
 };
 
 pub(crate) fn player(id: &str, position: Position) -> PlayerData {
@@ -79,4 +82,18 @@ pub(crate) fn keeper_match_config() -> MatchConfig {
         shot_accuracy_base: 0.75,
         ..MatchConfig::default()
     }
+}
+
+/// Plays a minute of a match nobody manages, after putting an outfielder in goal for a side whose
+/// keeper is off. The twin of `play_minute` in `tests/play`, which cannot reach this crate's own
+/// tests.
+pub(crate) fn play_minute<R: Rng>(state: &mut LiveMatchState, rng: &mut R) -> MinuteResult {
+    for side in [Side::Home, Side::Away] {
+        if state.needs_a_keeper(side)
+            && let Some(order) = state.order_a_stand_in(side)
+        {
+            state.apply_command(order).unwrap();
+        }
+    }
+    state.step_minute(rng).unwrap()
 }

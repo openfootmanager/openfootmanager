@@ -2013,6 +2013,9 @@ mod tests {
         let mut session = formation_role_fixture();
         let mut guard = 0;
         while session.match_state.phase() != engine::MatchPhase::HalfTime {
+            if let Some(order) = session.match_state.order_a_stand_in(engine::Side::Home) {
+                session.apply_command(order).unwrap();
+            }
             session.step_many(60).unwrap();
             guard += 1;
             assert!(guard < 5, "the match never reached half-time");
