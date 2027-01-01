@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FinalTableData } from "../services/competitionsService";
 import type { GameStateData, LeagueData } from "../store/gameStore";
-import { career, finalTable, renewed, row, viewOf } from "../test-utils/finalTableFixtures";
+import { career, finalTable, match, renewed, viewOf } from "../test-utils/finalTableFixtures";
 import { useCompetitionChoices } from "./useCompetitionChoices";
 import { useFinalTable } from "./useFinalTable";
 
@@ -16,7 +16,9 @@ beforeEach(() => {
 });
 
 const waiting = renewed("abroad", "Coastal League");
-const started: LeagueData = { ...waiting, standings: [row("east", 1), row("west", 1)] };
+const result = { home_goals: 1, away_goals: 0, home_scorers: [], away_scorers: [] };
+const opener = match({ status: "Completed", result });
+const started: LeagueData = { ...waiting, fixtures: [opener, match({ id: "return" })] };
 const lastSeason = finalTable("abroad", "Coastal League");
 
 function onDay(day: string, league = waiting): GameStateData {
@@ -96,5 +98,27 @@ describe("useCompetitionChoices", () => {
     page.rerender(after);
 
     await waitFor(() => expect(finalTableIds()).toEqual([]));
+  });
+
+  /**
+   * Given a page open on a league with one result
+   * When a second comes in without a new day, as an agent can bring about
+   * Then the league on the page has both
+   */
+  it("brings a later result of the same day", async () => {
+    const before = onDay("2027-04-15", started);
+    const bothPlayed = [opener, { ...opener, id: "return" }];
+    const after = onDay("2027-04-15", { ...started, fixtures: bothPlayed });
+    mockedInvoke.mockResolvedValueOnce(viewOf(before, [])).mockResolvedValueOnce(viewOf(after, []));
+    const page = renderHook((game: GameStateData) => useCompetitionChoices(game), {
+      initialProps: before,
+    });
+    const shown = () =>
+      page.result.current.competitionsView?.competitions.find(({ id }) => id === "abroad");
+    await waitFor(() => expect(shown()?.fixtures).toEqual(started.fixtures));
+
+    page.rerender(after);
+
+    await waitFor(() => expect(shown()?.fixtures).toEqual(bothPlayed));
   });
 });

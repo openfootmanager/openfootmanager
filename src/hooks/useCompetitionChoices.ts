@@ -4,7 +4,7 @@ import {
   competitionsOnShow,
   getAllCompetitions,
   includingPlayedCompetitions,
-  seasonsInPlayKey,
+  resultsKey,
 } from "../lib/fixtures";
 import { type CompetitionsView, fetchCompetitionsView } from "../services/competitionsService";
 import type { GameStateData, LeagueData } from "../store/gameStore";
@@ -31,12 +31,9 @@ export function useCompetitionChoices(gameState: GameStateData): CompetitionChoi
   const competitionsView = read?.token === careerToken ? read.view : null;
 
   const currentDate = gameState.clock?.current_date;
-  // An agent can take a job for the player, or end or start a season, on the day a page is open.
+  // An agent can take a job for the player, end a season or play matches on the day a page is open.
   const managedClubId = gameState.manager.team_id;
-  const seasons = useMemo(
-    () => seasonsInPlayKey(gameState),
-    [gameState.competitions, gameState.league],
-  );
+  const results = useMemo(() => resultsKey(gameState), [gameState.competitions, gameState.league]);
 
   useEffect(() => {
     let cancelled = false;
@@ -53,7 +50,7 @@ export function useCompetitionChoices(gameState: GameStateData): CompetitionChoi
     return () => {
       cancelled = true;
     };
-  }, [currentDate, managedClubId, careerToken, seasons]);
+  }, [currentDate, managedClubId, careerToken, results]);
 
   const userTeamId = competitionsView
     ? competitionsView.manager_team_id

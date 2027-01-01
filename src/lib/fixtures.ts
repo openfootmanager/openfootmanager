@@ -87,17 +87,15 @@ export function getAllCompetitions(
 }
 
 /**
- * Names the season each competition is in and whether it has a result. It changes when a season ends
- * and when a new one's first match is played, and either can come without a new day: an agent can
- * end a season, or start a match, while a page is open.
+ * Names the season each competition is in and how many results it has. It changes when a season ends
+ * and with every match played, and either can come without a new day: an agent can end a season, or
+ * start a match, while a page is open.
  */
-export function seasonsInPlayKey(
-  gameState: Pick<GameStateData, "competitions" | "league">,
-): string {
+export function resultsKey(gameState: Pick<GameStateData, "competitions" | "league">): string {
   return getAllCompetitions(gameState)
-    .map(({ id, season, standings }) => {
-      const hasResult = standings.some((row) => row.played > 0);
-      return `${id} ${season} ${hasResult ? "started" : "waiting"}`;
+    .map(({ id, season, fixtures }) => {
+      const results = fixtures.filter((fixture) => fixture.result).length;
+      return `${id} ${season} ${results}`;
     })
     .join("|");
 }
