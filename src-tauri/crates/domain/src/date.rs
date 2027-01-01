@@ -282,6 +282,10 @@ impl From<SystemTime> for Moment {
 }
 
 /// Panics past the end of the calendar, as reading the computer's clock always has.
+#[expect(
+    clippy::expect_used,
+    reason = "a computer's clock never reads past the year 9999, and `From` cannot return an error"
+)]
 fn instant_of(time: SystemTime) -> Timestamp {
     Timestamp::try_from(time).expect("the computer's clock is inside the calendar")
 }
