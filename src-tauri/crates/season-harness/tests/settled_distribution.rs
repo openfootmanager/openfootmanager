@@ -39,7 +39,14 @@
 //! the spread between worlds under that average. It is read in each world after every season, not on
 //! average: a world short of players is short whatever the other one holds.
 //!
-//! Twenty seasons of 440 clubs take about forty minutes a seed in release mode, so the two tests
+//! And they say whether the computer clubs still get out of debt (#1535). Two trials in Jan 2027 played
+//! twenty seasons without the rules for clubs in debt and with them. Of 440 computer clubs 17, 16, 31
+//! and 36 (seeds 1 to 4) were below zero at the end without the rules, and 1, 1, 5 and 4 with them;
+//! seeds 1 and 2 played an early version of the rules. The limit is 10 in each world: twice the most
+//! with the rules and well under the fewest without. The clubs are counted as in those trials, on the
+//! last day before the rollover.
+//!
+//! Twenty seasons of 440 clubs take about forty minutes a seed in release mode, so the three tests
 //! share the worlds, are `#[ignore]`d and run in the nightly workflow (`harness-nightly` in
 //! `nightly-e2e.yml`, its own step), not on a pull request:
 //!
@@ -48,6 +55,7 @@
 use std::ops::RangeInclusive;
 use std::sync::LazyLock;
 
+use season_harness::debt::{DebtLog, DebtSeason};
 use season_harness::distribution::{DistributionLog, DistributionReport, distribution_report};
 use season_harness::driver::{RunOptions, run_seasons};
 use season_harness::worlds::WorldSpec;
@@ -84,11 +92,16 @@ const MAX_WONDERKID_SHARE: f64 = 0.0020;
 /// See the module comment.
 const MIN_FREE_AGENTS_PER_CLUB: usize = 2;
 
+/// See the module comment.
+const MAX_CLUBS_BELOW_ZERO: usize = 10;
+
 /// One world after its twenty seasons.
 struct Settled {
     seed: u64,
     clubs: usize,
     after_each_season: Vec<DistributionReport>,
+    /// How many computer clubs each season left below zero.
+    clubs_below_zero: Vec<usize>,
 }
 
 impl Settled {
@@ -116,7 +129,19 @@ impl Settled {
     }
 }
 
-/// The worlds, played once for both tests and at the same time: one after the other they come close
+/// The worlds that end their last season with too many computer clubs below zero, as a line for each.
+fn worlds_deep_in_debt(worlds: &[Settled]) -> Vec<String> {
+    worlds
+        .iter()
+        .filter_map(|world| Some((world.seed, *world.clubs_below_zero.last()?)))
+        .filter(|(_, below_zero)| *below_zero > MAX_CLUBS_BELOW_ZERO)
+        .map(|(seed, below_zero)| {
+            format!("seed {seed}: {below_zero} clubs (at most {MAX_CLUBS_BELOW_ZERO})")
+        })
+        .collect()
+}
+
+/// The worlds, played once for all three tests and at the same time: one after the other they come close
 /// to the nightly job's time limit.
 static WORLDS: LazyLock<Vec<Settled>> = LazyLock::new(|| {
     std::thread::scope(|scope| {
@@ -172,13 +197,19 @@ fn checkpoints_outside_the_band(worlds: &[Vec<(usize, DistributionReport)>]) -> 
 fn settle(seed: u64) -> Settled {
     let mut game = WorldSpec::shipped(seed).build().expect("the world builds");
     eprintln!("seed {seed} opening: {:?}", distribution_report(&game));
-    let mut log = DistributionLog::default();
-    run_seasons(&mut game, RunOptions::seasons(20), &mut log).expect("the seasons play");
+    let mut logs = (DistributionLog::default(), DebtLog::default());
+    run_seasons(&mut game, RunOptions::seasons(20), &mut logs).expect("the seasons play");
+    let (distribution, debt) = logs;
 
     let world = Settled {
         seed,
         clubs: game.teams.len(),
-        after_each_season: log.after_each_season,
+        after_each_season: distribution.after_each_season,
+        clubs_below_zero: debt
+            .after_each_season
+            .iter()
+            .map(DebtSeason::clubs_below_zero)
+            .collect(),
     };
     for (season, report) in world.checkpoints() {
         eprintln!(
@@ -198,6 +229,10 @@ fn settle(seed: u64) -> Settled {
         .map(|report| report.free_agents)
         .collect();
     eprintln!("seed {seed} free agents after each season: {free_agents:?}");
+    eprintln!(
+        "seed {seed} computer clubs below zero at each season's end: {:?}",
+        world.clubs_below_zero
+    );
     world
 }
 
@@ -246,6 +281,22 @@ fn a_full_size_world_never_runs_short_of_free_agents() {
     );
 }
 
+/// Given the shipped world on each of two seeds,
+/// When twenty seasons are played,
+/// Then neither ends the last one with more than ten computer clubs below zero: a club that falls into
+///      debt gets out again.
+#[test]
+#[ignore = "nightly tier: twenty seasons of the shipped world"]
+fn few_computer_clubs_are_in_debt_after_twenty_seasons() {
+    let deep = worlds_deep_in_debt(&WORLDS);
+
+    assert!(
+        deep.is_empty(),
+        "too many computer clubs below zero after twenty seasons:\n{}",
+        deep.join("\n")
+    );
+}
+
 #[cfg(test)]
 mod gate {
     use super::*;
@@ -289,7 +340,47 @@ mod gate {
                     ..report(0.020, 0.100)
                 })
                 .collect(),
+            clubs_below_zero: Vec::new(),
         }
+    }
+
+    fn world_with_clubs_below_zero(seed: u64, clubs_below_zero: &[usize]) -> Settled {
+        Settled {
+            seed,
+            clubs: 440,
+            after_each_season: Vec::new(),
+            clubs_below_zero: clubs_below_zero.to_vec(),
+        }
+    }
+
+    /// Given two worlds that end with ten computer clubs below zero and with none, the first after a
+    ///       worse season,
+    /// When their debts are checked,
+    /// Then neither is too deep in debt: only the last season counts.
+    #[test]
+    fn ten_clubs_below_zero_at_the_end_are_allowed() {
+        let worlds = [
+            world_with_clubs_below_zero(1, &[11, 10]),
+            world_with_clubs_below_zero(2, &[3, 0]),
+        ];
+
+        assert_eq!(worlds_deep_in_debt(&worlds), Vec::<String>::new());
+    }
+
+    /// Given one world that ends with eleven computer clubs below zero and one with none,
+    /// When their debts are checked,
+    /// Then the first is named: the good world does not make up for it.
+    #[test]
+    fn eleven_clubs_below_zero_at_the_end_are_named() {
+        let worlds = [
+            world_with_clubs_below_zero(1, &[3, 11]),
+            world_with_clubs_below_zero(2, &[3, 0]),
+        ];
+
+        assert_eq!(
+            worlds_deep_in_debt(&worlds),
+            ["seed 1: 11 clubs (at most 10)"]
+        );
     }
 
     /// Given a world of 440 clubs that ends a season with 880 free agents, two per club,

@@ -798,6 +798,10 @@ them, nor are its delegated renewals.
 A replacement signs before the player he replaces leaves, so a club in debt can have more than 30
 seniors for the last weeks of a season.
 
+Measured over twenty seasons of the shipped world on two seeds, 5 and 4 of 440 clubs were below zero at
+the end, where 31 and 36 were without these rules. The nightly `settled_distribution` fails when more
+than ten are. `season_harness::debt` and `tests/measure_economy.rs` repeat the measurement.
+
 Staff hires, youth recruits on 500 and the squad floor's emergency are as at any other club.
 
 ## The season's end
