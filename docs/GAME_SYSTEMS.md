@@ -891,8 +891,9 @@ The letter says the same about everyone, also about those who will move up by th
 nothing about anyone's potential. After the yearly work a second letter names everyone who left.
 
 **A free agent nobody signs.** One rated under 70 retires after 600 days without a club, and one rated
-70 to 76 after 965. That is two and three whole seasons, counted in days so that a manager's move to
-another country costs nobody a season. One who is 77 or more by rating or potential never retires for
+70 to 76 after 965. For one released at the end of June that is two and three whole seasons. One
+released in the first weeks of a season has missed almost all of it, and it counts. They are counted in
+days so that a manager's move to another country costs nobody a season. One who is 77 or more by rating or potential never retires for
 waiting. A free agent of 33 or more has the review of his age first, like everyone, and that one
 heeds neither his waiting time nor his nation. If it leaves him in the game he still goes once he has
 waited too long.

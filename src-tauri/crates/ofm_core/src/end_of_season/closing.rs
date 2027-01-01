@@ -962,15 +962,17 @@ mod tests {
         assert_eq!(seasons(&game), [2028, 2028]);
     }
 
-    /// Given the same older save, which has kept a finished season of England's own since the last
-    ///       season end, so that England is known not to have missed it,
-    /// when England's last match is played in March, before France's season begins,
-    /// then England keeps its table until both can exchange clubs.
+    /// Given the same save, which has kept a season of France's that ended after the last season end
+    ///       and before England's season began,
+    /// when England's last match is played in March,
+    /// then England keeps its table until both can exchange clubs: France is known not to have
+    ///      finished during England's season.
     #[test]
-    fn a_finished_season_on_record_keeps_the_wait_for_a_partner() {
+    fn a_partner_known_to_have_finished_before_the_season_is_waited_for() {
         let mut game = england_linked_to_a_later_france();
+        game.world_year.last_rollover_on = Some("2028-01-10".into());
         game.edition_archive
-            .push(finished_edition("eng-1", "2028-03-01"));
+            .push(finished_edition("eng-2", "2028-01-20"));
 
         end_the_day(&mut game, march(7));
 
