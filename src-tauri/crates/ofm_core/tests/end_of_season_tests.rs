@@ -1207,6 +1207,12 @@ mod between_jobs {
         add_return_match(division);
     }
 
+    fn rank_brazil_first(game: &mut Game) {
+        for league in &mut game.competitions {
+            league.priority = u32::from(league.id != "br-1");
+        }
+    }
+
     fn managing_a_club_outside_the_leagues() -> Game {
         let mut game = never_employed();
         game.teams.push(make_team("team9", "Ninth FC"));
@@ -1234,13 +1240,13 @@ mod between_jobs {
         assert!(summary.league_name.is_empty());
     }
 
-    /// Given a club outside the leagues and Brazil listed first,
+    /// Given a club outside the leagues and Brazil ranked first,
     /// when England finishes, then Brazil's remaining match keeps the season open.
     #[test]
     fn a_manager_outside_the_leagues_waits_for_the_first_league() {
         let mut game = managing_a_club_outside_the_leagues();
         move_second_division_to_brazil(&mut game);
-        game.competitions.swap(0, 1);
+        rank_brazil_first(&mut game);
 
         let tables = season_tables(&game);
         assert_eq!(tables.len(), 1);
@@ -1503,13 +1509,13 @@ mod between_jobs {
         assert!(derive_season_context(&game).season_complete);
     }
 
-    /// Given no former club and an unfinished first league, when a later league ends,
+    /// Given no former club and an unfinished league ranked first, when a later league ends,
     /// then the manager still waits for the first league's last match.
     #[test]
     fn a_later_league_cannot_end_the_first_leagues_season() {
         let mut game = never_employed();
         move_second_division_to_brazil(&mut game);
-        game.competitions.swap(0, 1);
+        rank_brazil_first(&mut game);
 
         assert!(!is_season_complete(&game));
         assert!(!derive_season_context(&game).season_complete);

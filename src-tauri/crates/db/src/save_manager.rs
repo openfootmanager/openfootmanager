@@ -3684,7 +3684,8 @@ mod tests {
     }
 
     /// Twelve leagues the player does not follow, each with one fixture today between two clubs of
-    /// full squads.
+    /// full squads and the return two weeks later. A league whose last match is today would be
+    /// renewed at the end of the day, and its scores with it.
     fn game_with_unfollowed_leagues_today() -> Game {
         let mut game = sample_game();
         // Not an international-window date (9 September is one): a loaded save moves a match off
@@ -3717,17 +3718,21 @@ mod tests {
                 2026,
                 &[home.clone(), away.clone()],
             );
-            league.fixtures.push(Fixture {
-                id: format!("uf-{n}"),
+            let fixture = |id: String, matchday: u32, date: &str, home: &str, away: &str| Fixture {
+                id,
                 competition_id: format!("unfollowed-{n}"),
-                matchday: 1,
-                date: "2026-09-16".to_string(),
-                home_team_id: home,
-                away_team_id: away,
+                matchday,
+                date: date.to_string(),
+                home_team_id: home.to_string(),
+                away_team_id: away.to_string(),
                 competition: FixtureCompetition::League,
                 status: FixtureStatus::Scheduled,
                 ..Default::default()
-            });
+            };
+            league.fixtures = vec![
+                fixture(format!("uf-{n}"), 1, "2026-09-16", &home, &away),
+                fixture(format!("ur-{n}"), 2, "2026-09-30", &away, &home),
+            ];
             game.competitions.push(league);
         }
         game.active_competition_ids = vec!["another-league".to_string()];

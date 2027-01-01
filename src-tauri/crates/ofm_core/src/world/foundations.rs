@@ -167,8 +167,8 @@ fn ensure_international_windows(game: &mut Game, retained: &std::collections::Ha
     // edition would simply never happen. It fills the summer break, so no window
     // friendlies/qualifiers are scheduled when it runs.
     let now = game.clock.current_date;
-    let opens_in_world_cup_summer =
-        crate::world_cup::is_world_cup_summer(now.year()) && (6..=8).contains(&now.month());
+    let opens_in_world_cup_summer = crate::world_cup::is_world_cup_summer(now.year())
+        && (6..=crate::end_of_season::LAST_SUMMER_MONTH).contains(&now.month());
     if opens_in_world_cup_summer
         && crate::world_cup::schedule_world_cup_if_due(game, (now + Duration::days(2)).into())
     {

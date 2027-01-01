@@ -27,7 +27,7 @@ import HomeRecentMessagesCard from "./HomeRecentMessagesCard";
 import HomeSquadOverviewCard from "./HomeSquadOverviewCard";
 import HomeSeasonStatusCard from "./HomeSeasonStatusCard";
 import HomeUnavailablePlayersCard from "./HomeUnavailablePlayersCard";
-import { isMessageVisible } from "../../utils/newsVisibility";
+import { isMessageVisible, isNewsArticleVisible } from "../../utils/newsVisibility";
 import { Dumbbell, Mail, Flame, Scale, Feather, Users, Crosshair, UserCog } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import HomeOnboardingChecklistCard from "./HomeOnboardingChecklistCard";
@@ -146,8 +146,9 @@ export default function HomeTab({
   const schedLabel = t(`common.trainingSchedules.${schedule}`, schedule);
   const focus = myTeam?.training_focus || "Physical";
 
-  // Latest news — copy before sorting; gameState.news is the store's array.
-  const latestNews = [...(gameState.news || [])]
+  // Latest news — the filter copies before the sort; gameState.news is the store's array.
+  const latestNews = (gameState.news || [])
+    .filter((article) => isNewsArticleVisible(article.date, gameState.clock?.current_date))
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 2)
     .map(resolveNewsArticle);

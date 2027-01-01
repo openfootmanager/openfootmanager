@@ -4,11 +4,11 @@
 //! evaluates them. It covers continental qualification and the shared field resolution that
 //! [`super::domestic`] also uses.
 //!
-//! The tests for this module live in `crates/ofm_core/tests/end_of_season_tests.rs`, because they
+//! Further tests for this module live in `crates/ofm_core/tests/end_of_season_tests.rs`, because they
 //! exercise it through the public re-exports rather than against its internals.
 
 use super::division_order;
-use crate::end_of_season::{is_league_season_ended, season_has_started};
+use crate::end_of_season::is_league_season_ended;
 use crate::game::Game;
 use domain::league::{
     Berth, BerthRule, CompetitionScope, CompetitionType, FixtureStatus, League, StandingEntry,
@@ -21,7 +21,7 @@ const CONTINENTAL_LEAGUE_SLOTS: usize = 4;
 /// Which tables and brackets award the places.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Results {
-    /// The live ones: a season end has just finished them.
+    /// At rollover, a first edition with no archive can still supply its seeded table.
     SeasonEnding,
     /// Each competition's last finished ones, on a day when some are in the middle of a season.
     LastFinished,
@@ -29,19 +29,17 @@ pub(super) enum Results {
 
 impl Results {
     fn final_table(self, game: &Game, league: &League) -> Vec<StandingEntry> {
-        let last_finished = || {
+        if is_league_season_ended(league) {
+            return league.sorted_standings();
+        }
+        if let Some(last) =
             crate::edition_archive::latest_edition(&game.edition_archive, &league.id)
-                .map(|edition| edition.standings.clone())
-        };
+        {
+            return last.standings.clone();
+        }
         match self {
-            // The day loop has settled it already, and the live table is the next season's.
-            Self::SeasonEnding if !season_has_started(league) => {
-                last_finished().unwrap_or_else(|| league.sorted_standings())
-            }
-            Self::LastFinished if !is_league_season_ended(league) => {
-                last_finished().unwrap_or_default()
-            }
-            Self::SeasonEnding | Self::LastFinished => league.sorted_standings(),
+            Self::SeasonEnding => league.sorted_standings(),
+            Self::LastFinished => Vec::new(),
         }
     }
 
@@ -212,7 +210,7 @@ pub(crate) fn cup_champion(game: &Game, cup: &League) -> Option<String> {
 }
 
 /// The season of the first division of the cup's country: the edition being settled. Once that
-/// division has been renewed and has yet to kick off, it is the one it last finished.
+/// division has been renewed, the last finished season counts until the new one ends.
 fn top_division_season(game: &Game, cup: &League) -> Option<u32> {
     let country = cup.country_id.as_deref()?;
     division_order(&game.competitions)
@@ -224,7 +222,7 @@ fn top_division_season(game: &Game, cup: &League) -> Option<u32> {
                 && competition.country_id.as_deref() == Some(country)
         })
         .map(|division| {
-            if season_has_started(division) {
+            if is_league_season_ended(division) {
                 return division.season;
             }
             crate::edition_archive::latest_edition(&game.edition_archive, &division.id)
@@ -537,4 +535,71 @@ fn seed_cap_and_fill(
     }
 
     qualified
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::competition_test_support::{cup, table};
+    use crate::test_support::game_with_user_at_user;
+    use domain::date::Day;
+
+    fn restarted_country() -> Game {
+        let mut game = game_with_user_at_user(vec![], vec![]);
+        let mut league = table(6, 2);
+        let mut domestic = cup(4);
+        for competition in [&mut league, &mut domestic] {
+            competition.country_id = Some("AR".into());
+            competition.region_id = Some("south".into());
+            crate::edition_archive::archive_completed_edition(
+                &mut game.edition_archive,
+                competition,
+            )
+            .unwrap();
+        }
+        let start = Day::from_ymd(2034, 2, 1).unwrap();
+        crate::schedule::regenerate_league_for_season(&mut league, 2034, start);
+        crate::schedule::regenerate_knockout_for_season(&mut domestic, 2034, start.midnight());
+        let last = &game.edition_archive[0].standings.last().unwrap().team_id;
+        let leader = league
+            .standings
+            .iter_mut()
+            .find(|row| &row.team_id == last)
+            .unwrap();
+        leader.record_result(4, 0);
+        let mut target = League::new("south-cup".into(), "South".into(), 2033, &[]);
+        target.scope = CompetitionScope::Continental;
+        target.kind = CompetitionType::ContinentalClub;
+        target.required_region_ids = vec!["south".into()];
+        league.berths.push(Berth {
+            target: target.id.clone(),
+            rule: BerthRule::PositionRange { from: 1, to: 1 },
+            fallback_to: None,
+        });
+        game.competitions = vec![league, domestic, target];
+        game
+    }
+
+    /// Given a feeder whose bottom club now leads, when the rollover draws continental places,
+    /// then the last champion qualifies and the new leader does not.
+    #[test]
+    fn a_restarted_league_sends_its_last_champion_to_the_continental_cup() {
+        let game = restarted_country();
+        let field = resolve_continental_fields(&game);
+        assert_eq!(
+            field["south-cup"],
+            [game.edition_archive[0].champion_id.clone()]
+        );
+    }
+
+    /// Given a new league and cup already under way, when the rollover reads the cup berth,
+    /// then it belongs to the winner of the last finished cup.
+    #[test]
+    fn the_cup_winner_keeps_his_place_after_the_league_restarts() {
+        let game = restarted_country();
+        assert_eq!(
+            cup_champion(&game, &game.competitions[1]),
+            Some(game.edition_archive[1].champion_id.clone())
+        );
+    }
 }

@@ -403,23 +403,27 @@ fn a_player_does_not_retire_during_the_break_between_halves() {
     assert_eq!(player(&game, "first").team_id.as_deref(), Some("bra-a"));
 }
 
-/// Given a split league whose next opening stage starts before its old closing stage ends,
-/// when three rollovers renew the halves separately, then each completed year releases its veterans.
+/// As in a save from before the two halves of a year closed together: the rollover renewed the
+/// opening half as soon as it had ended, and its next edition began with the closing half still going.
+fn renew_the_opening_half_alone(game: &mut Game) {
+    let halves = &mut game.competitions;
+    let opening = halves.iter_mut().find(|l| l.id == "opening").unwrap();
+    let first_day = Day::from_ymd(2027, 2, 1).unwrap();
+    ofm_core::schedule::regenerate_league_for_season(opening, 2027, first_day);
+    opening.fixtures[0].status = FixtureStatus::Completed;
+    opening.fixtures[0].result = Some(MatchResult::default());
+    opening.fixtures[1].date = "2027-06-18".into();
+}
+
+/// Given an older save whose split league is on its next opening half before the closing half ends,
+/// when the closing half and then the whole next year finish, then each releases its veterans.
 #[test]
 fn successive_split_seasons_finish_even_with_the_next_opening_under_way() {
     let mut game = split_season();
     game.players.push(veteran("first", "bra-a", "bra-1", 7));
     advance_to_next_season(&mut game).unwrap();
     assert_eq!(player(&game, "first").team_id.as_deref(), Some("bra-a"));
-    let opening = game
-        .competitions
-        .iter_mut()
-        .find(|l| l.id == "opening")
-        .unwrap();
-    assert_eq!(opening.season, 2027);
-    opening.fixtures[0].status = FixtureStatus::Completed;
-    opening.fixtures[0].result = Some(MatchResult::default());
-    opening.fixtures[1].date = "2027-06-18".into();
+    renew_the_opening_half_alone(&mut game);
     play_out(&mut game, "bra-1");
     // A new veteran has no deferral to fall back on. The completed year alone must count.
     game.players.push(veteran("arrival", "bra-b", "bra-1", 5));
