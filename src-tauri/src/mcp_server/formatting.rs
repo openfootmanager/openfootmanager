@@ -266,12 +266,12 @@ fn fixed_message(key: &str) -> String {
             "A sent-off player cannot be substituted.".to_string()
         }
         "be.error.liveMatch.playerNotOnPitch" => {
-            "That player is not on the pitch; check `match_snapshot` for who is.".to_string()
+            "That player is not on the pitch; check `match_snapshot` for who has left it.".to_string()
         }
         "be.error.liveMatch.noKeeper" => {
-            "A side has no goalkeeper on the pitch, so the match cannot go on. If it is yours, \
-             bring a goalkeeper on or put an outfield player in goal with `match_command` \
-             (`PutInGoal`)."
+            "Your side has no goalkeeper on the pitch, so the match cannot go on. Bring one on \
+             (`Substitute`) or put an outfield player in goal (`PutInGoal`) with `match_command`; \
+             `match_snapshot` lists who can do either."
                 .to_string()
         }
         "be.error.liveMatch.keeperAlreadyOn" => {
