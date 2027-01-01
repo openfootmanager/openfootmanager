@@ -263,10 +263,11 @@ describe("TeamSelection", () => {
   });
 
   /**
-   * Given an exported world following only Spain, when Cardiff is chosen under England,
-   * then its league is shown and the settings and career request still follow only Spain.
+   * Given an exported world following only Spain
+   * When Cardiff is chosen under England, and the settings are applied as they stand
+   * Then its league joins Spain's in the settings, locked on, and the career follows both.
    */
-  it("shows Cardiff in its English league while following only Spain", async () => {
+  it("follows Cardiff's English league beside the Spanish one the world followed", async () => {
     const english = league({ country_id: "ENG", participant_ids: ["cardiff"] });
     const cardiff = { ...CLUB_FACTS, team_id: "cardiff", competitions: [english] };
     vi.mocked(invoke).mockImplementation(async (command) => {
@@ -292,9 +293,13 @@ describe("TeamSelection", () => {
 
     const dialog = screen.getByRole("dialog", { name: "teamSelect.scope.title" });
     expect(dialog).toHaveTextContent("teamSelect.scope.clubs 2");
-    expect(
-      within(dialog).getByRole("checkbox", { name: "teamSelect.scope.simulate" }),
-    ).toBeChecked();
+    const [spanishBox, englishBox] = within(dialog).getAllByRole("checkbox", {
+      name: "teamSelect.scope.simulate",
+    });
+    expect(spanishBox).toBeChecked();
+    expect(spanishBox).toBeEnabled();
+    expect(englishBox).toBeChecked();
+    expect(englishBox).toBeDisabled();
     fireEvent.click(within(dialog).getByRole("button", { name: "teamSelect.scope.apply" }));
     const card = screen.getByRole("complementary", { name: "teamSelect.card.label" });
     fireEvent.click(within(card).getByRole("button", { name: "teamSelect.manage" }));
@@ -303,7 +308,7 @@ describe("TeamSelection", () => {
       expect(invoke).toHaveBeenCalledWith("select_team", {
         teamId: "cardiff",
         followedRegionIds: ["europe"],
-        followedCompetitionIds: ["es"],
+        followedCompetitionIds: ["es", "epl"],
         onProgress: expect.anything(),
       }),
     );
