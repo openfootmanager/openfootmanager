@@ -572,6 +572,8 @@ generate_world(sources)
 
 ### Player Generation
 
+A generated first goalkeeper turns 26 to 30 in the opening year and comes from a pool centred three rating points above his club’s usual level. The second keeper is still a youngster, and a package that names a keeper keeps him in the first slot.
+
 - **Nationalities**: 60% weighted toward team country, 40% from any pool
 - **Names**: Picked from nationality-specific pools (first + last names)
 - **Attributes**: Randomized by position with different ranges:
