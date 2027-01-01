@@ -199,8 +199,8 @@ impl LiveMatchSession {
     /// Step one minute and apply AI decisions for computer-controlled sides. An `Err` is the
     /// engine's refusal to play the minute, with nothing changed.
     pub fn step(&mut self) -> Result<MinuteResult, String> {
-        let result = self.match_state.step_minute(&mut self.rng)?;
-        self.take_off_the_seriously_injured(&result.events);
+        let played = self.match_state.step_minute(&mut self.rng)?;
+        let result = self.end_the_minute(played);
 
         // Apply AI decisions for non-user sides (only during playing phases)
         if !result.is_finished {
@@ -220,6 +220,20 @@ impl LiveMatchSession {
             && let Some(order) = self.match_state.order_a_stand_in(side)
         {
             self.apply_ai_command(side, order);
+        }
+    }
+
+    /// `minute` with everyone it hurt badly off the pitch. It is the last of the match when that, or
+    /// a red card, leaves a side too short to play on: nobody on the touchline has a say first.
+    fn end_the_minute(&mut self, mut minute: MinuteResult) -> MinuteResult {
+        self.take_off_the_seriously_injured(&minute.events);
+        let Some(mut abandoned) = self.match_state.abandon_for_a_short_side() else {
+            return minute;
+        };
+        minute.events.append(&mut abandoned.events);
+        MinuteResult {
+            events: minute.events,
+            ..abandoned
         }
     }
 
@@ -1569,6 +1583,144 @@ mod tests {
             (team.players[0].id.as_str(), team.players[0].position),
             ("home-1", engine::Position::Goalkeeper)
         );
+    }
+
+    /// `side` with seven players on the pitch, one of whom an injury in this match would take off:
+    /// his id.
+    fn leave_seven_with_one_to_be_hurt(
+        session: &mut super::LiveMatchSession,
+        side: engine::Side,
+    ) -> String {
+        let eleven: Vec<String> = session
+            .match_state
+            .team(side)
+            .players
+            .iter()
+            .map(|player| player.id.clone())
+            .collect();
+        let hurt = eleven
+            .iter()
+            .find(|id| session.injuries.end_the_match_of(id))
+            .expect("one of eleven is badly hurt")
+            .clone();
+        for id in eleven.iter().filter(|id| **id != hurt).take(4) {
+            session.match_state.test_send_off(id);
+        }
+        hurt
+    }
+
+    /// The minute in which each of `hurt` was injured, as the engine reports it.
+    fn minute_hurting(
+        session: &super::LiveMatchSession,
+        hurt: &[(engine::Side, &str)],
+    ) -> engine::MinuteResult {
+        let snapshot = session.match_state.snapshot();
+        engine::MinuteResult {
+            minute: snapshot.current_minute,
+            phase: snapshot.phase,
+            events: hurt
+                .iter()
+                .map(|(side, id)| {
+                    engine::MatchEvent::new(
+                        snapshot.current_minute,
+                        engine::EventType::Injury,
+                        *side,
+                        engine::Zone::Midfield,
+                    )
+                    .with_player(id)
+                })
+                .collect(),
+            home_score: snapshot.home_score,
+            away_score: snapshot.away_score,
+            possession: snapshot.possession,
+            ball_zone: snapshot.ball_zone,
+            is_finished: false,
+        }
+    }
+
+    fn event_types(minute: &engine::MinuteResult) -> Vec<(engine::EventType, engine::Side)> {
+        minute
+            .events
+            .iter()
+            .map(|event| (event.event_type.clone(), event.side))
+            .collect()
+    }
+
+    /// Given a side with seven left, and a bench and substitutions to use,
+    /// When one of the seven is badly hurt,
+    /// Then that minute is the last: its events end with the match abandoned, and the other side
+    ///      has won 3-0.
+    #[test]
+    fn an_injury_that_leaves_six_ends_the_match_in_that_minute() {
+        use engine::{EventType, Side};
+        let mut session = formation_role_fixture();
+        session.step().unwrap();
+        let hurt = leave_seven_with_one_to_be_hurt(&mut session, Side::Away);
+        assert!(!session.match_state.bench(Side::Away).is_empty());
+        let minute = minute_hurting(&session, &[(Side::Away, &hurt)]);
+
+        let last = session.end_the_minute(minute);
+
+        assert_eq!(
+            event_types(&last),
+            [
+                (EventType::Injury, Side::Away),
+                (EventType::MatchAbandoned, Side::Away)
+            ]
+        );
+        assert!(last.is_finished && session.match_state.is_finished());
+        assert_eq!((last.home_score, last.away_score), (3, 0));
+    }
+
+    /// Given two sides with seven left each,
+    /// When a player of each is badly hurt in the same minute,
+    /// Then they are judged together: both fell short, and nobody is given the win.
+    #[test]
+    fn two_sides_short_in_one_minute_are_judged_together() {
+        use engine::{EventType, Side};
+        let mut session = formation_role_fixture();
+        session.step().unwrap();
+        let home = leave_seven_with_one_to_be_hurt(&mut session, Side::Home);
+        let away = leave_seven_with_one_to_be_hurt(&mut session, Side::Away);
+        let minute = minute_hurting(&session, &[(Side::Home, &home), (Side::Away, &away)]);
+
+        let last = session.end_the_minute(minute);
+
+        assert_eq!(
+            event_types(&last)[2..],
+            [
+                (EventType::MatchAbandoned, Side::Home),
+                (EventType::MatchAbandoned, Side::Away)
+            ]
+        );
+        assert_eq!((last.home_score, last.away_score), (0, 0));
+    }
+
+    /// Given a live match whose away side is reduced to six,
+    /// When the rest of it is asked for, however it is asked for,
+    /// Then it ends there and the report says 3-0.
+    #[test]
+    fn a_match_stepped_or_run_to_its_end_stops_when_a_side_is_short() {
+        type Play = fn(&mut super::LiveMatchSession) -> Result<Vec<engine::MinuteResult>, String>;
+        let ways: [Play; 3] = [
+            |session| session.step_many(20),
+            super::LiveMatchSession::run_to_completion,
+            super::LiveMatchSession::play_out_unmanaged,
+        ];
+        for play in ways {
+            let mut session = formation_role_fixture();
+            session.step().unwrap();
+            for player in ["away-1", "away-2", "away-3", "away-9", "away-10"] {
+                session.match_state.test_send_off(player);
+            }
+
+            let minutes = play(&mut session).unwrap();
+
+            assert_eq!(minutes.len(), 1);
+            assert!(minutes[0].is_finished);
+            let report = session.match_state.into_report();
+            assert_eq!((report.home_goals, report.away_goals), (3, 0));
+        }
     }
 
     /// Given the user's goalkeeper off injured and a full-back on an attacking role,
