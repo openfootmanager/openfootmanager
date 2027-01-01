@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 
 import type { GamePlayerData, TeamData } from "../../store/gameStore";
 import type { FreeAgentContractProjection } from "../../services/freeAgentService";
+import { MAX_CONTRACT_YEARS } from "../../store/generated/GameRules";
 import type { VisibleExpectedWage } from "../../store/generated/VisibleExpectedWage";
 import type { NegotiationFeedbackPanelData } from "../NegotiationFeedbackPanel";
 import NegotiationFeedbackPanel from "../NegotiationFeedbackPanel";
@@ -15,8 +16,6 @@ import {
 import { runwayLabel } from "../../lib/finance";
 import { naturalPositionOf } from "../../lib/positions";
 import PlayerPositionBadge from "../PlayerPositionBadge";
-
-const MAX_CONTRACT_YEARS = 5;
 
 export interface FreeAgentContractFormProps {
   player: GamePlayerData;

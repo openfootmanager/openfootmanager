@@ -146,11 +146,13 @@ fn export_wire_types(out_dir: &Path) -> Result<(), String> {
 /// The limits a screen checks before it asks, so a field or an option never allows what the backend
 /// then refuses.
 fn export_game_rules(dir: &Path) -> Result<(), String> {
+    use ofm_core::contracts::MAX_CONTRACT_YEARS;
     use ofm_core::transfers::{MAX_LOAN_DAYS, MIN_LOAN_DAYS};
     let output = format!(
         "// Generated from the game's rules.\n\
          export const MIN_LOAN_DAYS = {MIN_LOAN_DAYS};\n\
-         export const MAX_LOAN_DAYS = {MAX_LOAN_DAYS};\n"
+         export const MAX_LOAN_DAYS = {MAX_LOAN_DAYS};\n\
+         export const MAX_CONTRACT_YEARS = {MAX_CONTRACT_YEARS};\n"
     );
     std::fs::write(dir.join("GameRules.ts"), output).map_err(|e| e.to_string())
 }
