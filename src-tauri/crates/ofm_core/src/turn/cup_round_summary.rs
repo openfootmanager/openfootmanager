@@ -211,6 +211,22 @@ mod tests {
         assert_eq!(advancing, vec![Some("a"), Some("d")]);
     }
 
+    /// Given a cup round stored under a name the game never writes
+    /// When the summary is built
+    /// Then the name comes as it is stored
+    #[test]
+    fn a_round_with_an_unknown_name_keeps_it() {
+        let mut game = game_with_cup(
+            vec![fixture("t1", "2033-03-08", "a", "b", Some((2, 1)))],
+            "a",
+        );
+        game.competitions[0].knockout_rounds[0].name = "Preliminary round".into();
+
+        let summary = &build_cup_round_summaries(&game, "2033-03-08")[0];
+
+        assert_eq!(summary.round_name.as_deref(), Some("Preliminary round"));
+    }
+
     /// Given a day with no cup fixture, when the summary is built, then there is none.
     #[test]
     fn a_league_only_day_has_no_cup_summary() {

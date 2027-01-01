@@ -84,19 +84,37 @@ describe("localizedRoundName", () => {
   const t = ((key: string, options?: { size?: string }) =>
     options?.size ? `${key}:${options.size}` : key) as unknown as TFunction;
 
-  it("maps the named rounds to translation keys", () => {
-    expect(localizedRoundName(t, "Final")).toBe("tournaments.rounds.final");
-    expect(localizedRoundName(t, "Semifinal")).toBe("tournaments.rounds.semifinal");
-    expect(localizedRoundName(t, "Quarterfinal")).toBe("tournaments.rounds.quarterfinal");
+  /**
+   * Given a round stored under a name the game writes, in this save or an old one
+   * When it is shown
+   * Then the player reads it in their language, with the number of teams where it has one
+   */
+  it.each([
+    ["Final", "tournaments.rounds.final"],
+    ["Semifinal", "tournaments.rounds.semifinal"],
+    ["Quarterfinal", "tournaments.rounds.quarterfinal"],
+    ["Round of 6", "tournaments.rounds.roundOf:6"],
+    ["Round of 16", "tournaments.rounds.roundOf:16"],
+    ["Round of 32", "tournaments.rounds.roundOf:32"],
+  ])("translates %s", (name, text) => {
+    expect(localizedRoundName(t, name)).toBe(text);
   });
 
-  it("passes the bracket size through for 'Round of N'", () => {
-    expect(localizedRoundName(t, "Round of 16")).toBe("tournaments.rounds.roundOf:16");
-  });
-
-  it("returns anything it does not recognise unchanged", () => {
-    expect(localizedRoundName(t, "Group Stage")).toBe("Group Stage");
-    expect(localizedRoundName(t, "Round of sixteen")).toBe("Round of sixteen");
+  /**
+   * Given a round stored under a name the game never writes
+   * When it is shown
+   * Then the player reads the name as it is stored
+   */
+  it.each([
+    "Group Stage",
+    "Round of sixteen",
+    "Round of +16",
+    "round of 16",
+    "Quarter-finals",
+    "Semi-final",
+    "Preliminary round",
+  ])("shows %s as it is", (name) => {
+    expect(localizedRoundName(t, name)).toBe(name);
   });
 });
 

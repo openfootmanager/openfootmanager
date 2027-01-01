@@ -1147,6 +1147,31 @@ mod tests {
         );
     }
 
+    /// Given brackets of every size a cup draws, those with byes included
+    /// When a round is drawn
+    /// Then it is stored under the English name saves have always held
+    #[test]
+    fn a_drawn_round_is_stored_under_the_name_of_its_field() {
+        let start = Day::from_ymd(2026, 9, 1).unwrap().midnight();
+        for (entrants, name) in [
+            (2, "Final"),
+            (3, "Round of 3"),
+            (4, "Semifinal"),
+            (6, "Round of 6"),
+            (8, "Quarterfinal"),
+            (16, "Round of 16"),
+            (20, "Round of 20"),
+            (32, "Round of 32"),
+        ] {
+            let teams: Vec<String> = (0..entrants).map(|i| format!("team_{i}")).collect();
+            let mut cup = League::new("cup".into(), "Cup".into(), 2026, &teams);
+
+            seed_knockout_round(&mut cup, &teams, start, FixtureCompetition::Cup);
+
+            assert_eq!(cup.knockout_rounds[0].name, name);
+        }
+    }
+
     #[test]
     fn knockout_cup_with_byes_progresses_to_a_single_champion() {
         let teams: Vec<String> = (0..6).map(|i| format!("team_{i}")).collect();

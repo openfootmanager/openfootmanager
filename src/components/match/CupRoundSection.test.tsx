@@ -88,6 +88,12 @@ describe("CupRoundSection", () => {
     ).toBeInTheDocument();
   });
 
+  /** Given a round name the game never writes, when rendered, then the heading shows it as it is. */
+  it("shows a round name it does not know as it is", () => {
+    render(<CupRoundSection summary={summary({ round_name: "Preliminary round" })} />);
+    expect(screen.getByRole("heading", { name: /· Preliminary round$/ })).toBeInTheDocument();
+  });
+
   /** Given a tie settled on penalties, when rendered, then the shootout score is shown. */
   it("shows the shootout score", () => {
     render(
