@@ -412,6 +412,43 @@ fn an_argentine_start_leaves_europe_two_played_seasons() {
     assert_no_open_season_is_remembered(&game);
 }
 
+/// Given an Argentine career with two past seasons, in a world where England's clubs and the
+///       Argentine ones that finished 2032 in the top four are of low repute, and the others of high
+/// When the next continental cup is drawn before Argentina finishes a season
+/// Then its four places go to Argentina's top four of 2032
+#[test]
+fn an_argentine_career_draws_its_first_continental_cup_from_the_season_before_it() {
+    let mut game = built(
+        world_of(&[("ENG", 16), ("AR", 8)]),
+        0,
+        StartPhase::SeasonStart,
+    );
+    generate_past_tables(&mut game, START_YEAR, 2);
+    let argentine = club_of(&game, "AR");
+    let mut game = begun(game, &argentine);
+    let mut top_four = BTreeSet::new();
+    for team in &mut game.teams {
+        let last = team.history.last().expect("a past");
+        team.reputation = match team.football_nation.as_str() {
+            "AR" if last.season == 2032 && last.league_position <= 4 => {
+                top_four.insert(team.id.clone());
+                500
+            }
+            "AR" => 900,
+            _ => 100,
+        };
+    }
+    assert_eq!(top_four.len(), 4);
+    let cup = game
+        .competition_by_id("continental-champions-cup")
+        .expect("the world has a continental cup");
+    assert_eq!(cup.participant_ids.len(), 4);
+
+    let field = crate::end_of_season::field_from_last_finished(&game, cup);
+
+    assert_eq!(BTreeSet::from_iter(field), top_four);
+}
+
 /// Given a world with England's league of twenty and Uruguay's, which opens on 1 March
 /// When a career begins at a Uruguayan club
 /// Then it opens on 30 January with the club's season of 2033 ahead, and in the middle of England's

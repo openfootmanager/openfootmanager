@@ -799,6 +799,16 @@ feeders have finished. Otherwise it draws four weeks before opening. When a feed
 restarted, its last finished table and cup winner still decide places. A club drawn into
 one cup keeps that place when another cup sharing its berths draws later.
 
+In a career's first year a feeder can have no finished season of the career yet: Argentina's or
+Brazil's, in a career that opens at home. Its league places then go by the records its clubs
+keep of the league's last season before the career (`last_order_on_record`). Only records of
+that league and that one season count, and they stop at the first place nobody is known to have
+taken. No past cup winner is kept, so a berth for one stays empty. A world with no past has
+no such records, and its league sends nobody by results.
+
+Clubs with a place by results are ranked by reputation and cut to the size of the cup. If they
+are too few, the clubs of highest reputation in its regions fill it.
+
 ### World Cup
 
 The draw uses the year the next league season opens. A December finish in Brazil
