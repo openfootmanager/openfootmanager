@@ -1,8 +1,8 @@
 //! Which season each competition is in on the day a career opens.
 //!
 //! The rule: a career that opens before the date its world was built on finds a country in last
-//! year's season while one of its leagues, or of those it exchanges clubs with, still has a round of
-//! it to play, and every other competition in this year's.
+//! year's season while one of its leagues, or of those it exchanges clubs with, has more than
+//! [`DAYS_LEFT_OF_A_SEASON`] days of it to run, and every other competition in this year's.
 
 use std::collections::{HashMap, HashSet};
 
@@ -17,6 +17,10 @@ use crate::generator::competition_def::clamped_season_day;
 use crate::generator::{next_season_start, start_date_at_game_open};
 use crate::schedule::{LEAGUE_MATCHDAY_GAP_DAYS, league_table_legs, round_robin_matchdays};
 use crate::slices::teams::league_member_ids;
+
+/// A season with this many days left, or fewer, is over for a career that opens now: a whole season
+/// played for a last round or two would leave its country in a season of its own.
+const DAYS_LEFT_OF_A_SEASON: i64 = 30;
 
 /// The first day of the season each of `competitions` is in, or is about to begin, when a career
 /// opens on `opening`. In the order they came in.
@@ -112,8 +116,9 @@ impl<'a> SeasonsUnderWay<'a> {
     }
 }
 
-/// The day `league` opened last year, if that season has a round on `opening` or later and this
-/// year's has yet to begin. Counted in weekly rounds from the first, as the calendar is drawn.
+/// The day `league` opened last year, if that season has more than [`DAYS_LEFT_OF_A_SEASON`] to run
+/// on `opening` and this year's has yet to begin. Counted in weekly rounds from the first, as the
+/// calendar is drawn.
 fn last_years_season_under_way(league: &League, opening: Day) -> Option<Day> {
     if this_years_opening(league, opening) <= opening {
         return None;
@@ -126,7 +131,7 @@ fn last_years_season_under_way(league: &League, opening: Day) -> Option<Day> {
     let clubs = league_member_ids(league).len();
     let rounds = round_robin_matchdays(clubs, league_table_legs(league).into()) as i64;
     let last_round = began.add_days((rounds - 1) * i64::from(LEAGUE_MATCHDAY_GAP_DAYS));
-    (last_round >= opening).then_some(began)
+    (last_round.days_since(opening) > DAYS_LEFT_OF_A_SEASON).then_some(began)
 }
 
 #[cfg(test)]
@@ -165,15 +170,16 @@ mod tests {
 
     /// Given a league of twenty that opens on 1 August, with its last round of 2032 due on 17 April
     /// When a career opens on days from January to June 2033
-    /// Then it is in the season of 2032 up to that round, and waits for that of 2033 after it
+    /// Then it is in the season of 2032 while more than 30 days of it are left, and waits for that
+    ///      of 2033 after that
     #[test]
-    fn an_august_league_is_in_last_years_season_until_its_last_round() {
+    fn an_august_league_is_in_last_years_season_until_its_last_month() {
         let august = [league("ENG", (8, 1), 20)];
 
-        for opening in [day(2033, 1, 2), day(2033, 1, 30), day(2033, 4, 17)] {
+        for opening in [day(2033, 1, 2), day(2033, 1, 30), day(2033, 3, 17)] {
             assert_eq!(opening_days(&august, opening), [day(2032, 8, 1)]);
         }
-        for opening in [day(2033, 4, 18), day(2033, 6, 1)] {
+        for opening in [day(2033, 3, 18), day(2033, 6, 1)] {
             assert_eq!(opening_days(&august, opening), [day(2033, 8, 1)]);
         }
     }
@@ -182,7 +188,7 @@ mod tests {
     ///       large that a year is too short for it
     /// When leagues elsewhere open on either side of those days
     /// Then the club's own league and those that opened this year, are about to, or have finished
-    ///      last year's rounds are in the season of 2033, and the rest in that of 2032
+    ///      last year's rounds or nearly so are in the season of 2033, and the rest in that of 2032
     #[test]
     fn the_leagues_around_the_opening_day_are_each_in_their_own_season() {
         let leagues = [
@@ -190,7 +196,7 @@ mod tests {
             league("begun", (1, 28), 20),
             league("about-to-begin", (2, 1), 20),
             league("finished", (5, 1), 20),
-            league("june", (6, 1), 20),
+            league("nearly-finished", (6, 1), 20),
             league("july", (7, 1), 20),
             league("october", (10, 1), 20),
         ];
@@ -202,7 +208,7 @@ mod tests {
                 day(2033, 1, 28),
                 day(2033, 2, 1),
                 day(2033, 5, 1),
-                day(2032, 6, 1),
+                day(2033, 6, 1),
                 day(2032, 7, 1),
                 day(2032, 10, 1),
             ]
@@ -231,6 +237,22 @@ mod tests {
         assert_eq!(
             opening_days(&unlinked, opening),
             [day(2033, 8, 1), day(2032, 8, 1)]
+        );
+    }
+
+    /// Given an English division of 24 whose 46th round is due on 16 June, and a continental cup
+    ///       with its clubs
+    /// When a career opens on 15 June at a Danish club, a month before its league does
+    /// Then England and the cup wait for the season of 2033, as they always did in a European start
+    #[test]
+    fn one_last_round_does_not_hold_a_european_start_in_last_years_season() {
+        let denmark = league("DK", (7, 15), 12);
+        let england = league("ENG", (8, 5), 24);
+        let continental = cup(None, (10, 1), &[&denmark, &england]);
+
+        assert_eq!(
+            opening_days(&[denmark, england, continental], day(2033, 6, 15)),
+            [day(2033, 7, 15), day(2033, 8, 5), day(2033, 10, 1)]
         );
     }
 
