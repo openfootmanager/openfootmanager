@@ -1457,7 +1457,9 @@ pub(crate) fn advance_special_round(competition: &mut League) -> bool {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
+    use crate::test_support::{natural_eleven, rated_player};
     use domain::manager::Manager;
+    use domain::player::Position;
     use rand::SeedableRng;
     use rand::rngs::StdRng;
 
@@ -1497,6 +1499,63 @@ mod tests {
             "England".to_string(),
         );
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
+    }
+
+    /// `players` as internationals of nation `code`, at no club.
+    fn of_nation(code: &str, mut players: Vec<Player>) -> Vec<Player> {
+        for player in &mut players {
+            player.football_nation = code.to_string();
+            player.team_id = None;
+        }
+        players
+    }
+
+    /// The European nations the World Cup field takes on strength, strongest first.
+    fn european_entrants(game: &Game) -> Vec<String> {
+        select_field(game, &FORMAT_48)
+            .into_iter()
+            .filter(|code| nations::region_for_code(code) == "europe")
+            .collect()
+    }
+
+    /// Given a world whose only player is a San Marino striker rated 1
+    /// When the World Cup field is picked and two unranked nations are put in order
+    /// Then San Marino goes first in Europe and ahead of Andorra: a nation with nobody is never
+    ///      placed ahead of one with a player
+    #[test]
+    fn a_nation_with_one_weak_player_goes_ahead_of_every_nation_with_none() {
+        let mut game = empty_game();
+        game.players = of_nation(
+            "SM",
+            vec![rated_player("lone", "none", Position::Forward, 1)],
+        );
+
+        assert_eq!(european_entrants(&game)[0], "SM");
+        assert_eq!(
+            ranked_field(&game, &["AD".to_string(), "SM".to_string()]),
+            ["SM", "AD"]
+        );
+    }
+
+    /// Given Andorra with eleven strikers rated 88 and San Marino with a natural eleven rated 80
+    /// When the World Cup field is picked and the two are put in order
+    /// Then Andorra goes first: a nation is rated on its highest overalls, whatever their positions
+    #[test]
+    fn a_nation_of_strikers_is_placed_on_its_highest_overalls() {
+        let mut game = empty_game();
+        game.players = of_nation("SM", natural_eleven("sm", "none", 80));
+        game.players.extend(of_nation(
+            "AD",
+            (0..11)
+                .map(|n| rated_player(&format!("ad{n}"), "none", Position::Forward, 88))
+                .collect(),
+        ));
+
+        assert_eq!(european_entrants(&game)[..2], ["AD", "SM"]);
+        assert_eq!(
+            ranked_field(&game, &["SM".to_string(), "AD".to_string()]),
+            ["AD", "SM"]
+        );
     }
 
     fn first_knockout_start(cup: &League) -> Moment {

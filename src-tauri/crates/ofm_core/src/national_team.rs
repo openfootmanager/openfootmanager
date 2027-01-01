@@ -498,6 +498,7 @@ fn shuffle(items: &mut [usize], rng: &mut impl Rng) {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
+    use crate::test_support::{natural_eleven, rated_player};
 
     use domain::league::{Fixture, FixtureCompetition};
     use domain::manager::Manager;
@@ -655,6 +656,71 @@ mod tests {
             .collect();
         assert_eq!(xi.len(), 11);
         assert_eq!(keepers_in_xi, vec!["gk-best"]);
+    }
+
+    /// Eleven strikers rated `rating`, named `{prefix}0..10`.
+    fn eleven_strikers(prefix: &str, rating: u8) -> Vec<Player> {
+        (0..11)
+            .map(|n| rated_player(&format!("{prefix}{n}"), "none", Position::Forward, rating))
+            .collect()
+    }
+
+    /// The strength of the side a nation with `players` fields.
+    fn fielded_strength(players: &[Player]) -> f64 {
+        let squad: Vec<usize> = (0..players.len()).collect();
+        squad_strength(players, &match_day_xi(players, &squad))
+    }
+
+    /// Given a natural eleven and eleven strikers, all rated 80
+    /// When each side's match strength is worked out
+    /// Then both are 80: a side is rated on its overalls, whatever positions it plays them in
+    #[test]
+    fn a_side_out_of_position_is_rated_like_one_in_position() {
+        assert_eq!(fielded_strength(&natural_eleven("xi", "none", 80)), 80.0);
+        assert_eq!(fielded_strength(&eleven_strikers("st", 80)), 80.0);
+    }
+
+    /// Given a national side with nobody to field
+    /// When its match strength is worked out
+    /// Then it is 50
+    #[test]
+    fn a_side_with_nobody_is_rated_fifty() {
+        assert_eq!(fielded_strength(&[]), 50.0);
+    }
+
+    /// The goals a nation with a natural eleven rated `rating` scores and concedes at home to a
+    /// nation with nobody, over `matches` matches. Nobody is named as a scorer for the empty side.
+    fn goals_against_a_nation_with_nobody(rating: u8, matches: u32) -> (u32, u32) {
+        let mut game = empty_game();
+        game.players = natural_eleven("home", "none", rating);
+        let squad: Vec<String> = game.players.iter().map(|p| p.id.clone()).collect();
+        let squad: Vec<&str> = squad.iter().map(String::as_str).collect();
+        game.national_teams = vec![
+            make_national_team("nt-home", "ENG", &squad),
+            make_national_team("nt-nobody", "FR", &[]),
+        ];
+        let mut rng = StdRng::seed_from_u64(11);
+        let (mut scored, mut conceded) = (0, 0);
+        for _ in 0..matches {
+            let (home, away, _, away_scorers) =
+                play_national_match(&mut game, "nt-home", "nt-nobody", &mut rng);
+            assert!(away_scorers.is_empty());
+            scored += u32::from(home);
+            conceded += u32::from(away);
+        }
+        (scored, conceded)
+    }
+
+    /// Given a side rated 90 at home to a nation with nobody
+    /// When they meet 400 times
+    /// Then it wins by an ordinary score: between two and four goals a match, and under half a goal
+    ///      against
+    #[test]
+    fn a_strong_side_beats_a_nation_with_nobody_by_an_ordinary_score() {
+        let (scored, conceded) = goals_against_a_nation_with_nobody(90, 400);
+
+        assert!((800..=1600).contains(&scored), "{scored} scored in 400");
+        assert!(conceded < 200, "{conceded} conceded in 400");
     }
 
     /// Given two nations whose squads list players out of world order and name one player who is
