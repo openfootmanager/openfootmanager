@@ -24,6 +24,8 @@ pub const SENIOR_MIN_AGE: i32 = 21;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DistributionReport {
     pub players: usize,
+    /// Of the players, those without a club.
+    pub free_agents: usize,
     pub seniors: usize,
     pub mean_senior_ovr: f64,
     pub senior_ovr_s_share: f64,
@@ -90,6 +92,10 @@ fn distribution_of(players: &[Player], on: Day) -> DistributionReport {
     };
     DistributionReport {
         players: players.len(),
+        free_agents: players
+            .iter()
+            .filter(|player| player.team_id.is_none())
+            .count(),
         seniors,
         mean_senior_ovr: if seniors == 0 {
             0.0
@@ -212,6 +218,25 @@ mod tests {
         assert_eq!(report.club_senior_ovr_a_share, 0.0);
         assert_eq!(report.senior_ovr_s_share, 0.4);
         assert_eq!(report.senior_ovr_a_share, 0.2);
+    }
+
+    /// Given a senior and a youth without a club, a senior with one, and a retired player,
+    /// When the world is reported,
+    /// Then two are free agents: whatever his age, a player counts until he retires.
+    #[test]
+    fn free_agents_are_the_players_without_a_club() {
+        let mut at_a_club = player("1995-01-01", 78, 78);
+        at_a_club.team_id = Some("club".to_string());
+        let mut retired = player("1990-01-01", 70, 70);
+        retired.retired = true;
+        let players = [
+            player("1995-01-01", 60, 60),
+            player("2008-01-01", 50, 60),
+            at_a_club,
+            retired,
+        ];
+
+        assert_eq!(distribution_of(&players, on()).free_agents, 2);
     }
 
     /// Given a senior rated A at a club and one rated A without one,

@@ -1,14 +1,14 @@
 pub(super) mod ability;
+mod ages;
 pub(super) mod attributes;
 pub(super) mod names;
 pub(super) mod slots;
 pub(super) mod staff;
 
 use ability::{PlayerRoll, shaped_ceiling};
+use ages::roll_opening_age;
 use attributes::{authored_attributes, roll_attributes};
-use slots::{
-    compute_alternate_position, is_youth_reserved_slot, jersey_number_for_slot, position_for_slot,
-};
+use slots::{compute_alternate_position, jersey_number_for_slot, position_for_slot};
 
 use domain::date::Day;
 use domain::player::{Player, Position};
@@ -64,16 +64,7 @@ fn roll_birth(
     roll: PlayerRoll,
     rng: &mut impl Rng,
 ) -> (u32, String) {
-    // Reserve one slot per position group (GK + back line + midfield + attack) as
-    // youth-aged so scouted youth recruits land at a consistent age across positions
-    // and clubs can open with real academy prospects instead of an empty youth squad.
-    let age = roll.age.unwrap_or_else(|| {
-        if is_youth_reserved_slot(index) {
-            rng.random_range(17..22)
-        } else {
-            rng.random_range(17..36)
-        }
-    });
+    let age = roll.age.unwrap_or_else(|| roll_opening_age(index, rng));
     let birth_year = opening_year.saturating_sub(age);
     let birth_month = rng.random_range(1..13);
     let birth_day = rng.random_range(1..29);
@@ -82,8 +73,8 @@ fn roll_birth(
 }
 
 /// A generated player for squad slot `index`. `roll` says how he is rolled beyond the slot: his
-/// age (`None` draws it from the slot, 17–21 for a youth-reserved slot and 17–35 otherwise) and
-/// the bell of his ceiling. `PlayerRoll::unscaled(None)` is the opening's bell with the slot's age.
+/// age (`None` draws it from the slot, see [`roll_opening_age`]) and the bell of his ceiling.
+/// `PlayerRoll::unscaled(None)` is the opening's bell with the slot's age.
 pub(super) fn generate_random_player_from_def(
     team_id: &str,
     index: usize,
@@ -411,6 +402,29 @@ mod tests {
             generated_contract_end(2026, 2).unwrap().to_iso(),
             "2028-06-30"
         );
+    }
+
+    /// Given a slot kept for a youngster and one that is not, and an age the caller has fixed,
+    /// When a player is generated for the slot,
+    /// Then he is that age: the slot's own draw of ages is not made.
+    #[test]
+    fn a_player_whose_age_the_caller_fixed_is_that_age() {
+        let names = crate::generator::definitions::default_names_definition();
+        let mut rng = crate::seed::rng_from_u64(869);
+        for (slot, age) in [(10, 14), (10, 40), (15, 14), (15, 40)] {
+            let roll = PlayerRoll {
+                age: Some(age),
+                ..PlayerRoll::default()
+            };
+            let player =
+                generate_random_player_from_def("club", slot, "ENG", 2026, roll, &names, &mut rng);
+
+            assert_eq!(
+                birth_year_of(&player.date_of_birth),
+                Some(2026 - age),
+                "slot {slot}"
+            );
+        }
     }
 
     /// Given a date of birth that validation would have refused, reaching generation anyway (#594).
