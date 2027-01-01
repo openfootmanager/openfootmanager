@@ -639,6 +639,34 @@ describe("resolveMessage", () => {
     expect(result.sender_role).toBe("Staff");
   });
 
+  // Given the letter about a youngster's last academy season, with the expected day and his age on it,
+  // when it is read in English, Russian or Czech, then both are in the text and the day is written the
+  // way that language writes it.
+  it.each([
+    ["en", "Ada Vale will be 22 when this academy season ends, around 3 August 2027,"],
+    ["ru", "Примерно 3 августа 2027 г. этот сезон академии закончится."],
+    ["cs", "Tato sezóna akademie končí kolem 3. srpna 2027."],
+  ])("writes the day of the last academy season letter in %s", async (language, expected) => {
+    const previousLanguage = i18n.language;
+    await i18n.changeLanguage(language);
+    try {
+      const result = resolveMessage(
+        makeMessage({
+          subject_key: "be.msg.lastAcademySeason.subject",
+          body_key: "be.msg.lastAcademySeason.body",
+          i18n_params: { player: "Ada Vale", age: "22", date: "2027-08-03" },
+        }),
+      );
+
+      expect(result.body).toContain(expected);
+      expect(result.body).toContain("22");
+      expect(result.body).not.toContain("2027-08-03");
+      expect(result.body).not.toContain("{{");
+    } finally {
+      await i18n.changeLanguage(previousLanguage);
+    }
+  });
+
   // Given an intake message saved when the board could still turn recruits away (before #1694),
   // when it is read today, then it shows its text and not its key: nothing sends these two bodies
   // any more, but saves hold them.

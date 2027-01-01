@@ -4044,12 +4044,12 @@
       },
       "lastAcademySeason": {
         "subject": "{{player}}: letzte Saison in der Jugend",
-        "body": "{{player}} ist am Ende dieser Jugendsaison 21 und damit zu alt für die Jugend. Nur klare Talente rücken dann von allein in den Profikader auf. Alle anderen verlassen den Verein und geben den Fußball auf. Eine Beförderung in den Profikader vor diesem Tag hält {{player}} im Verein.",
+        "body": "Diese Jugendsaison endet etwa am {{date}}. {{player}} ist dann {{age}} und damit zu alt für die Jugend. Nur klare Talente rücken zu diesem Zeitpunkt von allein in den Profikader auf. Alle anderen verlassen den Verein und geben den Fußball auf, es sei denn, sie sind an diesem Tag verliehen. Eine Beförderung in den Profikader vor diesem Tag hält {{player}} im Verein.",
         "actionView": "Jugend ansehen"
       },
       "academyLeavers": {
         "subject": "Abgänge aus der Jugend: {{team}}",
-        "body": "Mit 21 zu alt für die Jugend, nicht in den Profikader befördert und Abschied vom Fußball: {{players}}."
+        "body": "Zu alt für die Jugend, nicht in den Profikader befördert und Abschied vom Fußball: {{players}}."
       }
     },
     "news": {

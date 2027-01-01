@@ -4044,12 +4044,12 @@
       },
       "lastAcademySeason": {
         "subject": "{{player}}: última temporada na base",
-        "body": "{{player}} terá 21 anos quando esta temporada da base terminar e não poderá mais continuar nela. Nesse momento, só os talentos evidentes sobem sozinhos ao elenco principal. Os demais deixam o clube e o futebol. Uma promoção ao elenco principal antes desse dia mantém {{player}} no clube.",
+        "body": "Esta temporada da base termina por volta de {{date}}. {{player}} terá então {{age}} anos e não poderá mais continuar na base. Nesse momento, só os talentos evidentes sobem sozinhos ao elenco principal. Os demais deixam o clube e o futebol, a não ser que estejam emprestados nesse dia. Uma promoção ao elenco principal antes desse dia mantém {{player}} no clube.",
         "actionView": "Ver base"
       },
       "academyLeavers": {
         "subject": "Saídas da base: {{team}}",
-        "body": "Saídas da base aos 21 anos, sem promoção ao elenco principal e com despedida do futebol: {{players}}."
+        "body": "Saídas da base por idade, sem promoção ao elenco principal e com despedida do futebol: {{players}}."
       }
     },
     "news": {

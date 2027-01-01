@@ -743,8 +743,9 @@ academy is never searched this way.
 
 Lower clubs also look at the free agents once a week, on their review day, without a gap to fill
 (`squad_planning::weekly_search`). A club looks only while it has fewer than 22 seniors and its balance
-is not negative. It signs at most one player: one of 16 or older who has been without a club for 30 days and is better than its weakest senior in his group, or is A tier (77) by rating or potential. His wage must fit within
-the club's cap, and the squad-floor exception does not apply.
+is not negative. It signs at most one player: one of 16 or older who has been without a club for 30
+days and is better than its weakest senior in his group, or is A tier (77) by rating or potential. His
+wage must fit within the club's cap, and the squad-floor exception does not apply.
 
 **What they are paid.** A club whose bill is over its wage budget signs free agents only for the
 minimum of 500 a week, and a free agent accepts that after a year without a club. Only a club that would
@@ -861,7 +862,8 @@ the anniversary, so a season's end that does not run the work lets nobody go, an
 twice in a year.
 
 The player's own youngsters leave only with notice. 90 days before the academy season ends a letter
-comes about each who will be 21 (`ofm_core::last_academy_season`), and he goes only if it has been sent.
+comes about each who will be 21 or older (`ofm_core::last_academy_season`), and he goes only if it has been
+sent. It gives the day the yearly work is expected on, as an approximate one, and his age on that day.
 A manager who takes a club with fewer than 30 days left gets no letter, and the youngster stays another
 year. No letter comes either about one whose sale is agreed, or whose loan runs until that day or longer.
 The letter says the same about everyone, also about those who will move up by themselves, so it tells

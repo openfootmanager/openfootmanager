@@ -4044,12 +4044,12 @@
       },
       "lastAcademySeason": {
         "subject": "{{player}}: musim terakhir di akademi",
-        "body": "{{player}} akan berusia 21 tahun saat musim akademi ini berakhir dan tidak bisa lagi bertahan di akademi. Saat itu hanya talenta yang jelas menonjol yang naik sendiri ke skuad senior. Yang lain meninggalkan klub dan berhenti bermain sepak bola. Promosi ke skuad senior sebelum hari itu membuat {{player}} tetap di klub.",
+        "body": "Musim akademi ini berakhir sekitar {{date}}. Saat itu {{player}} akan berusia {{age}} tahun dan tidak bisa lagi bertahan di akademi. Hanya talenta yang jelas menonjol yang kemudian naik sendiri ke skuad senior. Yang lain meninggalkan klub dan berhenti bermain sepak bola, kecuali yang sedang dipinjamkan pada hari itu. Promosi ke skuad senior sebelum hari itu membuat {{player}} tetap di klub.",
         "actionView": "Lihat Akademi"
       },
       "academyLeavers": {
         "subject": "Keluar dari akademi: {{team}}",
-        "body": "Keluar dari akademi pada usia 21 tahun tanpa naik ke skuad senior dan berhenti bermain sepak bola: {{players}}."
+        "body": "Keluar dari akademi karena usia, tanpa naik ke skuad senior, dan berhenti bermain sepak bola: {{players}}."
       }
     },
     "news": {

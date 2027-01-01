@@ -8,6 +8,7 @@
 
 use std::collections::HashMap;
 
+use domain::age::age_on_or_unknown;
 use domain::date::Day;
 use domain::message::{
     ActionType, InboxMessage, MessageAction, MessageCategory, MessageContext, MessagePriority,
@@ -45,7 +46,7 @@ pub(crate) fn announce_last_seasons(game: &mut Game) {
         .filter(|player| player.contract_club_id() == Some(club_id.as_str()))
         .filter(|player| has_outgrown_the_academy(player, ends_on.into()))
         .filter(|player| !a_move_keeps_him(game, player, ends_on))
-        .map(|player| last_season_letter(game, player, &club_id, today))
+        .map(|player| last_season_letter(game, player, &club_id, today, ends_on))
         .collect();
     crate::inbox::emit_all(game, letters);
 }
@@ -91,7 +92,16 @@ fn letter_id(game: &Game, player: &Player) -> String {
     }
 }
 
-fn last_season_letter(game: &Game, player: &Player, club_id: &str, today: Day) -> InboxMessage {
+/// The letter about `player`. The day it gives is the one the world is expected to turn on, which the
+/// text calls approximate; his age is the one he has that day, 22 or more for one who stayed longer.
+fn last_season_letter(
+    game: &Game,
+    player: &Player,
+    club_id: &str,
+    today: Day,
+    ends_on: Day,
+) -> InboxMessage {
+    let age = age_on_or_unknown(ends_on.into(), &player.date_of_birth);
     letter(letter_id(game, player), today)
         .with_action(MessageAction {
             id: "view_academy".to_string(),
@@ -110,7 +120,11 @@ fn last_season_letter(game: &Game, player: &Player, club_id: &str, today: Day) -
         .with_i18n(
             "be.msg.lastAcademySeason.subject",
             "be.msg.lastAcademySeason.body",
-            HashMap::from([("player".to_string(), player.full_name.clone())]),
+            HashMap::from([
+                ("player".to_string(), player.full_name.clone()),
+                ("age".to_string(), age.to_string()),
+                ("date".to_string(), ends_on.to_iso()),
+            ]),
         )
 }
 
@@ -209,18 +223,53 @@ mod tests {
             .map(|letter| letter.context.player_id.as_deref())
             .collect();
         assert_eq!(about, [Some("star"), Some("squad_man")]);
+        let said_besides_the_name = |letter: &InboxMessage| {
+            let mut params = letter.i18n_params.clone();
+            params.remove("player");
+            params
+        };
+        assert_eq!(
+            said_besides_the_name(told[0]),
+            said_besides_the_name(told[1]),
+            "only the name tells them apart"
+        );
         for letter in told {
             assert_eq!(
                 letter.body_key.as_deref(),
                 Some("be.msg.lastAcademySeason.body")
             );
-            let named: Vec<_> = letter.i18n_params.keys().collect();
-            assert_eq!(named, ["player"], "nothing else tells them apart");
             assert!(matches!(
                 &letter.actions[0].action_type,
                 ActionType::NavigateTo { route } if route == "/dashboard?tab=Youth"
             ));
         }
+    }
+
+    /// Given a youngster of the manager who will be 21 when the year turns on 3 August 2027, and one
+    ///       who stayed a year longer and will be 22
+    /// When the letters about them come
+    /// Then each gives that day and the age he will have on it
+    #[test]
+    fn the_letter_gives_the_day_and_his_age_on_it() {
+        let mut game = with_youngsters(
+            "user",
+            &[("first_time", (50, 60), 20), ("stayed", (50, 60), 21)],
+        );
+        go_to_days_before_the_year_turns(&mut game, 90);
+
+        announce_last_seasons(&mut game);
+
+        let told: Vec<_> = last_season_letters(&game)
+            .into_iter()
+            .map(|letter| ["player", "age", "date"].map(|name| letter.i18n_params[name].as_str()))
+            .collect();
+        assert_eq!(
+            told,
+            [
+                ["first_time", "21", "2027-08-03"],
+                ["stayed", "22", "2027-08-03"]
+            ]
+        );
     }
 
     /// Given a youngster of the manager who will be 21 when the year turns, 60 days from now
