@@ -181,7 +181,6 @@ fn settlement_window_start(game: &Game, today: Day) -> Day {
 /// with a result, and not paid yet, each once. Settling and forecasting share it, so the forecast
 /// can never count a gate payday would not pay, or miss one it would.
 fn due_fixtures(game: &Game, settled_from: Day, today: Day) -> Vec<&Fixture> {
-    let paid = paid_fixture_ids(game);
     let mut seen = HashSet::new();
     // A rollover clears the fixtures of the edition it archives, so a gate that failed before it
     // is retried from the archive. An edition completed before the cutover, or before the previous
@@ -198,15 +197,36 @@ fn due_fixtures(game: &Game, settled_from: Day, today: Day) -> Vec<&Fixture> {
         .competitions_in_play()
         .iter()
         .flat_map(|competition| competition.fixtures.iter());
-    in_play
+    let played = in_play
         .chain(archived)
         .filter(|fixture| {
             fixture.status == FixtureStatus::Completed
                 && fixture.result.is_some()
                 && fixture_date(fixture).is_some_and(|date| date >= settled_from && date <= today)
-                && !paid.contains(fixture.id.as_str())
                 && seen.insert(fixture.id.as_str())
         })
+        .collect();
+    without_the_paid(game, played)
+}
+
+/// `played` without the fixtures whose gate is in the journal. The whole journal is read, because it
+/// is not in date order (one rebuilt from an old save's ledgers goes club by club): where a post
+/// stands, or how old it is, says nothing about the others.
+fn without_the_paid<'a>(game: &Game, played: Vec<&'a Fixture>) -> Vec<&'a Fixture> {
+    if played.is_empty() {
+        return played;
+    }
+    let mut unpaid: HashSet<&str> = played.iter().map(|fixture| fixture.id.as_str()).collect();
+    for post in game.cash_journal.iter() {
+        if post.kind == CashKind::Matchday
+            && let Some(fixture_id) = post.id.strip_prefix(GATE_POST_PREFIX)
+        {
+            unpaid.remove(fixture_id);
+        }
+    }
+    played
+        .into_iter()
+        .filter(|fixture| unpaid.contains(fixture.id.as_str()))
         .collect()
 }
 
@@ -218,14 +238,6 @@ fn last_legacy_payday(game: &Game) -> Option<Day> {
         .filter(|post| post.kind == CashKind::Matchday && !post.id.starts_with(GATE_POST_PREFIX))
         .filter_map(|post| Day::parse_lenient(&post.date))
         .max()
-}
-
-fn paid_fixture_ids(game: &Game) -> HashSet<&str> {
-    game.cash_journal
-        .iter()
-        .filter(|post| post.kind == CashKind::Matchday)
-        .filter_map(|post| post.id.strip_prefix(GATE_POST_PREFIX))
-        .collect()
 }
 
 fn fixture_date(fixture: &Fixture) -> Option<Day> {
