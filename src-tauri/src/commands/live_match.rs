@@ -2042,6 +2042,7 @@ mod tests {
             if session.snapshot().phase == engine::MatchPhase::FullTime {
                 return;
             }
+            super::live_session_tests::fill_an_empty_goal(session);
             session.step().unwrap();
         }
         panic!("the fixture must reach regulation full time");
@@ -3627,20 +3628,21 @@ mod live_session_tests {
         );
     }
 
+    /// Puts an outfielder in the user's goal when nobody is in it, as its manager has to.
+    pub(super) fn fill_an_empty_goal(session: &mut ofm_core::live_match_manager::LiveMatchSession) {
+        let order = session
+            .user_side
+            .and_then(|side| session.match_state.order_a_stand_in(side));
+        if let Some(order) = order {
+            session.apply_command(order).unwrap();
+        }
+    }
+
     /// Plays the user's live match on until it is `there`, as a manager who plays on after losing a
     /// player and puts an outfielder in an empty goal.
     fn play_on_until(state: &StateManager, there: impl Fn(&engine::MatchSnapshot) -> bool) {
         loop {
-            state
-                .with_live_match(|session| {
-                    let order = session
-                        .user_side
-                        .and_then(|side| session.match_state.order_a_stand_in(side));
-                    if let Some(order) = order {
-                        session.apply_command(order).unwrap();
-                    }
-                })
-                .unwrap();
+            state.with_live_match(fill_an_empty_goal).unwrap();
             if there(&live_match::get_match_snapshot(state).unwrap()) {
                 return;
             }

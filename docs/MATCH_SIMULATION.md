@@ -85,7 +85,7 @@ In a live match nothing goes on while a side has no goalkeeper on the pitch: no 
 - A reserve goalkeeper who comes on later takes the goal from him, whoever makes way. The outfielder goes back to the line and slot he left, so the gap is now where the player who made way was. If somebody has already come on in the outfielder's old place, he plays where that player did.
 - Both are still rated as what they were before.
 - A computer side brings on its reserve goalkeeper while it has a substitution left, and otherwise puts in the outfielder with the most handling, reflexes and positioning together, the first by id of equals (`LiveMatchState::order_a_stand_in`).
-- On the user's own side the assistant puts that outfielder in goal and spends no substitution. Asking the manager is still to come (#1843).
+- The goal of the user's own side is his to fill, and the match waits for him (see [Losing a Player](#losing-a-player)). Nobody does it for him, except where nobody can ask: a match he only watches, and one that is played out without him (`LiveMatchSession::run_to_completion`), where the AI does it as for its own side.
 
 The instant engine has no manager to ask, so there the first player still on the pitch, in lineup order, stands in goal.
 
@@ -309,6 +309,20 @@ PreKickOff → FirstHalf → HalfTime → SecondHalf → FullTime
 ```
 
 Any phase of play can also go straight to `Finished`, when the match is abandoned.
+
+### Losing a Player
+
+When a player of the manager's own side goes off seriously injured or is sent off in a live match, the match stops at that minute, at every speed. The session names everyone he lost in the minute's `MinuteResult::incidents`, and `step_many` ends there however many minutes were asked for. Nothing stops for a lighter injury, for the other side, in a match he only watches, or when nothing more is to be played (a decided or an abandoned match).
+
+The match screen then asks him what to do (`IncidentPrompt.tsx`), once for everyone lost in that minute:
+
+| He lost | What he can do |
+|---|---|
+| An outfielder, injured | Make a substitution, or play on with the players left |
+| An outfielder, sent off | Make a substitution, change the shape, or continue |
+| His goalkeeper | Bring on a reserve goalkeeper, or put an outfielder in goal |
+
+The first two can be dismissed, and the match goes on at the speed it had. The last one can't while the goal is empty. It is read from the snapshot (`home_needs_keeper`, `away_needs_keeper`) and not from the minute's result, so it is there again when the match is reopened. The snapshot also lists the bench players a substitution would bring on now (`home_can_come_on`, `away_can_come_on`), so the screen offers nothing the engine refuses. It recommends nobody.
 
 ### An abandoned match
 

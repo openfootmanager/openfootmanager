@@ -999,6 +999,11 @@ fn a_match_played_out_unmanaged_has_the_ai_manage_the_users_side() {
     let mut session =
         live_match_manager::create_live_match(&game, 0, MatchMode::Live, false).unwrap();
     while session.match_state.minute() < 30 {
+        if let Some(side) = session.user_side
+            && let Some(order) = session.match_state.order_a_stand_in(side)
+        {
+            session.apply_command(order).unwrap();
+        }
         session.step().unwrap();
     }
     assert_eq!(

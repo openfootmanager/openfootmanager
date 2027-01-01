@@ -205,22 +205,9 @@ impl LiveMatchSession {
         // Apply AI decisions for non-user sides (only during playing phases)
         if !result.is_finished {
             self.apply_ai_decisions();
-            self.assistant_fills_the_users_goal();
         }
 
         Ok(result)
-    }
-
-    /// The user's side may not play on without a goalkeeper, and nothing asks the manager who
-    /// goes in goal yet (#1843, part 3, replaces this). Until then the assistant puts the best
-    /// outfielder there. It spends no substitution: whether the reserve keeper comes on stays the
-    /// manager's choice.
-    fn assistant_fills_the_users_goal(&mut self) {
-        if let Some(side) = self.user_side
-            && let Some(order) = self.match_state.order_a_stand_in(side)
-        {
-            self.apply_ai_command(side, order);
-        }
     }
 
     /// `minute` with everyone it hurt badly off the pitch, and whom the manager lost in it. It is
@@ -1609,30 +1596,31 @@ mod tests {
         }
     }
 
-    /// Given the user's goalkeeper off injured with a reserve keeper on the bench,
-    /// When the assistant fills the goal,
-    /// Then an outfielder is in goal and the reserve keeper is still the manager's to bring on; for
-    ///      a side the user does not manage, the assistant does nothing.
+    /// Given a live match whose user has lost his goalkeeper, with a reserve keeper on the bench,
+    /// When the match is asked to go on before anybody is in goal, and again once somebody is,
+    /// Then it is refused first, with nobody moved or brought on for him, and then plays.
     #[test]
-    fn the_assistant_puts_an_outfielder_in_the_users_goal_and_spends_no_substitution() {
-        use engine::{Position, Side};
-        for (user_side, in_goal) in [(Side::Away, Some("away-1")), (Side::Home, None)] {
-            let mut session = formation_role_fixture();
-            session.user_side = Some(user_side);
-            session.step().unwrap();
-            let keeper = session.match_state.team(Side::Away).players[0].id.clone();
-            session.match_state.take_off_injured(Side::Away, &keeper);
+    fn the_users_empty_goal_is_his_to_fill() {
+        use engine::Side;
+        let mut session = formation_role_fixture();
+        session.user_side = Some(Side::Away);
+        session.step().unwrap();
+        let keeper = session.match_state.team(Side::Away).players[0].id.clone();
+        session.match_state.take_off_injured(Side::Away, &keeper);
+        let before = session.snapshot();
 
-            session.assistant_fills_the_users_goal();
+        let refused = session.step_many(10).unwrap_err();
 
-            let snapshot = session.match_state.snapshot();
-            let players = &snapshot.away_team.players;
-            let now_in_goal = players
-                .iter()
-                .find(|player| player.position == Position::Goalkeeper && player.id != keeper);
-            assert_eq!(now_in_goal.map(|player| player.id.as_str()), in_goal);
-            assert!(snapshot.substitutions.is_empty());
-        }
+        assert_eq!(refused, "be.error.liveMatch.noKeeper");
+        let after = session.snapshot();
+        assert!(after.away_needs_keeper);
+        assert_eq!(after.current_minute, before.current_minute);
+        assert!(after.substitutions.is_empty());
+        assert_eq!(after.away_team.players[0].id, keeper);
+
+        let order = session.match_state.order_a_stand_in(Side::Away).unwrap();
+        session.apply_command(order).unwrap();
+        assert!(!session.step_many(10).unwrap().is_empty());
     }
 
     /// `side` with seven players on the pitch, one of whom an injury in this match would take off:

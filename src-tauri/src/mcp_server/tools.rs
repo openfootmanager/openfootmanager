@@ -2032,8 +2032,8 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     custom_tool!(
         "match_command",
         "Apply a tactical command during a live match (substitution, formation change, etc.). \
-         If your side loses its goalkeeper, your assistant puts an outfield player in goal at once; \
-         substitute a reserve goalkeeper on to take over from him",
+         If your side loses its goalkeeper, match_step is refused until somebody is in goal: \
+         substitute a reserve goalkeeper on, or put an outfield player there with PutInGoal",
         build_schema(
             &[(
                 "command_json",

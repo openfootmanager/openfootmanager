@@ -1309,6 +1309,12 @@ mod tests {
             ) {
                 session.match_state.test_set_score(0, 0);
             }
+            let order = session
+                .user_side
+                .and_then(|side| session.match_state.order_a_stand_in(side));
+            if let Some(order) = order {
+                session.apply_command(order).unwrap();
+            }
             session.step().unwrap();
         }
         session
