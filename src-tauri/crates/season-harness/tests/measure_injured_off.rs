@@ -52,7 +52,10 @@ impl Watch {
             return;
         };
         self.matches += 1;
-        self.goals += u64::from(result.home_goals) + u64::from(result.away_goals);
+        // Counted from the events: an abandoned match is awarded a score nobody played for.
+        for scored in ["Goal", "PenaltyGoal"] {
+            self.goals += events(report, scored).count() as u64;
+        }
         self.substitutions += events(report, "Substitution").count() as u64;
 
         let mut hurt_sides = HashSet::new();
