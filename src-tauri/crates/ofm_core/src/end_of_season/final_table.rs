@@ -68,6 +68,25 @@ fn last_season<'a>(
     (opens.days_since(ended) <= DAYS_IN_A_YEAR).then_some(edition)
 }
 
+/// The league whose table is `club`'s own today: the one it finished in while that final table is
+/// on show, and otherwise `own`, the league it plays in. A club that went up or down is in another
+/// division from the evening the season ends.
+pub fn clubs_table_on_show<'a>(
+    club: &str,
+    own: Option<&'a League>,
+    competitions: &'a [League],
+    archive: &[CompletedEdition],
+) -> Option<&'a League> {
+    let finished_in = |league: &&League| {
+        final_table_on_show(league, competitions, archive)
+            .is_some_and(|table| table.edition.participant_ids.iter().any(|id| id == club))
+    };
+    if own.is_some_and(|league| season_has_started(league) || finished_in(&league)) {
+        return own;
+    }
+    competitions.iter().find(finished_in).or(own)
+}
+
 impl FinalTable<'_> {
     /// The places whose clubs went up or down, read from the divisions those clubs are in now.
     pub(crate) fn zones(&self, competitions: &[League]) -> TableZones {
@@ -348,5 +367,24 @@ mod tests {
             .zones(&competitions);
 
         assert_eq!((zones.promotion, zones.relegation), (vec![1], vec![4]));
+    }
+
+    /// Given a club that won the second division and is already in the first
+    /// When its own table is asked for, before and after the first division's first result
+    /// Then it is the second division's, which it finished in, and then the first's.
+    #[test]
+    fn a_promoted_clubs_table_is_the_one_it_finished_in_until_it_plays() {
+        let (places, archive, mut competitions) = after_the_exchange();
+        let own_table = |competitions: &[League; 3]| {
+            clubs_table_on_show(&places[0], Some(&competitions[0]), competitions, &archive)
+                .map(|league| league.id.clone())
+        };
+
+        let before = own_table(&competitions);
+        competitions[0].fixtures[0].status = FixtureStatus::Completed;
+        let after = own_table(&competitions);
+
+        assert_eq!(before.as_deref(), Some("second"));
+        assert_eq!(after.as_deref(), Some("first"));
     }
 }

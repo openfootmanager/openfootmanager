@@ -1,3 +1,4 @@
+use crate::end_of_season::clubs_table_on_show;
 use crate::game::Game;
 use crate::slices::final_table::leagues_with_a_final_table;
 use crate::slices::player_names::{PlayerNameEntry, scorer_names};
@@ -25,6 +26,8 @@ pub struct CompetitionsView {
     pub player_names: BTreeMap<String, PlayerNameEntry>,
     pub world_cup_champions: Vec<WorldCupChampionRecord>,
     pub manager_team_id: Option<String>,
+    /// The competition the screens open on for the manager's club: its own, or the league it
+    /// finished in while that league shows its final table.
     pub user_competition_id: Option<String>,
     pub active_competition_ids: Vec<String>,
     /// The leagues that show last season's final table today: `get_final_table` has each.
@@ -83,9 +86,16 @@ pub fn query_competitions(game: &Game, _query: &CompetitionsQuery) -> Competitio
         player_names,
         world_cup_champions: game.world_history.world_cup_champions.clone(),
         manager_team_id: game.manager.team_id.clone(),
-        user_competition_id: game
-            .user_competition_index()
-            .map(|index| game.competitions[index].id.clone()),
+        user_competition_id: game.manager.team_id.as_deref().and_then(|club| {
+            let own = game.user_competition_index();
+            clubs_table_on_show(
+                club,
+                own.map(|index| &game.competitions[index]),
+                &game.competitions,
+                &game.edition_archive,
+            )
+            .map(|league| league.id.clone())
+        }),
         active_competition_ids: game.active_competition_ids.clone(),
         final_table_competition_ids: leagues_with_a_final_table(game),
     }

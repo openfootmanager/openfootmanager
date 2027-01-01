@@ -209,6 +209,43 @@ mod tests {
         assert!(league.transfer_rumours.is_empty());
     }
 
+    /// Given a manager whose club went up from the league that ended yesterday
+    /// When Tournaments asks which competition to open on, before and after the new season's first
+    /// match
+    /// Then it is the league the club finished in, and then the club's own
+    #[test]
+    fn tournaments_opens_on_the_league_a_promoted_club_finished_in() {
+        let mut game = the_morning_after();
+        let club = game.edition_archive[0].participant_ids[0].clone();
+        game.manager.team_id = Some(club.clone());
+        game.competitions[0]
+            .participant_ids
+            .retain(|id| *id != club);
+        game.competitions[0]
+            .standings
+            .retain(|row| row.team_id != club);
+        let mut above = League::new(
+            "br-d0".into(),
+            "br-d0".into(),
+            2034,
+            &[club, "rival".into()],
+        );
+        above.fixtures = vec![Fixture {
+            date: "2034-04-15".into(),
+            ..Default::default()
+        }];
+        game.competitions.insert(0, above);
+        let opens_on =
+            |game: &Game| query_competitions(game, &CompetitionsQuery {}).user_competition_id;
+
+        let before = opens_on(&game);
+        game.competitions[0].fixtures[0].status = FixtureStatus::Completed;
+        let after = opens_on(&game);
+
+        assert_eq!(before.as_deref(), Some("br-d1"));
+        assert_eq!(after.as_deref(), Some("br-d0"));
+    }
+
     /// Given a career with one league
     /// When the final table of another is asked for
     /// Then it is refused as an unknown competition

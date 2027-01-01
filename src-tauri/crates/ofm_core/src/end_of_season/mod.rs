@@ -21,7 +21,7 @@ pub(crate) use club_league::club_league_tables;
 pub use club_league::{club_league_table, club_league_table_in, followed_club, user_division};
 pub(crate) use competitions::{LAST_SUMMER_MONTH, draw_overdue_finals};
 use domain::league::{CompetitionFormat, FixtureStatus, League};
-pub use final_table::{FinalTable, final_table_on_show};
+pub use final_table::{FinalTable, clubs_table_on_show, final_table_on_show};
 pub use season_preview::{division_phase, division_tier};
 pub use staff_market::RETIRED_PLAYER_SCOUT_ID_PREFIX;
 pub(crate) use staff_market::offer_the_days_retirees;

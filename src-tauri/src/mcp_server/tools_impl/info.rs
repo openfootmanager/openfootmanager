@@ -15,6 +15,7 @@ use crate::mcp_server::tools_impl::helpers::{
 };
 use domain::league::{Fixture, FixtureStatus, League};
 use domain::player::PlayerAttributes;
+use ofm_core::end_of_season::clubs_table_on_show;
 use ofm_core::game::Game;
 use ofm_core::player_knowledge::{player_knowledge, PlayerKnowledge};
 use ofm_core::slices::scouted_report::query_scouted_report;
@@ -493,8 +494,10 @@ fn standings_of(state: &StateManager, competition_id: Option<&str>) -> Result<St
     let league = match competition_id {
         Some(id) => league_by_id(&game, id)?,
         None => {
-            own_club.ok_or("be.error.noTeamAssigned")?;
-            require_league(&game)?
+            let club = own_club.ok_or("be.error.noTeamAssigned")?;
+            let own = require_league(&game)?;
+            clubs_table_on_show(club, Some(own), &game.competitions, &game.edition_archive)
+                .unwrap_or(own)
         }
     };
     let final_table = crate::commands::slices::get_final_table_internal(state, &league.id)?;
@@ -757,6 +760,36 @@ mod competition_mirror_tests {
                 .contains("Last season's final table. The new season starts on 2025-06-22."),
             "{by_id}"
         );
+    }
+
+    /// Given a club that changed division the evening its league ended
+    /// When its agent asks for the table without naming a league
+    /// Then it is the final table of the league the club finished in, with the club's row marked
+    #[test]
+    fn the_own_standings_of_a_promoted_club_are_the_league_it_finished_in() {
+        let mut game = game_with_the_league_renewed();
+        game.competitions[0].participant_ids = vec!["beta".to_string(), "delta".to_string()];
+        game.competitions[0].standings = vec![
+            StandingEntry::new("beta".to_string()),
+            StandingEntry::new("delta".to_string()),
+        ];
+        let mut above = League::new(
+            "league0".to_string(),
+            "Top Division".to_string(),
+            2036,
+            &["alpha".to_string(), "gamma".to_string()],
+        );
+        above.fixtures = vec![scheduled("top-week", "2025-06-22", "alpha", "gamma")];
+        game.competitions.insert(0, above);
+        let app = McpTestApp::with_game(game);
+
+        let table = standings_of(&app.ctx.state_manager, None).unwrap();
+
+        assert_eq!(
+            (table.competition.as_str(), table.season),
+            ("First Division", 2035)
+        );
+        assert!(table.rows.iter().any(|row| row.is_your_team));
     }
 
     /// Given a league in the middle of its season
