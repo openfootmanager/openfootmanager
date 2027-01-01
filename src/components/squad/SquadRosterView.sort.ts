@@ -1,4 +1,4 @@
-import { calcAge, getPlayerOvr } from "../../lib/helpers";
+import { getPlayerOvr, shownAge } from "../../lib/helpers";
 import { naturalPositionOf } from "../../lib/positions";
 import { type SortValue, sortRows } from "../../lib/sortRows";
 import type { PlayerData } from "../../store/gameStore";
@@ -31,7 +31,7 @@ function squadSortValue(
         -getPlayerOvr(player),
       ];
     case "age":
-      return calcAge(player.date_of_birth);
+      return shownAge(player);
     case "condition":
       return player.condition;
     case "morale":

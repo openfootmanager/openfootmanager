@@ -568,6 +568,37 @@ describe("YouthAcademyTab", () => {
     expect(button).toHaveAttribute("aria-expanded", "false");
   });
 
+  /**
+   * Given two seniors the backend says may join the academy, aged 20 and 18 against their birth dates
+   * When the academy opens
+   * Then the younger is offered first, each with the age that was sent
+   */
+  it("offers the seniors youngest first by the age the backend sends", async () => {
+    const senior = (name: string, age: number, date_of_birth: string) =>
+      createPlayer({
+        id: name,
+        full_name: name,
+        age,
+        date_of_birth,
+        squad_role: "Senior",
+        youth_age_eligible: true,
+      });
+    const state = createGameState([
+      senior("Twenty", 20, "2009-01-01"),
+      senior("Eighteen", 18, "2006-01-01"),
+    ]);
+    mockedInvoke.mockImplementation(async (command: string) => {
+      if (command === "get_squad") return state.players;
+      if (command === "get_staff") return makeEmptyStaffSlice();
+      return state;
+    });
+
+    render(<YouthAcademyTab gameState={state} onSelectPlayer={vi.fn()} />);
+
+    const offered = await screen.findAllByText(/Age (18|20)$/);
+    expect(offered.map((line) => line.textContent?.match(/\d+$/)?.[0])).toEqual(["18", "20"]);
+  });
+
   // Regression (issue #250): the prospects list is rendered from the cached
   // get_squad fetch, which only refreshes on remount or when the game clock
   // advances. Promoting a player must patch that cache from the mutation

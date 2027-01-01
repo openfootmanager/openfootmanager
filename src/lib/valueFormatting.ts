@@ -1,6 +1,5 @@
 import i18n from "i18next";
 import { useSettingsStore, type AppSettings } from "../store/settingsStore";
-import { useGameStore } from "../store/gameStore";
 
 function getFormattingSettings(): {
   currency: ReturnType<typeof useSettingsStore.getState>["currency"];
@@ -14,49 +13,17 @@ function getFormattingSettings(): {
 }
 
 /**
- * Age as of the current in-game date (falls back to the real-world date when
- * no game is loaded). Previously hardcoded to `2026 - birth year`, which froze
- * every displayed age at the starting season as the game clock advanced.
+ * An age as the screens show and sort it. The backend works it out; where the date of birth could
+ * not be read this is NaN, which a sort leaves in place instead of ranking it first or last.
  */
-export function calcAge(dob: string): number {
-  const gameDate = useGameStore.getState().gameState?.clock?.current_date;
-  const asOfDate = gameDate ?? localDateIso();
-  return calcAgeOnDate(dob, asOfDate);
+export function shownAge(person: { age?: number | null }): number {
+  return person.age ?? Number.NaN;
 }
 
 /** The player's own calendar day as YYYY-MM-DD; `toISOString` is the UTC day, which near midnight is another one. */
 export function localDateIso(now: Date = new Date()): string {
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
-
-export function calcAgeOnDate(dob: string, asOfDate: string): number {
-  const birthDate = new Date(dob);
-  const currentDate = new Date(asOfDate);
-
-  if (Number.isNaN(birthDate.getTime())) {
-    // Naive year difference, mirroring the old fallback behavior
-    // (NaN in, NaN out) without re-entering calcAge.
-    return new Date().getUTCFullYear() - birthDate.getUTCFullYear();
-  }
-  if (Number.isNaN(currentDate.getTime())) {
-    // Valid DOB but unusable reference date: keep the birthday-aware
-    // logic, anchored to the real-world date.
-    return calcAgeOnDate(dob, new Date().toISOString().slice(0, 10));
-  }
-
-  let age = currentDate.getUTCFullYear() - birthDate.getUTCFullYear();
-  const birthMonth = birthDate.getUTCMonth();
-  const birthDay = birthDate.getUTCDate();
-
-  if (
-    currentDate.getUTCMonth() < birthMonth ||
-    (currentDate.getUTCMonth() === birthMonth && currentDate.getUTCDate() < birthDay)
-  ) {
-    age -= 1;
-  }
-
-  return age;
 }
 
 /**

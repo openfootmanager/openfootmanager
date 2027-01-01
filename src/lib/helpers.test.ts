@@ -5,14 +5,13 @@ import {
   formatDate,
   formatDateFull,
   formatDateShort,
-  calcAge,
   formatExactMoney,
   formatVal,
   formatWeeklyAmount,
   getPlayerOvr,
+  shownAge,
 } from "./helpers";
 import type { FixtureData, PlayerData } from "../store/gameStore";
-import { useGameStore, type GameStateData } from "../store/gameStore";
 import { useSettingsStore } from "../store/settingsStore";
 
 // ---------------------------------------------------------------------------
@@ -169,65 +168,17 @@ describe("getPlayerOvr", () => {
   });
 });
 
-describe("calcAge", () => {
-  // Regression: calcAge was hardcoded to `2026 - birth year`, so every
-  // displayed age froze at the starting season as the game clock advanced.
-  afterEach(() => {
-    useGameStore.getState().clearGame();
+describe("shownAge", () => {
+  /** Given an age the backend sent, when it is shown, then it is that age, a baby's 0 included. */
+  it("shows the age as it came", () => {
+    expect(shownAge({ age: 27 })).toBe(27);
+    expect(shownAge({ age: 0 })).toBe(0);
   });
 
-  it("ages players as the in-game clock advances across seasons", () => {
-    useGameStore.setState({
-      gameState: { clock: { current_date: "2026-08-01" } } as unknown as GameStateData,
-    });
-    expect(calcAge("1996-01-15")).toBe(30);
-
-    useGameStore.setState({
-      gameState: { clock: { current_date: "2028-08-01" } } as unknown as GameStateData,
-    });
-    expect(calcAge("1996-01-15")).toBe(32);
-  });
-
-  it("only increments after the birthday has passed", () => {
-    useGameStore.setState({
-      gameState: { clock: { current_date: "2027-05-01" } } as unknown as GameStateData,
-    });
-    expect(calcAge("2000-06-01")).toBe(26);
-
-    useGameStore.setState({
-      gameState: { clock: { current_date: "2027-06-02" } } as unknown as GameStateData,
-    });
-    expect(calcAge("2000-06-01")).toBe(27);
-  });
-
-  const ageOn = (today: string, dateOfBirth: string) => {
-    useGameStore.setState({
-      gameState: { clock: { current_date: today } } as unknown as GameStateData,
-    });
-    return calcAge(dateOfBirth);
-  };
-
-  /** Given a birthday today, when the age is shown, then the new age counts from the day itself. */
-  it("counts the birthday from its own day", () => {
-    expect(ageOn("2027-06-15", "2000-06-15")).toBe(27);
-  });
-
-  /** Given a birthday tomorrow, when the age is shown, then it is still the younger one. */
-  it("keeps the younger age on the eve of the birthday", () => {
-    expect(ageOn("2027-06-14", "2000-06-15")).toBe(26);
-  });
-
-  /** Given a birth on 29 February, when the year has none, then the age changes on 1 March. */
-  it("ages someone born on 29 February on 1 March in a common year", () => {
-    expect(ageOn("2027-02-28", "2000-02-29")).toBe(26);
-    expect(ageOn("2027-03-01", "2000-02-29")).toBe(27);
-    expect(ageOn("2028-02-29", "2000-02-29")).toBe(28);
-  });
-
-  /** Given a birth date nobody can read or none, when the age is shown, then it is no number. */
-  it("gives no number for a birth date that cannot be read", () => {
-    expect(ageOn("2027-06-15", "garbage")).toBeNaN();
-    expect(ageOn("2027-06-15", "")).toBeNaN();
+  /** Given a birth date the backend could not read, when the age is shown, then it is no number. */
+  it("gives no number where there is no age", () => {
+    expect(shownAge({ age: null })).toBeNaN();
+    expect(shownAge({})).toBeNaN();
   });
 });
 

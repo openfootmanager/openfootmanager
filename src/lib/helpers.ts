@@ -29,7 +29,6 @@ export {
   getContractYearsRemaining,
 } from "./contractUtils";
 export {
-  calcAge,
   formatExactMoney,
   formatFigureOrRange,
   formatMarketValue,
@@ -38,4 +37,5 @@ export {
   formatWeeklyAmount,
   formatWeeklyWage,
   formatWeeklyWageOrRange,
+  shownAge,
 } from "./valueFormatting";

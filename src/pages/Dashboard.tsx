@@ -230,6 +230,7 @@ export default function Dashboard({
     openPlayerId !== null && !gameState?.players.some((player) => player.id === openPlayerId)
       ? openPlayerId
       : null,
+    gameState?.clock.current_date ?? null,
   );
 
   if (!gameState) {

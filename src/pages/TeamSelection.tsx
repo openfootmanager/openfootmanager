@@ -12,7 +12,7 @@ import MissedDaysBar from "../components/MissedDaysBar";
 import SimulationDialog from "../components/teamSelection/SimulationDialog";
 import TeamSelectionStepper from "../components/teamSelection/TeamSelectionStepper";
 import { Button, ThemeToggle } from "../components/ui";
-import { calcAgeOnDate } from "../lib/valueFormatting";
+import { shownAge } from "../lib/valueFormatting";
 import { useGameStore } from "../store/gameStore";
 import { useTeamSelection } from "./useTeamSelection";
 
@@ -60,7 +60,6 @@ export default function TeamSelection() {
   }
 
   const activeLeague = leagueGroups.find((group) => group.id === activeLeagueId) ?? null;
-  const today = gameState.clock.current_date;
   let manageLabel = t("teamSelect.manageNone");
   if (isConfirming) manageLabel = t("teamSelect.confirming");
   else if (selectedTeam) manageLabel = t("teamSelect.manage", { name: selectedTeam.short_name });
@@ -161,7 +160,7 @@ export default function TeamSelection() {
             competitions={competitions}
             ageOf={(playerId) => {
               const player = playersById.get(playerId);
-              return player ? calcAgeOnDate(player.date_of_birth, today) : null;
+              return player ? shownAge(player) : null;
             }}
             boardPreview={
               selectedTeam ? (

@@ -15,7 +15,7 @@ vi.mock("../../hooks/useRatingTiers", async () => {
 });
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
-describe("TeamProfileRosterCard condition", () => {
+describe("TeamProfileRosterCard", () => {
   /**
    * Given the manager's own squad, with players at 72% and 30%: tiring and exhausted to the backend
    * When the roster is listed
@@ -39,5 +39,20 @@ describe("TeamProfileRosterCard condition", () => {
       screen.getByTestId(`team-profile-roster-${id}`).querySelector(`[style*="width: ${width}%"]`);
     expect(fillOf("tiring", 72)).toHaveClass("bg-tone-fair-solid");
     expect(fillOf("spent", 30)).toHaveClass("bg-tone-low-solid");
+  });
+
+  /** Given a player of 31 to the backend, when the roster is listed, then his row shows 31. */
+  it("shows the age the backend sends", () => {
+    render(
+      <TeamProfileRosterCard
+        roster={[createPlayer({ age: 31, date_of_birth: "2008-01-01" })]}
+        knowledgeOf={() => ({ kind: "own" })}
+        isOwnTeam
+        locale="en"
+        t={i18n.t}
+      />,
+    );
+
+    expect(screen.getByRole("cell", { name: "31" })).toBeInTheDocument();
   });
 });

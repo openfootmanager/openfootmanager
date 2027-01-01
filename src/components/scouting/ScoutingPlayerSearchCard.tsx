@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { countryName } from "../../lib/countries";
-import { calcAge, formatMarketValue, getTeamName } from "../../lib/helpers";
+import { formatMarketValue, getTeamName, shownAge } from "../../lib/helpers";
 import { naturalPositionOf } from "../../lib/positions";
 import type { PlayerSortKey, PlayersPageQuery } from "../../services/playersService";
 import type { GamePlayerData, TeamData } from "../../store/gameStore";
@@ -250,7 +250,7 @@ export default function ScoutingPlayerSearchCard({
                       <td className="py-2 px-1">
                         <PlayerPositionBadge position={naturalPositionOf(player)} />
                       </td>
-                      <td className="py-2 px-1 text-fg-muted">{calcAge(player.date_of_birth)}</td>
+                      <td className="py-2 px-1 text-fg-muted">{shownAge(player)}</td>
                       <td className="py-2 px-1 text-fg-muted text-caption truncate max-w-[120px]">
                         {team}
                       </td>

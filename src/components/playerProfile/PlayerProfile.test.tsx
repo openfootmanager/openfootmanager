@@ -72,14 +72,14 @@ describe("PlayerProfile contract surfaces", () => {
   });
 
   /**
-   * Given a player born on 10 March 2000 and a game date of 1 August 2030
+   * Given a player the backend says is 30, with a birth date and a game date that would not make 30
    * When the profile opens
-   * Then it shows age 30
+   * Then it shows age 30: the age is the backend's, never worked out here
    */
-  it("shows the age on the game's current date", () => {
-    const player = createPlayer({ date_of_birth: "2000-03-10" });
+  it("shows the age the backend sends", () => {
+    const player = createPlayer({ date_of_birth: "2000-03-10", age: 30 });
     const state = createGameState(player);
-    state.clock = { ...state.clock, current_date: "2030-08-01T00:00:00Z" };
+    state.clock = { ...state.clock, current_date: "2040-08-01T00:00:00Z" };
 
     render(<PlayerProfile player={player} gameState={state} isOwnClub />);
 
@@ -97,24 +97,6 @@ describe("PlayerProfile contract surfaces", () => {
     render(<PlayerProfile player={player} gameState={createGameState(player)} isOwnClub />);
 
     expect(screen.queryByRole("button", { name: "Back" })).not.toBeInTheDocument();
-  });
-
-  /**
-   * Given the same player the day before and the day after his birthday in 2031
-   * When the profile opens on each date
-   * Then it shows 30, then 31
-   */
-  it.each([
-    { date: "2031-03-09T00:00:00Z", age: 30 },
-    { date: "2031-03-10T00:00:00Z", age: 31 },
-  ])("changes the age when the birthday passes ($date)", ({ date, age }) => {
-    const player = createPlayer({ date_of_birth: "2000-03-10" });
-    const state = createGameState(player);
-    state.clock = { ...state.clock, current_date: date };
-
-    render(<PlayerProfile player={player} gameState={state} isOwnClub />);
-
-    expect(screen.getByText(`Age ${age}`)).toBeInTheDocument();
   });
 
   it("puts the date, risk and wage in Details and the years left on the Contract tab", () => {
