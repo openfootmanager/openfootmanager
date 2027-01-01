@@ -221,21 +221,17 @@ export default function GenerationStep({
       {/* History depth */}
       <div className="rounded-xl border border-gray-200 bg-white p-3 text-sm dark:border-navy-600 dark:bg-navy-700/60">
         <div className="flex items-start justify-between gap-3">
-          <div>
-            <p
-              id={historyDepthLabelId}
-              className="font-heading font-bold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400"
-            >
-              {t("worldSelect.historyDepth.label")}
-            </p>
-            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {t("worldSelect.historyDepth.hint")}
-            </p>
-          </div>
+          <p
+            id={historyDepthLabelId}
+            className="font-heading font-bold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400"
+          >
+            {t("worldSelect.historyDepth.label")}
+          </p>
           <span className="rounded-full bg-accent-500/10 px-2 py-0.5 text-[10px] font-heading font-bold uppercase tracking-[0.18em] text-accent-600 dark:text-accent-300 flex-shrink-0">
             {t("worldSelect.historyDepth.applied", { count: historyDepthYears })}
           </span>
         </div>
+        <p className="mt-1 text-xs text-fg-muted">{t("worldSelect.historyDepth.hint")}</p>
 
         <div
           role="radiogroup"
