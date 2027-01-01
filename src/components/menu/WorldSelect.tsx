@@ -121,6 +121,9 @@ export default function GenerationStep({
   const historyDepthLabelId = useId();
 
   const hasActiveDatabases = activePackages.some((p) => p.packageType === "database");
+  // A package's world is given the seasons its author did not write, like any other.
+  const packageHistory = historyDepthYears > 0 ? "hybrid" : "reference";
+  const history = hasActiveDatabases ? packageHistory : "generated";
 
   // Coverage totals across active database packages
   const dbPackages = activePackages.filter((p) => p.packageType === "database");
@@ -136,7 +139,10 @@ export default function GenerationStep({
           <button
             type="button"
             onClick={onBack}
-            className="text-gray-400 hover:text-gray-700 dark:hover:text-white transition-colors p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-navy-600"
+            // Leaving would not stop the world being built: it would open over whatever came next.
+            disabled={isStarting}
+            aria-label={t("common.back")}
+            className="text-gray-400 enabled:hover:text-gray-700 dark:enabled:hover:text-white transition-colors p-1 rounded-lg enabled:hover:bg-gray-100 dark:enabled:hover:bg-navy-600 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
@@ -147,8 +153,9 @@ export default function GenerationStep({
         <button
           type="button"
           onClick={onClose}
+          disabled={isStarting}
           aria-label={t("common.close")}
-          className="text-gray-400 hover:text-gray-700 dark:hover:text-white transition-colors p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-navy-600"
+          className="text-gray-400 enabled:hover:text-gray-700 dark:enabled:hover:text-white transition-colors p-1 rounded-lg enabled:hover:bg-gray-100 dark:enabled:hover:bg-navy-600 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <X className="w-5 h-5" />
         </button>
@@ -166,21 +173,14 @@ export default function GenerationStep({
             {startYear}
           </span>
           <span className="rounded-full bg-primary-500/10 px-2 py-0.5 text-[10px] font-heading font-bold uppercase tracking-[0.18em] text-fg-muted">
-            {hasActiveDatabases
-              ? t("worldSelect.historyMode.reference")
-              : t("worldSelect.historyMode.generated")}
+            {t(`worldSelect.historyMode.${history}`)}
           </span>
         </div>
         <p className="mt-2 text-xs uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400">
-          {hasActiveDatabases
-            ? t(`worldSelect.summary.${startPhase}.reference`, {
-                year: startYear,
-                count: historyDepthYears,
-              })
-            : t(`worldSelect.summary.${startPhase}.generated`, {
-                year: startYear,
-                count: historyDepthYears,
-              })}
+          {t(`worldSelect.summary.${startPhase}.${history}`, {
+            year: startYear,
+            count: historyDepthYears,
+          })}
         </p>
       </div>
 
@@ -218,60 +218,58 @@ export default function GenerationStep({
         </div>
       )}
 
-      {/* History depth — only for random world */}
-      {!hasActiveDatabases && (
-        <div className="rounded-xl border border-gray-200 bg-white p-3 text-sm dark:border-navy-600 dark:bg-navy-700/60">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p
-                id={historyDepthLabelId}
-                className="font-heading font-bold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400"
-              >
-                {t("worldSelect.historyDepth.label")}
-              </p>
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                {t("worldSelect.historyDepth.hint")}
-              </p>
-            </div>
-            <span className="rounded-full bg-accent-500/10 px-2 py-0.5 text-[10px] font-heading font-bold uppercase tracking-[0.18em] text-accent-600 dark:text-accent-300 flex-shrink-0">
-              {t("worldSelect.historyDepth.applied", { count: historyDepthYears })}
-            </span>
+      {/* History depth */}
+      <div className="rounded-xl border border-gray-200 bg-white p-3 text-sm dark:border-navy-600 dark:bg-navy-700/60">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p
+              id={historyDepthLabelId}
+              className="font-heading font-bold uppercase tracking-[0.18em] text-gray-500 dark:text-gray-400"
+            >
+              {t("worldSelect.historyDepth.label")}
+            </p>
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              {t("worldSelect.historyDepth.hint")}
+            </p>
           </div>
-
-          <div
-            role="radiogroup"
-            aria-labelledby={historyDepthLabelId}
-            className="mt-3 grid grid-cols-2 gap-2"
-          >
-            {HISTORY_DEPTH_OPTIONS.map((value) => {
-              const selected = historyDepthYears === value;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  onClick={() => onChangeHistoryDepthYears(value)}
-                  className={`${choiceContrast(selected)} rounded-xl border px-3 py-3 text-left transition-all ${
-                    selected
-                      ? "border-primary-500 bg-primary-50 text-selected ring-1 ring-primary-400/30 dark:border-primary-500 dark:bg-primary-500/10"
-                      : "border-gray-200 bg-gray-50 text-gray-700 hover:border-gray-300 dark:border-navy-600 dark:bg-navy-800 dark:text-gray-200 dark:hover:border-navy-500"
-                  }`}
-                >
-                  <span className="block font-heading font-bold uppercase tracking-wide">
-                    {historyDepthOptionLabel(t, value)}
-                  </span>
-                  {value === 12 && (
-                    <span className="block text-[10px] font-heading font-bold uppercase tracking-[0.2em] text-fg-muted mt-0.5">
-                      {t("worldSelect.historyDepth.recommended")}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+          <span className="rounded-full bg-accent-500/10 px-2 py-0.5 text-[10px] font-heading font-bold uppercase tracking-[0.18em] text-accent-600 dark:text-accent-300 flex-shrink-0">
+            {t("worldSelect.historyDepth.applied", { count: historyDepthYears })}
+          </span>
         </div>
-      )}
+
+        <div
+          role="radiogroup"
+          aria-labelledby={historyDepthLabelId}
+          className="mt-3 grid grid-cols-2 gap-2"
+        >
+          {HISTORY_DEPTH_OPTIONS.map((value) => {
+            const selected = historyDepthYears === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                onClick={() => onChangeHistoryDepthYears(value)}
+                className={`${choiceContrast(selected)} rounded-xl border px-3 py-3 text-left transition-all ${
+                  selected
+                    ? "border-primary-500 bg-primary-50 text-selected ring-1 ring-primary-400/30 dark:border-primary-500 dark:bg-primary-500/10"
+                    : "border-gray-200 bg-gray-50 text-gray-700 hover:border-gray-300 dark:border-navy-600 dark:bg-navy-800 dark:text-gray-200 dark:hover:border-navy-500"
+                }`}
+              >
+                <span className="block font-heading font-bold uppercase tracking-wide">
+                  {historyDepthOptionLabel(t, value)}
+                </span>
+                {value === 12 && (
+                  <span className="block text-[10px] font-heading font-bold uppercase tracking-[0.2em] text-fg-muted mt-0.5">
+                    {t("worldSelect.historyDepth.recommended")}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       <MissedDaysBar ref={showPastDays} label={t("worldSelect.playingPastSeasons")} />
 

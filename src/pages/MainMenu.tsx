@@ -200,7 +200,7 @@ export default function MainMenu() {
   const [isLoadingSaves, setIsLoadingSaves] = useState(false);
   const latestListing = useRef(0);
   const [loadingSaveId, setLoadingSaveId] = useState<string | null>(null);
-  // Closing the list, or the world screen, takes its bar away while the days go on being played.
+  // Closing the list takes its bar away while the days go on being played.
   const missedDays = useMissedDaysBar();
   const pastDays = useMissedDaysBar();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);

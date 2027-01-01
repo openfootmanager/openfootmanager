@@ -89,10 +89,29 @@ describe("GenerationStep (WorldSelect)", () => {
     expect(onChangeHistoryDepthYears).toHaveBeenCalledWith(6);
   });
 
-  it("hides history depth selector and shows coverage section when database packages are active", () => {
-    render(<GenerationStep {...baseProps} startPhase="seasonStart" activePackages={[dbPackage]} />);
+  /**
+   * Given an active database package, whose world is given the history its author did not write
+   * When the world screen is shown with 24 seasons of history, and then with none
+   * Then the choice is there, and the summary tells a world with added history from one without
+   */
+  it("lets the player choose the history of a package's world", () => {
+    const { rerender } = render(
+      <GenerationStep {...baseProps} startPhase="seasonStart" activePackages={[dbPackage]} />,
+    );
 
     expect(screen.getByText("generation.coverage")).toBeInTheDocument();
-    expect(screen.queryByText("worldSelect.historyDepth.label")).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "worldSelect.historyDepth.option:24" })).toBeChecked();
+    expect(screen.getByText("worldSelect.summary.seasonStart.hybrid")).toBeInTheDocument();
+
+    rerender(
+      <GenerationStep
+        {...baseProps}
+        startPhase="seasonStart"
+        historyDepthYears={0}
+        activePackages={[dbPackage]}
+      />,
+    );
+
+    expect(screen.getByText("worldSelect.summary.seasonStart.reference")).toBeInTheDocument();
   });
 });

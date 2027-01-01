@@ -150,22 +150,23 @@ describe("MainMenu while a world is built", () => {
   });
 
   /**
-   * Given a world being built, with part of its past played
-   * When the world screen is closed and opened again
-   * Then the bar is where it was
+   * Given a world being built, which would open over a career loaded in the meantime
+   * When the player tries to go back or close the world screen
+   * Then the screen stays, and can be left again once the world could not be built
    */
-  it("keeps the count while the world screen is closed", async () => {
+  it("cannot be left while the world is built", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     const backend = await startAGame();
-    backend.playDays({ days_played: 90, days: 360 });
+    const close = screen.getByRole("button", { name: ptBR.common.close });
+    const back = screen.getByRole("button", { name: ptBR.common.back });
 
-    fireEvent.click(screen.getByRole("button", { name: ptBR.common.close }));
-    expect(screen.queryByRole("progressbar")).toBeNull();
-    await goToTheWorldScreen();
+    expect(close).toBeDisabled();
+    expect(back).toBeDisabled();
 
-    expect(await screen.findByRole("progressbar", { name: LABEL })).toHaveAttribute(
-      "aria-valuenow",
-      "25",
-    );
+    await backend.refuse("be.error.createManager.invalidStartPhase");
+
+    await waitFor(() => expect(close).toBeEnabled());
+    expect(back).toBeEnabled();
   });
 
   /**
