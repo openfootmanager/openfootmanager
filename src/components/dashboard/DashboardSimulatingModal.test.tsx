@@ -25,6 +25,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, params?: Record<string, string | number>) => {
       if (key === "match.shootout.shootoutScore") return `Penalties: ${params?.h} - ${params?.a}`;
+      if (key === "dashboard.digestNoMatch") return `Days without a match: ${params?.days}`;
       return key;
     },
     i18n: { language: game.language },
@@ -232,6 +233,36 @@ describe("DashboardSimulatingModal attention-event stop", () => {
     expect(onResume).toHaveBeenCalledOnce();
 
     fireEvent.click(screen.getByText("dashboard.digestClose"));
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+});
+
+describe("DashboardSimulatingModal skip without a match", () => {
+  /**
+   * Given a skip that ended after some days without a match
+   * When its digest is drawn
+   * Then it says how many days it was told, not that it is match day, and he can skip on or close
+   */
+  it("says how many days passed and offers to skip on", () => {
+    const onSkipOn = vi.fn();
+    const onDismiss = vi.fn();
+    render(
+      <DashboardSimulatingModal
+        digestEntries={[entryWith([])]}
+        stopReason={{ kind: "no_match", days: 47 }}
+        onSkipOn={onSkipOn}
+        onDismiss={onDismiss}
+      />,
+    );
+
+    expect(screen.getByText("Days without a match: 47")).toBeInTheDocument();
+    expect(screen.queryByText("dashboard.digestMatchDay")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "continueMenu.skipToMatchDay" }));
+    expect(onSkipOn).toHaveBeenCalledOnce();
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "dashboard.digestClose" }));
     expect(onDismiss).toHaveBeenCalledOnce();
   });
 });

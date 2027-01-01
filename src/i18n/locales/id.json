@@ -189,6 +189,7 @@
     "digestSimulating": "Memproses...",
     "digestMatchDay": "Hari Pertandingan",
     "digestMatchDayDesc": "Pertandingan siap dimainkan.",
+    "digestNoMatch": "Hari berlalu tanpa pertandingan: {{days}}",
     "matchModeMenu": "Pilih mode pertandingan",
     "digestReturnHome": "Kembali ke Beranda",
     "digestBlocked": "Perlu Tindakan",

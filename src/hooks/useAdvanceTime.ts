@@ -43,6 +43,8 @@ export interface AdvanceTimeState {
   resumeDigest: () => void;
   /** Re-run the flow that hit a mid-advance blocker ("Continue Anyway"). */
   resumeAfterBlocker: () => void;
+  /** Skip on towards the match day, from where a skip ended without one. */
+  skipOn: () => void;
 }
 
 export function useAdvanceTime(
@@ -269,8 +271,10 @@ export function useAdvanceTime(
       } else if (result.action === "blocked") {
         stopReason = { kind: "blocked", blockers: result.blockers };
       } else {
-        // "arrived": the skip landed on the user's match day.
-        stopReason = { kind: "match_day" };
+        stopReason =
+          result.reached_match_day === false
+            ? { kind: "no_match", days: result.days_skipped }
+            : { kind: "match_day" };
       }
       showStaticDigest(merged, stopReason);
     } catch (err) {
@@ -285,6 +289,17 @@ export function useAdvanceTime(
   const doSkipToMatchDay = (options?: { append?: boolean }) => {
     resumeAfterBlockerRef.current = () => void doSkipToMatchDay({ append: true });
     return runMultiDayAdvance(skipToMatchDay, "doSkipToMatchDay", options);
+  };
+
+  // The backend takes a skip's first day as confirmed, so a blocker that came up on the last day of
+  // the one before is asked about here, in the digest that is already open.
+  const skipOn = async () => {
+    const blockers = await checkBlockingActions("skipOn");
+    if (blockers.length > 0) {
+      showStaticDigest(digestEntriesRef.current, { kind: "blocked", blockers });
+      return;
+    }
+    void doSkipToMatchDay({ append: true });
   };
 
   return {
@@ -309,5 +324,6 @@ export function useAdvanceTime(
     dismissDigest,
     resumeDigest: () => runStreamingDigest({ resume: true }),
     resumeAfterBlocker: () => resumeAfterBlockerRef.current(),
+    skipOn: () => void skipOn(),
   };
 }

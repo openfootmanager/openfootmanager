@@ -10,6 +10,8 @@ export type { DigestEntry } from "../components/dashboard/advanceRecap";
 
 export type DigestStopReason =
   | { kind: "match_day" }
+  /** A skip to the match day went as far as one goes and met no match in `days` days. */
+  | { kind: "no_match"; days: number }
   | { kind: "blocked"; blockers: TimeBlocker[] }
   | { kind: "event"; events: AttentionEventKind[] }
   | { kind: "fired" }
