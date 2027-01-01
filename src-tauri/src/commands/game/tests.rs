@@ -11,6 +11,7 @@ use super::{
     build_game_from_world_data, game_clock_for_world, StartupOptions,
     DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
 };
+use domain::date::Moment;
 use domain::news::NewsCategory;
 use ofm_core::career::{begin_career, CareerScope, StartPhase};
 
@@ -86,7 +87,7 @@ fn historical_snapshot_startup_preserves_league_news_history_and_stats() {
     let (game, stats_state) = build_game_from_world_data(clock, manager, &startup_options, world);
 
     assert_eq!(
-        game.clock.start_date.to_rfc3339(),
+        Moment::from(game.clock.start_date).to_rfc3339_offset(),
         "2031-07-01T00:00:00+00:00"
     );
     assert_eq!(

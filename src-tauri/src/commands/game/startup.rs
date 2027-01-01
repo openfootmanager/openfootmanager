@@ -5,8 +5,9 @@
 //! the validated shape everything after this point may rely on, and
 //! `normalize_startup_options` is the only bridge between them.
 
-use chrono::{Datelike, Duration, Utc};
+use std::time::SystemTime;
 
+use domain::date::{Day, Moment};
 use ofm_core::career::{StartPhase, MID_SEASON_DAYS};
 use ofm_core::world::{start_date_for_year, MIN_START_YEAR};
 
@@ -50,7 +51,10 @@ pub(super) struct StartupOptions {
 }
 
 fn default_start_year() -> i32 {
-    chrono::Utc::now().year().max(MIN_START_YEAR)
+    Moment::from(SystemTime::now())
+        .day()
+        .year()
+        .max(MIN_START_YEAR)
 }
 
 fn default_history_depth_years() -> u32 {
@@ -60,11 +64,11 @@ fn default_history_depth_years() -> u32 {
 pub(super) fn current_date_for_phase(
     start_year: i32,
     start_phase: StartPhase,
-) -> Result<chrono::DateTime<Utc>, String> {
-    let start_date: chrono::DateTime<Utc> = start_date_for_year(start_year)?.into();
+) -> Result<Moment, String> {
+    let start_date = start_date_for_year(start_year)?;
     Ok(match start_phase {
         StartPhase::SeasonStart => start_date,
-        StartPhase::MidSeason => start_date + Duration::days(MID_SEASON_DAYS),
+        StartPhase::MidSeason => start_date.add_days(MID_SEASON_DAYS),
     })
 }
 
@@ -107,10 +111,7 @@ pub(crate) fn manager_identity(
 
 /// The translation key of what is wrong with a manager's date of birth on the day a career opens,
 /// or `None` when it will do. The one rule: `start_new_game` and the create-manager form both ask it.
-pub(super) fn manager_age_error(
-    birth_date: chrono::NaiveDate,
-    opening: chrono::NaiveDate,
-) -> Option<&'static str> {
+pub(super) fn manager_age_error(birth_date: Day, opening: Day) -> Option<&'static str> {
     let age = domain::age::age_between(birth_date, opening);
     if age < MANAGER_MINIMUM_AGE {
         Some("be.error.createManager.minAge")
@@ -125,10 +126,10 @@ pub(super) fn manager_age_error(
 /// `start_new_game` builds, which a historical snapshot sets itself. This is the last word; the
 /// form can only check the generated-world date (`manager_dob_error`).
 pub(super) fn check_manager_age(
-    birth_date: chrono::NaiveDate,
+    birth_date: Day,
     clock: &ofm_core::clock::GameClock,
 ) -> Result<(), String> {
-    match manager_age_error(birth_date, clock.current_date.date_naive()) {
+    match manager_age_error(birth_date, clock.today()) {
         Some(key) => Err(key.to_string()),
         None => Ok(()),
     }
@@ -146,8 +147,8 @@ pub(super) fn manager_dob_error(
 ) -> Result<Option<String>, String> {
     let start_phase = StartPhase::parse(start_phase)
         .ok_or_else(|| "be.error.createManager.invalidStartPhase".to_string())?;
-    let opening = current_date_for_phase(start_year, start_phase)?.date_naive();
-    let Ok(birth_date) = chrono::NaiveDate::parse_from_str(dob, "%Y-%m-%d") else {
+    let opening = current_date_for_phase(start_year, start_phase)?.day();
+    let Some(birth_date) = Day::parse_lenient(dob) else {
         return Ok(Some("be.error.createManager.invalidDobFormat".to_string()));
     };
     Ok(manager_age_error(birth_date, opening).map(str::to_string))
@@ -368,14 +369,13 @@ mod tests {
 
     #[test]
     fn normalize_startup_options_defaults_to_current_year_and_season_start() {
-        use chrono::Datelike;
-
+        let this_year = || Moment::from(SystemTime::now()).day().year();
         // Bracket the call rather than reading the clock a second time
-        // afterwards: `default_start_year` has its own `Utc::now()`, so a run
+        // afterwards: `default_start_year` reads it itself, so a run
         // that straddles a UTC new year would otherwise fail with no defect.
-        let before = chrono::Utc::now().year();
+        let before = this_year();
         let options = normalize_startup_options(None).unwrap();
-        let after = chrono::Utc::now().year();
+        let after = this_year();
 
         // Defaulting still means "today", not the floor — a fresh career should
         // open in the current year even though historical years are now legal.
@@ -418,11 +418,9 @@ mod tests {
 
     #[test]
     fn start_date_for_historical_world_cup_year_opens_in_june() {
-        use chrono::Datelike;
-
-        let start: chrono::DateTime<Utc> = start_date_for_year(1962)
+        let start = start_date_for_year(1962)
             .expect("1962 is a valid start year")
-            .into();
+            .day();
 
         assert_eq!(start.year(), 1962);
         assert_eq!(start.month(), 6);
@@ -489,15 +487,18 @@ mod tests {
     fn current_date_for_midseason_phase_is_after_start_date() {
         let current_date = current_date_for_phase(2032, StartPhase::MidSeason).unwrap();
 
-        assert_eq!(current_date.to_rfc3339(), "2032-10-29T00:00:00+00:00");
+        assert_eq!(
+            current_date.to_rfc3339_offset(),
+            "2032-10-29T00:00:00+00:00"
+        );
     }
 
     #[test]
     fn age_on_date_uses_selected_start_year() {
-        let birth_date = chrono::NaiveDate::from_ymd_opt(2008, 1, 1).unwrap();
+        let birth_date = Day::from_ymd(2008, 1, 1).unwrap();
         let reference_date = current_date_for_phase(2038, StartPhase::SeasonStart)
             .unwrap()
-            .date_naive();
+            .day();
 
         assert_eq!(
             i64::from(domain::age::age_between(birth_date, reference_date)),
@@ -587,13 +588,13 @@ mod tests {
 
     #[test]
     fn age_on_date_changes_between_season_start_and_midseason() {
-        let birth_date = chrono::NaiveDate::from_ymd_opt(2008, 8, 1).unwrap();
+        let birth_date = Day::from_ymd(2008, 8, 1).unwrap();
         let season_start = current_date_for_phase(2038, StartPhase::SeasonStart)
             .unwrap()
-            .date_naive();
+            .day();
         let midseason = current_date_for_phase(2038, StartPhase::MidSeason)
             .unwrap()
-            .date_naive();
+            .day();
 
         assert_eq!(
             i64::from(domain::age::age_between(birth_date, season_start)),
@@ -615,11 +616,10 @@ mod tests {
         let world = make_historical_snapshot_world();
         let reference_date = game_clock_for_world(&startup_options, &world.metadata)
             .unwrap()
-            .current_date
-            .date_naive();
-        let birth_date = chrono::NaiveDate::from_ymd_opt(2001, 12, 15).unwrap();
+            .today();
+        let birth_date = Day::from_ymd(2001, 12, 15).unwrap();
 
-        assert_eq!(reference_date.to_string(), "2031-11-20");
+        assert_eq!(reference_date.to_iso(), "2031-11-20");
         assert_eq!(
             i64::from(domain::age::age_between(birth_date, reference_date)),
             29
@@ -642,8 +642,8 @@ mod tests {
         };
         let world = make_historical_snapshot_world();
         let clock = game_clock_for_world(&startup_options, &world.metadata).unwrap();
-        let too_young = chrono::NaiveDate::from_ymd_opt(2001, 12, 15).unwrap();
-        let just_old_enough = chrono::NaiveDate::from_ymd_opt(2001, 11, 20).unwrap();
+        let too_young = Day::from_ymd(2001, 12, 15).unwrap();
+        let just_old_enough = Day::from_ymd(2001, 11, 20).unwrap();
 
         assert_eq!(
             check_manager_age(too_young, &clock),
@@ -701,7 +701,7 @@ mod tests {
         refresh_game_context(&mut game);
 
         assert_eq!(
-            game.clock.start_date.to_rfc3339(),
+            Moment::from(game.clock.start_date).to_rfc3339_offset(),
             "2032-07-01T00:00:00+00:00"
         );
         assert_eq!(game.league.as_ref().map(|league| league.season), Some(2032));

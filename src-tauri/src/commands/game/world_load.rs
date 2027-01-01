@@ -10,7 +10,7 @@
 //! the generator should look for definition files, and nothing outside this
 //! module asks.
 
-use chrono::Utc;
+use domain::date::Moment;
 use log::warn;
 
 use ofm_core::clock::GameClock;
@@ -232,8 +232,7 @@ pub(super) fn game_clock_for_world(
         ofm_core::generator::WorldDataKind::HistoricalSnapshot => metadata
             .snapshot_date
             .as_deref()
-            .and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
-            .map(|value| value.with_timezone(&Utc))
+            .and_then(Moment::parse_rfc3339)
             .unwrap_or(current_date_for_phase(
                 start_year,
                 startup_options.start_phase,
@@ -241,7 +240,8 @@ pub(super) fn game_clock_for_world(
         ofm_core::generator::WorldDataKind::RosterBaseline => {
             current_date_for_phase(startup_options.start_year, startup_options.start_phase)?
         }
-    };
+    }
+    .into();
     Ok(clock)
 }
 

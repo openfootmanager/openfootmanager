@@ -265,15 +265,13 @@ fn take_or_create_manager(
         }
         return Ok(existing);
     }
-    let reference_date = game_clock_for_world(startup_options, &world.metadata)?
-        .current_date
-        .date_naive();
-    let dob = reference_date - chrono::Duration::days(45 * 365);
+    let reference_date = game_clock_for_world(startup_options, &world.metadata)?.today();
+    let dob = reference_date.add_days(-45 * 365);
     Ok(Manager::new(
         "mgr_user".to_string(),
         named.first_name,
         named.last_name,
-        dob.format("%Y-%m-%d").to_string(),
+        dob.to_iso(),
         named.nationality,
     ))
 }
