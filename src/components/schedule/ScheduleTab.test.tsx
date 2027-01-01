@@ -407,7 +407,7 @@ describe("ScheduleTab", () => {
     ).toBeInTheDocument();
   });
 
-  /** Given the active competition, when standings open, then the rows are in the order they came. */
+  /** Given the chosen competition, when standings open, then the rows are in the order they came. */
   it.each(tableOrderCases())(
     "shows a table that came with $arrival",
     async ({ standings, order }) => {

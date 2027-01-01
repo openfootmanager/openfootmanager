@@ -105,16 +105,16 @@ export function resultsKey(gameState: Pick<GameStateData, "competitions" | "leag
  * matches, which are the player's whether he follows their competition or not: that is
  * `getClubFixtures`.
  */
-export function getActiveCompetitions(
+export function getFollowedCompetitions(
   gameState: Pick<GameStateData, "competitions" | "league" | "followed_competition_ids">,
 ): LeagueData[] {
   const competitions = getAllCompetitions(gameState);
-  const activeIds = gameState.followed_competition_ids ?? [];
-  if (activeIds.length === 0) {
+  const followedIds = gameState.followed_competition_ids ?? [];
+  if (followedIds.length === 0) {
     return competitions;
   }
 
-  return competitions.filter((competition) => activeIds.includes(competition.id));
+  return competitions.filter((competition) => followedIds.includes(competition.id));
 }
 
 /**

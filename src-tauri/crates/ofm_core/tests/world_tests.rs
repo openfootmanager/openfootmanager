@@ -340,8 +340,8 @@ fn league_of<'a>(game: &'a Game, team_id: &str) -> &'a League {
 ///       competition it plays in reaches South America (the test world's shared continental cup
 ///       takes the top clubs only), so Brazil's league and Brazil's region are both outside it
 /// When the manager takes a job at a Brazilian club
-/// Then the new club's league is in the active scope, as it would be had the career begun there:
-///      its competition and its region both enter it (#1569)
+/// Then the new club's league is followed, as it would be had the career begun there: its
+///      competition and its region both are (#1569)
 #[test]
 fn a_job_in_another_region_brings_the_new_clubs_league_into_scope() {
     let mut game = production_world(2035, "eng-39");
@@ -362,13 +362,13 @@ fn a_job_in_another_region_brings_the_new_clubs_league_into_scope() {
     let date = game.clock.current_date.format("%Y-%m-%d").to_string();
     ofm_core::job_offers::switch_manager_team(&mut game, "br-00", &date).expect("br-00 is vacant");
 
-    assert!(game.competition_in_active_scope(league_of(&game, "br-00")));
+    assert!(game.follows_competition(league_of(&game, "br-00")));
 }
 
 /// Given the same English career, and the Brazilian club's league listing it in its table but not
 ///       among its participants (a club `resolve_simulation_scope` counts as the league's own)
 /// When the manager takes a job at that club
-/// Then the league is in the active scope: a job decides which competitions are the club's by the
+/// Then the league is followed: a job decides which competitions are the club's by the
 ///      rule a career's start does
 #[test]
 fn a_job_brings_in_a_league_that_lists_the_club_only_in_its_table() {
@@ -395,7 +395,7 @@ fn a_job_brings_in_a_league_that_lists_the_club_only_in_its_table() {
     let date = game.clock.current_date.format("%Y-%m-%d").to_string();
     ofm_core::job_offers::switch_manager_team(&mut game, "br-00", &date).expect("br-00 is vacant");
 
-    assert!(game.competition_in_active_scope(by_competition_id(&game, &brazil_league)));
+    assert!(game.follows_competition(by_competition_id(&game, &brazil_league)));
 }
 
 /// Given a career whose scope filters nothing (both lists empty: every competition and region is

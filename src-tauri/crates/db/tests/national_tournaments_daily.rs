@@ -12,7 +12,7 @@ use ofm_core::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-fn tournament_game(active: bool) -> Game {
+fn tournament_game(followed: bool) -> Game {
     let start = Utc.with_ymd_and_hms(2033, 2, 1, 12, 0, 0).unwrap();
     let manager = Manager::new(
         "manager".into(),
@@ -70,14 +70,14 @@ fn tournament_game(active: bool) -> Game {
         },
     );
     cup.region_id = Some("europe".into());
-    if active {
+    if followed {
         game.followed_competition_ids = vec![cup.id.clone()];
         game.followed_region_ids = vec!["europe".into()];
     } else {
         game.followed_competition_ids = vec!["unrelated-league".into()];
         game.followed_region_ids = vec!["south-america".into()];
     }
-    assert_eq!(game.competition_in_active_scope(&cup), active);
+    assert_eq!(game.follows_competition(&cup), followed);
     assert!(!ofm_core::world_cup::is_world_cup_competition(&cup));
     game.competitions.push(cup);
     game
@@ -121,8 +121,8 @@ fn assert_fresh_load_keeps_tournament(game: &Game) -> Game {
     loaded
 }
 
-fn play_tournament_on_its_days(active: bool, live_day: bool) {
-    let mut game = tournament_game(active);
+fn play_tournament_on_its_days(followed: bool, live_day: bool) {
+    let mut game = tournament_game(followed);
     let first_player = game.players[0].id.clone();
     let world_cup_state = serde_json::to_value((
         &game.world_history.world_cup_champions,
@@ -285,31 +285,31 @@ fn play_tournament_on_its_days(active: bool, live_day: bool) {
     assert_fresh_load_keeps_tournament(&game);
 }
 
-/// Given an active continental national tournament, when normal days advance through groups and
-/// knockouts, then every match plays once on its day and fresh loads repair nothing.
+/// Given a continental national tournament the career follows, when normal days advance through
+/// groups and knockouts, then every match plays once on its day and fresh loads repair nothing.
 #[test]
-fn an_active_continental_tournament_plays_on_normal_days() {
+fn a_followed_continental_tournament_plays_on_normal_days() {
     play_tournament_on_its_days(true, false);
 }
 
-/// Given an inactive continental national tournament, when normal days advance through groups and
-/// knockouts, then scope cannot strand it and fresh loads repair nothing.
+/// Given a continental national tournament nobody follows, when normal days advance through groups
+/// and knockouts, then scope cannot strand it and fresh loads repair nothing.
 #[test]
-fn an_inactive_continental_tournament_plays_on_normal_days() {
+fn an_unfollowed_continental_tournament_plays_on_normal_days() {
     play_tournament_on_its_days(false, false);
 }
 
-/// Given an active continental national tournament, when the player's live match days finish,
-/// then groups and knockouts play once on their days and fresh loads repair nothing.
+/// Given a continental national tournament the career follows, when the player's live match days
+/// finish, then groups and knockouts play once on their days and fresh loads repair nothing.
 #[test]
-fn an_active_continental_tournament_plays_on_live_match_days() {
+fn a_followed_continental_tournament_plays_on_live_match_days() {
     play_tournament_on_its_days(true, true);
 }
 
-/// Given an inactive continental national tournament, when the player's live match days finish,
+/// Given a continental national tournament nobody follows, when the player's live match days finish,
 /// then scope cannot strand its groups or knockouts and fresh loads repair nothing.
 #[test]
-fn an_inactive_continental_tournament_plays_on_live_match_days() {
+fn an_unfollowed_continental_tournament_plays_on_live_match_days() {
     play_tournament_on_its_days(false, true);
 }
 
@@ -709,7 +709,8 @@ fn a_normal_day_settles_competing_national_tournaments() {
     finish_collision_day(false);
 }
 
-/// Given the same collision outside active scope, When a live club match day finishes,
+/// Given the same collision in tournaments the career does not follow, When a live club match day
+/// finishes,
 /// Then the national fixture and wear invariants match the normal day and survive reload.
 #[test]
 fn a_live_day_settles_competing_national_tournaments() {

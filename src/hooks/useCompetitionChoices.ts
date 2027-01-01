@@ -13,9 +13,9 @@ interface CompetitionChoices {
   /** The backend's answer, or null until the first one arrives and after a failure. */
   competitionsView: CompetitionsView | null;
   userTeamId: string | null;
-  activeIds: string[];
+  followedIds: string[];
   /** The competitions the career follows and those of the manager's club. */
-  activeCompetitions: LeagueData[];
+  shownCompetitions: LeagueData[];
   /** Those, and every other with a result or a final table to read. */
   selectableCompetitions: LeagueData[];
 }
@@ -56,14 +56,14 @@ export function useCompetitionChoices(gameState: GameStateData): CompetitionChoi
     ? competitionsView.manager_team_id
     : gameState.manager.team_id;
   const allCompetitions = competitionsView?.competitions ?? getAllCompetitions(gameState);
-  const activeIds =
+  const followedIds =
     competitionsView?.followed_competition_ids ?? gameState.followed_competition_ids ?? [];
-  const activeCompetitions = competitionsOnShow(allCompetitions, activeIds, userTeamId ?? null);
+  const shownCompetitions = competitionsOnShow(allCompetitions, followedIds, userTeamId ?? null);
   const selectableCompetitions = includingPlayedCompetitions(
-    activeCompetitions,
+    shownCompetitions,
     allCompetitions,
     competitionsView?.final_table_competition_ids,
   );
 
-  return { competitionsView, userTeamId, activeIds, activeCompetitions, selectableCompetitions };
+  return { competitionsView, userTeamId, followedIds, shownCompetitions, selectableCompetitions };
 }

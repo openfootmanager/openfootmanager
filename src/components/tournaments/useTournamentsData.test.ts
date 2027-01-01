@@ -191,7 +191,7 @@ describe("useTournamentsData", () => {
 
     const { result } = renderHook(() => useTournamentsData(gameState()));
 
-    await waitFor(() => expect(result.current.activeCompetitions).toEqual(cupFirst));
+    await waitFor(() => expect(result.current.shownCompetitions).toEqual(cupFirst));
     expect(result.current.league?.id).toBe("cup");
   });
 
@@ -285,7 +285,7 @@ describe("useTournamentsData", () => {
     rerender({ state: gameState({ competitions }) });
 
     await waitFor(() => expect(result.current.userTeamId).toBe("team-1"));
-    expect(result.current.activeCompetitions.map((shown) => shown.id)).toContain("league-2");
+    expect(result.current.shownCompetitions.map((shown) => shown.id)).toContain("league-2");
   });
 
   /**
@@ -313,7 +313,7 @@ describe("useTournamentsData", () => {
     rerender({ state: gameState({ competitions, followed_competition_ids: ["league-1"] }) });
 
     await waitFor(() => expect(result.current.userTeamId).toBe("team-1"));
-    expect(result.current.activeCompetitions.map((shown) => shown.id)).toContain("league-2");
+    expect(result.current.shownCompetitions.map((shown) => shown.id)).toContain("league-2");
   });
 
   // An empty active list means "no filter applied yet", not "nothing active" —
@@ -328,7 +328,7 @@ describe("useTournamentsData", () => {
       ),
     );
 
-    expect(result.current.activeCompetitions.map((c) => c.id)).toEqual(["a", "b"]);
+    expect(result.current.shownCompetitions.map((c) => c.id)).toEqual(["a", "b"]);
   });
 
   it("shows only the competitions listed as active", () => {
@@ -341,7 +341,7 @@ describe("useTournamentsData", () => {
       ),
     );
 
-    expect(result.current.activeCompetitions.map((c) => c.id)).toEqual(["b"]);
+    expect(result.current.shownCompetitions.map((c) => c.id)).toEqual(["b"]);
   });
 
   /**
@@ -363,7 +363,7 @@ describe("useTournamentsData", () => {
       ),
     );
 
-    expect(result.current.activeCompetitions.map((c) => c.id)).toEqual(["cup", "league"]);
+    expect(result.current.shownCompetitions.map((c) => c.id)).toEqual(["cup", "league"]);
     expect(result.current.league?.id).toBe("league");
   });
 
@@ -385,7 +385,7 @@ describe("useTournamentsData", () => {
     expect(result.current.league?.id).toBe("league");
   });
 
-  it("falls back to the first active competition when the club is in none", () => {
+  it("falls back to the first followed competition when the club is in none", () => {
     const { result } = renderHook(() =>
       useTournamentsData(
         gameState({

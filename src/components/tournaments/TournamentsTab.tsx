@@ -46,7 +46,7 @@ export default function TournamentsTab({
     userTeamId,
     seasonContext,
     isPreseason,
-    activeCompetitions,
+    shownCompetitions,
     selectableCompetitions,
     setSelectedCompetitionId,
     league,
@@ -134,7 +134,7 @@ export default function TournamentsTab({
       <TournamentsLeagueHeader
         league={shown}
         selectedCompetitionId={league.id}
-        activeCompetitions={selectableCompetitions}
+        selectableCompetitions={selectableCompetitions}
         onSelectCompetition={setSelectedCompetitionId}
         participantCount={participantCount}
         progress={progress}
@@ -162,10 +162,10 @@ export default function TournamentsTab({
         />
       )}
 
-      {view === "overview" && activeCompetitions.length > 1 && (
+      {view === "overview" && shownCompetitions.length > 1 && (
         <div className="mt-5">
           <CompetitionsOverview
-            competitions={activeCompetitions}
+            competitions={shownCompetitions}
             userTeamId={userTeamId}
             onSelect={setSelectedCompetitionId}
           />

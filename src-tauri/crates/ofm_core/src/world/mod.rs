@@ -73,8 +73,8 @@ fn infer_team_region_id(team: &domain::team::Team) -> String {
     infer_region_id(&team.country)
 }
 
-/// The regions `competition` needs in the active scope to be followed: its own, for a
-/// domestic or regional competition, and any it names.
+/// The regions that must be followed for `competition` to be: its own, for a domestic or
+/// regional competition, and any it names.
 pub(crate) fn competition_required_region_ids(competition: &League) -> Vec<String> {
     let mut region_ids = competition.required_region_ids.clone();
     if matches!(

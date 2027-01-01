@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { GameStateData, LeagueData, TeamData } from "../store/gameStore";
-import { getActiveCompetitions } from "../lib/helpers";
+import { getFollowedCompetitions } from "../lib/helpers";
 import { useCareerStart } from "./useCareerStart";
 import { useTeamSelectionRatings } from "./useTeamSelectionRatings";
 import { competitionDisplayName } from "../lib/competitionName";
@@ -50,7 +50,7 @@ export function useTeamSelection({
   });
   const { clubRatings, getTeamAvgOvr } = useTeamSelectionRatings(gameState);
   const competitions = useMemo(
-    () => (gameState ? sortCompetitions(getActiveCompetitions(gameState)) : []),
+    () => (gameState ? sortCompetitions(getFollowedCompetitions(gameState)) : []),
     [gameState],
   );
 

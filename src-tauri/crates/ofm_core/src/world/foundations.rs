@@ -456,7 +456,7 @@ mod tests {
             vec![],
             vec![],
         );
-        // A non-empty active scope so staging registers the tournament as active.
+        // The career follows something, so staging has to add the tournament for it to be followed.
         game.followed_competition_ids = vec!["dummy".to_string()];
 
         ensure_international_windows(&mut game, &Default::default());
@@ -468,7 +468,7 @@ mod tests {
             .expect("a World Cup summer career stages the tournament");
         assert!(
             game.followed_competition_ids.contains(&world_cup.id),
-            "the World Cup is surfaced in the active scope"
+            "the career follows the World Cup it stages"
         );
         assert!(
             game.news
@@ -950,7 +950,7 @@ mod tests {
 
         game.competitions = vec![domestic.clone(), continental.clone()];
 
-        let (active_regions, active_competitions) = resolve_simulation_scope(
+        let (followed_regions, followed_competitions) = resolve_simulation_scope(
             &game,
             "team1",
             Some(vec!["south-america".to_string()]),
@@ -959,11 +959,11 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            active_regions,
+            followed_regions,
             vec!["europe".to_string(), "south-america".to_string()]
         );
         assert_eq!(
-            active_competitions,
+            followed_competitions,
             vec![domestic.id.clone(), continental.id.clone()]
         );
     }
@@ -1008,7 +1008,7 @@ mod tests {
 
         game.competitions = vec![home.clone(), standings_only.clone()];
 
-        let (active_regions, active_competitions) = resolve_simulation_scope(
+        let (followed_regions, followed_competitions) = resolve_simulation_scope(
             &game,
             "team1",
             Some(vec!["south-america".to_string()]),
@@ -1017,11 +1017,11 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            active_competitions,
+            followed_competitions,
             vec![home.id.clone(), standings_only.id.clone()]
         );
         assert_eq!(
-            active_regions,
+            followed_regions,
             vec!["europe".to_string(), "south-america".to_string()]
         );
     }
@@ -1042,11 +1042,11 @@ mod tests {
         domestic.priority = 0;
         game.competitions = vec![domestic.clone()];
 
-        let (active_regions, active_competitions) =
+        let (followed_regions, followed_competitions) =
             resolve_simulation_scope(&game, "team1", None, None).unwrap();
 
-        assert_eq!(active_regions, vec!["south-america".to_string()]);
-        assert_eq!(active_competitions, vec![domestic.id.clone()]);
+        assert_eq!(followed_regions, vec!["south-america".to_string()]);
+        assert_eq!(followed_competitions, vec![domestic.id.clone()]);
     }
 
     /// A test world needs the *shapes* that break — two-tier pyramids, a

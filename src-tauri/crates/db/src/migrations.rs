@@ -101,7 +101,7 @@ pub(crate) const MIGRATIONS: &[(&str, &str)] = &[
     ("v027_available_staff_market_activity.sql", include_str!("sql/v027_available_staff_market_activity.sql")),
     // V28: Persist optional local media paths for teams and players
     ("v028_entity_media.sql", include_str!("sql/v028_entity_media.sql")),
-    // V29: Save metadata for world package versions and active simulation scope
+    // V29: Save metadata for world package versions and what the career follows
     ("v029_competition_save_metadata.sql", include_str!("sql/v029_competition_save_metadata.sql")),
     // V30: Persist multi-competition and national-team state
     ("v030_competitions_and_national_teams.sql", include_str!("sql/v030_competitions_and_national_teams.sql")),

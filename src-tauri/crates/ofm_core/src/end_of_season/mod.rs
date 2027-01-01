@@ -414,7 +414,7 @@ pub(crate) fn ladder_rungs(game: &Game) -> Vec<(u32, &League)> {
 /// it between divisions, and when the user takes a job at another club. Otherwise the club's own
 /// matches would make no news, and the schedule screen would leave them out.
 ///
-/// A competition is followed only when its regions are too (`Game::competition_in_active_scope`), so
+/// A competition is followed only when its regions are too (`Game::follows_competition`), so
 /// each of the club's competitions brings the regions it needs, as `resolve_simulation_scope` has it
 /// at the career's start (#1569). An empty list follows everything and is left empty.
 pub fn refresh_user_competition_scope(game: &mut Game) {
