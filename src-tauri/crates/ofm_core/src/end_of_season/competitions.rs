@@ -244,9 +244,8 @@ fn finish_world_cup_cycle(game: &mut Game, year: i32) -> WorldCupCycle {
         // out; settle whatever remains (the last matchday, the playoff) so the
         // field is derived from a finished campaign, not a truncated one.
         // Seeded per year so a reloaded save settles to the same field.
-        crate::world_cup::settle_outstanding_qualifying(game);
         let host = crate::world_cup::host_for_year(game, year);
-        crate::world_cup::qualified_field_from_game(
+        crate::world_cup::field_of_outstanding_qualifying(
             game,
             crate::world_cup::FORMAT_48.field,
             host.as_deref(),
@@ -666,6 +665,72 @@ mod tests {
             3,
         );
         game.competitions.push(campaign);
+    }
+
+    /// Eleven players for each of the four entrants of [`add_unfinished_qualifying`].
+    fn add_entrants_squads(game: &mut Game) {
+        for code in ["ES", "FR", "DE", "ENG"] {
+            let id = format!("nt-{}", code.to_lowercase());
+            let eleven =
+                crate::test_support::natural_eleven(&format!("entrant-{code}-"), "abroad", 70);
+            let mut team =
+                domain::national_team::NationalTeam::new(id.clone(), id, code.to_string(), None);
+            team.squad_player_ids = eleven.iter().map(|player| player.id.clone()).collect();
+            game.national_teams.push(team);
+            game.players.extend(eleven);
+        }
+    }
+
+    /// Condition, fitness, morale and days out of each of the entrants' players.
+    fn entrants_state(game: &Game) -> Vec<(u8, u8, u8, Option<u32>)> {
+        let entrants = game.players.iter().filter(|p| p.id.starts_with("entrant-"));
+        entrants
+            .map(|p| {
+                let days_out = p.injury.as_ref().map(|injury| injury.days_remaining);
+                (p.condition, p.fitness, p.morale, days_out)
+            })
+            .collect()
+    }
+
+    /// Given a season that ends in December with three days of qualifiers left for March
+    /// When the season end plays them to draw the finals
+    /// Then the players are as they were, and the rankings are those of matches played in March.
+    #[test]
+    fn qualifiers_settled_before_their_day_do_not_reach_the_players() {
+        let mut game = brazil_in_december();
+        add_unfinished_qualifying(&mut game);
+        add_entrants_squads(&mut game);
+        let before = entrants_state(&game);
+        assert_eq!(before.len(), 44);
+        let mut in_march = game.clone();
+        for date in ["2030-03-24", "2030-03-27", "2030-03-30"] {
+            crate::world_cup::process_world_cup_fixtures_due(&mut in_march, date);
+        }
+        assert_ne!(entrants_state(&in_march), before, "the matches are played");
+
+        renew(&mut game, 2029, "2029-12-05");
+
+        assert_eq!(entrants_state(&game), before);
+        let rankings = |game: &Game| {
+            ["ES", "FR", "DE", "ENG"].map(|code| game.world_history.ranking_points(code))
+        };
+        assert_eq!(rankings(&game), rankings(&in_march));
+    }
+
+    /// Given qualifiers on 24 March, today, and on the two matchdays after it
+    /// When the finals are drawn today
+    /// Then the players carry today's match and neither of the other two.
+    #[test]
+    fn a_qualifier_on_the_day_of_the_draw_still_tires_its_players() {
+        let mut game = calendar_game(at(2030, 3, 24));
+        add_unfinished_qualifying(&mut game);
+        add_entrants_squads(&mut game);
+        let mut only_today = game.clone();
+        crate::world_cup::process_world_cup_fixtures_due(&mut only_today, "2030-03-24");
+
+        draw_finals(&mut game, 2030, &HashSet::new());
+
+        assert_eq!(entrants_state(&game), entrants_state(&only_today));
     }
 
     /// Given a manager whose league ends on 5 December and opens again on 3 January

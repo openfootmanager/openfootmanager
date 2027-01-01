@@ -6,6 +6,7 @@
 mod daily_policy;
 mod playoffs;
 mod publication;
+mod settling;
 pub(crate) use daily_policy::after_matches as apply_world_cup_match_policies;
 pub use daily_policy::world_cup_champion;
 #[cfg(test)]
@@ -14,6 +15,9 @@ pub(crate) use playoffs::stage_world_cup_playoff_if_ready;
 use playoffs::{
     announce_inter_confed_playoff, decided_playoff_winners, resolve_inter_confed_playoff,
 };
+pub(crate) use settling::field_of_outstanding_qualifying;
+#[cfg(test)]
+use settling::settle_outstanding_qualifying;
 
 use std::cell::LazyCell;
 use std::collections::{BTreeMap, HashMap};
@@ -1196,43 +1200,6 @@ fn rank_confederation_finishers(groups: Vec<Vec<StandingEntry>>) -> Vec<String> 
         .flat_map(sort_standings)
         .map(|entry| nation_code_of_national_team(&entry.team_id))
         .collect()
-}
-
-/// Fast-forward every World Cup qualifying and playoff fixture still scheduled
-/// when the cup-summer rollover arrives. Club seasons can finish in mid-May,
-/// before the campaign's June dates play out, and the finals field must be
-/// derived from a *finished* campaign — so the outstanding international dates
-/// are settled here, through the ordinary fixture processor (results, group
-/// tables, the playoff bracket, rankings, and news all land as if those days
-/// had been played), rather than dropped with the retired competitions.
-///
-/// Runs to a fixpoint because settling can itself add fixtures: completing the
-/// groups stages the playoff, and completing its preliminaries seeds the
-/// finals.
-pub fn settle_outstanding_qualifying(game: &mut Game) {
-    // Each pass drains one generation of fixtures — the groups, then the
-    // playoff preliminaries its completion stages, then the finals — so four
-    // passes always reach quiescence; the bound is just a hard stop.
-    for _ in 0..4 {
-        let mut dates: Vec<String> = game
-            .competitions
-            .iter()
-            .filter(|competition| {
-                is_world_cup_qualifying(competition) || is_world_cup_playoff(competition)
-            })
-            .flat_map(|competition| competition.fixtures.iter())
-            .filter(|fixture| fixture.status == FixtureStatus::Scheduled)
-            .map(|fixture| fixture.date.clone())
-            .collect();
-        if dates.is_empty() {
-            return;
-        }
-        dates.sort();
-        dates.dedup();
-        for date in dates {
-            process_world_cup_fixtures_due(game, &date);
-        }
-    }
 }
 
 /// Sorted final standings of every qualifying group, keyed by confederation.
