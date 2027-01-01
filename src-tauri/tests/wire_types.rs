@@ -143,18 +143,48 @@ fn export_wire_types(out_dir: &Path) -> Result<(), String> {
     export_game_rules(out_dir)
 }
 
-/// The limits a screen checks before it asks, so a field or an option never allows what the backend
-/// then refuses.
+/// The game's rules a screen needs at hand: the limits it checks before it asks, so a field or an
+/// option never allows what the backend then refuses, and the priorities that stop an advance.
 fn export_game_rules(dir: &Path) -> Result<(), String> {
     use ofm_core::contracts::MAX_CONTRACT_YEARS;
     use ofm_core::transfers::{MAX_LOAN_DAYS, MIN_LOAN_DAYS};
+    let attention = attention_priorities(dir)?;
     let output = format!(
         "// Generated from the game's rules.\n\
          export const MIN_LOAN_DAYS = {MIN_LOAN_DAYS};\n\
          export const MAX_LOAN_DAYS = {MAX_LOAN_DAYS};\n\
-         export const MAX_CONTRACT_YEARS = {MAX_CONTRACT_YEARS};\n"
+         export const MAX_CONTRACT_YEARS = {MAX_CONTRACT_YEARS};\n\
+         export const ATTENTION_PRIORITIES = {attention:?} as const;\n"
     );
     std::fs::write(dir.join("GameRules.ts"), output).map_err(|e| e.to_string())
+}
+
+/// The names an exported enum is written by, read from its file, so any case conversion or rename
+/// is in them.
+fn exported_names(dir: &Path, ty: &str) -> Result<Vec<String>, String> {
+    let file = std::fs::read_to_string(dir.join(format!("{ty}.ts"))).map_err(|e| e.to_string())?;
+    let union = file
+        .split_once(&format!("export type {ty} = "))
+        .and_then(|(_, body)| body.trim().strip_suffix(';'))
+        .ok_or_else(|| format!("Missing {ty} declaration"))?;
+    union
+        .split('|')
+        .map(|v| serde_json::from_str::<String>(v.trim()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("{ty}: {e}"))
+}
+
+/// The message priorities the backend stops an advance for, by the names the screens know them by.
+fn attention_priorities(dir: &Path) -> Result<Vec<String>, String> {
+    let mut names = Vec::new();
+    for name in exported_names(dir, "MessagePriority")? {
+        let priority: domain::message::MessagePriority =
+            serde_json::from_value(name.clone().into()).map_err(|e| e.to_string())?;
+        if priority.needs_attention() {
+            names.push(name);
+        }
+    }
+    Ok(names)
 }
 
 fn export_package_rules(dir: &Path) -> Result<(), String> {
@@ -176,18 +206,7 @@ fn export_package_rules(dir: &Path) -> Result<(), String> {
         ("KIT_PATTERNS", "KitPattern"),
         ("FOOT_OPTIONS", "Footedness"),
     ] {
-        // Read the serialized names, including any case conversions and renames.
-        let file =
-            std::fs::read_to_string(dir.join(format!("{ty}.ts"))).map_err(|e| e.to_string())?;
-        let union = file
-            .split_once(&format!("export type {ty} = "))
-            .and_then(|(_, body)| body.trim().strip_suffix(';'))
-            .ok_or_else(|| format!("Missing {ty} declaration"))?;
-        let values = union
-            .split('|')
-            .map(|v| serde_json::from_str::<String>(v.trim()))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| format!("{ty}: {e}"))?;
+        let values = exported_names(dir, ty)?;
         output.push_str(&format!("export const {name} = {values:?} as const;\n"));
     }
     output.push_str(&format!(
