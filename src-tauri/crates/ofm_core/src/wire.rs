@@ -348,6 +348,8 @@ pub(crate) struct ReaderCompetition<'a> {
     /// Every region that has to be followed for this competition to be: those it names, and its
     /// own when it is domestic or regional.
     needed_region_ids: Vec<String>,
+    /// Whether its current edition has not started, is running or is finished.
+    edition_status: crate::end_of_season::EditionStatus,
 }
 
 pub(crate) fn competitions_for_reader<S: Serializer>(
@@ -366,6 +368,7 @@ pub(crate) fn competitions_for_reader<S: Serializer>(
             league: ReaderLeague::of(league, &view),
             zones,
             needed_region_ids: crate::world::competition_required_region_ids(league),
+            edition_status: crate::end_of_season::edition_status(league),
         })?;
     }
     seq.end()
@@ -958,6 +961,45 @@ mod tests {
                 serde_json::json!(["europe", "south-america"]),
             ]
         );
+    }
+
+    /// Given a friendly cup whose one tie has been played, and a league with a match to come
+    /// When the game is written for the screens
+    /// Then each says where its edition stands: the cup is finished, the league has not started
+    #[test]
+    fn a_competition_tells_a_screen_where_its_edition_stands() {
+        let competition = |id: &str, format, status| League {
+            id: id.into(),
+            rules: domain::league::CompetitionRules {
+                format,
+                ..Default::default()
+            },
+            fixtures: vec![Fixture {
+                status,
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let mut game = world();
+        game.competitions = vec![
+            competition(
+                "friendly-cup",
+                domain::league::CompetitionFormat::Knockout,
+                domain::league::FixtureStatus::Completed,
+            ),
+            competition(
+                "league",
+                domain::league::CompetitionFormat::LeagueTable,
+                domain::league::FixtureStatus::Scheduled,
+            ),
+        ];
+        game.competitions[0].fixtures[0].competition =
+            domain::league::FixtureCompetition::FriendlyCup;
+
+        let sent = serde_json::to_value(&game).unwrap();
+
+        assert_eq!(sent["competitions"][0]["edition_status"], "finished");
+        assert_eq!(sent["competitions"][1]["edition_status"], "not_started");
     }
 
     fn record_contracts(player: &mut Player) {

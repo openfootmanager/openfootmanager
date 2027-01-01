@@ -3,6 +3,7 @@ import type { TrainingGroup } from "./generated/TrainingGroup";
 import type { TrainingIntensity } from "./generated/TrainingIntensity";
 import type { TrainingSchedule } from "./generated/TrainingSchedule";
 import type { ContractRenewalStateData, PlayerMovementEntry } from "./contractTypes";
+import type { EditionStatus } from "./generated/EditionStatus";
 import type { TableZones } from "./generated/TableZones";
 
 export type {
@@ -713,6 +714,8 @@ export interface LeagueData {
   zones?: TableZones;
   /** Every region that has to be followed for this one to be. Absent on the legacy mirror. */
   needed_region_ids?: string[];
+  /** Where its current edition stands. Absent on the legacy mirror. */
+  edition_status?: EditionStatus;
   season_start_month?: number;
   season_start_day?: number;
   /** Where finishing places lead (a continental cup, promotion); read by the backend only. */

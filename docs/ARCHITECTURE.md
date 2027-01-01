@@ -209,6 +209,12 @@ omits `managerWinRate` in that case. A played season without a win still has a r
 Each match in the `results` of an advance (`AdvanceMatchResult`) carries `user_result`: `win`, `draw`
 or `loss` for the user's club, a shootout decided, or null for a match it did not play.
 
+Each competition in a `Game` sent to the screens carries `edition_status` (`not_started`, `running`
+or `finished`, `ofm_core::end_of_season::EditionStatus`), worked out as it is written and never
+saved: a league by its league matches, anything else by every match it has, friendly cups and World
+Cup qualifying included. `get_competitions_view` carries it too, and the overview in Tournaments
+shows it. `Game.league`, the legacy mirror, has none.
+
 ### Game Lifecycle Commands
 
 | Command | Parameters | Returns | Description |
@@ -392,7 +398,7 @@ or `loss` for the user's club, a shootout decided, or null for a match it did no
 |---------|-----------|---------|-------------|
 | `get_players_page` | query (search, position filters, age, rating and value bounds, `in_budget`, scope, team, status, sort, page, page size) | `PlayersPage` | One page of the players list with the total and counts by status. Wage, rating and value are shown only as far as the club knows them, and a rating bound treats an unknown rating as failing it. A stranger's value, or that of a player whose report is out of date, is a range (`market_value` to `market_value_to`, `ofm_core::player_knowledge::VisibleValue`), because the exact one tells his rating; the value bounds, `in_budget` and the sort by value read that range |
 | `get_teams_directory` | query (`search`) | `TeamsDirectory` | Every club as a card, grouped by region and league, filtered by name or city |
-| `get_competitions_view` | query (`{}`) | `CompetitionsView` | Every competition, with the club, national team and scorer names its screens need, the World Cup champions, the active competitions, `user_competition_id` (the competition to open on: the session's choice, or the league the club finished in while that league shows its final table, or null when no competition lists the club) and `final_table_competition_ids` (the leagues `get_final_table` has an answer for) |
+| `get_competitions_view` | query (`{}`) | `CompetitionsView` | Every competition, with the club, national team and scorer names its screens need, the World Cup champions, the active competitions, `user_competition_id` (the competition Tournaments and Schedule open on: the session's choice, or the league the club finished in while that league shows its final table, or null when no competition lists the club) and `final_table_competition_ids` (the leagues `get_final_table` has an answer for) |
 | `get_final_table` | competition_id | `FinalTableView` or null | A league's final table from the day its season ended until its new one has a result (`ofm_core::end_of_season::final_table_on_show`): the league with last season's number, clubs, table and matches (without reports), the places whose clubs changed division, the names of its scorers and the new season's first day. Null when the league shows its own table. Tournaments and Schedule ask it. An unknown competition id is `be.error.competitionNotFound` |
 | `get_schedule` | query (`competition_id`) | `ScheduleSlice` | One competition's fixtures grouped into past and upcoming matchdays, and the date of the user's next match. An unknown competition id is `be.error.competitionNotFound` |
 | `get_match_report` | career_token, competition_id, fixture_id | `NamedMatchReport` or null | One match's statistics and events (`report`), and the names of the players in it who have retired since (`retired_player_names`, by player id): `Game` no longer has them. The game sent to the screens holds the reports of the user's own matches only (`ofm_core::wire`), so the round digest asks for each other match it lists, and Schedule and Tournaments for the match whose score is opened. Null for a match with no report. A match of a finished season is found too, since Tournaments shows one until the new season starts. An unknown competition is `be.error.competitionNotFound`, an unknown match `be.error.liveMatch.fixtureNotFound`, and a replaced career `be.error.careerChanged` |
