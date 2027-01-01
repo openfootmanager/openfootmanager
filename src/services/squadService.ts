@@ -55,6 +55,8 @@ export interface SquadFitness {
   exhausted_count: number;
   /** Players below 25. */
   critical_count: number;
+  /** What the staff say about these figures, as loudly as their inbox message; null for nothing. */
+  warning: "Warning" | "Critical" | null;
   /** Every player of the club by id, the injured and the academy included. */
   statuses: Record<string, ConditionStatus>;
 }

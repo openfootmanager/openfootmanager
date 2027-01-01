@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import { useGameStore, type GameStateData } from "../store/gameStore";
 import { useSettingsStore } from "../store/settingsStore";
+import type { MatchOutcome } from "../store/generated/MatchOutcome";
 import type {
   MatchSnapshot,
   MatchEvent,
@@ -41,6 +42,7 @@ interface FinishLiveMatchResponse {
   game: GameStateData;
   round_summary?: RoundSummary | null;
   cup_round_summaries?: CupRoundSummary[];
+  user_result?: MatchOutcome | null;
   /** Whether the board sacked the manager on the day this match ended. */
   fired: boolean;
 }
@@ -65,6 +67,7 @@ export default function MatchSimulation() {
   const [isModeKnown, setIsModeKnown] = useState(Boolean(routeState?.mode));
   const [roundSummary, setRoundSummary] = useState<RoundSummary | null>(null);
   const [cupRoundSummaries, setCupRoundSummaries] = useState<CupRoundSummary[]>([]);
+  const [userResult, setUserResult] = useState<MatchOutcome | null>(null);
   const [hasFinalizedMatch, setHasFinalizedMatch] = useState(false);
   const [preferredSpeed, setPreferredSpeed] = useState<"slow" | "normal" | "fast">("normal");
   const [hasUserOverriddenSpeed, setHasUserOverriddenSpeed] = useState(false);
@@ -289,6 +292,7 @@ export default function MatchSimulation() {
       if (response.fired) announceSacking(response.game);
       setRoundSummary(response.round_summary ?? null);
       setCupRoundSummaries(response.cup_round_summaries ?? []);
+      setUserResult(response.user_result ?? null);
       setHasFinalizedMatch(true);
       return true;
     } catch (err) {
@@ -474,6 +478,7 @@ export default function MatchSimulation() {
           snapshot={snapshot}
           gameState={gameState}
           userSide={userSide}
+          userResult={userResult}
           isSpectator={isSpectator}
           importantEvents={importantEvents}
           onContinue={handlePostMatchContinue}
@@ -487,7 +492,7 @@ export default function MatchSimulation() {
           snapshot={snapshot}
           gameState={gameState}
           currentFixture={currentFixture}
-          userSide={userSide}
+          userResult={userResult}
           roundSummary={roundSummary}
           cupRoundSummaries={cupRoundSummaries}
           onPressConference={handlePressConference}
@@ -503,6 +508,7 @@ export default function MatchSimulation() {
           snapshot={snapshot}
           gameState={gameState}
           userSide={userSide}
+          userResult={userResult}
           onFinish={handleFinishMatch}
           onGameUpdate={setGameState}
         />

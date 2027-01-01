@@ -526,6 +526,7 @@
     "overallRatingTier": "Gesamtstärke {{value}}, Stufe {{tier}}",
     "namedRating": "{{name}} {{value}}",
     "namedRatingTier": "{{name}} {{value}}, Stufe {{tier}}",
+    "potentialTier": "Potenzial der Stufe {{tier}}",
     "listViewLabel": "Anzeigen als",
     "listViewTable": "Tabelle",
     "listViewCards": "Karten",
@@ -2538,7 +2539,9 @@
         "questions": {
           "win": "Starkes Ergebnis heute, {{userScore}}-{{oppScore}} gegen {{oppName}}. Wie zufrieden sind Sie mit der Leistung?",
           "loss": "Schwieriges Ergebnis heute, eine {{userScore}}-{{oppScore}}-Niederlage gegen {{oppName}}. Was ist schiefgelaufen?",
-          "draw": "Ein {{userScore}}-{{oppScore}} gegen {{oppName}}. Ist das ein gerechtes Resultat?"
+          "draw": "Ein {{userScore}}-{{oppScore}} gegen {{oppName}}. Ist das ein gerechtes Resultat?",
+          "winOnPenalties": "Sieg im Elfmeterschießen gegen {{oppName}} nach einem {{userScore}}-{{oppScore}}. Wie zufrieden sind Sie mit der Leistung?",
+          "lossOnPenalties": "Niederlage im Elfmeterschießen gegen {{oppName}} nach einem {{userScore}}-{{oppScore}}. Was ist schiefgelaufen?"
         },
         "responses": {
           "win": {

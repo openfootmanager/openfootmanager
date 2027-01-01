@@ -2,6 +2,7 @@ import { useState } from "react";
 import { localizeCompetitionName } from "../../lib/competitionName";
 import { useTranslation } from "react-i18next";
 import type { FixtureData, GameStateData } from "../../store/gameStore";
+import type { MatchOutcome } from "../../store/generated/MatchOutcome";
 import type { CompactMatchReportData } from "../../store/types";
 import type { CupRoundSummary, MatchSnapshot, RoundSummary } from "./types";
 import CupRoundSection from "./CupRoundSection";
@@ -15,7 +16,8 @@ interface RoundDigestScreenProps {
   snapshot: MatchSnapshot;
   gameState: GameStateData;
   currentFixture: FixtureData | null;
-  userSide: "Home" | "Away" | null;
+  /** What the match came to for the user's club, or null when it did not play. */
+  userResult: MatchOutcome | null;
   roundSummary: RoundSummary | null;
   cupRoundSummaries?: CupRoundSummary[];
   onPressConference: () => void;
@@ -32,7 +34,7 @@ export default function RoundDigestScreen({
   snapshot,
   gameState,
   currentFixture,
-  userSide,
+  userResult,
   roundSummary,
   cupRoundSummaries = [],
   onPressConference,
@@ -131,7 +133,7 @@ export default function RoundDigestScreen({
           <DigestResult
             snapshot={snapshot}
             teams={gameState.teams}
-            userSide={userSide}
+            userResult={userResult}
             userStanding={
               userPlayedInLeagueRound
                 ? roundSummary?.standings_delta.find((entry) => entry.team_id === userTeamId)
@@ -376,9 +378,9 @@ function LeagueLeaders({
 function DigestResult({
   snapshot,
   teams,
-  userSide,
+  userResult,
   userStanding,
-}: Pick<RoundDigestScreenProps, "snapshot" | "userSide"> & {
+}: Pick<RoundDigestScreenProps, "snapshot" | "userResult"> & {
   teams: GameStateData["teams"];
   userStanding?: RoundSummary["standings_delta"][number];
 }) {
@@ -388,21 +390,7 @@ function DigestResult({
   const homeTeamColor = homeFullTeam?.colors?.primary || "#10b981";
   const awayTeamColor = awayFullTeam?.colors?.primary || "#6366f1";
 
-  const resultType =
-    userSide === "Home"
-      ? snapshot.home_score > snapshot.away_score
-        ? "win"
-        : snapshot.home_score < snapshot.away_score
-          ? "loss"
-          : "draw"
-      : userSide === "Away"
-        ? snapshot.away_score > snapshot.home_score
-          ? "win"
-          : snapshot.away_score < snapshot.home_score
-            ? "loss"
-            : "draw"
-        : "neutral";
-
+  const shootout = snapshot.penalty_shootout;
   const positionChange = userStanding
     ? userStanding.previous_position - userStanding.current_position
     : 0;
@@ -410,9 +398,9 @@ function DigestResult({
   return (
     <div
       className={`rounded-2xl border p-6 transition-colors duration-300 ${
-        resultType === "win"
+        userResult === "win"
           ? "bg-linear-to-r from-primary-50 to-white dark:from-primary-900/30 dark:to-navy-800 border-primary-200 dark:border-primary-700/50"
-          : resultType === "loss"
+          : userResult === "loss"
             ? "bg-linear-to-r from-red-50 to-white dark:from-red-900/20 dark:to-navy-800 border-red-200 dark:border-red-700/50"
             : "bg-white dark:bg-navy-800 border-gray-200 dark:border-navy-700"
       }`}
@@ -422,7 +410,7 @@ function DigestResult({
           {t("match.yourResult")}
         </p>
         <div className="flex items-center gap-1.5">
-          {resultType === "win" && (
+          {userResult === "win" && (
             <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-primary-100 dark:bg-primary-500/20 rounded-full">
               <Trophy className="w-3.5 h-3.5 text-accent-700 dark:text-accent-400" />
               <span className="font-heading font-bold text-xs uppercase tracking-widest text-positive">
@@ -430,7 +418,7 @@ function DigestResult({
               </span>
             </div>
           )}
-          {resultType === "loss" && (
+          {userResult === "loss" && (
             <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-red-500/10 rounded-full">
               <TrendingDown className="w-3.5 h-3.5 text-red-400" />
               <span className="font-heading font-bold text-xs uppercase tracking-widest text-red-400">
@@ -438,7 +426,7 @@ function DigestResult({
               </span>
             </div>
           )}
-          {resultType === "draw" && (
+          {userResult === "draw" && (
             <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-gray-200 dark:bg-gray-700/50 rounded-full">
               <Minus className="w-3.5 h-3.5 text-gray-500 dark:text-gray-400" />
               <span className="font-heading font-bold text-xs uppercase tracking-widest text-gray-500 dark:text-gray-400">
@@ -490,6 +478,12 @@ function DigestResult({
           />
         </div>
       </div>
+
+      {shootout && (
+        <p className="mt-2 text-center text-body text-fg-muted tabular-nums">
+          {t("match.cupPenalties", { home: shootout.home_scored, away: shootout.away_scored })}
+        </p>
+      )}
 
       {/* Position context */}
       {userStanding && (

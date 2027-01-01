@@ -545,6 +545,7 @@
     "overallRatingTier": "Valutazione generale {{value}}, fascia {{tier}}",
     "namedRating": "{{name}} {{value}}",
     "namedRatingTier": "{{name}} {{value}}, fascia {{tier}}",
+    "potentialTier": "Potenziale di fascia {{tier}}",
     "listViewLabel": "Mostra come",
     "listViewTable": "Tabella",
     "listViewCards": "Schede",
@@ -2557,7 +2558,9 @@
         "questions": {
           "win": "Ottimo risultato oggi, {{userScore}}-{{oppScore}} contro {{oppName}}. Quanto sei soddisfatto della prestazione?",
           "loss": "Risultato duro oggi, sconfitta per {{userScore}}-{{oppScore}} contro {{oppName}}. Cosa non ha funzionato?",
-          "draw": "Pareggio {{userScore}}-{{oppScore}} contro {{oppName}}. È un risultato giusto?"
+          "draw": "Pareggio {{userScore}}-{{oppScore}} contro {{oppName}}. È un risultato giusto?",
+          "winOnPenalties": "Vittoria ai rigori contro {{oppName}} dopo il pareggio per {{userScore}}-{{oppScore}}. Quanto sei soddisfatto della prestazione?",
+          "lossOnPenalties": "Sconfitta ai rigori contro {{oppName}} dopo il pareggio per {{userScore}}-{{oppScore}}. Cosa non ha funzionato?"
         },
         "responses": {
           "win": {

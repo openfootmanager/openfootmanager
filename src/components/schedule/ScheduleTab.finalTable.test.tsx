@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n, { i18nReady } from "../../i18n";
@@ -53,6 +53,38 @@ describe("Schedule between two seasons", () => {
     expect(screen.getByRole("heading", { name: /Season 2026/ })).toBeInTheDocument();
     expect(screen.getByRole("cell", { name: "2 Relegation" })).toBeInTheDocument();
     expect(screen.queryByText(/^League standings will unlock/)).toBeNull();
+  });
+
+  /**
+   * Given a career that follows both leagues, a club promoted to the Premier League between two
+   *       seasons, and the backend naming the Second Division it finished in as the competition to
+   *       open on, for its final table
+   * When Schedule is opened
+   * Then it opens on the Premier League, whose calendar has the club's next matches
+   */
+  it("opens on the league the club plays in next, not the one it finished in", async () => {
+    const newLeague = {
+      ...renewed("own", "Premier League"),
+      participant_ids: ["team-1", "west"],
+    };
+    const game = career([renewed("old", "Second Division")], newLeague);
+    mockedInvoke.mockImplementation(async (command) =>
+      command === "get_competitions_view"
+        ? {
+            ...viewOf(game, ["old"]),
+            active_competition_ids: ["own", "old"],
+            user_competition_id: "old",
+          }
+        : null,
+    );
+
+    render(<ScheduleTab gameState={game} onSelectTeam={vi.fn()} />);
+    await act(async () => {});
+
+    expect(mockedInvoke).toHaveBeenCalledWith("get_competitions_view", expect.anything());
+    expect(screen.getByRole("combobox", { name: "Competition" })).toHaveTextContent(
+      "Premier League",
+    );
   });
 
   /**

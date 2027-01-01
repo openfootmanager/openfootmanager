@@ -95,6 +95,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={makeSnapshot()}
           gameState={makeGameState()}
           userSide="Home"
+          userResult="win"
           isSpectator={false}
           importantEvents={[]}
           onContinue={vi.fn()}
@@ -116,6 +117,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={makeSnapshot()}
           gameState={makeGameState()}
           userSide="Home"
+          userResult="win"
           isSpectator={false}
           importantEvents={[]}
           onContinue={() => {}}
@@ -155,6 +157,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={snapshot}
           gameState={makeGameState()}
           userSide="Home"
+          userResult="win"
           isSpectator={false}
           importantEvents={[]}
           onContinue={() => {}}
@@ -194,6 +197,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={snapshot}
           gameState={makeGameState()}
           userSide="Home"
+          userResult="win"
           isSpectator={false}
           importantEvents={[]}
           onContinue={() => {}}
@@ -216,6 +220,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={makeSnapshot()}
           gameState={makeGameState()}
           userSide="Home"
+          userResult="win"
           isSpectator={false}
           importantEvents={[]}
           onContinue={() => {}}
@@ -243,6 +248,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={{ ...makeSnapshot(), events: [ending] }}
           gameState={makeGameState()}
           userSide="Home"
+          userResult="win"
           isSpectator={false}
           importantEvents={[ending]}
           onContinue={() => {}}
@@ -276,6 +282,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={snapshot}
           gameState={gameState}
           userSide="Home"
+          userResult="win"
           isSpectator={false}
           importantEvents={[{ ...makeEvent("Goal", "Away"), minute: 37 }]}
           onContinue={() => {}}
@@ -298,6 +305,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={makeSnapshot()}
           gameState={makeGameState()}
           userSide={null}
+          userResult={null}
           isSpectator={true}
           importantEvents={[]}
           onContinue={() => {}}
@@ -318,6 +326,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={makeSnapshot()}
           gameState={makeGameState()}
           userSide="Home"
+          userResult="win"
           isSpectator={false}
           importantEvents={[]}
           onContinue={onContinue}
@@ -340,6 +349,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={makeSnapshot()}
           gameState={makeGameState()}
           userSide={null}
+          userResult={null}
           isSpectator={true}
           importantEvents={[]}
           onContinue={onContinue}
@@ -355,8 +365,8 @@ describe("PostMatchScreen", (): void => {
 
   it("resolves a level score via the shootout and shows the pens score", (): void => {
     // Regression: shootout kicks used to be folded into the match score, so a
-    // 1-1 tie won on penalties displayed as 5-4 and the verdict came from the
-    // inflated score. Now the score stays level and the shootout decides.
+    // 1-1 tie won on penalties displayed as 5-4. The score stays level, and the
+    // backend's answer says who won.
     const snapshot = {
       ...makeSnapshot(),
       home_score: 1,
@@ -375,6 +385,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={snapshot}
           gameState={makeGameState()}
           userSide="Home"
+          userResult="win"
           isSpectator={false}
           importantEvents={[]}
           onContinue={() => {}}
@@ -400,6 +411,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={snapshot}
           gameState={makeGameState()}
           userSide="Home"
+          userResult="draw"
           isSpectator={false}
           importantEvents={[]}
           onContinue={() => {}}
@@ -411,6 +423,33 @@ describe("PostMatchScreen", (): void => {
     expect(screen.getByText("match.draw")).toBeInTheDocument();
     expect(screen.queryByText("match.victory")).not.toBeInTheDocument();
     expect(screen.queryByText(/match\.pen \d/)).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a watched match between two other clubs, won 2-1 by the home side, so that the backend
+   *       has no result to give for the user
+   * When the post-match screen opens
+   * Then its header takes no side: it is not coloured as the away side's defeat
+   */
+  it("takes no side in a match between two other clubs", (): void => {
+    render(
+      <ThemeProvider>
+        <PostMatchScreen
+          snapshot={makeSnapshot()}
+          gameState={makeGameState()}
+          userSide={null}
+          userResult={null}
+          isSpectator={true}
+          importantEvents={[]}
+          onContinue={() => {}}
+          onFinish={() => {}}
+        />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByRole("banner")).not.toHaveClass("from-red-100");
+    expect(screen.getByRole("banner")).toHaveClass("from-gray-200");
+    expect(screen.queryByText("match.defeat")).not.toBeInTheDocument();
   });
 
   it("shows a defeat verdict when the user loses the shootout", (): void => {
@@ -432,6 +471,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={snapshot}
           gameState={makeGameState()}
           userSide="Home"
+          userResult="loss"
           isSpectator={false}
           importantEvents={[]}
           onContinue={() => {}}
@@ -462,6 +502,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={snapshot}
           gameState={makeGameState()}
           userSide={null}
+          userResult={null}
           isSpectator
           importantEvents={[]}
           onContinue={() => {}}
@@ -497,6 +538,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={makeSnapshot()}
           gameState={makeGameState()}
           userSide="Home"
+          userResult="win"
           isSpectator={false}
           importantEvents={[]}
           onContinue={vi.fn()}
@@ -524,6 +566,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={makeSnapshot()}
           gameState={makeGameState()}
           userSide="Home"
+          userResult="win"
           isSpectator={false}
           importantEvents={[]}
           onContinue={onContinue}

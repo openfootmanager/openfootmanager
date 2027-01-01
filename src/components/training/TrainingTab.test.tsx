@@ -454,7 +454,12 @@ describe("TrainingTab", () => {
       if (command === "get_squad")
         return exhaustedState.players.filter((p) => p.team_id === "team-1");
       if (command === "get_squad_fitness") {
-        return createSquadFitness({ average_condition: 29, exhausted_count: 3, critical_count: 3 });
+        return createSquadFitness({
+          average_condition: 29,
+          exhausted_count: 3,
+          critical_count: 3,
+          warning: "Critical",
+        });
       }
       return exhaustedState;
     });
@@ -515,7 +520,12 @@ describe("TrainingTab", () => {
     ];
     invokeMock.mockImplementation(async (command: string) => {
       if (command === "get_squad_fitness") {
-        return createSquadFitness({ average_condition: 45, exhausted_count: 1, critical_count: 1 });
+        return createSquadFitness({
+          average_condition: 45,
+          exhausted_count: 1,
+          critical_count: 1,
+          warning: "Warning",
+        });
       }
       return command === "get_squad" ? state.players : state;
     });
@@ -523,6 +533,26 @@ describe("TrainingTab", () => {
     expect(await screen.findByRole("row", { name: /Called Youth/ })).toBeInTheDocument();
     expect(screen.queryByRole("row", { name: /Excluded Youth/ })).not.toBeInTheDocument();
     expect(screen.getByText(/Warning advice 45/)).toBeInTheDocument();
+  });
+
+  /**
+   * Given a squad averaging 49.6, which the screen shows as 50, and the backend's warning about it,
+   *       the one that also sent the inbox message
+   * When Training opens
+   * Then the staff give the same warning there, beside the 50
+   */
+  it("warns about an average that only rounds up to fifty, as the inbox does", async () => {
+    const state = createGameState(true);
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "get_squad_fitness") {
+        return createSquadFitness({ average_condition: 49.6, warning: "Warning" });
+      }
+      return command === "get_squad" ? state.players : state;
+    });
+
+    render(<TrainingTab gameState={state} />);
+
+    expect(await screen.findByText(/Warning advice 50/)).toBeInTheDocument();
   });
 
   /**

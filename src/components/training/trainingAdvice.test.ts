@@ -20,6 +20,7 @@ describe("trainingAdvice", () => {
   it("returns critical advice when too many players are in a critical condition", () => {
     expect(
       getTrainingStaffAdvice(t, {
+        warning: "Critical",
         criticalCount: 3,
         avgCondition: 58,
         exhaustedCount: 2,
@@ -35,6 +36,7 @@ describe("trainingAdvice", () => {
   it("returns warning advice when condition is trending too low", () => {
     expect(
       getTrainingStaffAdvice(t, {
+        warning: "Warning",
         criticalCount: 1,
         avgCondition: 47,
         exhaustedCount: 4,
@@ -50,6 +52,7 @@ describe("trainingAdvice", () => {
   it("returns a positive suggestion for well-rested squads on a light schedule", () => {
     expect(
       getTrainingStaffAdvice(t, {
+        warning: null,
         criticalCount: 0,
         avgCondition: 84,
         exhaustedCount: 0,
@@ -65,6 +68,7 @@ describe("trainingAdvice", () => {
   it("returns null when no staff advice is needed", () => {
     expect(
       getTrainingStaffAdvice(t, {
+        warning: null,
         criticalCount: 0,
         avgCondition: 71,
         exhaustedCount: 1,

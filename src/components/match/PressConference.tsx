@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { GameStateData } from "../../store/gameStore";
+import type { MatchOutcome } from "../../store/generated/MatchOutcome";
 import type { MatchSnapshot } from "./types";
 import { Badge, Button, ThemeToggle } from "../ui";
 import { ChevronRight, Mic, MessageSquare } from "lucide-react";
@@ -12,6 +13,8 @@ interface PressConferenceProps {
   snapshot: MatchSnapshot;
   gameState: GameStateData;
   userSide: "Home" | "Away";
+  /** What the match came to for the user's club. */
+  userResult: MatchOutcome | null;
   onFinish: () => void;
   onGameUpdate?: (game: GameStateData) => void;
 }
@@ -41,6 +44,7 @@ function response(
 function generateQuestions(
   snapshot: MatchSnapshot,
   userSide: "Home" | "Away",
+  userResult: MatchOutcome | null,
   _gameState: GameStateData,
   t: TFunction,
 ): PressQuestion[] {
@@ -48,8 +52,9 @@ function generateQuestions(
   const oppScore = userSide === "Home" ? snapshot.away_score : snapshot.home_score;
   const oppName = userSide === "Home" ? snapshot.away_team.name : snapshot.home_team.name;
   const userTeam = userSide === "Home" ? snapshot.home_team : snapshot.away_team;
-  const isWin = userScore > oppScore;
-  const isLoss = userScore < oppScore;
+  const isWin = userResult === "win";
+  const isLoss = userResult === "loss";
+  const wentToPenalties = Boolean(snapshot.penalty_shootout);
 
   const questions: PressQuestion[] = [];
 
@@ -59,13 +64,13 @@ function generateQuestions(
     journalist: "David Thomson",
     outlet: "Sports Daily",
     question: isWin
-      ? t("match.press.result.questions.win", { userScore, oppScore, oppName })
+      ? wentToPenalties
+        ? t("match.press.result.questions.winOnPenalties", { userScore, oppScore, oppName })
+        : t("match.press.result.questions.win", { userScore, oppScore, oppName })
       : isLoss
-        ? t("match.press.result.questions.loss", {
-            userScore,
-            oppScore,
-            oppName,
-          })
+        ? wentToPenalties
+          ? t("match.press.result.questions.lossOnPenalties", { userScore, oppScore, oppName })
+          : t("match.press.result.questions.loss", { userScore, oppScore, oppName })
         : t("match.press.result.questions.draw", {
             userScore,
             oppScore,
@@ -189,11 +194,14 @@ export default function PressConference({
   snapshot,
   gameState,
   userSide,
+  userResult,
   onFinish,
   onGameUpdate,
 }: PressConferenceProps) {
   const { t } = useTranslation();
-  const [questions] = useState(() => generateQuestions(snapshot, userSide, gameState, t));
+  const [questions] = useState(() =>
+    generateQuestions(snapshot, userSide, userResult, gameState, t),
+  );
   const {
     currentIdx,
     currentQ,

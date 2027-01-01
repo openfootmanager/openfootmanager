@@ -2655,6 +2655,7 @@ mod tests {
                 "home_penalties": null,
                 "away_penalties": null,
                 "involves_user": false,
+                "user_result": null,
             }])
         );
         reply

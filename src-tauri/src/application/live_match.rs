@@ -7,6 +7,7 @@ use domain::player::Player;
 use ofm_core::game::Game;
 use ofm_core::live_match_manager::{self, MatchMode};
 use ofm_core::live_player_status::{live_club_status, LiveClubStatus};
+use ofm_core::match_outcome::MatchOutcome;
 use ofm_core::state::{Career, StateManager, NO_ACTIVE_GAME_ERROR};
 use ofm_core::turn::{build_cup_round_summaries, CupRoundSummary};
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,10 @@ pub struct FinishLiveMatchResponse {
     pub round_summary: Option<RoundSummaryDto>,
     #[serde(default)]
     pub cup_round_summaries: Vec<CupRoundSummary>,
+    /// What the match came to for the club the user managed when it was played, a shootout deciding
+    /// a level tie; `None` for a watched match between two other clubs.
+    #[serde(default)]
+    pub user_result: Option<MatchOutcome>,
     /// Whether the board sacked the manager on the day this match ended.
     #[serde(default)]
     pub fired: bool,
@@ -141,6 +146,16 @@ pub fn finish_observed_live_match(
                 game.league = Some(game.competitions[idx].clone());
             }
 
+            // Read before the day is finished, which can cost the manager the job.
+            let user_result = game.manager.team_id.as_deref().and_then(|club_id| {
+                MatchOutcome::for_club(
+                    club_id,
+                    (&home_team_id, &away_team_id),
+                    (report.home_goals, report.away_goals),
+                    (report.home_penalties, report.away_penalties),
+                )
+            });
+
             // A no-op when the day was begun at kick-off; otherwise it notes what was shown before
             // the player's result is applied, which may draw the next round.
             ofm_core::turn::begin_day(game);
@@ -196,12 +211,11 @@ pub fn finish_observed_live_match(
             let round_summary =
                 summary_context.and_then(|context| build_round_summary_dto(game, &context));
 
-            let cup_round_summaries = build_cup_round_summaries(game, &played_on);
-
             Ok(FinishLiveMatchResponse {
+                cup_round_summaries: build_cup_round_summaries(game, &played_on),
                 game: game.clone(),
                 round_summary,
-                cup_round_summaries,
+                user_result,
                 fired: job.was_lost(game),
             })
         })??;

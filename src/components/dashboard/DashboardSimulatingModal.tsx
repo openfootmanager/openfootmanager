@@ -14,7 +14,8 @@ import {
 import { useTranslation } from "react-i18next";
 
 import type { DigestStopReason } from "../../hooks/useDigestAdvance";
-import type { AttentionEventKind, DigestEntry, RecapMatch } from "./advanceRecap";
+import type { AdvanceMatchResult } from "../../store/generated/AdvanceMatchResult";
+import type { AttentionEventKind, DigestEntry } from "./advanceRecap";
 import { getCategoryIcon } from "../inbox/inboxHelpers";
 import { formatDateShort } from "../../lib/dateFormatting";
 import { formatVal } from "../../lib/valueFormatting";
@@ -51,14 +52,18 @@ const EVENT_LABEL_KEYS: Record<AttentionEventKind, string> = {
   transferWindow: "dashboard.digestEventTransferWindow",
 };
 
-function ResultBadge({ result }: { result: RecapMatch["userResult"] }): JSX.Element | null {
+function ResultBadge({
+  result,
+}: {
+  result: AdvanceMatchResult["user_result"];
+}): JSX.Element | null {
   if (!result) return null;
   return (
     <FormResultMark result={formResultOf(result)} className="shrink-0 px-1.5 py-0.5 uppercase" />
   );
 }
 
-function MatchCard({ match, idx }: { match: RecapMatch; idx: number }): JSX.Element {
+function MatchCard({ match, idx }: { match: AdvanceMatchResult; idx: number }): JSX.Element {
   const { t } = useTranslation();
   return (
     <div
@@ -82,7 +87,7 @@ function MatchCard({ match, idx }: { match: RecapMatch; idx: number }): JSX.Elem
         </p>
         <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate">{match.competition}</p>
       </div>
-      {match.involves_user && <ResultBadge result={match.userResult} />}
+      {match.involves_user && <ResultBadge result={match.user_result} />}
     </div>
   );
 }

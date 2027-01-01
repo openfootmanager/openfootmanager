@@ -20,7 +20,7 @@ pub use closing::{closing_after_the_day, closing_at_rollover};
 pub(crate) use club_league::club_league_tables;
 pub use club_league::{club_league_table, club_league_table_in, followed_club, user_division};
 pub(crate) use competitions::{LAST_SUMMER_MONTH, draw_overdue_finals};
-use domain::league::{CompetitionFormat, FixtureStatus, League};
+use domain::league::{CompetitionFormat, CompetitionType, FixtureStatus, League};
 pub use final_table::{FinalTable, clubs_table_on_show, final_table_on_show};
 pub use season_preview::{division_phase, division_tier};
 pub use staff_market::RETIRED_PLAYER_SCOUT_ID_PREFIX;
@@ -122,6 +122,43 @@ pub(crate) fn is_cup_edition_finished(cup: &League) -> bool {
     cup.fixtures
         .iter()
         .all(|fixture| fixture.status == FixtureStatus::Completed)
+}
+
+/// Where a competition's current edition stands, as a screen says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+#[serde(rename_all = "snake_case")]
+pub enum EditionStatus {
+    /// Nothing has been played yet, or there is nothing to play yet.
+    NotStarted,
+    Running,
+    Finished,
+}
+
+/// Where `competition`'s edition stands. A league goes by its league matches alone, so a friendly
+/// neither starts nor ends it. Everything else goes by every match it has, whatever its format:
+/// World Cup qualifying and a friendly cup can be tables too, and hold no league match.
+pub(crate) fn edition_status(competition: &League) -> EditionStatus {
+    let is_a_league = competition.kind == CompetitionType::League
+        && competition.rules.format == CompetitionFormat::LeagueTable;
+    let (started, finished) = if is_a_league {
+        (
+            season_has_started(competition),
+            is_league_season_ended(competition),
+        )
+    } else {
+        (
+            competition
+                .fixtures
+                .iter()
+                .any(|fixture| fixture.status == FixtureStatus::Completed),
+            is_cup_edition_finished(competition),
+        )
+    };
+    match (started, finished) {
+        (false, _) => EditionStatus::NotStarted,
+        (true, false) => EditionStatus::Running,
+        (true, true) => EditionStatus::Finished,
+    }
 }
 
 /// A table can survive in a save without a schedule. Even a nonempty table may
@@ -564,10 +601,168 @@ mod tests {
     use super::*;
     use crate::clock::GameClock;
     use chrono::{DateTime, TimeZone, Utc};
+    use domain::league::FixtureCompetition;
     use domain::manager::Manager;
 
     pub(super) fn at(year: i32, month: u32, day: u32) -> DateTime<Utc> {
         Utc.with_ymd_and_hms(year, month, day, 12, 0, 0).unwrap()
+    }
+
+    /// A competition of `kind` and `format` whose matches, all `matches`, stand as `statuses` say.
+    fn edition(
+        kind: CompetitionType,
+        format: CompetitionFormat,
+        matches: FixtureCompetition,
+        statuses: &[FixtureStatus],
+    ) -> League {
+        League {
+            kind,
+            rules: domain::league::CompetitionRules {
+                format,
+                ..Default::default()
+            },
+            fixtures: statuses
+                .iter()
+                .map(|status| domain::league::Fixture {
+                    competition: matches.clone(),
+                    status: status.clone(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    /// The edition has not started with no matches or with none played, runs with one of two played,
+    /// and is finished with both played.
+    fn assert_it_starts_runs_and_finishes(
+        kind: CompetitionType,
+        format: CompetitionFormat,
+        matches: FixtureCompetition,
+    ) {
+        use FixtureStatus::{Completed, Scheduled};
+        let status = |statuses: &[FixtureStatus]| {
+            edition_status(&edition(
+                kind.clone(),
+                format.clone(),
+                matches.clone(),
+                statuses,
+            ))
+        };
+
+        assert_eq!(status(&[]), EditionStatus::NotStarted);
+        assert_eq!(status(&[Scheduled, Scheduled]), EditionStatus::NotStarted);
+        assert_eq!(status(&[Completed, Scheduled]), EditionStatus::Running);
+        assert_eq!(status(&[Completed, Completed]), EditionStatus::Finished);
+    }
+
+    /// Given a friendly cup played as a bracket
+    /// When its matches are played one after the other
+    /// Then its edition has not started, then runs, then is finished
+    #[test]
+    fn a_friendly_cup_played_as_a_bracket_starts_runs_and_finishes() {
+        assert_it_starts_runs_and_finishes(
+            CompetitionType::FriendlyCup,
+            CompetitionFormat::Knockout,
+            FixtureCompetition::FriendlyCup,
+        );
+    }
+
+    /// Given a friendly cup played as a table
+    /// When its matches are played one after the other
+    /// Then its edition has not started, then runs, then is finished
+    #[test]
+    fn a_friendly_cup_played_as_a_table_starts_runs_and_finishes() {
+        assert_it_starts_runs_and_finishes(
+            CompetitionType::FriendlyCup,
+            CompetitionFormat::LeagueTable,
+            FixtureCompetition::FriendlyCup,
+        );
+    }
+
+    /// Given a national cup
+    /// When its matches are played one after the other
+    /// Then its edition has not started, then runs, then is finished
+    #[test]
+    fn a_national_cup_starts_runs_and_finishes() {
+        assert_it_starts_runs_and_finishes(
+            CompetitionType::Cup,
+            CompetitionFormat::Knockout,
+            FixtureCompetition::Cup,
+        );
+    }
+
+    /// Given a World Cup
+    /// When its matches are played one after the other
+    /// Then its edition has not started, then runs, then is finished
+    #[test]
+    fn a_world_cup_starts_runs_and_finishes() {
+        assert_it_starts_runs_and_finishes(
+            CompetitionType::InternationalNation,
+            CompetitionFormat::GroupAndKnockout,
+            FixtureCompetition::InternationalNation,
+        );
+    }
+
+    /// Given World Cup qualifying, which is a table
+    /// When its matches are played one after the other
+    /// Then its edition has not started, then runs, then is finished
+    #[test]
+    fn world_cup_qualifying_starts_runs_and_finishes() {
+        assert_it_starts_runs_and_finishes(
+            CompetitionType::InternationalNation,
+            CompetitionFormat::LeagueTable,
+            FixtureCompetition::InternationalNation,
+        );
+    }
+
+    /// Given a league
+    /// When its matches are played one after the other
+    /// Then its edition has not started, then runs, then is finished
+    #[test]
+    fn a_league_starts_runs_and_finishes() {
+        assert_it_starts_runs_and_finishes(
+            CompetitionType::League,
+            CompetitionFormat::LeagueTable,
+            FixtureCompetition::League,
+        );
+    }
+
+    /// Where a league's edition stands with one league match and one friendly as given.
+    fn league_with_a_friendly(
+        league_match: FixtureStatus,
+        friendly: FixtureStatus,
+    ) -> EditionStatus {
+        let mut league = edition(
+            CompetitionType::League,
+            CompetitionFormat::LeagueTable,
+            FixtureCompetition::League,
+            &[league_match, friendly],
+        );
+        league.fixtures[1].competition = FixtureCompetition::Friendly;
+        edition_status(&league)
+    }
+
+    /// Given a league whose clubs have played a friendly and none of their league matches
+    /// When it is asked where its edition stands
+    /// Then it has not started: a friendly is no part of a table
+    #[test]
+    fn a_friendly_does_not_start_a_league() {
+        assert_eq!(
+            league_with_a_friendly(FixtureStatus::Scheduled, FixtureStatus::Completed),
+            EditionStatus::NotStarted
+        );
+    }
+
+    /// Given a league whose matches are over with a friendly still to come
+    /// When it is asked where its edition stands
+    /// Then it is finished
+    #[test]
+    fn a_friendly_still_to_come_does_not_hold_up_a_league() {
+        assert_eq!(
+            league_with_a_friendly(FixtureStatus::Completed, FixtureStatus::Scheduled),
+            EditionStatus::Finished
+        );
     }
 
     fn final_weekend() -> Game {

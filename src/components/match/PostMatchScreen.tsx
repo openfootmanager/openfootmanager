@@ -2,6 +2,7 @@ import { choiceContrast } from "../ui/contrast";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GameStateData } from "../../store/gameStore";
+import type { MatchOutcome } from "../../store/generated/MatchOutcome";
 import {
   type MatchSnapshot,
   type MatchEvent,
@@ -34,6 +35,8 @@ interface PostMatchScreenProps {
   snapshot: MatchSnapshot;
   gameState: GameStateData;
   userSide: "Home" | "Away" | null;
+  /** What the match came to for the user's club, or null when it did not play. */
+  userResult: MatchOutcome | null;
   isSpectator: boolean;
   importantEvents: MatchEvent[];
   onContinue: () => void;
@@ -92,6 +95,7 @@ export default function PostMatchScreen({
   snapshot,
   gameState,
   userSide,
+  userResult,
   isSpectator,
   importantEvents,
   onContinue,
@@ -119,26 +123,8 @@ export default function PostMatchScreen({
   const homeTeamColor = homeFullTeam?.colors?.primary || "#10b981";
   const awayTeamColor = awayFullTeam?.colors?.primary || "#6366f1";
 
-  const userScore = userSide === "Home" ? snapshot.home_score : snapshot.away_score;
-  const oppScore = userSide === "Home" ? snapshot.away_score : snapshot.home_score;
-
-  // The match score stays the regulation/ET score; a level tie decided on
-  // penalties resolves the verdict via the shootout tally instead.
   const shootout = snapshot.penalty_shootout;
   const abandonment = abandonmentOf(snapshot.events);
-  const userPens = userSide === "Home" ? shootout?.home_scored : shootout?.away_scored;
-  const oppPens = userSide === "Home" ? shootout?.away_scored : shootout?.home_scored;
-
-  const resultType =
-    userScore > oppScore
-      ? "win"
-      : userScore < oppScore
-        ? "loss"
-        : userPens !== undefined && oppPens !== undefined && userPens !== oppPens
-          ? userPens > oppPens
-            ? "win"
-            : "loss"
-          : "draw";
 
   const keyEvents = importantEvents.filter((e) =>
     [
@@ -158,9 +144,9 @@ export default function PostMatchScreen({
   const { home_stats: homeStats, away_stats: awayStats } = snapshot;
 
   const suggestedTalks: TeamTalkTone[] =
-    resultType === "win"
+    userResult === "win"
       ? ["praise", "calm", "motivational"]
-      : resultType === "loss"
+      : userResult === "loss"
         ? ["motivational", "assertive", "disappointed"]
         : ["calm", "motivational", "assertive"];
 
@@ -196,9 +182,9 @@ export default function PostMatchScreen({
       {/* Result Header */}
       <header
         className={`border-b border-gray-200 dark:border-navy-700 px-4 py-6 transition-colors duration-300 ${
-          resultType === "win"
+          userResult === "win"
             ? "bg-linear-to-r from-primary-100 via-white to-primary-100 dark:from-primary-900/50 dark:via-navy-900 dark:to-primary-900/50"
-            : resultType === "loss"
+            : userResult === "loss"
               ? "bg-linear-to-r from-red-100 via-white to-red-100 dark:from-red-900/30 dark:via-navy-900 dark:to-red-900/30"
               : "bg-linear-to-r from-gray-200 via-white to-gray-200 dark:from-navy-800 dark:via-navy-900 dark:to-navy-800"
         }`}
@@ -209,7 +195,7 @@ export default function PostMatchScreen({
           {/* Result badge */}
           {!isSpectator && userSide && (
             <div className="mb-3">
-              {resultType === "win" && (
+              {userResult === "win" && (
                 <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-primary-100 dark:bg-primary-500/20 rounded-full transition-colors duration-300">
                   <Trophy className="w-4 h-4 text-accent-700 dark:text-accent-400" />
                   <span className="font-heading font-bold text-sm uppercase tracking-widest text-positive">
@@ -217,7 +203,7 @@ export default function PostMatchScreen({
                   </span>
                 </div>
               )}
-              {resultType === "loss" && (
+              {userResult === "loss" && (
                 <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-red-500/20 rounded-full">
                   <TrendingDown className="w-4 h-4 text-red-400" />
                   <span className="font-heading font-bold text-sm uppercase tracking-widest text-red-400">
@@ -225,7 +211,7 @@ export default function PostMatchScreen({
                   </span>
                 </div>
               )}
-              {resultType === "draw" && (
+              {userResult === "draw" && (
                 <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-gray-500/20 rounded-full">
                   <Minus className="w-4 h-4 text-gray-400" />
                   <span className="font-heading font-bold text-sm uppercase tracking-widest text-gray-400">

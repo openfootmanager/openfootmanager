@@ -526,6 +526,7 @@
     "overallRatingTier": "Hodnocení {{value}}, úroveň {{tier}}",
     "namedRating": "{{name}} {{value}}",
     "namedRatingTier": "{{name}} {{value}}, úroveň {{tier}}",
+    "potentialTier": "Potenciál úrovně {{tier}}",
     "listViewLabel": "Zobrazit jako",
     "listViewTable": "Tabulka",
     "listViewCards": "Karty",
@@ -2538,7 +2539,9 @@
         "questions": {
           "win": "Skvělý dnešní výsledek, {{userScore}}-{{oppScore}} proti týmu {{oppName}}. Jak moc vás těší předvedený výkon?",
           "loss": "Těžký dnešní výsledek, prohra {{userScore}}-{{oppScore}} s týmem {{oppName}}. Co se tam venku pokazilo?",
-          "draw": "Remíza {{userScore}}-{{oppScore}} proti týmu {{oppName}}. Je to spravedlivý výsledek?"
+          "draw": "Remíza {{userScore}}-{{oppScore}} proti týmu {{oppName}}. Je to spravedlivý výsledek?",
+          "winOnPenalties": "Výhra na penalty nad týmem {{oppName}} po remíze {{userScore}}-{{oppScore}}. Jak moc vás těší předvedený výkon?",
+          "lossOnPenalties": "Prohra na penalty s týmem {{oppName}} po remíze {{userScore}}-{{oppScore}}. Co se tam venku pokazilo?"
         },
         "responses": {
           "win": {

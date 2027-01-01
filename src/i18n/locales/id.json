@@ -526,6 +526,7 @@
     "overallRatingTier": "Keseluruhan {{value}}, tingkat {{tier}}",
     "namedRating": "{{name}} {{value}}",
     "namedRatingTier": "{{name}} {{value}}, tingkat {{tier}}",
+    "potentialTier": "Potensi tingkat {{tier}}",
     "listViewLabel": "Tampilkan sebagai",
     "listViewTable": "Tabel",
     "listViewCards": "Kartu",
@@ -2538,7 +2539,9 @@
         "questions": {
           "win": "Hasil kuat hari ini, {{userScore}}-{{oppScore}} melawan {{oppName}}. Seberapa puas dengan penampilan tim?",
           "loss": "Hasil berat hari ini, kalah {{userScore}}-{{oppScore}} dari {{oppName}}. Apa yang salah di lapangan?",
-          "draw": "Hasil imbang {{userScore}}-{{oppScore}} melawan {{oppName}}. Apakah itu hasil yang adil?"
+          "draw": "Hasil imbang {{userScore}}-{{oppScore}} melawan {{oppName}}. Apakah itu hasil yang adil?",
+          "winOnPenalties": "Menang adu penalti melawan {{oppName}} setelah imbang {{userScore}}-{{oppScore}}. Seberapa puas dengan penampilan tim?",
+          "lossOnPenalties": "Kalah adu penalti dari {{oppName}} setelah imbang {{userScore}}-{{oppScore}}. Apa yang salah di lapangan?"
         },
         "responses": {
           "win": {

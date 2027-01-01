@@ -3,8 +3,8 @@ mod focus_attributes;
 mod injuries;
 mod reserves;
 pub use fitness_warnings::{
-    ConditionStatus, FitnessStatus, SquadFitness, check_squad_fitness_warnings, condition_bands,
-    condition_status, fitness_status, squad_fitness,
+    ConditionStatus, FitnessStatus, FitnessWarning, SquadFitness, check_squad_fitness_warnings,
+    condition_bands, condition_status, fitness_status, squad_fitness,
 };
 
 use crate::game::Game;

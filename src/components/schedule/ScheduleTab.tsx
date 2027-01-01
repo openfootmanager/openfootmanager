@@ -91,6 +91,8 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
   const seasonContext = gameState.season_context;
   const isPreseason = seasonContext.phase === "Preseason";
 
+  // The league the club plays in next. Between two seasons Tournaments opens on the one it finished
+  // in, for its final table. Here the calendar comes first, and the club has no more matches there.
   const clubCompetition = clubCompetitionFromGame(gameState, competitionsOnShow);
   const selectedCompetition =
     choices.find((c) => c.id === selectedCompetitionId) ??
