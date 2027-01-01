@@ -784,6 +784,33 @@ mod tests {
         assert_eq!(rated_line(&state, "h_sub_gk"), Position::Goalkeeper);
     }
 
+    /// Given a reserve keeper swapped into defence before kick-off, who goes in goal for a keeper
+    ///       sent off,
+    /// When another keeper comes on for a forward,
+    /// Then the reserve keeps the goal and is rated as a goalkeeper, as one who came on in play does.
+    #[test]
+    fn a_goalkeeper_swapped_into_defence_before_kick_off_keeps_the_goal() {
+        let mut state = kick_off();
+        state
+            .home_bench
+            .push(player("h_third_gk", Position::Goalkeeper));
+        state
+            .apply_command(MatchCommand::PreMatchSwap {
+                side: Side::Home,
+                player_off_id: "h_def0".into(),
+                player_on_id: "h_sub_gk".into(),
+            })
+            .unwrap();
+        state.test_send_off("h_gk");
+        put_in_goal(&mut state, "h_sub_gk").unwrap();
+
+        let plays = substitute(&mut state, "h_fwd0", "h_third_gk");
+
+        assert_eq!(plays, Position::Forward);
+        assert_eq!(keepers(&state), ["h_sub_gk"]);
+        assert_eq!(rated_line(&state, "h_sub_gk"), Position::Goalkeeper);
+    }
+
     /// Given a reserve keeper who went from defence into goal for a keeper sent off, and a defender
     ///       then off injured,
     /// When the side changes to a back three with one place left in it,
