@@ -116,7 +116,7 @@ pub(crate) fn game_with_user_at_user(
     teams: Vec<domain::team::Team>,
     players: Vec<domain::player::Player>,
 ) -> crate::game::Game {
-    use chrono::TimeZone;
+    use domain::date::Day;
     let mut manager = domain::manager::Manager::new(
         "mgr".into(),
         "A".into(),
@@ -125,12 +125,7 @@ pub(crate) fn game_with_user_at_user(
         "ENG".into(),
     );
     manager.hire("user".into());
-    let clock = crate::clock::GameClock::new(
-        chrono::Utc
-            .with_ymd_and_hms(2026, 9, 1, 12, 0, 0)
-            .single()
-            .unwrap_or_default(),
-    );
+    let clock = crate::clock::GameClock::new(Day::from_ymd(2026, 9, 1).unwrap().noon());
     crate::game::Game::new(clock, manager, teams, players, vec![], vec![])
 }
 

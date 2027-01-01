@@ -570,7 +570,7 @@ mod tests {
     use domain::team::Team;
 
     fn form_game() -> Game {
-        let clock = crate::clock::GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon());
+        let clock = crate::clock::GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let mut manager = Manager::new(
             "manager".into(),
             "Test".into(),

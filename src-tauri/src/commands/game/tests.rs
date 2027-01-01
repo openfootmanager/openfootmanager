@@ -86,11 +86,11 @@ fn historical_snapshot_startup_preserves_league_news_history_and_stats() {
     let (game, stats_state) = build_game_from_world_data(clock, manager, &startup_options, world);
 
     assert_eq!(
-        game.clock.start_date.to_rfc3339(),
+        game.clock.start_date.to_rfc3339_offset(),
         "2031-07-01T00:00:00+00:00"
     );
     assert_eq!(
-        game.clock.current_date.to_rfc3339(),
+        game.clock.now().to_rfc3339_offset(),
         "2031-11-20T00:00:00+00:00"
     );
     assert_eq!(game.league.as_ref().map(|league| league.season), Some(2031));

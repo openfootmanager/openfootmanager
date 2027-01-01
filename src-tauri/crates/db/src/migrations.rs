@@ -1160,10 +1160,8 @@ mod tests {
     /// A real v050 row for the World Cup competitions the game itself generates, so the migration is
     /// checked against the generator and not against a hand-copied shape.
     fn generated_world_cup_rows() -> Vec<(String, String, String, String, i64)> {
-        use chrono::TimeZone;
-        let clock = ofm_core::clock::GameClock::new(
-            chrono::Utc.with_ymd_and_hms(2026, 6, 1, 12, 0, 0).unwrap(),
-        );
+        use domain::date::Day;
+        let clock = ofm_core::clock::GameClock::new(Day::from_ymd(2026, 6, 1).unwrap().noon());
         let manager = domain::manager::Manager::new(
             "mgr".into(),
             "A".into(),
@@ -1172,20 +1170,12 @@ mod tests {
             "England".into(),
         );
         let mut game = ofm_core::game::Game::new(clock, manager, vec![], vec![], vec![], vec![]);
-        let windows = ofm_core::national_team::international_window_dates(
-            chrono::Utc
-                .with_ymd_and_hms(2025, 8, 1, 0, 0, 0)
-                .unwrap()
-                .date_naive()
-                .into(),
-        );
+        let windows =
+            ofm_core::national_team::international_window_dates(Day::from_ymd(2025, 8, 1).unwrap());
         ofm_core::world_cup::schedule_world_cup_qualifying(&mut game, 2026, &windows);
         ofm_core::world_cup::schedule_world_cup(
             &mut game,
-            chrono::Utc
-                .with_ymd_and_hms(2026, 6, 10, 0, 0, 0)
-                .unwrap()
-                .into(),
+            Day::from_ymd(2026, 6, 10).unwrap().midnight(),
             &ofm_core::world_cup::FORMAT_48,
         );
         game.competitions

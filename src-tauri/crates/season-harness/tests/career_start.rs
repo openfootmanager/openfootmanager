@@ -25,7 +25,7 @@ fn club_competitions(game: &Game) -> impl Iterator<Item = &League> {
 }
 
 fn opening_day(game: &Game) -> String {
-    game.clock.current_date.format("%Y-%m-%d").to_string()
+    game.clock.today().to_iso()
 }
 
 fn matches_before_the_opening(game: &Game) -> Vec<(&League, &Fixture)> {

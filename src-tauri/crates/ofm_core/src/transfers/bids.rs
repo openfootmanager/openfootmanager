@@ -1382,7 +1382,7 @@ mod acceptance_tests {
     #[test]
     fn an_unrepresentable_contract_end_never_exposes_the_sellers_wage() {
         let mut game = acceptance_game("team2", false);
-        game.clock.current_date = Day::MAX.noon().into();
+        game.clock.current_date = Day::MAX.noon();
         let preview = |game: &Game| {
             project_transfer_bid_financial_impact(game, "player-award", 600_000).unwrap()
         };

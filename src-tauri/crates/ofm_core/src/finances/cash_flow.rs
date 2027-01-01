@@ -83,7 +83,7 @@ mod tests {
     /// A game on Monday 16 February 2026, managing "alpha", with "bravo" as another club, and
     /// one player at "alpha" on a wage.
     fn game() -> Game {
-        let clock = GameClock::new(Day::from_ymd(2026, 2, 16).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2026, 2, 16).unwrap().noon());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),

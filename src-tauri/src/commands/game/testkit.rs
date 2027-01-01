@@ -10,6 +10,7 @@
 //! so it survives a submodule being nested further later on.
 
 use domain::{
+    date::{Day, Moment},
     league::{FixtureCompetition, League},
     news::{NewsArticle, NewsCategory},
     stats::{PlayerMatchStatsRecord, TeamMatchStatsRecord},
@@ -48,7 +49,7 @@ pub(super) fn default_player_attributes() -> domain::player::PlayerAttributes {
 }
 
 pub(crate) fn make_bootstrap_test_game() -> Game {
-    let clock = GameClock::new(start_date_for_year(2032).unwrap().into());
+    let clock = GameClock::new(start_date_for_year(2032).unwrap());
     let manager = domain::manager::Manager::new(
         "mgr-user".to_string(),
         "Alex".to_string(),
@@ -149,12 +150,12 @@ pub(crate) fn make_bootstrap_test_game() -> Game {
 }
 
 /// A league of `team1` and `team2` that is over after two matches, `first_match` and a week later.
-pub(super) fn league_of_two_matches(first_match: chrono::DateTime<chrono::Utc>) -> League {
+pub(super) fn league_of_two_matches(first_match: Moment) -> League {
     ofm_core::schedule::generate_league(
         "Premier Division",
         2032,
         &["team1".to_string(), "team2".to_string()],
-        first_match.into(),
+        first_match,
     )
 }
 
@@ -168,11 +169,8 @@ pub(super) fn make_game_with_missed_matches() -> Game {
     game
 }
 
-pub(super) fn at_noon(year: i32, month: u32, day: u32) -> chrono::DateTime<chrono::Utc> {
-    chrono::NaiveDate::from_ymd_opt(year, month, day)
-        .and_then(|date| date.and_hms_opt(12, 0, 0))
-        .unwrap()
-        .and_utc()
+pub(super) fn at_noon(year: i32, month: u32, day: u32) -> Moment {
+    Day::from_ymd(year, month, day).unwrap().noon()
 }
 
 /// The statistics a save holds, read from its file rather than through the loaded career.

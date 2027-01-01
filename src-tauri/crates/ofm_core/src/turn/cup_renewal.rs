@@ -134,7 +134,7 @@ mod tests {
             "1980-01-01".into(),
             "ENG".into(),
         );
-        let clock = GameClock::new(Day::from_ymd(2033, 5, 20).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2033, 5, 20).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         game.competitions = competitions;
         game
@@ -523,7 +523,7 @@ mod tests {
     #[test]
     fn processing_a_day_renews_a_finished_cup_whose_next_edition_is_near() {
         let mut game = game_with(vec![september_cup()]);
-        game.clock = GameClock::new(Day::from_ymd(2034, 8, 10).unwrap().noon().into());
+        game.clock = GameClock::new(Day::from_ymd(2034, 8, 10).unwrap().noon());
 
         crate::turn::process_day(&mut game);
 

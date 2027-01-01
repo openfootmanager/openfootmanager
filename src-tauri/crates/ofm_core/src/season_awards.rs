@@ -222,7 +222,7 @@ fn build_player_award_contexts<'a>(
     game: &'a Game,
     division: Option<&League>,
 ) -> Vec<PlayerAwardContext<'a>> {
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     let matches_played_by_club = matches_played_by_club(game, division);
     let division_clubs = division.map(division_team_ids);
     let context = |player_id: &'a str,
@@ -592,7 +592,7 @@ fn compute_awards(game: &Game, division: Option<&League>) -> SeasonAwards {
 #[cfg(test)]
 mod tests {
     use super::{compute_division_season_awards, compute_season_awards};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{Fixture, FixtureStatus, League};
     use domain::manager::{Manager, ManagerCareerStats};
     use domain::player::{CareerEntry, Player, PlayerAttributes, PlayerSeasonStats, Position};
@@ -664,7 +664,7 @@ mod tests {
     }
 
     fn make_game(players: Vec<Player>, teams: Vec<Team>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let manager = Manager::new(
             "mgr1".to_string(),
             "Alex".to_string(),
@@ -1118,7 +1118,7 @@ mod tests {
             vec![birthday_boy, still_21],
             vec![make_team("team1", "Test FC")],
         );
-        game.clock = GameClock::new(Utc.with_ymd_and_hms(2026, 6, 15, 12, 0, 0).unwrap());
+        game.clock = GameClock::new(Day::from_ymd(2026, 6, 15).unwrap().noon());
 
         let awards = compute_season_awards(&game);
 

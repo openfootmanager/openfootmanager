@@ -119,7 +119,7 @@ fn assert_the_career_v020_saved(game: &Game) {
         .find(|team| team.id == CLUB_ID)
         .expect("the club is in the world");
     assert_eq!(club.name, CLUB_NAME);
-    assert_eq!(game.clock.current_date.format("%Y-%m-%d").to_string(), DATE);
+    assert_eq!(game.clock.today().to_iso(), DATE);
     assert_eq!(game.teams.len(), TEAM_COUNT);
     assert_eq!(game.players.len(), PLAYER_COUNT);
     let squad = game

@@ -347,7 +347,7 @@ fn recovery_focus_no_attribute_gains() {
 fn no_coaching_staff_reduces_gains() {
     // Game with no staff
     let date = Day::from_ymd(2025, 6, 16).unwrap().noon();
-    let clock = GameClock::at(date);
+    let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
         "Test".to_string(),
@@ -617,7 +617,7 @@ fn all_focuses_run_without_panic() {
 fn each_team_trains_under_its_own_focus() {
     // Given: two teams with different focuses, each with one player
     let date = Day::from_ymd(2025, 6, 16).unwrap().noon();
-    let clock = GameClock::at(date);
+    let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
         "Test".to_string(),
@@ -721,7 +721,7 @@ fn each_team_trains_under_its_own_focus() {
 fn players_without_a_real_team_are_not_trained() {
     // Given: a free agent (no team) and a player pointing at a non-existent team
     let date = Day::from_ymd(2025, 6, 16).unwrap().noon();
-    let clock = GameClock::at(date);
+    let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
         "Test".to_string(),

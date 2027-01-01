@@ -482,7 +482,7 @@ mod tests {
     }
 
     fn hired_game() -> crate::game::Game {
-        let clock = crate::clock::GameClock::at(Day::from_ymd(2025, 6, 15).unwrap().noon());
+        let clock = crate::clock::GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let mut manager = domain::manager::Manager::new(
             "mgr1".to_string(),
             "Test".to_string(),

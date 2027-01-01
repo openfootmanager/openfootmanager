@@ -194,7 +194,7 @@ mod tests {
     /// "low" (100). Of three clubs one is in the top tenth (it can sign S) and two in the top two
     /// in five (A), so "low" can sign tier B and below only.
     fn game_of(staff: Vec<Staff>) -> Game {
-        let clock = GameClock::new(Day::from_ymd(2030, 10, 1).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2030, 10, 1).unwrap().noon());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Una".to_string(),

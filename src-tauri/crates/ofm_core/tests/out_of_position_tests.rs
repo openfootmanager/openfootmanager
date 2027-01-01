@@ -152,7 +152,7 @@ fn game(seed: u64, alpha: Vec<Player>) -> Game {
         ..Default::default()
     };
     let mut game = Game::new(
-        GameClock::at(date),
+        GameClock::new(date),
         manager,
         vec![alpha_club, club("bravo")],
         players,

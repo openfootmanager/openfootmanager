@@ -18,7 +18,7 @@ use crate::random_events;
 use crate::scouting;
 use crate::training::{self, TrainingScope};
 use crate::transfers;
-use chrono::Datelike;
+use domain::date::Day;
 use domain::league::FixtureStatus;
 use domain::stats::StatsState;
 use log::{debug, info};
@@ -179,7 +179,7 @@ fn simulate_competition_day_with_capture<F>(
 /// all, so on the day the player watched their own fixture, nobody in the game
 /// recovered — the eighteen clubs with nothing on included.
 fn run_training_ground(game: &mut Game) {
-    let weekday_num = game.clock.current_date.weekday().num_days_from_monday();
+    let weekday_num = game.clock.today().weekday_from_monday();
     train_clubs(game, TrainingScope::WHOLE_WORLD);
     training::check_squad_fitness_warnings(game);
     // Not a session, and deliberately not skipped for the clubs playing today:
@@ -192,7 +192,7 @@ fn run_training_ground(game: &mut Game) {
 /// The day's session, or rest, at the clubs of `scope` with no match today: the computer's clubs
 /// choose their settings for it, then every one of them trains.
 fn train_clubs(game: &mut Game, scope: TrainingScope<'_>) {
-    let weekday_num = game.clock.current_date.weekday().num_days_from_monday();
+    let weekday_num = game.clock.today().weekday_from_monday();
     let squads = crate::ai_training::plan_training(game, weekday_num, scope);
     training::process_training_with_squads(game, weekday_num, squads);
 }
@@ -207,7 +207,7 @@ fn train_clubs(game: &mut Game, scope: TrainingScope<'_>) {
 fn process_day_common(game: &mut Game, today: &str) {
     // AI clubs decide on their running-down contracts first, so a renewal made
     // on the day a contract ends lands before the expiry that would release him.
-    let weekday_num = game.clock.current_date.weekday().num_days_from_monday();
+    let weekday_num = game.clock.today().weekday_from_monday();
     crate::ai_contracts::apply_ai_contract_decisions(game, weekday_num);
     crate::contracts::process_contract_expiries(game);
 
@@ -291,9 +291,9 @@ where
     F: FnMut(StatsState),
 {
     let shown_fixtures = calendar_sweep::take_shown_at_day_start(game, today);
-    if let Ok(day) = chrono::NaiveDate::parse_from_str(today, "%Y-%m-%d") {
-        crate::national_team::settle_tournaments(game, day.into());
-        crate::national_team::settle_for_replay(game, day.into());
+    if let Some(day) = Day::parse_lenient(today) {
+        crate::national_team::settle_tournaments(game, day);
+        crate::national_team::settle_for_replay(game, day);
     }
     calendar_sweep::prepare_calendar(game, today, &shown_fixtures);
     play_club_matches_due(game, today, SquadsAtKickOff::MadeReady, on_capture);
@@ -302,8 +302,8 @@ where
     // Both self-filter by date, so they are no-ops on other days.
     crate::national_team::process_national_team_fixtures_due(game, today);
     crate::national_tournament::process_fixtures_due(game, today);
-    if let Some(tomorrow) = game.clock.current_date.date_naive().succ_opt() {
-        crate::national_team::settle_friendlies(game, tomorrow.into());
+    if let Some(tomorrow) = game.clock.today().next_day() {
+        crate::national_team::settle_friendlies(game, tomorrow);
     }
 
     // A cup whose last tie was played today starts its next edition, so the sweep below settles
@@ -332,7 +332,7 @@ pub fn process_day_with_capture<F>(game: &mut Game, on_capture: &mut F)
 where
     F: FnMut(StatsState),
 {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     set_the_boards_expectations_before_the_days_matches(game);
     settle_the_new_days_loans(game);
 
@@ -375,7 +375,7 @@ pub fn finish_live_match_day_with_capture<F>(game: &mut Game, on_capture: &mut F
 where
     F: FnMut(StatsState),
 {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     info!("[turn] finish_live_match_day: {}", today);
     generate_matchday_news(game, &today);
 
@@ -402,7 +402,6 @@ mod tests {
     use super::finish_live_match_day;
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{TimeZone, Utc};
     use domain::date::Day;
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position};
@@ -425,8 +424,8 @@ mod tests {
             .collect();
         let mut game = game_with_user_at_user(teams, players);
         let ids: Vec<String> = clubs.iter().map(|id| (*id).to_string()).collect();
-        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
-        let league = crate::schedule::generate_league("Test League", 2026, &ids, start.into());
+        let start = Day::from_ymd(2026, 9, 12).unwrap().noon();
+        let league = crate::schedule::generate_league("Test League", 2026, &ids, start);
         let opening_day = league
             .fixtures
             .iter()
@@ -434,8 +433,8 @@ mod tests {
             .min()
             .expect("a scheduled edition");
         game.competitions.push(league);
-        let opening = chrono::NaiveDate::parse_from_str(&opening_day, "%Y-%m-%d").unwrap();
-        game.clock = GameClock::new(opening.and_hms_opt(12, 0, 0).unwrap().and_utc());
+        let opening = Day::parse_lenient(&opening_day).unwrap();
+        game.clock = GameClock::new(opening.noon());
         assert!(game.board.forecasts.is_empty() && game.board.mandates.is_empty());
         game
     }
@@ -491,8 +490,8 @@ mod tests {
             .map(|fixture| fixture.date[..10].to_string())
             .max()
             .expect("a scheduled edition");
-        let last = chrono::NaiveDate::parse_from_str(&last_day, "%Y-%m-%d").unwrap();
-        game.clock = GameClock::new(last.and_hms_opt(12, 0, 0).unwrap().and_utc());
+        let last = Day::parse_lenient(&last_day).unwrap();
+        game.clock = GameClock::new(last.noon());
         assert!(game.board.stints[0].reviews.is_empty());
 
         super::process_day(&mut game);
@@ -536,12 +535,12 @@ mod tests {
             .collect();
         let mut game = game_with_user_at_user(teams, players);
         let ids: Vec<String> = clubs.iter().map(|id| (*id).to_string()).collect();
-        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 9, 12).unwrap().noon();
         game.competitions.push(crate::schedule::generate_league(
             "Test League",
             2026,
             &ids,
-            start.into(),
+            start,
         ));
 
         super::process_day(&mut game);
@@ -574,13 +573,13 @@ mod tests {
             .flat_map(|(id, rating)| natural_eleven(&format!("{id}-p"), id, *rating))
             .collect();
         let mut game = game_with_user_at_user(teams, players);
-        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 9, 12).unwrap().noon();
         let ids: Vec<String> = clubs.iter().map(|(id, _)| (*id).to_string()).collect();
         game.competitions.push(crate::schedule::generate_league(
             "Second Division",
             2026,
             &ids,
-            start.into(),
+            start,
         ));
         game.followed_competition_ids = vec!["first-division".to_string()];
         super::process_day(&mut game);
@@ -625,12 +624,12 @@ mod tests {
             .collect();
         let mut game = game_with_user_at_user(teams, players);
         let ids: Vec<String> = clubs.iter().map(|id| (*id).to_string()).collect();
-        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 9, 12).unwrap().noon();
         game.competitions.push(crate::schedule::generate_league(
             "Test League",
             2026,
             &ids,
-            start.into(),
+            start,
         ));
 
         super::process_day(&mut game);
@@ -656,7 +655,7 @@ mod tests {
         let mut player = rated_player("p", "user", Position::Striker, 80);
         player.market_value = 1;
         let mut game = game_with_user_at_user(vec![club_in_442("user")], vec![player]);
-        game.clock.current_date = date.previous_day().unwrap().noon().into();
+        game.clock.current_date = date.previous_day().unwrap().noon();
 
         finish(&mut game);
 
@@ -836,8 +835,8 @@ mod tests {
     const LOANEE: &str = "b-p9";
 
     /// Lends one of "b"'s players to `borrower` until `days_ahead` days from today.
-    fn lend(game: &mut Game, player_id: &str, borrower: &str, days_ahead: u64) {
-        let end = game.clock.current_date.date_naive() + chrono::Days::new(days_ahead);
+    fn lend(game: &mut Game, player_id: &str, borrower: &str, days_ahead: i64) {
+        let end = game.clock.today().add_days(days_ahead);
         let loanee = game
             .players
             .iter_mut()
@@ -848,7 +847,7 @@ mod tests {
             parent_team_id: "b".to_string(),
             loan_team_id: borrower.to_string(),
             start_date: "2026-07-01".to_string(),
-            end_date: end.format("%Y-%m-%d").to_string(),
+            end_date: end.to_iso(),
             wage_contribution_pct: 100,
             buy_option_fee: None,
             loan_start_minutes: 0,
@@ -858,7 +857,7 @@ mod tests {
         });
     }
 
-    fn with_a_loan_ending(days_ahead: u64) -> Game {
+    fn with_a_loan_ending(days_ahead: i64) -> Game {
         let mut game = an_old_save_on_the_editions_opening_day();
         lend(&mut game, LOANEE, "a", days_ahead);
         game
@@ -1016,7 +1015,7 @@ mod tests {
 
     #[test]
     fn finish_live_match_day_runs_weekly_finances_on_monday() {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2025, 6, 16).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Test".to_string(),
@@ -1064,7 +1063,7 @@ mod tests {
             .flat_map(|id| natural_eleven(&format!("{id}-p"), id, 65))
             .collect();
         let mut game = game_with_user_at_user(teams, players);
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let mut cup = League::new(
             "cup".to_string(),
             "Cup".to_string(),
@@ -1113,7 +1112,7 @@ mod tests {
     /// itself panic.
     #[test]
     fn a_fixture_with_no_competition_to_settle_it_in_does_not_stop_the_day() {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2025, 6, 16).unwrap().noon());
         let manager = Manager::new(
             "mgr1".to_string(),
             "Test".to_string(),

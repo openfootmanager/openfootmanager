@@ -53,7 +53,7 @@ fn make_player(id: &str, team_id: &str, natural_position: Position) -> Player {
 }
 
 fn make_game(players: Vec<Player>) -> Game {
-    let clock = GameClock::at(Day::from_ymd(2025, 7, 1).unwrap().midnight());
+    let clock = GameClock::new(Day::from_ymd(2025, 7, 1).unwrap().midnight());
     let mut manager = Manager::new(
         "mgr-1".to_string(),
         "Alex".to_string(),

@@ -493,7 +493,7 @@ mod market_tests {
             player("stranger", Some("faraway"), 90, 20_000),
             player("free", None, 55, 3_000),
         ];
-        let clock = GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], players, vec![], vec![]);
         let division = |id: &str, clubs: &[&str]| {
             let clubs: Vec<String> = clubs.iter().map(|club| club.to_string()).collect();

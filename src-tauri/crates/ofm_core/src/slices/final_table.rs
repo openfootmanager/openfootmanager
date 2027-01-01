@@ -129,7 +129,7 @@ mod tests {
             "1980-01-01".into(),
             "GB".into(),
         );
-        let clock = GameClock::at(Day::from_ymd(2033, 12, 5).expect("a date").noon());
+        let clock = GameClock::new(Day::from_ymd(2033, 12, 5).expect("a date").noon());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         game.competitions = vec![renewed(&edition, (2034, 4, 15))];
         game.edition_archive = vec![edition].into();

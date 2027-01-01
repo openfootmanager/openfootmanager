@@ -35,7 +35,7 @@ mod tests {
     use domain::manager::{Manager, ManagerCareerEntry};
 
     fn game_with(manager: Manager) -> Game {
-        let clock = GameClock::at(Day::from_ymd(2026, 7, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().noon());
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
     }
 

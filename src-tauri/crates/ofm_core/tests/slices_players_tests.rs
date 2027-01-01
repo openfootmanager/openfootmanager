@@ -115,7 +115,7 @@ impl<'a> PlayerSpec<'a> {
 }
 
 fn make_game(teams: Vec<Team>, players: Vec<Player>) -> Game {
-    let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().noon().into());
+    let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().noon());
     let manager = Manager::new(
         "m".to_string(),
         "M".to_string(),

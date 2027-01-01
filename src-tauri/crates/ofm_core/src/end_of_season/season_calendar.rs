@@ -22,8 +22,7 @@ pub(crate) fn next_edition(
     // Older saves numbered seasons from the career's start instead of using
     // calendar years. Preserve their existing normalization, without treating
     // a delayed calendar edition as a legacy counter based on its fixture dates.
-    let career_seasons =
-        (clock.today().year() - Moment::from(clock.start_date).day().year()).max(0) as u32 + 1;
+    let career_seasons = (clock.today().year() - clock.start_date.day().year()).max(0) as u32 + 1;
     if competition.season <= career_seasons {
         let calendar_start = crate::generator::next_season_start(
             earliest_start,
@@ -140,7 +139,7 @@ mod tests {
         manager.hire("user-0".into());
         manager.satisfaction = 80;
         let mut game = Game::new(
-            GameClock::new(now.midnight().into()),
+            GameClock::new(now.midnight()),
             manager,
             vec![],
             vec![],
@@ -271,7 +270,7 @@ mod tests {
             (at(2036, 4, 18), 2036),
             (at(2037, 4, 18), 2037),
         ] {
-            game.clock.current_date = now.midnight().into();
+            game.clock.current_date = now.midnight();
             for competition in &mut game.competitions {
                 complete(competition);
             }
@@ -399,7 +398,7 @@ mod tests {
             division("ar-d1-apertura", "AR", at(2033, 2, 1), 2),
         );
         for (now, expected) in [(at(2037, 4, 18), 2034), (at(2038, 4, 18), 2035)] {
-            game.clock.current_date = now.midnight().into();
+            game.clock.current_date = now.midnight();
             for competition in &mut game.competitions {
                 complete(competition);
             }
@@ -415,7 +414,7 @@ mod tests {
     #[test]
     fn later_legacy_counter_keeps_calendar_normalization() {
         let mut game = english_game(at(2030, 5, 20));
-        game.clock.start_date = at(2026, 7, 1).midnight().into();
+        game.clock.start_date = at(2026, 7, 1).midnight();
         game.competitions[0].season = 5;
         advance_to_next_season(&mut game).unwrap();
         assert_renewed(&game, "user", 2030, at(2030, 8, 1));
@@ -485,7 +484,7 @@ mod tests {
     fn budgets_over_three_summers(game: &mut Game, club: &str) -> Vec<i64> {
         (2027..=2029)
             .map(|year| {
-                game.clock.current_date = at(year, 5, 25).midnight().into();
+                game.clock.current_date = at(year, 5, 25).midnight();
                 play_up_to_today(game);
                 advance_to_next_season(game).expect("the player's season is over");
                 game.teams
@@ -504,7 +503,7 @@ mod tests {
     #[test]
     fn a_club_on_another_calendar_is_budgeted_once_for_each_season_it_finishes() {
         let mut game = english_game(at(2027, 5, 25));
-        game.clock.start_date = at(2026, 8, 1).midnight().into();
+        game.clock.start_date = at(2026, 8, 1).midnight();
         add(
             &mut game,
             unplayed(division("br-d1", "BR", at(2027, 4, 1), 20)),
@@ -527,7 +526,7 @@ mod tests {
     #[test]
     fn a_split_seasons_two_halves_set_one_budget_a_year() {
         let mut game = english_game(at(2027, 5, 25));
-        game.clock.start_date = at(2026, 8, 1).midnight().into();
+        game.clock.start_date = at(2026, 8, 1).midnight();
         add(&mut game, division("ar-closing", "AR", at(2026, 8, 1), 10));
         let ids = find(&game, "ar-closing").participant_ids.clone();
         let mut opening = unplayed(crate::schedule::generate_league(

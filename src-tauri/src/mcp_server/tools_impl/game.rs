@@ -56,7 +56,7 @@ pub fn game_save<R: tauri::Runtime>(ctx: Arc<McpContext<R>>) -> Result<GameSaved
     }
     let date = ctx
         .state_manager
-        .get_game(|game| game.clock.current_date.format("%d %B %Y").to_string())
+        .get_game(|game| game.clock.today().to_english_padded())
         .unwrap_or_default();
 
     Ok(GameSaved { save_id, date })
@@ -214,7 +214,7 @@ pub fn game_load_save<R: tauri::Runtime>(
         manager_name,
         date: ctx
             .state_manager
-            .get_game(|g| g.clock.current_date.format("%d %B %Y").to_string())
+            .get_game(|g| g.clock.today().to_english_padded())
             .unwrap_or_default(),
     })
 }
@@ -251,7 +251,7 @@ pub fn game_export_world_safe(ctx: Arc<McpContext>) -> Result<WorldExported, Str
 
     let date = ctx
         .state_manager
-        .get_game(|g| g.clock.current_date.format("%Y%m%d").to_string())
+        .get_game(|g| g.clock.today().file_stamp())
         .unwrap_or_else(|| "unknown".to_string());
 
     let filename = format!("world_export_{}.json", date);
@@ -322,7 +322,7 @@ mod tests {
     use crate::commands::game::testkit::{make_bootstrap_test_game, sample_stats_state};
     use crate::mcp_server::tools_impl::season::jobs_apply;
     use crate::mcp_server::tools_impl::testkit::{context, stats_json, McpTestApp};
-    use chrono::DateTime;
+    use domain::date::Day;
     use mcp_results::season::JobApplicationOutcome;
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
@@ -342,11 +342,8 @@ mod tests {
             "1990-01-01".to_string(),
             "ENG".to_string(),
         );
-        let start_date = DateTime::parse_from_rfc3339("2026-01-01T00:00:00Z")
-            .expect("fixed test date")
-            .with_timezone(&chrono::Utc);
         let game = Game::new(
-            GameClock::new(start_date),
+            GameClock::new(Day::from_ymd(2026, 1, 1).unwrap().midnight()),
             manager,
             Vec::new(),
             Vec::new(),
@@ -788,8 +785,11 @@ mod tests {
     }
 
     fn sack_manager(game: &mut Game, matches: u32) {
-        let start = game.clock.current_date - chrono::Duration::weeks(i64::from(matches));
-        let date = start.format("%Y-%m-%d").to_string();
+        let date = game
+            .clock
+            .today()
+            .add_days(-7 * i64::from(matches))
+            .to_iso();
         ofm_core::job_offers::hire_manager(game, "team1", &date).expect("first job");
         game.manager.career_stats.matches_managed = matches;
         game.manager.career_history[0].matches = matches;

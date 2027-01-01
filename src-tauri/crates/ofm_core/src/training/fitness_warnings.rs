@@ -215,8 +215,8 @@ pub fn check_squad_fitness_warnings(game: &mut Game) {
         None => return,
     };
 
-    let date = game.clock.current_date.to_rfc3339();
-    let today_str = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.now().to_rfc3339_offset();
+    let today_str = game.clock.today().to_iso();
 
     // The same summary the screens show.
     let SquadFitness {

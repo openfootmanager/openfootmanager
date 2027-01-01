@@ -213,7 +213,7 @@ fn build_world(home_style: &PlayStyle, away_style: &PlayStyle, matches: usize) -
     };
 
     let mut game = Game::new(
-        GameClock::at(start),
+        GameClock::new(start),
         manager,
         vec![
             make_club(home_id, home_style),

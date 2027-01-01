@@ -19,7 +19,7 @@ fn final_day(game: &mut Game) {
         .iter()
         .find(|f| f.counts_for_league_standings() && f.status == FixtureStatus::Scheduled)
         .unwrap();
-    game.clock.current_date = Day::parse_lenient(&last.date).unwrap().noon().into();
+    game.clock.current_date = Day::parse_lenient(&last.date).unwrap().noon();
     game.followed_competition_ids = vec!["eng-1".into()];
     // The jump above can leave a World Cup unplayed, which then takes the dates
     // this match was on and postpones it, so play on until the league has ended.
@@ -73,8 +73,8 @@ fn a_veteran_finishes_his_own_league_before_retiring() {
         .iter()
         .find(|p| p.id == "star")
         .unwrap();
-    let final_day = game.clock.current_date - chrono::Duration::days(1);
-    assert_eq!(record.retired_on, final_day.format("%Y-%m-%d").to_string());
+    let final_day = game.clock.today().add_days(-1);
+    assert_eq!(record.retired_on, final_day.to_iso());
     assert_eq!(record.career.iter().map(|row| row.goals).sum::<u32>(), 32);
     assert!(game.managers.iter().any(|m| m.id == "mgr_retired_star"));
     assert_eq!(top_scorer(recorded(&game, "bra-1", 2026)), ("star", 32.0));
@@ -208,7 +208,7 @@ fn pyramid_with_a_cup_final() -> Game {
 }
 
 fn finish_pyramid(game: &mut Game) {
-    game.clock.current_date = Day::from_ymd(2026, 6, 4).unwrap().noon().into();
+    game.clock.current_date = Day::from_ymd(2026, 6, 4).unwrap().noon();
     play_out(game, "eng-2");
     advance_to_next_season(game).unwrap();
 }
@@ -281,7 +281,7 @@ fn a_returning_loanee_does_not_lose_a_year_of_development() {
     develop_once(&game, &mut expected, 17, "2026-05-20");
     assert_eq!(player(&game, "youth").attributes, expected.attributes);
     assert!(player(&game, "old").active_loan.is_some());
-    game.clock.current_date = Day::from_ymd(2026, 7, 1).unwrap().noon().into();
+    game.clock.current_date = Day::from_ymd(2026, 7, 1).unwrap().noon();
     ofm_core::transfers::process_loan_returns(&mut game);
     assert_eq!(player(&game, "old").team_id.as_deref(), Some("team3"));
     play_out(&mut game, "bra-1");
@@ -546,7 +546,7 @@ fn a_contract_can_expire_between_the_two_season_ends() {
     game.players.push(veteran);
     advance_to_next_season(&mut game).unwrap();
     assert_eq!(player(&game, "released").wage(), 1000);
-    game.clock.current_date = Day::from_ymd(2026, 7, 1).unwrap().noon().into();
+    game.clock.current_date = Day::from_ymd(2026, 7, 1).unwrap().noon();
     ofm_core::contracts::process_contract_expiries(&mut game);
     let released = player(&game, "released");
     assert!(released.team_id.is_none());

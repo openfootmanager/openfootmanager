@@ -252,7 +252,7 @@ fn conference_article(
         String::new(),
         String::new(),
         String::new(),
-        game.clock.current_date.format("%Y-%m-%d").to_string(),
+        game.clock.today().to_iso(),
         domain::news::NewsCategory::MatchReport,
     )
     .with_teams(vec![user_team_id])

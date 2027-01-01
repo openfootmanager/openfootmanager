@@ -3,6 +3,7 @@ use std::sync::Arc;
 use tauri::{ipc::Channel, Manager as TauriManager, State};
 
 use db::save_index::SaveEntry;
+use domain::date::Day;
 use domain::manager::Manager;
 use ofm_core::game::Game;
 use ofm_core::state::{Career, StateManager};
@@ -156,8 +157,8 @@ pub(crate) fn start_new_game_internal(
     } = manager_identity(&first_name, &last_name, &nationality)?;
 
     // Validate DOB against the selected career start date.
-    let birth_date = chrono::NaiveDate::parse_from_str(&dob, "%Y-%m-%d")
-        .map_err(|_| "be.error.createManager.invalidDobFormat".to_string())?;
+    let birth_date = Day::parse_lenient(&dob)
+        .ok_or_else(|| "be.error.createManager.invalidDobFormat".to_string())?;
 
     let startup_options = normalize_startup_options(startup_options)?;
     let (mut world, package_lockfile, authored_reputations) =

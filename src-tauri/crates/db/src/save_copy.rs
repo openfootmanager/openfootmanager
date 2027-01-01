@@ -28,6 +28,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use domain::date::Moment;
 use rusqlite::{Connection, OpenFlags};
 use serde::Serialize;
 use ts_rs::TS;
@@ -237,8 +238,9 @@ fn played_on_since_copied(there: &SaveCopyCandidate, own: &SaveEntry) -> bool {
 /// Whether `there` is a later time than `here`. A time that does not parse is never later:
 /// with no telling whether a career was played on, a duplicate is worse than none.
 pub(crate) fn played_later(there: &str, here: &str) -> bool {
-    let parse = |at: &str| chrono::DateTime::parse_from_rfc3339(at).ok();
-    matches!((parse(there), parse(here)), (Some(there), Some(here)) if there > here)
+    Moment::parse_rfc3339(there)
+        .zip(Moment::parse_rfc3339(here))
+        .is_some_and(|(there, here)| there > here)
 }
 
 /// A second career's file name, which is its id plus `.db`. Derived from the career's file
@@ -608,9 +610,8 @@ fn verified_play_time(
     if !still_planned {
         return Err(());
     }
-    let planned = chrono::DateTime::parse_from_rfc3339(&save.last_played_at).ok();
-    let written =
-        staged_played_at(staging).and_then(|at| chrono::DateTime::parse_from_rfc3339(&at).ok());
+    let planned = Moment::parse_rfc3339(&save.last_played_at);
+    let written = staged_played_at(staging).and_then(|at| Moment::parse_rfc3339(&at));
     match (planned, written) {
         (Some(planned), Some(written)) if written > planned => Err(()),
         (Some(_), Some(_)) => Ok(Some(save.last_played_at.clone())),
@@ -1483,7 +1484,7 @@ pub(crate) fn header_of(path: &Path) -> std::io::Result<Option<SqliteHeader>> {
 pub(crate) mod tests {
     use super::*;
     use crate::migrations::all_migrations;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
     use rusqlite::Connection;
@@ -1491,7 +1492,7 @@ pub(crate) mod tests {
     use std::time::SystemTime;
 
     pub(crate) fn career() -> Game {
-        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
         let mut manager = domain::manager::Manager::new(
             "mgr-user".to_string(),
             "Ada".to_string(),
@@ -2387,21 +2388,17 @@ pub(crate) mod tests {
     /// A save folder with no index and two files holding the same save: one as it was when it
     /// was created, one after a month more play. `played_file` and `stale_file` name them.
     /// Returns the save id and the date the played copy reached.
-    fn one_save_in_two_files(
-        dir: &Path,
-        played_file: &str,
-        stale_file: &str,
-    ) -> (String, chrono::DateTime<Utc>) {
+    fn one_save_in_two_files(dir: &Path, played_file: &str, stale_file: &str) -> (String, Moment) {
         let scratch = tempfile::tempdir().unwrap();
         let mut manager = SaveManager::init(scratch.path()).unwrap();
         let id = manager.create_save(&career(), "Twice On Disk").unwrap();
         let original = scratch.path().join(format!("{id}.db"));
         fs::copy(&original, dir.join(stale_file)).unwrap();
         let mut game = manager.load_game(&id).unwrap();
-        game.clock.current_date += chrono::Duration::days(30);
+        game.clock.advance_days(30);
         manager.save_game(&game, &id).unwrap();
         fs::copy(&original, dir.join(played_file)).unwrap();
-        (id, game.clock.current_date)
+        (id, game.clock.now())
     }
 
     /// Given a save folder with no index and two files holding the same save, where the file
@@ -2419,7 +2416,7 @@ pub(crate) mod tests {
 
         assert_eq!(listed.len(), 1, "{listed:?}");
         assert_eq!(listed[0].db_filename, played);
-        assert_eq!(manager.load_game(&id).unwrap().clock.current_date, reached);
+        assert_eq!(manager.load_game(&id).unwrap().clock.now(), reached);
         assert!(saves.path().join("00-leftover.db").exists());
     }
 
@@ -2438,7 +2435,7 @@ pub(crate) mod tests {
 
         assert_eq!(listed.len(), 1, "{listed:?}");
         assert_eq!(listed[0].db_filename, played);
-        assert_eq!(manager.load_game(&id).unwrap().clock.current_date, reached);
+        assert_eq!(manager.load_game(&id).unwrap().clock.now(), reached);
         assert!(saves.path().join("zz-leftover.db").exists());
     }
 

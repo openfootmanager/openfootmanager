@@ -14,7 +14,7 @@
 
 use crate::game::Game;
 use crate::squad_planning::{BroughtIn, PlanningBooks, bring_in_one, has_someone_to_bring_in};
-use chrono::{Datelike, NaiveDate};
+use domain::date::Day;
 use domain::message::{InboxMessage, MessageCategory, MessagePriority};
 use domain::player::{Player, Position, SquadRole};
 use serde::{Deserialize, Serialize};
@@ -85,27 +85,27 @@ pub(crate) fn senior_counts(game: &Game, team_id: &str) -> [usize; 4] {
 
 /// The coming 30 June: the day contracts end, and the last day of the season a decision is taken
 /// in. This year's until it has passed (30 June itself is still this year's), then next year's.
-fn coming_season_end(today: NaiveDate) -> NaiveDate {
-    let this_year = NaiveDate::from_ymd_opt(today.year(), 6, 30);
+fn coming_season_end(today: Day) -> Day {
+    let this_year = Day::from_ymd(today.year(), 6, 30);
     let year = match this_year {
         Some(end) if today <= end => today.year(),
         _ => today.year() + 1,
     };
     // A year no calendar has leaves every contract past it: nobody is counted as leaving.
-    NaiveDate::from_ymd_opt(year, 6, 30).unwrap_or(NaiveDate::MIN)
+    Day::from_ymd(year, 6, 30).unwrap_or(Day::MIN)
 }
 
 /// Whether `player` is still at his club once `season_end` has passed: a loan ends with its
 /// date, a contract with its end, both read as dates (saves keep them unpadded as well as padded,
 /// which compare differently as text). A contract with no end on record, or one that cannot be
 /// read, is an unknown, never an expiry (the ledger's rule), so he stays.
-fn stays_past(player: &Player, season_end: NaiveDate) -> bool {
+fn stays_past(player: &Player, season_end: Day) -> bool {
     let end = match &player.active_loan {
         Some(loan) => Some(loan.end_date.as_str()),
         None => player.contract_end(),
     };
     end.and_then(crate::contracts::parse_contract_date)
-        .is_none_or(|end| end > season_end.into())
+        .is_none_or(|end| end > season_end)
 }
 
 /// [`senior_counts`] of the seniors who will still be there after the coming 30 June: the club's
@@ -120,7 +120,7 @@ pub(crate) fn senior_counts_staying(
     team_id: &str,
     left_out: Option<&str>,
 ) -> [usize; 4] {
-    let season_end = coming_season_end(game.clock.current_date.date_naive());
+    let season_end = coming_season_end(game.clock.today());
     let mut seniors = [0; 4];
     for player in &game.players {
         if Some(player.id.as_str()) == left_out {
@@ -135,7 +135,7 @@ pub(crate) fn senior_counts_staying(
 
 /// Whether `player` is one of `team_id`'s seniors who will still be there after `season_end`:
 /// the one rule [`senior_counts_staying`] and [`StayingSeniors`] both count by.
-fn counts_as_staying(player: &Player, team_id: &str, season_end: NaiveDate) -> bool {
+fn counts_as_staying(player: &Player, team_id: &str, season_end: Day) -> bool {
     (holds_up_the_floor(player, team_id) && stays_past(player, season_end))
         || returns_before(player, team_id, season_end)
 }
@@ -147,7 +147,7 @@ fn counts_as_staying(player: &Player, team_id: &str, season_end: NaiveDate) -> b
 /// Valid only while nothing the count reads changes: a caller that signs, releases or renews
 /// someone drops it and builds another.
 pub(crate) struct StayingSeniors {
-    season_end: NaiveDate,
+    season_end: Day,
     counts: [usize; 4],
 }
 
@@ -155,7 +155,7 @@ impl StayingSeniors {
     /// `club` is where the players `team_id` has a stake in stand ([`crate::club_books`]): one it
     /// has lent out may be back before the season ends.
     pub(crate) fn of(game: &Game, team_id: &str, club: &[usize]) -> Self {
-        let season_end = coming_season_end(game.clock.current_date.date_naive());
+        let season_end = coming_season_end(game.clock.today());
         let mut counts = [0; 4];
         for &position in club {
             let player = &game.players[position];
@@ -185,7 +185,7 @@ impl StayingSeniors {
 /// Whether `player` is `team_id`'s own senior, out on loan to another club, whose loan ends on or
 /// before `season_end` and whose own contract runs past it: he is back with the club by then, though
 /// he is registered to his borrower today.
-fn returns_before(player: &Player, team_id: &str, season_end: NaiveDate) -> bool {
+fn returns_before(player: &Player, team_id: &str, season_end: Day) -> bool {
     let Some(loan) = &player.active_loan else {
         return false;
     };
@@ -193,11 +193,11 @@ fn returns_before(player: &Player, team_id: &str, season_end: NaiveDate) -> bool
         && player.team_id.as_deref() != Some(team_id)
         && player.squad_role == SquadRole::Senior
         && crate::contracts::parse_contract_date(&loan.end_date)
-            .is_some_and(|ends| ends <= season_end.into())
+            .is_some_and(|ends| ends <= season_end)
         && player
             .contract_end()
             .and_then(crate::contracts::parse_contract_date)
-            .is_none_or(|end| end > season_end.into())
+            .is_none_or(|end| end > season_end)
 }
 
 /// [`senior_counts`] for the two clubs of a fixture, in one pass over the world's players.
@@ -436,7 +436,7 @@ pub(crate) fn warn_users_club_after_the_rollover(game: &mut Game) {
 /// kick-off gate and its own message instead. Returns whether anything
 /// changed, so a loaded save knows it needs writing back.
 pub fn repair_squads_on_load(game: &mut Game) -> bool {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let user_club_plays_today =
         game.manager.team_id.as_ref().is_some_and(|team_id| {
             crate::training::teams_playing_on(game, &today).contains(team_id)
@@ -627,7 +627,7 @@ fn warn_user_club_is_short(
     shortfall: &[(Shortage, usize)],
 ) -> bool {
     let season = crate::inbox::recurrence_season(game);
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
     let team_name = game.team_name_or_id(team_id);
     let prefix = format!("squad_floor_state:{team_id}:");
 
@@ -677,7 +677,7 @@ fn tell_user_club_it_cannot_be_filled(
     team_id: &str,
     unfilled: &[(Shortage, usize)],
 ) {
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
     let team_name = game.team_name_or_id(team_id);
     for (shortage, _) in unfilled {
         let have = have_for(game, team_id, shortage);
@@ -690,7 +690,7 @@ fn tell_user_club_it_cannot_be_filled(
 }
 
 fn squad_topped_up_message(game: &Game, team_id: &str, brought_in: &[String]) -> InboxMessage {
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
     let names = brought_in
         .iter()
         .filter_map(|id| game.players.iter().find(|player| &player.id == id))
@@ -779,7 +779,7 @@ pub(crate) fn restore_minimum_squad(game: &mut Game, team_id: &str) -> TopUp {
         }
     }
     game.squad_floor_top_ups.push(SquadFloorTopUp {
-        date: game.clock.current_date.format("%Y-%m-%d").to_string(),
+        date: game.clock.today().to_iso(),
         team_id: team_id.to_string(),
         short: shortfall,
         unfilled: top_up.unfilled.clone(),
@@ -844,7 +844,6 @@ mod tests {
         DAILY, assert_each_club_signs_him_some_day, assert_list_order_changes_no_signing,
         assert_replaying_repeats_the_signings, two_clubs_with_keepers,
     };
-    use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes};
     use domain::team::Team;
@@ -893,7 +892,7 @@ mod tests {
 
     /// A club with exactly `per_group` seniors in each group, `[GK, DEF, MID, FWD]`.
     pub(super) fn club_with(per_group: [usize; 4]) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Test".to_string(),
@@ -1184,7 +1183,7 @@ mod tests {
     #[test]
     fn the_coming_30_june_is_this_years_until_it_has_passed() {
         let mut game = club_with([2, 5, 5, 3]);
-        game.clock.current_date = Utc.with_ymd_and_hms(2027, 3, 1, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2027, 3, 1).unwrap().noon();
         set_contract_end(&mut game, "Goalkeeper0", Some("2027-06-30"));
         set_contract_end(&mut game, "Goalkeeper1", Some("2028-06-30"));
 
@@ -1285,7 +1284,7 @@ mod tests {
     #[test]
     fn on_30_june_the_season_that_ends_that_day_is_the_one_asked_about() {
         let mut game = club_with([2, 5, 5, 3]);
-        game.clock.current_date = Utc.with_ymd_and_hms(2027, 6, 30, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2027, 6, 30).unwrap().noon();
         set_contract_end(&mut game, "Goalkeeper0", Some("2027-06-30"));
         set_contract_end(&mut game, "Goalkeeper1", Some("2027-07-01"));
 
@@ -1297,7 +1296,7 @@ mod tests {
     #[test]
     fn on_1_july_the_season_asked_about_is_the_next_one() {
         let mut game = club_with([3, 5, 5, 3]);
-        game.clock.current_date = Utc.with_ymd_and_hms(2027, 7, 1, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2027, 7, 1).unwrap().noon();
         set_contract_end(&mut game, "Goalkeeper0", Some("2027-06-30"));
         set_contract_end(&mut game, "Goalkeeper1", Some("2028-06-30"));
         set_contract_end(&mut game, "Goalkeeper2", Some("2028-07-01"));

@@ -1,8 +1,8 @@
 //! What a save from before `game_meta.world_year_json` reads as the world's yearly record.
 
-use chrono::{TimeZone, Utc};
 use db::game_database::GameDatabase;
 use db::save_manager::SaveManager;
+use domain::date::Day;
 use domain::{
     edition_archive::CompletedEdition,
     league::League,
@@ -88,14 +88,14 @@ fn career(current_club: &str) -> Game {
         manager.career_history = vec![english];
     }
     let mut game = Game::new(
-        GameClock::new(Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap()),
+        GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().noon()),
         manager,
         vec![club(ENGLISH_CLUB, "ENG"), club(BRAZILIAN_CLUB, "BR")],
         vec![],
         vec![],
         vec![],
     );
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 9, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2027, 9, 1).unwrap().noon();
     game.competitions = vec![
         league("eng-1", "ENG", ENGLISH_CLUB),
         league("bra-1", "BR", BRAZILIAN_CLUB),
@@ -131,7 +131,7 @@ fn end_the_english_season(game: &mut Game) {
 
 /// The Brazilian season end of 23 February 2028 that ran the yearly work a second time.
 fn end_the_brazilian_season(game: &mut Game) {
-    game.clock.current_date = Utc.with_ymd_and_hms(2028, 3, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2028, 3, 1).unwrap().noon();
     game.last_season_rollover_on = Some("2028-02-23".into());
     game.edition_archive
         .push(finished("bra-1", BRAZILIAN_CLUB, 2027, "2028-02-22"));
@@ -228,7 +228,7 @@ fn an_old_save_of_a_manager_out_of_work_knows_its_last_season_end() {
     game.edition_archive
         .push(finished("bra-1", BRAZILIAN_CLUB, 2027, "2027-12-06"));
     game.manager.fire("2027-12-20");
-    game.clock.current_date = Utc.with_ymd_and_hms(2028, 1, 10, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2028, 1, 10).unwrap().noon();
 
     let loaded = loaded_from_an_old_save(&game);
 
@@ -268,7 +268,7 @@ fn counts_from(first_club_on: &str, gates_from: Option<&str>) -> Option<String> 
     let mut game = career(ENGLISH_CLUB);
     game.manager.career_history[0].start_date = first_club_on.into();
     game.gate_settled_from = gates_from.map(str::to_string);
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 12, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2027, 12, 1).unwrap().noon();
     loaded_from_an_old_save(&game).world_year.counts_from
 }
 

@@ -352,7 +352,7 @@ mod tests {
     fn historical_standings_use_per_league_match_counts() {
         use domain::league::{League, StandingEntry};
 
-        let clock = GameClock::at(Day::from_ymd(2032, 7, 1).unwrap().midnight());
+        let clock = GameClock::new(Day::from_ymd(2032, 7, 1).unwrap().midnight());
         let manager = Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),
@@ -540,7 +540,7 @@ mod tests {
     #[test]
     fn a_clubs_place_in_the_past_is_its_place_in_its_own_league() {
         use domain::league::League;
-        let clock = GameClock::at(Day::from_ymd(2032, 7, 1).unwrap().midnight());
+        let clock = GameClock::new(Day::from_ymd(2032, 7, 1).unwrap().midnight());
         let manager = Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),

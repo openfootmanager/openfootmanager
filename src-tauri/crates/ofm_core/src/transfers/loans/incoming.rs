@@ -543,7 +543,7 @@ mod tests {
             LoanOfferStatus::PendingRegistration
         );
         assert!(game.players[0].active_loan.is_none());
-        game.clock.current_date = Day::from_ymd(2026, 1, 15).unwrap().noon().into();
+        game.clock.current_date = Day::from_ymd(2026, 1, 15).unwrap().noon();
         game.season_context.transfer_window.status = TransferWindowStatus::Open;
         process_pending_loan_registrations(&mut game);
         assert_eq!(
@@ -568,7 +568,7 @@ mod tests {
             game.players[0].loan_offers[0].status,
             LoanOfferStatus::PendingRegistration
         );
-        game.clock.current_date = Day::from_ymd(2026, 1, 15).unwrap().noon().into();
+        game.clock.current_date = Day::from_ymd(2026, 1, 15).unwrap().noon();
         game.season_context.transfer_window.status = TransferWindowStatus::Open;
         process_pending_loan_registrations(&mut game);
         assert_eq!(

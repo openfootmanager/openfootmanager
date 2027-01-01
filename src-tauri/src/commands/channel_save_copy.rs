@@ -407,7 +407,7 @@ mod tests {
             "GB".to_string(),
         );
         Game::new(
-            GameClock::at(start),
+            GameClock::new(start),
             manager,
             vec![],
             vec![],

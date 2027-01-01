@@ -1069,7 +1069,7 @@ mod tests {
     }
 
     fn make_game(today: &str, todays_fixture_status: FixtureStatus) -> Game {
-        let clock = GameClock::at(Day::from_ymd(2025, 8, 12).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2025, 8, 12).unwrap().noon());
         let manager = make_manager();
         let teams = vec![
             make_team("team1", "Alpha FC"),
@@ -1119,7 +1119,7 @@ mod tests {
     }
 
     fn set_current_date(game: &mut Game, year: i32, month: u32, day: u32) {
-        game.clock = GameClock::at(Day::from_ymd(year, month, day).unwrap().noon());
+        game.clock = GameClock::new(Day::from_ymd(year, month, day).unwrap().noon());
     }
 
     fn standing_mut<'a>(game: &'a mut Game, team_id: &str) -> &'a mut StandingEntry {

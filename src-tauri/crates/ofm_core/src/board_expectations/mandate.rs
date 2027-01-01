@@ -80,7 +80,7 @@ pub(crate) fn reissue_contracts(game: &mut Game) {
 }
 
 fn issue_mandates(game: &mut Game, editions: Editions) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let mut issued: Vec<SeasonMandate> = Vec::new();
     let relegation = RelegationPlaces::new(&game.competitions);
     for league in &game.competitions {
@@ -801,7 +801,7 @@ pub(crate) fn mandate_met(
 mod tests {
     use super::*;
     use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::FixtureStatus;
 
     const EDITION: u32 = 2026;
@@ -819,12 +819,12 @@ mod tests {
             .collect();
         let mut game = game_with_user_at_user(teams, players);
         let ids: Vec<String> = clubs.iter().map(|(id, _)| (*id).to_string()).collect();
-        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 9, 12).unwrap().noon();
         game.competitions.push(crate::schedule::generate_league(
             "Test League",
             EDITION,
             &ids,
-            start.into(),
+            start,
         ));
         crate::board_expectations::issue_missing_forecasts(&mut game);
         assert_eq!(
@@ -1076,7 +1076,7 @@ mod tests {
             "Second Division",
             EDITION,
             &lower_ids,
-            Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap().into(),
+            Day::from_ymd(2026, 9, 12).unwrap().noon(),
         );
         lower.id = "second-division".into();
         lower.country_id = Some("ENG".into());

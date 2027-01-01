@@ -88,9 +88,9 @@ fn align_clock_to_club_season(game: &mut Game, team_id: &str) {
         && let Some(actual_start) = team_season_anchor(game, team_id)
         && actual_start < game.clock.now()
     {
-        game.clock.current_date = actual_start.into();
-        game.clock.start_date = actual_start.into();
-        rebuild_competitions_for_management_date(game, actual_start.into());
+        game.clock.current_date = actual_start;
+        game.clock.start_date = actual_start;
+        rebuild_competitions_for_management_date(game, actual_start.day());
         game.national_teams.clear();
         // Noted on the date the world was built on, which is after the one the career opens on.
         for player in &mut game.players {

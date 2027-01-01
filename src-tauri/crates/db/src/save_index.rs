@@ -6,6 +6,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use domain::date::Moment;
 use ofm_core::game::Game;
 
 use crate::game_database::GameDatabase;
@@ -47,8 +48,8 @@ impl SaveEntry {
         matches!(named_file(saves_dir, &self.db_filename), NamedFile::Save(_))
     }
 
-    pub(crate) fn play_time(&self) -> Option<chrono::DateTime<chrono::FixedOffset>> {
-        chrono::DateTime::parse_from_rfc3339(&self.last_played_at).ok()
+    pub(crate) fn play_time(&self) -> Option<Moment> {
+        Moment::parse_rfc3339(&self.last_played_at)
     }
 }
 
@@ -1194,8 +1195,7 @@ fn list_most_recent_copy_weighing(
     let preference = |entry: &SaveEntry, path: &Path| (loads_here(entry), last_saved(entry, path));
     let listed_preference = {
         let (loads, (entry_played_at, modified)) = preference(listed, &listed_path);
-        let file_played_at =
-            listed_file_played_at.and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok());
+        let file_played_at = listed_file_played_at.and_then(Moment::parse_rfc3339);
         (loads, (entry_played_at.max(file_played_at), modified))
     };
     let (kept, skipped) = if preference(entry, path) > listed_preference {
@@ -1214,13 +1214,7 @@ fn list_most_recent_copy_weighing(
 
 /// When a copy was last saved: the career's own `last_played_at`, then the file's modification
 /// time. A tie keeps the copy listed first, from the file name that sorts first.
-fn last_saved(
-    entry: &SaveEntry,
-    path: &Path,
-) -> (
-    Option<chrono::DateTime<chrono::FixedOffset>>,
-    Option<std::time::SystemTime>,
-) {
+fn last_saved(entry: &SaveEntry, path: &Path) -> (Option<Moment>, Option<std::time::SystemTime>) {
     (
         entry.play_time(),
         fs::metadata(path)

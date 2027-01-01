@@ -46,7 +46,7 @@ mod tests {
             "1980-01-01".to_string(),
             "GB".to_string(),
         );
-        let clock = GameClock::new(Day::from_ymd(2033, 7, 1).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2033, 7, 1).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         game.world_history.first_played_season = first_played;
         game

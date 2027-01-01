@@ -7,6 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use domain::age::{age_on, age_on_or_unknown};
+use domain::date::Day;
 use domain::league::FixtureStatus;
 use domain::message::InboxMessage;
 use domain::player::{Player, Position, SquadRole};
@@ -199,16 +200,15 @@ impl SeasonObserver for PlayerClubWatch {
         let Some(club) = game.manager.team_id.clone() else {
             return;
         };
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         // `process_day` advances the clock as its last step, so the clock now reads the day after
         // the one just processed, while a warning sent during that processing is dated the day
         // itself. The warning is compared against the day it could have been sent.
         let processed = game
             .clock
-            .current_date
-            .date_naive()
-            .pred_opt()
-            .map_or_else(|| today.clone(), |day| day.format("%Y-%m-%d").to_string());
+            .today()
+            .previous_day()
+            .map_or_else(|| today.clone(), Day::to_iso);
         self.check_warning(game, &club, &processed, season, day);
         self.check_kick_off(game, &club, &today, season, day);
     }
@@ -231,7 +231,7 @@ fn a_warning_for(game: &Game) -> InboxMessage {
         String::new(),
         String::new(),
         String::new(),
-        game.clock.current_date.format("%Y-%m-%d").to_string(),
+        game.clock.today().to_iso(),
     )
     .with_i18n(
         &format!("{SQUAD_WARNING_KEY}.subject"),
@@ -411,7 +411,7 @@ fn a_shortage_that_improves_while_still_short_is_news() {
 fn the_player_club_must_be_able_to_field_a_side_at_kick_off() {
     let mut game = WorldSpec::gate(1).build().expect("the world builds");
     let club = players_club(&game);
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let fixture = game
         .competitions
         .iter_mut()
@@ -754,7 +754,7 @@ impl SupplyWatch {
 
 impl SeasonObserver for SupplyWatch {
     fn on_season_end(&mut self, game: &Game, _summary: &EndOfSeasonSummary, season: u32) {
-        let today = game.clock.current_date.date_naive();
+        let today = game.clock.today();
         let mut recruits_by_club: BTreeMap<&str, usize> = BTreeMap::new();
         let mut recruits = 0;
         for player in game.players.iter().filter(|p| !self.known.contains(&p.id)) {

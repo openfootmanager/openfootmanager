@@ -335,7 +335,7 @@ fn select_starting_xi_falls_back_when_fewer_players_than_slots() {
 #[test]
 fn user_team_starter_keeps_saved_slot_when_xi_compacts() {
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::team::Team;
 
@@ -373,7 +373,7 @@ fn user_team_starter_keeps_saved_slot_when_xi_compacts() {
     );
     manager.hire("user".to_string());
 
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
     let game = Game::new(clock, manager, vec![team], players, vec![], vec![]);
 
     let (team_data, _bench) = build_team_with_bench(&game, "user");
@@ -403,7 +403,7 @@ fn user_team_starter_keeps_saved_slot_when_xi_compacts() {
 /// `slot_positions` as the manager left them (empty: the formation's own).
 fn kick_off_game_with(slot_positions: Vec<DomainPos>) -> Game {
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::team::Team;
 
@@ -437,7 +437,7 @@ fn kick_off_game_with(slot_positions: Vec<DomainPos>) -> Game {
         "England".to_string(),
     );
     manager.hire("user".to_string());
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
     Game::new(clock, manager, vec![team], players, vec![], vec![])
 }
 
@@ -596,18 +596,16 @@ fn a_congested_run_does_not_make_a_manager_field_a_much_weaker_player() {
 /// A world where `club` has fixtures on the given days from the clock's today.
 fn game_with_fixtures_on(days_from_today: &[i64]) -> Game {
     use crate::clock::GameClock;
-    use chrono::{Duration, TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League};
     use domain::manager::Manager;
 
-    let today = Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap();
+    let today = Day::from_ymd(2026, 8, 1).unwrap();
     let fixtures = days_from_today
         .iter()
         .map(|days| Fixture {
             id: format!("f{days}"),
-            date: (today + Duration::days(*days))
-                .format("%Y-%m-%d")
-                .to_string(),
+            date: today.add_days(*days).to_iso(),
             home_team_id: "club".to_string(),
             away_team_id: "rival".to_string(),
             competition: FixtureCompetition::League,
@@ -624,7 +622,7 @@ fn game_with_fixtures_on(days_from_today: &[i64]) -> Game {
         "England".to_string(),
     );
     let mut game = Game::new(
-        GameClock::new(today),
+        GameClock::new(today.noon()),
         manager,
         vec![],
         vec![],
@@ -731,7 +729,7 @@ fn a_fixture_in_an_unfollowed_competition_is_a_congested_run() {
 /// has to field a sore keeper or put a defender in goal.
 pub(super) fn club_whose_only_keeper_is_injured(managed_by_the_user: bool) -> Game {
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::player::Injury;
     use domain::team::Team;
@@ -788,7 +786,7 @@ pub(super) fn club_whose_only_keeper_is_injured(managed_by_the_user: bool) -> Ga
         .to_string(),
     );
 
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
     Game::new(clock, manager, vec![team], players, vec![], vec![])
 }
 
@@ -825,7 +823,7 @@ fn an_injured_keeper_called_up_by_the_user_s_club_plays_in_goal() {
 #[test]
 fn a_role_the_deployed_slot_does_not_admit_is_not_played() {
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::team::{PlayerRole, Team};
     use engine::PlayerRole as EngineRole;
@@ -872,7 +870,7 @@ fn a_role_the_deployed_slot_does_not_admit_is_not_played() {
         "England".to_string(),
     );
     manager.hire("elsewhere".to_string());
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
     let game = Game::new(clock, manager, vec![team], players, vec![], vec![]);
 
     let (team_data, _bench) = build_team_with_bench(&game, "club");

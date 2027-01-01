@@ -12,7 +12,7 @@ fn process_end_of_season_keeps_history_and_adds_future_national_windows() {
     let mut game = make_completed_season_game();
     // A neutral season so the windows host friendlies: 2027/28 neither stages
     // a World Cup nor hosts any part of the two-season qualifying campaign.
-    game.clock = GameClock::new(Utc.with_ymd_and_hms(2027, 5, 20, 12, 0, 0).unwrap());
+    game.clock = GameClock::new(Day::from_ymd(2027, 5, 20).unwrap().noon());
 
     let mut nt_a = NationalTeam::new("nt-a".into(), "A".into(), "AAA".into(), None);
     nt_a.squad_player_ids = vec!["p1".into()];
@@ -79,7 +79,7 @@ fn process_end_of_season_keeps_history_and_adds_future_national_windows() {
 fn rollover_before_a_world_cup_hosts_qualifying_then_stages_the_cup_from_it() {
     // Spring 2025 rolls into the 2025/26 season, which leads into the 2026 cup.
     let mut game = make_two_division_game("team1");
-    game.clock = GameClock::new(Utc.with_ymd_and_hms(2025, 5, 20, 12, 0, 0).unwrap());
+    game.clock = GameClock::new(Day::from_ymd(2025, 5, 20).unwrap().noon());
 
     process_end_of_season(&mut game);
 
@@ -160,7 +160,7 @@ fn rollover_stages_a_world_cup_in_cup_years_and_retires_it_afterwards() {
             });
         }
     }
-    game.clock = GameClock::new(Utc.with_ymd_and_hms(2027, 5, 20, 12, 0, 0).unwrap());
+    game.clock = GameClock::new(Day::from_ymd(2027, 5, 20).unwrap().noon());
     process_end_of_season(&mut game);
     assert!(
         game.competitions
@@ -183,7 +183,7 @@ fn a_two_season_qualifying_campaign_survives_the_rollover_and_feeds_the_cup() {
     // Spring 2024 rolls into 2024/25 — two summers before the 2026 cup — so
     // the full home-and-away qualifying campaign gets under way.
     let mut game = make_two_division_game("team1");
-    game.clock = GameClock::new(Utc.with_ymd_and_hms(2024, 5, 20, 12, 0, 0).unwrap());
+    game.clock = GameClock::new(Day::from_ymd(2024, 5, 20).unwrap().noon());
     process_end_of_season(&mut game);
 
     let (qualifying_id, first_season_days) = {
@@ -193,12 +193,8 @@ fn a_two_season_qualifying_campaign_survives_the_rollover_and_feeds_the_cup() {
             .find(|c| ofm_core::world_cup::is_world_cup_qualifying(c))
             .expect("the campaign starts two seasons out");
         assert_eq!(qualifying.season, 2026);
-        let windows = ofm_core::national_team::international_window_dates(
-            Utc.with_ymd_and_hms(2024, 8, 1, 0, 0, 0)
-                .unwrap()
-                .date_naive()
-                .into(),
-        );
+        let windows =
+            ofm_core::national_team::international_window_dates(Day::from_ymd(2024, 8, 1).unwrap());
         (
             qualifying.id.clone(),
             ofm_core::national_team::international_window_span_dates(&windows),
@@ -227,7 +223,7 @@ fn a_two_season_qualifying_campaign_survives_the_rollover_and_feeds_the_cup() {
     // The intermediate rollover (summer 2025) carries the campaign over
     // instead of retiring it: same competition, results intact, and its
     // remaining fixtures re-anchored onto the new season's windows.
-    game.clock = GameClock::new(Utc.with_ymd_and_hms(2025, 5, 20, 12, 0, 0).unwrap());
+    game.clock = GameClock::new(Day::from_ymd(2025, 5, 20).unwrap().noon());
     process_end_of_season(&mut game);
     let second_season_days = {
         let qualifying = game
@@ -245,12 +241,8 @@ fn a_two_season_qualifying_campaign_survives_the_rollover_and_feeds_the_cup() {
             played_after > played_midway,
             "played results carry over and the outrun June window is settled"
         );
-        let windows = ofm_core::national_team::international_window_dates(
-            Utc.with_ymd_and_hms(2025, 8, 1, 0, 0, 0)
-                .unwrap()
-                .date_naive()
-                .into(),
-        );
+        let windows =
+            ofm_core::national_team::international_window_dates(Day::from_ymd(2025, 8, 1).unwrap());
         let window_days: std::collections::HashSet<String> =
             ofm_core::national_team::international_window_span_dates(&windows)
                 .into_iter()
@@ -284,7 +276,7 @@ fn a_two_season_qualifying_campaign_survives_the_rollover_and_feeds_the_cup() {
     // The cup-summer rollover settles the still-scheduled June playoff, then
     // derives the 48-team field from the finished campaign and retires both
     // the campaign and its playoff.
-    game.clock = GameClock::new(Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap());
+    game.clock = GameClock::new(Day::from_ymd(2026, 5, 20).unwrap().noon());
     process_end_of_season(&mut game);
     assert!(
         game.news.iter().any(|a| a.id == "world_cup_playoff_2026"),

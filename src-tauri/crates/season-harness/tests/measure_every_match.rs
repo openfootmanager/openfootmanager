@@ -135,9 +135,7 @@ impl SeasonObserver for SeasonTimer {
         let before = self.last.unwrap_or(now);
         self.started.get_or_insert(before);
         // The driver has already moved the clock on, so the day just played is yesterday.
-        let today = (game.clock.current_date - chrono::Duration::days(1))
-            .format("%Y-%m-%d")
-            .to_string();
+        let today = game.clock.today().add_days(-1).to_iso();
         let matches_played = game
             .competitions
             .iter()

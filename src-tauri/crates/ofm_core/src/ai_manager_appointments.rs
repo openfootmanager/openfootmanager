@@ -135,7 +135,7 @@ mod tests {
     use crate::clock::GameClock;
 
     fn game_on(day: &str) -> Game {
-        let clock = GameClock::at(Day::parse_lenient(day).unwrap().noon());
+        let clock = GameClock::new(Day::parse_lenient(day).unwrap().noon());
         let user = Manager::new(
             "user".into(),
             "Una".into(),
@@ -345,7 +345,7 @@ mod tests {
         add_unemployed(&mut game, "journeyman", 300);
         assert_eq!(appoint_permanent_managers(&mut game), 0);
 
-        game.clock = GameClock::at(Day::from_ymd(2031, 10, 10).unwrap().noon());
+        game.clock = GameClock::new(Day::from_ymd(2031, 10, 10).unwrap().noon());
         assert_eq!(appoint_permanent_managers(&mut game), 1);
         assert_eq!(manager_of(&game, "c1"), "journeyman");
     }

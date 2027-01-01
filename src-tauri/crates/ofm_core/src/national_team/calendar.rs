@@ -375,7 +375,7 @@ mod tests {
     }
 
     fn game() -> Game {
-        let clock = GameClock::new(Day::from_ymd(2031, 6, 10).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2031, 6, 10).unwrap().noon());
         let manager = Manager::new(
             "manager".into(),
             "A".into(),

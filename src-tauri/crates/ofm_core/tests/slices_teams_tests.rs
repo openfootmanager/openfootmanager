@@ -130,7 +130,7 @@ fn make_domestic_league(
 }
 
 fn make_game(teams: Vec<Team>, players: Vec<Player>, competitions: Vec<League>) -> Game {
-    let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().noon().into());
+    let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().noon());
     let manager = Manager::new(
         "m".to_string(),
         "M".to_string(),

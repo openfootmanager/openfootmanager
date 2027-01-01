@@ -8,7 +8,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{TimeZone, Utc};
 use domain::date::Day;
 use domain::league::{
     CompetitionFormat, CompetitionType, FixtureStatus, League, MatchResult, UnplayedReason,
@@ -81,11 +80,7 @@ fn production_world(start_year: i32, user_team: &str) -> Game {
             ));
         }
     }
-    let clock = GameClock::new(
-        start_date_for_year(start_year)
-            .expect("valid start year")
-            .into(),
-    );
+    let clock = GameClock::new(start_date_for_year(start_year).expect("valid start year"));
     let mut game = Game::new(clock, manager_for(user_team), teams, vec![], vec![], vec![]);
     ensure_multi_competition_foundations(&mut game);
     game.sync_legacy_league();
@@ -154,7 +149,7 @@ fn decide_matches_before(competition: &mut League, day: Day, rng: &mut impl rand
 #[test]
 fn building_a_world_gives_no_club_match_a_score() {
     let game = production_world(2035, "eng-00");
-    let opening = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let opening = game.clock.today().to_iso();
 
     let club_matches: Vec<_> = game
         .competitions
@@ -199,14 +194,10 @@ fn a_generated_world_promotes_and_relegates_for_three_seasons_running() {
             .fixtures
             .iter()
             .filter(|fixture| fixture.counts_for_league_standings())
-            .filter_map(|fixture| chrono::NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").ok())
+            .filter_map(|fixture| Day::parse_lenient(&fixture.date))
             .max()
             .expect("a played season");
-        game.clock.current_date = Utc.from_utc_datetime(
-            &last_match_day
-                .and_hms_opt(0, 0, 0)
-                .expect("midnight is a valid time"),
-        ) + chrono::Duration::days(1);
+        game.clock.current_date = last_match_day.add_days(1).midnight();
 
         ofm_core::end_of_season::process_end_of_season(&mut game);
 
@@ -279,28 +270,24 @@ fn a_brazilian_career_promotes_and_relegates_every_season() {
             .fixtures
             .iter()
             .filter(|fixture| fixture.counts_for_league_standings())
-            .filter_map(|fixture| chrono::NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").ok())
+            .filter_map(|fixture| Day::parse_lenient(&fixture.date))
             .max()
             .expect("a scheduled season");
 
         // Advance in steps the way a player does, until the game itself
         // says the season is over. If the gate let the rollover through
         // while Série B was mid-season, this would stop at the first step.
-        let mut cutoff = Utc.from_utc_datetime(
-            &user_last
-                .and_hms_opt(0, 0, 0)
-                .expect("midnight is a valid time"),
-        ) + chrono::Duration::days(1);
+        let mut cutoff = user_last.add_days(1);
         for _ in 0..40 {
             for competition in game.competitions.iter_mut() {
                 let mut rng = game_seeded_rng(0);
-                decide_matches_before(competition, cutoff.date_naive().into(), &mut rng);
+                decide_matches_before(competition, cutoff, &mut rng);
             }
-            game.clock.current_date = cutoff;
+            game.clock.current_date = cutoff.midnight();
             if ofm_core::end_of_season::is_season_complete(&game) {
                 break;
             }
-            cutoff += chrono::Duration::days(14);
+            cutoff = cutoff.add_days(14);
         }
         assert!(
             ofm_core::end_of_season::is_season_complete(&game),
@@ -359,7 +346,7 @@ fn a_job_in_another_region_brings_the_new_clubs_league_into_scope() {
         game.followed_region_ids
     );
 
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
     ofm_core::job_offers::switch_manager_team(&mut game, "br-00", &date).expect("br-00 is vacant");
 
     assert!(game.follows_competition(league_of(&game, "br-00")));
@@ -392,7 +379,7 @@ fn a_job_brings_in_a_league_that_lists_the_club_only_in_its_table() {
         "the club is still in the league's table"
     );
 
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
     ofm_core::job_offers::switch_manager_team(&mut game, "br-00", &date).expect("br-00 is vacant");
 
     assert!(game.follows_competition(by_competition_id(&game, &brazil_league)));
@@ -408,7 +395,7 @@ fn a_job_leaves_a_scope_that_filters_nothing_as_it_was() {
     game.followed_region_ids.clear();
     game.followed_competition_ids.clear();
 
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
     ofm_core::job_offers::switch_manager_team(&mut game, "br-00", &date).expect("br-00 is vacant");
 
     assert!(game.followed_region_ids.is_empty() && game.followed_competition_ids.is_empty());

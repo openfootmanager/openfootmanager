@@ -52,11 +52,11 @@ fn is_before_the_worlds_date(day: Day) -> bool {
 }
 
 pub fn preseason_season_start(clock: &GameClock) -> Moment {
-    Moment::from(clock.start_date).add_days(30)
+    clock.start_date.add_days(30)
 }
 
 pub fn preseason_league_year(clock: &GameClock) -> u32 {
-    let opening = Moment::from(clock.start_date).day();
+    let opening = clock.start_date.day();
     let year = opening.year() + i32::from(opening.month() == 12);
     // Only reachable for a negative year, which the start-year floor rules out.
     u32::try_from(year).unwrap_or(MIN_START_YEAR as u32)

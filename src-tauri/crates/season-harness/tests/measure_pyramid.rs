@@ -35,7 +35,7 @@ fn read(game: &Game) -> Reading {
         .players
         .iter()
         .filter(|player| !player.retired)
-        .map(|player| age_on_or_unknown(on.into(), &player.date_of_birth))
+        .map(|player| age_on_or_unknown(on, &player.date_of_birth))
         .filter(|age| *age >= 17)
         .collect();
     let under_21 = of_17_plus.iter().filter(|age| **age <= 20).count();
