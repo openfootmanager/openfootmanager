@@ -2433,6 +2433,7 @@
       "emptyGoal": "No hay nadie en la portería",
       "keeperNeeded": "El partido no puede seguir sin portero.",
       "noReserveKeeper": "No puede entrar ningún portero suplente, así que otro jugador tiene que ponerse en la portería.",
+      "facesAPenalty": "Quien se ponga en la portería se enfrentará de inmediato a un penalti.",
       "withoutASubstitution": "Sin un cambio, siguen {{players}} jugadores.",
       "youPlayOnWith": "Siguen {{players}} jugadores.",
       "noSubstitutionsLeft": "No quedan cambios: siguen {{players}} jugadores.",

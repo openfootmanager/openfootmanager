@@ -90,6 +90,7 @@ export function IncidentPrompt({
           <>
             <p>{t("match.incident.keeperNeeded")}</p>
             {reserveKeepers.length === 0 && <p>{t("match.incident.noReserveKeeper")}</p>}
+            {incident.facesAPenalty && <p>{t("match.incident.facesAPenalty")}</p>}
           </>
         ) : (
           <p>{t(consequenceKey(incident), { players })}</p>

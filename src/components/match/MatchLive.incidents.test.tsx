@@ -490,6 +490,23 @@ describe("MatchLive, when the manager's side loses a player", () => {
   });
 
   /**
+   * Given a goalkeeper sent off, and a penalty waiting for the other side, for his own or for nobody
+   * When the match stops
+   * Then the prompt says that whoever goes in goal faces it, only when the other side is to take it.
+   */
+  it.each([
+    { kicker: "Away", isTold: true },
+    { kicker: "Home", isTold: false },
+    { kicker: null, isTold: false },
+  ] as const)("says a penalty waits for an empty goal: $kicker", async ({ kicker, isTold }) => {
+    nextMinuteLoses([{ player: KEEPER, kind: "SentOff" }], { penalty_to_take: kicker });
+    renderMatch();
+    await playAMinute();
+
+    expect(/facesAPenalty/.test(prompt().textContent ?? "")).toBe(isTold);
+  });
+
+  /**
    * Given a goalkeeper injured and one reserve goalkeeper who can come on
    * When the manager takes the offer to bring him on
    * Then the offer named him, and the substitutions open on the injured keeper.

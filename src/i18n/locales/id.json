@@ -2433,6 +2433,7 @@
       "emptyGoal": "Tidak ada yang menjaga gawang",
       "keeperNeeded": "Pertandingan tidak bisa dilanjutkan tanpa penjaga gawang.",
       "noReserveKeeper": "Tidak ada penjaga gawang cadangan yang bisa masuk, jadi pemain lain harus menjaga gawang.",
+      "facesAPenalty": "Siapa pun yang menjaga gawang akan langsung menghadapi penalti.",
       "withoutASubstitution": "Tanpa pergantian, {{players}} pemain melanjutkan pertandingan.",
       "youPlayOnWith": "{{players}} pemain melanjutkan pertandingan.",
       "noSubstitutionsLeft": "Tidak ada pergantian tersisa: {{players}} pemain melanjutkan pertandingan.",

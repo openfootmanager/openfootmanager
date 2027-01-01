@@ -2433,6 +2433,7 @@
       "emptyGoal": "Nobody is in goal",
       "keeperNeeded": "The match can't go on without a goalkeeper.",
       "noReserveKeeper": "No reserve goalkeeper can come on, so somebody else has to go in goal.",
+      "facesAPenalty": "Whoever goes in goal faces a penalty straight away.",
       "withoutASubstitution": "Without a substitution, {{players}} players play on.",
       "youPlayOnWith": "{{players}} players play on.",
       "noSubstitutionsLeft": "No substitutions left: {{players}} players play on.",

@@ -2433,6 +2433,7 @@
       "emptyGoal": "Kalede kimse yok",
       "keeperNeeded": "Maç kalecisiz devam edemez.",
       "noReserveKeeper": "Oyuna girebilecek yedek kaleci yok, bu yüzden kaleye başka bir oyuncu geçmeli.",
+      "facesAPenalty": "Kaleye geçen oyuncu hemen bir penaltıyla karşı karşıya kalacak.",
       "withoutASubstitution": "Değişiklik yapılmazsa maça {{players}} oyuncuyla devam edilecek.",
       "youPlayOnWith": "Maça {{players}} oyuncuyla devam ediliyor.",
       "noSubstitutionsLeft": "Değişiklik hakkı kalmadı: maça {{players}} oyuncuyla devam ediliyor.",
