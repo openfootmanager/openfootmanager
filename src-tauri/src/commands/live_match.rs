@@ -1952,6 +1952,57 @@ mod tests {
         assert_eq!(response.game.clock.today().to_iso(), "2025-06-16");
     }
 
+    /// Finishes the user's match of the day in `game` as the match screen does, and gives the reply.
+    fn reply_to_finishing_todays_match(game: Game) -> super::FinishLiveMatchResponse {
+        let session =
+            live_match_manager::create_live_match(&game, 0, MatchMode::Instant, false).unwrap();
+        let state = StateManager::new();
+        state.set_game(game);
+        state.set_live_match(session);
+        finish_live_match_internal(&state, ofm_core::state::Career::Active)
+            .expect("finish live match response")
+    }
+
+    /// Given a manager the board sacks on the day of his match
+    /// When he finishes the match
+    /// Then the reply says so, with the game he is out of work in
+    #[test]
+    fn finishing_a_live_match_says_that_the_manager_was_sacked() {
+        let mut game = make_game_with_round();
+        game.manager.satisfaction = 0;
+        game.manager.warning_stage = 2;
+
+        let reply = reply_to_finishing_todays_match(game);
+
+        assert_eq!(reply.game.manager.team_id, None);
+        assert!(reply.fired);
+    }
+
+    /// Given a manager the board keeps
+    /// When he finishes his match
+    /// Then the reply does not say that he was sacked
+    #[test]
+    fn finishing_a_live_match_does_not_sack_a_manager_who_keeps_his_job() {
+        let reply = reply_to_finishing_todays_match(make_game_with_round());
+
+        assert!(reply.game.manager.team_id.is_some());
+        assert!(!reply.fired);
+    }
+
+    /// Given a manager without a club
+    /// When he finishes a match he watched
+    /// Then the reply does not say that he was sacked: he had no club to lose that day
+    #[test]
+    fn finishing_a_watched_match_does_not_sack_a_manager_without_a_club() {
+        let state = watching_a_league_match_without_a_club();
+
+        let reply = finish_live_match_internal(&state, ofm_core::state::Career::Token(2))
+            .expect("finish the watched match");
+
+        assert_eq!(reply.game.manager.team_id, None);
+        assert!(!reply.fired);
+    }
+
     // Regression: MCP match_finish could be called mid-match and persisted the
     // partial score (or a half-taken shootout) as the final result. The finish
     // path must run the remainder so the report describes a completed match.

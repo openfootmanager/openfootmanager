@@ -133,8 +133,17 @@ interface GameStore {
   setGameState: (state: GameStateData) => void;
   setMessages: (messages: MessageData[]) => void;
   markClean: () => void;
-  setShowFiredModal: (show: boolean) => void;
+  /**
+   * Opens the board's letter for the manager sacked in `game`, or leaves it closed when another
+   * career has been installed since: that one's manager was not sacked.
+   */
+  announceSacking: (game: GameStateData) => void;
+  dismissSackingLetter: () => void;
   clearGame: () => void;
+}
+
+function isOfSameCareer(one: GameStateData, other: GameStateData): boolean {
+  return (one.career_token ?? 0) === (other.career_token ?? 0);
 }
 
 export const useGameStore = create<GameStore>((set, get) => ({
@@ -158,13 +167,14 @@ export const useGameStore = create<GameStore>((set, get) => ({
     // every game it installs) is a new career, however it got here: a save loaded by the MCP tool
     // reaches this store as a refetch, never through setGameActive. What was asked in the old career
     // must not show its answer in this one.
-    const installsAnotherCareer =
-      held !== null && (state.career_token ?? 0) !== (held.career_token ?? 0);
+    const installsAnotherCareer = held !== null && !isOfSameCareer(held, state);
     set((current) => ({
       gameState: normalized,
       sessionState: deriveSessionState(normalized),
       isDirty: true,
       careerEpoch: installsAnotherCareer ? current.careerEpoch + 1 : current.careerEpoch,
+      // A letter still waiting for the dashboard is for the manager of the old career.
+      showFiredModal: installsAnotherCareer ? false : current.showFiredModal,
     }));
   },
   // Lightweight patch for inbox-only mutations that return just the message
@@ -178,7 +188,11 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ gameState: next, sessionState: deriveSessionState(next), isDirty: true });
   },
   markClean: () => set({ isDirty: false }),
-  setShowFiredModal: (show) => set({ showFiredModal: show }),
+  announceSacking: (game) => {
+    const held = get().gameState;
+    if (held && isOfSameCareer(held, game)) set({ showFiredModal: true });
+  },
+  dismissSackingLetter: () => set({ showFiredModal: false }),
   clearGame: () =>
     set((state) => ({
       careerEpoch: state.careerEpoch + 1,

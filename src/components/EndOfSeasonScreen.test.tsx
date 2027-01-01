@@ -9,7 +9,7 @@ import type { GameStateData } from "../store/gameStore";
 import { createAwards, createEndOfSeasonGame } from "../test-utils/endOfSeason";
 import { tableOrderCases } from "../test-utils/tableOrder";
 
-const setShowFiredModal = vi.fn();
+const announceSacking = vi.fn();
 const locale = vi.hoisted(() => ({ language: "en" }));
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -71,8 +71,8 @@ vi.mock("../store/gameStore", async () => {
   return {
     ...actual,
     useGameStore: Object.assign(
-      (selector: (state: { setShowFiredModal: typeof setShowFiredModal }) => unknown) =>
-        selector({ setShowFiredModal }),
+      (selector: (state: { announceSacking: typeof announceSacking }) => unknown) =>
+        selector({ announceSacking }),
       // The service layer reads the career token from the store's current game.
       { getState: () => ({ gameState: null }) },
     ),

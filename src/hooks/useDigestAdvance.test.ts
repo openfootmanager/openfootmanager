@@ -3,7 +3,7 @@ import { renderHook, act } from "@testing-library/react";
 
 import { useDigestAdvance } from "./useDigestAdvance";
 import type { OneDayResponse } from "../services/advanceTimeService";
-import type { GameStateData } from "../store/gameStore";
+import { type GameStateData, useGameStore } from "../store/gameStore";
 
 vi.mock("../services/advanceTimeService", () => ({
   advanceOneDay: vi.fn(),
@@ -27,6 +27,21 @@ const mockedDetectAttentionEvents = vi.mocked(detectAttentionEvents);
 
 function gameOn(date: string): GameStateData {
   return { clock: { current_date: `${date}T00:00:00Z` } } as unknown as GameStateData;
+}
+
+/** A game the real store can hold, of the career with this token. */
+function storedCareer(career_token: number): GameStateData {
+  return {
+    ...gameOn("2026-08-31"),
+    career_token,
+    manager: { id: "manager-1", nationality: "GB", team_id: null, career_history: [] },
+    teams: [],
+    players: [],
+    staff: [],
+    news: [],
+    messages: [],
+    league: null,
+  } as unknown as GameStateData;
 }
 
 function makeAdvancedResponse(date: string): OneDayResponse {
@@ -121,6 +136,28 @@ describe("useDigestAdvance", () => {
       expect(result.current.stopReason.blockers).toHaveLength(1);
     }
     expect(result.current.entries).toHaveLength(0);
+  });
+
+  /**
+   * Given the day-by-day digest waiting for a day's answer when an agent loads another career
+   * When the answer comes
+   * Then the run ends there: no day of the new career is played, and nothing of the old one shows
+   */
+  it("plays no further day once another career is loaded", async () => {
+    useGameStore.getState().setGameState(storedCareer(1));
+    mockedAdvanceOneDay.mockImplementationOnce(async () => {
+      useGameStore.getState().setGameState(storedCareer(2));
+      return makeAdvancedResponse("2026-09-01");
+    });
+    const { result } = renderHook(() => useDigestAdvance(setGameState, onFired));
+
+    await act(async () => {
+      await result.current.startDigest();
+    });
+
+    expect(mockedAdvanceOneDay).toHaveBeenCalledOnce();
+    expect(setGameState).not.toHaveBeenCalled();
+    expect(result.current.isVisible).toBe(false);
   });
 
   it("calls onFired and sets fired stop reason when manager is dismissed", async () => {

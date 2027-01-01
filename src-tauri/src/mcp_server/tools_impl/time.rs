@@ -58,7 +58,9 @@ pub fn time_advance<R: tauri::Runtime>(
     })?;
 
     let game: Option<&Game> = match &response.outcome {
-        ModeAdvanceOutcome::Advanced { game, .. } => Some(game.as_ref()),
+        ModeAdvanceOutcome::Advanced { game, .. } | ModeAdvanceOutcome::Fired { game, .. } => {
+            Some(game.as_ref())
+        }
         ModeAdvanceOutcome::LiveMatch { .. } => None,
     };
     let round_summary = response.round_summary.as_ref();

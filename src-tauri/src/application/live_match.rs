@@ -1,5 +1,6 @@
 use log::info;
 
+use super::dismissal::JobAtStart;
 use crate::commands::round_summary::{build_round_summary_dto, RoundSummaryDto};
 use domain::league::{Fixture, FixtureStatus};
 use ofm_core::game::Game;
@@ -15,9 +16,10 @@ pub struct FinishLiveMatchResponse {
     pub round_summary: Option<RoundSummaryDto>,
     #[serde(default)]
     pub cup_round_summaries: Vec<CupRoundSummary>,
+    /// Whether the board sacked the manager on the day this match ended.
+    #[serde(default)]
+    pub fired: bool,
 }
-
-type FinishedDay = (Game, Option<RoundSummaryDto>, Vec<CupRoundSummary>);
 
 /// The match a screen saw, as far as its snapshot names it: its two clubs, home and away.
 #[derive(Debug, Clone, Copy)]
@@ -101,8 +103,9 @@ pub fn finish_observed_live_match(
     // GUI/MCP write is never clobbered by a stale whole-game clone. Stats
     // captures are appended after the lock is released.
     let mut captures = Vec::new();
-    let (game, round_summary, cup_round_summaries) =
-        state.update_game_for(career, |game| -> Result<FinishedDay, String> {
+    let response =
+        state.update_game_for(career, |game| -> Result<FinishLiveMatchResponse, String> {
+            let job = JobAtStart::of(game);
             // Check the authoritative competition before changing the legacy
             // mirror. A stale session must not replay a completed fixture or
             // leave the mirror pointing at a cup when finish is rejected.
@@ -194,17 +197,18 @@ pub fn finish_observed_live_match(
 
             let cup_round_summaries = build_cup_round_summaries(game, &played_on);
 
-            Ok((game.clone(), round_summary, cup_round_summaries))
+            Ok(FinishLiveMatchResponse {
+                game: game.clone(),
+                round_summary,
+                cup_round_summaries,
+                fired: job.was_lost(game),
+            })
         })??;
     for capture in captures {
         state.append_stats_state(capture);
     }
 
-    Ok(FinishLiveMatchResponse {
-        game,
-        round_summary,
-        cup_round_summaries,
-    })
+    Ok(response)
 }
 
 // The commands use lowercase names. The MatchMode variants start with capitals.

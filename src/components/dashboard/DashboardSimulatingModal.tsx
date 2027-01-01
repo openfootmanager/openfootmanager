@@ -20,7 +20,7 @@ import { formatDateShort } from "../../lib/dateFormatting";
 import { formatVal } from "../../lib/valueFormatting";
 import { resolveBackendText } from "../../utils/backendI18n";
 import { getBlockerTabLabel } from "../../utils/blockerUtils";
-import { Dialog, FormResultMark, Spinner, formResultOf } from "../ui";
+import { Button, Dialog, FormResultMark, Spinner, formResultOf } from "../ui";
 
 interface DashboardSimulatingModalProps {
   // Digest-mode props (optional — omit for a plain single-advance spinner)
@@ -40,6 +40,8 @@ interface DashboardSimulatingModalProps {
   onContinueAfterBlocker?: () => void;
   /** Resume the advance after an attention-event pause. */
   onResume?: () => void;
+  /** Skip on after a skip that met no match. */
+  onSkipOn?: () => void;
 }
 
 const EVENT_LABEL_KEYS: Record<AttentionEventKind, string> = {
@@ -239,6 +241,32 @@ function DigestDayRow({ entry }: { entry: DigestEntry }): JSX.Element {
   );
 }
 
+function NoMatchStop({
+  days,
+  onSkipOn,
+  onDismiss,
+}: {
+  days: number;
+  onSkipOn?: () => void;
+  onDismiss?: () => void;
+}): JSX.Element {
+  const { t } = useTranslation();
+
+  return (
+    <div className="flex flex-col gap-3 rounded-lg bg-info-tint px-4 py-3">
+      <p className="text-body font-semibold text-fg">{t("dashboard.digestNoMatch", { days })}</p>
+      <div className="flex flex-col gap-2">
+        <Button type="button" size="sm" onClick={onSkipOn}>
+          {t("continueMenu.skipToMatchDay")}
+        </Button>
+        <Button type="button" size="sm" variant="outline" onClick={onDismiss}>
+          {t("dashboard.digestClose")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export default function DashboardSimulatingModal({
   digestEntries,
   isDigestRunning,
@@ -250,6 +278,7 @@ export default function DashboardSimulatingModal({
   onNavigate,
   onContinueAfterBlocker,
   onResume,
+  onSkipOn,
 }: DashboardSimulatingModalProps): JSX.Element {
   const { t } = useTranslation();
   const titleId = useId();
@@ -383,6 +412,10 @@ export default function DashboardSimulatingModal({
                   {t("dashboard.digestReturnHome")}
                 </button>
               </div>
+            )}
+
+            {stopReason.kind === "no_match" && (
+              <NoMatchStop days={stopReason.days} onSkipOn={onSkipOn} onDismiss={onDismiss} />
             )}
 
             {stopReason.kind === "event" && (

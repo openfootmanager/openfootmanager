@@ -218,6 +218,8 @@ describe("MatchSimulation", (): void => {
         notable_upset: null,
         top_scorer_delta: [],
       },
+      cup_round_summaries: [],
+      fired: false,
     });
 
     render(<MatchSimulation />);
@@ -307,6 +309,8 @@ describe("MatchSimulation", (): void => {
     mockedInvoke.mockResolvedValueOnce(makeSnapshot()).mockResolvedValueOnce({
       game: finishedGame,
       round_summary: roundSummary,
+      cup_round_summaries: [],
+      fired: false,
     });
 
     render(<MatchSimulation />);
