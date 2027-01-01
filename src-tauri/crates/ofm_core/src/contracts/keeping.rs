@@ -1,5 +1,7 @@
 //! What a player settles for when the club that wants to keep him may not pay what he asks.
 
+use std::collections::VecDeque;
+
 use domain::date::Day;
 use domain::player::Player;
 use domain::team::Team;
@@ -42,9 +44,19 @@ pub(crate) fn wage_he_settles_for(
 #[derive(Default)]
 pub(crate) struct Replacements {
     claimed: Vec<usize>,
+    by_group: [Option<VecDeque<usize>>; 4],
 }
 
 impl Replacements {
+    // Nobody enters the pool during one club's review. Only our own signings leave it.
+    fn candidates_for(
+        &mut self,
+        group: &domain::player::Position,
+        search: impl FnOnce() -> Vec<usize>,
+    ) -> &mut VecDeque<usize> {
+        self.by_group[crate::squad_floor::group_index(group)].get_or_insert_with(|| search().into())
+    }
+
     // A signing can restore the floor while leaving the planning margin open.
     fn already_signed(
         &mut self,
@@ -128,11 +140,13 @@ pub(crate) fn wage_at_a_club_in_debt(
     if is_last_review && !needed && replacements.already_signed(game, team, player, books) {
         return None;
     }
-    let candidates = minimum_signings(game, team, &group, books.clubs());
+    let candidates = replacements.candidates_for(&group, || {
+        minimum_signings(game, team, &group, books.clubs())
+    });
     if !is_last_review && !candidates.is_empty() {
         return None;
     }
-    for index in candidates {
+    while let Some(index) = candidates.pop_front() {
         if sign(game, team, index, MINIMUM_DEFAULT_WAGE as u32, books).is_some() {
             replacements.claimed.push(index);
             *cached = None;
@@ -162,6 +176,81 @@ mod tests {
         waiting_for, world,
     };
     use domain::player::Position;
+
+    /// Given two searches for keepers with nobody available,
+    /// when a defender is also needed, then each group is searched just once.
+    #[test]
+    fn an_empty_search_is_reused_only_for_its_own_group() {
+        let mut replacements = Replacements::default();
+        let mut searches = 0;
+        for group in [
+            Position::Goalkeeper,
+            Position::Defender,
+            Position::Goalkeeper,
+        ] {
+            let candidates = replacements.candidates_for(&group, || {
+                searches += 1;
+                Vec::new()
+            });
+            assert!(candidates.is_empty());
+        }
+        assert_eq!(searches, 2);
+    }
+
+    /// Given two wanted keepers at their last review and only one replacement,
+    /// when the club signs him, then the other incumbent stays.
+    #[test]
+    fn one_free_keeper_cannot_replace_two_players_in_one_review() {
+        let mut game = club_in_debt_short_without_him(6, 365);
+        game.players
+            .push(player("other", "ai", Position::Goalkeeper, 70, 26, 6));
+        game.players
+            .iter_mut()
+            .find(|p| p.id == "keeper")
+            .unwrap()
+            .ovr = 70;
+
+        apply_ai_contract_decisions(&mut game, review_day());
+        finish_loans_and_contracts(&mut game);
+
+        let keepers = keepers_of(&game, "ai");
+        assert_eq!(keepers.len(), 3);
+        assert!(keepers.iter().any(|id| id == "free_keeper"));
+        assert_eq!(
+            keepers
+                .iter()
+                .filter(|id| matches!(id.as_str(), "keeper" | "other"))
+                .count(),
+            1
+        );
+    }
+
+    /// Given two keepers to replace and two willing free agents,
+    /// when the club fills both places, then the second signing uses the next player.
+    #[test]
+    fn two_places_go_to_two_different_free_keepers() {
+        let mut game = club_in_debt_short_without_him(6, 365);
+        game.players
+            .push(player("other", "ai", Position::Goalkeeper, 70, 26, 6));
+        game.players
+            .iter_mut()
+            .find(|p| p.id == "keeper")
+            .unwrap()
+            .ovr = 70;
+        game.players.push(waiting_for(
+            365,
+            free_agent("second", Position::Goalkeeper, 65),
+        ));
+
+        apply_ai_contract_decisions(&mut game, review_day());
+        finish_loans_and_contracts(&mut game);
+
+        assert_eq!(
+            keepers_of(&game, "ai"),
+            ["ai_Goalkeeper0", "free_keeper", "second"]
+        );
+        assert_eq!(found(&game, "second").wage(), 500);
+    }
 
     /// What 110% of the club's wage budget comes to in these tests.
     const CAP: u32 = 110_000;
