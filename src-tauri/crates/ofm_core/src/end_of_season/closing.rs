@@ -102,7 +102,8 @@ impl Countries {
         if matches!(at, Settlement::DayEnd) {
             playing.extend(deciding.into_iter().map(str::to_string));
         }
-        berths::wait_for_exchange_partners(tables, &mut playing);
+        let no_season_end_yet = world_year::last_rollover_on(game).is_none();
+        berths::wait_for_exchange_partners(tables, no_season_end_yet, &mut playing);
         Self {
             playing,
             later_editions,
@@ -883,6 +884,33 @@ mod tests {
         assert_eq!(seasons(&game), [2028, 2028]);
         let clubs = &table(&game, "eng-1").participant_ids;
         assert!(FIRST.iter().all(|club| clubs.contains(&club.to_string())));
+    }
+
+    /// Given a new career in which England's partner opens its first season in the next year,
+    /// when England's last match is played before that,
+    /// then England keeps its table until both can exchange clubs.
+    #[test]
+    fn a_partner_whose_first_season_opens_next_year_is_waited_for() {
+        let mut game = england_after_a_rollover_abroad();
+        game.world_year.last_rollover_on = None;
+        let mut partner = division(
+            "eng-2",
+            "BR",
+            1,
+            SECOND,
+            Day::from_ymd(2028, 12, 5).unwrap(),
+        );
+        partner.season = 2028;
+        game.competitions[1] = partner;
+        game.competitions[0].berths.push(domain::league::Berth {
+            target: "eng-2".into(),
+            rule: domain::league::BerthRule::PositionRange { from: 1, to: 1 },
+            fallback_to: None,
+        });
+
+        end_the_day(&mut game, march(7));
+
+        assert_eq!(seasons(&game), [2027, 2028]);
     }
 
     /// Given a deciding table without a country linked to France, when France still plays,

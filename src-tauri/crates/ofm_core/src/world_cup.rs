@@ -615,17 +615,20 @@ pub fn schedule_world_cup_with_field(
     predetermined_field: Option<Vec<String>>,
 ) {
     let published = crate::national_team::published_tournament_fixtures(game);
-    schedule_world_cup_with_history(game, kickoff, format, predetermined_field, &published);
+    let year = kickoff.day().year();
+    schedule_world_cup_with_history(game, year, kickoff, format, predetermined_field, &published);
 }
 
+/// `year` names the edition and picks its host. It is the year of `kickoff`, except for finals drawn
+/// in the last days of December.
 pub(crate) fn schedule_world_cup_with_history(
     game: &mut Game,
+    year: i32,
     kickoff: Moment,
     format: &WorldCupFormat,
     predetermined_field: Option<Vec<String>>,
     published: &std::collections::BTreeSet<(String, String)>,
 ) {
-    let year = kickoff.day().year();
     let host_code = host_for_year(game, year);
     let mut field = predetermined_field.unwrap_or_else(|| select_field(game, format));
     if field.len() < 4 {
