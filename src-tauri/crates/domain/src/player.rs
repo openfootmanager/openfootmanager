@@ -1,3 +1,7 @@
+mod traits;
+
+pub use traits::compute_traits;
+
 use crate::career_stints::SeasonStints;
 use crate::negotiation::ClubMood;
 use serde::{Deserialize, Serialize};
@@ -966,83 +970,6 @@ pub enum PlayerTrait {
     // The stored trait uses true potential. The profile applies the same rule to the club's
     // estimate. See ofm_core::player_rating::qualifies_for_wonderkid and PotentialOpinion::of.
     Wonderkid,
-}
-
-/// Derive traits purely from a player's attributes (position-independent).
-pub fn compute_traits(attrs: &PlayerAttributes, _position: &Position) -> Vec<PlayerTrait> {
-    let mut traits = Vec::new();
-
-    // Physical
-    if attrs.pace >= 85 {
-        traits.push(PlayerTrait::Speedster);
-    }
-    if attrs.strength >= 85 && attrs.stamina >= 75 {
-        traits.push(PlayerTrait::Tank);
-    }
-    if attrs.agility >= 85 {
-        traits.push(PlayerTrait::Agile);
-    }
-    if attrs.stamina >= 90 {
-        traits.push(PlayerTrait::Tireless);
-    }
-
-    // Technical
-    if attrs.passing >= 80 && attrs.vision >= 80 {
-        traits.push(PlayerTrait::Playmaker);
-    }
-    if attrs.shooting >= 85 {
-        traits.push(PlayerTrait::Sharpshooter);
-    }
-    if attrs.dribbling >= 85 {
-        traits.push(PlayerTrait::Dribbler);
-    }
-    if attrs.tackling >= 80 && attrs.aggression >= 70 {
-        traits.push(PlayerTrait::BallWinner);
-    }
-    if attrs.defending >= 85 && attrs.positioning >= 75 {
-        traits.push(PlayerTrait::Rock);
-    }
-
-    // Mental
-    if attrs.leadership >= 85 && attrs.teamwork >= 75 {
-        traits.push(PlayerTrait::Leader);
-    }
-    if attrs.composure >= 85 && attrs.decisions >= 80 {
-        traits.push(PlayerTrait::CoolHead);
-    }
-    if attrs.vision >= 85 {
-        traits.push(PlayerTrait::Visionary);
-    }
-    if attrs.aggression >= 85 && attrs.composure < 50 {
-        traits.push(PlayerTrait::HotHead);
-    }
-    if attrs.teamwork >= 85 {
-        traits.push(PlayerTrait::TeamPlayer);
-    }
-
-    // Goalkeeper-oriented (any player with high GK stats can earn these)
-    if attrs.handling >= 85 {
-        traits.push(PlayerTrait::SafeHands);
-    }
-    if attrs.reflexes >= 85 {
-        traits.push(PlayerTrait::CatReflexes);
-    }
-    if attrs.aerial >= 85 {
-        traits.push(PlayerTrait::AerialDominance);
-    }
-
-    // Combo / Special — purely attribute-based
-    if attrs.shooting >= 75 && attrs.dribbling >= 75 && attrs.pace >= 70 && attrs.strength >= 70 {
-        traits.push(PlayerTrait::CompleteForward);
-    }
-    if attrs.stamina >= 85 && attrs.pace >= 70 && attrs.teamwork >= 75 {
-        traits.push(PlayerTrait::Engine);
-    }
-    if attrs.passing >= 80 && attrs.shooting >= 75 && attrs.vision >= 75 {
-        traits.push(PlayerTrait::SetPieceSpecialist);
-    }
-
-    traits
 }
 
 impl Player {
