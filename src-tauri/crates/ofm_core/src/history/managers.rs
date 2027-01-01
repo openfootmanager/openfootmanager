@@ -110,7 +110,7 @@ pub(crate) fn credit_managers_with_the_past(game: &mut Game) {
 mod tests {
     use super::credit_managers_with_the_past;
     use crate::game::Game;
-    use crate::history::generate_past_world_history;
+    use crate::history::generate_past_tables;
     use crate::history::tests::make_game;
     use domain::manager::{Manager, ManagerCareerEntry};
     use domain::team::TeamSeasonRecord;
@@ -122,7 +122,7 @@ mod tests {
     fn a_clubs_manager_carries_the_clubs_past() {
         let mut game = make_game();
         crate::ai_hiring::fill_vacant_clubs(&mut game);
-        generate_past_world_history(&mut game, 2032, 4);
+        generate_past_tables(&mut game, 2032, 4);
 
         credit_managers_with_the_past(&mut game);
 
@@ -158,7 +158,7 @@ mod tests {
         let mut game = make_game();
         crate::ai_hiring::fill_vacant_clubs(&mut game);
 
-        generate_past_world_history(&mut game, 2032, 4);
+        generate_past_tables(&mut game, 2032, 4);
 
         assert!(
             game.managers
@@ -430,7 +430,7 @@ mod tests {
     fn a_seated_managers_spell_and_stint_start_with_the_past() {
         let mut game = make_game();
         crate::ai_hiring::fill_vacant_clubs(&mut game);
-        generate_past_world_history(&mut game, 2032, 4);
+        generate_past_tables(&mut game, 2032, 4);
 
         credit_managers_with_the_past(&mut game);
 

@@ -421,6 +421,7 @@ mod tests {
             manager_nationality: Some(nationality),
             options: crate::commands::game::McpCareerOptions {
                 seed: Some(7),
+                history_depth_years: Some(0),
                 ..Default::default()
             },
         }
@@ -497,7 +498,10 @@ mod tests {
                 manager_first_name: None,
                 manager_last_name: None,
                 manager_nationality: None,
-                options: Default::default(),
+                options: crate::commands::game::McpCareerOptions {
+                    history_depth_years: Some(0),
+                    ..Default::default()
+                },
             },
         )
         .expect("a career")

@@ -18,6 +18,7 @@ pub struct NewGame<'a> {
     pub first_name: &'a str,
     pub last_name: &'a str,
     pub nationality: &'a str,
+    pub history_depth_years: Option<u32>,
     pub seed: Option<u64>,
     pub start_phase: Option<&'a str>,
     pub start_year: Option<i64>,
@@ -103,6 +104,7 @@ pub const CATALOG: &[CatalogEntry] = &[
         "game_new",
         &[
             ("first_name", "string"),
+            ("history_depth_years", "integer"),
             ("last_name", "string"),
             ("nationality", "string"),
             ("seed", "integer"),
@@ -542,6 +544,10 @@ impl Client {
                 ("first_name", Some(json!(request.first_name))),
                 ("last_name", Some(json!(request.last_name))),
                 ("nationality", Some(json!(request.nationality))),
+                (
+                    "history_depth_years",
+                    request.history_depth_years.map(|v| json!(v)),
+                ),
                 ("seed", request.seed.map(|v| json!(v))),
                 ("start_phase", request.start_phase.map(|v| json!(v))),
                 ("start_year", request.start_year.map(|v| json!(v))),

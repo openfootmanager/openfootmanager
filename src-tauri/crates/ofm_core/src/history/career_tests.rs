@@ -8,31 +8,48 @@ use crate::generator::{
     DefinitionSources, ReputationBasis, WorldData, WorldGenConfig, generate_world_data_seeded_with,
 };
 use crate::slices::teams::league_member_ids;
-use crate::world::build::{PastHistory, build_game_from_world_data};
+use crate::world::build::{PastHistory, build_game_from_world_data_with_progress};
 use crate::world::ladder::is_ladder_table;
 use crate::world::start_date_for_year;
 use domain::board::MandateKind;
+use domain::date::Day;
 use domain::league::{FixtureStatus, MatchResult};
 use domain::manager::{Manager, ManagerCareerEntry};
-use domain::player::CareerEntry;
+use domain::player::{CareerEntry, Player};
 use serde_json::Value;
+use std::collections::BTreeSet;
 
-const START_YEAR: i32 = 2033;
+pub(super) const START_YEAR: i32 = 2033;
 
-/// Twenty clubs: England's and Brazil's two divisions, and Argentina's split season.
-fn small_world() -> WorldData {
+/// Twenty clubs: a league of eight in England and in Brazil, and one of four in Argentina, whose
+/// season is split in two halves.
+pub(super) fn small_world() -> WorldData {
+    small_world_of(4)
+}
+
+/// The same leagues, with `clubs` clubs in Argentina's and twice as many in the others.
+pub(super) fn small_world_of(clubs: usize) -> WorldData {
     let sources = DefinitionSources::embedded_only();
     let mut config = WorldGenConfig::standard_from(&sources);
     config
         .nations
         .retain(|nation| matches!(nation.code.as_str(), "ENG" | "BR" | "AR"));
-    config.clubs_per_division = 4;
+    config.clubs_per_division = clubs;
     config.opening_year = Some(START_YEAR as u32);
     generate_world_data_seeded_with(5, &config, &sources)
 }
 
 /// `world` with `past_seasons` seasons behind it, and no club chosen yet.
-fn built(world: WorldData, past_seasons: u32, phase: StartPhase) -> Game {
+pub(super) fn built(world: WorldData, past_seasons: u32, phase: StartPhase) -> Game {
+    built_with_progress(world, past_seasons, phase, &mut |_| {})
+}
+
+fn built_with_progress(
+    world: WorldData,
+    past_seasons: u32,
+    phase: StartPhase,
+    on_progress: &mut (dyn FnMut(Progress) + Send),
+) -> Game {
     let mut clock = GameClock::new(
         start_date_for_year(START_YEAR)
             .expect("a valid start year")
@@ -52,10 +69,11 @@ fn built(world: WorldData, past_seasons: u32, phase: StartPhase) -> Game {
         start_year: START_YEAR,
         depth_years: past_seasons,
     };
-    build_game_from_world_data(clock, user, history, world, ReputationBasis::Stored).0
+    let basis = ReputationBasis::Stored;
+    build_game_from_world_data_with_progress(clock, user, history, world, basis, on_progress).0
 }
 
-fn club_of(game: &Game, nation: &str) -> String {
+pub(super) fn club_of(game: &Game, nation: &str) -> String {
     crate::world::strongest_club(&game.teams, nation)
         .map(str::to_string)
         .unwrap_or_else(|| panic!("no club of {nation}"))
@@ -107,6 +125,7 @@ fn take_the_past_out(game: &mut Game) {
     }
     game.world_history.rivalries.clear();
     game.world_history.season_awards.clear();
+    game.world_history.first_played_season = None;
     // A manager with a past has been at his club since it began, so his board's grace is over.
     let today = game.clock.today().to_iso();
     for stint in &mut game.board.stints {
@@ -125,7 +144,7 @@ fn take_the_past_out(game: &mut Game) {
 }
 
 /// The whole game as data, with the parts its own JSON leaves out.
-fn everything_in(game: &Game) -> Value {
+pub(super) fn everything_in(game: &Game) -> Value {
     serde_json::json!({
         "game": crate::wire::truthful_value(game).expect("the game is data"),
         "board": game.board,
@@ -139,8 +158,7 @@ fn everything_in(game: &Game) -> Value {
 fn differences(one: &Value, other: &Value, path: &str, found: &mut Vec<String>) {
     match (one, other) {
         (Value::Object(left), Value::Object(right)) => {
-            let keys: std::collections::BTreeSet<&String> =
-                left.keys().chain(right.keys()).collect();
+            let keys: BTreeSet<&String> = left.keys().chain(right.keys()).collect();
             for key in keys {
                 differences(
                     left.get(key).unwrap_or(&Value::Null),
@@ -228,6 +246,112 @@ fn a_past_changes_nothing_else_in_a_mid_season_start() {
     assert_a_past_changes_only_the_past("ENG", StartPhase::MidSeason);
 }
 
+/// Given a world that is to have twelve seasons behind it in 2033
+/// When it is built
+/// Then every club has a record of each of the twelve, and the players' seasons and every league's
+///      awards are those of the last three alone
+#[test]
+fn only_the_last_three_of_twelve_seasons_have_players_and_awards() {
+    let game = built(small_world(), 12, StartPhase::SeasonStart);
+
+    for team in &game.teams {
+        let seasons: Vec<u32> = team.history.iter().map(|record| record.season).collect();
+        assert_eq!(seasons, Vec::from_iter(2021..=2032), "{}", team.id);
+    }
+    assert_eq!(seasons_of_players(&game, |_| true), BTreeSet::from(PLAYED));
+    for league in game.competitions.iter().filter(|c| is_ladder_table(c)) {
+        let awarded: BTreeSet<u32> = game
+            .world_history
+            .season_awards
+            .iter()
+            .filter(|awards| awards.competition_id.as_ref() == Some(&league.id))
+            .map(|awards| awards.season)
+            .collect();
+        assert_eq!(awarded, BTreeSet::from(PLAYED), "{}", league.id);
+    }
+}
+
+/// The seasons before a career of 2033 that are played.
+const PLAYED: [u32; 3] = [2030, 2031, 2032];
+
+/// The seasons in the careers of the players `chosen`.
+fn seasons_of_players(game: &Game, chosen: impl Fn(&Player) -> bool) -> BTreeSet<u32> {
+    game.players
+        .iter()
+        .filter(|player| chosen(player))
+        .flat_map(|player| &player.career)
+        .map(|entry| entry.season)
+        .collect()
+}
+
+/// Given a world that is to have no season behind it
+/// When it is built
+/// Then it has no past at all, and nothing was played that anybody would wait for
+#[test]
+fn a_world_without_a_past_plays_nothing() {
+    let mut heard = Vec::new();
+
+    let game = built_with_progress(small_world(), 0, StartPhase::SeasonStart, &mut |progress| {
+        heard.push(progress)
+    });
+
+    assert!(heard.is_empty(), "{heard:?}");
+    assert!(game.teams.iter().all(|team| team.history.is_empty()));
+    assert_eq!(seasons_of_players(&game, |_| true), BTreeSet::new());
+    assert!(game.world_history.season_awards.is_empty());
+}
+
+/// Given a world that is to have three seasons behind it
+/// When it is built
+/// Then the days played never fall, out of one number of days, and end on it
+#[test]
+fn the_days_of_the_past_are_counted_to_their_end() {
+    let mut heard = Vec::new();
+
+    built_with_progress(small_world(), 3, StartPhase::SeasonStart, &mut |progress| {
+        heard.push(progress)
+    });
+
+    let last = *heard.last().expect("the past was played");
+    assert_eq!(last.days_played, last.days);
+    assert!(heard.iter().all(|progress| progress.days == last.days));
+    assert!(
+        heard
+            .windows(2)
+            .all(|pair| pair[0].days_played <= pair[1].days_played)
+    );
+}
+
+/// Given a world with three played seasons
+/// When a career begins at a Brazilian club, in the middle of England's season of 2032
+/// Then an English club's players have the two seasons that are over, a Brazilian's all three, and
+///      the world still knows 2030 as the first season it played
+#[test]
+fn a_brazilian_start_leaves_europes_players_two_played_seasons() {
+    let game = built(small_world(), 3, StartPhase::SeasonStart);
+    let brazilian = club_of(&game, "BR");
+    let at = |club: &str| -> BTreeSet<String> {
+        game.players
+            .iter()
+            .filter(|player| player.team_id.as_deref() == Some(club))
+            .map(|player| player.id.clone())
+            .collect()
+    };
+    let (in_england, in_brazil) = (at(&club_of(&game, "ENG")), at(&brazilian));
+
+    let game = begun(game, &brazilian);
+
+    assert_eq!(
+        seasons_of_players(&game, |player| in_england.contains(&player.id)),
+        BTreeSet::from([2030, 2031])
+    );
+    assert_eq!(
+        seasons_of_players(&game, |player| in_brazil.contains(&player.id)),
+        BTreeSet::from(PLAYED)
+    );
+    assert_eq!(game.world_history.first_played_season, Some(2030));
+}
+
 /// Given a world with three past seasons
 /// When a career begins at a Brazilian club, in the middle of England's season of 2032
 /// Then no club has a record, and no league awards, of a season its league is still playing
@@ -258,6 +382,10 @@ fn a_brazilian_start_remembers_no_season_still_being_played() {
             game.world_history
                 .season_awards
                 .iter()
+                .filter(|awards| awards
+                    .competition_id
+                    .as_ref()
+                    .is_none_or(|id| *id == league.id))
                 .all(|awards| awards.season < league.season),
             "{}",
             league.id

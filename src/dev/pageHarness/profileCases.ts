@@ -479,7 +479,11 @@ function careerFrom(rows: SeasonLine[], history: PlayerMovementEntry[]): PlayerC
     })),
   ];
   placed.sort((left, right) => left.when.localeCompare(right.when) || left.rank - right.rank);
-  return { by_season: placed.reverse().map((item) => item.line), ...summed(rows) };
+  return {
+    by_season: placed.reverse().map((item) => item.line),
+    ...summed(rows),
+    earlier_seasons_unrecorded: false,
+  };
 }
 
 const clubAt = (teamId: string | null) => ({ id: teamId ?? "", name: clubNameOf(teamId) });
@@ -557,10 +561,13 @@ function loanedCareer(player: PlayerData, loanClub: string | null): PlayerCareer
   );
 }
 
-/** A free agent: the seasons at his last club, signed in 2028 and released when the contract ran out. */
+/**
+ * A free agent: the seasons at his last club, signed in 2028 and released when the contract ran out.
+ * He had others before them, which the world has no record of.
+ */
 function freeAgentCareer(lastClub: string | null): PlayerCareer {
   const last = clubAt(lastClub);
-  return careerFrom(
+  const career = careerFrom(
     [
       seasonRow(2030, last, [33, 12, 8]),
       seasonRow(2029, last, [30, 7, 4]),
@@ -568,6 +575,7 @@ function freeAgentCareer(lastClub: string | null): PlayerCareer {
     ],
     freeAgentHistory(lastClub),
   );
+  return { ...career, earlier_seasons_unrecorded: true };
 }
 
 /**

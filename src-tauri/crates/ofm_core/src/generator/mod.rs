@@ -461,7 +461,7 @@ pub(crate) fn generated_manager_for(
     // A private, seeded RNG rather than `rand::rng()`. Two reasons, and the
     // second is the one that bites: drawing from the thread RNG here would shift
     // the stream for everything that follows on the same thread — including the
-    // matches `generate_past_world_history` simulates — so seeding a manager
+    // matches `give_the_world_a_past` plays — so seeding a manager
     // would silently change the world's history. Keying on the appointment also
     // makes the same world produce the same managers twice running.
     use rand::SeedableRng;

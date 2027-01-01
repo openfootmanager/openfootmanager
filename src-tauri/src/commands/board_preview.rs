@@ -84,6 +84,11 @@ pub(crate) mod tests {
 
     /// A generated world of one eight-club league on its opening day, with no career begun.
     pub(crate) fn world_before_a_career() -> Game {
+        world_with_a_past(0)
+    }
+
+    /// The same world with `seasons` seasons behind it.
+    pub(crate) fn world_with_a_past(seasons: u32) -> Game {
         let mut config = WorldGenConfig::standard();
         config.nations.retain(|nation| nation.code == NATION);
         config.clubs_per_division = 8;
@@ -100,7 +105,7 @@ pub(crate) mod tests {
         let clock = GameClock::new(ofm_core::world::start_date_for_year(YEAR).unwrap().into());
         let history = PastHistory {
             start_year: YEAR,
-            depth_years: 0,
+            depth_years: seasons,
         };
         build_game_from_world_data(clock, manager, history, world, ReputationBasis::Stored).0
     }

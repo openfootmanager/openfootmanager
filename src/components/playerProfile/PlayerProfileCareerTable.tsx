@@ -104,6 +104,11 @@ function ClubRow({
   );
 }
 
+/** What stands under the oldest season of a career that began before it. */
+function EarlierSeasons({ children }: { children: ReactNode }) {
+  return <p className="px-3 py-2 text-caption text-fg-muted">{children}</p>;
+}
+
 /**
  * The career as one table, drawn as the backend lists it (`ofm_core::player_career`): seasons newest
  * first with each move a line where it happened, or the same rows summed by club, and the career
@@ -142,12 +147,17 @@ export default function PlayerProfileCareerTable({
     );
   }
   const value = career.value;
+  const earlierSeasons = value?.earlier_seasons_unrecorded
+    ? t(`${SECTION}.earlierSeasonsNotRecorded`)
+    : null;
   if (!value || value.by_season.length === 0) {
     return (
       <Card>
         {header()}
         <CardBody>
-          <p className="py-4 text-center text-body text-fg-subtle">{t(`${SECTION}.noCareer`)}</p>
+          <p className="py-4 text-center text-body text-fg-subtle">
+            {earlierSeasons ?? t(`${SECTION}.noCareer`)}
+          </p>
         </CardBody>
       </Card>
     );
@@ -176,6 +186,7 @@ export default function PlayerProfileCareerTable({
           onOpenTeam={onOpenTeam}
           t={t}
         />
+        {earlierSeasons ? <EarlierSeasons>{earlierSeasons}</EarlierSeasons> : null}
       </Card>
     );
   }
@@ -226,6 +237,7 @@ export default function PlayerProfileCareerTable({
             </tfoot>
           </table>
         </div>
+        {earlierSeasons ? <EarlierSeasons>{earlierSeasons}</EarlierSeasons> : null}
       </CardBody>
     </Card>
   );

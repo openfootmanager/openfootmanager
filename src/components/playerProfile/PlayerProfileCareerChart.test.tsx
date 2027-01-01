@@ -117,6 +117,7 @@ const CAREER: PlayerCareer = {
   ],
   by_club: [],
   totals: { appearances: 100, goals: 45, assists: 20 },
+  earlier_seasons_unrecorded: false,
 };
 
 const readout = () =>

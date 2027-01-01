@@ -27,6 +27,7 @@ use crate::world::{
 
 use bootstrap::takeover_club;
 use missed_days::play_missed_days;
+pub(crate) use missed_days::settle_calendar_from;
 
 /// How long after the season's start a [`StartPhase::MidSeason`] career opens.
 pub const MID_SEASON_DAYS: i64 = 120;
