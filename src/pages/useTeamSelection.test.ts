@@ -499,6 +499,104 @@ describe("useTeamSelection clubs in another country's league", () => {
   });
 });
 
+describe("useTeamSelection clubs a region or a followed league does not cover", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  /**
+   * Given an exported world that follows only Spain, and a chosen club from the English league
+   * When the settings are applied with Spain's league off, and the career is started
+   * Then the club's own league is among the choices and is the one simulated: the career follows it
+   *      whether the world did or not.
+   */
+  it("follows the chosen club's league where the world did not", async () => {
+    mockBackend([clubFacts("london", ["eng-1"])]);
+    const gameState = {
+      ...buildCrossBorderGameState({ welshLeague: false }),
+      followed_competition_ids: ["esp-1"],
+    } as GameStateData;
+    gameState.teams = [...gameState.teams, createTeam({ id: "madrid", country: "ESP" })];
+    gameState.competitions = [
+      ...(gameState.competitions ?? []),
+      league({
+        id: "esp-1",
+        scope: "Domestic",
+        kind: "League",
+        region_id: "europe",
+        needed_region_ids: ["europe"],
+        country_id: "ESP",
+        participant_ids: ["madrid"],
+        priority: 4,
+      }),
+    ];
+    const externals = { setGameState: vi.fn(), setGameActive: vi.fn(), navigate: vi.fn() };
+    const { result } = renderHook(() => useTeamSelection({ gameState, ...externals }));
+    await waitFor(() => expect(result.current.getClubFacts("london")).toBeDefined());
+    expect(result.current.competitions.map((competition) => competition.id)).toEqual(["esp-1"]);
+
+    act(() => result.current.handleSelectCountry("ENG"));
+    act(() => result.current.setSelectedTeamId("london"));
+    expect(result.current.competitions.map((competition) => competition.id)).toEqual([
+      "eng-1",
+      "esp-1",
+    ]);
+    act(() =>
+      result.current.applyScope({
+        ...result.current.scopeDraft,
+        competitions: { "esp-1": false },
+      }),
+    );
+    await act(async () => {
+      await result.current.handleConfirm();
+    });
+
+    expect(invoke).toHaveBeenCalledWith("select_team", {
+      teamId: "london",
+      followedRegionIds: ["europe"],
+      followedCompetitionIds: ["eng-1"],
+      onProgress: expect.anything(),
+    });
+  });
+
+  /**
+   * Given two Icelandic clubs, one in a European league of no country and one in no league, in a
+   *       world where no competition names Iceland
+   * When Iceland is picked
+   * Then only the club in the league is offered: nothing says which region the other is in.
+   */
+  it("does not offer a club no region covers beside one its league places", () => {
+    mockBackend([]);
+    const gameState = {
+      teams: [
+        createTeam({ id: "placed", country: "IS" }),
+        createTeam({ id: "unplaced", country: "IS" }),
+      ],
+      players: [],
+      competitions: [
+        league({
+          id: "nordic",
+          scope: "Domestic",
+          kind: "League",
+          region_id: "europe",
+          needed_region_ids: ["europe"],
+          participant_ids: ["placed"],
+          priority: 1,
+        }),
+      ],
+      league: null,
+      manager: { first_name: "Sam", last_name: "Boss" },
+    } as unknown as GameStateData;
+    const externals = { setGameState: vi.fn(), setGameActive: vi.fn(), navigate: vi.fn() };
+    const { result } = renderHook(() => useTeamSelection({ gameState, ...externals }));
+
+    act(() => result.current.handleSelectCountry("IS"));
+
+    expect(listedClubs(result.current.leagueGroups)).toEqual([["nordic", ["placed"]]]);
+    expect(result.current.choosableTeams.map((team) => team.id)).toEqual(["placed"]);
+  });
+});
+
 describe("useTeamSelection club table", () => {
   /**
    * Given a game with clubs and a league to show

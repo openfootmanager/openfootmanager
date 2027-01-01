@@ -41,6 +41,7 @@ export default function TeamSelection() {
     showMissedDays,
     competitions,
     worldCompetitions,
+    choosableTeams,
     regions,
     leagueGroups,
     visibleClubs,
@@ -188,7 +189,7 @@ export default function TeamSelection() {
           regions={regions}
           competitions={competitions}
           worldCompetitions={worldCompetitions}
-          teams={gameState.teams}
+          teams={choosableTeams}
           yourCompetitions={selectedTeamCompetitions}
           initial={scopeDraft}
           onApply={(draft) => {

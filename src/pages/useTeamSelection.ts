@@ -15,7 +15,7 @@ import {
   type ScopeDraft,
 } from "../components/teamSelection/simulationScope";
 import { domesticLeagueByClub, listedCountry } from "../components/teamSelection/clubCountry";
-import { regionsFromCompetitions, sortCompetitions } from "./TeamSelection.helpers";
+import { regionByClub, regionsFromCompetitions, sortCompetitions } from "./TeamSelection.helpers";
 
 type CompetitionSelection = Record<string, boolean>;
 
@@ -51,7 +51,7 @@ export function useTeamSelection({
     navigate,
   });
   const { clubRatings, getTeamAvgOvr } = useTeamSelectionRatings(gameState);
-  const competitions = useMemo(
+  const followedCompetitions = useMemo(
     () => (gameState ? sortCompetitions(getFollowedCompetitions(gameState)) : []),
     [gameState],
   );
@@ -69,6 +69,11 @@ export function useTeamSelection({
     () => (gameState ? regionsFromCompetitions(t, gameState, worldCompetitions) : []),
     [worldCompetitions, gameState, t],
   );
+  // A country can be listed for one club's league and still have a club that no region covers.
+  const choosableTeams = useMemo(() => {
+    const clubRegions = regionByClub(gameState?.teams ?? [], worldCompetitions);
+    return (gameState?.teams ?? []).filter((team) => clubRegions.has(team.id));
+  }, [gameState, worldCompetitions]);
 
   useEffect(() => {
     if (regions.length === 0) {
@@ -117,26 +122,29 @@ export function useTeamSelection({
   }, [regionCountries, selectedCountryCode]);
 
   useEffect(() => {
-    if (competitions.length === 0) {
+    if (followedCompetitions.length === 0) {
       return;
     }
 
     setCompetitionSelection((current) =>
       Object.fromEntries(
-        competitions.map((competition) => [competition.id, current[competition.id] ?? true]),
+        followedCompetitions.map((competition) => [
+          competition.id,
+          current[competition.id] ?? true,
+        ]),
       ),
     );
-  }, [competitions]);
+  }, [followedCompetitions]);
 
-  const teams = (gameState?.teams ?? []).filter((team) => {
-    if (selectedCountryCode) {
-      return listedCountry(team, leagueByClub) === selectedCountryCode;
-    }
-    if (selectedHomeRegionId) {
-      return regionCountries.includes(listedCountry(team, leagueByClub));
-    }
-    return true;
-  });
+  const teams =
+    selectedCountryCode || selectedHomeRegionId
+      ? choosableTeams.filter((team) => {
+          const country = listedCountry(team, leagueByClub);
+          return selectedCountryCode
+            ? country === selectedCountryCode
+            : regionCountries.includes(country);
+        })
+      : (gameState?.teams ?? []);
 
   // Group the country's clubs by their domestic league/division (strongest first), with any club
   // not in a league falling into an "other" bucket: the rail lists these, and the table shows one.
@@ -209,8 +217,14 @@ export function useTeamSelection({
   // until it answers there are none.
   const selectedClubFacts = selectedTeam ? clubRatings(selectedTeam.id) : undefined;
   const clubCompetitionIds = new Set(selectedClubFacts?.competitions.map((entry) => entry.id));
-  const selectedTeamCompetitions = competitions.filter((competition) =>
+  const selectedTeamCompetitions = worldCompetitions.filter((competition) =>
     clubCompetitionIds.has(competition.id),
+  );
+  // The career always follows the club's own competitions, so they join the choice even where an
+  // exported world did not follow them.
+  const followedIds = new Set(followedCompetitions.map((competition) => competition.id));
+  const competitions = worldCompetitions.filter(
+    (competition) => followedIds.has(competition.id) || clubCompetitionIds.has(competition.id),
   );
   const mandatoryCompetitionIds = new Set(
     selectedTeamCompetitions.map((competition) => competition.id),
@@ -221,7 +235,7 @@ export function useTeamSelection({
   // on to the game.
   // The regions an untouched career simulates: those every competition switched on needs.
   const defaultRegionIds = new Set(
-    competitions
+    followedCompetitions
       .filter((competition) => competitionSelection[competition.id] !== false)
       .flatMap(competitionRequiredRegions),
   );
@@ -281,6 +295,7 @@ export function useTeamSelection({
     showMissedDays,
     competitions,
     worldCompetitions,
+    choosableTeams,
     regions,
     followedRegionIds,
     leagueGroups,
