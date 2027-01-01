@@ -265,7 +265,7 @@ impl LiveMatchState {
                 rng,
             ),
         };
-        let gk = self.snap_player(att_side.opposite(), Position::Goalkeeper, rng);
+        let gk = self.goalkeeper_facing(att_side.opposite(), rng);
 
         let shoot_skill = (taker.shooting as f64 + taker.decisions as f64) / 2.0;
         let gk_skill = (gk.positioning as f64 + gk.decisions as f64) / 2.0;
@@ -434,11 +434,23 @@ mod tests {
 #[cfg(test)]
 mod stand_in_tests {
     use super::*;
+    use crate::live_match::MatchCommand;
     use crate::test_support::full_side;
     use crate::types::MatchConfig;
     use rand::SeedableRng;
     use rand::rngs::StdRng;
 
+    fn put_in_goal(state: &mut LiveMatchState, player_id: &str) {
+        state
+            .apply_command(MatchCommand::PutInGoal {
+                side: Side::Away,
+                player_id: player_id.into(),
+            })
+            .unwrap();
+    }
+
+    /// An away side whose keeper, or the defender who goes in goal for him once he is sent off, is
+    /// its only player worth anything in goal.
     fn penalty_match(keeper_off: bool) -> LiveMatchState {
         let mut away = full_side("a");
         for player in &mut away.players {
@@ -460,6 +472,7 @@ mod stand_in_tests {
         );
         if keeper_off {
             state.test_send_off("a_gk");
+            put_in_goal(&mut state, "a_def0");
         }
         state
     }
@@ -516,8 +529,10 @@ mod stand_in_tests {
     /// then a midfielder takes the kick.
     #[test]
     fn a_lone_forward_in_goal_leaves_live_penalties_to_midfielders() {
-        let mut state = penalty_match(true);
+        let mut state = penalty_match(false);
         state.away.players[1].position = Position::Forward;
+        state.test_send_off("a_gk");
+        put_in_goal(&mut state, "a_def0");
         state.test_send_off("a_fwd0");
         state.test_send_off("a_fwd1");
         let mut rng = StdRng::seed_from_u64(1773);

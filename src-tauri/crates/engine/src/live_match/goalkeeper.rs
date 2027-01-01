@@ -1,0 +1,410 @@
+//! Who keeps goal for a side, and how an outfield player comes to.
+
+use super::LiveMatchState;
+use crate::types::{PlayerData, PlayerRole, Position, Side};
+
+/// Who is in goal when a substitute comes on.
+#[derive(Clone, Copy)]
+pub(super) struct InGoal<'a> {
+    pub(super) id: &'a str,
+    pub(super) is_a_stand_in: bool,
+}
+
+impl LiveMatchState {
+    /// The goalkeeper `side` has on the pitch: its own, a reserve who came on, or an outfielder
+    /// put in goal.
+    pub(crate) fn keeper_on_the_pitch(&self, side: Side) -> Option<&PlayerData> {
+        self.team_ref(side).players.iter().find(|player| {
+            player.position == Position::Goalkeeper && !self.off_the_pitch.contains(&player.id)
+        })
+    }
+
+    /// Put an outfielder on the pitch in goal, with the attributes he has. He changes places with
+    /// the keeper who left: he takes the keeper's slot, and the gap is in the line he came from.
+    pub(super) fn put_in_goal(&mut self, side: Side, player_id: &str) -> Result<(), String> {
+        if !self.is_on_the_pitch(side, player_id) {
+            return Err("be.error.liveMatch.playerNotOnPitch".into());
+        }
+        if self.keeper_on_the_pitch(side).is_some() {
+            return Err("be.error.liveMatch.keeperAlreadyOn".into());
+        }
+        let players = &self.team_ref(side).players;
+        let index = players
+            .iter()
+            .position(|player| player.id == player_id)
+            .ok_or("be.error.liveMatch.playerNotOnPitch")?;
+        let line = players[index].position;
+        let departed = players
+            .iter()
+            .position(|player| player.position == Position::Goalkeeper);
+
+        let goal = departed.unwrap_or(index);
+        if let Some(goal) = departed {
+            let players = &mut self.team_mut(side).players;
+            let keeper_id = players[goal].id.clone();
+            players[goal].position = line;
+            players.swap(goal, index);
+            self.line_before_goal
+                .entry(keeper_id)
+                .or_insert(Position::Goalkeeper);
+        }
+        self.line_before_goal
+            .entry(player_id.to_string())
+            .or_insert(line);
+        self.move_to_line(side, goal, Position::Goalkeeper);
+        self.clear_formation_slots(side);
+        Ok(())
+    }
+
+    /// `stand_in` hands the goal to the goalkeeper who has just come on at `keeper_index`, and
+    /// takes the place in `line` that the goalkeeper came on for.
+    pub(super) fn leave_goal_for(
+        &mut self,
+        side: Side,
+        stand_in: &str,
+        keeper_index: usize,
+        line: Position,
+    ) {
+        let players = &mut self.team_mut(side).players;
+        let Some(goal) = players.iter().position(|player| player.id == stand_in) else {
+            return;
+        };
+        players.swap(goal, keeper_index);
+        self.move_to_line(side, keeper_index, line);
+    }
+
+    /// The player at `index` plays in `line` from now on, on the Standard role if his slot there
+    /// does not admit the one he has.
+    fn move_to_line(&mut self, side: Side, index: usize, line: Position) {
+        let role = self.team_ref(side).players[index].role;
+        let keeps_his_role = self.slot_admits_role(side, index, line, role);
+        let player = &mut self.team_mut(side).players[index];
+        player.position = line;
+        if !keeps_his_role {
+            player.role = PlayerRole::Standard;
+        }
+    }
+
+    /// Everyone an outfielder's move into goal moved, each in the line he was in before it: what
+    /// he is rated as.
+    pub(super) fn players_moved_by_the_goal(&self) -> Vec<PlayerData> {
+        self.squad(Side::Home)
+            .chain(self.squad(Side::Away))
+            .filter_map(|player| {
+                let line = *self.line_before_goal.get(&player.id)?;
+                Some(PlayerData {
+                    position: line,
+                    ..player.clone()
+                })
+            })
+            .collect()
+    }
+
+    /// `keeper_id`, who is in goal, as a substitution sees him.
+    pub(super) fn in_goal<'a>(&self, keeper_id: &'a str) -> InGoal<'a> {
+        InGoal {
+            id: keeper_id,
+            is_a_stand_in: self.is_a_stand_in(keeper_id),
+        }
+    }
+
+    /// Whether `player_id`, who is in goal, is an outfielder put there.
+    pub(super) fn is_a_stand_in(&self, player_id: &str) -> bool {
+        self.line_before_goal
+            .get(player_id)
+            .is_some_and(|line| *line != Position::Goalkeeper)
+    }
+}
+
+/// `player`, or his entry in `moved` when he is among them.
+pub(super) fn as_he_was<'a>(moved: &'a [PlayerData], player: &'a PlayerData) -> &'a PlayerData {
+    moved
+        .iter()
+        .find(|as_he_was| as_he_was.id == player.id)
+        .unwrap_or(player)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::live_match::{LiveMatchState, MatchCommand};
+    use crate::test_support::{full_side, keeper_match_config, player};
+    use crate::types::{PlayerRole, Position, Side};
+
+    fn kick_off() -> LiveMatchState {
+        LiveMatchState::new(
+            full_side("h"),
+            full_side("a"),
+            keeper_match_config(),
+            vec![player("h_sub_gk", Position::Goalkeeper)],
+            vec![],
+            false,
+        )
+    }
+
+    fn put_in_goal(state: &mut LiveMatchState, player_id: &str) -> Result<(), String> {
+        state.apply_command(MatchCommand::PutInGoal {
+            side: Side::Home,
+            player_id: player_id.into(),
+        })
+    }
+
+    /// Given a side whose keeper is off, by a red card or injured, and a midfielder on a midfield
+    /// role with a reflex of his own,
+    /// When he is put in goal,
+    /// Then he keeps goal from the keeper's slot with his own attributes, on the Standard role,
+    ///      and the gap is in the midfield he left.
+    #[test]
+    fn an_outfielder_takes_the_keepers_slot_with_his_own_attributes() {
+        for injured in [false, true] {
+            let mut state = kick_off();
+            state.home.players[6].role = PlayerRole::BoxToBox;
+            state.home.players[6].reflexes = 23;
+            if injured {
+                state.take_off_injured(Side::Home, "h_gk");
+            } else {
+                state.test_send_off("h_gk");
+            }
+
+            assert_eq!(put_in_goal(&mut state, "h_mid1"), Ok(()));
+
+            let keeper = state.keeper_on_the_pitch(Side::Home).expect("a keeper");
+            assert_eq!(
+                (keeper.id.as_str(), keeper.reflexes, keeper.role),
+                ("h_mid1", 23, PlayerRole::Standard)
+            );
+            let players = &state.team(Side::Home).players;
+            assert_eq!(players[0].id, "h_mid1");
+            assert_eq!(
+                (players[6].id.as_str(), players[6].position),
+                ("h_gk", Position::Midfielder)
+            );
+            assert!(
+                state.effective_midfield(Side::Home)
+                    < kick_off().effective_midfield(Side::Home) * 0.8
+            );
+        }
+    }
+
+    /// Given a side whose keeper is on the pitch,
+    /// When an outfielder is to go in goal,
+    /// Then it is refused and nobody moves.
+    #[test]
+    fn nobody_goes_in_goal_while_a_keeper_is_on() {
+        let mut state = kick_off();
+
+        assert_eq!(
+            put_in_goal(&mut state, "h_mid1"),
+            Err("be.error.liveMatch.keeperAlreadyOn".to_string())
+        );
+
+        assert_eq!(state.team(Side::Home).players[6].id, "h_mid1");
+        assert_eq!(
+            state.team(Side::Home).players[6].position,
+            Position::Midfielder
+        );
+    }
+
+    /// Given a side without a keeper,
+    /// When a player who is not on its pitch is to go in goal (sent off, off injured, on the
+    /// bench, or of the other side),
+    /// Then it is refused and the goal stays empty.
+    #[test]
+    fn a_player_off_the_pitch_cannot_go_in_goal() {
+        let mut state = kick_off();
+        state.test_send_off("h_gk");
+        state.test_send_off("h_mid0");
+        state.take_off_injured(Side::Home, "h_mid1");
+
+        for absent in ["h_gk", "h_mid0", "h_mid1", "h_sub_gk", "a_mid0"] {
+            assert_eq!(
+                put_in_goal(&mut state, absent),
+                Err("be.error.liveMatch.playerNotOnPitch".to_string()),
+                "{absent}"
+            );
+        }
+        assert!(state.keeper_on_the_pitch(Side::Home).is_none());
+    }
+
+    /// Bring `on` on for `off`, checking that the question asked first gives where he then plays.
+    fn substitute(state: &mut LiveMatchState, off: &str, on: &str) -> Position {
+        let predicted = state.arrivals_in_order(Side::Home, &[(off, on)]);
+        state
+            .apply_command(MatchCommand::Substitute {
+                side: Side::Home,
+                player_off_id: off.into(),
+                player_on_id: on.into(),
+            })
+            .unwrap();
+        let players = &state.team(Side::Home).players;
+        let arrived = players.iter().find(|player| player.id == on).unwrap();
+        assert_eq!(predicted[0].as_ref().unwrap().position, arrived.position);
+        arrived.position
+    }
+
+    fn keepers(state: &LiveMatchState) -> Vec<&str> {
+        let players = &state.team(Side::Home).players;
+        players
+            .iter()
+            .filter(|player| player.position == Position::Goalkeeper)
+            .map(|player| player.id.as_str())
+            .collect()
+    }
+
+    /// Given a defender in goal for an injured keeper,
+    /// When an outfielder comes on for the injured keeper,
+    /// Then he takes the defender's old place and the defender stays in goal: a side never has
+    ///      two keepers.
+    #[test]
+    fn an_outfielder_for_the_injured_keeper_fills_the_place_the_stand_in_left() {
+        let mut state = kick_off();
+        state
+            .home_bench
+            .push(player("h_sub_def", Position::Defender));
+        state.take_off_injured(Side::Home, "h_gk");
+        put_in_goal(&mut state, "h_def0").unwrap();
+
+        let plays = substitute(&mut state, "h_gk", "h_sub_def");
+
+        assert_eq!(plays, Position::Defender);
+        assert_eq!(keepers(&state), ["h_def0"]);
+        assert_eq!(state.team(Side::Home).players[1].id, "h_sub_def");
+    }
+
+    /// Given a defender in goal for an injured keeper,
+    /// When the reserve keeper comes on for the injured keeper,
+    /// Then the reserve is in goal and the defender is back in his own place.
+    #[test]
+    fn a_reserve_keeper_for_the_injured_one_sends_the_stand_in_back_to_his_place() {
+        let mut state = kick_off();
+        state.take_off_injured(Side::Home, "h_gk");
+        put_in_goal(&mut state, "h_def0").unwrap();
+
+        substitute(&mut state, "h_gk", "h_sub_gk");
+
+        assert_eq!(keepers(&state), ["h_sub_gk"]);
+        let players = &state.team(Side::Home).players;
+        assert_eq!(players[0].id, "h_sub_gk");
+        assert_eq!(
+            (players[1].id.as_str(), players[1].position),
+            ("h_def0", Position::Defender)
+        );
+    }
+
+    /// Given a defender in goal for an injured keeper, and a plan that brings the reserve keeper on
+    ///       for the injured one and then a midfielder on for the defender,
+    /// When the plan is asked about, and then made,
+    /// Then both give the midfielder the defender's place, for the defender is back in it.
+    #[test]
+    fn a_plan_knows_the_stand_in_has_left_the_goal() {
+        let mut state = kick_off();
+        state
+            .home_bench
+            .push(player("h_sub_mid", Position::Midfielder));
+        state.take_off_injured(Side::Home, "h_gk");
+        put_in_goal(&mut state, "h_def0").unwrap();
+        let plan = [("h_gk", "h_sub_gk"), ("h_def0", "h_sub_mid")];
+
+        let predicted = state.arrivals_in_order(Side::Home, &plan);
+        for (off, on) in plan {
+            substitute(&mut state, off, on);
+        }
+
+        let last = predicted[1].as_ref().unwrap();
+        assert_eq!((last.off_index, last.position), (1, Position::Defender));
+        let made = &state.team(Side::Home).players[1];
+        assert_eq!(
+            (made.id.as_str(), made.position),
+            ("h_sub_mid", Position::Defender)
+        );
+    }
+
+    /// Given a defender in goal for a keeper sent off, and a reserve keeper on the bench,
+    /// When the manager brings the reserve on for the defender, or for a forward,
+    /// Then the reserve is in goal.
+    #[test]
+    fn a_reserve_keeper_takes_the_goal_whoever_makes_way() {
+        for off in ["h_def0", "h_fwd0"] {
+            let mut state = kick_off();
+            state.test_send_off("h_gk");
+            put_in_goal(&mut state, "h_def0").unwrap();
+
+            substitute(&mut state, off, "h_sub_gk");
+
+            assert_eq!(keepers(&state), ["h_sub_gk"], "for {off}");
+        }
+    }
+
+    /// Given an injured keeper whose reserve came on for a midfielder instead of for him,
+    /// When a defender, or a third keeper, then comes on for the injured keeper,
+    /// Then he plays in the outfield: the goal is taken.
+    #[test]
+    fn a_substitute_for_a_keeper_whose_goal_is_taken_plays_in_the_outfield() {
+        for (substitute_id, natural) in [
+            ("h_sub_def", Position::Defender),
+            ("h_sub_gk2", Position::Goalkeeper),
+        ] {
+            let mut state = kick_off();
+            state.home_bench.push(player(substitute_id, natural));
+            state.take_off_injured(Side::Home, "h_gk");
+            substitute(&mut state, "h_mid0", "h_sub_gk");
+
+            let plays = substitute(&mut state, "h_gk", substitute_id);
+
+            assert_eq!(plays, Position::Defender, "{substitute_id}");
+            assert_eq!(keepers(&state), ["h_sub_gk"]);
+        }
+    }
+
+    /// Given a midfielder who goes in goal for a keeper sent off, and so changes places with him,
+    /// When the players are rated,
+    /// Then the midfielder is rated as a midfielder and the keeper as a keeper.
+    #[test]
+    fn a_change_of_keeper_does_not_change_what_a_player_is_rated_as() {
+        let mut state = kick_off();
+        state.test_send_off("h_gk");
+        put_in_goal(&mut state, "h_mid0").unwrap();
+
+        let moved = state.players_moved_by_the_goal();
+
+        let rated_as: Vec<(&str, Position)> = state
+            .squad(Side::Home)
+            .map(|player| super::as_he_was(&moved, player))
+            .filter(|player| ["h_gk", "h_mid0", "h_def0"].contains(&player.id.as_str()))
+            .map(|player| (player.id.as_str(), player.position))
+            .collect();
+        assert_eq!(
+            rated_as,
+            [
+                ("h_mid0", Position::Midfielder),
+                ("h_def0", Position::Defender),
+                ("h_gk", Position::Goalkeeper)
+            ]
+        );
+    }
+
+    /// Given a defender who goes in goal for a keeper sent off,
+    /// When the side changes shape and back,
+    /// Then he stays in goal through both.
+    #[test]
+    fn a_change_of_shape_leaves_the_stand_in_in_goal() {
+        let mut state = kick_off();
+        state.test_send_off("h_gk");
+        put_in_goal(&mut state, "h_def0").unwrap();
+
+        for (formation, defenders) in [("5-3-2", 4), ("4-4-2", 3)] {
+            state.apply_formation(Side::Home, formation);
+            let on_the_pitch = state
+                .team(Side::Home)
+                .players
+                .iter()
+                .filter(|player| state.is_on_the_pitch(Side::Home, &player.id));
+            let in_defence = on_the_pitch.filter(|player| player.position == Position::Defender);
+            assert_eq!(in_defence.count(), defenders, "{formation}");
+            assert_eq!(
+                state.keeper_on_the_pitch(Side::Home).map(|k| k.id.as_str()),
+                Some("h_def0"),
+                "{formation}"
+            );
+        }
+    }
+}

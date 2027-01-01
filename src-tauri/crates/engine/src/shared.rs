@@ -125,6 +125,14 @@ impl PlayerSnap {
         }
     }
 
+    /// `p`, an outfielder who was put in goal and keeps it.
+    pub(crate) fn standing_in(p: &PlayerData) -> Self {
+        Self {
+            is_stand_in: true,
+            ..Self::from(p)
+        }
+    }
+
     pub fn has_trait(&self, name: &str) -> bool {
         self.traits.iter().any(|t| t == name)
     }

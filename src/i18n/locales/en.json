@@ -3122,6 +3122,7 @@
         "notYourSide": "You can only give orders to your own team.",
         "shootoutOrderNotEligible": "The shootout order must list each of your eligible players exactly once.",
         "playerNotOnPitch": "Player not on pitch",
+        "keeperAlreadyOn": "Your side already has a goalkeeper on the pitch",
         "playerAlreadySubstitutedOff": "Player has already been substituted off",
         "playerNotOnBench": "Player not on bench",
         "playerNotInStartingXi": "Player not in starting XI",

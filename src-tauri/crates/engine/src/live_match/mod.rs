@@ -1,3 +1,4 @@
+mod goalkeeper;
 mod helpers;
 mod observation;
 mod off_the_pitch;
@@ -13,6 +14,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 pub(crate) use observation::AiObservation;
 pub use substitution::SubstituteArrival;
+
+use goalkeeper::as_he_was;
 
 use crate::event::MatchEvent;
 use crate::report::{MatchReport, TeamStats};
@@ -89,6 +92,11 @@ pub enum MatchCommand {
         side: Side,
         dial: TacticalDial,
     },
+    /// Put an outfielder on the pitch in goal. Refused while the side has a keeper on.
+    PutInGoal {
+        side: Side,
+        player_id: String,
+    },
     /// Set the order a side takes its shootout kicks in: every eligible player, reordered.
     /// Accepted only once the shootout has started and before its first kick.
     SetShootoutOrder {
@@ -111,6 +119,7 @@ impl MatchCommand {
             | Self::PreMatchSwap { side, .. }
             | Self::ChangePlayerRole { side, .. }
             | Self::ChangeTacticalDial { side, .. }
+            | Self::PutInGoal { side, .. }
             | Self::SetShootoutOrder { side, .. } => *side,
         }
     }
@@ -301,8 +310,11 @@ pub struct LiveMatchState {
     /// Those of `off_the_pitch` who were injured, and the minute each went off.
     injured_off: HashMap<String, u8>,
 
-    /// The minutes each player has stood in goal (`goalkeeper_in_goal`), for the clean sheet.
+    /// The minutes each player has stood in goal, for the clean sheet.
     minutes_in_goal: HashMap<String, u8>,
+    /// The line each player was in before an outfielder went in goal: the outfielder, and the
+    /// keeper he changed places with. Each is still rated as what he was.
+    line_before_goal: HashMap<String, Position>,
 
     // Substitutions
     home_subs_made: u8,
@@ -380,6 +392,7 @@ impl LiveMatchState {
             off_the_pitch: HashSet::new(),
             injured_off: HashMap::new(),
             minutes_in_goal: HashMap::new(),
+            line_before_goal: HashMap::new(),
             home_subs_made: 0,
             away_subs_made: 0,
             max_subs: 5,
@@ -476,6 +489,7 @@ impl LiveMatchState {
                 dial.set_on(&mut self.team_mut(side).tactics);
                 Ok(())
             }
+            MatchCommand::PutInGoal { side, player_id } => self.put_in_goal(side, &player_id),
             MatchCommand::SetShootoutOrder { side, player_ids } => {
                 self.set_shootout_order(side, player_ids)
             }
@@ -527,8 +541,15 @@ impl LiveMatchState {
             report.home_penalties = Some(self.penalty_state.home_scored);
             report.away_penalties = Some(self.penalty_state.away_scored);
         }
-        let home_squad: Vec<&PlayerData> = self.squad(Side::Home).collect();
-        let away_squad: Vec<&PlayerData> = self.squad(Side::Away).collect();
+        let moved = self.players_moved_by_the_goal();
+        let home_squad: Vec<&PlayerData> = self
+            .squad(Side::Home)
+            .map(|player| as_he_was(&moved, player))
+            .collect();
+        let away_squad: Vec<&PlayerData> = self
+            .squad(Side::Away)
+            .map(|player| as_he_was(&moved, player))
+            .collect();
         for (id, stats) in report.player_stats.iter_mut() {
             stats.minutes_in_goal = Some(self.minutes_in_goal.get(id).copied().unwrap_or(0));
         }

@@ -297,6 +297,7 @@ Users (and AI) can inject commands between minutes:
 - **Substitute** — swap a player on the pitch with a bench player (max 5 subs per match)
 - **ChangeFormation** — change the team's formation (e.g. "4-3-3" → "3-5-2"). Players stay in their line while the new shape has room for them; a line with too many passes its best-suited player one line toward the line that is short, so a back five takes its extra defender from midfield and a gap two lines away is filled through the middle. A change to the same shape moves nobody, and the eleven is regrouped back to front so player i keeps slot i.
 - **ChangePlayStyle** — switch between the 6 play styles
+- **PutInGoal**: put an outfield player who is on the pitch in goal. Refused for a player off the pitch (`be.error.liveMatch.playerNotOnPitch`) and while the side has a goalkeeper on (`be.error.liveMatch.keeperAlreadyOn`)
 - **SetFreeKickTaker / SetCornerTaker / SetPenaltyTaker / SetCaptain** — assign set piece roles
 
 ### Stamina Depletion

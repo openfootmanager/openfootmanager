@@ -3122,6 +3122,7 @@
         "notYourSide": "Вы можете отдавать указания только своей команде.",
         "shootoutOrderNotEligible": "В очерёдности должен быть ровно один раз каждый ваш игрок, допущенный к ударам.",
         "playerNotOnPitch": "Игрок не на поле",
+        "keeperAlreadyOn": "На поле уже есть вратарь",
         "playerAlreadySubstitutedOff": "Игрок уже заменен",
         "playerNotOnBench": "Игрок не на скамейке запасных",
         "playerNotInStartingXi": "Игрок не в стартовом составе",

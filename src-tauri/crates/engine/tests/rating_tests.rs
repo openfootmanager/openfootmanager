@@ -282,7 +282,7 @@ fn the_keeper_in_goal_for_most_of_a_clean_sheet_keeps_it() {
 }
 
 /// A live match from `seed` in which `side`'s keeper is sent off before kick-off with no
-/// reserve keeper, so the first player left on the pitch goes in goal; played to the end.
+/// reserve keeper, and the first outfielder goes in goal; played to the end.
 /// Returns the report and the id of the outfielder who stood in goal.
 fn keeper_sent_off_before_kick_off(side: Side, seed: u64) -> (MatchReport, String) {
     let mut live = LiveMatchState::new(
@@ -305,6 +305,11 @@ fn keeper_sent_off_before_kick_off(side: Side, seed: u64) -> (MatchReport, Strin
         .find(|player| player.id != keeper)
         .map(|player| player.id.clone())
         .expect("an outfielder is left to go in goal");
+    live.apply_command(MatchCommand::PutInGoal {
+        side,
+        player_id: in_goal.clone(),
+    })
+    .expect("an outfielder can go in goal");
     let mut rng = StdRng::seed_from_u64(seed);
     while !live.is_finished() {
         live.step_minute(&mut rng).unwrap();

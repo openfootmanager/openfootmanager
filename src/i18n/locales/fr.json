@@ -3087,6 +3087,7 @@
         "notYourSide": "Vous ne pouvez donner des consignes qu'à votre propre équipe.",
         "shootoutOrderNotEligible": "L'ordre des tireurs doit comprendre une seule fois chacun de vos joueurs autorisés à tirer.",
         "playerNotOnPitch": "Le joueur n'est pas sur le terrain",
+        "keeperAlreadyOn": "Il y a déjà un gardien sur le terrain",
         "playerAlreadySubstitutedOff": "Ce joueur a déjà été remplacé",
         "playerNotOnBench": "Le joueur n'est pas sur le banc",
         "playerNotInStartingXi": "Le joueur n'est pas dans le onze de départ",

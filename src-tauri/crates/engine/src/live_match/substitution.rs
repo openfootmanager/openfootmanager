@@ -1,6 +1,7 @@
 use crate::event::{EventType, MatchEvent};
 use crate::types::{PlayerData, PlayerRole, Position, Side, Zone};
 
+use super::goalkeeper::InGoal;
 use super::{LiveMatchState, MatchPhase, SubstitutionRecord};
 
 /// What a substitution leaves its substitute with: the slot he takes (by its index in the eleven),
@@ -89,7 +90,10 @@ impl LiveMatchState {
 
         // Asked before either list is disturbed, and before the bench is
         // borrowed to take the incoming player off it.
-        let nobody_in_goal = self.keeper_on_the_pitch(side).is_none();
+        let keeper_id = self
+            .keeper_on_the_pitch(side)
+            .map(|keeper| keeper.id.clone());
+        let in_goal = keeper_id.as_deref().map(|id| self.in_goal(id));
 
         let bench = match side {
             Side::Home => &mut self.home_bench,
@@ -100,25 +104,21 @@ impl LiveMatchState {
             .position(|p| p.id == player_on_id)
             .ok_or("be.error.liveMatch.playerNotOnBench")?;
 
-        let goes_in_goal = nobody_in_goal && bench[on_idx].position == Position::Goalkeeper;
-
         let mut player_on = bench.remove(on_idx);
         let player_off = self.team_mut(side).players.remove(off_idx);
 
         // The XI is slot-aligned (entry i plays formation slot i), so the sub
         // takes over the vacated slot: same index, and the slot's position —
         // players are simulated where they actually play, not where they'd
-        // naturally play.
-        //
-        // Except in goal. A side whose keeper has been sent off makes an
-        // outfield player way for a substitute keeper, and inheriting that
-        // player's slot would make him a defender: `pick_goalkeeper` looks for
-        // `Position::Goalkeeper` and would never find him, so the change would
-        // cost a substitution and put nobody in goal. This is the same code
-        // path the player's own substitutions take, so it fixes the same
-        // change made by hand from the touchline.
-        let (position, role) =
-            self.arrival(side, off_idx, player_off.position, &player_on, goes_in_goal);
+        // naturally play. `line_on_arrival` has the exceptions, in goal.
+        let (position, role) = self.arrival(
+            side,
+            (off_idx, player_off_id, player_off.position),
+            &player_on,
+            in_goal,
+        );
+        let takes_over_from =
+            keeper_id.filter(|keeper| position == Position::Goalkeeper && keeper != player_off_id);
         player_on.position = position;
         player_on.role = role;
 
@@ -127,6 +127,9 @@ impl LiveMatchState {
             .insert(player_on.id.clone(), player_on.condition as f64);
 
         self.team_mut(side).players.insert(off_idx, player_on);
+        if let Some(stand_in) = takes_over_from {
+            self.leave_goal_for(side, &stand_in, off_idx, player_off.position);
+        }
         self.clear_formation_slots(side);
 
         // Move subbed-off player to bench (they can't come back, but we keep them)
@@ -199,7 +202,20 @@ impl LiveMatchState {
                 let arrival = self.arrival_in(&plan, side, player_off_id, player_on_id);
                 match &arrival {
                     Ok((reserve_index, arrival)) => {
+                        let (_, vacated) = plan.lineup[arrival.off_index];
                         plan.lineup[arrival.off_index] = (player_on_id, arrival.position);
+                        let stand_in = plan.lineup.iter().position(|&(id, position)| {
+                            position == Position::Goalkeeper
+                                && id != player_on_id
+                                && !self.off_the_pitch.contains(id)
+                        });
+                        // As `leave_goal_for` does when the change is made.
+                        if let Some(goal) = stand_in
+                            && arrival.position == Position::Goalkeeper
+                        {
+                            plan.lineup[goal].1 = vacated;
+                            plan.lineup.swap(goal, arrival.off_index);
+                        }
                         plan.reserves.remove(*reserve_index);
                         plan.subs_made += 1;
                         plan.taken_off.push(player_off_id);
@@ -235,16 +251,18 @@ impl LiveMatchState {
             .position(|player| player.id == player_on_id)
             .ok_or("be.error.liveMatch.playerNotOnBench")?;
         let player_on = plan.reserves[reserve_index];
-        let nobody_in_goal = !plan.lineup.iter().any(|(id, position)| {
-            *position == Position::Goalkeeper && !self.off_the_pitch.contains(*id)
-        });
-        let goes_in_goal = nobody_in_goal && player_on.position == Position::Goalkeeper;
+        let in_goal = plan
+            .lineup
+            .iter()
+            .find(|(id, position)| {
+                *position == Position::Goalkeeper && !self.off_the_pitch.contains(*id)
+            })
+            .map(|(id, _)| self.in_goal(id));
         let (position, role) = self.arrival(
             side,
-            off_index,
-            plan.lineup[off_index].1,
+            (off_index, player_off_id, plan.lineup[off_index].1),
             player_on,
-            goes_in_goal,
+            in_goal,
         );
         Ok((
             reserve_index,
@@ -256,23 +274,20 @@ impl LiveMatchState {
         ))
     }
 
-    /// The position and role a substitute has on taking over the slot at `off_idx`, whose player
-    /// played `off_position`: the slot's position (his own in goal), and his role unless the slot
-    /// does not admit it. The one rule of what a substitution leaves a substitute with, shared by
-    /// the substitution and the question that asks it first.
+    /// The position and role a substitute has on taking over the slot of `off`, given by its
+    /// index, its player and the position he played: the position `line_on_arrival` gives him, and
+    /// his role unless the slot does not admit it. `in_goal` is who keeps goal before the change.
+    /// The one rule of what a substitution leaves a substitute with, shared by the substitution
+    /// and the question that asks it first.
     fn arrival(
         &self,
         side: Side,
-        off_idx: usize,
-        off_position: Position,
+        off: (usize, &str, Position),
         player_on: &PlayerData,
-        goes_in_goal: bool,
+        in_goal: Option<InGoal<'_>>,
     ) -> (Position, PlayerRole) {
-        let position = if goes_in_goal {
-            player_on.position
-        } else {
-            off_position
-        };
+        let (off_idx, off_id, off_position) = off;
+        let position = line_on_arrival((off_id, off_position), player_on.position, in_goal);
         let role = if self.slot_admits_role(side, off_idx, position, player_on.role) {
             player_on.role
         } else {
@@ -454,7 +469,7 @@ impl LiveMatchState {
     // Formation mechanics
     // -----------------------------------------------------------------------
 
-    fn clear_formation_slots(&mut self, side: Side) {
+    pub(super) fn clear_formation_slots(&mut self, side: Side) {
         match side {
             Side::Home => self.home_formation_slots.clear(),
             Side::Away => self.away_formation_slots.clear(),
@@ -489,10 +504,6 @@ impl LiveMatchState {
             .iter()
             .map(|player| self.is_on_the_pitch(side, &player.id))
             .collect();
-        let stand_in = self
-            .goalkeeper_in_goal(side)
-            .filter(|player| player.position != Position::Goalkeeper)
-            .map(|player| player.id.clone());
         let team = self.team_ref(side);
         let old_formation = team.formation.clone();
         let changing_shape = old_formation != formation;
@@ -532,18 +543,34 @@ impl LiveMatchState {
         rebalance_lines(
             &mut team.players,
             &on_the_pitch,
-            stand_in.as_deref(),
             [num_def, num_mid, num_fwd],
         );
-        // The first player on the pitch is the one in goal when there is no keeper, so a stand-in
-        // from another line sorts with the defenders.
-        team.players.sort_by_key(|player| {
-            if stand_in.as_ref() == Some(&player.id) {
-                line_rank(Position::Defender)
-            } else {
-                line_rank(player.position)
+        team.players
+            .sort_by_key(|player| line_rank(player.position));
+    }
+}
+
+/// The line a substitute plays in: the line of the player he replaces, except that
+/// - a goalkeeper who comes on while nobody, or only an outfielder, is in goal goes in goal,
+///   whoever made way for him;
+/// - whoever replaces a keeper who has left the pitch plays in the outfield once somebody else is
+///   in goal, or the side would have two keepers.
+fn line_on_arrival(
+    off: (&str, Position),
+    his_own: Position,
+    in_goal: Option<InGoal<'_>>,
+) -> Position {
+    let (off_id, off_position) = off;
+    let goal_is_his = in_goal.is_none_or(|keeper| keeper.is_a_stand_in);
+    match in_goal {
+        _ if his_own == Position::Goalkeeper && goal_is_his => Position::Goalkeeper,
+        Some(keeper) if off_position == Position::Goalkeeper && keeper.id != off_id => {
+            match his_own {
+                Position::Goalkeeper => Position::Defender,
+                outfield => outfield,
             }
-        });
+        }
+        _ => off_position,
     }
 }
 
@@ -575,14 +602,8 @@ fn suitability(player: &PlayerData, line: Position) -> u16 {
 /// move again, so the defender who steps into midfield is not then pushed up front.
 ///
 /// Only players `on_the_pitch` (indexed as `players`) count or move: a player sent off leaves
-/// his line one short, and stays where he was. An outfielder standing in goal counts in his line
-/// but never moves, or a change of shape would put someone else in goal.
-fn rebalance_lines(
-    players: &mut [PlayerData],
-    on_the_pitch: &[bool],
-    stand_in: Option<&str>,
-    wanted: [usize; 3],
-) {
+/// his line one short, and stays where he was.
+fn rebalance_lines(players: &mut [PlayerData], on_the_pitch: &[bool], wanted: [usize; 3]) {
     let mut moved: Vec<usize> = Vec::new();
     // Each move closes one place of the gap between two lines, so ten outfielders need at most
     // twenty; the bound only guards against a shape this loop cannot reach.
@@ -610,9 +631,7 @@ fn rebalance_lines(
             .iter()
             .enumerate()
             .filter(|&(index, player)| {
-                on_the_pitch.get(index) == Some(&true)
-                    && player.position == from
-                    && stand_in != Some(player.id.as_str())
+                on_the_pitch.get(index) == Some(&true) && player.position == from
             })
             .rev()
             .max_by_key(|(index, player)| (!moved.contains(index), suitability(player, to)))

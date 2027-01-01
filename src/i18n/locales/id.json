@@ -3122,6 +3122,7 @@
         "notYourSide": "Kamu hanya bisa memberi instruksi kepada timmu sendiri.",
         "shootoutOrderNotEligible": "Urutan penendang harus memuat setiap pemainmu yang berhak menendang tepat satu kali.",
         "playerNotOnPitch": "Pemain tidak berada di lapangan",
+        "keeperAlreadyOn": "Sudah ada penjaga gawang di lapangan",
         "playerAlreadySubstitutedOff": "Pemain sudah diganti",
         "playerNotOnBench": "Pemain tidak berada di bangku cadangan",
         "playerNotInStartingXi": "Pemain tidak berada di Starting XI",

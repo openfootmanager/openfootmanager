@@ -1,4 +1,4 @@
-use rand::Rng;
+use rand::{Rng, RngExt};
 
 use crate::event::{DangerBand, FoulSeverity, GoalContext, SaveQuality};
 use crate::shared::{
@@ -92,8 +92,17 @@ impl LiveMatchState {
         crate::shared::goalkeeper_in_goal(&self.team_ref(side).players, &self.off_the_pitch)
     }
 
+    /// The goalkeeper a shot or a penalty against `side` meets.
+    pub(super) fn goalkeeper_facing<R: Rng>(&self, side: Side, rng: &mut R) -> PlayerSnap {
+        // There is one goalkeeper to choose from. The draw is kept because every later draw of a
+        // seeded match follows it.
+        let _ = rng.random_range(0..1usize);
+        self.pick_goalkeeper(side)
+    }
+
     pub(super) fn pick_goalkeeper(&self, side: Side) -> PlayerSnap {
         match self.goalkeeper_in_goal(side) {
+            Some(keeper) if self.is_a_stand_in(&keeper.id) => PlayerSnap::standing_in(keeper),
             Some(keeper) if keeper.position == Position::Goalkeeper => PlayerSnap::from(keeper),
             Some(outfielder) => PlayerSnap::playing_in(outfielder, Position::Goalkeeper),
             // Everyone is sent off, or there is nobody at all. `create_live_match`
@@ -217,14 +226,6 @@ impl LiveMatchState {
                 .players
                 .iter()
                 .any(|player| player.id == player_id)
-    }
-
-    /// A stand-in still leaves the side needing a substitute keeper.
-    pub(crate) fn keeper_on_the_pitch(&self, side: Side) -> Option<&PlayerData> {
-        self.team_ref(side)
-            .players
-            .iter()
-            .find(|p| p.position == Position::Goalkeeper && !self.off_the_pitch.contains(&p.id))
     }
 
     pub(super) fn goal_context(&self, side: Side) -> GoalContext {
@@ -583,8 +584,8 @@ mod emergency_keeper_tests {
 
     /// Given a live match whose home goalkeeper has been sent off, the rest of the side
     /// defenders who are half the player in goal,
-    /// When a shot or a penalty asks for the home goalkeeper,
-    /// Then the defender who goes in plays at his goalkeeping factor.
+    /// When one is put in goal and a shot or a penalty asks for the home goalkeeper,
+    /// Then he plays at his goalkeeping factor.
     #[test]
     fn a_keeper_from_the_outfield_plays_at_his_goalkeeping_factor_in_a_live_match() {
         let mut state = LiveMatchState::new(
@@ -596,6 +597,12 @@ mod emergency_keeper_tests {
             false,
         );
         state.test_send_off("h_gk");
+        state
+            .apply_command(crate::live_match::MatchCommand::PutInGoal {
+                side: Side::Home,
+                player_id: "h_d1".into(),
+            })
+            .unwrap();
 
         let keeper = state.pick_goalkeeper(Side::Home);
 

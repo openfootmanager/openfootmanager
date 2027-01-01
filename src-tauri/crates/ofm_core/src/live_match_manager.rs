@@ -355,6 +355,12 @@ impl LiveMatchSession {
             self.refit_formation_change(side);
             return Ok(());
         }
+        if let MatchCommand::PutInGoal { side, .. } = &cmd {
+            let side = *side;
+            self.match_state.apply_command(cmd)?;
+            self.normalize_formation_roles(side);
+            return Ok(());
+        }
         let role_change = match &cmd {
             MatchCommand::ChangePlayerRole {
                 player_id, role, ..
@@ -824,16 +830,24 @@ impl LiveMatchSession {
         };
         let (side, on) = (*side, player_on_id.clone());
         self.match_state.apply_command(cmd)?;
-        if let Some(slot) = self.slot_of(side, &on).as_ref() {
-            self.refit_swapped_in_role(side, &on, slot);
+        if let Some(slot) = self.slot_of(side, &on) {
+            self.refit_swapped_in_role(side, &on, &slot);
+            // A goalkeeper who relieves an outfielder in goal sends him back to his own slot, and
+            // so to the role he has there.
+            if slot == DomainPosition::Goalkeeper {
+                self.normalize_formation_roles(side);
+            }
         }
         Ok(())
     }
 
     fn apply_ai_command(&mut self, side: Side, cmd: MatchCommand) {
-        let formation_changed = matches!(cmd, MatchCommand::ChangeFormation { .. });
+        let slots_changed = matches!(
+            cmd,
+            MatchCommand::ChangeFormation { .. } | MatchCommand::PutInGoal { .. }
+        );
         match self.apply_substitution(cmd) {
-            Ok(()) if formation_changed => {
+            Ok(()) if slots_changed => {
                 self.sync_slot_roles(side);
                 self.normalize_formation_roles(side);
             }
@@ -1491,6 +1505,47 @@ mod tests {
                 player_on_id: "away-keeper-reserve".into(),
             },
         );
+        assert_substitute_keeper_role(&session);
+    }
+
+    /// Given the user's goalkeeper off injured and a full-back on an attacking role,
+    /// When the full-back goes in goal and the reserve keeper then comes on for the injured one,
+    /// Then the full-back is on the Standard role in goal, and has his own again at the back.
+    #[test]
+    fn a_full_back_gets_his_role_back_when_he_leaves_the_goal() {
+        use engine::{MatchCommand, Side};
+        let mut session = formation_role_fixture();
+        session.user_side = Some(Side::Away);
+        session.step().unwrap();
+        let full_back = |session: &super::LiveMatchSession| {
+            let players = &session.match_state.team(Side::Away).players;
+            let found = players.iter().find(|player| player.id == "away-4").unwrap();
+            (found.position, found.role)
+        };
+        let at_the_back = (engine::Position::Defender, engine::PlayerRole::AttackingFB);
+        assert_eq!(full_back(&session), at_the_back);
+        let keeper = session.match_state.team(Side::Away).players[0].id.clone();
+        assert!(session.match_state.take_off_injured(Side::Away, &keeper));
+
+        session
+            .apply_command(MatchCommand::PutInGoal {
+                side: Side::Away,
+                player_id: "away-4".into(),
+            })
+            .unwrap();
+
+        assert_eq!(
+            full_back(&session),
+            (engine::Position::Goalkeeper, engine::PlayerRole::Standard)
+        );
+        session
+            .apply_command(MatchCommand::Substitute {
+                side: Side::Away,
+                player_off_id: keeper,
+                player_on_id: "away-keeper-reserve".into(),
+            })
+            .unwrap();
+        assert_eq!(full_back(&session), at_the_back);
         assert_substitute_keeper_role(&session);
     }
 

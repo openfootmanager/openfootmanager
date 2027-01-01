@@ -268,6 +268,10 @@ fn fixed_message(key: &str) -> String {
         "be.error.liveMatch.playerNotOnPitch" => {
             "That player is not on the pitch; check `match_snapshot` for who is.".to_string()
         }
+        "be.error.liveMatch.keeperAlreadyOn" => {
+            "That side already has a goalkeeper on the pitch, so nobody else can go in goal."
+                .to_string()
+        }
         "be.error.liveMatch.playerAlreadySubstitutedOff" => {
             "That player has already been substituted off and cannot return.".to_string()
         }
