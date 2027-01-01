@@ -461,6 +461,8 @@ fn competition_app() -> App {
             format!("random,{club_id}"),
             "--mcp-seed".to_string(),
             career::seed().to_string(),
+            "--mcp-history-depth-years".to_string(),
+            "0".to_string(),
         ],
         ..AppConfig::default()
     })

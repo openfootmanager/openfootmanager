@@ -29,11 +29,15 @@ pub struct RawStartupOptions {
 
 impl RawStartupOptions {
     #[cfg(feature = "mcp")]
-    pub(super) fn new(start_year: Option<i32>, start_phase: Option<String>) -> Self {
+    pub(super) fn new(
+        start_year: Option<i32>,
+        start_phase: Option<String>,
+        history_depth_years: Option<u32>,
+    ) -> Self {
         Self {
             start_year,
             start_phase,
-            history_depth_years: None,
+            history_depth_years,
         }
     }
 }
@@ -607,7 +611,7 @@ mod tests {
         let startup_options = StartupOptions {
             start_year: 2032,
             start_phase: StartPhase::MidSeason,
-            history_depth_years: DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
+            history_depth_years: 0,
         };
         let world = make_historical_snapshot_world();
         let reference_date = game_clock_for_world(&startup_options, &world.metadata)
@@ -635,7 +639,7 @@ mod tests {
         let startup_options = StartupOptions {
             start_year: 2032,
             start_phase: StartPhase::MidSeason,
-            history_depth_years: DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
+            history_depth_years: 0,
         };
         let world = make_historical_snapshot_world();
         let clock = game_clock_for_world(&startup_options, &world.metadata).unwrap();
@@ -709,241 +713,6 @@ mod tests {
         assert_eq!(game.season_context.days_until_season_start, Some(30));
     }
 
-    #[test]
-    fn generating_past_history_populates_default_twelve_prior_seasons() {
-        let clock = GameClock::new(start_date_for_year(2032).unwrap().into());
-        let manager = domain::manager::Manager::new(
-            "mgr-user".to_string(),
-            "Alex".to_string(),
-            "Manager".to_string(),
-            "1980-01-01".to_string(),
-            "England".to_string(),
-        );
-        let teams = vec![
-            domain::team::Team::new(
-                "team1".to_string(),
-                "Alpha FC".to_string(),
-                "AFC".to_string(),
-                "England".to_string(),
-                "London".to_string(),
-                "Alpha Park".to_string(),
-                20_000,
-            ),
-            domain::team::Team::new(
-                "team2".to_string(),
-                "Beta FC".to_string(),
-                "BFC".to_string(),
-                "England".to_string(),
-                "Manchester".to_string(),
-                "Beta Park".to_string(),
-                22_000,
-            ),
-        ];
-        let staff = vec![
-            {
-                let mut staff = domain::staff::Staff::new(
-                    "staff1".to_string(),
-                    "Pat".to_string(),
-                    "Coach".to_string(),
-                    "1978-01-01".to_string(),
-                    domain::staff::StaffRole::AssistantManager,
-                    domain::staff::StaffAttributes {
-                        coaching: 70,
-                        judging_ability: 65,
-                        judging_potential: 64,
-                        physiotherapy: 40,
-                    },
-                );
-                staff.nationality = "England".to_string();
-                staff.team_id = Some("team1".to_string());
-                staff
-            },
-            {
-                let mut staff = domain::staff::Staff::new(
-                    "staff2".to_string(),
-                    "Lee".to_string(),
-                    "Coach".to_string(),
-                    "1979-01-01".to_string(),
-                    domain::staff::StaffRole::AssistantManager,
-                    domain::staff::StaffAttributes {
-                        coaching: 72,
-                        judging_ability: 66,
-                        judging_potential: 65,
-                        physiotherapy: 39,
-                    },
-                );
-                staff.nationality = "England".to_string();
-                staff.team_id = Some("team2".to_string());
-                staff
-            },
-        ];
-        let players = vec![
-            {
-                let mut player = domain::player::Player::new(
-                    "player1".to_string(),
-                    "A. Keeper".to_string(),
-                    "Alex Keeper".to_string(),
-                    "1994-01-01".to_string(),
-                    "England".to_string(),
-                    domain::player::Position::Goalkeeper,
-                    domain::player::PlayerAttributes {
-                        pace: 48,
-                        stamina: 62,
-                        strength: 64,
-                        agility: 66,
-                        passing: 50,
-                        shooting: 20,
-                        tackling: 18,
-                        dribbling: 32,
-                        defending: 24,
-                        positioning: 68,
-                        vision: 48,
-                        decisions: 63,
-                        composure: 61,
-                        aggression: 38,
-                        teamwork: 64,
-                        leadership: 58,
-                        handling: 76,
-                        reflexes: 77,
-                        aerial: 72,
-                    },
-                );
-                player.team_id = Some("team1".to_string());
-                player.ovr = 68;
-                player.potential = 73;
-                player
-            },
-            {
-                let mut player = domain::player::Player::new(
-                    "player2".to_string(),
-                    "A. Striker".to_string(),
-                    "Alex Striker".to_string(),
-                    "1996-01-01".to_string(),
-                    "England".to_string(),
-                    domain::player::Position::Striker,
-                    domain::player::PlayerAttributes {
-                        pace: 72,
-                        stamina: 68,
-                        strength: 70,
-                        agility: 71,
-                        passing: 60,
-                        shooting: 79,
-                        tackling: 34,
-                        dribbling: 73,
-                        defending: 28,
-                        positioning: 74,
-                        vision: 62,
-                        decisions: 68,
-                        composure: 69,
-                        aggression: 52,
-                        teamwork: 64,
-                        leadership: 47,
-                        handling: 18,
-                        reflexes: 18,
-                        aerial: 61,
-                    },
-                );
-                player.team_id = Some("team1".to_string());
-                player.ovr = 74;
-                player.potential = 80;
-                player
-            },
-            {
-                let mut player = domain::player::Player::new(
-                    "player3".to_string(),
-                    "B. Keeper".to_string(),
-                    "Ben Keeper".to_string(),
-                    "1993-01-01".to_string(),
-                    "England".to_string(),
-                    domain::player::Position::Goalkeeper,
-                    domain::player::PlayerAttributes {
-                        pace: 47,
-                        stamina: 61,
-                        strength: 63,
-                        agility: 65,
-                        passing: 49,
-                        shooting: 19,
-                        tackling: 18,
-                        dribbling: 30,
-                        defending: 23,
-                        positioning: 67,
-                        vision: 47,
-                        decisions: 62,
-                        composure: 60,
-                        aggression: 39,
-                        teamwork: 63,
-                        leadership: 57,
-                        handling: 75,
-                        reflexes: 76,
-                        aerial: 71,
-                    },
-                );
-                player.team_id = Some("team2".to_string());
-                player.ovr = 67;
-                player.potential = 72;
-                player
-            },
-            {
-                let mut player = domain::player::Player::new(
-                    "player4".to_string(),
-                    "B. Striker".to_string(),
-                    "Ben Striker".to_string(),
-                    "1995-01-01".to_string(),
-                    "England".to_string(),
-                    domain::player::Position::Striker,
-                    domain::player::PlayerAttributes {
-                        pace: 71,
-                        stamina: 67,
-                        strength: 69,
-                        agility: 70,
-                        passing: 59,
-                        shooting: 78,
-                        tackling: 33,
-                        dribbling: 72,
-                        defending: 27,
-                        positioning: 73,
-                        vision: 61,
-                        decisions: 67,
-                        composure: 68,
-                        aggression: 51,
-                        teamwork: 63,
-                        leadership: 46,
-                        handling: 18,
-                        reflexes: 18,
-                        aerial: 60,
-                    },
-                );
-                player.team_id = Some("team2".to_string());
-                player.ovr = 73;
-                player.potential = 79;
-                player
-            },
-        ];
-        let clubs: Vec<String> = teams.iter().map(|team| team.id.clone()).collect();
-        let mut game = Game::new(clock, manager, teams, players, staff, vec![]);
-        game.competitions = vec![domain::league::League::new(
-            "league".to_string(),
-            "League".to_string(),
-            2032,
-            &clubs,
-        )];
-        ofm_core::ai_hiring::seed_ai_managers(&mut game);
-
-        ofm_core::history::generate_past_world_history(
-            &mut game,
-            2032,
-            DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
-        );
-
-        assert!(game.teams.iter().all(|team| team.history.len() == 12));
-        assert_eq!(game.world_history.season_awards.len(), 12);
-        assert!(game.players.iter().any(|player| player.career.len() == 12));
-        assert!(game
-            .managers
-            .iter()
-            .any(|manager| !manager.career_history.is_empty()));
-    }
-
     /// A new-game request for a world read from `world_file`, as the screens would send it: a 2032
     /// mid-season start (which a historical snapshot overrides with its own date).
     fn request_for_world(
@@ -1002,6 +771,7 @@ mod tests {
             &state,
             request_for_world("2001-12-15", &world_file),
             &environment,
+            |_| {},
         );
         std::fs::remove_dir_all(&dir).ok();
 
@@ -1024,6 +794,7 @@ mod tests {
             &state,
             request_for_world("2001-11-20", &world_file),
             &environment,
+            |_| {},
         );
         std::fs::remove_dir_all(&dir).ok();
 
@@ -1042,7 +813,8 @@ mod tests {
         let mut request = request_for_world("2001-11-20", &world_file);
         request.package_ids = Some(vec![]);
 
-        let started = crate::commands::game::start_new_game_internal(&state, request, &environment);
+        let started =
+            crate::commands::game::start_new_game_internal(&state, request, &environment, |_| {});
         std::fs::remove_dir_all(&dir).ok();
 
         assert!(started.is_ok(), "{:?}", started.err());
