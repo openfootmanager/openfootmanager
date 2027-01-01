@@ -1103,7 +1103,7 @@ fn a_match_dated_the_first_day_still_to_be_played_may_move() {
     )];
     let blackout = BTreeSet::from([march(10)]);
 
-    let moved = settle_calendar(&mut world, &blackout, march(10), |_| true);
+    let moved = settle_calendar(&mut world, &[], &blackout, march(10), |_| true);
 
     assert_eq!(moved.len(), 1);
     assert!(date_of(&world, "league", "l1") > march(10));

@@ -437,6 +437,19 @@ pub fn backfill_world_year(game: &mut Game) {
     };
 }
 
+/// Whether the record can be without a yearly run that came with a season end on `day`.
+///
+/// Before it is started it has none of them, and one kept from the career's first day has them all.
+/// One worked out from an older save had the manager's own league to go by, so it can only be without
+/// those from before his first club.
+pub(super) fn may_miss_a_run(game: &Game, day: &str) -> bool {
+    let year = &game.world_year;
+    let spells = &game.manager.career_history;
+    !year.known
+        || (year.counts_from.is_none()
+            && spells.iter().all(|spell| spell.start_date.as_str() > day))
+}
+
 /// The club the manager had when `day` came, or his first one when no day is given.
 fn club_held_before<'a>(game: &'a Game, day: Option<&str>) -> Option<&'a str> {
     let spells = &game.manager.career_history;
