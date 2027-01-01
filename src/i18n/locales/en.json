@@ -525,6 +525,7 @@
     "overallRatingTier": "Overall {{value}}, tier {{tier}}",
     "namedRating": "{{name}} {{value}}",
     "namedRatingTier": "{{name}} {{value}}, tier {{tier}}",
+    "potentialTier": "Potential tier {{tier}}",
     "listViewLabel": "Show as",
     "listViewTable": "Table",
     "listViewCards": "Cards",

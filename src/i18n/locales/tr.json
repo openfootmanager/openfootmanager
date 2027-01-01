@@ -525,6 +525,7 @@
     "overallRatingTier": "Genel {{value}}, seviye {{tier}}",
     "namedRating": "{{name}} {{value}}",
     "namedRatingTier": "{{name}} {{value}}, seviye {{tier}}",
+    "potentialTier": "{{tier}} seviye potansiyel",
     "listViewLabel": "Görünüm",
     "listViewTable": "Tablo",
     "listViewCards": "Kartlar",

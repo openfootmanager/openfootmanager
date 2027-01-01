@@ -525,6 +525,7 @@
     "overallRatingTier": "Hodnocení {{value}}, úroveň {{tier}}",
     "namedRating": "{{name}} {{value}}",
     "namedRatingTier": "{{name}} {{value}}, úroveň {{tier}}",
+    "potentialTier": "Potenciál úrovně {{tier}}",
     "listViewLabel": "Zobrazit jako",
     "listViewTable": "Tabulka",
     "listViewCards": "Karty",

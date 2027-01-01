@@ -150,17 +150,26 @@ fn export_wire_types(out_dir: &Path) -> Result<(), String> {
 }
 
 /// The game's rules a screen needs at hand: the limits it checks before it asks, so a field or an
-/// option never allows what the backend then refuses, and the priorities that stop an advance.
+/// option never allows what the backend then refuses, the priorities that stop an advance, and what
+/// makes a wonderkid, which the badge's tooltip explains.
 fn export_game_rules(dir: &Path) -> Result<(), String> {
     use ofm_core::contracts::MAX_CONTRACT_YEARS;
+    use ofm_core::player_rating::{
+        WONDERKID_MAX_AGE, WONDERKID_MIN_GROWTH_ROOM, WONDERKID_POTENTIAL_TIER,
+    };
     use ofm_core::transfers::{MAX_LOAN_DAYS, MIN_LOAN_DAYS};
     let attention = attention_priorities(dir)?;
+    let wonderkid_tier =
+        serde_json::to_string(&WONDERKID_POTENTIAL_TIER).map_err(|e| e.to_string())?;
     let output = format!(
         "// Generated from the game's rules.\n\
          export const MIN_LOAN_DAYS = {MIN_LOAN_DAYS};\n\
          export const MAX_LOAN_DAYS = {MAX_LOAN_DAYS};\n\
          export const MAX_CONTRACT_YEARS = {MAX_CONTRACT_YEARS};\n\
-         export const ATTENTION_PRIORITIES = {attention:?} as const;\n"
+         export const ATTENTION_PRIORITIES = {attention:?} as const;\n\
+         export const WONDERKID_MAX_AGE = {WONDERKID_MAX_AGE};\n\
+         export const WONDERKID_POTENTIAL_TIER = {wonderkid_tier};\n\
+         export const WONDERKID_MIN_GROWTH_ROOM = {WONDERKID_MIN_GROWTH_ROOM};\n"
     );
     std::fs::write(dir.join("GameRules.ts"), output).map_err(|e| e.to_string())
 }

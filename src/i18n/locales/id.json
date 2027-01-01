@@ -525,6 +525,7 @@
     "overallRatingTier": "Keseluruhan {{value}}, tingkat {{tier}}",
     "namedRating": "{{name}} {{value}}",
     "namedRatingTier": "{{name}} {{value}}, tingkat {{tier}}",
+    "potentialTier": "Potensi tingkat {{tier}}",
     "listViewLabel": "Tampilkan sebagai",
     "listViewTable": "Tabel",
     "listViewCards": "Kartu",

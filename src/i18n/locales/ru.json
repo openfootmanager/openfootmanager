@@ -525,6 +525,7 @@
     "overallRatingTier": "Общий уровень {{value}}, категория {{tier}}",
     "namedRating": "{{name}} {{value}}",
     "namedRatingTier": "{{name}} {{value}}, категория {{tier}}",
+    "potentialTier": "Потенциал категории {{tier}}",
     "listViewLabel": "Показать как",
     "listViewTable": "Таблица",
     "listViewCards": "Карточки",

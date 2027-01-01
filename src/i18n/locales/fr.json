@@ -525,6 +525,7 @@
     "overallRatingTier": "Niveau général {{value}}, catégorie {{tier}}",
     "namedRating": "{{name}} {{value}}",
     "namedRatingTier": "{{name}} {{value}}, catégorie {{tier}}",
+    "potentialTier": "Potentiel de catégorie {{tier}}",
     "listViewLabel": "Afficher en",
     "listViewTable": "Tableau",
     "listViewCards": "Cartes",

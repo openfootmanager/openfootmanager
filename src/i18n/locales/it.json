@@ -544,6 +544,7 @@
     "overallRatingTier": "Valutazione generale {{value}}, fascia {{tier}}",
     "namedRating": "{{name}} {{value}}",
     "namedRatingTier": "{{name}} {{value}}, fascia {{tier}}",
+    "potentialTier": "Potenziale di fascia {{tier}}",
     "listViewLabel": "Mostra come",
     "listViewTable": "Tabella",
     "listViewCards": "Schede",

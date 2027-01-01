@@ -6,8 +6,11 @@ use domain::player::{
 };
 use rand::RngExt;
 
-pub(crate) const WONDERKID_MAX_AGE: u32 = 20;
-pub(crate) const WONDERKID_MIN_GROWTH_ROOM: u8 = 14;
+/// The wonderkid rule's three requirements (`qualifies_for_wonderkid`). The screens explain the
+/// badge from them.
+pub const WONDERKID_MAX_AGE: u32 = 20;
+pub const WONDERKID_POTENTIAL_TIER: PlayerTier = PlayerTier::S;
+pub const WONDERKID_MIN_GROWTH_ROOM: u8 = 14;
 
 pub fn formation_slots(formation: &str) -> Vec<Position> {
     formation_slot_rows(formation)
@@ -220,13 +223,13 @@ pub fn reconcile_wonderkid_trait(player: &mut Player, on: Day) -> bool {
 }
 
 /// Returns `true` when a player qualifies as a wonderkid: they are at or below
-/// `WONDERKID_MAX_AGE`, have an S-tier ceiling (the game's one definition of elite, see
-/// `player_tier`), and their remaining growth (`potential - ovr`) meets
+/// `WONDERKID_MAX_AGE`, have a ceiling in `WONDERKID_POTENTIAL_TIER` (the game's one definition of
+/// elite, see `player_tier`), and their remaining growth (`potential - ovr`) meets
 /// `WONDERKID_MIN_GROWTH_ROOM`. The gate is read from the tier so it moves with the scale, and is
 /// applied alike to a player generated now and to one loaded from an older save.
 pub fn qualifies_for_wonderkid(age: u32, potential: u8, ovr: u8) -> bool {
     age <= WONDERKID_MAX_AGE
-        && player_tier(potential) == PlayerTier::S
+        && player_tier(potential) == WONDERKID_POTENTIAL_TIER
         && potential.saturating_sub(ovr) >= WONDERKID_MIN_GROWTH_ROOM
 }
 

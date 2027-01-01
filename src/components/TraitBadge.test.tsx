@@ -5,7 +5,8 @@ import { TraitBadge } from "./TraitBadge";
 
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
-    t: (key: string) => {
+    t: (key: string, params?: Record<string, string>) => {
+      if (key === "common.potentialTier") return `Potencial de categoría ${params?.tier}`;
       const translations: Record<string, string> = {
         "traits.Speedster.label": "Velocista",
         "traits.Speedster.desc": "Explosivo",
@@ -17,7 +18,6 @@ vi.mock("react-i18next", () => ({
         "common.attributes.aggression": "Agresividad",
         "common.attributes.composure": "Compostura",
         "youthAcademy.age": "Edad",
-        "youthAcademy.potential": "Potencial",
         "youthAcademy.growth": "Crecimiento",
       };
 
@@ -41,11 +41,19 @@ describe("TraitBadge", () => {
     ).toBeInTheDocument();
   });
 
-  it("uses translated non-attribute labels for wonderkid requirements", () => {
+  /**
+   * Given the backend's wonderkid rule: 20 or younger, a potential in tier S, and 14 or more above
+   *       the rating the player has now
+   * When the badge explains itself
+   * Then it names those three, the potential as a tier and not as a number nobody has to reach
+   */
+  it("states what really makes a wonderkid", () => {
     render(<TraitBadge trait="Wonderkid" />);
 
     expect(
-      screen.getByLabelText("Talento especial | Edad <= 20, Potencial 90+, Crecimiento 14+"),
+      screen.getByLabelText(
+        "Talento especial | Edad <= 20, Potencial de categoría S, Crecimiento 14+",
+      ),
     ).toBeInTheDocument();
   });
 });

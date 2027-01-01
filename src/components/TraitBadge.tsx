@@ -22,6 +22,12 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import {
+  WONDERKID_MAX_AGE,
+  WONDERKID_MIN_GROWTH_ROOM,
+  WONDERKID_POTENTIAL_TIER,
+} from "../store/generated/GameRules";
+import type { PlayerTier } from "../store/generated/PlayerTier";
 
 type TraitCategory = "physical" | "technical" | "mental" | "goalkeeper" | "special";
 
@@ -32,11 +38,16 @@ interface TraitMeta {
   requirements: TraitRequirement[];
 }
 
-type TraitRequirement = {
-  labelKey: string;
-  value: number;
-  operator: ">=" | "<" | "<=";
-};
+type Translate = (key: string, params?: Record<string, string>) => string;
+
+type TraitRequirement =
+  | {
+      labelKey: string;
+      value: number;
+      operator: ">=" | "<" | "<=";
+    }
+  /** The game names a player's potential by its tier, never by a number. */
+  | { potentialTier: PlayerTier };
 
 const TRAIT_META: Record<string, TraitMeta> = {
   Speedster: {
@@ -198,17 +209,17 @@ const TRAIT_META: Record<string, TraitMeta> = {
     color: "text-pink-400 bg-pink-500/10 ring-pink-500/30",
     category: "special",
     requirements: [
-      { labelKey: "youthAcademy.age", value: 20, operator: "<=" },
-      { labelKey: "youthAcademy.potential", value: 90, operator: ">=" },
-      { labelKey: "youthAcademy.growth", value: 14, operator: ">=" },
+      { labelKey: "youthAcademy.age", value: WONDERKID_MAX_AGE, operator: "<=" },
+      { potentialTier: WONDERKID_POTENTIAL_TIER },
+      { labelKey: "youthAcademy.growth", value: WONDERKID_MIN_GROWTH_ROOM, operator: ">=" },
     ],
   },
 };
 
-function formatRequirement(
-  requirement: TraitRequirement,
-  translate: (key: string) => string,
-): string {
+function formatRequirement(requirement: TraitRequirement, translate: Translate): string {
+  if ("potentialTier" in requirement) {
+    return translate("common.potentialTier", { tier: requirement.potentialTier });
+  }
   const value =
     requirement.operator === ">="
       ? `${requirement.value}+`
@@ -217,7 +228,7 @@ function formatRequirement(
   return `${translate(requirement.labelKey)} ${value}`;
 }
 
-function buildTraitTooltip(traitName: string, translate: (key: string) => string): string {
+function buildTraitTooltip(traitName: string, translate: Translate): string {
   const baseDescription = translate(`traits.${traitName}.desc`);
   const requirements =
     TRAIT_META[traitName]?.requirements.map((requirement) =>

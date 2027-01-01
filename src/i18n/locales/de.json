@@ -525,6 +525,7 @@
     "overallRatingTier": "Gesamtstärke {{value}}, Stufe {{tier}}",
     "namedRating": "{{name}} {{value}}",
     "namedRatingTier": "{{name}} {{value}}, Stufe {{tier}}",
+    "potentialTier": "Potenzial der Stufe {{tier}}",
     "listViewLabel": "Anzeigen als",
     "listViewTable": "Tabelle",
     "listViewCards": "Karten",
