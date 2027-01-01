@@ -219,4 +219,19 @@ describe("what the screen says when a skip to the match day stops", (): void => 
 
     expect(skipsStarted()).toBe(1);
   });
+
+  /**
+   * Given the digest of a skip that met no match, still open
+   * When an agent loads another career
+   * Then the digest and its way to skip on are gone: they would advance the new career
+   */
+  it("closes when another career is loaded", async (): Promise<void> => {
+    openDashboard([stoppedOn("2026-07-31", 60, false)]);
+    expect(await screen.findByText(SIXTY_DAYS)).toBeInTheDocument();
+
+    act(() => useGameStore.getState().setGameState({ ...gameOn("2031-01-10"), career_token: 9 }));
+
+    expect(screen.queryByText(SIXTY_DAYS)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Skip to Match Day" })).not.toBeInTheDocument();
+  });
 });
