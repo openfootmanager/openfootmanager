@@ -63,7 +63,8 @@ pub fn job_board_preview(mut copy: Game, team_id: &str) -> Option<BoardPreview> 
 
 /// Empties the news and the match events of `copy`, the bulk of a late season, which no preview
 /// reads: for a caller that asks about several clubs and hands each preview a copy of its own. A
-/// report stays where it is without its events, since the board tells by it how a score came about.
+/// report stays where it is, without the events of play, since the board tells by it how a score came
+/// about.
 pub fn drop_what_no_preview_reads(copy: &mut Game) {
     copy.news = Vec::new();
     crate::matchday::drop_match_events(
