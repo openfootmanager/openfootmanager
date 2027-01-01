@@ -657,7 +657,7 @@ fn fill_places(
     if qualified.len() > field_size {
         let regions: std::collections::HashSet<String> = feeders(game, competition)
             .into_iter()
-            .map(|source| region_of(game, source))
+            .filter_map(|source| region_of(game, source))
             .collect();
         qualified = best_by_finish(game, qualified, field_size, &regions, &reputations);
     }
@@ -699,9 +699,20 @@ fn by_reputation(
 }
 
 /// The region `source` sends clubs from: its own or, when its author gave it none, its country's.
-fn region_of(game: &Game, source: &League) -> String {
-    source.region_id.clone().unwrap_or_else(|| {
-        game.region_for_country(source.country_id.as_deref().unwrap_or_default())
+/// A competition with neither, such as another continental cup, sends them from no one region.
+fn region_of(game: &Game, source: &League) -> Option<String> {
+    source.region_id.clone().or_else(|| {
+        let country = source.country_id.as_deref()?;
+        Some(game.region_for_country(country))
+    })
+}
+
+/// The region whose share `qualifier` counts in: that of the competition that sent it or, when
+/// that has none, the club's own.
+fn region_represented(game: &Game, qualifier: &Qualifier<'_>) -> Option<String> {
+    region_of(game, qualifier.source).or_else(|| {
+        let club = game.teams.iter().find(|team| team.id == qualifier.club)?;
+        Some(game.region_for_country(&club.football_nation))
     })
 }
 
@@ -712,7 +723,8 @@ fn region_of(game: &Game, source: &League) -> String {
 /// clubs in its last edition, which can have left a continent out. In each region the champions
 /// come first, then the runners-up, and so on; reputation only decides between clubs with the same
 /// finish. The places left over, because they do not divide evenly or a region has too few clubs,
-/// go to the best of the rest in the same order.
+/// go to the best of the rest in the same order. So do all the places when there is one region,
+/// and a club from a region with no share can only get one of those.
 fn best_by_finish<'a>(
     game: &Game,
     mut qualified: Vec<Qualifier<'a>>,
@@ -726,12 +738,19 @@ fn best_by_finish<'a>(
             .then_with(|| by_reputation(reputations, &a.club, &b.club))
     });
 
-    let share = places / regions.len().max(1);
+    let share = if regions.len() > 1 {
+        places / regions.len()
+    } else {
+        0
+    };
     let mut considered: std::collections::HashMap<String, usize> = Default::default();
     let (mut chosen, rest): (Vec<_>, Vec<_>) = qualified.into_iter().partition(|qualifier| {
-        let of_the_region = considered
-            .entry(region_of(game, qualifier.source))
-            .or_default();
+        let Some(region) =
+            region_represented(game, qualifier).filter(|region| regions.contains(region))
+        else {
+            return false;
+        };
+        let of_the_region = considered.entry(region).or_default();
         *of_the_region += 1;
         *of_the_region <= share
     });
@@ -1455,6 +1474,80 @@ mod tests {
         assert_eq!(
             field_at_a_seasons_end(&game),
             ["eng-1", "es-1", "br-1", "br-2"]
+        );
+    }
+
+    /// Adds a continental cup that names no region and no country, and sends its winner to the cup:
+    /// `winner`, a club of `country` that has no berth by its league.
+    fn with_a_cup_of_no_region(game: Game, country: &str, winner: &str, reputation: u32) -> Game {
+        let mut game = with_a_national_cup(game, country, winner);
+        let other = game.competitions.last_mut().expect("a cup was just added");
+        other.scope = CompetitionScope::Continental;
+        other.kind = CompetitionType::ContinentalClub;
+        other.country_id = None;
+        other.region_id = None;
+        game.teams.push(filler_club(winner, country, reputation));
+        game
+    }
+
+    /// Given a South American cup of four, fed by four leagues and by a continental cup that names
+    ///       no region, which a well-known Brazilian club won
+    /// When the cup is drawn
+    /// Then no place is kept for Europe, and the four champions play in it
+    #[test]
+    fn a_feeding_cup_without_a_region_gives_europe_no_share() {
+        let game = cup_fed_by(
+            4,
+            &[
+                ("BR", &[("br-1", 400)]),
+                ("AR", &[("ar-1", 300)]),
+                ("UY", &[("uy-1", 200)]),
+                ("CL", &[("cl-1", 100)]),
+            ],
+        );
+        let game = with_a_cup_of_no_region(game, "BR", "title-holder", 900);
+
+        assert_eq!(field_on_a_day(&game), ["br-1", "ar-1", "uy-1", "cl-1"]);
+    }
+
+    /// Given a cup of four fed by two continents and by a cup that names no region, which a
+    ///       Brazilian club better known than Brazil's runner-up won
+    /// When the cup is drawn
+    /// Then the winner has one of South America's two places, and Europe keeps its own
+    #[test]
+    fn the_winner_of_a_cup_without_a_region_counts_for_its_own_continent() {
+        let game = cup_fed_by(4, &EUROPE_BETTER_KNOWN);
+        let game = with_a_cup_of_no_region(game, "BR", "title-holder", 250);
+
+        assert_eq!(
+            field_on_a_day(&game),
+            ["eng-1", "es-1", "br-1", "title-holder"]
+        );
+    }
+
+    /// Given the same cup, and an Egyptian winner when no African league feeds it
+    /// When the cup is drawn
+    /// Then the two continents keep their places, and the cup stays at four clubs
+    #[test]
+    fn a_winner_from_a_continent_with_no_share_does_not_make_the_cup_larger() {
+        let game = cup_fed_by(4, &EUROPE_BETTER_KNOWN);
+        let game = with_a_cup_of_no_region(game, "EG", "title-holder", 999);
+
+        assert_eq!(field_on_a_day(&game), ["eng-1", "es-1", "br-1", "br-2"]);
+    }
+
+    /// Given a cup of four fed by one league, and a winner from another continent
+    /// When the cup is drawn
+    /// Then the winner counts as a runner-up and takes the place of the club in fourth
+    #[test]
+    fn a_winner_from_outside_a_cup_of_one_continent_gets_a_place_by_finish() {
+        let brazil = [("br-1", 400), ("br-2", 300), ("br-3", 200), ("br-4", 800)];
+        let game = cup_fed_by(4, &[("BR", &brazil)]);
+        let game = with_a_cup_of_no_region(game, "EG", "title-holder", 100);
+
+        assert_eq!(
+            field_on_a_day(&game),
+            ["br-1", "br-2", "br-3", "title-holder"]
         );
     }
 
