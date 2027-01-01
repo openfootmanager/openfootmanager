@@ -2,7 +2,7 @@
 //! the world as it was built, by the squads, in the divisions and under the managers of the opening
 //! day: nobody knows the ones of the time. No season reads another, so they can be played side by side.
 
-use super::AuthoredPast;
+use super::progress::PastProgress;
 use super::season_records::SeasonRecords;
 use crate::career::settle_calendar_from;
 use crate::catchup::is_national_team_competition;
@@ -11,7 +11,7 @@ use crate::game::Game;
 use crate::generator::opening_player_age;
 use crate::morale::NEUTRAL_MORALE;
 use crate::stable_hash::stable_hash;
-use crate::turn::missed_days::{next_unplayed_day, play_past_season};
+use crate::turn::missed_days::{Progress, next_unplayed_day, play_past_season};
 use domain::date::Day;
 use domain::player::{Injury, Player, PlayerMoraleCore, SquadRole};
 use std::panic::resume_unwind;
@@ -32,14 +32,16 @@ const LEAST_PLAYING_AGE: i32 = 16;
 /// (`players_with_an_authored_career`).
 ///
 /// They are played on up to `threads` threads, the calling one among them, each thread holding one
-/// copy of the world at a time. The records do not depend on how many there are.
+/// copy of the world at a time. The records do not depend on how many there are. `on_progress` hears
+/// of each day with a match, whichever season it is in.
 pub fn play_past_seasons(
     world: &Game,
     start_year: i32,
     seasons: u32,
     threads: usize,
+    on_progress: &mut (dyn FnMut(Progress) + Send),
 ) -> Vec<SeasonRecords> {
-    let authored = AuthoredPast::of(world);
+    let progress = PastProgress::of(seasons as usize, on_progress);
     let next = AtomicU32::new(1);
     let play_what_is_left = || {
         let mut played = Vec::new();
@@ -49,8 +51,8 @@ pub fn play_past_seasons(
                 return played;
             }
             let year = start_year - years_back as i32;
-            let copy = play_on_a_copy(world, year);
-            played.push(SeasonRecords::of(copy, world, year as u32, &authored));
+            let copy = play_and_tell(world, year, |day, days| progress.reached(year, day, days));
+            played.push(SeasonRecords::of(copy, world, year as u32));
         }
     };
     let mut played = thread::scope(|scope| {
@@ -78,14 +80,33 @@ pub fn play_past_seasons(
 ///
 /// Nobody trained, rested or was hurt between the matches, and nobody aged or changed club.
 pub fn play_on_a_copy(world: &Game, year: i32) -> Game {
+    play_and_tell(world, year, |_, _| {})
+}
+
+/// [`play_on_a_copy`], telling `on_day` which day of how many each match day is, and the last of them
+/// at the end.
+fn play_and_tell(world: &Game, year: i32, mut on_day: impl FnMut(usize, usize)) -> Game {
     let mut copy = world.clone();
     set_back(&mut copy, year);
     let end = copy.clock.today().add_days(LONGEST_SEASON_DAYS);
     if let Some(first) = next_unplayed_day(&copy, None, end) {
         settle_calendar_from(&mut copy, first);
-        play_past_season(&mut copy, first..end);
+        // A cup's later rounds are not drawn yet: one played after this day is counted as on it.
+        let last = last_match_day(&copy).unwrap_or(first);
+        let day_of = |day: Day| (day.days_since(first) + 1).max(1) as usize;
+        let days = day_of(last);
+        play_past_season(&mut copy, first..end, &mut |day| on_day(day_of(day), days));
+        on_day(days, days);
     }
     copy
+}
+
+fn last_match_day(game: &Game) -> Option<Day> {
+    game.competitions
+        .iter()
+        .flat_map(|competition| &competition.fixtures)
+        .filter_map(|fixture| Day::parse_lenient(&fixture.date))
+        .max()
 }
 
 /// Turns `copy` into the same world on 1 July of `year`, with that season's calendars.
@@ -211,8 +232,8 @@ mod tests {
     fn three_seasons_are_the_same_on_one_thread_and_on_three() {
         let world = world();
 
-        let in_a_row = play_past_seasons(&world, START_YEAR, 3, 1);
-        let side_by_side = play_past_seasons(&world, START_YEAR, 3, 3);
+        let in_a_row = play_past_seasons(&world, START_YEAR, 3, 1, &mut |_| {});
+        let side_by_side = play_past_seasons(&world, START_YEAR, 3, 3, &mut |_| {});
 
         let seasons: Vec<u32> = in_a_row.iter().map(|records| records.season).collect();
         assert_eq!(seasons, [2030, 2031, 2032]);

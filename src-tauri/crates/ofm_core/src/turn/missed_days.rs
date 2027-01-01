@@ -171,10 +171,10 @@ where
 ///
 /// The players are those of the opening day, so the season must not wear them down, and no club signs
 /// anybody. No board judges the results. The matches keep their reports and lose their events.
-pub(crate) fn play_past_season(game: &mut Game, days: Range<Day>) {
+/// `on_day` hears of each day once its matches are over.
+pub(crate) fn play_past_season(game: &mut Game, days: Range<Day>, on_day: &mut impl FnMut(Day)) {
     let as_they_came = AsTheyCame::of(game);
     game.board = Default::default();
-    let mut days_played = 0;
     let mut next = Some(days.start);
     while let Some(date) = next {
         game.clock.current_date = date.noon().into();
@@ -188,10 +188,9 @@ pub(crate) fn play_past_season(game: &mut Game, days: Range<Day>) {
                 .filter(|fixture| fixture.date == today),
         );
         game.news.clear();
-        days_played += 1;
+        on_day(date);
         next = next_unplayed_day(game, Some(date), days.end);
     }
-    log::debug!("[history] a past season took {days_played} days");
 }
 
 /// The first day after `after`, and before `end`, on which a club match is still to be played.

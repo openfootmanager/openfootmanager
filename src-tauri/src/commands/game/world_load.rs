@@ -249,7 +249,6 @@ pub(super) fn game_clock_for_world(
 mod tests {
     use super::*;
     use crate::commands::game::testkit::{make_historical_snapshot_world, temp_pkg_dir};
-    use crate::commands::game::DEFAULT_GENERATED_HISTORY_DEPTH_YEARS;
     use ofm_core::career::StartPhase;
 
     /// Given the value of the world-seed variable in each shape a person could set it
@@ -543,7 +542,7 @@ mod tests {
         let startup_options = StartupOptions {
             start_year: 2032,
             start_phase: StartPhase::MidSeason,
-            history_depth_years: DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
+            history_depth_years: 0,
         };
         let mut world = make_historical_snapshot_world();
         world.metadata.base_year = Some(i32::MAX);

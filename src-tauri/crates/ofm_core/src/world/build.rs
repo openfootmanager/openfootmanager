@@ -14,8 +14,10 @@ use domain::stats::StatsState;
 use crate::clock::GameClock;
 use crate::game::Game;
 use crate::generator::{ReputationBasis, WorldData, WorldDataKind};
+use crate::turn::missed_days::Progress;
 
-/// How much past a freshly generated world is given: seasons of history ending in `start_year`.
+/// How much past a new world is given: the seasons before `start_year`, the last of which are played
+/// (`give_the_world_a_past`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PastHistory {
     pub start_year: i32,
@@ -33,13 +35,39 @@ pub fn build_game_from_imported_world(
     clock: GameClock,
     manager: Manager,
     history: PastHistory,
+    world: WorldData,
+    reputation_basis: ReputationBasis<'_>,
+) -> (Game, StatsState) {
+    build_game_from_imported_world_with_progress(
+        clock,
+        manager,
+        history,
+        world,
+        reputation_basis,
+        &mut |_| {},
+    )
+}
+
+/// [`build_game_from_imported_world`], telling `on_progress` of each day played of the world's past.
+pub fn build_game_from_imported_world_with_progress(
+    clock: GameClock,
+    manager: Manager,
+    history: PastHistory,
     mut world: WorldData,
     reputation_basis: ReputationBasis<'_>,
+    on_progress: &mut (dyn FnMut(Progress) + Send),
 ) -> (Game, StatsState) {
     let opening_year = u32::try_from(clock.start_date.year())
         .unwrap_or_else(|_| crate::generator::default_opening_year());
     crate::generator::normalize_imported_world_for_career_start(&mut world, opening_year);
-    build_game_from_world_data(clock, manager, history, world, reputation_basis)
+    build_game_from_world_data_with_progress(
+        clock,
+        manager,
+        history,
+        world,
+        reputation_basis,
+        on_progress,
+    )
 }
 
 /// Builds the game for `world`, resolving its competition definitions with clubs ranked by
@@ -50,6 +78,25 @@ pub fn build_game_from_world_data(
     history: PastHistory,
     world: WorldData,
     reputation_basis: ReputationBasis<'_>,
+) -> (Game, StatsState) {
+    build_game_from_world_data_with_progress(
+        clock,
+        manager,
+        history,
+        world,
+        reputation_basis,
+        &mut |_| {},
+    )
+}
+
+/// [`build_game_from_world_data`], telling `on_progress` of each day played of the world's past.
+pub fn build_game_from_world_data_with_progress(
+    clock: GameClock,
+    manager: Manager,
+    history: PastHistory,
+    world: WorldData,
+    reputation_basis: ReputationBasis<'_>,
+    on_progress: &mut (dyn FnMut(Progress) + Send),
 ) -> (Game, StatsState) {
     // Resolve any authored competition definitions while we still hold the
     // world (validation already passed at load). These replace the auto-built
@@ -166,12 +213,13 @@ pub fn build_game_from_world_data(
     if starts_a_season {
         // Whatever past the world is given, so that the game that follows does not depend on it.
         crate::world::seating::seat_managers(&mut game);
-        // Once the leagues exist, whose tables a past season is made of, and every club has its
-        // squad and its manager.
-        crate::history::generate_past_world_history(
+        // Once the leagues exist, whose seasons the past is made of, and every club has its squad
+        // and its manager.
+        crate::history::give_the_world_a_past(
             &mut game,
             history.start_year,
             history.depth_years,
+            on_progress,
         );
     }
     // A world can arrive with its managers already in post (a snapshot, a package): the board

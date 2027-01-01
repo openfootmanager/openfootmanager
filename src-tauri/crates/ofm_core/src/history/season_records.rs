@@ -2,18 +2,21 @@
 //! leaves, and no more. The match reports, the statistics of each match and the cup winners go with the
 //! copy it was played on.
 
+use super::has_a_record_of;
+use super::managers::answers_for_past_season;
+use super::rivalries::{first_and_second, update_historical_rivalries};
 use super::tables::last_match_day;
-use super::{AuthoredPast, has_a_record_of, name_no_manager_who_was_not_there};
 use crate::end_of_season::club_records::{
     FinishedDivision, division_standings_with_tiers, season_record,
 };
 use crate::game::Game;
-use crate::season_awards::final_season_awards;
+use crate::season_awards::{SeasonAwards, final_season_awards};
 use crate::world::ladder::is_ladder_table;
 use domain::date::Day;
+use domain::manager::Manager;
 use domain::player::CareerEntry;
 use domain::team::TeamSeasonRecord;
-use domain::world_history::HistoricalSeasonAwardsRecord;
+use domain::world_history::{HistoricalSeasonAwardsRecord, WorldRivalry};
 use std::collections::{HashMap, HashSet};
 
 /// The records of one season, each with the id of whose it is.
@@ -37,7 +40,7 @@ impl SeasonRecords {
     /// Reads them off `played`, a copy of `world` that has played its season of `season`. What the
     /// world's author wrote is left to him: a league season with a record of one of its clubs, a
     /// season with awards, and a player with a career, who wins none of these awards either.
-    pub(super) fn of(mut played: Game, world: &Game, season: u32, authored: &AuthoredPast) -> Self {
+    pub(super) fn of(mut played: Game, world: &Game, season: u32) -> Self {
         let authored_careers = &world.world_history.players_with_an_authored_career;
         for player in &mut played.players {
             if authored_careers.contains(&player.id) {
@@ -48,16 +51,54 @@ impl SeasonRecords {
         let all: HashSet<String> = played.competitions.iter().map(|c| c.id.clone()).collect();
         let mut divisions = division_standings_with_tiers(&played, &all);
         divisions.retain(|division| !has_a_record_of(world, &division.standings, season));
+        let has_authored_awards = world
+            .world_history
+            .season_awards
+            .iter()
+            .any(|awards| awards.season == season);
         Self {
             season,
             clubs: club_seasons(&divisions),
             players: player_seasons(&played, &divisions, season),
-            rivals: first_and_second(&divisions),
-            awards: if authored.awarded_seasons.contains(&season) {
+            rivals: divisions
+                .iter()
+                .filter_map(|division| first_and_second(&division.standings))
+                .map(|(first, second)| (first.to_string(), second.to_string()))
+                .collect(),
+            awards: if has_authored_awards {
                 Vec::new()
             } else {
                 league_awards(&mut played, world)
             },
+        }
+    }
+
+    /// Writes them into `game`, whose older seasons have to be in it by then. An `authored` rivalry is
+    /// left as it is.
+    pub(super) fn leave_on(self, game: &mut Game, authored: &[WorldRivalry]) {
+        let mut clubs: HashMap<String, TeamSeasonRecord> = self.clubs.into_iter().collect();
+        for team in &mut game.teams {
+            if let Some(record) = clubs.remove(&team.id) {
+                team.history.push(record);
+                // An author may have written of a later season.
+                team.history.sort_by_key(|record| record.season);
+            }
+        }
+        let mut players: HashMap<String, Vec<CareerEntry>> = HashMap::new();
+        for (player, entry) in self.players {
+            players.entry(player).or_default().push(entry);
+        }
+        for player in &mut game.players {
+            player
+                .career
+                .extend(players.remove(&player.id).unwrap_or_default());
+        }
+        for awards in self.awards {
+            game.world_history.record_season_awards(awards);
+        }
+        for (first, second) in &self.rivals {
+            let rivals = (first.as_str(), second.as_str());
+            update_historical_rivalries(game, self.season, rivals, authored);
         }
     }
 }
@@ -111,16 +152,6 @@ fn player_seasons(
         .collect()
 }
 
-fn first_and_second(divisions: &[FinishedDivision]) -> Vec<(String, String)> {
-    divisions
-        .iter()
-        .filter_map(|division| match division.standings.as_slice() {
-            [first, second, ..] => Some((first.team_id.clone(), second.team_id.clone())),
-            _ => None,
-        })
-        .collect()
-}
-
 /// The awards of each league of `played` as they stood on its last day, by which a young player's age
 /// is counted. It moves the clock.
 fn league_awards(played: &mut Game, world: &Game) -> Vec<HistoricalSeasonAwardsRecord> {
@@ -142,6 +173,22 @@ fn league_awards(played: &mut Game, world: &Game) -> Vec<HistoricalSeasonAwardsR
             awards.winners(league.season, Some(league.id.clone()))
         })
         .collect()
+}
+
+/// Leaves `season` without a manager of the season when the winning club's is the user, was not there
+/// yet, or has a record that does not hold the season. Nobody else is named in his place.
+fn name_no_manager_who_was_not_there(awards: &mut SeasonAwards, world: &Game, season: u32) {
+    let seated = &world.world_history.managers_seated_by_the_world;
+    let was_not_there = |manager: &Manager| {
+        manager.id == world.manager_id || !answers_for_past_season(manager, season, seated)
+    };
+    let winner = awards
+        .manager_of_season
+        .first()
+        .and_then(|entry| world.managers.iter().find(|one| one.id == entry.manager_id));
+    if winner.is_some_and(was_not_there) {
+        awards.manager_of_season.clear();
+    }
 }
 
 #[cfg(test)]
@@ -174,7 +221,7 @@ mod tests {
     }
 
     fn last_season_of(world: &Game) -> SeasonRecords {
-        play_past_seasons(world, START_YEAR, 1, 1)
+        play_past_seasons(world, START_YEAR, 1, 1, &mut |_| {})
             .pop()
             .expect("one season was played")
     }
@@ -372,6 +419,31 @@ mod tests {
 
         assert_eq!(records.awards, Vec::new());
         assert_eq!(records.clubs.len(), world.teams.len());
+    }
+
+    /// Given a world whose author put every manager at his club from 1 January 2033, in the middle of
+    ///       its last season
+    /// When that season is played
+    /// Then no league names a manager of it, and the players have their awards
+    #[test]
+    fn a_season_before_the_champions_manager_came_names_none() {
+        let mut world = world();
+        world.world_history.managers_seated_by_the_world.clear();
+        for spell in world
+            .managers
+            .iter_mut()
+            .flat_map(|manager| &mut manager.career_history)
+        {
+            spell.start_date = "2033-01-01".to_string();
+        }
+
+        let records = last_season_of(&world);
+
+        assert!(!records.awards.is_empty());
+        for awards in &records.awards {
+            assert_eq!(awards.manager_of_season, None);
+            assert!(awards.golden_boot.is_some());
+        }
     }
 
     /// Given a world with a split season, whose two halves have the same clubs

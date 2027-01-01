@@ -151,6 +151,7 @@ pub fn start_career_for_mcp(
             &startup_options,
             world,
             ofm_core::generator::ReputationBasis::Stored,
+            &mut |_| {},
         )
     } else {
         build_game_from_world_data(clock, manager, &startup_options, world)

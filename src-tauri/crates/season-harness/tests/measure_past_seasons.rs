@@ -148,7 +148,7 @@ fn measure(seed: u64) {
     for threads in THREADS {
         let peak_is_theirs = forget_the_peak();
         let started = Instant::now();
-        let seasons = play_past_seasons(&world, spec.start_year, SEASONS, threads);
+        let seasons = play_past_seasons(&world, spec.start_year, SEASONS, threads, &mut |_| {});
         eprintln!(
             "P809 seed {seed}: {SEASONS} seasons on {threads} thread(s) in {:.1?}, {} of memory at \
              the peak{}",

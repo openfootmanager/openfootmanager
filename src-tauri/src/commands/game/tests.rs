@@ -78,7 +78,7 @@ fn historical_snapshot_startup_preserves_league_news_history_and_stats() {
     let startup_options = StartupOptions {
         start_year: 2032,
         start_phase: StartPhase::MidSeason,
-        history_depth_years: DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
+        history_depth_years: 0,
     };
     let world = make_historical_snapshot_world();
     let clock = game_clock_for_world(&startup_options, &world.metadata).unwrap();
@@ -116,7 +116,7 @@ fn imported_roster_baseline_bootstrap_backfills_staff_market_and_opening_youth()
     let startup_options = StartupOptions {
         start_year: 2032,
         start_phase: StartPhase::SeasonStart,
-        history_depth_years: DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
+        history_depth_years: 0,
     };
     let mut world = make_imported_baseline_world_without_staff();
     ofm_core::generator::normalize_imported_world_for_career_start(
@@ -179,7 +179,7 @@ fn imported_roster_baseline_bootstrap_allows_ai_manager_seeding_without_imported
     let startup_options = StartupOptions {
         start_year: 2032,
         start_phase: StartPhase::SeasonStart,
-        history_depth_years: DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
+        history_depth_years: 0,
     };
     let mut world = make_imported_baseline_world_without_staff();
     ofm_core::generator::normalize_imported_world_for_career_start(
@@ -238,7 +238,7 @@ fn game_from(world: ofm_core::generator::WorldData) -> ofm_core::game::Game {
     let startup_options = StartupOptions {
         start_year: 2032,
         start_phase: StartPhase::SeasonStart,
-        history_depth_years: DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
+        history_depth_years: 0,
     };
     let clock = game_clock_for_world(&startup_options, &world.metadata).unwrap();
     let manager = domain::manager::Manager::new(
@@ -345,7 +345,7 @@ fn imported_historical_snapshot_preserves_state_while_backfilling_staff() {
     let startup_options = StartupOptions {
         start_year: 2032,
         start_phase: StartPhase::MidSeason,
-        history_depth_years: DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
+        history_depth_years: 0,
     };
     let mut world = make_historical_snapshot_world();
     world.staff.clear();
@@ -399,7 +399,7 @@ fn embedded_competition_definitions_replace_the_auto_built_competitions() {
     let startup_options = StartupOptions {
         start_year: 2032,
         start_phase: StartPhase::MidSeason,
-        history_depth_years: DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
+        history_depth_years: 0,
     };
     let mut world = make_historical_snapshot_world();
     let team_ids: Vec<String> = world.teams.iter().map(|t| t.id.clone()).collect();
@@ -463,7 +463,7 @@ fn beginning_a_career_preserves_an_imported_snapshot() {
     let startup_options = StartupOptions {
         start_year: 2032,
         start_phase: StartPhase::MidSeason,
-        history_depth_years: DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
+        history_depth_years: 0,
     };
     let world = make_historical_snapshot_world();
     let clock = game_clock_for_world(&startup_options, &world.metadata).unwrap();
@@ -640,6 +640,7 @@ fn cup_fields_of_a_career_from(
         &options,
         world,
         ofm_core::generator::ReputationBasis::Authored(&authored),
+        &mut |_| {},
     );
     let mut cups: Vec<(String, Vec<String>)> = game
         .competitions
@@ -775,6 +776,7 @@ fn a_package_career_records_the_seed_its_world_was_built_from() {
         &options,
         world,
         ofm_core::generator::ReputationBasis::Authored(&authored),
+        &mut |_| {},
     );
 
     assert_eq!(game.seed, seed);

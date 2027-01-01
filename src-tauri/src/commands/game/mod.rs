@@ -106,6 +106,7 @@ pub async fn start_new_game(
             package_ids,
         },
         &environment,
+        |_| {},
     )
 }
 
@@ -115,6 +116,7 @@ pub(crate) fn start_new_game_internal(
     state: &StateManager,
     request: NewGameRequest,
     environment: &StartEnvironment,
+    mut on_progress: impl FnMut(Progress) + Send,
 ) -> Result<Game, String> {
     let NewGameRequest {
         first_name,
@@ -216,7 +218,14 @@ pub(crate) fn start_new_game_internal(
     } else {
         build_game_from_world_data_ranked
     };
-    let built = build(clock, manager, &startup_options, world, reputation_basis);
+    let built = build(
+        clock,
+        manager,
+        &startup_options,
+        world,
+        reputation_basis,
+        &mut on_progress,
+    );
     Ok(install_new_game(state, built, package_lockfile))
 }
 
@@ -272,8 +281,8 @@ pub async fn select_team(
     .map(|(game, _)| game)
 }
 
-/// Sends each step of the missed matches to the screen that called `command`. The screen may have
-/// gone: a career is not lost for a message nobody reads.
+/// Sends each step of the matches being played to the screen that called `command`. The screen may
+/// have gone: a career is not lost for a message nobody reads.
 fn shown_on(screen: Channel<Progress>, command: &'static str) -> impl FnMut(Progress) {
     move |progress| {
         if let Err(error) = screen.send(progress) {

@@ -13,9 +13,6 @@ pub(super) struct PastTable {
     /// The competition a club's record of the season names.
     pub(super) competition_id: String,
     pub(super) standings: Vec<StandingEntry>,
-    /// How many matches each club played in the league all season: more than `standings` counts
-    /// when that is one half of a split season.
-    pub(super) matches_in_season: u32,
 }
 
 /// The clubs of one domestic league, and how they meet.
@@ -27,14 +24,6 @@ struct LeagueGroup {
     team_ids: Vec<String>,
     /// How many times two clubs meet in the season, or in the half of it the tables are of.
     legs: u8,
-    /// How many times they meet in the whole season, both halves of a split one together.
-    season_legs: u8,
-}
-
-impl LeagueGroup {
-    fn matches_in_season(&self) -> u32 {
-        self.team_ids.len().saturating_sub(1) as u32 * u32::from(self.season_legs)
-    }
 }
 
 /// The leagues of the world's pyramids (`is_ladder_table`), the ones a career season files a club's
@@ -42,7 +31,7 @@ impl LeagueGroup {
 ///
 /// A club is in one group only. A second league over the same clubs (a Clausura after its Apertura)
 /// is not a second table, because a club has one record per season: like a career's, it is that of
-/// the half the year ends on. Its matches still count for the players, who have one season of both.
+/// the half the year ends on.
 fn historical_league_groups(game: &Game) -> Vec<LeagueGroup> {
     let clubs: HashSet<&str> = game.teams.iter().map(|team| team.id.as_str()).collect();
     let mut placed: HashSet<&str> = HashSet::new();
@@ -56,11 +45,9 @@ fn historical_league_groups(game: &Game) -> Vec<LeagueGroup> {
             .iter()
             .position(|other| roster_of(other) == roster);
         if let Some(index) = half {
-            let legs = league_table_legs(league);
-            groups[index].season_legs = groups[index].season_legs.saturating_add(legs);
             if last_match_day(league) > last_match_day(filed_under[index]) {
                 groups[index].competition_id = league.id.clone();
-                groups[index].legs = legs;
+                groups[index].legs = league_table_legs(league);
                 filed_under[index] = league;
             }
             continue;
@@ -73,13 +60,11 @@ fn historical_league_groups(game: &Game) -> Vec<LeagueGroup> {
             continue;
         }
         placed.extend(&members);
-        let legs = league_table_legs(league);
         groups.push(LeagueGroup {
             key: league.id.clone(),
             competition_id: league.id.clone(),
             team_ids: members.into_iter().map(str::to_string).collect(),
-            legs,
-            season_legs: legs,
+            legs: league_table_legs(league),
         });
         filed_under.push(league);
     }
@@ -309,7 +294,6 @@ pub(super) fn simulate_past_tables(game: &Game, seasons: usize) -> Vec<Vec<PastT
             season.push(PastTable {
                 competition_id: group.competition_id.clone(),
                 standings,
-                matches_in_season: group.matches_in_season(),
             });
         }
     }
@@ -317,7 +301,7 @@ pub(super) fn simulate_past_tables(game: &Game, seasons: usize) -> Vec<Vec<PastT
 }
 
 /// Each club's place in its own league's table and its row, for the season whose tables these are.
-pub(super) fn positions_by_team(tables: &[PastTable]) -> HashMap<&str, (u32, &StandingEntry)> {
+fn positions_by_team(tables: &[PastTable]) -> HashMap<&str, (u32, &StandingEntry)> {
     tables
         .iter()
         .flat_map(|table| (1..).zip(&table.standings))
@@ -358,7 +342,7 @@ pub(super) fn upsert_team_history(game: &mut Game, season: u32, tables: &[PastTa
 
 #[cfg(test)]
 mod tests {
-    use crate::history::generate_past_world_history;
+    use crate::history::generate_past_tables;
     use crate::history::tests::{make_game, make_team};
     use crate::{clock::GameClock, game::Game};
     use domain::date::Day;
@@ -427,7 +411,7 @@ mod tests {
             ));
         }
 
-        generate_past_world_history(&mut game, 2032, 3);
+        generate_past_tables(&mut game, 2032, 3);
 
         for (index, team) in game.teams.iter().enumerate() {
             let expected = if index < 2 { "div-a" } else { "div-b" };
@@ -449,7 +433,6 @@ mod tests {
             competition_id: "league".to_string(),
             team_ids: (0..count).map(|index| format!("club-{index:02}")).collect(),
             legs: 2,
-            season_legs: 2,
         };
         // What a generated division looks like: reputation falling in even steps down the table.
         let reputations = (0..count)
@@ -576,7 +559,7 @@ mod tests {
         };
         game.competitions = vec![division("league-a", 0..6), division("league-b", 6..12)];
 
-        generate_past_world_history(&mut game, 2032, 3);
+        generate_past_tables(&mut game, 2032, 3);
 
         for (members, name) in [(0..6, "league-a"), (6..12, "league-b")] {
             for season in 2029..2032 {
@@ -805,7 +788,7 @@ mod tests {
         let mut game = make_game();
         game.competitions = vec![domestic_league("league", &["team-1", "team-2", "team-3"])];
 
-        generate_past_world_history(&mut game, 2032, 3);
+        generate_past_tables(&mut game, 2032, 3);
 
         let seasons: Vec<usize> = game.teams.iter().map(|team| team.history.len()).collect();
         assert_eq!(seasons, vec![3, 3, 3, 0]);
@@ -839,7 +822,7 @@ mod tests {
             let mut game = make_game();
             game.competitions = halves;
 
-            generate_past_world_history(&mut game, 2032, 1);
+            generate_past_tables(&mut game, 2032, 1);
 
             for team in &game.teams {
                 let records: Vec<(&str, u32)> = team
@@ -848,30 +831,6 @@ mod tests {
                     .map(|record| (record.competition_id.as_str(), record.played))
                     .collect();
                 assert_eq!(records, vec![("clausura", 3)], "{}", team.id);
-            }
-        }
-    }
-
-    /// Given a split season over four clubs, of three matches in each half, listed in either order
-    /// When a past season is generated
-    /// Then a player has the season he would have in a league of six matches: both halves count
-    #[test]
-    fn a_player_has_both_halves_of_a_split_season() {
-        let apertura = || half_season("apertura", "2032-06-20");
-        let clausura = || half_season("clausura", "2032-12-20");
-        for halves in [vec![apertura(), clausura()], vec![clausura(), apertura()]] {
-            let mut game = make_game();
-            game.competitions = halves;
-
-            generate_past_world_history(&mut game, 2032, 1);
-
-            for player in &game.players {
-                let seasons: Vec<u32> = player
-                    .career
-                    .iter()
-                    .map(|entry| entry.appearances)
-                    .collect();
-                assert_eq!(seasons, vec![6], "{}", player.id);
             }
         }
     }
@@ -956,7 +915,7 @@ mod tests {
             competition_id: String::new(),
         });
 
-        generate_past_world_history(&mut game, 2032, 3);
+        generate_past_tables(&mut game, 2032, 3);
 
         let seasons: Vec<u32> = game.teams[0]
             .history
