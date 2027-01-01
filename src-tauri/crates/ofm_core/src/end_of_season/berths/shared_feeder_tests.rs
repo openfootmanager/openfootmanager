@@ -813,9 +813,10 @@ fn division_notices(game: &mut Game, club: &str, before: &str, after: &str) -> V
     }
     assert_eq!(rollover_division(game).unwrap().id, before);
     game.clock.current_date = Day::from_ymd(2026, 12, 2).unwrap().noon().into();
+    let closing = crate::end_of_season::closing_at_rollover(game);
     crate::end_of_season::renew_and_notify(
         game,
-        2027,
+        &closing,
         Day::from_ymd(2027, 1, 1).unwrap().noon(),
         "2026-12-01",
     );

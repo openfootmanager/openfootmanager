@@ -463,6 +463,37 @@ describe("HomeTab", (): void => {
     expect(screen.getByText(/Resolved source/)).toBeInTheDocument();
   });
 
+  /**
+   * Given a World Cup announced for a kick-off months away, when Home opens before that day,
+   * then its latest news leaves the announcement out.
+   */
+  it("keeps news dated for a later day off the home widget", (): void => {
+    render(
+      <Home
+        gameState={createGameState({
+          news: [
+            createNewsArticle({
+              id: "today",
+              headline: "Out today",
+              category: "Editorial",
+              date: "2025-01-20",
+            }),
+            createNewsArticle({
+              id: "kickoff",
+              headline: "World Cup begins",
+              category: "Editorial",
+              date: "2025-06-01",
+            }),
+          ],
+        })}
+        visitedOnboardingTabs={new Set<string>()}
+      />,
+    );
+
+    expect(screen.getByText("Out today")).toBeInTheDocument();
+    expect(screen.queryByText("World Cup begins")).not.toBeInTheDocument();
+  });
+
   it("renders the next opponent and league digest widgets when data is available", (): void => {
     render(
       <Home

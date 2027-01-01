@@ -787,6 +787,12 @@ mod tests {
             fixture.date = date.to_string();
         }
         let after_the_opening = format!("gate-{}", summer.fixtures[1].id);
+        // Still to be played on payday: a league that has ended is renewed that day, and its
+        // matches would be gone from the table.
+        let mut last_match = summer.fixtures[1].clone();
+        last_match.id.push_str("-last");
+        last_match.date = "2027-08-28".to_string();
+        summer.fixtures.push(last_match);
         let autumn = league("Autumn League", &NOT_BEGUN, "2027-09-18");
         let mut game = world_opening("2027-08-12", vec![summer, autumn]);
 
@@ -795,9 +801,13 @@ mod tests {
             crate::turn::process_day(&mut game);
         }
 
-        let summer = &game.competitions[0];
-        let played = |f: &Fixture| f.status == FixtureStatus::Completed;
-        assert!(summer.fixtures.iter().all(played));
+        let played: Vec<&str> = game.competitions[0]
+            .fixtures
+            .iter()
+            .filter(|fixture| fixture.status == FixtureStatus::Completed)
+            .map(|fixture| fixture.date.as_str())
+            .collect();
+        assert_eq!(played, ["2027-08-10", "2027-08-14"]);
         let gates: Vec<&str> = game
             .cash_journal
             .iter()
