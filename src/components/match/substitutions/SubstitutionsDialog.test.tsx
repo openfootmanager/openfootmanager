@@ -101,6 +101,7 @@ function snapshot(subsMade = 0): MatchSnapshot {
     home_yellows: { d3: 1 },
     away_yellows: {},
     sent_off: [],
+    injured_off: [],
     substitutions: [],
     events: [],
   } as unknown as MatchSnapshot;
@@ -190,6 +191,79 @@ describe("SubstitutionsDialog", () => {
     expect(screen.getByText(/Stopper.*→.*Stevens/)).toBeInTheDocument();
     expect(screen.getByText(/substitutions\.stagedCount.*"count":1/)).toBeInTheDocument();
     expect(mockedSend).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Given the dialog opened for a starter, with one bench player in its preview
+   * When it is drawn, and then that bench player is pressed
+   * Then the starter is chosen from the start, the preview holds the two and nothing is staged
+   * until the press.
+   */
+  it("opens on the starter it was opened for", () => {
+    dialog({ opensOn: { comingOffId: "d2", previewId: "b3" } });
+
+    expect(within(xi()).getByRole("button", { name: /Stopper/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    const preview = screen.getByRole("region", { name: "substitutions.previewTitle" });
+    expect(within(preview).getByText(/Stevens/)).toBeInTheDocument();
+    expect(screen.queryByText(/Stopper.*→.*Stevens/)).not.toBeInTheDocument();
+
+    fireEvent.click(within(bench()).getByRole("button", { name: /Stevens/ }));
+
+    expect(screen.getByText(/Stopper.*→.*Stevens/)).toBeInTheDocument();
+  });
+
+  /** Given the dialog opened for its shape, when it is drawn, then the Shape tab is the one shown. */
+  it("opens on the Shape tab when it was opened for it", () => {
+    dialog({ opensOn: { tab: "shape" } });
+
+    expect(screen.getByRole("tab", { name: "substitutions.tabShape" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  /**
+   * Given a starter who has gone off injured
+   * When the dialog opens, and his row and then a bench row are pressed
+   * Then he is not drawn on the pitch, his row names the injury, and the swap for him is staged.
+   */
+  it("offers a player who went off injured to be replaced", () => {
+    dialog({ snapshot: { ...snapshot(), injured_off: ["d2"] } });
+
+    const pitch = screen.getByRole("group", { name: "substitutions.pitchLabel" });
+    expect(within(pitch).queryByRole("button", { name: /Stopper/ })).not.toBeInTheDocument();
+    expect(within(xi()).getByRole("button", { name: /Stopper/ })).toHaveAccessibleName(
+      /match\.eventTypes\.Injury/,
+    );
+    stageStopperForStevens();
+
+    expect(screen.getByText(/Stopper.*→.*Stevens/)).toBeInTheDocument();
+  });
+
+  /**
+   * Given a starter who was hurt in the 30th minute and went off injured
+   * When his row is pressed
+   * Then the preview names the injury, and does not call it a knock he plays on with.
+   */
+  it("names the injury of a player who is off in the preview", () => {
+    dialog({
+      snapshot: {
+        ...snapshot(),
+        injured_off: ["d2"],
+        events: [
+          { minute: 30, event_type: "Injury", side: "Home", player_id: "d2" },
+        ] as unknown as MatchSnapshot["events"],
+      },
+    });
+
+    fireEvent.click(within(xi()).getByRole("button", { name: /Stopper/ }));
+
+    const preview = within(screen.getByRole("region", { name: "substitutions.previewTitle" }));
+    expect(preview.getByText(/match\.eventTypes\.Injury/)).toBeInTheDocument();
+    expect(preview.queryByText(/substitutions\.knockAt/)).not.toBeInTheDocument();
   });
 
   /**

@@ -211,7 +211,7 @@ mod tests {
     use crate::history::career_tests::{START_YEAR, built, club_of, everything_in, small_world};
     use crate::player_identity::upgrade_game_player_identities;
     use crate::schedule::league_table_legs;
-    use domain::league::CompetitionType;
+    use domain::league::{CompetitionType, MATCH_ABANDONED_EVENT};
     use domain::player::{Player, PlayerAttributes, Position, SquadRole};
     use std::collections::{BTreeSet, HashMap};
 
@@ -254,7 +254,11 @@ mod tests {
                 let result = fixture.result.as_ref();
                 let report = result.and_then(|result| result.report.as_ref());
                 let report = report.unwrap_or_else(|| panic!("{id} on {}", fixture.date));
-                assert!(report.events.is_empty(), "the bulk of its memory");
+                let mut events = report.events.iter();
+                assert!(
+                    events.all(|event| event.event_type == MATCH_ABANDONED_EVENT),
+                    "the bulk of its memory"
+                );
             }
         }
         assert!(everything_in(&world) == before, "the world has changed");

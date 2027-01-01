@@ -6,6 +6,7 @@ import {
   HARNESS_OFFERS,
   HARNESS_PROFILES,
   readHarnessLanguage,
+  readHarnessMatch,
   readHarnessOffer,
   readHarnessPage,
   readHarnessBoard,
@@ -27,6 +28,22 @@ describe("readHarnessWorlds", () => {
     expect(readHarnessWorlds("?page=squad")).toBeNull();
     expect(readHarnessWorlds("?theme=dark")).toBeNull();
     expect(readHarnessPage("?page=worlds")).toBeNull();
+  });
+});
+
+describe("readHarnessMatch", () => {
+  /**
+   * Given ?page=match with a case, or without one
+   * When it is read
+   * Then the live match is mounted with that case, an injured outfielder by default; any other page
+   *      is not the match.
+   */
+  it("reads the live match and whom it loses", () => {
+    expect(readHarnessMatch("?page=match")).toBe("injured");
+    expect(readHarnessMatch("?theme=dark&page=match&lost=keeperSentOff")).toBe("keeperSentOff");
+    expect(readHarnessMatch("?page=match&lost=nonsense")).toBe("injured");
+    expect(readHarnessMatch("?page=squad")).toBeNull();
+    expect(readHarnessPage("?page=match")).toBeNull();
   });
 });
 

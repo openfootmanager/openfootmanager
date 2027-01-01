@@ -2423,6 +2423,30 @@
       "orderFailed": "无法设置你的顺序，请重试。"
     },
     "fullTime": "全场结束",
+    "abandoned": {
+      "title": "比赛中止",
+      "oneShort": "第 {{minute}} 分钟，{{team}} 场上不足七人，因此判 {{opponent}} 获胜。",
+      "bothShort": "第 {{minute}} 分钟，双方场上都不足七人，因此比分有效。",
+      "recordsCount": "进球、红黄牌和出场时间仍计入球员的个人数据。"
+    },
+    "incident": {
+      "injured": "{{minute}}′ {{player}} 受伤，无法继续比赛",
+      "sentOff": "{{minute}}′ {{player}} 被罚下场",
+      "emptyGoal": "球门前无人把守",
+      "keeperNeeded": "没有门将，比赛无法继续。",
+      "noReserveKeeper": "没有替补门将可以上场，必须由其他球员把守球门。",
+      "withoutASubstitution": "如果不换人，将以 {{players}} 人继续比赛。",
+      "youPlayOnWith": "将以 {{players}} 人继续比赛。",
+      "noSubstitutionsLeft": "没有剩余换人名额，将以 {{players}} 人继续比赛。",
+      "nobodyCanComeOn": "没有人可以上场，将以 {{players}} 人继续比赛。",
+      "bringOn": "换上 {{player}}",
+      "bringOnAReserveKeeper": "换上替补门将",
+      "putInGoal": "让场上球员把守球门",
+      "whoGoesInGoal": "由谁把守球门？",
+      "confirmInGoal": "让 {{player}} 把守球门",
+      "changeShape": "更改阵型",
+      "playOnWith": "以 {{players}} 人继续"
+    },
     "ft": "全场",
     "firstHalfEvents": "上半场事件",
     "noMajorEvents": "没有重要事件。",
@@ -2722,7 +2746,8 @@
       "Corner": "角球",
       "FreeKick": "任意球",
       "Foul": "犯规",
-      "PenaltyAwarded": "判罚点球"
+      "PenaltyAwarded": "判罚点球",
+      "MatchAbandoned": "比赛中止"
     },
     "commentary": {
       "Goal": {
@@ -2949,6 +2974,13 @@
           "0": "就是这样——全场结束！",
           "1": "裁判吹响终场哨声。"
         }
+      },
+      "MatchAbandoned": {
+        "headline": "比赛中止",
+        "lines": {
+          "0": "{{team}}场上不足七人，裁判结束了比赛。",
+          "1": "裁判中止比赛：{{team}}已不足七名球员。"
+        }
       }
     },
     "matchReport": "比赛报告",
@@ -3078,8 +3110,9 @@
         "fixtureNotFound": "未找到所选比赛。",
         "fixtureNotScheduled": "这场比赛已不在赛程中，无法进行。",
         "fixtureNotToday": "这场比赛不在今天的赛程中。",
-        "emptySquad": "其中一支球队没有可用球员，因此无法进行比赛。",
+        "emptySquad": "其中一支球队凑不齐七名可上场的球员，因此无法进行比赛。",
         "maxSubstitutionsReached": "已达到最大换人次数",
+        "matchOver": "比赛已结束，无法再做任何更改。",
         "preMatchSwapTooLate": "赛前对调只能在开球前进行",
         "cannotSubstituteSentOffPlayer": "不能换下被罚下的球员",
         "noSubstitutionsForShootout": "加时赛结束后不能再换人：点球大战由终场哨响时在场上的球员主罚。",
@@ -3089,6 +3122,8 @@
         "notYourSide": "你只能向本队下达指令。",
         "shootoutOrderNotEligible": "罚球顺序必须包含你每一名可以罚球的球员，且每人仅出现一次。",
         "playerNotOnPitch": "球员不在场上",
+        "noKeeper": "有一支球队场上没有门将。有人站到门前后，比赛才会继续。",
+        "keeperAlreadyOn": "场上已经有门将了",
         "playerAlreadySubstitutedOff": "该球员已经被换下",
         "playerNotOnBench": "球员不在替补席上",
         "playerNotInStartingXi": "球员不在首发阵容中",
@@ -3465,9 +3500,17 @@
           "neither": "比赛未进行：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
         },
         "body": {
-          "us": "老板，对阵 {{opponent}} 时我们无人可以上场，只能弃权。本场判定比分：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。",
-          "opponent": "老板，{{opponent}} 无人可以上场，弃权告负。本场判我们获胜：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。",
-          "neither": "老板，我们和 {{opponent}} 都无人可以上场，比赛没有进行。本场判定比分：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。"
+          "us": "老板，对阵 {{opponent}} 时我们凑不齐七名可上场的球员，只能弃权。本场判定比分：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。",
+          "opponent": "老板，{{opponent}} 凑不齐七名可上场的球员，弃权告负。本场判我们获胜：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。",
+          "neither": "老板，我们和 {{opponent}} 都凑不齐七名可上场的球员，比赛没有进行。本场判定比分：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。"
+        }
+      },
+      "matchAbandoned": {
+        "subject": "比赛中止：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+        "body": {
+          "us": "老板，我们场上不足七人，裁判在第 {{minute}} 分钟中止了比赛。本场判定比分：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。",
+          "opponent": "老板，{{opponent}} 场上不足七人，裁判在第 {{minute}} 分钟中止了比赛。本场判我们获胜：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。",
+          "both": "老板，我们和 {{opponent}} 场上都不足七人，裁判在第 {{minute}} 分钟中止了比赛。比分有效：{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。"
         }
       },
       "staffAdvice": {
@@ -4071,7 +4114,8 @@
             "0": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}:平分秋色",
             "1": "{{home}}与{{away}}握手言和",
             "2": "{{home}}主场陷入僵局"
-          }
+          },
+          "abandoned": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}:比赛中止"
         },
         "body0": "在第{{matchday}}轮的比赛中,最终比分为{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。随着赛季推进,这一结果可能对联赛积分榜产生影响。\n\n进球:{{scorers}}",
         "body1": "第{{matchday}}轮的对决中,比赛最终以{{home}} {{homeGoals}} - {{awayGoals}} {{away}}结束。双方在精彩的较量中都倾尽全力。\n\n进球:{{scorers}}",
@@ -4079,6 +4123,10 @@
         "body0.noScorers": "在第{{matchday}}轮的比赛中,最终比分为{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。随着赛季推进,这一结果可能对联赛积分榜产生影响。",
         "body1.noScorers": "第{{matchday}}轮的对决中,比赛最终以{{home}} {{homeGoals}} - {{awayGoals}} {{away}}结束。双方在精彩的较量中都倾尽全力。",
         "body2.noScorers": "第{{matchday}}轮再现精彩对决,{{home}}迎战{{away}}({{homeGoals}}-{{awayGoals}})。球迷们享受了一场势均力敌的比赛。",
+        "bodyAbandoned": {
+          "oneShort": "{{home}} 与 {{away}} 的比赛在第 {{minute}} 分钟中止,因为 {{shortSide}} 场上不足七人。本场判定比分:{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。{{scorersSection}}",
+          "bothShort": "{{home}} 与 {{away}} 的比赛在第 {{minute}} 分钟中止,因为双方场上都不足七人。比分有效:{{home}} {{homeGoals}} - {{awayGoals}} {{away}}。{{scorersSection}}"
+        },
         "scorer": "{{player}}（{{team}}，{{minute}}'）",
         "scorersSection": "\n\n进球:{{scorers}}",
         "reportFriendly": {

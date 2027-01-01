@@ -207,7 +207,9 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
                 </p>
               ) : null}
               {players.map((p) => {
-                const isOff = sentOff.includes(p.id);
+                const isSentOff = sentOff.includes(p.id);
+                const isInjuredOff = snapshot.injured_off.includes(p.id);
+                const isOff = isSentOff || isInjuredOff;
                 const yc = yellows[p.id] || 0;
                 const isSubOn = subbedOnIds.has(p.id);
                 return (
@@ -223,7 +225,12 @@ export function Lineups({ snapshot }: { snapshot: MatchSnapshot }) {
                         {yc > 1 ? yc : ""}
                       </span>
                     )}
-                    {isOff && <span className="w-3 h-4 rounded-sm bg-red-500" />}
+                    {isSentOff && <span className="w-3 h-4 rounded-sm bg-red-500" />}
+                    {isInjuredOff && (
+                      <Badge variant="danger" size="sm">
+                        {t("match.eventTypes.Injury")}
+                      </Badge>
+                    )}
                     <div className="w-14 flex items-center gap-1">
                       <div className={`flex-1 h-1.5 ${TONE_TRACK} rounded-full overflow-hidden`}>
                         <div

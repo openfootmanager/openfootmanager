@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  HARNESS_MATCHES,
   HARNESS_PAGES,
   HARNESS_PROFILES,
   HARNESS_WORLD_LIBRARIES as WORLD_LIBRARIES,
@@ -350,9 +351,24 @@ describe("page layout check", () => {
         // Once more, with every attribute as a column.
         "squad",
         ...WORLD_LIBRARIES.map(() => "worlds"),
+        ...HARNESS_MATCHES.map(() => "match"),
         "style guide",
       ].sort(),
     );
+  });
+
+  /**
+   * Given the prompt over a live match that has lost a player
+   * When the cases are listed
+   * Then each of the harness's matches is measured at every window, and its prompt has to fit.
+   */
+  it("judges the prompt of every match at every window", () => {
+    const matches = CASES.filter((c) => c.page === "match");
+    expect([...new Set(matches.map((c) => c.lost))]).toEqual([...HARNESS_MATCHES]);
+    expect(matches).toHaveLength(HARNESS_MATCHES.length * 3);
+    for (const testCase of matches) expect(testCase.regionsFit).toBe('[role="alertdialog"]');
+    const [first] = matches;
+    expect(caseUrl("", first)).toContain(`lost=${first.lost}`);
   });
 
   /**

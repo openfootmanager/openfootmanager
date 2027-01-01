@@ -123,7 +123,7 @@ fn make_live_match(allows_extra_time: bool) -> LiveMatchState {
 fn run_to_finish(state: &mut LiveMatchState, rng: &mut StdRng) -> Vec<MinuteResult> {
     let mut results = Vec::new();
     loop {
-        let r = state.step_minute(rng);
+        let r = state.step_minute(rng).unwrap();
         let done = r.is_finished;
         results.push(r);
         if done {
@@ -149,7 +149,7 @@ fn live_match_starts_in_pre_kick_off() {
 fn first_step_emits_kick_off() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    let result = state.step_minute(&mut rng);
+    let result = state.step_minute(&mut rng).unwrap();
     assert_eq!(result.minute, 0);
     assert!(!result.is_finished);
     assert!(
@@ -199,7 +199,7 @@ fn snapshot_contains_valid_data() {
 
     // Step a few minutes
     for _ in 0..20 {
-        state.step_minute(&mut rng);
+        state.step_minute(&mut rng).unwrap();
     }
 
     let snap = state.snapshot();
@@ -217,7 +217,7 @@ fn a_finished_snapshot_carries_the_ratings_of_the_final_report() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(9);
     for _ in 0..30 {
-        state.step_minute(&mut rng);
+        state.step_minute(&mut rng).unwrap();
     }
     assert!(state.snapshot().player_ratings.is_empty());
     run_to_finish(&mut state, &mut rng);
@@ -500,8 +500,8 @@ fn substitution_replaces_player() {
     let mut rng = seeded_rng(42);
 
     // Start the match
-    state.step_minute(&mut rng);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
+    state.step_minute(&mut rng).unwrap();
 
     let snap_before = state.snapshot();
     let player_off_id = snap_before.home_team.players[5].id.clone(); // a midfielder
@@ -538,8 +538,8 @@ fn max_substitutions_enforced() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
 
-    state.step_minute(&mut rng);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
+    state.step_minute(&mut rng).unwrap();
 
     // Make 5 substitutions
     for _i in 0..5 {
@@ -580,7 +580,7 @@ fn max_substitutions_enforced() {
 fn substitution_invalid_player_off_fails() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
 
     let bench = state.bench(Side::Home);
     let player_on_id = bench[0].id.clone();
@@ -597,8 +597,8 @@ fn substitution_invalid_player_off_fails() {
 fn substitution_recorded_in_events() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
+    state.step_minute(&mut rng).unwrap();
 
     let snap = state.snapshot();
     let off_id = snap.home_team.players[5].id.clone();
@@ -644,8 +644,8 @@ fn substitutions_in(result: &MinuteResult) -> usize {
 fn a_substitution_is_reported_in_the_next_minutes_results() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
+    state.step_minute(&mut rng).unwrap();
     let off_id = state.snapshot().home_team.players[5].id.clone();
     let on_id = state.bench(Side::Home)[0].id.clone();
 
@@ -656,8 +656,8 @@ fn a_substitution_is_reported_in_the_next_minutes_results() {
             player_on_id: on_id.clone(),
         })
         .unwrap();
-    let next = state.step_minute(&mut rng);
-    let after = state.step_minute(&mut rng);
+    let next = state.step_minute(&mut rng).unwrap();
+    let after = state.step_minute(&mut rng).unwrap();
 
     assert_eq!(substitutions_in(&next), 1);
     let reported = next
@@ -681,7 +681,7 @@ fn a_substitution_is_reported_in_the_next_minutes_results() {
 fn a_reported_substitution_is_logged_once() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
     let off_id = state.snapshot().home_team.players[5].id.clone();
     let on_id = state.bench(Side::Home)[0].id.clone();
     state
@@ -692,7 +692,7 @@ fn a_reported_substitution_is_logged_once() {
         })
         .unwrap();
 
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
 
     let logged = state
         .snapshot()
@@ -711,7 +711,7 @@ fn a_reported_substitution_is_logged_once() {
 fn change_formation_works() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
 
     state
         .apply_command(MatchCommand::ChangeFormation {
@@ -728,7 +728,7 @@ fn change_formation_works() {
 fn change_play_style_works() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
 
     state
         .apply_command(MatchCommand::ChangePlayStyle {
@@ -748,7 +748,7 @@ fn change_play_style_works() {
 fn a_role_that_suits_the_position_is_applied() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
     let striker_id = state
         .snapshot()
         .home_team
@@ -790,7 +790,7 @@ fn every_wide_role_of_the_forward_group_suits_a_forward() {
     ] {
         let mut state = make_live_match(false);
         let mut rng = seeded_rng(42);
-        state.step_minute(&mut rng);
+        state.step_minute(&mut rng).unwrap();
         let striker_id = state
             .snapshot()
             .home_team
@@ -826,7 +826,7 @@ fn every_wide_role_of_the_forward_group_suits_a_forward() {
 fn a_role_that_does_not_suit_the_position_is_refused() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
     let before = state.snapshot();
     let striker = before
         .home_team
@@ -859,7 +859,7 @@ fn a_role_that_does_not_suit_the_position_is_refused() {
 fn a_role_change_for_a_player_not_on_the_pitch_is_refused() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
 
     let refusal = state.apply_command(MatchCommand::ChangePlayerRole {
         side: Side::Home,
@@ -877,7 +877,7 @@ fn a_role_change_for_a_player_not_on_the_pitch_is_refused() {
 fn set_piece_takers_stored() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
 
     let snap = state.snapshot();
     let fwd_id = snap
@@ -918,9 +918,9 @@ fn stamina_depletes_over_match() {
     let mut rng = seeded_rng(42);
 
     // Step 50 minutes
-    state.step_minute(&mut rng); // kick off
+    state.step_minute(&mut rng).unwrap(); // kick off
     for _ in 0..50 {
-        state.step_minute(&mut rng);
+        state.step_minute(&mut rng).unwrap();
     }
 
     // Players should have lost some condition
@@ -944,7 +944,7 @@ fn stamina_depletes_over_match() {
 fn ai_decide_returns_no_commands_early() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng); // kick off
+    state.step_minute(&mut rng).unwrap(); // kick off
 
     let profile = AiProfile {
         reputation: 500,
@@ -968,7 +968,7 @@ fn ai_decide_does_not_crash() {
 
     // Run the entire match with AI decisions
     loop {
-        let result = state.step_minute(&mut rng);
+        let result = state.step_minute(&mut rng).unwrap();
         if result.is_finished {
             break;
         }
@@ -1000,7 +1000,7 @@ fn ai_makes_substitutions_eventually() {
         let mut rng = seeded_rng(seed);
 
         loop {
-            let result = state.step_minute(&mut rng);
+            let result = state.step_minute(&mut rng).unwrap();
             if result.is_finished {
                 break;
             }
@@ -1171,8 +1171,8 @@ fn bench_initially_has_players() {
 fn bench_shrinks_after_substitution() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
+    state.step_minute(&mut rng).unwrap();
 
     let snap = state.snapshot();
     let off_id = snap.home_team.players[5].id.clone();
@@ -1278,7 +1278,7 @@ fn pre_match_swap_works_before_kickoff() {
 fn pre_match_swap_fails_after_kickoff() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng); // kick off → FirstHalf
+    state.step_minute(&mut rng).unwrap(); // kick off → FirstHalf
 
     let snap = state.snapshot();
     let starter_id = snap.home_team.players[1].id.clone();
@@ -1333,7 +1333,7 @@ fn pre_match_swap_invalid_bench_player_fails() {
 fn formation_change_redistributes_positions() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
 
     // Switch from 4-4-2 to 3-5-2
     state
@@ -1374,7 +1374,7 @@ fn formation_change_redistributes_positions() {
 fn formation_change_four_part() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
 
     // 4-part formation like 4-2-3-1
     state
@@ -1415,7 +1415,7 @@ fn formation_change_four_part() {
 fn formation_invalid_falls_back_to_442() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
 
     state
         .apply_command(MatchCommand::ChangeFormation {
@@ -1443,7 +1443,7 @@ fn formation_invalid_falls_back_to_442() {
 fn set_free_kick_taker_stored() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
 
     let snap = state.snapshot();
     let mid_id = snap
@@ -1470,7 +1470,7 @@ fn set_free_kick_taker_stored() {
 fn set_corner_taker_stored() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
 
     let snap = state.snapshot();
     let mid_id = snap
@@ -1792,7 +1792,10 @@ fn sent_off_players_tracked() {
             false,
         );
         let mut rng = seeded_rng(seed);
-        run_to_finish(&mut state, &mut rng);
+        // Only to the first red card: with this many, a keeper sent off would end the match.
+        while !state.is_finished() && state.snapshot().sent_off.is_empty() {
+            state.step_minute(&mut rng).unwrap();
+        }
 
         let snap = state.snapshot();
         let has_red = snap
@@ -1817,8 +1820,8 @@ fn sent_off_players_tracked() {
 fn away_substitution_works() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
+    state.step_minute(&mut rng).unwrap();
 
     let snap = state.snapshot();
     let off_id = snap.away_team.players[5].id.clone();
@@ -1840,7 +1843,7 @@ fn away_substitution_works() {
 fn substitution_invalid_bench_player_fails() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
 
     let snap = state.snapshot();
     let off_id = snap.home_team.players[1].id.clone();
@@ -1861,8 +1864,8 @@ fn substitution_invalid_bench_player_fails() {
 fn cannot_substitute_red_carded_player() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng); // PreKickOff → FirstHalf
-    state.step_minute(&mut rng); // play a minute
+    state.step_minute(&mut rng).unwrap(); // PreKickOff → FirstHalf
+    state.step_minute(&mut rng).unwrap(); // play a minute
 
     let snap = state.snapshot();
     let red_player_id = snap.home_team.players[3].id.clone(); // a defender
@@ -1893,8 +1896,8 @@ fn cannot_substitute_red_carded_player() {
 fn cannot_bring_back_already_substituted_off_player() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng); // PreKickOff → FirstHalf
-    state.step_minute(&mut rng); // play a minute
+    state.step_minute(&mut rng).unwrap(); // PreKickOff → FirstHalf
+    state.step_minute(&mut rng).unwrap(); // play a minute
 
     // First substitution: sub off player A, bring on bench player B
     let snap = state.snapshot();
@@ -1936,8 +1939,8 @@ fn valid_substitution_still_works_after_guards() {
     // Sanity check: normal substitutions still work with the new guards in place
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
+    state.step_minute(&mut rng).unwrap();
 
     let snap = state.snapshot();
     let off_id = snap.home_team.players[5].id.clone();
@@ -1978,7 +1981,7 @@ fn step_after_finished_returns_finished() {
     run_to_finish(&mut state, &mut rng);
 
     // Step again after finished
-    let result = state.step_minute(&mut rng);
+    let result = state.step_minute(&mut rng).unwrap();
     assert!(result.is_finished);
     assert_eq!(state.phase(), MatchPhase::Finished);
 }
@@ -1991,7 +1994,7 @@ fn step_after_finished_returns_finished() {
 fn away_set_pieces_stored() {
     let mut state = make_live_match(false);
     let mut rng = seeded_rng(42);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
 
     let snap = state.snapshot();
     let fwd_id = snap
@@ -2412,9 +2415,26 @@ fn designate_home_fwd1(state: &mut LiveMatchState) {
         .expect("home_fwd1 is on the pitch");
 }
 
+/// The minutes of the match from here to its end, or `None` when a side has lost its keeper with
+/// nobody to answer for it. Any other refusal fails the test.
+fn minutes_to_the_end(state: &mut LiveMatchState, rng: &mut StdRng) -> Option<Vec<MinuteResult>> {
+    let mut minutes = Vec::new();
+    while !state.is_finished() {
+        match state.step_minute(rng) {
+            Ok(minute) => minutes.push(minute),
+            Err(refusal) => {
+                assert_eq!(refusal, "be.error.liveMatch.noKeeper");
+                return None;
+            }
+        }
+    }
+    Some(minutes)
+}
+
 /// The takers of every home penalty over many seeds, with `prepare` applied before kick-off.
-/// Seeds in which the referee sent anyone off are left out, since `prepare` decides who is off
-/// the pitch; `sent_off_by_prepare` names the players it sends off itself.
+/// Only matches played to their end count, and not those in which the referee sent anyone off,
+/// since `prepare` decides who is off the pitch; `sent_off_by_prepare` names the players it sends
+/// off itself.
 fn home_penalty_takers(
     prepare: &dyn Fn(&mut LiveMatchState),
     sent_off_by_prepare: &[&str],
@@ -2423,8 +2443,9 @@ fn home_penalty_takers(
     for seed in 0..PENALTY_SEEDS {
         let mut state = make_live_match(false);
         prepare(&mut state);
-        let mut rng = seeded_rng(seed);
-        let results = run_to_finish(&mut state, &mut rng);
+        let Some(results) = minutes_to_the_end(&mut state, &mut seeded_rng(seed)) else {
+            continue;
+        };
         let referee_sent_someone_off = state
             .snapshot()
             .sent_off
@@ -2525,28 +2546,32 @@ fn with_no_forward_on_the_pitch_a_midfielder_takes_the_penalty() {
     );
 }
 
-/// Given a side with only its goalkeeper and defenders left on the pitch,
+/// Given a side with only its goalkeeper and six defenders left on the pitch,
 /// When it is awarded penalties,
 /// Then a defender takes each one, never the goalkeeper.
 #[test]
 fn with_only_defenders_and_the_keeper_left_a_defender_takes_the_penalty() {
-    let gone = [
-        "home_fwd1",
-        "home_fwd2",
-        "home_mid1",
-        "home_mid2",
-        "home_mid3",
-        "home_mid4",
-    ];
+    let mut six_at_the_back = make_live_match(false);
+    change_home_formation(&mut six_at_the_back, "6-2-2");
+    let (defenders, others): (Vec<_>, Vec<_>) = home_lines(&six_at_the_back)
+        .into_iter()
+        .filter(|(_, line)| *line != Position::Goalkeeper)
+        .map(|(id, line)| (id, line == Position::Defender))
+        .partition(|(_, defends)| *defends);
+    let gone: Vec<&str> = others.iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!((defenders.len(), gone.len()), (6, 4));
     let attackers_off = |state: &mut LiveMatchState| {
-        for player in gone {
+        change_home_formation(state, "6-2-2");
+        for player in &gone {
             state.test_send_off(player);
         }
     };
     let takers = home_penalty_takers(&attackers_off, &gone);
     assert!(takers.len() >= 10, "only {} home penalties", takers.len());
     assert!(
-        takers.iter().all(|taker| taker.starts_with("home_def")),
+        takers
+            .iter()
+            .all(|taker| defenders.iter().any(|(id, _)| id == taker)),
         "{takers:?}"
     );
 }

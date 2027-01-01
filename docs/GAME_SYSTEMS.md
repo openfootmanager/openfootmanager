@@ -49,11 +49,14 @@ On match days, `simulate_matchday()`:
    touchlines: `live_match_manager::play_unwatched_fixture` kicks off through the squad floor's
    gate, builds both sides with `turn::squad::build_team_with_bench` (an eleven and a bench, fit
    players first), and each manager makes substitutions and tactical changes as the match goes.
-   Knockout ties play extra time and, if still level, a penalty shootout. A side with nobody at all
-   forfeits 3-0 (`turn/forfeit.rs`), and it is logged; when neither side has anybody it is 0-0. The
+   Knockout ties play extra time and, if still level, a penalty shootout. A match in which a side is
+   left with fewer than seven players ends at once and is awarded to the other side
+   ([an abandoned match](MATCH_SIMULATION.md#an-abandoned-match)). A side that
+   cannot field seven players forfeits 3-0 (`turn/forfeit.rs`), and it is logged; when neither side
+   can it is 0-0. The
    player's own fixture follows the same rule whether it is played live, watched, delegated or
    simulated with the day: it is forfeited, the day moves on, and one inbox message says which side
-   could not field anyone and the score. The board does not judge it and the fans do not react.
+   was short and the score. The board does not judge it and the fans do not react.
 3. Takes the finished match's `MatchReport`
 4. Updates fixture status to `Completed` with the `MatchResult`
 5. Updates `StandingEntry` for both teams (points: 3/1/0 for win/draw/loss)
@@ -558,7 +561,7 @@ League roundup articles summarize all matchday results with scores, standings up
 
 ### Match injuries
 
-The match engine records an injury event when a player is hurt on the pitch. `turn/match_injuries.rs` turns each one into a real injury on that player when the result is applied: one injury per player, never on someone already injured, and never one the engine did not produce. The injury comes from `player_wear::roll_injury`, shared with national-team friendlies: a severity band by weight, then a name and a number of days within it. The weights are the UEFA Elite Club Injury Study's injuries per team per season by days of absence (19 slight under 3 days, 15 minor 3-7, 14 moderate 8-28, 7 major over 28, out of 55). The roll is seeded from the day, the fixture and the player. An injury to a player of the user's club sends one physio message through the sent-ledger, keyed by fixture and player, so a deleted message is never resent.
+The match engine records an injury event when a player is hurt on the pitch. `turn/match_injuries.rs` turns each one into a real injury on that player when the result is applied: one injury per player, never on someone already injured, and never one the engine did not produce. The injury comes from `player_wear::roll_injury`, shared with national-team friendlies: a severity band by weight, then a name and a number of days within it. The weights are the UEFA Elite Club Injury Study's injuries per team per season by days of absence (19 slight under 3 days, 15 minor 3-7, 14 moderate 8-28, 7 major over 28, out of 55). The roll is seeded from the day, the fixture and the player. An injury to a player of the user's club sends one physio message through the sent-ledger, keyed by fixture and player, so a deleted message is never resent. The same roll is asked during the match, when the player is hurt: 8 days or more and he leaves the pitch ([serious injuries](MATCH_SIMULATION.md#serious-injuries)).
 
 ### Training injuries
 

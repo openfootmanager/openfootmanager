@@ -250,7 +250,7 @@ fn fixed_message(key: &str) -> String {
                 .to_string()
         }
         "be.error.liveMatch.emptySquad" => {
-            "One of the teams has no available players, so there is no match to open. Call \
+            "One of the teams cannot field seven players, so there is no match to open. Call \
              `time_advance`: the match is forfeited, 3-0 to the side that can play or 0-0 if \
              neither can, and the day moves on. Warnings about your own squad need \
              `continue_anyway` set to true."
@@ -259,6 +259,10 @@ fn fixed_message(key: &str) -> String {
         "be.error.liveMatch.maxSubstitutionsReached" => {
             "Maximum substitutions reached: no more changes are allowed in this match.".to_string()
         }
+        "be.error.liveMatch.matchOver" => {
+            "The match is over, so nothing about it can change. Call `match_finish` to end it."
+                .to_string()
+        }
         "be.error.liveMatch.preMatchSwapTooLate" => {
             "Pre-match swaps are only allowed before kick-off.".to_string()
         }
@@ -266,7 +270,17 @@ fn fixed_message(key: &str) -> String {
             "A sent-off player cannot be substituted.".to_string()
         }
         "be.error.liveMatch.playerNotOnPitch" => {
-            "That player is not on the pitch; check `match_snapshot` for who is.".to_string()
+            "That player is not on the pitch; check `match_snapshot` for who has left it.".to_string()
+        }
+        "be.error.liveMatch.noKeeper" => {
+            "Your side has no goalkeeper on the pitch, so the match cannot go on. Bring one on \
+             (`Substitute`) or put an outfield player in goal (`PutInGoal`) with `match_command`; \
+             `match_snapshot` lists who can do either."
+                .to_string()
+        }
+        "be.error.liveMatch.keeperAlreadyOn" => {
+            "That side already has a goalkeeper on the pitch, so nobody else can go in goal."
+                .to_string()
         }
         "be.error.liveMatch.playerAlreadySubstitutedOff" => {
             "That player has already been substituted off and cannot return.".to_string()
@@ -307,7 +321,7 @@ mod tests {
         );
     }
 
-    /// Given a match that a side has nobody for, when its refusal is rendered for the agent, then it
+    /// Given a match that a side has too few players for, when its refusal is rendered for the agent, then it
     /// names the tool that settles the match and both scores that can be awarded.
     #[test]
     fn the_empty_squad_refusal_says_how_the_match_is_settled() {

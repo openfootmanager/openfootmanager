@@ -2423,6 +2423,30 @@
       "orderFailed": "Vaše pořadí se nepodařilo nastavit. Zkuste to znovu."
     },
     "fullTime": "Konec zápasu",
+    "abandoned": {
+      "title": "Zápas předčasně ukončen",
+      "oneShort": "Týmu {{team}} zbylo v {{minute}}. minutě na hřišti méně než sedm hráčů, výhru proto získává {{opponent}}.",
+      "bothShort": "Oběma týmům zbylo v {{minute}}. minutě na hřišti méně než sedm hráčů, stav zápasu proto platí.",
+      "recordsCount": "Góly, karty a minuty se hráčům počítají i tak."
+    },
+    "incident": {
+      "injured": "{{minute}}′ {{player}} je zraněný a nemůže pokračovat",
+      "sentOff": "{{minute}}′ {{player}} byl vyloučen",
+      "emptyGoal": "V brance nikdo není",
+      "keeperNeeded": "Bez brankáře zápas nemůže pokračovat.",
+      "noReserveKeeper": "Žádný náhradní brankář nemůže nastoupit, do branky tedy musí jít jiný hráč.",
+      "withoutASubstitution": "Bez střídání bude dál hrát {{players}} hráčů.",
+      "youPlayOnWith": "Dál hraje {{players}} hráčů.",
+      "noSubstitutionsLeft": "Žádná střídání nezbývají: dál hraje {{players}} hráčů.",
+      "nobodyCanComeOn": "Nikdo nemůže nastoupit: dál hraje {{players}} hráčů.",
+      "bringOn": "Poslat na hřiště: {{player}}",
+      "bringOnAReserveKeeper": "Poslat na hřiště náhradního brankáře",
+      "putInGoal": "Postavit do branky hráče z pole",
+      "whoGoesInGoal": "Kdo půjde do branky?",
+      "confirmInGoal": "Postavit do branky: {{player}}",
+      "changeShape": "Změnit rozestavení",
+      "playOnWith": "Hrát dál v {{players}}"
+    },
     "ft": "KZ",
     "firstHalfEvents": "Události v prvním poločase",
     "noMajorEvents": "Žádné významné události.",
@@ -2722,7 +2746,8 @@
       "Corner": "Rohový kop",
       "FreeKick": "Přímý kop",
       "Foul": "Faul",
-      "PenaltyAwarded": "Nařízená penalta"
+      "PenaltyAwarded": "Nařízená penalta",
+      "MatchAbandoned": "Předčasný konec zápasu"
     },
     "commentary": {
       "Goal": {
@@ -2949,6 +2974,13 @@
           "0": "A je to tady — konec zápasu!",
           "1": "Rozhodčí ukončil dnešní utkání."
         }
+      },
+      "MatchAbandoned": {
+        "headline": "PŘEDČASNÝ KONEC ZÁPASU",
+        "lines": {
+          "0": "Týmu {{team}} zbylo méně než sedm hráčů. Rozhodčí zápas ukončuje.",
+          "1": "Rozhodčí zastavuje zápas: tým {{team}} už nemá sedm hráčů."
+        }
       }
     },
     "matchReport": "Zpráva ze zápasu",
@@ -3113,8 +3145,9 @@
         "fixtureNotFound": "Vybrané utkání nebylo nalezeno.",
         "fixtureNotScheduled": "Tento zápas již není naplánován a nelze ho odehrát.",
         "fixtureNotToday": "Tento zápas není naplánován na dnešek.",
-        "emptySquad": "Jeden z týmů nemá k dispozici žádné hráče, takže zápas nelze odehrát.",
+        "emptySquad": "Jeden z týmů nedá dohromady sedm hráčů, takže zápas nelze odehrát.",
         "maxSubstitutionsReached": "Bylo dosaženo maximálního počtu střídání",
+        "matchOver": "Zápas skončil: žádné další změny už nejsou možné.",
         "preMatchSwapTooLate": "Předzápasové změny v sestavě jsou povoleny pouze před výkopem",
         "cannotSubstituteSentOffPlayer": "Nelze střídat vyloučeného hráče",
         "noSubstitutionsForShootout": "Po skončení prodloužení už nelze střídat: penaltový rozstřel kopou hráči, kteří byli na hřišti při závěrečném hvizdu.",
@@ -3124,6 +3157,8 @@
         "notYourSide": "Pokyny lze dávat jen vlastnímu týmu.",
         "shootoutOrderNotEligible": "Pořadí exekutorů musí obsahovat každého hráče, který smí kopat, právě jednou.",
         "playerNotOnPitch": "Hráč není na hřišti",
+        "noKeeper": "Jeden z týmů nemá na hřišti brankáře. Hra bude pokračovat, až se někdo postaví do branky.",
+        "keeperAlreadyOn": "V brance už brankář je",
         "playerAlreadySubstitutedOff": "Hráč již byl vystřídán",
         "playerNotOnBench": "Hráč není na lavički",
         "playerNotInStartingXi": "Hráč není v základní sestavě",
@@ -3465,9 +3500,17 @@
           "neither": "Neodehraný zápas: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
         },
         "body": {
-          "us": "Šéfe, proti týmu {{opponent}} jsme neměli koho nasadit a zápas jsme prohráli kontumačně. Zapsaný výsledek: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "opponent": "Šéfe, tým {{opponent}} neměl koho nasadit a zápas prohrál kontumačně. Výhra je naše: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
-          "neither": "Šéfe, my ani tým {{opponent}} jsme neměli koho nasadit, takže se zápas nehrál. Zapsaný výsledek: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+          "us": "Šéfe, proti týmu {{opponent}} jsme nedali dohromady sedm hráčů a zápas jsme prohráli kontumačně. Zapsaný výsledek: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Šéfe, tým {{opponent}} nedal dohromady sedm hráčů a zápas prohrál kontumačně. Výhra je naše: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Šéfe, my ani tým {{opponent}} jsme nedali dohromady sedm hráčů, takže se zápas nehrál. Zapsaný výsledek: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
+      "matchAbandoned": {
+        "subject": "Předčasně ukončený zápas: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+        "body": {
+          "us": "Šéfe, zbylo nám méně než sedm hráčů, a rozhodčí proto zápas v {{minute}}. minutě ukončil. Zapsaný výsledek: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Šéfe, týmu {{opponent}} zbylo méně než sedm hráčů, a rozhodčí proto zápas v {{minute}}. minutě ukončil. Výhra je naše: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "both": "Šéfe, nám i týmu {{opponent}} zbylo méně než sedm hráčů, a rozhodčí proto zápas v {{minute}}. minutě ukončil. Stav zápasu platí: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
         }
       },
       "staffAdvice": {
@@ -4071,7 +4114,8 @@
             "0": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Body se dělí rovným dílem",
             "1": "{{home}} a {{away}} si rozdělili kořist",
             "2": "Bezbrankový pat na hřišti týmu {{home}}"
-          }
+          },
+          "abandoned": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Předčasně ukončený zápas"
         },
         "body0": "V rámci akce {{matchday}}. zápasového dne skončilo utkání {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. Tento výsledek by mohl mít s postupem sezóny vliv na ligové pořadí.\n\nGóly: {{scorers}}",
         "body1": "Utkání skončilo výsledkem {{home}} {{homeGoals}} - {{awayGoals}} {{away}} v souboji v rámci {{matchday}}. zápasového dne. Obě strany daly do poutavého zápasu všechno.\n\nGóly: {{scorers}}",
@@ -4079,6 +4123,10 @@
         "body0.noScorers": "V rámci akce {{matchday}}. zápasového dne skončilo utkání {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. Tento výsledek by mohl mít s postupem sezóny vliv na ligové pořadí.",
         "body1.noScorers": "Utkání skončilo výsledkem {{home}} {{homeGoals}} - {{awayGoals}} {{away}} v souboji v rámci {{matchday}}. zápasového dne. Obě strany daly do poutavého zápasu všechno.",
         "body2.noScorers": "{{matchday}}. zápasový den přinesl další vzrušující střetnutí, v němž {{home}} čelili týmu {{away}} ({{homeGoals}}-{{awayGoals}}). Fanoušci se dočkali konkurenceschopného utkání.",
+        "bodyAbandoned": {
+          "oneShort": "Zápas {{home}} - {{away}} skončil předčasně v {{minute}}. minutě, protože týmu {{shortSide}} zbylo na hřišti méně než sedm hráčů. Zapsaný výsledek: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}",
+          "bothShort": "Zápas {{home}} - {{away}} skončil předčasně v {{minute}}. minutě, protože oběma týmům zbylo na hřišti méně než sedm hráčů. Stav zápasu platí: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}"
+        },
         "scorer": "{{player}} ({{minute}}', {{team}})",
         "scorersSection": "\n\nGóly: {{scorers}}",
         "reportFriendly": {

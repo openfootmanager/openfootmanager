@@ -411,7 +411,7 @@ pub enum UnplayedReason {
     /// Its day went by in the career without it, and a load of the save settled it. Only saves from
     /// before 0.4.0 hold it: a load plays such a match now.
     MissedDay,
-    /// A side had nobody to field.
+    /// A side could not field the seven players a match needs.
     NoSideToField,
 }
 
@@ -430,7 +430,36 @@ pub struct ExpectedPoints {
     pub away_stint: Option<u64>,
 }
 
+/// The stored name of the event that ends a match because its side has too few players left on the
+/// pitch to play on. One of each side when both do.
+pub const MATCH_ABANDONED_EVENT: &str = "MatchAbandoned";
+
+/// How a match ended before its time: which sides had too few players left, and when.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Abandonment {
+    pub minute: u8,
+    pub home_fell_short: bool,
+    pub away_fell_short: bool,
+}
+
 impl MatchResult {
+    /// How the match was abandoned, read from its stored events. `None` for a match played to its
+    /// end, and for one not played at all (`unplayed`).
+    pub fn abandonment(&self) -> Option<Abandonment> {
+        let events = &self.report.as_ref()?.events;
+        let fell_short = |side: &str| {
+            events
+                .iter()
+                .find(|event| event.event_type == MATCH_ABANDONED_EVENT && event.side == side)
+        };
+        let (home, away) = (fell_short("Home"), fell_short("Away"));
+        Some(Abandonment {
+            minute: home.or(away)?.minute,
+            home_fell_short: home.is_some(),
+            away_fell_short: away.is_some(),
+        })
+    }
+
     /// Whether the home side advances from a knockout tie: the penalty
     /// shootout decides it when the tie went to one, otherwise the goals do
     /// (a level result with no shootout still favours home, as before).
@@ -457,7 +486,87 @@ pub fn deciding_score(goals: (u8, u8), penalties: (Option<u8>, Option<u8>)) -> (
 
 #[cfg(test)]
 mod match_result_tests {
-    use super::{ExpectedPoints, MatchResult};
+    use super::{
+        Abandonment, CompactMatchEvent, CompactMatchReport, ExpectedPoints, MATCH_ABANDONED_EVENT,
+        MatchResult,
+    };
+
+    fn result_with_events(events: &[(u8, &str, &str)]) -> MatchResult {
+        MatchResult {
+            report: Some(CompactMatchReport {
+                events: events
+                    .iter()
+                    .map(|(minute, event_type, side)| CompactMatchEvent {
+                        minute: *minute,
+                        event_type: event_type.to_string(),
+                        side: side.to_string(),
+                        player_id: None,
+                        secondary_player_id: None,
+                    })
+                    .collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    /// A result whose events are a red card for the away side in the 71st minute and the end of the
+    /// match in the same one, recorded against each of `short_sides`.
+    fn result_ended_by(short_sides: &[&str]) -> MatchResult {
+        let mut events = vec![(71u8, "RedCard", "Away")];
+        events.extend(
+            short_sides
+                .iter()
+                .map(|side| (71, MATCH_ABANDONED_EVENT, *side)),
+        );
+        result_with_events(&events)
+    }
+
+    /// Given a match abandoned because its away side ran out of players,
+    /// When it is asked how it was abandoned,
+    /// Then it says the away side fell short, and when.
+    #[test]
+    fn a_result_says_which_side_ended_it_early() {
+        assert_eq!(
+            result_ended_by(&["Away"]).abandonment(),
+            Some(Abandonment {
+                minute: 71,
+                home_fell_short: false,
+                away_fell_short: true,
+            })
+        );
+    }
+
+    /// Given a match abandoned because both sides ran out of players,
+    /// When it is asked how it was abandoned,
+    /// Then it says both fell short, and when.
+    #[test]
+    fn a_result_says_when_both_sides_ended_it_early() {
+        assert_eq!(
+            result_ended_by(&["Home", "Away"]).abandonment(),
+            Some(Abandonment {
+                minute: 71,
+                home_fell_short: true,
+                away_fell_short: true,
+            })
+        );
+    }
+
+    /// Given a match with a red card that was played to its end,
+    /// When it is asked how it was abandoned,
+    /// Then it was not.
+    #[test]
+    fn a_match_played_to_its_end_was_not_abandoned() {
+        assert_eq!(result_ended_by(&[]).abandonment(), None);
+    }
+
+    /// Given a result with no match report,
+    /// When it is asked how it was abandoned,
+    /// Then it was not, as far as anybody can say.
+    #[test]
+    fn a_result_without_a_report_was_not_abandoned() {
+        assert_eq!(MatchResult::default().abandonment(), None);
+    }
 
     /// Given a result saved before expected points were recorded
     /// When it is read back

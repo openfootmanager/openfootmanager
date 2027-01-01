@@ -68,6 +68,9 @@ pub enum EventType {
     Injury,
     GoalKick,
     Substitution,
+    /// `side` had too few players left to play on, which ended the match. One of each when both
+    /// sides did.
+    MatchAbandoned,
 }
 
 /// Truthful, engine-derived qualifiers used to colour commentary.

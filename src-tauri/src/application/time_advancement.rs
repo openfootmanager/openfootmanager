@@ -102,7 +102,7 @@ fn advance_day_in_mode(
     }
 }
 
-/// Opens the user's match to be played or watched. A match that a side has nobody to field for is
+/// Opens the user's match to be played or watched. A match that a side has too few players for is
 /// forfeited instead and the day is finished, so the answer is that of a day already advanced.
 fn advance_live_matchday(
     game: &mut Game,

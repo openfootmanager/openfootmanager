@@ -6,13 +6,71 @@
 
 use crate::game::Game;
 use crate::messages;
-use crate::player_wear::roll_injury;
+use crate::player_wear::{is_serious, roll_injury};
+use crate::seed::rng_for_seed;
+use domain::player::{Injury, Player};
+use std::collections::HashSet;
+
+/// The dice that decide how bad the injuries of one match are, and the only place they are rolled.
+/// They are seeded from the career, the day, the fixture and the player, so an injury rolled while
+/// the match is played is the one the result applies afterwards.
+#[derive(Debug, Clone)]
+struct InjuryDice {
+    seed: u64,
+    day: String,
+    fixture_id: String,
+}
+
+impl InjuryDice {
+    /// The dice of today's match `fixture_id`.
+    fn today(game: &Game, fixture_id: &str) -> Self {
+        Self {
+            seed: game.seed,
+            day: game.clock.today().to_iso(),
+            fixture_id: fixture_id.to_string(),
+        }
+    }
+
+    /// The injury `player_id` has if the match hurts him: the same one however often it is asked.
+    fn roll(&self, player_id: &str) -> Injury {
+        let tag = format!("post-match/injury/{}/{player_id}", self.fixture_id);
+        roll_injury(&mut rng_for_seed(self.seed, &tag, &self.day))
+    }
+}
+
+/// What an injury does to a player while a match is being played.
+#[derive(Debug, Clone)]
+pub(crate) struct MatchInjuries {
+    dice: InjuryDice,
+    /// The players who came into the match with an injury, pressed into service by a club with
+    /// nobody else. The result gives them no second injury, so being hurt again takes none off.
+    already_injured: HashSet<String>,
+}
+
+impl MatchInjuries {
+    /// For today's match `fixture_id` between `clubs`, each given as its players.
+    pub(crate) fn at_kick_off(game: &Game, fixture_id: &str, clubs: &[&[&Player]]) -> Self {
+        Self {
+            dice: InjuryDice::today(game, fixture_id),
+            already_injured: clubs
+                .iter()
+                .flat_map(|club| club.iter())
+                .filter(|player| player.injury.is_some())
+                .map(|player| player.id.clone())
+                .collect(),
+        }
+    }
+
+    /// Whether `player_id`, hurt in this match, is too badly hurt to play on.
+    pub(crate) fn end_the_match_of(&self, player_id: &str) -> bool {
+        !self.already_injured.contains(player_id) && is_serious(&self.dice.roll(player_id))
+    }
+}
 
 /// Turns the engine's injury events into player injuries.
 ///
 /// One injury per player per match, never on an already injured player, and never one the engine
-/// did not produce. The rolls are seeded from the day, the fixture and the player, so the same
-/// season always injures the same players for the same time.
+/// did not produce. How bad each one is comes from the match's [`InjuryDice`].
 pub(super) fn apply_match_injuries(
     game: &mut Game,
     fixture_id: &str,
@@ -20,6 +78,7 @@ pub(super) fn apply_match_injuries(
 ) {
     let user_team_id = game.manager.team_id.clone();
     let today = game.clock.today().to_iso();
+    let dice = InjuryDice::today(game, fixture_id);
     let mut physio_reports = Vec::new();
 
     for event in report
@@ -31,7 +90,6 @@ pub(super) fn apply_match_injuries(
             continue;
         };
 
-        let mut rng = game.rng_today(&format!("post-match/injury/{fixture_id}/{player_id}"));
         let Some(player) = game
             .players
             .iter_mut()
@@ -43,7 +101,7 @@ pub(super) fn apply_match_injuries(
             continue;
         }
 
-        let injury = roll_injury(&mut rng);
+        let injury = dice.roll(player_id);
         if user_team_id.is_some() && player.team_id == user_team_id {
             physio_reports.push((player.id.clone(), player.match_name.clone(), injury.clone()));
         }
@@ -70,11 +128,7 @@ mod tests {
     use super::*;
     use crate::{clock::GameClock, test_support::uniform_attributes};
     use domain::date::Day;
-    use domain::{
-        manager::Manager,
-        player::{Injury, Player, Position},
-        team::Team,
-    };
+    use domain::{manager::Manager, player::Position, team::Team};
     use engine::{EventType, MatchEvent, MatchReport, Side, TeamStats, Zone};
     use std::collections::HashMap;
 
@@ -161,6 +215,52 @@ mod tests {
             .iter()
             .filter(|message| message.id.starts_with("match_injury_"))
             .collect()
+    }
+
+    /// Given a career, a fixture and a player,
+    /// When the match's dice are rolled for the player,
+    /// Then the injury is the one the career's own stream of that day, fixture and player gives: a
+    ///      career in progress keeps the injuries it would have had.
+    #[test]
+    fn the_match_dice_are_the_careers_own_stream_for_the_day_fixture_and_player() {
+        let game = game();
+
+        for player in ["home-0", "home-1", "away-2"] {
+            let rolled = InjuryDice::today(&game, "fixture-1").roll(player);
+            let expected = roll_injury(&mut game.rng_for(
+                &format!("post-match/injury/fixture-1/{player}"),
+                "2025-06-15",
+            ));
+            assert_eq!(
+                (rolled.name, rolled.days_remaining),
+                (expected.name, expected.days_remaining)
+            );
+        }
+    }
+
+    /// Given a player whose injury in a match would be serious,
+    /// When he is hurt in it, having come into it fit or already injured,
+    /// Then it ends his match only if he was fit: a second injury never reaches his record, so it
+    ///      does not take him off either.
+    #[test]
+    fn a_player_who_kicked_off_injured_is_not_taken_off_by_another_injury() {
+        let mut game = game();
+        let fixture = (0..100)
+            .map(|n| format!("fixture-{n}"))
+            .find(|id| is_serious(&InjuryDice::today(&game, id).roll("home-1")))
+            .expect("one roll in a hundred is serious");
+        let ends_his_match = |game: &Game| {
+            let players: Vec<&Player> = game.players.iter().collect();
+            MatchInjuries::at_kick_off(game, &fixture, &[&players]).end_the_match_of("home-1")
+        };
+        assert!(ends_his_match(&game));
+
+        game.players[1].injury = Some(Injury {
+            name: "common.injuries.calfStrain".into(),
+            days_remaining: 3,
+        });
+
+        assert!(!ends_his_match(&game));
     }
 
     /// Given a club match in which the engine records an injury to a player

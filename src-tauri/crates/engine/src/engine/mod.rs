@@ -91,6 +91,7 @@ pub fn simulate_with_rng<R: Rng>(
         ctx.away_possession_ticks,
         total_minutes,
         tracked_player_ids,
+        &std::collections::HashMap::new(),
     );
     for (id, minutes) in ctx.stand_in_minutes {
         if let Some(stats) = report.player_stats.get_mut(id) {
@@ -394,7 +395,7 @@ mod seeded_match_tests {
         );
         let mut rng = Xoshiro256PlusPlus::seed_from_u64(2);
         while !state.is_finished() {
-            state.step_minute(&mut rng);
+            state.step_minute(&mut rng).unwrap();
         }
         assert_original_match(state.into_report(), rng, 0x5d41_d3a8_fca6_b7ca);
     }

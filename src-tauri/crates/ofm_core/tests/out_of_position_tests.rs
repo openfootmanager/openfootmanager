@@ -198,7 +198,7 @@ fn against(
             live_match_manager::create_live_match(&game(seed, alpha()), 0, MatchMode::Live, false)
                 .expect("the fixture starts");
         before_kick_off(&mut session);
-        session.run_to_completion();
+        session.run_to_completion().unwrap();
         for event in session
             .snapshot()
             .events
@@ -494,7 +494,7 @@ fn a_change_to_the_same_shape_before_kick_off_changes_no_familiarity() {
 #[test]
 fn a_change_of_shape_in_play_leaves_the_kick_off_familiarity_alone() {
     let mut session = at_kick_off(natural_side_with_a_left_back_who_can_play_midfield());
-    session.step();
+    session.step().unwrap();
     assert_ne!(
         session.match_state.phase(),
         engine::MatchPhase::PreKickOff,

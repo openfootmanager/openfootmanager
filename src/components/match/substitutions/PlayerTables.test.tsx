@@ -62,6 +62,7 @@ function xiTable(overrides: Partial<ComponentProps<typeof XiTable>> = {}) {
       formation="4-4-2"
       players={ELEVEN}
       sentOff={[]}
+      injuredOff={[]}
       conditionOf={conditionFor}
       moraleOf={(id) => (id === "d1" ? 62 : undefined)}
       yellows={{}}

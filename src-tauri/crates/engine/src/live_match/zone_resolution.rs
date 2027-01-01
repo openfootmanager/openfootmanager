@@ -345,10 +345,15 @@ impl LiveMatchState {
         if self.box_foul_stops_shot(minute, att_side, &mut events, rng) {
             return events;
         }
+        // The foul may have cost the side its goalkeeper.
+        if self.keeper_on_the_pitch(def_side).is_none() {
+            return events;
+        }
         let squad = &self.team_ref(att_side).players;
-        let shooter = pick_shooter(squad, &self.sent_off, rng).unwrap_or_else(PlayerSnap::nobody);
-        let assister = pick_assister(squad, &self.sent_off, &shooter.id, rng);
-        let goalkeeper = self.snap_player(def_side, Position::Goalkeeper, rng);
+        let shooter =
+            pick_shooter(squad, &self.off_the_pitch, rng).unwrap_or_else(PlayerSnap::nobody);
+        let assister = pick_assister(squad, &self.off_the_pitch, &shooter.id, rng);
+        let goalkeeper = self.goalkeeper_facing(def_side, rng);
 
         let shoot_raw =
             (shooter.shooting as f64 + shooter.composure as f64 + shooter.decisions as f64) / 3.0;
@@ -536,7 +541,7 @@ impl LiveMatchState {
                 MatchEvent::new(minute, EventType::RedCard, side, zone).with_player(fouler_id);
             self.events.push(evt.clone());
             events.push(evt);
-            self.sent_off.insert(fouler_id.to_string());
+            self.off_the_pitch.insert(fouler_id.to_string());
             return events;
         }
 
@@ -548,7 +553,7 @@ impl LiveMatchState {
                 MatchEvent::new(minute, EventType::SecondYellow, side, zone).with_player(fouler_id);
             self.events.push(evt.clone());
             events.push(evt);
-            self.sent_off.insert(fouler_id.to_string());
+            self.off_the_pitch.insert(fouler_id.to_string());
         } else {
             let evt =
                 MatchEvent::new(minute, EventType::YellowCard, side, zone).with_player(fouler_id);
@@ -649,7 +654,7 @@ mod event_detail_tests {
             // updates the score, so the first open-play goal is only guaranteed
             // to be an `Opener` when nothing scored before it.
             let first_scoring = loop {
-                let result = state.step_minute(&mut rng);
+                let result = state.step_minute(&mut rng).unwrap();
                 let scoring = result
                     .events
                     .iter()
@@ -689,32 +694,46 @@ mod event_detail_tests {
 mod stand_in_tests {
     use super::*;
     use crate::event::SaveQuality;
+    use crate::live_match::MatchCommand;
     use crate::test_support::{full_side, keeper_match_config, player};
     use rand::SeedableRng;
     use rand::rngs::Xoshiro256PlusPlus;
 
-    fn match_without_keeper() -> LiveMatchState {
+    fn put_in_goal(state: &mut LiveMatchState, player_id: &str) {
+        state
+            .apply_command(MatchCommand::PutInGoal {
+                side: Side::Away,
+                player_id: player_id.into(),
+            })
+            .unwrap();
+    }
+
+    /// The away keeper is sent off, and a defender who is half the player in goal goes in.
+    fn match_with_a_stand_in() -> LiveMatchState {
         let mut away = full_side("a");
-        away.players[0] = player("stand_in", Position::Defender);
-        away.players[0].line_familiarity[0] = 0.5;
-        LiveMatchState::new(
+        away.players[1] = player("stand_in", Position::Defender);
+        away.players[1].line_familiarity[0] = 0.5;
+        let mut state = LiveMatchState::new(
             full_side("h"),
             away,
             keeper_match_config(),
             vec![],
             vec![],
             false,
-        )
+        );
+        state.test_send_off("a_gk");
+        put_in_goal(&mut state, "stand_in");
+        state
     }
 
-    /// Given an eleven without a keeper, when a live match finishes,
-    /// then the same defender gets the minutes and each save at his goalkeeping skill.
+    /// Given a side with a defender in goal from the kick-off, when a live match finishes,
+    /// then he gets the minutes and each save at his goalkeeping skill.
     #[test]
     fn one_stand_in_gets_every_live_save_and_the_minutes_in_goal() {
-        let mut state = match_without_keeper();
+        let mut state = match_with_a_stand_in();
         let mut rng = Xoshiro256PlusPlus::seed_from_u64(1773);
         while !state.is_finished() {
-            state.step_minute(&mut rng);
+            state.step_minute(&mut rng).unwrap();
         }
         let report = state.into_report();
         let saves: Vec<_> = report
@@ -740,19 +759,6 @@ mod stand_in_tests {
         assert_eq!(report.player_stats["stand_in"].shots, 0);
     }
 
-    fn match_with_keeper_sent_off() -> LiveMatchState {
-        let mut state = LiveMatchState::new(
-            full_side("h"),
-            full_side("a"),
-            keeper_match_config(),
-            vec![],
-            vec![],
-            false,
-        );
-        state.test_send_off("a_gk");
-        state
-    }
-
     fn saves_against(state: &mut LiveMatchState) -> Vec<MatchEvent> {
         let mut rng = Xoshiro256PlusPlus::seed_from_u64(1773);
         let saves: Vec<_> = (1..=30)
@@ -763,65 +769,26 @@ mod stand_in_tests {
         saves
     }
 
-    /// Given a keeper sent off, when his stand-in is also sent off,
-    /// then the next defender gets the saves from then on.
+    /// Given a defender in goal, when he is sent off too and another defender goes in,
+    /// then the second defender gets the saves from then on.
     #[test]
-    fn the_next_defender_gets_the_saves_after_a_second_red_card() {
-        let mut state = match_with_keeper_sent_off();
+    fn the_next_stand_in_gets_the_saves_after_a_second_red_card() {
+        let mut state = match_with_a_stand_in();
         for save in saves_against(&mut state) {
-            assert_eq!(save.secondary_player_id.as_deref(), Some("a_def0"));
+            assert_eq!(save.secondary_player_id.as_deref(), Some("stand_in"));
         }
-        state.test_send_off("a_def0");
+        state.test_send_off("stand_in");
+        put_in_goal(&mut state, "a_def1");
         for save in saves_against(&mut state) {
             assert_eq!(save.secondary_player_id.as_deref(), Some("a_def1"));
         }
     }
 
-    /// Given a defender in goal who would suit midfield best, when the side changes shape and back,
-    /// then he stays in goal and another defender moves up.
-    #[test]
-    fn a_change_of_shape_leaves_the_stand_in_in_goal() {
-        let mut state = match_with_keeper_sent_off();
-        state.away.players[1].vision = 99;
-        for (formation, defenders) in [("3-5-2", 3), ("4-4-2", 4)] {
-            state.apply_formation(Side::Away, formation);
-            let players = &state.away.players;
-            let in_defence = players.iter().filter(|p| p.position == Position::Defender);
-            assert_eq!(in_defence.count(), defenders, "{formation}");
-            let stand_in = players.iter().find(|p| p.id == "a_def0").unwrap();
-            assert_eq!(stand_in.position, Position::Defender, "{formation}");
-            for save in saves_against(&mut state) {
-                assert_eq!(
-                    save.secondary_player_id.as_deref(),
-                    Some("a_def0"),
-                    "{formation}"
-                );
-            }
-        }
-    }
-
-    /// Given a midfielder in goal with no defender left, when another midfielder drops back,
-    /// then the first one stays in goal.
-    #[test]
-    fn a_new_defender_does_not_take_over_from_a_midfielder_in_goal() {
-        let mut state = match_without_keeper();
-        state
-            .away
-            .players
-            .retain(|player| player.position != Position::Defender);
-        state.apply_formation(Side::Away, "3-2-1");
-        let players = &state.away.players;
-        assert!(players.iter().any(|p| p.position == Position::Defender));
-        for save in saves_against(&mut state) {
-            assert_eq!(save.secondary_player_id.as_deref(), Some("a_mid0"));
-        }
-    }
-
-    /// Given a stand-in, when a substitute keeper comes on for another player,
+    /// Given a stand-in, when a substitute keeper comes on for him,
     /// then the new keeper faces the shots and the defender stops getting saves.
     #[test]
     fn a_substitute_keeper_takes_over_from_the_stand_in() {
-        let mut state = match_without_keeper();
+        let mut state = match_with_a_stand_in();
         state
             .away_bench
             .push(player("reserve", Position::Goalkeeper));
@@ -829,7 +796,7 @@ mod stand_in_tests {
             assert_eq!(save.secondary_player_id.as_deref(), Some("stand_in"));
         }
         state
-            .do_substitution(Side::Away, "a_fwd0", "reserve")
+            .do_substitution(Side::Away, "stand_in", "reserve")
             .unwrap();
         for save in saves_against(&mut state) {
             assert_eq!(save.secondary_player_id, None);

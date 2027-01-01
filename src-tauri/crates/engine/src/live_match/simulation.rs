@@ -15,6 +15,18 @@ use super::{LiveMatchState, MatchPhase, MinuteResult};
 // ---------------------------------------------------------------------------
 
 impl LiveMatchState {
+    /// Whether the match goes on from here: not once it is finished, nor at a final whistle that
+    /// has decided it.
+    pub fn has_more_to_play(&self) -> bool {
+        let level = self.home_score == self.away_score;
+        match self.phase {
+            MatchPhase::Finished => false,
+            MatchPhase::FullTime => self.allows_extra_time && level,
+            MatchPhase::ExtraTimeEnd => level,
+            _ => true,
+        }
+    }
+
     pub(super) fn start_match<R: Rng>(&mut self, rng: &mut R) -> MinuteResult {
         self.phase = MatchPhase::FirstHalf;
         self.current_minute = 0;
@@ -35,6 +47,7 @@ impl LiveMatchState {
             possession: Side::Home,
             ball_zone: Zone::Midfield,
             is_finished: false,
+            incidents: Vec::new(),
         }
     }
 
@@ -64,6 +77,7 @@ impl LiveMatchState {
             possession: Side::Away,
             ball_zone: Zone::Midfield,
             is_finished: false,
+            incidents: Vec::new(),
         }
     }
 
@@ -91,11 +105,12 @@ impl LiveMatchState {
             possession: Side::Home,
             ball_zone: Zone::Midfield,
             is_finished: false,
+            incidents: Vec::new(),
         }
     }
 
     pub(super) fn handle_full_time<R: Rng>(&mut self, rng: &mut R) -> MinuteResult {
-        if self.allows_extra_time && self.home_score == self.away_score {
+        if self.has_more_to_play() {
             // Go to extra time. The clock carries on from full time, the same way
             // it does into the second half: starting it again at 91 would replay
             // minutes the second half's stoppage has already used.
@@ -117,6 +132,7 @@ impl LiveMatchState {
                 possession: Side::Home,
                 ball_zone: Zone::Midfield,
                 is_finished: false,
+                incidents: Vec::new(),
             }
         } else {
             // Match decided in normal time
@@ -126,7 +142,7 @@ impl LiveMatchState {
     }
 
     pub(super) fn handle_et_end<R: Rng>(&mut self, _rng: &mut R) -> MinuteResult {
-        if self.home_score == self.away_score {
+        if self.has_more_to_play() {
             // Go to penalty shootout
             self.phase = MatchPhase::PenaltyShootout;
             self.begin_penalty_shootout();
@@ -148,6 +164,7 @@ impl LiveMatchState {
                 possession: self.possession,
                 ball_zone: Zone::Midfield,
                 is_finished: false,
+                incidents: Vec::new(),
             }
         } else {
             self.phase = MatchPhase::Finished;
@@ -170,7 +187,7 @@ impl LiveMatchState {
         }
 
         for side in [Side::Home, Side::Away] {
-            if let Some(id) = self.goalkeeper_in_goal(side).map(|p| p.id.clone()) {
+            if let Some(id) = self.keeper_on_the_pitch(side).map(|p| p.id.clone()) {
                 *self.minutes_in_goal.entry(id).or_default() += 1;
             }
         }
@@ -182,6 +199,10 @@ impl LiveMatchState {
         let mut minute_events = Vec::new();
         let actions = rng.random_range(1..=3u8);
         for _ in 0..actions {
+            // A goalkeeper sent off stops play until somebody is in goal.
+            if !self.both_goals_are_kept() {
+                break;
+            }
             let new_events = self.resolve_action(minute, rng);
             minute_events.extend(new_events);
         }
@@ -239,6 +260,7 @@ impl LiveMatchState {
             possession: self.possession,
             ball_zone: self.ball_zone,
             is_finished: self.phase == MatchPhase::Finished,
+            incidents: Vec::new(),
         }
     }
 
@@ -301,6 +323,7 @@ impl LiveMatchState {
             possession: self.possession,
             ball_zone: self.ball_zone,
             is_finished: true,
+            incidents: Vec::new(),
         }
     }
 }

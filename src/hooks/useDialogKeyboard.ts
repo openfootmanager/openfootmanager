@@ -24,6 +24,24 @@ function topDialog(): Element | null {
 }
 
 /**
+ * The control Tab stops at for `element`. The browser makes one stop of a radio group: its checked
+ * radio, or the first while none is. Any other control is its own stop.
+ */
+function tabStopOf(element: Element | null, reachable: HTMLElement[]): Element | null {
+  if (!(element instanceof HTMLInputElement) || element.type !== "radio" || element.name === "") {
+    return element;
+  }
+  const group = reachable.filter(
+    (other): other is HTMLInputElement =>
+      other instanceof HTMLInputElement &&
+      other.type === "radio" &&
+      other.name === element.name &&
+      other.form === element.form,
+  );
+  return group.find((radio) => radio.checked) ?? group[0] ?? element;
+}
+
+/**
  * Escape asks to close, Tab stays inside, focus returns where it was. Shared so the dialogs cannot
  * drift apart.
  *
@@ -56,11 +74,13 @@ export function useDialogKeyboard(
       // `aria-modal` is a promise to assistive technology, not something the browser enforces: the
       // page behind the overlay stays fully tabbable. Without this, Tab walks out of the dialog
       // into controls the player cannot see.
-      const reachable = dialog.querySelectorAll<HTMLElement>(FOCUSABLE);
+      const reachable = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE));
       // The ends of the Tab order are the first and last real tab stops. A control with
       // `tabindex="-1"` (a roving tab group's other members, an inactive tab) holds focus once
       // it has it, but Tab never lands on it, so it is no end of the order.
-      const focusable = Array.from(reachable).filter((element) => element.tabIndex >= 0);
+      const focusable = reachable.filter(
+        (element) => element.tabIndex >= 0 && tabStopOf(element, reachable) === element,
+      );
       // A dialog with nothing to focus (a "Saving…" spinner) keeps the focus on itself: left to
       // the browser, Tab would move it to the page behind the overlay.
       if (focusable.length === 0) {
@@ -70,7 +90,7 @@ export function useDialogKeyboard(
       }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
+      const active = tabStopOf(document.activeElement, reachable);
       const outside = !dialog.contains(active);
       // A control Tab skips can still hold the focus (a click gave it), and so can the panel and a
       // heading, which take focus on open. From any of them past an end of the Tab order the

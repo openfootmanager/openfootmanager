@@ -136,7 +136,7 @@ fn step_until(state: &mut LiveMatchState, rng: &mut StdRng, phase: MatchPhase) {
         if state.phase() == MatchPhase::FullTime {
             state.test_set_score(0, 0);
         }
-        state.step_minute(rng);
+        state.step_minute(rng).unwrap();
     }
 }
 
@@ -147,7 +147,7 @@ fn play_out(mut state: LiveMatchState, mut rng: StdRng) -> Kickers {
         away: vec![],
     };
     loop {
-        let minute = state.step_minute(&mut rng);
+        let minute = state.step_minute(&mut rng).unwrap();
         for event in &minute.events {
             if matches!(
                 event.event_type,
@@ -192,7 +192,7 @@ fn to_the_shootout(
     before_kick_off(&mut state);
     let (mut state, mut rng) = to_the_final_whistle(seed, state)?;
     at_the_final_whistle(&mut state);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
     assert_eq!(state.phase(), MatchPhase::PenaltyShootout);
     Some((state, rng))
 }
@@ -407,7 +407,7 @@ fn a_substitution_after_the_final_whistle_of_extra_time_is_refused() {
 #[test]
 fn a_substitution_during_the_shootout_is_refused() {
     let (mut state, mut rng) = final_whistle_with_a_substitute();
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
     assert_eq!(state.phase(), MatchPhase::PenaltyShootout);
     assert_eq!(
         bring_on_h_sub_for_h7(&mut state),
@@ -419,23 +419,26 @@ fn a_substitution_during_the_shootout_is_refused() {
     assert_follows(&play_out(state, rng).home, &home_order);
 }
 
-/// Given a side with nobody left on the pitch at the final whistle,
-/// When the shootout comes,
-/// Then the other side still kicks in its order: a side with nobody cannot hold the other to
-/// nobody.
+/// Given a shootout that has begun, and a side then left with nobody on the pitch,
+/// When the first kick is to be taken,
+/// Then it is not, and neither side has taken one: nobody is in goal to face it.
 #[test]
-fn a_side_still_kicks_in_order_when_the_other_has_nobody_left() {
+fn no_kick_is_taken_at_a_goal_with_nobody_left_to_keep_it() {
     let whole_away_side_off = send_off(&[
         "a_gk", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "a10",
     ]);
-    let home_order = ids(&[
-        "h4", "h6", "h2", "h1", "h5", "h3", "h8", "h10", "h9", "h7", "h_gk",
-    ]);
-    let shootouts = shootouts(&nothing, &whole_away_side_off);
-    assert!(!shootouts.is_empty(), "some seed reaches a shootout");
-    for kickers in shootouts {
-        assert_follows(&kickers.home, &home_order);
-    }
+    let (mut state, mut rng) = first_shootout(&nothing);
+    whole_away_side_off(&mut state);
+    let taken = |state: &LiveMatchState| {
+        let shootout = state.snapshot().penalty_shootout.expect("a shootout is on");
+        (shootout.home_taken, shootout.away_taken)
+    };
+    let before = taken(&state);
+
+    let refused = state.step_minute(&mut rng).err();
+
+    assert_eq!(refused.as_deref(), Some("be.error.liveMatch.noKeeper"));
+    assert_eq!(taken(&state), before);
 }
 
 /// Given a level match at half-time of extra time, with a substitute on the bench,
@@ -602,7 +605,7 @@ fn a_player_put_past_the_kicker_count_sits_out() {
 fn an_order_is_refused_once_a_kick_has_been_taken() {
     let (mut state, mut rng) = first_shootout(&nothing);
     let before = state.shootout_order(Side::Away);
-    state.step_minute(&mut rng);
+    state.step_minute(&mut rng).unwrap();
     let reversed = [
         "a_gk", "a7", "a9", "a10", "a8", "a3", "a5", "a1", "a2", "a6", "a4",
     ];
@@ -688,7 +691,7 @@ fn a_shootout_can_end_mid_round_in_the_first_five_kicks() {
         };
         let (mut home_kicks, mut away_kicks) = (0u8, 0u8);
         loop {
-            let minute = state.step_minute(&mut rng);
+            let minute = state.step_minute(&mut rng).unwrap();
             for event in &minute.events {
                 if matches!(
                     event.event_type,
