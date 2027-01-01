@@ -314,6 +314,44 @@ describe("Dialog", () => {
   });
 
   /**
+   * Given a dialog with a group of radios, first or last in it, none of them chosen or the second
+   * When Tab is pressed on the second radio toward that end
+   * Then the focus wraps to the other end, since the browser takes the whole group as one stop and
+   * would leave for the page behind.
+   */
+  it.each([
+    { chosen: false, groupIsFirst: true },
+    { chosen: true, groupIsFirst: true },
+    { chosen: false, groupIsFirst: false },
+    { chosen: true, groupIsFirst: false },
+  ])("wraps past a whole radio group at its end (%o)", ({ chosen, groupIsFirst }) => {
+    const group = ["One", "Two", "Three"].map((name) => (
+      <input
+        key={name}
+        type="radio"
+        name="group"
+        aria-label={name}
+        defaultChecked={chosen && name === "Two"}
+      />
+    ));
+    render(
+      <Dialog labelledBy="t" onClose={vi.fn()}>
+        <h2 id="t">Title</h2>
+        {groupIsFirst && group}
+        <button type="button">Confirm</button>
+        {!groupIsFirst && group}
+      </Dialog>,
+    );
+    const second = screen.getByRole("radio", { name: "Two" });
+    second.focus();
+
+    const allowed = fireEvent.keyDown(second, { key: "Tab", shiftKey: groupIsFirst });
+
+    expect(allowed).toBe(false);
+    expect(screen.getByRole("button", { name: "Confirm" })).toHaveFocus();
+  });
+
+  /**
    * Given a dialog that does not dismiss on backdrop click
    * When the backdrop is clicked
    * Then it stays open.
