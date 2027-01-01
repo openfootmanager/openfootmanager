@@ -18,15 +18,19 @@ export function regionsFromCompetitions(
 ): WorldRegionData[] {
   const byRegion = new Map<string, Set<string>>();
   const leagueByClub = domesticLeagueByClub(competitions);
+  const regionByCountry = new Map<string, string>();
+  for (const { country_id, region_id } of competitions) {
+    if (country_id && region_id && !regionByCountry.has(country_id)) {
+      regionByCountry.set(country_id, region_id);
+    }
+  }
 
   for (const team of gameState.teams) {
     const country = listedCountry(team, leagueByClub);
-    // Only a region an authored competition declares: guessing one from the country code filed
-    // every club the guess did not know under Europe.
     const regionId =
-      competitions.find(
-        (competition) => competition.country_id === country && competition.region_id,
-      )?.region_id ?? leagueByClub.get(team.id)?.region_id;
+      regionByCountry.get(country) ||
+      leagueByClub.get(team.id)?.region_id ||
+      regionByCountry.get(team.country);
     if (!regionId) {
       continue;
     }

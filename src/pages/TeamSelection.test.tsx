@@ -144,6 +144,24 @@ function renderPage() {
   );
 }
 
+function renderCardiffWorld(world: Partial<GameStateData>) {
+  const gameState = {
+    ...buildGameState(),
+    players: [],
+    teams: [
+      createTeam({ id: "cardiff", name: "Cardiff", country: "WAL" }),
+      createTeam({ id: "bangor", name: "Bangor", country: "WAL" }),
+    ],
+    ...world,
+  };
+  vi.mocked(useGameStore).mockReturnValue({
+    gameState,
+    setGameState: vi.fn(),
+    setGameActive: vi.fn(),
+  } as unknown as ReturnType<typeof useGameStore>);
+  renderPage();
+}
+
 /** What the screen sent with `select_team`. */
 interface CareerRequest {
   teamId: string;
@@ -197,6 +215,29 @@ describe("TeamSelection", () => {
       setGameState: vi.fn(),
       setGameActive: vi.fn(),
     } as unknown as ReturnType<typeof useGameStore>);
+  });
+
+  /**
+   * Given only Wales declares a region, when England is opened,
+   * then Cardiff can still be chosen in its English league.
+   */
+  it("keeps Cardiff under England when only Wales declares a region", () => {
+    renderCardiffWorld({
+      competitions: [
+        league({
+          country_id: "ENG",
+          region_id: null,
+          needed_region_ids: [],
+          participant_ids: ["cardiff"],
+        }),
+        league({ id: "wal", name: "Cymru", country_id: "WAL", participant_ids: ["bangor"] }),
+      ],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "England" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cardiff" }));
+
+    expect(screen.getByRole("button", { name: "Cardiff" })).toHaveAttribute("aria-pressed", "true");
   });
 
   /**
