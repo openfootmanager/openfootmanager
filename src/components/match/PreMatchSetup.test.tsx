@@ -351,10 +351,12 @@ describe("PreMatchSetup positions", () => {
     const token = within(screen.getByRole("button", { name: "Home 6" }));
     expect(token.getByText("DM")).toBeInTheDocument();
     expect(token.queryByText("CM")).not.toBeInTheDocument();
-    expect(token.getByRole("option", { name: "AnchorMan" })).toBeInTheDocument();
     expect(
       within(screen.getByRole("button", { name: "Home 7" })).getByText("CM"),
     ).toBeInTheDocument();
+
+    fireEvent.click(token.getByRole("combobox"));
+    expect(screen.getByRole("option", { name: "AnchorMan" })).toBeInTheDocument();
   });
 
   /**
