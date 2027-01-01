@@ -1,5 +1,5 @@
 import { CONTRAST_ROW_EDGE } from "../../ui/contrast";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Spinner } from "../../ui/Spinner";
 import { Plus, Copy, Download, Edit2, Trash2, ArrowLeft, CheckCircle, X } from "lucide-react";
@@ -11,13 +11,14 @@ import { PANEL_FOCUS_RING } from "../../ui/focusRing";
 // EntityListShell
 // ---------------------------------------------------------------------------
 
+/** The shell's Add button: where its rows send the focus when the last of them is deleted. */
+const AddButton = createContext<React.RefObject<HTMLButtonElement | null> | null>(null);
+
 interface EntityListShellProps {
   addLabel: string;
   onAdd: () => void;
   emptyLabel: string;
   isEmpty: boolean;
-  /** For a list that has to put focus somewhere when its last row goes. */
-  addButtonRef?: React.Ref<HTMLButtonElement>;
   children: React.ReactNode;
   searchSlot?: React.ReactNode;
   /** Sits under the rows: the match count, and the button that reveals more. */
@@ -29,16 +30,17 @@ export function EntityListShell({
   onAdd,
   emptyLabel,
   isEmpty,
-  addButtonRef,
   children,
   searchSlot,
   footerSlot,
 }: EntityListShellProps) {
+  const addButton = useRef<HTMLButtonElement>(null);
+
   return (
     <div className="flex flex-col gap-2">
       <button
         type="button"
-        ref={addButtonRef}
+        ref={addButton}
         onClick={onAdd}
         className={`flex items-center justify-center gap-2 w-full py-2.5 border border-dashed border-gray-300 dark:border-navy-500 rounded-xl text-sm text-fg-muted hover:text-selected hover:border-primary-400 dark:hover:border-primary-500 transition-colors ${PANEL_FOCUS_RING}`}
       >
@@ -52,7 +54,9 @@ export function EntityListShell({
         <p className="text-xs text-gray-400 dark:text-gray-500 text-center py-4">{emptyLabel}</p>
       )}
 
-      <div className="flex flex-col gap-2">{children}</div>
+      <AddButton.Provider value={addButton}>
+        <div className="flex flex-col gap-2">{children}</div>
+      </AddButton.Provider>
 
       {footerSlot}
     </div>
@@ -119,8 +123,6 @@ interface EntityRowListProps<R extends { i: number }> {
   resetKey?: unknown;
   /** Enter or Space on a focused row: select that record. */
   onSelect?: (index: number) => void;
-  /** The focused row was deleted and none is left to take its focus. */
-  onEmptied?: () => void;
   /** One row's height and the space under it, for a list whose rows are not cards. */
   rowHeightRem?: number;
   gapRem?: number;
@@ -139,7 +141,6 @@ export function EntityRowList<R extends { i: number }>({
   selectedIndex,
   resetKey,
   onSelect,
-  onEmptied,
   rowHeightRem = ENTITY_ROW_HEIGHT_REM,
   gapRem = ENTITY_ROW_GAP_REM,
 }: EntityRowListProps<R>) {
@@ -150,6 +151,7 @@ export function EntityRowList<R extends { i: number }>({
   }, [rows, selectedIndex]);
 
   const rootPx = useRootFontPx();
+  const addButton = useContext(AddButton);
 
   return (
     <VirtualList
@@ -163,7 +165,7 @@ export function EntityRowList<R extends { i: number }>({
       currentIndex={revealIndex}
       resetKey={resetKey}
       onActivate={onSelect ? (at) => onSelect(rows[at].i) : undefined}
-      onEmptied={onEmptied}
+      onEmptied={() => addButton?.current?.focus()}
     />
   );
 }

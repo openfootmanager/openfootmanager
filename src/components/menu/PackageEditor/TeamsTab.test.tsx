@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installScrollGeometry } from "../../../test-utils/scrollGeometry";
@@ -64,6 +65,25 @@ function renderTab(props: Partial<React.ComponentProps<typeof TeamsTab>> = {}) {
   return { onEdit };
 }
 
+/** Two teams of a package still to be repaired: the searches below match a name, never the id. */
+const sameIdTeams = () =>
+  ["Alpha FC", "Beta FC"].map((name) => ({ ...emptyTeam(), id: "shared", name }));
+
+/** The list over records it can really lose, as the editor owns them. */
+function OwnedTeamsTab({ initial }: { initial: TeamDef[] }) {
+  const [owned, setOwned] = useState(initial);
+  return (
+    <div data-scroll-container="">
+      <TeamsTab
+        teams={owned}
+        onAdd={() => {}}
+        onEdit={() => {}}
+        onDelete={(index) => setOwned((now) => now.filter((_, i) => i !== index))}
+      />
+    </div>
+  );
+}
+
 function editButtons() {
   return screen.queryAllByRole("button", { name: "worldEditor.editTeam" });
 }
@@ -126,15 +146,56 @@ describe("TeamsTab", () => {
     expect(editButtons()).toHaveLength(4);
   });
 
-  /** Given two teams with the same id, when the search switches teams, then each gets its own row. */
-  it("keeps duplicate ids distinct when a search swaps the visible record", () => {
-    renderTab({ teams: teams(2, () => ({ id: "shared" })) });
-    const search = screen.getByRole("textbox", { name: "worldEditor.searchTeams" });
-    fireEvent.change(search, { target: { value: "Team 0" } });
-    const first = screen.getByText("Team 0").closest('[role="listitem"]');
-    expect(first).not.toBeNull();
+  /**
+   * Given two teams with the same id, and a delete asked of the first
+   * When a search hides the first and shows the second
+   * Then nothing asks to be confirmed: the question was about the first
+   */
+  it("does not carry a delete question over to another team with the same id", () => {
+    renderTab({ teams: sameIdTeams() });
+    const search = (text: string) =>
+      fireEvent.change(screen.getByRole("textbox", { name: "worldEditor.searchTeams" }), {
+        target: { value: text },
+      });
 
-    fireEvent.change(search, { target: { value: "Team 1" } });
-    expect(screen.getByText("Team 1").closest('[role="listitem"]')).not.toBe(first);
+    search("alpha");
+    fireEvent.click(screen.getByRole("button", { name: "worldEditor.deleteTeam" }));
+    expect(screen.getByRole("button", { name: "common.confirmDelete" })).toBeInTheDocument();
+    search("beta");
+
+    expect(screen.getByRole("group", { name: "Beta FC" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Alpha FC" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "common.confirmDelete" })).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given two teams with the same id, both listed
+   * When the arrow key moves down from the first
+   * Then focus is on the second: each is a row of its own
+   */
+  it("moves between two teams with the same id with the arrow keys", () => {
+    renderTab({ teams: sameIdTeams() });
+    const [first, second] = screen.getAllByRole("listitem");
+    first.focus();
+
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+
+    expect(within(second).getByRole("group", { name: "Beta FC" })).toBeInTheDocument();
+    expect(second).toHaveFocus();
+  });
+
+  /**
+   * Given a list of one team
+   * When it is deleted from its row
+   * Then no row is left and focus is on Add, not lost
+   */
+  it("moves focus to Add when the last team is deleted", () => {
+    render(<OwnedTeamsTab initial={teams(1)} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "worldEditor.deleteTeam" }));
+    fireEvent.click(screen.getByRole("button", { name: "common.confirmDelete" }));
+
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "worldEditor.addTeam" })).toHaveFocus();
   });
 });
