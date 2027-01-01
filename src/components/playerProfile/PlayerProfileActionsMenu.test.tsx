@@ -7,6 +7,7 @@ import type { Position } from "../../store/generated/Position";
 import type { TacticsLineup } from "../../store/generated/TacticsLineup";
 import PlayerProfileActionsMenu from "./PlayerProfileActionsMenu";
 import {
+  benchStarter,
   getSquad,
   getTacticsLineup,
   setPlayerSquadRole,
@@ -41,6 +42,7 @@ vi.mock("../../services/transfersService", () => ({
 }));
 
 vi.mock("../../services/squadService", () => ({
+  benchStarter: vi.fn(),
   getSquad: vi.fn(),
   getTacticsLineup: vi.fn(),
   setPlayerSquadRole: vi.fn(),
@@ -247,6 +249,32 @@ describe("PlayerProfileActionsMenu", () => {
     await act(async () => {}); // the squad has answered for this revision
     openMenu();
     expect(screen.getByRole("menuitem", { name: "squad.sendToBench" })).toBeEnabled();
+  });
+
+  /**
+   * Given a starter's profile, with a player on the bench
+   * When "Send to bench" is chosen
+   * Then the backend benches him and picks who comes in: the profile sends no eleven, and hands on
+   *      the saved game.
+   */
+  it("leaves who comes in for a benched starter to the backend", async () => {
+    const starters = Array.from({ length: 11 }, (_, i) =>
+      buildPlayer({ id: `s${i}`, full_name: `Starter ${i}` }),
+    );
+    const game = buildGameState([...starters, buildPlayer({ id: "bench" })]);
+    (game.teams[0] as { starting_xi_ids: string[] }).starting_xi_ids = starters.map((p) => p.id);
+    const props = baseProps(starters[3], game);
+    const saved = { saved: true } as unknown as GameStateData;
+    vi.mocked(benchStarter).mockResolvedValue(saved);
+
+    render(<PlayerProfileActionsMenu {...props} isManagerOwnedProfile />);
+    await act(async () => {}); // the squad has answered for this revision
+    openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "squad.sendToBench" }));
+
+    await waitFor(() => expect(props.onGameUpdate).toHaveBeenCalledWith(saved));
+    expect(benchStarter).toHaveBeenCalledExactlyOnceWith("s3");
+    expect(setStartingXi).not.toHaveBeenCalled();
   });
 
   /**

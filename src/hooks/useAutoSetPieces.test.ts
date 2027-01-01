@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AutoSetPieces } from "../services/squadService";
+import type { AutoSetPieces } from "../store/generated/AutoSetPieces";
 import { useAutoSetPieces } from "./useAutoSetPieces";
 
 vi.mock("../services/squadService", () => ({ autoSelectSetPieces: vi.fn() }));
@@ -14,6 +14,10 @@ const picks = (captain: string): AutoSetPieces => ({
   penalty_taker: "pen",
   free_kick_taker: "fk",
   corner_taker: "cor",
+  captain_ranking: [],
+  penalty_ranking: [],
+  free_kick_ranking: [],
+  corner_ranking: [],
 });
 
 beforeEach(() => {
@@ -33,6 +37,20 @@ describe("useAutoSetPieces", () => {
 
     await waitFor(() => expect(result.current?.captain).toBe("c1"));
     expect(mockedAuto).toHaveBeenCalledWith(["a", "b"]);
+  });
+
+  /**
+   * Given an eleven with a player whose id, written by a package, has a comma in it
+   * When the hook mounts
+   * Then the backend is asked about that id whole, not about its two halves.
+   */
+  it("asks about an id with a comma in it as it is", async () => {
+    mockedAuto.mockResolvedValue(picks("c1"));
+
+    const { result } = renderHook(() => useAutoSetPieces(["wing,one", "b"]));
+
+    await waitFor(() => expect(result.current?.captain).toBe("c1"));
+    expect(mockedAuto).toHaveBeenCalledExactlyOnceWith(["wing,one", "b"]);
   });
 
   /**

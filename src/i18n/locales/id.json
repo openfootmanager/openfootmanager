@@ -3411,6 +3411,7 @@
       "startingXiPlayerNotEligible": "Salah satu pemain dalam susunan ini tidak dapat menjadi starter untuk klubmu.",
       "startingXiDuplicatePlayer": "Seorang pemain muncul dua kali dalam susunan ini.",
       "startingXiWrongSize": "Starting eleven harus berisi tepat sebelas pemain, atau semua pemain yang memenuhi syarat jika klub memiliki lebih sedikit.",
+      "nobodyToComeIn": "Tidak ada lagi pemain yang boleh bermain hari ini untuk menggantikan pemain ini.",
       "online": {
         "off": "Fitur online mati. Nyalakan di Pengaturan untuk memakai ini."
       },

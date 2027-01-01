@@ -1,9 +1,7 @@
 import { choiceContrast, CONTRAST_TOKEN } from "../ui/contrast";
 import { useRatingTiers } from "../../hooks/useRatingTiers";
 import { ratingTierClass } from "../../lib/ratingTier";
-import { knownPlayers } from "../../lib/playerKnowledge";
 import { useMemo, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import type { FixtureData, GameStateData } from "../../store/gameStore";
 import { getFixtureCompetitionName, getFixtureDisplayLabel } from "../../lib/helpers";
@@ -14,23 +12,21 @@ import PreMatchLineup, {
   getStatVal,
 } from "./PreMatchLineup";
 import { useConditionBands } from "../../hooks/useConditionBands";
-import { getSetPieceStats } from "./SetPieceSelector";
 import { FormationPitch } from "./FormationPitch";
 import { makeTeamFallback } from "./helpers";
-import {
-  isPlayerExactForSlot,
-  isPlayerOutOfPosition,
-  translatePositionAbbreviation,
-} from "../squad/SquadTab.helpers";
+import { getSquadTacticalFit, translatePositionAbbreviation } from "../squad/SquadTab.helpers";
 import { PhaseBlueprintPanel } from "../tactics/PhaseBlueprintPanel";
-import { setPlayerRole, setTacticsPhase } from "../../services/squadService";
+import { autoSelectSetPieces, setPlayerRole, setTacticsPhase } from "../../services/squadService";
+import { inRankedOrder } from "../../lib/setPieceRanking";
+import { useAutoSetPieces } from "../../hooks/useAutoSetPieces";
 import { getRoleOptions } from "../../lib/playerRoles";
 import type { PlayerRole, TacticsPhaseSettings } from "../../store/types";
 import { PitchToken, Select, TeamLogo, ThemeToggle, type PitchFitTone, toneTextClass } from "../ui";
 import { ChevronRight, Crown, Footprints, CornerDownRight, CircleDot, Wand2 } from "lucide-react";
-import { naturalPositionOf } from "../../lib/positions";
+import { useFamiliarity } from "../../hooks/useFamiliarity";
 import { usePositionTable } from "../../hooks/usePositionGroups";
-import { currentCareerToken, invokeForCareer } from "../../services/careerInvoke";
+import { invokeForCareer } from "../../services/careerInvoke";
+import { autoSelectMatchEleven } from "../../services/liveMatchService";
 
 interface PreMatchSetupProps {
   snapshot: MatchSnapshot;
@@ -53,6 +49,7 @@ export default function PreMatchSetup({
   const conditionOf = useConditionBands();
   const { t } = useTranslation();
   const positionTable = usePositionTable();
+  const familiarity = useFamiliarity();
   const [selectedStarterId, setSelectedStarterId] = useState<string | null>(null);
   const [isAutoSelecting, setIsAutoSelecting] = useState(false);
   const [activeTab, setActiveTab] = useState<"team" | "opponent">("team");
@@ -93,6 +90,12 @@ export default function PreMatchSetup({
   const userTeam = userSide === "Home" ? homeTeam : awayTeam;
   const oppTeam = userSide === "Home" ? awayTeam : homeTeam;
   const userSetPieces = userSide === "Home" ? snapshot.home_set_pieces : snapshot.away_set_pieces;
+  const userStarterIds = userTeam.players.map((player) => player.id);
+  const autoSetPieces = useAutoSetPieces(userStarterIds, gameState);
+  const [userSlotPositions, oppSlotPositions] =
+    userSide === "Home"
+      ? [snapshot.home_slot_positions, snapshot.away_slot_positions]
+      : [snapshot.away_slot_positions, snapshot.home_slot_positions];
 
   const homeFullTeam = gameState.teams.find((t) => t.id === homeTeam.id);
   const awayFullTeam = gameState.teams.find((t) => t.id === awayTeam.id);
@@ -131,21 +134,12 @@ export default function PreMatchSetup({
     focused = false,
   ) => {
     const sp = storeById.get(player.id);
-    // With a granular slot (slot-aligned pitch), grade fit exactly like the
-    // tactics board; otherwise fall back to the coarse group comparison.
-    const fit: PitchFitTone = !sp
-      ? "exact"
-      : slotPosition
-        ? isPlayerExactForSlot(sp, slotPosition)
-          ? "exact"
-          : isPlayerOutOfPosition(sp, slotPosition, positionTable)
-            ? "out"
-            : "adapted"
-        : // Until the table arrives every group is unknown and would read as out of position.
-          !positionTable.loaded || positionTable.groupOf(naturalPositionOf(sp)) === player.position
-          ? "exact"
-          : "out";
     const displayPosition = slotPosition ?? player.position;
+    // The backend's grade, as on the tactics board; until it arrives there is no verdict to draw.
+    const grade = sp
+      ? getSquadTacticalFit(sp, displayPosition, positionTable, familiarity)
+      : "natural";
+    const fit: PitchFitTone = grade === "natural" ? "exact" : (grade ?? "empty");
     return (
       <div
         className={`${isSelected ? CONTRAST_TOKEN : ""} flex w-24 flex-col items-center gap-0.5 rounded-xl px-1 py-1 ${
@@ -241,7 +235,6 @@ export default function PreMatchSetup({
       )
     : t("match.matchDay");
 
-  const allSquadPlayers = knownPlayers(gameState.players.filter((p) => p.team_id === userTeam.id));
   const userBench = userSide === "Home" ? (snapshot.home_bench ?? []) : (snapshot.away_bench ?? []);
 
   const formationNeeds = parseFormationNeeds(userTeam.formation);
@@ -307,55 +300,9 @@ export default function PreMatchSetup({
   };
 
   const handleAutoSelect = async () => {
-    if (!positionTable.loaded) return;
     setIsAutoSelecting(true);
     try {
-      const pool = [...userTeam.players, ...userBench];
-      const idealIds = new Set<string>();
-
-      for (const pos of positionTable.lines()) {
-        const candidates = pool
-          .filter((p) => p.position === pos)
-          .sort((a, b) => b.ovr * (b.condition / 100) - a.ovr * (a.condition / 100));
-        const needed = formationNeeds[pos] ?? 0;
-        for (let i = 0; i < Math.min(needed, candidates.length); i++) {
-          idealIds.add(candidates[i].id);
-        }
-      }
-
-      if (idealIds.size < 11) {
-        const rest = pool
-          .filter((p) => !idealIds.has(p.id))
-          .sort((a, b) => b.ovr * (b.condition / 100) - a.ovr * (a.condition / 100));
-        for (const p of rest) {
-          if (idealIds.size >= 11) break;
-          idealIds.add(p.id);
-        }
-      }
-
-      const currentIds = new Set(userTeam.players.map((p) => p.id));
-      const toAdd = [...idealIds].filter((id) => !currentIds.has(id));
-      const toRemove = [...currentIds].filter((id) => !idealIds.has(id));
-
-      let snap: MatchSnapshot | null = null;
-      // Every swap belongs to the career the manager asked in; read it once, not per swap.
-      const careerToken = currentCareerToken();
-      for (let i = 0; i < Math.min(toAdd.length, toRemove.length); i++) {
-        snap = await invokeForCareer<MatchSnapshot>(
-          "apply_match_command",
-          {
-            command: {
-              PreMatchSwap: {
-                side: userSide,
-                player_off_id: toRemove[i],
-                player_on_id: toAdd[i],
-              },
-            },
-          },
-          careerToken,
-        );
-      }
-      if (snap) onUpdateSnapshot(snap);
+      onUpdateSnapshot(await autoSelectMatchEleven());
     } catch (err) {
       console.error("Auto-select failed:", err);
     } finally {
@@ -366,32 +313,14 @@ export default function PreMatchSetup({
 
   const handleAutoSelectSetPieces = async () => {
     try {
-      const ids = userTeam.players.map((p) => p.id);
-      const result = await invoke<{
-        captain: string | null;
-        penalty_taker: string | null;
-        free_kick_taker: string | null;
-        corner_taker: string | null;
-      }>("auto_select_set_pieces", { playerIds: ids });
-      if (result.captain) await handleSetPieceTaker("captain", result.captain);
-      if (result.penalty_taker) await handleSetPieceTaker("penalty", result.penalty_taker);
-      if (result.free_kick_taker) await handleSetPieceTaker("freekick", result.free_kick_taker);
-      if (result.corner_taker) await handleSetPieceTaker("corner", result.corner_taker);
+      const picks = await autoSelectSetPieces(userStarterIds);
+      if (picks.captain) await handleSetPieceTaker("captain", picks.captain);
+      if (picks.penalty_taker) await handleSetPieceTaker("penalty", picks.penalty_taker);
+      if (picks.free_kick_taker) await handleSetPieceTaker("freekick", picks.free_kick_taker);
+      if (picks.corner_taker) await handleSetPieceTaker("corner", picks.corner_taker);
     } catch (err) {
       console.error("Auto-select set pieces failed:", err);
     }
-  };
-
-  const sortedForRole = (role: string) => {
-    const allowGk = role === "captain";
-    return userTeam.players
-      .filter((p) => allowGk || p.position !== "Goalkeeper")
-      .map((p) => {
-        const fullData = allSquadPlayers.find((sp) => sp.id === p.id);
-        const score = fullData ? getSetPieceStats(role, fullData).score : 0;
-        return { id: p.id, name: p.name, score };
-      })
-      .sort((a, b) => b.score - a.score);
   };
 
   const positions = positionTable.lines();
@@ -413,7 +342,7 @@ export default function PreMatchSetup({
         </button>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        {setPieceItems.map(({ role, label, Icon, current }) => (
+        {setPieceItems.map(({ role, label, Icon, current, ranking }) => (
           <div key={role}>
             <label className="mb-1.5 flex items-center gap-1 text-[10px] font-heading uppercase tracking-widest text-gray-500 dark:text-gray-400">
               <Icon className="h-3 w-3" />
@@ -427,7 +356,7 @@ export default function PreMatchSetup({
               aria-label={label}
             >
               <option value="">—</option>
-              {sortedForRole(role).map((p) => (
+              {inRankedOrder(userTeam.players, ranking).map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
@@ -495,6 +424,7 @@ export default function PreMatchSetup({
         <FormationPitch
           formation={userTeam.formation}
           players={userTeam.players}
+          slotPositions={userSlotPositions}
           selectedId={selectedStarterId}
           onPlayerClick={(id) => setSelectedStarterId(id === selectedStarterId ? null : id)}
           renderToken={(p, { isSelected, slotPosition, descriptionId, focused }) =>
@@ -535,6 +465,7 @@ export default function PreMatchSetup({
           <FormationPitch
             formation={oppTeam.formation}
             players={oppTeam.players}
+            slotPositions={oppSlotPositions}
             renderToken={(p, { slotPosition }) => renderOppToken(p, slotPosition)}
             className="aspect-[5/7] h-full max-h-full w-auto max-w-full"
           />
@@ -615,24 +546,28 @@ export default function PreMatchSetup({
       label: t("match.captain"),
       Icon: Crown,
       current: userSetPieces.captain,
+      ranking: autoSetPieces?.captain_ranking,
     },
     {
       role: "penalty",
       label: t("match.penaltyTaker"),
       Icon: CircleDot,
       current: userSetPieces.penalty_taker,
+      ranking: autoSetPieces?.penalty_ranking,
     },
     {
       role: "freekick",
       label: t("match.freeKickTaker"),
       Icon: Footprints,
       current: userSetPieces.free_kick_taker,
+      ranking: autoSetPieces?.free_kick_ranking,
     },
     {
       role: "corner",
       label: t("match.cornerTaker"),
       Icon: CornerDownRight,
       current: userSetPieces.corner_taker,
+      ranking: autoSetPieces?.corner_ranking,
     },
   ];
 

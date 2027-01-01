@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type GameStateData, useGameStore } from "../store/gameStore";
 import {
+  autoSelectMatchEleven,
   getLiveMatchUserSide,
   getLivePlayerStatus,
   getMatchSnapshot,
@@ -33,6 +34,20 @@ describe("liveMatchService", () => {
 
     await expect(stepLiveMatch(1)).resolves.toBe(results);
     expect(mockedInvoke).toHaveBeenCalledWith("step_live_match", { minutes: 1, careerToken: 42 });
+  });
+
+  /**
+   * Given a match waiting at kick-off in the career installed with token 42
+   * When the screen asks for the best eleven
+   * Then the backend picks it, for that career, and its snapshot comes back.
+   */
+  it("has the backend field the best eleven, for the career on screen", async () => {
+    useGameStore.setState({ gameState: { career_token: 42 } as unknown as GameStateData });
+    const snapshot = { phase: "PreKickOff" };
+    mockedInvoke.mockResolvedValueOnce(snapshot);
+
+    await expect(autoSelectMatchEleven()).resolves.toBe(snapshot);
+    expect(mockedInvoke).toHaveBeenCalledWith("auto_select_match_eleven", { careerToken: 42 });
   });
 
   /**

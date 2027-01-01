@@ -7,9 +7,9 @@ use crate::custom_tactics::INVALID_FORMATION_ERROR;
 use crate::player_rating::{formation_slots, parse_formation, team_slots_for};
 use crate::turn::MatchInjuries;
 use crate::turn::matchday_lookups::{MatchdayLookups, SquadsAtKickOff};
-pub use crate::turn::squad::auto_select_set_pieces;
+pub use crate::turn::squad::{AutoSetPieces, RankedTaker, auto_select_set_pieces};
 use crate::turn::squad::{
-    admitted_roles_for_slots, build_team_with_bench_from, domain_to_engine_role,
+    admitted_roles_for_slots, best_eleven_for, build_team_with_bench_from, domain_to_engine_role,
     domain_to_engine_tactics, engine_line, line_familiarity, morale_factor, set_piece_takers_among,
     slot_admits_engine_role, slot_at_simulated_line,
 };
@@ -26,8 +26,8 @@ use domain::player::{Player, Position as DomainPosition};
 use domain::team::{MatchRoles, PlayerRole as DomainPlayerRole};
 use engine::ai::{self, AiPersonality, AiProfile};
 use engine::{
-    EventType, IncidentKind, LiveMatchState, MatchCommand, MatchConfig, MatchEvent, MatchIncident,
-    MatchPhase, MatchReport, MatchSnapshot, MinuteResult, Side, TeamData,
+    EventType, FieldedPlayer, IncidentKind, LiveMatchState, MatchCommand, MatchConfig, MatchEvent,
+    MatchIncident, MatchPhase, MatchReport, MatchSnapshot, MinuteResult, Side, TeamData,
 };
 
 const LIVE_MATCH_NO_LEAGUE_ERROR: &str = "be.error.liveMatch.noLeague";
@@ -72,39 +72,39 @@ fn apply_saved_match_roles(
     side: Side,
     match_roles: &MatchRoles,
     starter_ids: &[String],
-    auto_selection: (
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-    ),
+    auto_selection: AutoSetPieces,
 ) {
     let starter_id_set = starter_ids.iter().cloned().collect::<HashSet<_>>();
-    let (auto_captain, auto_penalty, auto_free_kick, auto_corner) = auto_selection;
 
-    if let Some(player_id) =
-        resolve_match_role_assignment(&match_roles.captain, &starter_id_set, auto_captain)
-    {
+    if let Some(player_id) = resolve_match_role_assignment(
+        &match_roles.captain,
+        &starter_id_set,
+        auto_selection.captain,
+    ) {
         let _ = match_state.apply_command(MatchCommand::SetCaptain { side, player_id });
     }
 
-    if let Some(player_id) =
-        resolve_match_role_assignment(&match_roles.penalty_taker, &starter_id_set, auto_penalty)
-    {
+    if let Some(player_id) = resolve_match_role_assignment(
+        &match_roles.penalty_taker,
+        &starter_id_set,
+        auto_selection.penalty_taker,
+    ) {
         let _ = match_state.apply_command(MatchCommand::SetPenaltyTaker { side, player_id });
     }
 
     if let Some(player_id) = resolve_match_role_assignment(
         &match_roles.free_kick_taker,
         &starter_id_set,
-        auto_free_kick,
+        auto_selection.free_kick_taker,
     ) {
         let _ = match_state.apply_command(MatchCommand::SetFreeKickTaker { side, player_id });
     }
 
-    if let Some(player_id) =
-        resolve_match_role_assignment(&match_roles.corner_taker, &starter_id_set, auto_corner)
-    {
+    if let Some(player_id) = resolve_match_role_assignment(
+        &match_roles.corner_taker,
+        &starter_id_set,
+        auto_selection.corner_taker,
+    ) {
         let _ = match_state.apply_command(MatchCommand::SetCornerTaker { side, player_id });
     }
 }
@@ -340,11 +340,13 @@ impl LiveMatchSession {
         Ok(results)
     }
 
-    /// The match as the user may see it. Of the shootout orders, only the user's own side's is
-    /// filled in: the opponent's stays hidden until each kick is taken, and a match between two
-    /// other clubs shows neither.
+    /// The match as the user may see it, with the position each starter plays. Of the shootout
+    /// orders, only the user's own side's is filled in: the opponent's stays hidden until each kick
+    /// is taken, and a match between two other clubs shows neither.
     pub fn snapshot(&self) -> MatchSnapshot {
         let mut snapshot = self.match_state.snapshot();
+        snapshot.home_slot_positions = self.slot_position_names(Side::Home);
+        snapshot.away_slot_positions = self.slot_position_names(Side::Away);
         if let (Some(shootout), Some(side)) = (snapshot.penalty_shootout.as_mut(), self.user_side) {
             let own_order = self.match_state.shootout_order(side);
             match side {
@@ -454,6 +456,21 @@ impl LiveMatchSession {
         Some(slot_at_simulated_line(&slot, team.players[index].position))
     }
 
+    /// The name of the position each of `side`'s eleven plays, by player id: `slot_of` for all.
+    fn slot_position_names(&self, side: Side) -> HashMap<String, String> {
+        let slots = self.slots_of(side);
+        self.match_state
+            .team(side)
+            .players
+            .iter()
+            .zip(&slots)
+            .map(|(player, slot)| {
+                let position = slot_at_simulated_line(slot, player.position);
+                (player.id.clone(), format!("{position:?}"))
+            })
+            .collect()
+    }
+
     /// After a swap before kick-off, the newcomer plays at the familiarity of the slot he took,
     /// and the player he replaced, now on the bench, at his best in each line, as any bench
     /// player does. The engine cannot work either out: it knows lines, not slots. A change of
@@ -465,26 +482,75 @@ impl LiveMatchSession {
         on: &str,
         slot: Option<&DomainPosition>,
     ) {
-        for (player_id, slot) in [(on, slot), (off, None)] {
-            let Some(player) = self.squad_players.get(player_id) else {
-                continue;
-            };
-            let familiarity = line_familiarity(player, slot);
-            if !self
-                .match_state
-                .set_line_familiarity(side, player_id, familiarity)
-            {
-                log::warn!("[live_match] pre-match swap: {player_id} is not in the match");
-            }
-        }
-        if let Some(player) = self.squad_players.get(off) {
-            self.match_state
-                .set_bench_position(side, off, engine_line(&player.natural_position));
-        }
-        self.refit_intended_role_on_the_bench(side, off);
+        self.refit_familiarity(side, on, slot);
+        self.refit_on_the_bench(side, off);
         if let Some(slot) = slot {
             self.refit_swapped_in_role(side, on, slot);
         }
+    }
+
+    /// `player_id` plays at the familiarity of `slot`, or at his best in each line with none.
+    fn refit_familiarity(&mut self, side: Side, player_id: &str, slot: Option<&DomainPosition>) {
+        let Some(player) = self.squad_players.get(player_id) else {
+            return;
+        };
+        let familiarity = line_familiarity(player, slot);
+        if !self
+            .match_state
+            .set_line_familiarity(side, player_id, familiarity)
+        {
+            log::warn!("[live_match] before kick-off: {player_id} is not in the match");
+        }
+    }
+
+    /// A starter who has gone to the bench before kick-off waits there as any bench player does: at
+    /// his own position, at his best in each line, in the role meant for him.
+    fn refit_on_the_bench(&mut self, side: Side, player_id: &str) {
+        self.refit_familiarity(side, player_id, None);
+        if let Some(player) = self.squad_players.get(player_id) {
+            let line = engine_line(&player.natural_position);
+            self.match_state.set_bench_position(side, player_id, line);
+        }
+        self.refit_intended_role_on_the_bench(side, player_id);
+    }
+
+    /// The user's side fields the eleven the match-day rule picks for the slots it plays now, each
+    /// in his slot, as kick-off would with no eleven saved. `players` are the club's (or everyone)
+    /// as the game has them now, so only who may play today is picked, and only from those already in
+    /// the match. Refused, with nothing changed, once the match has kicked off.
+    pub fn field_best_eleven_before_kick_off(&mut self, players: &[Player]) -> Result<(), String> {
+        let side = self.user_side.ok_or_else(|| NOT_YOUR_SIDE.to_string())?;
+        let slots = self.slots_of(side);
+        let starters = starter_ids(self.match_state.team(side));
+        let in_the_match: HashSet<&str> = self
+            .match_state
+            .bench(side)
+            .iter()
+            .map(|player| player.id.as_str())
+            .chain(starters.iter().map(String::as_str))
+            .collect();
+        let team_id = &self.match_state.team(side).id;
+        let club = crate::match_day_eligibility::club_players(players, team_id);
+        let eleven: Vec<FieldedPlayer> =
+            best_eleven_for(&club, &slots, |id| in_the_match.contains(id))
+                .into_iter()
+                .zip(&slots)
+                .map(|(player, slot)| FieldedPlayer {
+                    player_id: player.id.clone(),
+                    line: engine_line(slot),
+                    is_a_goalkeeper: player.natural_position == DomainPosition::Goalkeeper,
+                })
+                .collect();
+        self.match_state.field_before_kick_off(side, &eleven)?;
+        for player_id in starters {
+            if eleven.iter().all(|fielded| fielded.player_id != player_id) {
+                self.refit_on_the_bench(side, &player_id);
+            }
+        }
+        self.sync_slot_roles(side);
+        self.normalize_formation_roles(side);
+        self.refit_formation_change(side);
+        Ok(())
     }
 
     /// The newcomer plays his intended role when the new slot admits it.
@@ -2223,7 +2289,7 @@ mod tests {
         };
         use crate::turn::squad::line_familiarity;
         use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League};
-        use domain::player::Position;
+        use domain::player::{Injury, Position};
         use engine::{MatchCommand, Side};
 
         /// The entry of `line_familiarity` the midfield reads.
@@ -2330,6 +2396,207 @@ mod tests {
                 (in_the_slot - OUT_OF_POSITION).abs() < 1e-12,
                 "{in_the_slot}"
             );
+        }
+
+        /// The user's match, whose manager has his left centre midfielder (slot 6) play as a
+        /// defensive midfielder.
+        fn with_a_moved_midfielder() -> Game {
+            let mut game = the_users_league_match();
+            let mut slots = formation_slots("4-4-2");
+            slots[6] = Position::DefensiveMidfielder;
+            game.teams[0].slot_positions = slots;
+            game
+        }
+
+        /// Given a match of a manager who moved a centre midfielder to defensive midfield
+        /// When it waits at kick-off, and when somebody comes on for that player in play
+        /// Then the snapshot has him, and then his substitute, as a defensive midfielder
+        #[test]
+        fn the_snapshot_names_a_moved_slot_before_the_match_and_after_a_substitution() {
+            let mut game = with_a_moved_midfielder();
+            let mut session = waiting_at_kick_off(&mut game);
+
+            let waiting = session.snapshot().home_slot_positions;
+            assert_eq!(waiting["user-xi6"], "DefensiveMidfielder");
+            assert_eq!(waiting["user-xi7"], "CentralMidfielder");
+            assert_eq!(waiting.len(), 11);
+
+            session.step().expect("the match kicks off");
+            session
+                .apply_command(MatchCommand::Substitute {
+                    side: Side::Home,
+                    player_off_id: "user-xi6".to_string(),
+                    player_on_id: "user-full-back".to_string(),
+                })
+                .expect("the substitution is valid");
+
+            let in_play = session.snapshot().home_slot_positions;
+            assert_eq!(in_play["user-full-back"], "DefensiveMidfielder");
+            assert!(!in_play.contains_key("user-xi6"));
+        }
+
+        /// Given the same match in play
+        /// When the manager changes to a 4-3-3 and back to the 4-4-2
+        /// Then each time every starter plays his slot of the new shape, and the move is gone
+        #[test]
+        fn the_snapshot_names_the_new_shapes_slots_after_a_change_in_play() {
+            let mut game = with_a_moved_midfielder();
+            let mut session = waiting_at_kick_off(&mut game);
+            session.step().expect("the match kicks off");
+
+            for shape in ["4-3-3", "4-4-2"] {
+                session
+                    .apply_command(MatchCommand::ChangeFormation {
+                        side: Side::Home,
+                        formation: shape.to_string(),
+                    })
+                    .expect("the shape is valid");
+
+                let snapshot = session.snapshot();
+                for (starter, slot) in snapshot
+                    .home_team
+                    .players
+                    .iter()
+                    .zip(formation_slots(shape))
+                {
+                    assert_eq!(
+                        snapshot.home_slot_positions[&starter.id],
+                        format!("{slot:?}"),
+                        "{} in the {shape}",
+                        starter.id
+                    );
+                }
+            }
+        }
+
+        /// Given an opponent whose club still holds a move from a manager who has left
+        /// When the match waits at kick-off
+        /// Then the snapshot has the opponent in its formation's own slots, which are what it plays
+        #[test]
+        fn the_snapshot_names_the_slots_the_opponent_plays() {
+            let mut game = the_users_league_match();
+            let mut slots = formation_slots("4-4-2");
+            slots[6] = Position::DefensiveMidfielder;
+            game.teams[1].slot_positions = slots;
+
+            let snapshot = waiting_at_kick_off(&mut game).snapshot();
+
+            let sixth = &snapshot.away_team.players[6].id;
+            assert_eq!(snapshot.away_slot_positions[sixth], "CentralMidfielder");
+            assert_eq!(snapshot.away_slot_positions.len(), 11);
+        }
+
+        /// The home eleven's ids, slot by slot.
+        fn home_eleven(session: &LiveMatchSession) -> Vec<String> {
+            super::super::starter_ids(session.match_state.team(Side::Home))
+        }
+
+        /// `game`'s match waiting at kick-off, after the manager asked for the best eleven.
+        fn with_the_best_eleven(game: &mut Game) -> LiveMatchSession {
+            let mut session = waiting_at_kick_off(game);
+            session
+                .field_best_eleven_before_kick_off(&game.players)
+                .expect("the eleven can be fielded");
+            session
+        }
+
+        /// Given a squad with four centre-backs better than both full-backs, and a saved eleven with
+        ///       two of its players in each other's slot
+        /// When the manager asks for the best eleven before the match
+        /// Then the full-backs keep their slots, two of the centre-backs come in, and the side is
+        ///      the one a club with no saved eleven kicks off with, slot by slot
+        #[test]
+        fn the_best_eleven_is_the_one_kick_off_picks_with_each_man_in_his_slot() {
+            let mut game = the_users_league_match();
+            for index in 0..4 {
+                let id = format!("user-stopper{index}");
+                game.players
+                    .push(rated_player(&id, "user", Position::CenterBack, 70));
+            }
+            let mut nobody_saved = game.clone();
+            nobody_saved.teams[0].starting_xi_ids.clear();
+            let kicked_off = home_eleven(&waiting_at_kick_off(&mut nobody_saved));
+            game.teams[0].starting_xi_ids.swap(5, 9);
+
+            let eleven = home_eleven(&with_the_best_eleven(&mut game));
+
+            assert_eq!(eleven, kicked_off);
+            assert_eq!(eleven[1], "user-xi1", "the left-back");
+            assert_eq!(eleven[4], "user-xi4", "the right-back");
+            assert!(eleven[2].starts_with("user-stopper"), "{}", eleven[2]);
+            assert!(eleven[3].starts_with("user-stopper"), "{}", eleven[3]);
+        }
+
+        /// Given a manager who moved a centre midfielder's slot to defensive midfield, with a
+        ///       natural of that position on the bench
+        /// When he asks for the best eleven before the match
+        /// Then the natural plays the moved slot at his full figure, and the man he replaced waits
+        ///      on the bench as a midfielder at his best in every line
+        #[test]
+        fn the_best_eleven_fills_a_moved_slot_as_it_was_moved() {
+            let mut game = with_a_moved_midfielder();
+            let holder = rated_player("user-holder", "user", Position::DefensiveMidfielder, 65);
+            game.players.push(holder);
+
+            let session = with_the_best_eleven(&mut game);
+
+            assert_eq!(home_eleven(&session)[6], "user-holder");
+            let positions = session.snapshot().home_slot_positions;
+            assert_eq!(positions["user-holder"], "DefensiveMidfielder");
+            let familiarity = familiarity(&session);
+            assert!((familiarity["user-holder"][MIDFIELD] - 1.0).abs() < 1e-12);
+            let benched = session
+                .match_state
+                .bench(Side::Home)
+                .iter()
+                .find(|player| player.id == "user-xi6")
+                .expect("the centre midfielder left out is on the bench");
+            assert_eq!(benched.position, engine::Position::Midfielder);
+            assert!((benched.line_familiarity[MIDFIELD] - 1.0).abs() < 1e-12);
+        }
+
+        /// Given a match waiting at kick-off, and its left-back hurt since it was set up
+        /// When the manager asks for the best eleven
+        /// Then the left-back is not in it: only who may play today is picked
+        #[test]
+        fn the_best_eleven_leaves_out_who_may_not_play_today() {
+            let mut game = the_users_league_match();
+            let mut session = waiting_at_kick_off(&mut game);
+            let left_back = game.players.iter_mut().find(|p| p.id == "user-xi1");
+            left_back.expect("the left-back is at the club").injury = Some(Injury {
+                name: "knock".to_string(),
+                days_remaining: 5,
+            });
+
+            session
+                .field_best_eleven_before_kick_off(&game.players)
+                .expect("the eleven can be fielded");
+
+            let eleven = home_eleven(&session);
+            assert_eq!(eleven.len(), 11);
+            assert!(!eleven.contains(&"user-xi1".to_string()));
+        }
+
+        /// Given a match that has kicked off
+        /// When the manager asks for the best eleven
+        /// Then it is refused and the same men play on
+        #[test]
+        fn the_best_eleven_is_refused_once_the_match_has_kicked_off() {
+            let mut game = the_users_league_match();
+            game.teams[0].starting_xi_ids.swap(5, 9);
+            let mut session = waiting_at_kick_off(&mut game);
+            session.step().expect("the match kicks off");
+            let before = home_eleven(&session);
+
+            let refused = session
+                .field_best_eleven_before_kick_off(&game.players)
+                .err();
+
+            assert_eq!(
+                refused.as_deref(),
+                Some("be.error.liveMatch.preMatchSwapTooLate")
+            );
+            assert_eq!(home_eleven(&session), before);
         }
 
         /// Given a match waiting at kick-off in a 4-4-2

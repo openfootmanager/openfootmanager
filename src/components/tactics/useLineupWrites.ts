@@ -1,6 +1,7 @@
 import type { GameStateData, PlayerData, TeamMatchRolesData } from "../../store/gameStore";
 import {
   applyTacticPreset,
+  benchStarter,
   setFormation,
   setPlayStyle,
   setSlotPosition,
@@ -47,6 +48,20 @@ export function useLineupWrites({
     } catch (error) {
       setPendingStartingXiIds(null);
       console.error("Failed to set starting XI:", error);
+      onWriteError(error);
+      return false;
+    }
+  }
+
+  /** A starter sent to the bench: the backend picks who takes his slot, so nothing is shown before. */
+  async function handleBenchStarter(playerId: string): Promise<boolean> {
+    if (!canGradeLineup) return false;
+    try {
+      const updated = await benchStarter(playerId);
+      onGameUpdate(updated);
+      return true;
+    } catch (error) {
+      console.error("Failed to bench a starter:", error);
       onWriteError(error);
       return false;
     }
@@ -136,6 +151,7 @@ export function useLineupWrites({
 
   return {
     persistStartingXI,
+    handleBenchStarter,
     handleFormationChange,
     handleSlotPositionChange,
     handlePlayStyleChange,

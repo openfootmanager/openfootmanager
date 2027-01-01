@@ -513,7 +513,7 @@ The `ofm_core/turn/` bridge is the only place the conversion is allowed to live 
 
 For live matches, `live_match_manager.rs` provides:
 - **`create_live_match()`** — builds a `LiveMatchSession` from the current game state, using the same `turn/squad.rs` builder and keeping the bench for substitutions
-- **`LiveMatchSession`** — wraps `LiveMatchState` with an RNG, AI profiles for both sides, and metadata. Provides `step()`, `step_many()`, `run_to_completion()`, `snapshot()`, and `apply_command()` methods.
+- **`LiveMatchSession`** — wraps `LiveMatchState` with an RNG, AI profiles for both sides, and metadata. Provides `step()`, `step_many()`, `run_to_completion()`, `snapshot()`, and `apply_command()` methods. Its snapshot also says which position each starter of both sides plays (`home_slot_positions`, `away_slot_positions`): the slot he stands in, moved where his manager moved it. The engine knows only lines, so the session fills these in, and the match screens name positions from them.
 
 ---
 

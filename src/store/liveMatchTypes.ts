@@ -158,6 +158,12 @@ export interface MatchSnapshot {
    */
   home_admitted_roles?: Record<string, PlayerRole[]>;
   away_admitted_roles?: Record<string, PlayerRole[]>;
+  /**
+   * The position each starter plays, by player id: his slot's, moved where his manager moved it. The
+   * formation alone does not say it, so a screen names a starter's position from here.
+   */
+  home_slot_positions?: Record<string, string>;
+  away_slot_positions?: Record<string, string>;
   /** The side has to put somebody in goal first: the engine refuses to play on without it. */
   home_needs_keeper?: boolean;
   away_needs_keeper?: boolean;
