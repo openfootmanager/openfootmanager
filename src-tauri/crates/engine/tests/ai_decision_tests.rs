@@ -622,6 +622,51 @@ fn a_side_whose_goalkeeper_is_sent_off_puts_another_one_in_goal() {
     );
 }
 
+/// Given a side the computer takes over with a defender in goal for a keeper sent off,
+/// When the computer is asked what to do, with a reserve keeper on the bench, or without one,
+/// Then it brings the reserve on for somebody else, or leaves the defender in goal.
+#[test]
+fn a_reserve_goalkeeper_relieves_the_outfielder_in_goal() {
+    for has_a_reserve in [true, false] {
+        let mut reserves = bench("home", 55);
+        reserves.retain(|player| has_a_reserve || player.position != Position::Goalkeeper);
+        let mut state = LiveMatchState::new(
+            team("home", eleven("home", 60, 100)),
+            team("away", eleven("away", 60, 100)),
+            MatchConfig::default(),
+            reserves,
+            bench("away", 55),
+            false,
+        );
+        let mut rng = StdRng::seed_from_u64(4);
+        state.step_minute(&mut rng).unwrap(); // kick off
+        state.step_minute(&mut rng).unwrap();
+        state.test_send_off("home_gk");
+        let defender = state.team(Side::Home).players[1].id.clone();
+        state
+            .apply_command(MatchCommand::PutInGoal {
+                side: Side::Home,
+                player_id: defender.clone(),
+            })
+            .unwrap();
+
+        let manager = profile(50, AiPersonality::Pragmatist);
+        for cmd in ai_decide(&state, Side::Home, &manager, &mut rng) {
+            state.apply_command(cmd).unwrap();
+        }
+
+        let team = state.team(Side::Home);
+        let in_goal = team
+            .players
+            .iter()
+            .find(|player| player.position == Position::Goalkeeper)
+            .unwrap();
+        assert_eq!(in_goal.id != defender, has_a_reserve);
+        let still_on = team.players.iter().any(|player| player.id == defender);
+        assert!(still_on, "the defender is still on the pitch");
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Who comes off
 // ---------------------------------------------------------------------------

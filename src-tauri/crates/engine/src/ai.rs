@@ -181,11 +181,16 @@ pub fn ai_decide<R: Rng>(
 
     let taking_stock = takes_stock(&obs, profile);
 
-    if !obs.keeper_on_pitch {
-        // Nobody in goal is not a decision, it is an emergency, and it does not wait for a
-        // checkpoint or for anything else he might do with a substitution.
-        let reserve = bring_on_a_keeper(&obs, profile, rng);
-        commands.extend(reserve.or_else(|| match_state.order_a_stand_in(side)));
+    // No goalkeeper in goal is not a decision, it is an emergency, and it does not wait for a
+    // checkpoint or for anything else he might do with a substitution. An outfielder is ordered in
+    // only when nobody is there.
+    let for_the_goal = if obs.goalkeeper_in_goal {
+        None
+    } else {
+        bring_on_a_keeper(&obs, profile, rng).or_else(|| match_state.order_a_stand_in(side))
+    };
+    if for_the_goal.is_some() {
+        commands.extend(for_the_goal);
     } else if obs.subs_made < obs.max_subs
         && let Some(sub_cmd) = consider_substitution(&obs, profile, taking_stock, rng)
     {
@@ -260,12 +265,13 @@ fn chasing(obs: &AiObservation<'_>) -> bool {
     obs.goal_diff <= -2 || (obs.goal_diff == -1 && obs.minute >= CHASE_ONE_GOAL_FROM)
 }
 
-/// There is no goalkeeper left on the pitch: the reserve comes on, while the side can still make
+/// There is no goalkeeper in goal: the reserve comes on, while the side can still make
 /// a substitution and has one on the bench.
 ///
 /// Whoever is already off injured makes way first, the keeper before anyone: it costs the side
 /// nobody. Otherwise who makes way is the same question as anywhere else, asked of a shorter
-/// list: a side down to ten and without a keeper is not taking a defender off.
+/// list: a side down to ten and without a keeper is not taking a defender off. An outfielder standing in
+/// goal goes back to the place he left, so he is not the one.
 fn bring_on_a_keeper<R: Rng>(
     obs: &AiObservation<'_>,
     profile: &AiProfile,

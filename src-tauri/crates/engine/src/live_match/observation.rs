@@ -55,9 +55,9 @@ pub(crate) struct AiObservation<'a> {
     pub(crate) dismissal_this_minute: bool,
     /// One of this side's own players went off injured this minute.
     pub(crate) injured_off_this_minute: bool,
-    /// Whether this side still has a goalkeeper on the pitch — see
-    /// `LiveMatchState::keeper_on_the_pitch`, which is what answers it.
-    pub(crate) keeper_on_pitch: bool,
+    /// Whether a goalkeeper is in goal for this side: not with nobody there, nor with an outfielder
+    /// standing in.
+    pub(crate) goalkeeper_in_goal: bool,
     /// Live per-minute condition, which is not what `TeamData` carries: the
     /// stored value is what the player started with.
     conditions: &'a HashMap<String, f64>,
@@ -178,7 +178,9 @@ impl LiveMatchState {
             off_the_pitch: &self.off_the_pitch,
             injured_off: &self.injured_off,
             substitutions: &self.substitutions,
-            keeper_on_pitch: self.keeper_on_the_pitch(side).is_some(),
+            goalkeeper_in_goal: self
+                .keeper_on_the_pitch(side)
+                .is_some_and(|keeper| !self.is_a_stand_in(&keeper.id)),
             pressure_ticks: self
                 .recent_zones
                 .iter()

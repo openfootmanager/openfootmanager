@@ -398,9 +398,10 @@ starter crosses the line.
 ### What he decides
 
 **Substitutions** (one per evaluation, in this order):
-1. No goalkeeper on the pitch: a bench keeper comes on, for a player off injured if there is one
-   and otherwise for the most spent outfielder, forwards first. He goes in goal rather than into
-   the vacated slot. With no bench keeper or no substitution left, an outfielder goes in goal.
+1. Nobody in goal, or an outfielder standing in: a bench keeper comes on, for a player off injured
+   if there is one and otherwise for the most spent outfielder, forwards first. He goes in goal
+   rather than into the vacated slot. With no bench keeper or no substitution left, an outfielder
+   goes in goal if nobody is there.
 2. A player off injured: the best player on the bench for his line comes on, at once.
 3. Any starter below the fatigue threshold (55 − experience×10 from 75', 45 − experience×8 from
    60', otherwise 35) — replaced in kind.
