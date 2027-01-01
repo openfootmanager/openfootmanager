@@ -580,6 +580,16 @@ mod tests {
         );
     }
 
+    /// Given a historical world whose base year is too near the calendar's end, when a career opens
+    /// in it, then it is refused although the day it was saved on is an ordinary one.
+    #[test]
+    fn a_snapshot_day_does_not_excuse_a_base_year_past_the_last_start_year() {
+        assert_eq!(
+            clock_of_a_snapshot(3000, Some("2032-07-01T00:00:00Z")),
+            Err("be.error.createManager.invalidStartYear".to_string())
+        );
+    }
+
     /// Given a historical world saved on a day too near the calendar's end, when a career opens in
     /// it, then it is refused although its base year is an ordinary one.
     #[test]
