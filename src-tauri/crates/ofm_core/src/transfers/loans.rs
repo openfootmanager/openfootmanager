@@ -360,7 +360,11 @@ pub(crate) fn create_incoming_user_loan_offer_if_any(
             )
         })
         .filter_map(|player| loan_candidate(game, borrower, bill, player, current_date))
-        .max_by_key(|candidate| candidate.score);
+        .max_by(|left, right| {
+            left.score
+                .cmp(&right.score)
+                .then_with(|| right.player_id.cmp(&left.player_id))
+        });
 
     let candidate = candidate?;
     let candidate_player_id = candidate.player_id.clone();

@@ -582,6 +582,29 @@ mod tests {
         assert_eq!(crate::finances::calc_wages(&game, "team2"), 100_000);
     }
 
+    /// Given two equal players a borrower can afford,
+    /// when it picks a loan, then the lower id gets the offer, however the players are listed.
+    #[test]
+    fn of_two_equal_loan_targets_the_lower_id_gets_the_offer() {
+        let mut game = borrowing_club(50_000);
+        let mut another = game.players[0].clone();
+        another.id = "another".into();
+        game.players.push(another);
+        let mut reversed = game.clone();
+        reversed.players.reverse();
+
+        for mut game in [game, reversed] {
+            evaluate_transfer_market(&mut game);
+            let wanted: Vec<_> = game
+                .players
+                .iter()
+                .filter(|player| !player.loan_offers.is_empty())
+                .map(|player| player.id.as_str())
+                .collect();
+            assert_eq!(wanted, ["another"]);
+        }
+    }
+
     /// Given a costly first choice and a lower rated player whose share fits,
     /// when the borrower picks a loan, then the affordable player gets the offer.
     #[test]
