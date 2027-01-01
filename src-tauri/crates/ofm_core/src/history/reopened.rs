@@ -16,9 +16,7 @@ use std::collections::HashMap;
 /// row either: a season's end writes every player's under the season of the manager's own league.
 pub(crate) fn forget_seasons_still_open(game: &mut Game) {
     let mut first_open_season: HashMap<String, u32> = HashMap::new();
-    let mut season_of_league: HashMap<String, u32> = HashMap::new();
     for league in game.competitions.iter().filter(|c| is_ladder_table(c)) {
-        season_of_league.insert(league.id.clone(), league.season);
         for club in league_member_ids(league) {
             first_open_season
                 .entry(club.to_string())
@@ -49,11 +47,20 @@ pub(crate) fn forget_seasons_still_open(game: &mut Game) {
         }
     }
 
-    // An award across the whole world is not decided while any league of its season is open.
+    // Both halves share one set of player rows, even after the first half has rolled over.
+    let mut season_of_league = HashMap::new();
+    for league in game.competitions.iter().filter(|c| is_ladder_table(c)) {
+        let first = league_member_ids(league)
+            .into_iter()
+            .filter_map(|club| first_open_season.get(club).copied())
+            .min()
+            .unwrap_or(league.season);
+        season_of_league.insert(league.id.as_str(), first);
+    }
     let first_open_anywhere = season_of_league.values().min().copied();
     game.world_history.season_awards.retain(|record| {
         let first_open = match &record.competition_id {
-            Some(league) => season_of_league.get(league).copied(),
+            Some(league) => season_of_league.get(league.as_str()).copied(),
             None => first_open_anywhere,
         };
         first_open.is_none_or(|first| record.season < first)
@@ -119,6 +126,28 @@ mod tests {
         }
         game.competitions[0].season = 2031;
         game
+    }
+
+    /// Given the first half has moved to 2032 while the second still plays 2031,
+    /// when the clubs lose their 2031 rows, then the first half loses only its 2031 awards.
+    #[test]
+    fn the_first_half_loses_its_awards_when_the_second_half_reopens() {
+        let mut game = first_league_back_in_2031();
+        let mut opening = game.competitions[0].clone();
+        opening.id = "opening".into();
+        opening.season = 2032;
+        game.competitions.push(opening);
+        game.world_history
+            .record_season_awards(awards_of(Some("opening"), 2030));
+        game.world_history
+            .record_season_awards(awards_of(Some("opening"), 2031));
+
+        forget_seasons_still_open(&mut game);
+
+        let kept = &game.world_history.season_awards;
+        assert!(!kept.contains(&awards_of(Some("opening"), 2031)));
+        assert!(kept.contains(&awards_of(Some("opening"), 2030)));
+        assert!(kept.contains(&awards_of(Some("over"), 2031)));
     }
 
     /// Given a league set back into its season of 2031, and another whose next is 2032
