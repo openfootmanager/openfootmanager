@@ -841,7 +841,7 @@ fn deplete_match_stamina(
 mod tests {
     use super::*;
     use crate::{clock::GameClock, test_support::uniform_attributes};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::FixtureStatus;
     use domain::player::Position as DomainPosition;
     use domain::{
@@ -854,7 +854,7 @@ mod tests {
     use std::collections::HashMap;
 
     fn match_game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let mut manager = Manager::new(
             "manager".into(),
             "Test".into(),

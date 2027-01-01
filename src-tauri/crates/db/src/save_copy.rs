@@ -1484,7 +1484,7 @@ pub(crate) fn header_of(path: &Path) -> std::io::Result<Option<SqliteHeader>> {
 pub(crate) mod tests {
     use super::*;
     use crate::migrations::all_migrations;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
     use rusqlite::Connection;
@@ -1492,7 +1492,7 @@ pub(crate) mod tests {
     use std::time::SystemTime;
 
     pub(crate) fn career() -> Game {
-        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
         let mut manager = domain::manager::Manager::new(
             "mgr-user".to_string(),
             "Ada".to_string(),

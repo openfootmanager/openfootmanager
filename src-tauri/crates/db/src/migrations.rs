@@ -1161,7 +1161,7 @@ mod tests {
     /// checked against the generator and not against a hand-copied shape.
     fn generated_world_cup_rows() -> Vec<(String, String, String, String, i64)> {
         use domain::date::Day;
-        let clock = ofm_core::clock::GameClock::at(Day::from_ymd(2026, 6, 1).unwrap().noon());
+        let clock = ofm_core::clock::GameClock::new(Day::from_ymd(2026, 6, 1).unwrap().noon());
         let manager = domain::manager::Manager::new(
             "mgr".into(),
             "A".into(),

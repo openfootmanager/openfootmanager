@@ -529,7 +529,7 @@ mod tests {
         };
 
         let start: Moment = format!("{today}T00:00:00Z").parse().expect("valid date");
-        let clock = crate::clock::GameClock::new(start.into());
+        let clock = crate::clock::GameClock::new(start);
 
         let mut manager = Manager::new(
             "mgr-1".to_string(),
@@ -577,7 +577,7 @@ mod tests {
             FixtureStatus::Scheduled,
         )];
         let mut game = make_game(fixtures, "2024-02-29", "user-team");
-        game.clock.current_date = game.clock.today().noon().into();
+        game.clock.current_date = game.clock.today().noon();
         let query = ScheduleQuery {
             competition_id: "league-1".into(),
         };

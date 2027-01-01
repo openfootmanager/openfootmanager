@@ -600,12 +600,12 @@ use competitions::{
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{DateTime, TimeZone, Utc};
+    use domain::date::{Day, Moment};
     use domain::league::FixtureCompetition;
     use domain::manager::Manager;
 
-    pub(super) fn at(year: i32, month: u32, day: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(year, month, day, 12, 0, 0).unwrap()
+    pub(super) fn at(year: i32, month: u32, day: u32) -> Moment {
+        Day::from_ymd(year, month, day).unwrap().noon()
     }
 
     /// A competition of `kind` and `format` whose matches, all `matches`, stand as `statuses` say.
@@ -773,7 +773,7 @@ mod tests {
             "League",
             2026,
             &["away".into(), "user".into()],
-            at(2027, 5, 22).into(),
+            at(2027, 5, 22),
         );
         league.name_key = Some("league".into());
         for fixture in &mut league.fixtures {
@@ -937,7 +937,7 @@ mod tests {
         );
     }
 
-    pub(super) fn calendar_game(now: DateTime<Utc>) -> Game {
+    pub(super) fn calendar_game(now: Moment) -> Game {
         let manager = Manager::new(
             "mgr".into(),
             "A".into(),
@@ -1174,7 +1174,7 @@ mod tests {
         for (id, country) in [("alpha", "AR"), ("beta", "ENG")] {
             let clubs = ["a", "b", "c", "d"].map(|club| format!("{id}-{club}"));
             let opening = at(2027, 2, 20);
-            let mut league = crate::schedule::generate_league(id, 2026, &clubs, opening.into());
+            let mut league = crate::schedule::generate_league(id, 2026, &clubs, opening);
             league.id = id.into();
             league.country_id = Some(country.into());
             game.competitions.push(league);

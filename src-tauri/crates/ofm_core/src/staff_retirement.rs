@@ -223,7 +223,7 @@ mod tests {
 
     /// A world on 30 June 2030 with the clubs "mine" and "ai", whose player manages `users_club`.
     fn game_of(staff: Vec<Staff>, users_club: Option<&str>) -> Game {
-        let clock = GameClock::new(Day::from_ymd(2030, 6, 30).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2030, 6, 30).unwrap().noon());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Una".to_string(),

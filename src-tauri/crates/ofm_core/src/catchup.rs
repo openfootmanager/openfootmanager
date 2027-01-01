@@ -221,7 +221,6 @@ mod tests {
 
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{TimeZone, Utc};
     use domain::date::Day;
     use domain::league::StandingEntry;
     use domain::manager::Manager;
@@ -229,8 +228,9 @@ mod tests {
     fn game_on(date: &str) -> Game {
         let parts: Vec<u32> = date.split('-').map(|p| p.parse().unwrap()).collect();
         let clock = GameClock::new(
-            Utc.with_ymd_and_hms(parts[0] as i32, parts[1], parts[2], 12, 0, 0)
-                .unwrap(),
+            Day::from_ymd(parts[0] as i32, parts[1], parts[2])
+                .unwrap()
+                .noon(),
         );
         let manager = Manager::new(
             "mgr".to_string(),
@@ -1098,7 +1098,7 @@ mod tests {
     fn national_repair_has_no_stranded_fixture_before_the_minimum_date() {
         let date = Day::MIN;
         let mut game = game_with_two_national_squads("2030-09-01");
-        game.clock.current_date = date.midnight().into();
+        game.clock.current_date = date.midnight();
         game.national_teams[0].fixtures = vec![international_fixture(
             "minimum-day-friendly",
             &date.to_iso(),
@@ -1154,7 +1154,6 @@ mod judged_repair_tests {
     use crate::club_rating::{Availability, club_ovr};
     use crate::game::Game;
     use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
-    use chrono::{TimeZone, Utc};
     use domain::board::Settlement;
     use domain::date::Day;
     use domain::league::{ExpectedPoints, Fixture, FixtureStatus};
@@ -1170,12 +1169,12 @@ mod judged_repair_tests {
             .flat_map(|(club, rating)| natural_eleven(&format!("{club}-p"), club, rating))
             .collect();
         let mut game = game_with_user_at_user(teams, players);
-        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 9, 12).unwrap().noon();
         game.competitions.push(crate::schedule::generate_league(
             "League",
             2026,
             &["a".to_string(), "b".to_string()],
-            start.into(),
+            start,
         ));
         let first = game.competitions[0]
             .fixtures
@@ -1195,7 +1194,7 @@ mod judged_repair_tests {
             1,
             "only the first fixture is in the past"
         );
-        game.clock.current_date = today.noon().into();
+        game.clock.current_date = today.noon();
         for club in ["a", "b"] {
             let mut manager = Manager::new(
                 format!("{club}-manager"),

@@ -844,7 +844,6 @@ mod tests {
         DAILY, assert_each_club_signs_him_some_day, assert_list_order_changes_no_signing,
         assert_replaying_repeats_the_signings, two_clubs_with_keepers,
     };
-    use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes};
     use domain::team::Team;
@@ -893,7 +892,7 @@ mod tests {
 
     /// A club with exactly `per_group` seniors in each group, `[GK, DEF, MID, FWD]`.
     pub(super) fn club_with(per_group: [usize; 4]) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Test".to_string(),
@@ -1184,7 +1183,7 @@ mod tests {
     #[test]
     fn the_coming_30_june_is_this_years_until_it_has_passed() {
         let mut game = club_with([2, 5, 5, 3]);
-        game.clock.current_date = Utc.with_ymd_and_hms(2027, 3, 1, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2027, 3, 1).unwrap().noon();
         set_contract_end(&mut game, "Goalkeeper0", Some("2027-06-30"));
         set_contract_end(&mut game, "Goalkeeper1", Some("2028-06-30"));
 
@@ -1285,7 +1284,7 @@ mod tests {
     #[test]
     fn on_30_june_the_season_that_ends_that_day_is_the_one_asked_about() {
         let mut game = club_with([2, 5, 5, 3]);
-        game.clock.current_date = Utc.with_ymd_and_hms(2027, 6, 30, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2027, 6, 30).unwrap().noon();
         set_contract_end(&mut game, "Goalkeeper0", Some("2027-06-30"));
         set_contract_end(&mut game, "Goalkeeper1", Some("2027-07-01"));
 
@@ -1297,7 +1296,7 @@ mod tests {
     #[test]
     fn on_1_july_the_season_asked_about_is_the_next_one() {
         let mut game = club_with([3, 5, 5, 3]);
-        game.clock.current_date = Utc.with_ymd_and_hms(2027, 7, 1, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2027, 7, 1).unwrap().noon();
         set_contract_end(&mut game, "Goalkeeper0", Some("2027-06-30"));
         set_contract_end(&mut game, "Goalkeeper1", Some("2028-06-30"));
         set_contract_end(&mut game, "Goalkeeper2", Some("2028-07-01"));

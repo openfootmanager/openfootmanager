@@ -153,7 +153,7 @@ mod tests {
     use super::*;
     use crate::clock::GameClock;
     use crate::contracts::RenewalDecision;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::player::{Player, Position};
 
     fn academy(id: &str, team_id: &str, position: Position, age: i32) -> Player {
@@ -394,7 +394,7 @@ mod tests {
     #[test]
     fn a_december_signing_keeps_a_longer_preferred_term() {
         let mut game = world();
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 12, 30, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 12, 30).unwrap().noon();
         game.players.retain(|p| p.id != "ai_Goalkeeper2");
         let mut keeper = free_agent("keeper", Position::Goalkeeper, 80);
         keeper.date_of_birth = "1998-01-01".to_string();

@@ -662,7 +662,6 @@ fn clamp_fitness(val: i16) -> u8 {
 mod tests {
     use super::*;
     use crate::world::test_fixtures::{manager_for, nation_team, player_at};
-    use chrono::{TimeZone, Utc};
     use domain::player::{Injury, PlayerTrait, Position};
 
     /// Every draw reads as the same point of the unit interval, so a test can set where a roll
@@ -754,7 +753,7 @@ mod tests {
 
     fn training_game(team_id: &str) -> Game {
         let mut game = Game::new(
-            crate::clock::GameClock::new(Utc.with_ymd_and_hms(2026, 1, 12, 12, 0, 0).unwrap()),
+            crate::clock::GameClock::new(Day::from_ymd(2026, 1, 12).unwrap().noon()),
             manager_for("team1"),
             vec![
                 nation_team("team1", "England", 500),

@@ -568,7 +568,7 @@ mod tests {
         );
         manager.hire("user".to_string());
         let mut game = Game::new(
-            GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon()),
+            GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             manager,
             vec![team("user", 100_000), team("ai", 50_000)],
             vec![

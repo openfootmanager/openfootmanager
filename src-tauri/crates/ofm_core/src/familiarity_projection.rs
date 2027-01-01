@@ -80,7 +80,7 @@ mod tests {
             "GB".to_string(),
         );
         manager.team_id = club.map(str::to_string);
-        let clock = crate::clock::GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon());
+        let clock = crate::clock::GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon());
         Game::new(clock, manager, vec![], players, vec![], vec![])
     }
 

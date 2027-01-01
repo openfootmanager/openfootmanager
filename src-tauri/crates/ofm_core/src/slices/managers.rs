@@ -209,7 +209,7 @@ mod tests {
     /// jobs, one manager in the retired archive, and Gamma with nobody in charge.
     fn world() -> Game {
         let user = manager("user", "Uma", Some("zeta"), 500);
-        let clock = GameClock::new(Day::from_ymd(2026, 9, 1).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2026, 9, 1).unwrap().noon());
         let mut game = Game::new(
             clock,
             user,

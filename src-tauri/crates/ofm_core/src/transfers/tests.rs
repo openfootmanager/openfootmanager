@@ -51,7 +51,7 @@ pub(super) fn sample_attributes() -> PlayerAttributes {
 }
 
 pub(super) fn make_game() -> Game {
-    let clock = GameClock::new(Day::from_ymd(2026, 1, 12).unwrap().noon().into());
+    let clock = GameClock::new(Day::from_ymd(2026, 1, 12).unwrap().noon());
     let mut manager = Manager::new(
         "mgr-user".to_string(),
         "Alex".to_string(),

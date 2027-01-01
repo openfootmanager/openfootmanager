@@ -34,7 +34,7 @@ fn squad(club: &str) -> Vec<Player> {
 fn out_of_work_as_brazil_kicks_off() -> Game {
     let mut game = sacked_from("team1");
     game.seed = 57;
-    game.clock = GameClock::new(Utc.with_ymd_and_hms(2027, 2, 6, 12, 0, 0).unwrap());
+    game.clock = GameClock::new(Day::from_ymd(2027, 2, 6).unwrap().noon());
     game.competitions.truncate(1);
     let mut in_december = make_completed_fixture("in-december", "team2", "team1", 0, 0);
     in_december.date = "2027-12-04".into();

@@ -137,7 +137,7 @@ mod tests {
     use crate::player_rating::formation_slots;
     use crate::test_support::uniform_attributes;
     use crate::world::test_fixtures::{manager_for, nation_team};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::player::{Injury, Player};
 
     const CLUB: &str = "alpha";
@@ -187,7 +187,7 @@ mod tests {
         let mut team = nation_team(CLUB, "England", 50);
         team.formation = "4-4-2".into();
         team.starting_xi_ids = (0..11).map(|n| format!("s{n}")).collect();
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2031, 8, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2031, 8, 1).unwrap().noon());
         Game::new(
             clock,
             manager_for(CLUB),

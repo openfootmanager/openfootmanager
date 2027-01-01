@@ -96,7 +96,7 @@ mod tests {
     }
 
     fn game_in_2031() -> Game {
-        let clock = GameClock::at(Day::from_ymd(2031, 6, 30).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2031, 6, 30).unwrap().noon());
         let user = Manager::new(
             "user".into(),
             "Una".into(),

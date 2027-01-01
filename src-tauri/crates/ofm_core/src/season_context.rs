@@ -156,7 +156,7 @@ mod tests {
     use super::derive_season_context;
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{
         Fixture, FixtureCompetition, FixtureStatus, League, MatchResult, StandingEntry,
     };
@@ -359,8 +359,9 @@ mod tests {
 
     fn make_game(current_date: (i32, u32, u32), league: Option<League>) -> Game {
         let clock = GameClock::new(
-            Utc.with_ymd_and_hms(current_date.0, current_date.1, current_date.2, 12, 0, 0)
-                .unwrap(),
+            Day::from_ymd(current_date.0, current_date.1, current_date.2)
+                .unwrap()
+                .noon(),
         );
         let mut manager = Manager::new(
             "mgr1".to_string(),

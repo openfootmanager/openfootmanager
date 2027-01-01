@@ -31,7 +31,7 @@ fn continental_fields_requalify_per_region_from_standings_and_cup_winners() {
         teams.push(make_club(id, "BR", reputation));
     }
 
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 5, 20).unwrap().noon());
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Test".to_string(),
@@ -115,7 +115,7 @@ fn default_berths_reproduce_the_inferred_continental_field() {
         teams.push(make_club(id, "ES", 900 - rank as u32 * 50));
     }
 
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 5, 20).unwrap().noon());
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Test".to_string(),
@@ -189,7 +189,7 @@ fn europe_game_with_a_renewed_cup(berth: bool) -> Game {
         .enumerate()
         .map(|(rank, id)| make_club(id, "ES", 900 - rank as u32 * 50))
         .collect();
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 5, 20).unwrap().noon());
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Test".to_string(),
@@ -454,7 +454,7 @@ fn berths_keep_each_club_in_its_most_prestigious_continental_target() {
     {
         teams.push(make_club(id, "ES", 900 - rank as u32 * 50));
     }
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 5, 20).unwrap().noon());
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Test".to_string(),
@@ -532,7 +532,7 @@ fn a_continental_fallback_places_a_club_no_other_route_would() {
     // field would top up with es-i long before it reached es-h.
     teams[7].reputation = 10;
 
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 5, 20).unwrap().noon());
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Test".to_string(),
@@ -592,7 +592,7 @@ fn a_continental_fallback_places_a_club_no_other_route_would() {
 
 #[test]
 fn region_for_country_prefers_world_data_over_the_catalog() {
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 5, 20).unwrap().noon());
     let manager = Manager::new(
         "m".to_string(),
         "Test".to_string(),
@@ -621,7 +621,7 @@ fn region_for_country_prefers_world_data_over_the_catalog() {
 fn rollover_passes_continental_qualifiers_into_the_next_season() {
     // 2027 is neither a World Cup summer nor a qualifying season, so the rollover
     // just regenerates club competitions.
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2027, 5, 20, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2027, 5, 20).unwrap().noon());
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Test".to_string(),

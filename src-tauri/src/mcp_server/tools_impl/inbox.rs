@@ -285,13 +285,13 @@ mod tests {
     use super::*;
     use crate::mcp_server::backend_text::ExtraTranslations;
     use crate::mcp_server::tools_impl::testkit::McpTestApp;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::message::{ActionOption, ActionType, InboxMessage, MessageAction};
     use ofm_core::clock::GameClock;
 
     fn game_with(messages: Vec<InboxMessage>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let manager = Manager::new(
             "mgr".to_string(),
             "Test".to_string(),
@@ -338,7 +338,7 @@ mod tests {
         );
         let mut game = game_with(vec![notice]);
         game.messages[0].date = "2030-01-01".into();
-        game.clock.current_date = Utc.with_ymd_and_hms(2031, 1, 1, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2031, 1, 1).unwrap().noon();
         game.extra_translations.insert(
             "en-gb".into(),
             serde_json::json!({

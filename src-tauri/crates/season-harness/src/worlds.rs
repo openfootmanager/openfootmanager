@@ -173,7 +173,7 @@ impl WorldSpec {
 
     /// The clock the app gives a new career.
     fn clock(&self) -> Result<GameClock, String> {
-        let mut clock = GameClock::new(start_date_for_year(self.start_year)?.into());
+        let mut clock = GameClock::new(start_date_for_year(self.start_year)?);
         if self.start_phase == StartPhase::MidSeason {
             clock.advance_days(MID_SEASON_DAYS);
         }

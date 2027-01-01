@@ -1384,7 +1384,6 @@ fn readable_save_format(meta: Option<&meta_repo::GameMeta>) -> Result<u32, Strin
 mod tests {
     use super::*;
     use crate::repositories::{competition_repo, staff_repo, team_repo};
-    use chrono::{TimeZone, Utc};
     use domain::date::Day;
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry};
     use domain::player::{Footedness, Player, PlayerAttributes, Position, SquadRole};
@@ -1444,9 +1443,9 @@ mod tests {
     }
 
     fn sample_game() -> Game {
-        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
         let mut clock = GameClock::new(start);
-        clock.current_date = Utc.with_ymd_and_hms(2026, 8, 15, 0, 0, 0).unwrap();
+        clock.current_date = Day::from_ymd(2026, 8, 15).unwrap().midnight();
 
         let mut manager = domain::manager::Manager::new(
             "mgr-user".to_string(),
@@ -1522,7 +1521,7 @@ mod tests {
     }
 
     fn sample_game_with_league() -> Game {
-        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
         let clock = GameClock::new(start);
         let mut manager = domain::manager::Manager::new(
             "mgr-user".to_string(),
@@ -1606,7 +1605,7 @@ mod tests {
 
     fn assert_an_old_apertura_survives_loading(stored_calendar: bool) {
         let mut game = sample_game_with_league();
-        let start = Utc.with_ymd_and_hms(2033, 2, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2033, 2, 1).unwrap().midnight();
         game.clock = GameClock::new(start);
         game.clock.advance_days(1);
         let id = "ar-d1-apertura";
@@ -1619,8 +1618,7 @@ mod tests {
                          "windowEnd": {"month": 6, "day": 30}}
         }))
         .unwrap();
-        let mut table =
-            generator::build_explicit_competition(&definition, 2033, start.into()).unwrap();
+        let mut table = generator::build_explicit_competition(&definition, 2033, start).unwrap();
         if !stored_calendar {
             table.calendar = None;
         }
@@ -1777,7 +1775,7 @@ mod tests {
     }
 
     fn sample_game_with_side_specific_starting_xi(mirrored: bool) -> Game {
-        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
         let clock = GameClock::new(start);
         let mut manager = domain::manager::Manager::new(
             "mgr-user".to_string(),
@@ -1864,7 +1862,7 @@ mod tests {
     }
 
     fn sample_opening_save_without_youth_academy() -> Game {
-        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
         let clock = GameClock::new(start);
         let mut manager = domain::manager::Manager::new(
             "mgr-user".to_string(),
@@ -2217,7 +2215,7 @@ mod tests {
 
         let save_id = {
             let mut sm = SaveManager::init(&saves_dir).unwrap();
-            let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+            let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
             let clock = GameClock::new(start);
             let manager = domain::manager::Manager::new(
                 "mgr-user".to_string(),
@@ -3518,7 +3516,7 @@ mod tests {
     /// them in (by name) is not the order they were made in.
     fn game_with_a_window_today() -> Game {
         let mut game = sample_game();
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 9, 9, 0, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 9, 9).unwrap().midnight();
         let today = "2026-09-09".to_string();
         let names = [
             "Zulu", "Alpha", "Yankee", "Bravo", "Xray", "Charlie", "Whiskey", "Delta", "Victor",
@@ -3681,7 +3679,7 @@ mod tests {
         let mut game = sample_game();
         // Not an international-window date (9 September is one): a loaded save moves a match off
         // a window, and this test is about the reload not changing what is played.
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 9, 16, 0, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 9, 16).unwrap().midnight();
         // No free agent for a load to sign.
         game.players.clear();
         let names = [
@@ -6826,10 +6824,10 @@ mod tests {
 
     fn world_cup_game() -> Game {
         let mut game = sample_game_with_league();
-        let kickoff = Utc.with_ymd_and_hms(2030, 6, 10, 0, 0, 0).unwrap();
+        let kickoff = Day::from_ymd(2030, 6, 10).unwrap().midnight();
         ofm_core::world_cup::schedule_world_cup(
             &mut game,
-            kickoff.into(),
+            kickoff,
             &ofm_core::world_cup::FORMAT_48,
         );
         game

@@ -41,7 +41,7 @@ fn make_scenario_game(seed: u64) -> Game {
     );
 
     let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
-    let clock = GameClock::at(start);
+    let clock = GameClock::new(start);
 
     let first_team = world
         .teams

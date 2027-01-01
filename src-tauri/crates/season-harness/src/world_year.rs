@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 
 use domain::age::age_on_or_unknown;
-use domain::date::{Day, Moment};
+use domain::date::Day;
 use domain::league::{FixtureStatus, League};
 use domain::player::{PlayerAttributes, SquadRole};
 use ofm_core::end_of_season::{
@@ -404,7 +404,7 @@ impl WorldYearLog {
             self.note_yearly_run(game, false, work);
         }
         // The clock is on the next day by now, so this is how far apart a run then would be.
-        let since = last_run(game).unwrap_or_else(|| Moment::from(game.clock.start_date).day());
+        let since = last_run(game).unwrap_or_else(|| game.clock.start_date.day());
         let next = game.clock.today();
         if next.days_since(since) >= YEAR_DAYS {
             self.before_the_day = Some(players_now(game));

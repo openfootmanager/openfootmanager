@@ -139,7 +139,6 @@ mod tests {
     use super::*;
     use crate::clock::GameClock;
     use crate::test_support::uniform_attributes;
-    use chrono::{TimeZone, Utc};
     use domain::edition_archive::CompletedEdition;
     use domain::league::{Fixture, FixtureCompetition, League};
     use domain::manager::Manager;
@@ -175,7 +174,7 @@ mod tests {
             "1980-01-01".into(),
             "ENG".into(),
         );
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, month, day, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2025, month, day).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], players, vec![], vec![]);
         game.competitions = vec![League {
             id: "league".into(),

@@ -1418,13 +1418,13 @@ mod tests {
     use super::{MatchMode, create_live_match};
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{Fixture, FixtureStatus, League};
     use domain::manager::Manager;
 
     #[test]
     fn create_live_match_refuses_completed_fixture_directly() {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let manager = Manager::new(
             "manager".to_string(),
             "Test".to_string(),
@@ -1542,7 +1542,7 @@ mod tests {
         teams[1]
             .player_roles
             .insert("away-6".into(), PlayerRole::BoxToBox);
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let mut manager = Manager::new(
             "mgr".into(),
             "Test".into(),

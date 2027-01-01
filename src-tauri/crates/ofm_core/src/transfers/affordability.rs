@@ -467,7 +467,7 @@ mod tests {
 
         let team = club(5_000_000, remaining);
         let mut game = Game::new(
-            GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon().into()),
+            GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             Manager::new(
                 "mgr".into(),
                 "Test".into(),

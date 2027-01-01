@@ -33,7 +33,7 @@ fn career() -> (Game, StatsState) {
     );
     manager.hire(club.clone());
     let mut game = Game::new(
-        GameClock::at(start),
+        GameClock::new(start),
         manager,
         world.teams,
         world.players,

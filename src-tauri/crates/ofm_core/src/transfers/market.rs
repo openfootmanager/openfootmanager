@@ -704,7 +704,7 @@ mod tests {
     /// has bid.
     fn new_years_day(mut game: Game, finish: fn(&mut Game)) -> Game {
         let eve = domain::date::Day::from_ymd(2025, 12, 31).unwrap();
-        game.clock.current_date = eve.noon().into();
+        game.clock.current_date = eve.noon();
         game.players[0].ovr = 50;
         game.players[0].market_value = 100_000;
 

@@ -1077,7 +1077,7 @@ mod tests {
     }
 
     fn make_game(player: Player) -> Game {
-        let clock = GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let mut manager = Manager::new(
             "manager-1".to_string(),
             "Test".to_string(),
@@ -2163,7 +2163,7 @@ mod tests {
     #[test]
     fn set_player_training_focus_internal_rejects_players_from_other_teams() {
         let state = StateManager::new();
-        let clock = GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let mut manager = Manager::new(
             "manager-1".to_string(),
             "Test".to_string(),

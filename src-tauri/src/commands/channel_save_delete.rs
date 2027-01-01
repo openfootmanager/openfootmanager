@@ -131,7 +131,7 @@ mod tests {
     };
     use crate::commands::settings::clear_all_saves_internal;
     use crate::release_channel::{NIGHTLY_IDENTIFIER, STABLE_IDENTIFIER};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
     use std::path::{Path, PathBuf};
@@ -168,7 +168,7 @@ mod tests {
     }
 
     fn career() -> Game {
-        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
         let manager = domain::manager::Manager::new(
             "mgr-user".to_string(),
             "Ada".to_string(),

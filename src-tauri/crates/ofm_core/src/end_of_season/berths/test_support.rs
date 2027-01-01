@@ -7,7 +7,7 @@ use domain::league::{Berth, BerthRule, League, StandingEntry};
 use domain::manager::Manager;
 
 pub(super) fn empty_game() -> Game {
-    let clock = GameClock::at(Day::from_ymd(2026, 5, 20).unwrap().noon());
+    let clock = GameClock::new(Day::from_ymd(2026, 5, 20).unwrap().noon());
     let manager = Manager::new(
         "mgr".to_string(),
         "Test".to_string(),

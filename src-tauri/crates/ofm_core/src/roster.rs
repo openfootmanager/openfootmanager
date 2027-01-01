@@ -125,7 +125,7 @@ mod tests {
     }
 
     fn make_game(players: Vec<Player>) -> Game {
-        let clock = GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let manager = Manager::new(
             "m-1".to_string(),
             "Test".to_string(),

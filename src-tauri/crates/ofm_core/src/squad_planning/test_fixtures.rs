@@ -121,7 +121,7 @@ fn team(id: &str) -> Team {
 /// the planning margin in every group, so nobody is needed for depth unless
 /// a test says so — every contract long, rated 60, aged 26.
 pub(crate) fn world() -> Game {
-    let clock = GameClock::at(today().noon());
+    let clock = GameClock::new(today().noon());
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Test".to_string(),

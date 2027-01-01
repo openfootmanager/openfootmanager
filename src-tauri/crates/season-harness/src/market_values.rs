@@ -210,7 +210,6 @@ impl SeasonObserver for ValueLog {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
     use domain::player::{PlayerAttributes, PlayerMovementEntry, Position};
     use domain::team::Team;
@@ -261,7 +260,7 @@ mod tests {
             "England".into(),
         );
         Game::new(
-            GameClock::new(Utc.with_ymd_and_hms(2026, 9, 6, 12, 0, 0).unwrap()),
+            GameClock::new(Day::from_ymd(2026, 9, 6).unwrap().noon()),
             manager,
             vec![],
             players,

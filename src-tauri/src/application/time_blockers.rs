@@ -412,7 +412,7 @@ mod tests {
     /// Then the first lists both kinds, and the second keeps every real blocker and drops the mail.
     #[test]
     fn stopping_blockers_keep_every_real_blocker_and_drop_the_informational_ones() {
-        let clock = GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let mut manager = Manager::new(
             "m".to_string(),
             "A".to_string(),

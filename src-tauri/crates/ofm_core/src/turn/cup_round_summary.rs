@@ -152,7 +152,7 @@ mod tests {
             "England".into(),
         );
         manager.hire(user_club.to_string());
-        let clock = GameClock::at(Day::from_ymd(2033, 3, 8).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2033, 3, 8).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         let mut cup = League::new(
             "cup".into(),

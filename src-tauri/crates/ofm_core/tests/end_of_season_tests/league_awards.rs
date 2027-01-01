@@ -328,7 +328,7 @@ pub(super) fn spring() -> Game {
 }
 
 pub(super) fn advance_in_may(game: &mut Game, year: i32) {
-    game.clock.current_date = Utc.with_ymd_and_hms(year, 5, 20, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(year, 5, 20).unwrap().noon();
     play_out(game, "eng-1");
     play_out(game, "eng-2");
     advance_to_next_season(game).unwrap();
@@ -829,10 +829,10 @@ fn a_retiree_of_a_league_that_never_finishes_is_kept_for_a_year() {
     game.players.push(released_scorer("waiting", 30));
     process_end_of_season(&mut game);
     let left_on = game.world_history.departed_contenders[0].left_on.clone();
-    let left_on = chrono::NaiveDate::parse_from_str(&left_on, "%Y-%m-%d").unwrap();
+    let left_on = Day::parse_lenient(&left_on).unwrap();
     let mut kept_after = |days: i64| {
-        let days_so_far = game.clock.current_date.date_naive() - left_on;
-        game.clock.current_date += chrono::Duration::days(days) - days_so_far;
+        let days_so_far = game.clock.today().days_since(left_on);
+        game.clock.advance_days(days - days_so_far);
         process_end_of_season(&mut game);
         game.world_history.departed_contenders.len()
     };

@@ -94,7 +94,7 @@ mod tests {
 
     fn saved_career() -> (tempfile::TempDir, StateManager, SaveManager) {
         let game = Game::new(
-            GameClock::at(Day::from_ymd(2026, 8, 16).unwrap().noon()),
+            GameClock::new(Day::from_ymd(2026, 8, 16).unwrap().noon()),
             Manager::new(
                 "m1".to_string(),
                 "A".to_string(),

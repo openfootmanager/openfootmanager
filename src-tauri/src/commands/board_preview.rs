@@ -102,7 +102,7 @@ pub(crate) mod tests {
             "1980-01-01".into(),
             "Scotland".into(),
         );
-        let clock = GameClock::new(ofm_core::world::start_date_for_year(YEAR).unwrap().into());
+        let clock = GameClock::new(ofm_core::world::start_date_for_year(YEAR).unwrap());
         let history = PastHistory {
             start_year: YEAR,
             depth_years: seasons,

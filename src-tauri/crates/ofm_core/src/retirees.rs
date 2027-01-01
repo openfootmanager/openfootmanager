@@ -189,7 +189,7 @@ pub fn find_retiree(game: &Game, player_id: &str) -> Option<Player> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::player::{PlayerAttributes, Position};
     use domain::retired_player::RetiredPlayer;
@@ -233,7 +233,7 @@ mod tests {
     }
 
     fn game_with(players: Vec<Player>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2040, 6, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2040, 6, 1).unwrap().noon());
         let manager = Manager::new(
             "mgr".into(),
             "Alex".into(),
@@ -283,7 +283,7 @@ mod tests {
     }
 
     fn game_with_teams(players: Vec<Player>, teams: Vec<domain::team::Team>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2040, 6, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2040, 6, 1).unwrap().noon());
         let manager = Manager::new(
             "mgr".into(),
             "Alex".into(),

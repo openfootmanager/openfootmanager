@@ -2151,7 +2151,7 @@ fn read_mail_from(id: &str, date: &str) -> domain::message::InboxMessage {
 #[test]
 fn the_first_of_the_month_archives_old_read_mail() {
     let mut game = make_game_without_match_today();
-    game.clock.current_date = Day::from_ymd(2025, 7, 1).unwrap().noon().into();
+    game.clock.current_date = Day::from_ymd(2025, 7, 1).unwrap().noon();
     game.messages.push(read_mail_from("ancient", "2024-01-01"));
 
     turn::process_day(&mut game);
@@ -2166,7 +2166,7 @@ fn the_first_of_the_month_archives_old_read_mail() {
 #[test]
 fn another_day_of_the_month_leaves_old_mail_in_the_inbox() {
     let mut game = make_game_without_match_today();
-    game.clock.current_date = Day::from_ymd(2025, 7, 2).unwrap().noon().into();
+    game.clock.current_date = Day::from_ymd(2025, 7, 2).unwrap().noon();
     game.messages.push(read_mail_from("ancient", "2024-01-01"));
 
     turn::process_day(&mut game);

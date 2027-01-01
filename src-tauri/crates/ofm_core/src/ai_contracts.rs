@@ -196,7 +196,6 @@ mod tests {
     use crate::squad_planning::test_fixtures::{
         TODAY, add_club_reviewing_with_ai, contract_end, player, review_day, today, world,
     };
-    use chrono::{TimeZone, Utc};
     use domain::player::Position;
     use domain::staff::{Staff, StaffAttributes, StaffRole};
 
@@ -906,7 +905,7 @@ mod tests {
     #[test]
     fn an_ai_renewal_chooses_the_shortest_length_that_extends() {
         let mut game = world();
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 12, 31, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 12, 31).unwrap().noon();
         game.players.retain(|p| p.id != "ai_Goalkeeper2");
         let mut keeper = player("old_keeper", "ai", Position::Goalkeeper, 50, 36, 90);
         keeper.stage_contract_end(Some("2027-06-30".to_string()));

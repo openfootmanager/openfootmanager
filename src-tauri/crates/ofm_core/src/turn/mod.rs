@@ -402,7 +402,6 @@ mod tests {
     use super::finish_live_match_day;
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{TimeZone, Utc};
     use domain::date::Day;
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position};
@@ -425,8 +424,8 @@ mod tests {
             .collect();
         let mut game = game_with_user_at_user(teams, players);
         let ids: Vec<String> = clubs.iter().map(|id| (*id).to_string()).collect();
-        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
-        let league = crate::schedule::generate_league("Test League", 2026, &ids, start.into());
+        let start = Day::from_ymd(2026, 9, 12).unwrap().noon();
+        let league = crate::schedule::generate_league("Test League", 2026, &ids, start);
         let opening_day = league
             .fixtures
             .iter()
@@ -435,7 +434,7 @@ mod tests {
             .expect("a scheduled edition");
         game.competitions.push(league);
         let opening = Day::parse_lenient(&opening_day).unwrap();
-        game.clock = GameClock::at(opening.noon());
+        game.clock = GameClock::new(opening.noon());
         assert!(game.board.forecasts.is_empty() && game.board.mandates.is_empty());
         game
     }
@@ -492,7 +491,7 @@ mod tests {
             .max()
             .expect("a scheduled edition");
         let last = Day::parse_lenient(&last_day).unwrap();
-        game.clock = GameClock::at(last.noon());
+        game.clock = GameClock::new(last.noon());
         assert!(game.board.stints[0].reviews.is_empty());
 
         super::process_day(&mut game);
@@ -536,12 +535,12 @@ mod tests {
             .collect();
         let mut game = game_with_user_at_user(teams, players);
         let ids: Vec<String> = clubs.iter().map(|id| (*id).to_string()).collect();
-        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 9, 12).unwrap().noon();
         game.competitions.push(crate::schedule::generate_league(
             "Test League",
             2026,
             &ids,
-            start.into(),
+            start,
         ));
 
         super::process_day(&mut game);
@@ -574,13 +573,13 @@ mod tests {
             .flat_map(|(id, rating)| natural_eleven(&format!("{id}-p"), id, *rating))
             .collect();
         let mut game = game_with_user_at_user(teams, players);
-        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 9, 12).unwrap().noon();
         let ids: Vec<String> = clubs.iter().map(|(id, _)| (*id).to_string()).collect();
         game.competitions.push(crate::schedule::generate_league(
             "Second Division",
             2026,
             &ids,
-            start.into(),
+            start,
         ));
         game.followed_competition_ids = vec!["first-division".to_string()];
         super::process_day(&mut game);
@@ -625,12 +624,12 @@ mod tests {
             .collect();
         let mut game = game_with_user_at_user(teams, players);
         let ids: Vec<String> = clubs.iter().map(|id| (*id).to_string()).collect();
-        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 9, 12).unwrap().noon();
         game.competitions.push(crate::schedule::generate_league(
             "Test League",
             2026,
             &ids,
-            start.into(),
+            start,
         ));
 
         super::process_day(&mut game);
@@ -656,7 +655,7 @@ mod tests {
         let mut player = rated_player("p", "user", Position::Striker, 80);
         player.market_value = 1;
         let mut game = game_with_user_at_user(vec![club_in_442("user")], vec![player]);
-        game.clock.current_date = date.previous_day().unwrap().noon().into();
+        game.clock.current_date = date.previous_day().unwrap().noon();
 
         finish(&mut game);
 
@@ -1016,7 +1015,7 @@ mod tests {
 
     #[test]
     fn finish_live_match_day_runs_weekly_finances_on_monday() {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2025, 6, 16).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Test".to_string(),
@@ -1113,7 +1112,7 @@ mod tests {
     /// itself panic.
     #[test]
     fn a_fixture_with_no_competition_to_settle_it_in_does_not_stop_the_day() {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2025, 6, 16).unwrap().noon());
         let manager = Manager::new(
             "mgr1".to_string(),
             "Test".to_string(),

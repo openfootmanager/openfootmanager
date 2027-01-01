@@ -356,7 +356,7 @@ mod tests {
             "England".to_string(),
         );
         manager.hire("tidy".to_string());
-        let clock = GameClock::at(Day::from_ymd(2030, 9, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2030, 9, 1).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         let mut league = League::new(
             "league".to_string(),
@@ -386,7 +386,7 @@ mod tests {
             "England".to_string(),
         );
         manager.hire("tidy".to_string());
-        let clock = GameClock::at(Day::from_ymd(2030, 9, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2030, 9, 1).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         let mut league = League::new(
             "league".to_string(),
@@ -420,7 +420,7 @@ mod tests {
             "1980-01-01".to_string(),
             "England".to_string(),
         );
-        let clock = GameClock::at(Day::from_ymd(2030, 9, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2030, 9, 1).unwrap().noon());
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
     }
 

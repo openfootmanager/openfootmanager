@@ -13,7 +13,7 @@
 
 use std::collections::HashMap;
 
-use domain::date::{Day, Moment};
+use domain::date::Day;
 use domain::finance::CashKind;
 use domain::league::{CompetitionFormat, League};
 use domain::message::{ActionType, InboxMessage, MessageCategory, MessagePriority};
@@ -63,7 +63,7 @@ pub(crate) fn weekly_income_by_club(game: &Game) -> HashMap<String, i64> {
 /// [`weekly_income_by_club`], also for a league that ends in the middle of the season's days.
 pub(crate) fn weekly_income_by_club_at(game: &Game, at: RunAt) -> HashMap<String, i64> {
     let today = game.clock.today();
-    let weeks = (today.days_since(Moment::from(game.clock.start_date).day()) / 7).min(WINDOW_WEEKS);
+    let weeks = (today.days_since(game.clock.start_date.day()) / 7).min(WINDOW_WEEKS);
     if weeks < SHORTEST_HISTORY_WEEKS || !journal_covers_a_window(game, today) {
         return HashMap::new();
     }
@@ -303,7 +303,7 @@ mod tests {
     /// Two clubs of reputation 600, "user" (the player's) and "ai", with a journal of a year: the
     /// game started on 1 July 2025 and it is 30 June 2026, 52 weeks on.
     fn a_year_in() -> Game {
-        let clock = GameClock::new(Day::from_ymd(2025, 7, 1).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2025, 7, 1).unwrap().noon());
         let mut game = Game::new(
             clock,
             manager_for("user"),
@@ -315,7 +315,7 @@ mod tests {
             vec![],
             vec![],
         );
-        game.clock.current_date = Day::from_ymd(2026, 6, 30).unwrap().noon().into();
+        game.clock.current_date = Day::from_ymd(2026, 6, 30).unwrap().noon();
         game
     }
 
@@ -450,7 +450,7 @@ mod tests {
     #[test]
     fn the_end_of_a_monday_reads_52_paydays() {
         let mut game = played_until(day(2026, 7, 7));
-        game.clock.current_date = day(2026, 7, 6).noon().into();
+        game.clock.current_date = day(2026, 7, 6).noon();
         let standing = crate::finances::commercial::weekly_commercial_by_club(&game)["user"];
 
         let income = weekly_income_by_club_at(&game, RunAt::MidSeason);
@@ -537,11 +537,11 @@ mod tests {
     #[test]
     fn a_game_under_half_a_season_old_has_no_income_to_follow() {
         let mut young = a_year_in();
-        young.clock.start_date = Day::from_ymd(2026, 1, 1).unwrap().noon().into();
-        young.clock.current_date = Day::from_ymd(2026, 6, 25).unwrap().noon().into();
+        young.clock.start_date = Day::from_ymd(2026, 1, 1).unwrap().noon();
+        young.clock.current_date = Day::from_ymd(2026, 6, 25).unwrap().noon();
         let mut older = a_year_in();
-        older.clock.start_date = Day::from_ymd(2026, 1, 1).unwrap().noon().into();
-        older.clock.current_date = Day::from_ymd(2026, 7, 2).unwrap().noon().into();
+        older.clock.start_date = Day::from_ymd(2026, 1, 1).unwrap().noon();
+        older.clock.current_date = Day::from_ymd(2026, 7, 2).unwrap().noon();
 
         assert!(weekly_income_by_club(&young).is_empty());
         assert_eq!(weekly_income_by_club(&older)["ai"], standing_per_week());
@@ -649,7 +649,7 @@ mod tests {
     #[test]
     fn a_young_game_does_not_trim_the_players_budget() {
         let mut game = a_year_in();
-        game.clock.start_date = Day::from_ymd(2026, 5, 1).unwrap().noon().into();
+        game.clock.start_date = Day::from_ymd(2026, 5, 1).unwrap().noon();
         game.teams[0].wage_budget = 200_000;
 
         trim_users_wage_budget(&mut game);

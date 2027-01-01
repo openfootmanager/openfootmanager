@@ -9,7 +9,7 @@ use ofm_core::world_cup::{
 
 fn add_qualifying(game: &mut Game) {
     game.seed = 17;
-    game.clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 2, 12, 0, 0).unwrap());
+    game.clock = GameClock::new(Day::from_ymd(2025, 6, 2).unwrap().noon());
     let windows = ofm_core::national_team::international_window_dates(
         domain::date::Day::from_ymd(2024, 8, 1).unwrap(),
     );

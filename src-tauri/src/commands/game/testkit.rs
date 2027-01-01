@@ -49,7 +49,7 @@ pub(super) fn default_player_attributes() -> domain::player::PlayerAttributes {
 }
 
 pub(crate) fn make_bootstrap_test_game() -> Game {
-    let clock = GameClock::new(start_date_for_year(2032).unwrap().into());
+    let clock = GameClock::new(start_date_for_year(2032).unwrap());
     let manager = domain::manager::Manager::new(
         "mgr-user".to_string(),
         "Alex".to_string(),
@@ -163,7 +163,7 @@ pub(super) fn league_of_two_matches(first_match: Moment) -> League {
 /// matches (7 and 14 August) still to play.
 pub(super) fn make_game_with_missed_matches() -> Game {
     let mut game = make_bootstrap_test_game();
-    game.clock.current_date = at_noon(2032, 10, 1).into();
+    game.clock.current_date = at_noon(2032, 10, 1);
     game.competitions = vec![league_of_two_matches(at_noon(2032, 8, 7))];
     game.sync_legacy_league();
     game

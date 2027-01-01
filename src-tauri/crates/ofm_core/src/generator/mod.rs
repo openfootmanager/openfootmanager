@@ -270,14 +270,14 @@ pub fn repair_opening_youth_academies(game: &mut crate::game::Game) -> bool {
         return false;
     }
 
-    if game.clock.now() > Moment::from(game.clock.start_date).add_days(30) {
+    if game.clock.now() > game.clock.start_date.add_days(30) {
         return false;
     }
 
     let team_ids: Vec<String> = game.teams.iter().map(|team| team.id.clone()).collect();
     let mut repaired = false;
 
-    let opening_year = Moment::from(game.clock.start_date).day().year();
+    let opening_year = game.clock.start_date.day().year();
 
     for team_id in team_ids {
         let mut candidate_indices: Vec<usize> = game
@@ -1745,7 +1745,6 @@ mod tests {
     mod identity;
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{TimeZone, Utc};
 
     /// Opening year for tests that need *an* era, not a specific one.
     const TEST_OPENING_YEAR: u32 = 2026;
@@ -3606,7 +3605,7 @@ mod tests {
     }
 
     fn make_staff_market_game(available_staff: Vec<Staff>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let manager = Manager::new(
             "mgr-user".to_string(),
             "Alex".to_string(),

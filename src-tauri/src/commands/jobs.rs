@@ -60,7 +60,7 @@ pub(crate) mod tests {
     use ofm_core::state::{Career, StateManager};
 
     pub(crate) fn state_in_career(token: u64) -> StateManager {
-        let clock = GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let manager = Manager::new(
             "m".into(),
             "A".into(),

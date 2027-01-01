@@ -348,7 +348,6 @@ mod tests {
     use super::{RunAt, YearsFigures, hold_put_off_reviews};
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{TimeZone, Utc};
     use domain::date::Day;
     use domain::manager::Manager;
     use domain::player::{CareerEntry, Player, PlayerAttributes, PlayerSeasonStats, Position};
@@ -397,7 +396,7 @@ mod tests {
     }
 
     fn make_game(players: Vec<Player>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 5, 20).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Alex".to_string(),
@@ -797,7 +796,7 @@ mod tests {
     }
 
     fn hold_reviews_in_april(game: &mut Game) {
-        game.clock.current_date = Utc.with_ymd_and_hms(2027, 4, 20, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2027, 4, 20).unwrap().noon();
         let today = Day::from_ymd(2027, 4, 20).unwrap();
         hold_put_off_reviews(game, today, RunAt::MidSeason);
     }

@@ -534,7 +534,7 @@ mod tests {
     }
 
     fn make_game(user_reputation: u32, season: u32, team_count: usize) -> Game {
-        let clock = GameClock::new(Day::from_ymd(2025, 8, 1).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2025, 8, 1).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Alex".to_string(),

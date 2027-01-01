@@ -214,7 +214,7 @@ mod tests {
     use super::*;
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League};
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position};
@@ -310,7 +310,7 @@ mod tests {
         ai_condition: u8,
     ) -> Game {
         // Monday 2026-06-15
-        let date = Utc.with_ymd_and_hms(2026, 6, 15, 12, 0, 0).unwrap();
+        let date = Day::from_ymd(2026, 6, 15).unwrap().noon();
         let clock = GameClock::new(date);
         let manager = make_manager(Some(user_team_id));
 
@@ -627,7 +627,7 @@ mod tests {
         reserve_level: u8,
         reserve_condition: u8,
     ) -> Game {
-        let date = Utc.with_ymd_and_hms(2026, 6, 15, 12, 0, 0).unwrap();
+        let date = Day::from_ymd(2026, 6, 15).unwrap().noon();
         let clock = GameClock::new(date);
         let manager = make_manager(Some("user"));
         let at_level = |id: String, level: u8, condition: u8| {
@@ -726,7 +726,7 @@ mod tests {
     /// call a tired eleven fit enough to work hard.
     #[test]
     fn the_spare_keeper_is_not_counted_as_a_starter() {
-        let date = Utc.with_ymd_and_hms(2026, 6, 15, 12, 0, 0).unwrap();
+        let date = Day::from_ymd(2026, 6, 15).unwrap().noon();
         let mut players = Vec::new();
         let mut add = |id: &str, position: Position, ovr: u8, condition: u8| {
             let mut player = make_player(id, "ai", condition);

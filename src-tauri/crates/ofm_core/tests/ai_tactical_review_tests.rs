@@ -101,7 +101,7 @@ fn make_squad(team_id: &str) -> Vec<Player> {
 /// A world in the shape a pre-slice-6 save loads in: every club neutral, every
 /// role map empty.
 fn make_world_frozen_as_it_was_generated() -> Game {
-    let clock = GameClock::at(Day::from_ymd(2026, 8, 3).unwrap().noon());
+    let clock = GameClock::new(Day::from_ymd(2026, 8, 3).unwrap().noon());
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Test".to_string(),

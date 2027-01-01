@@ -739,7 +739,7 @@ mod tests {
             "GB".to_string(),
         );
         manager.team_id = manager_club.map(str::to_string);
-        let clock = GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], players, vec![], vec![]);
         game.competitions = vec![
             division("division-one", &[MY_CLUB, "rival"]),
@@ -1316,7 +1316,7 @@ mod tests {
     #[test]
     fn the_january_update_keeps_the_reported_rating_in_the_value_shown() {
         let mut game = reported_at_74(76);
-        game.clock = GameClock::at(Day::from_ymd(2027, 1, 1).unwrap().noon());
+        game.clock = GameClock::new(Day::from_ymd(2027, 1, 1).unwrap().noon());
 
         crate::contracts::refresh_market_values_on_update_day(&mut game);
 

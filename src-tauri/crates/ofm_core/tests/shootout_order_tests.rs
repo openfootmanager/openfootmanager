@@ -114,7 +114,7 @@ fn game_managing(managed: Option<&str>) -> Game {
         ..Default::default()
     };
     let mut game = Game::new(
-        GameClock::at(date),
+        GameClock::new(date),
         manager,
         vec![club("alpha"), club("bravo")],
         players,

@@ -176,7 +176,7 @@ pub(crate) fn play_past_season(game: &mut Game, days: Range<Day>, on_day: &mut i
     game.board = Default::default();
     let mut next = Some(days.start);
     while let Some(date) = next {
-        game.clock.current_date = date.noon().into();
+        game.clock.current_date = date.noon();
         play_matches(game, SquadsAtKickOff::AsTheyStand, &mut |_: StatsState| {});
         as_they_came.put_back(game);
         let today = date.to_iso();
@@ -362,11 +362,11 @@ impl SetAside {
     /// `date`, at the time of day the clock showed.
     fn turn_the_clock_to(&self, game: &mut Game, date: Day) {
         let days_away = date.days_since(self.now.day());
-        game.clock.current_date = self.now.add_days(days_away).into();
+        game.clock.current_date = self.now.add_days(days_away);
     }
 
     fn put_back(self, game: &mut Game) {
-        game.clock.current_date = self.now.into();
+        game.clock.current_date = self.now;
         game.messages = self.messages;
         game.news = self.news;
         game.emitted_events = self.emitted_events;
@@ -699,7 +699,7 @@ mod tests {
         let mut game = world();
         game.competitions = vec![league("Winter League", &UNDER_WAY, "2026-12-20")];
         game.sync_legacy_league();
-        game.clock.current_date = noon("2027-01-10").into();
+        game.clock.current_date = noon("2027-01-10");
         for player in &mut game.players {
             player.market_value = 1;
         }
@@ -866,7 +866,7 @@ mod tests {
         let (_, progress) = play_missed_days(&mut game);
 
         assert_eq!(game.clock.now(), noon("2026-09-01"));
-        assert_eq!(Moment::from(game.clock.start_date), noon("2026-09-01"));
+        assert_eq!(game.clock.start_date, noon("2026-09-01"));
         let days_played: Vec<usize> = progress.iter().map(|step| step.days_played).collect();
         assert_eq!(days_played, (1..=31).collect::<Vec<usize>>());
         assert!(progress.iter().all(|step| step.days == 31));
@@ -1164,7 +1164,7 @@ mod tests {
     #[test]
     fn a_stranded_match_has_the_dice_of_its_own_day() {
         let (mut first, mut later) = (world(), world());
-        later.clock.current_date = noon("2026-09-04").into();
+        later.clock.current_date = noon("2026-09-04");
 
         play_stranded_matches(&mut first);
         play_stranded_matches(&mut later);

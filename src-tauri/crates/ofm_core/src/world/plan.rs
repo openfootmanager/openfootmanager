@@ -36,7 +36,7 @@ pub fn team_season_anchor(game: &Game, team_id: &str) -> Option<Moment> {
         &team.football_nation
     };
     if country == "BR" {
-        let season_year = Moment::from(game.clock.start_date).day().year();
+        let season_year = game.clock.start_date.day().year();
         return Day::from_ymd(season_year - 1, 12, 15).map(Day::midnight);
     }
     let competition = game.competitions.iter().find(|c| {
@@ -566,7 +566,7 @@ mod tests {
             .collect();
         let start = start_date_for_year(2032).expect("valid start year");
         let game = Game::new(
-            GameClock::new(start.into()),
+            GameClock::new(start),
             manager_for("eng-00"),
             teams,
             vec![],
@@ -611,7 +611,7 @@ mod tests {
             .collect();
         let start = start_date_for_year(2032).expect("valid start year");
         let game = Game::new(
-            GameClock::new(start.into()),
+            GameClock::new(start),
             manager_for("eng-00"),
             teams,
             vec![],
@@ -681,7 +681,7 @@ mod tests {
             .collect();
         let start = start_date_for_year(2032).expect("valid start year");
         let game = Game::new(
-            GameClock::new(start.into()),
+            GameClock::new(start),
             manager_for("eng-00"),
             teams,
             vec![],
@@ -716,7 +716,7 @@ mod tests {
             .collect();
         let start = start_date_for_year(2032).expect("valid start year");
         let game = Game::new(
-            GameClock::new(start.into()),
+            GameClock::new(start),
             manager_for("eng-00"),
             teams,
             vec![],
@@ -780,7 +780,7 @@ mod tests {
             .collect();
         let start = start_date_for_year(2033).unwrap();
         let game = Game::new(
-            GameClock::new(start.into()),
+            GameClock::new(start),
             manager_for("AR-1"),
             teams,
             vec![],
@@ -818,7 +818,7 @@ mod tests {
             .collect();
         let start = start_date_for_year(2033).unwrap();
         let game = Game::new(
-            GameClock::new(start.into()),
+            GameClock::new(start),
             manager_for("ar-0"),
             teams,
             vec![],
@@ -892,7 +892,7 @@ mod tests {
             .collect();
         let start = start_date_for_year(2033).unwrap();
         let game = Game::new(
-            GameClock::new(start.into()),
+            GameClock::new(start),
             manager_for("eng-0"),
             teams,
             vec![],

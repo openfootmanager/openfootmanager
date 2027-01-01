@@ -415,7 +415,7 @@ fn nobodys_manager() -> domain::manager::Manager {
 fn whole_world(world: &GeneratedWorld) -> Game {
     use ofm_core::clock::GameClock;
     Game::new(
-        GameClock::at(start_date()),
+        GameClock::new(start_date()),
         nobodys_manager(),
         world.0.clone(),
         world.1.clone(),
@@ -504,7 +504,7 @@ fn one_league(world: &GeneratedWorld) -> Game {
     };
 
     let mut game = Game::new(
-        GameClock::at(start),
+        GameClock::new(start),
         nobodys_manager(),
         teams,
         players,

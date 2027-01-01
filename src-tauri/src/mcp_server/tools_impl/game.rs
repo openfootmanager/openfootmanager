@@ -343,7 +343,7 @@ mod tests {
             "ENG".to_string(),
         );
         let game = Game::new(
-            GameClock::at(Day::from_ymd(2026, 1, 1).unwrap().midnight()),
+            GameClock::new(Day::from_ymd(2026, 1, 1).unwrap().midnight()),
             manager,
             Vec::new(),
             Vec::new(),

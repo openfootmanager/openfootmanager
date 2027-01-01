@@ -269,7 +269,6 @@ mod tests {
     use crate::clock::GameClock;
     use crate::squad_floor::MIN_PLAYERS_PER_GROUP;
     use crate::test_support::uniform_attributes;
-    use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
     use domain::team::Team;
 
@@ -321,7 +320,7 @@ mod tests {
 
     /// The player's club `user` and an AI club `rival`, with these academies.
     fn world(user_academy: [usize; 4], rival_academy: [usize; 4]) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2027, 5, 30, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2027, 5, 30).unwrap().noon());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Test".to_string(),

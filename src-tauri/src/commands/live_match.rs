@@ -487,7 +487,7 @@ mod tests {
     }
 
     fn make_game_with_round() -> Game {
-        let clock = GameClock::at(Day::from_ymd(2025, 6, 15).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Test".to_string(),
@@ -3642,7 +3642,7 @@ mod live_session_tests {
     }
 
     fn make_game(roster_size: usize) -> Game {
-        let clock = GameClock::at(Day::from_ymd(2025, 6, 15).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Alex".to_string(),

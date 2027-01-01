@@ -655,7 +655,7 @@ mod tests {
 
     #[test]
     fn preseason_league_setup_uses_selected_start_year_for_context() {
-        let clock = GameClock::new(start_date_for_year(2032).unwrap().into());
+        let clock = GameClock::new(start_date_for_year(2032).unwrap());
         let mut manager = domain::manager::Manager::new(
             "mgr1".to_string(),
             "Alex".to_string(),
@@ -701,7 +701,7 @@ mod tests {
         refresh_game_context(&mut game);
 
         assert_eq!(
-            Moment::from(game.clock.start_date).to_rfc3339_offset(),
+            game.clock.start_date.to_rfc3339_offset(),
             "2032-07-01T00:00:00+00:00"
         );
         assert_eq!(game.league.as_ref().map(|league| league.season), Some(2032));

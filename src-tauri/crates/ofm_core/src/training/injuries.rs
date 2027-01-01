@@ -161,7 +161,7 @@ mod tests {
     use crate::game::Game;
     use crate::player_rating::formation_slots;
     use crate::test_support::uniform_attributes;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::player::{Player, Position};
     use domain::team::Team;
@@ -220,7 +220,7 @@ mod tests {
             "ENG".into(),
         );
         manager.hire("user".into());
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 9, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 9, 1).unwrap().noon());
         Game::new(clock, manager, teams, players, vec![], vec![])
     }
 

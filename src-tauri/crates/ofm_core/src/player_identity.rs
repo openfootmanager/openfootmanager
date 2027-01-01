@@ -900,7 +900,7 @@ mod tests {
             .traits
             .retain(|t| *t != domain::player::PlayerTrait::Wonderkid);
         let mut game = Game::new(
-            GameClock::new(start.midnight().into()),
+            GameClock::new(start.midnight()),
             make_manager(),
             vec![make_team()],
             vec![prospect],
@@ -932,7 +932,7 @@ mod tests {
     #[test]
     fn upgrade_game_player_identities_uses_team_slot_context() {
         let start = Day::from_ymd(2026, 7, 1).unwrap();
-        let clock = GameClock::new(start.midnight().into());
+        let clock = GameClock::new(start.midnight());
         let mut team = make_team();
         team.formation = "4-4-2".to_string();
         team.starting_xi_ids = vec![

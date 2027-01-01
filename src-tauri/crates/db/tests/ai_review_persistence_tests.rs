@@ -134,7 +134,7 @@ fn make_team(id: &str, play_style: PlayStyle) -> Team {
 /// Two clubs, neither of which has ever had a tactical setting written to it —
 /// the shape every save made before the identity work loads in.
 fn make_world() -> Game {
-    let clock = GameClock::at(Day::from_ymd(2026, 8, 3).unwrap().noon());
+    let clock = GameClock::new(Day::from_ymd(2026, 8, 3).unwrap().noon());
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Test".to_string(),

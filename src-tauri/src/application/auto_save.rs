@@ -132,7 +132,7 @@ mod tests {
     fn saved_career_on(
         date: (i32, u32, u32),
     ) -> (tempfile::TempDir, StateManager, Mutex<SaveManager>, String) {
-        let clock = GameClock::at(Day::from_ymd(date.0, date.1, date.2).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(date.0, date.1, date.2).unwrap().noon());
         let mut manager = Manager::new(
             "manager".into(),
             "Pat".into(),

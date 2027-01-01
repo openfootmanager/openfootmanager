@@ -372,7 +372,7 @@ mod tests {
             "England".to_string(),
         );
         manager.hire("eng-00".to_string());
-        let clock = GameClock::at(Day::from_ymd(2036, 5, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2036, 5, 1).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         game.competitions = competitions;
         game.league = mirror;

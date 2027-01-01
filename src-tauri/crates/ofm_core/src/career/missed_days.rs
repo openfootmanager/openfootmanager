@@ -287,8 +287,8 @@ mod tests {
     fn world_opening(opening: &str, competitions: Vec<League>) -> Game {
         let clubs = || UNDER_WAY.iter().chain(&OVER).chain(&NOT_BEGUN);
         let first_of_july = Day::from_ymd(date(opening).year(), 7, 1).unwrap();
-        let mut clock = GameClock::new(first_of_july.noon().into());
-        clock.current_date = noon(opening).into();
+        let mut clock = GameClock::new(first_of_july.noon());
+        clock.current_date = noon(opening);
         let teams = clubs().map(|id| club_in_442(id)).collect();
         let players = clubs().flat_map(|id| squad_of_fifteen(id)).collect();
         let mut game = Game::new(clock, unemployed_manager(), teams, players, vec![], vec![]);

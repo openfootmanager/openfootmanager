@@ -595,7 +595,7 @@ mod tests {
     }
 
     fn empty_game() -> Game {
-        let clock = GameClock::new(Day::from_ymd(2026, 9, 9).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2026, 9, 9).unwrap().noon());
         let manager = Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),
@@ -793,7 +793,7 @@ mod tests {
     #[test]
     fn national_blackouts_skip_history_before_the_rest_horizon() {
         let mut game = empty_game();
-        game.clock.current_date = Day::from_ymd(2031, 6, 11).unwrap().noon().into();
+        game.clock.current_date = Day::from_ymd(2031, 6, 11).unwrap().noon();
         let mut team = make_national_team("nt-eng", "ENG", &["p1"]);
         for (id, date) in [
             ("old", "2020-01-01"),

@@ -121,7 +121,7 @@ fn write_game_to_connection(
             save_id: save_id.to_string(),
             save_name: save_name.to_string(),
             manager_id: manager_id.clone(),
-            start_date: Moment::from(game.clock.start_date).to_rfc3339_offset(),
+            start_date: game.clock.start_date.to_rfc3339_offset(),
             game_date: game.clock.now().to_rfc3339_offset(),
             created_at: now.clone(),
             last_played_at: now,
@@ -327,8 +327,8 @@ impl GamePersistenceReader {
         let game_date =
             Moment::parse_rfc3339(&meta.game_date).ok_or_else(invalid_game_date_error)?;
 
-        let mut clock = GameClock::at(start_date);
-        clock.current_date = game_date.into();
+        let mut clock = GameClock::new(start_date);
+        clock.current_date = game_date;
 
         let manager = manager_repo::load_manager(conn, &meta.manager_id)?
             .ok_or_else(|| manager_not_found_error(&meta.manager_id))?;
@@ -535,7 +535,7 @@ impl GamePersistenceReader {
 #[allow(clippy::items_after_test_module)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::world_history::{
         HistoricalManagerAwardWinner, HistoricalPlayerAwardWinner, HistoricalSeasonAwardsRecord,
         WorldHistoryArchive,
@@ -708,16 +708,16 @@ mod tests {
             20_000,
         );
         let mut game = Game::new(
-            GameClock::new(Utc.with_ymd_and_hms(start_year, 7, 1, 0, 0, 0).unwrap()),
+            GameClock::new(Day::from_ymd(start_year, 7, 1).unwrap().midnight()),
             manager,
             vec![team],
             vec![],
             vec![],
             vec![],
         );
-        game.clock.current_date = Utc
-            .with_ymd_and_hms(start_year, 7, current_day, 0, 0, 0)
-            .unwrap();
+        game.clock.current_date = Day::from_ymd(start_year, 7, current_day)
+            .unwrap()
+            .midnight();
         game
     }
 

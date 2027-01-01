@@ -209,7 +209,7 @@ fn a_watched_club_match_defers_its_players_world_cup_tie() {
         game.competitions[0].fixtures[0].status,
         FixtureStatus::Completed
     );
-    game.clock.current_date = moved.noon().into();
+    game.clock.current_date = moved.noon();
     turn::finish_live_match_day(&mut game);
     let cup = game.competitions.iter().find(|c| c.id == "wc").unwrap();
     assert_eq!(cup.fixtures.len(), 1);

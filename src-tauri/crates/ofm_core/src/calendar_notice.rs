@@ -76,7 +76,7 @@ mod tests {
             "ENG".into(),
         );
         manager.hire(user_team.to_string());
-        let clock = GameClock::new(Day::from_ymd(2033, 3, 1).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2033, 3, 1).unwrap().noon());
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
     }
 

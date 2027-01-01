@@ -1682,7 +1682,7 @@ mod tests {
         assert!(game.players[0].active_loan.is_none());
         let mut game: Game =
             serde_json::from_value(crate::wire::truthful_value(&game).unwrap()).unwrap();
-        game.clock.current_date = Day::from_ymd(2026, 2, 1).unwrap().noon().into();
+        game.clock.current_date = Day::from_ymd(2026, 2, 1).unwrap().noon();
         game.season_context.transfer_window.status = TransferWindowStatus::Open;
         super::process_pending_loan_registrations(&mut game);
         super::process_pending_loan_registrations(&mut game);
@@ -1706,7 +1706,7 @@ mod tests {
     }
 
     fn open_loan_window_and_register(game: &mut Game) {
-        game.clock.current_date = Day::from_ymd(2026, 2, 1).unwrap().noon().into();
+        game.clock.current_date = Day::from_ymd(2026, 2, 1).unwrap().noon();
         game.season_context.transfer_window.status = TransferWindowStatus::Open;
         super::process_pending_loan_registrations(game);
         assert_eq!(game.players[0].team_id.as_deref(), Some("team2"));
@@ -1760,7 +1760,7 @@ mod tests {
         game.players[0].loan_offers[0].status =
             domain::player::LoanOfferStatus::PendingRegistration;
         game.players[0].loan_offers[0].start_date = "2026-02-01".to_string();
-        game.clock.current_date = Day::from_ymd(2026, 2, 1).unwrap().noon().into();
+        game.clock.current_date = Day::from_ymd(2026, 2, 1).unwrap().noon();
         super::process_pending_loan_registrations(&mut game);
         assert_eq!(game.players[0].team_id.as_deref(), Some("team1"));
         assert!(game.players[0].active_loan.is_none());
@@ -1776,7 +1776,7 @@ mod tests {
     fn a_contract_end_loan_returns_then_releases_the_player() {
         let mut game = contract_end_loan_game(false);
         super::make_loan_offer(&mut game, "player-award", "2026-04-12", 100, None).unwrap();
-        game.clock.current_date = Day::from_ymd(2026, 4, 12).unwrap().noon().into();
+        game.clock.current_date = Day::from_ymd(2026, 4, 12).unwrap().noon();
         super::process_loan_returns(&mut game);
         crate::contracts::process_contract_expiries(&mut game);
         assert_eq!(

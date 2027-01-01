@@ -15,7 +15,7 @@ use super::{
     club_league_table, is_season_complete, rollover_division, season_tables, staff_market,
 };
 use crate::game::Game;
-use domain::date::{Day, Moment};
+use domain::date::Day;
 use domain::league::FixtureStatus;
 use domain::player::CareerEntry;
 
@@ -187,7 +187,7 @@ fn first_year_began_on(game: &Game) -> Day {
 }
 
 fn first_day(game: &Game) -> Day {
-    Moment::from(game.clock.start_date).day()
+    game.clock.start_date.day()
 }
 
 /// Leaves the next run to its anniversary once the country that decided the last one has had its
@@ -537,7 +537,7 @@ mod tests {
     }
 
     fn on(game: &mut Game, today: Day) {
-        game.clock.current_date = today.noon().into();
+        game.clock.current_date = today.noon();
     }
 
     fn youngsters_of(game: &Game, club: &str) -> usize {
@@ -899,7 +899,7 @@ mod tests {
     fn a_move_in_a_world_exported_from_a_long_career_ages_nobody_at_once() {
         let mut game = a_manager_who_moved_to_brazil(day(2032, 12, 1));
         game.last_season_rollover_on = None;
-        game.clock.start_date = day(2026, 7, 1).noon().into();
+        game.clock.start_date = day(2026, 7, 1).noon();
         on(&mut game, day(2031, 11, 20));
         move_to(&mut game, "eng");
         open_world_year(&mut game);
@@ -922,7 +922,7 @@ mod tests {
         let mut game = a_manager_who_moved_to_brazil(day(2032, 12, 1));
         game.last_season_rollover_on = None;
         game.world_year = WorldYear::default();
-        game.clock.start_date = day(2026, 7, 1).noon().into();
+        game.clock.start_date = day(2026, 7, 1).noon();
         on(&mut game, day(2031, 11, 20));
         backfill_world_year(&mut game);
         game.world_year.decided_by = Some("ENG".into());
@@ -1068,7 +1068,7 @@ mod tests {
             }
         }
         game.last_season_rollover_on = None;
-        game.clock.start_date = day(2026, 8, 1).noon().into();
+        game.clock.start_date = day(2026, 8, 1).noon();
         on(&mut game, day(2026, 8, 1));
         move_to(&mut game, "eng");
         open_world_year(&mut game);

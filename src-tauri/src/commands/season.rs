@@ -229,7 +229,7 @@ pub(crate) mod tests {
             ..Default::default()
         };
         let mut game = Game::new(
-            GameClock::at(Day::from_ymd(2025, 6, 15).unwrap().noon()),
+            GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon()),
             manager,
             teams,
             players,

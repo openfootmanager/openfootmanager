@@ -240,7 +240,7 @@ mod tests {
         use ofm_core::game::Game;
 
         let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
-        let clock = GameClock::at(start);
+        let clock = GameClock::new(start);
         let manager = domain::manager::Manager::new(
             "mgr-001".to_string(),
             "Test".to_string(),
@@ -353,7 +353,7 @@ mod tests {
         use ofm_core::clock::GameClock;
 
         let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
-        let clock = GameClock::at(start);
+        let clock = GameClock::new(start);
         let mut manager = domain::manager::Manager::new(
             "mgr-001".to_string(),
             "Test".to_string(),

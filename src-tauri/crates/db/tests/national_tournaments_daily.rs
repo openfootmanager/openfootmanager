@@ -1,4 +1,3 @@
-use chrono::{TimeZone, Utc};
 use db::save_manager::SaveManager;
 use domain::date::Day;
 use domain::{
@@ -14,7 +13,7 @@ use ofm_core::{
 use std::collections::{BTreeMap, BTreeSet};
 
 fn tournament_game(followed: bool) -> Game {
-    let start = Utc.with_ymd_and_hms(2033, 2, 1, 12, 0, 0).unwrap();
+    let start = Day::from_ymd(2033, 2, 1).unwrap().noon();
     let manager = Manager::new(
         "manager".into(),
         "A".into(),
@@ -59,7 +58,7 @@ fn tournament_game(followed: bool) -> Game {
         "Continental nations",
         2033,
         &ids,
-        start.into(),
+        start,
         CompetitionType::InternationalNation,
         CompetitionScope::Continental,
         &GroupStageConfig {
@@ -489,7 +488,7 @@ fn finish_collision_day(live: bool) {
             fixture.postponement = None;
         }
     }
-    game.clock.current_date = Utc.with_ymd_and_hms(2033, 2, 4, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2033, 2, 4).unwrap().noon();
     let mut legal = game.clone();
     for fixture in &mut legal.competitions[0].fixtures {
         if fixture.status == FixtureStatus::Scheduled && overlaps_qualifier(fixture) {
@@ -735,7 +734,7 @@ fn competing_national_squads_do_not_double_book_a_shared_player() {
         .find(|n| n.id == tie.home_team_id)
         .unwrap()
         .squad_player_ids = vec![player];
-    game.clock.current_date = Utc.with_ymd_and_hms(2033, 2, 4, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2033, 2, 4).unwrap().noon();
     ofm_core::turn::process_day(&mut game);
     let moved = game.competitions[0]
         .fixtures
@@ -807,7 +806,7 @@ fn a_legacy_tournament_collision_is_repaired_without_replaying_wear() {
             fixture.date = "2033-02-04".into();
         }
     }
-    game.clock.current_date = Utc.with_ymd_and_hms(2033, 2, 5, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2033, 2, 5).unwrap().noon();
     let saves = tempfile::tempdir().unwrap();
     let mut writer = SaveManager::init(saves.path()).unwrap();
     let save_id = writer
@@ -888,7 +887,7 @@ fn a_world_cup_replay_draw_keeps_an_unrelated_friendly_on_its_date() {
         "World Cup replay",
         2034,
         &entrants,
-        Utc.with_ymd_and_hms(2033, 2, 4, 12, 0, 0).unwrap().into(),
+        Day::from_ymd(2033, 2, 4).unwrap().noon(),
         CompetitionType::InternationalNation,
         CompetitionScope::International,
     )];
@@ -925,11 +924,7 @@ fn a_new_world_cup_publishes_dates_without_false_postponements() {
     let mut game = tournament_game(false);
     game.competitions.clear();
     let kickoff = game.clock.current_date;
-    ofm_core::world_cup::schedule_world_cup(
-        &mut game,
-        kickoff.into(),
-        &ofm_core::world_cup::FORMAT_16,
-    );
+    ofm_core::world_cup::schedule_world_cup(&mut game, kickoff, &ofm_core::world_cup::FORMAT_16);
     let fixtures = &game.competitions[0].fixtures;
     assert_eq!(fixtures.len(), 24);
     assert!(

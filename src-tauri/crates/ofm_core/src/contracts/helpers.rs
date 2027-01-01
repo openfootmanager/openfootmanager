@@ -578,7 +578,7 @@ mod tests {
             "England".to_string(),
         );
         manager.hire("club".to_string());
-        let noon = first_of_august().noon().into();
+        let noon = first_of_august().noon();
         let clock = crate::clock::GameClock::new(noon);
         Game::new(
             clock,

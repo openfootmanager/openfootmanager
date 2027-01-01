@@ -69,7 +69,7 @@ fn the_rollover_sets_the_ai_clubs_budget_from_the_squad_it_ends_with() {
 #[test]
 fn the_rollover_trims_the_players_wage_budget_to_what_income_supports_and_the_board_says_so() {
     let mut game = make_completed_season_game();
-    game.clock.start_date = game.clock.now().add_days(-400).into();
+    game.clock.start_date = game.clock.now().add_days(-400);
     game.teams[0].wage_budget = 2_000_000;
 
     advance_to_next_season(&mut game).expect("a finished season advances");

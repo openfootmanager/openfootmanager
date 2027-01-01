@@ -129,7 +129,7 @@ fn set_back(copy: &mut Game, year: i32) {
     copy.followed_competition_ids = vec!["none".to_string()];
 
     let first_of_july = domain::age::season_midpoint(year);
-    copy.clock = GameClock::at(first_of_july.noon());
+    copy.clock = GameClock::new(first_of_july.noon());
     let opening = copy.clock.today();
     let of_this_world: HashSet<String> = copy.competitions.iter().map(|c| c.id.clone()).collect();
     crate::world::rebuild_competitions_for_management_date(copy, opening);

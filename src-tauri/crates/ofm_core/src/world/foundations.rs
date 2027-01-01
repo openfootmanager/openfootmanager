@@ -30,7 +30,7 @@ fn finalize_brazil_state_competition(competition: &mut League) {
 /// them, because a simulated season costs about n^2.43 in the size of the
 /// world and the shipped one is 440 clubs.
 pub(crate) fn build_foundation_competitions(game: &Game, division_size: usize) -> Vec<League> {
-    let game_start = Moment::from(game.clock.start_date);
+    let game_start = game.clock.start_date;
     let season = preseason_league_year(&game.clock);
     build_foundation_competition_plan(game, game_start.day(), division_size)
         .iter()
@@ -343,7 +343,6 @@ mod tests {
     use super::super::test_fixtures::{manager_for, nation_team, scope_test_game};
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
     use domain::league::{CompetitionScope, CompetitionType, FixtureCompetition};
     use domain::manager::Manager;
 
@@ -354,7 +353,7 @@ mod tests {
     ///      too, and they get no preseason; the August one does
     #[test]
     fn a_division_already_under_way_gets_its_calendar_and_no_score_or_preseason() {
-        let now = Utc.with_ymd_and_hms(2033, 7, 1, 12, 0, 0).unwrap();
+        let now = Day::from_ymd(2033, 7, 1).unwrap().noon();
         let teams = [("BR", 8), ("AR", 4), ("ENG", 4)]
             .into_iter()
             .flat_map(|(nation, count)| {
@@ -410,7 +409,7 @@ mod tests {
     #[test]
     fn preseason_loaded_calendar_repeated_setup_is_idempotent() {
         let mut game = scope_test_game();
-        game.clock = GameClock::new(Utc.with_ymd_and_hms(2033, 7, 1, 12, 0, 0).unwrap());
+        game.clock = GameClock::new(Day::from_ymd(2033, 7, 1).unwrap().noon());
         ensure_multi_competition_foundations_with(&mut game, 4);
         assert!(game.competitions.iter().any(|c| {
             c.fixtures
@@ -441,7 +440,7 @@ mod tests {
     fn world_cup_summer_career_stages_and_surfaces_the_tournament() {
         use crate::world_cup::is_world_cup_competition;
         // A career opening in the 2026 World Cup summer.
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().noon());
         let mut game = Game::new(
             clock,
             manager_for("team-1"),
@@ -476,7 +475,7 @@ mod tests {
     fn rebuilding_competitions_leaves_the_world_cup_schedule_intact() {
         use crate::world_cup::is_world_cup_competition;
         // A 2026 World Cup summer career, staged at the June anchor.
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().noon());
         let mut game = Game::new(
             clock,
             manager_for("team-1"),
@@ -539,7 +538,7 @@ mod tests {
     #[test]
     fn non_world_cup_year_career_stages_no_tournament() {
         use crate::world_cup::is_world_cup_competition;
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2027, 7, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2027, 7, 1).unwrap().noon());
         let mut game = Game::new(
             clock,
             manager_for("team-1"),
@@ -584,7 +583,7 @@ mod tests {
         }
         teams.push(nation_team("and-0", "AND", 100));
 
-        let clock = GameClock::new(start_date_for_year(2032).unwrap().into());
+        let clock = GameClock::new(start_date_for_year(2032).unwrap());
         let manager = domain::manager::Manager::new(
             "mgr".to_string(),
             "A".to_string(),
@@ -715,7 +714,7 @@ mod tests {
         // matchday one — so the player gets a pre-season with playable
         // friendlies. (Regression for Asian/Oceanian leagues, which used to
         // re-anchor straight onto their opener.)
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().midnight());
         let manager = Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),
@@ -793,7 +792,7 @@ mod tests {
                 team
             })
             .collect();
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 12, 15, 0, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2025, 12, 15).unwrap().midnight());
         let mut game = Game::new(
             clock,
             manager_for("br-0"),
@@ -879,7 +878,7 @@ mod tests {
             nation_team("br-a", "BR", 500),
             nation_team("br-b", "BR", 400),
         ];
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().midnight());
         let mut game = Game::new(clock, manager_for("br-a"), teams, vec![], vec![], vec![]);
         let mut authored = crate::schedule::generate_league(
             "Authored Brazil Championship",
@@ -895,7 +894,7 @@ mod tests {
         game.competitions = vec![authored];
 
         let anchor = Day::from_ymd(2025, 12, 15).unwrap();
-        game.clock = GameClock::at(anchor.midnight());
+        game.clock = GameClock::new(anchor.midnight());
         rebuild_competitions_for_management_date(&mut game, anchor);
 
         let competition = game
@@ -1051,11 +1050,7 @@ mod tests {
         let teams: Vec<_> = (0..12)
             .map(|index| nation_team(&format!("eng-{index:02}"), "ENG", 1000 - index))
             .collect();
-        let clock = GameClock::new(
-            start_date_for_year(2032)
-                .expect("a valid start year")
-                .into(),
-        );
+        let clock = GameClock::new(start_date_for_year(2032).expect("a valid start year"));
         let mut game = Game::new(clock, manager_for("eng-00"), teams, vec![], vec![], vec![]);
 
         ensure_multi_competition_foundations_with(&mut game, 6);
@@ -1123,11 +1118,7 @@ mod tests {
         let teams: Vec<_> = (0..20)
             .map(|index| nation_team(&format!("eng-{index:02}"), "ENG", 1000 - index))
             .collect();
-        let clock = GameClock::new(
-            start_date_for_year(2032)
-                .expect("a valid start year")
-                .into(),
-        );
+        let clock = GameClock::new(start_date_for_year(2032).expect("a valid start year"));
         let mut game = Game::new(clock, manager_for("eng-00"), teams, vec![], vec![], vec![]);
 
         ensure_multi_competition_foundations(&mut game);
@@ -1174,7 +1165,7 @@ mod tests {
                 team
             })
             .collect();
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 12, 15, 0, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2025, 12, 15).unwrap().midnight());
         let mut game = Game::new(clock, manager_for("br-0"), teams, vec![], vec![], vec![]);
 
         ensure_multi_competition_foundations(&mut game);
@@ -1198,7 +1189,7 @@ mod tests {
     /// Then the match moves out of the whole span: a club cannot play while its internationals are away.
     #[test]
     fn a_league_match_inside_a_window_span_but_not_on_its_opener_is_moved() {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2033, 7, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2033, 7, 1).unwrap().noon());
         let mut game = Game::new(clock, manager_for("a"), vec![], vec![], vec![], vec![]);
         let teams: Vec<String> = ["a", "b", "c", "d"].map(String::from).to_vec();
         let start = Day::from_ymd(2033, 8, 1).unwrap().midnight();
@@ -1226,7 +1217,7 @@ mod tests {
     /// then all competitive fixture identities survive settlement.
     #[test]
     fn creation_settlement_keeps_every_competitive_fixture() {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2035, 7, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2035, 7, 1).unwrap().noon());
         let mut game = Game::new(clock, manager_for("e-0"), vec![], vec![], vec![], vec![]);
         let teams: Vec<String> = (0..8).map(|i| format!("e-{i}")).collect();
         let start = Day::from_ymd(2035, 9, 9).unwrap().midnight();
@@ -1258,7 +1249,7 @@ mod tests {
     /// Then that friendly is settled like everything else: it is dropped, and the others stay.
     #[test]
     fn appended_preseason_friendlies_are_settled_off_the_blackout() {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2035, 7, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2035, 7, 1).unwrap().noon());
         let mut game = Game::new(clock, manager_for("e-0"), vec![], vec![], vec![], vec![]);
         let teams: Vec<String> = (0..8).map(|i| format!("e-{i}")).collect();
         let start = Day::from_ymd(2035, 8, 1).unwrap().midnight();
@@ -1286,11 +1277,7 @@ mod tests {
         let teams: Vec<_> = (0..12)
             .map(|index| nation_team(&format!("eng-{index:02}"), "ENG", 1000 - index))
             .collect();
-        let clock = GameClock::new(
-            start_date_for_year(2032)
-                .expect("a valid start year")
-                .into(),
-        );
+        let clock = GameClock::new(start_date_for_year(2032).expect("a valid start year"));
         let mut game = Game::new(clock, manager_for("eng-00"), teams, vec![], vec![], vec![]);
 
         ensure_multi_competition_foundations(&mut game);
@@ -1314,11 +1301,7 @@ mod tests {
         let teams: Vec<_> = (0..18)
             .map(|index| nation_team(&format!("eng-{index:02}"), "ENG", 1000 - index))
             .collect();
-        let clock = GameClock::new(
-            start_date_for_year(2032)
-                .expect("a valid start year")
-                .into(),
-        );
+        let clock = GameClock::new(start_date_for_year(2032).expect("a valid start year"));
         let mut game = Game::new(clock, manager_for("eng-00"), teams, vec![], vec![], vec![]);
 
         ensure_multi_competition_foundations_with(&mut game, 6);
