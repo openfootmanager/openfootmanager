@@ -624,6 +624,83 @@ describe("MatchLive, when the manager's side loses a player", () => {
   });
 
   /**
+   * Given a side whose goalkeeper was sent off, and whose reserve came on and is then lost too
+   * When the match stops for the reserve, or the screen is opened again on that match
+   * Then the prompt is about him alone, whether he was injured or sent off, in a later minute or
+   *      the same one.
+   */
+  it.each([
+    { kind: "SeriousInjury", secondAt: 60, reopened: false },
+    { kind: "SentOff", secondAt: 60, reopened: false },
+    { kind: "SeriousInjury", secondAt: 60, reopened: true },
+    { kind: "SentOff", secondAt: 20, reopened: true },
+  ] as const)(
+    "asks about the last goalkeeper lost: $kind, minute $secondAt, reopened $reopened",
+    async ({ kind, secondAt, reopened }) => {
+      const before: MatchSnapshot = {
+        ...PLAYING,
+        current_minute: secondAt - 1,
+        home_team: {
+          ...PLAYING.home_team,
+          players: [KEEPER, RESERVE, ...ELEVEN.slice(2)],
+        },
+        home_bench: [SECOND_RESERVE],
+        home_can_come_on: [SECOND_RESERVE.id],
+        sent_off: [KEEPER.id],
+        events: [event("RedCard", KEEPER.id, 20)],
+      };
+      const after: MatchSnapshot = {
+        ...before,
+        current_minute: secondAt,
+        sent_off: kind === "SentOff" ? [KEEPER.id, RESERVE.id] : [KEEPER.id],
+        injured_off: kind === "SeriousInjury" ? [RESERVE.id] : [],
+        events: [
+          ...before.events,
+          event(kind === "SentOff" ? "RedCard" : "Injury", RESERVE.id, secondAt),
+        ],
+        home_needs_keeper: true,
+      };
+      if (reopened) {
+        backend.snapshot = after;
+      } else {
+        backend.snapshot = before;
+        backend.minutes.push({
+          result: minuteOf(after, [{ kind, player_id: RESERVE.id }]),
+          after,
+        });
+      }
+      renderMatch();
+      await playAMinute();
+
+      expect(prompt()).toHaveAccessibleName(/"Barbosa"/);
+      expect(prompt()).not.toHaveAccessibleName(/"Keeper"/);
+    },
+  );
+
+  /**
+   * Given a side that lost its reserve goalkeeper to an injury after its first was sent off
+   * When somebody is put in goal
+   * Then nothing more is asked about either of them.
+   */
+  it("is done with both goalkeepers once the goal is filled", async () => {
+    nextMinuteLoses([{ player: RESERVE, kind: "SeriousInjury" }], {
+      home_team: { ...PLAYING.home_team, players: [KEEPER, RESERVE, ...ELEVEN.slice(2)] },
+      sent_off: [KEEPER.id],
+      events: [event("RedCard", KEEPER.id, 20), event("Injury", RESERVE.id)],
+    });
+    backend.answer = () => ({ ...backend.snapshot, home_needs_keeper: false });
+    renderMatch();
+    await playAMinute();
+
+    fireEvent.click(action(PUT_IN_GOAL));
+    fireEvent.click(within(prompt()).getByRole("radio", { name: /Schulz/ }));
+    fireEvent.click(action(/confirmInGoal/));
+    await settle();
+
+    noPrompt();
+  });
+
+  /**
    * Given a screen that has not heard that the goal is empty
    * When the engine refuses the next minute
    * Then the match is read again and the prompt shows, instead of a match that will not go on.

@@ -31,19 +31,26 @@ export interface PendingIncident {
   onThePitch: EnginePlayerData[];
 }
 
+/** Where in the match's events the player left the pitch; -1 when they do not say. */
+function leavingIndex(snapshot: MatchSnapshot, playerId: string, kind: IncidentKind): number {
+  return snapshot.events.reduce(
+    (last, event, index) =>
+      event.player_id === playerId && EVENTS_OF[kind].includes(event.event_type) ? index : last,
+    -1,
+  );
+}
+
 function departureOf(
   snapshot: MatchSnapshot,
   player: EnginePlayerData,
   kind: IncidentKind,
 ): Departure {
-  const leaving = snapshot.events.filter(
-    (event) => event.player_id === player.id && EVENTS_OF[kind].includes(event.event_type),
-  );
   return {
     playerId: player.id,
     name: player.name,
     kind,
-    minute: leaving[leaving.length - 1]?.minute ?? snapshot.current_minute,
+    minute:
+      snapshot.events[leavingIndex(snapshot, player.id, kind)]?.minute ?? snapshot.current_minute,
   };
 }
 
@@ -68,9 +75,13 @@ export function pendingIncident(
     if (snapshot.sent_off.includes(playerId)) return "SentOff";
     return snapshot.injured_off.includes(playerId) ? "SeriousInjury" : undefined;
   };
-  const lostKeeperId = needsKeeper
-    ? players.find((player) => player.position === "Goalkeeper" && kindOf(player.id))?.id
-    : undefined;
+  // A side can have lost one keeper after another: the one it waits for is the last to have gone. The
+  // events are in the order they happened, so they tell two of the same minute apart too.
+  const lostKeepers = players.flatMap(({ id, position }) => {
+    const kind = position === "Goalkeeper" ? kindOf(id) : undefined;
+    return kind ? [{ id, left: leavingIndex(snapshot, id, kind) }] : [];
+  });
+  const lostKeeperId = needsKeeper ? lostKeepers.sort((a, b) => b.left - a.left)[0]?.id : undefined;
   const asked = new Set(unanswered.map((incident) => incident.player_id));
   const departures = players.flatMap((player) => {
     const kind = kindOf(player.id);
