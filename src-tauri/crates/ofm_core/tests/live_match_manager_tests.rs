@@ -570,13 +570,15 @@ fn auto_select_set_pieces_picks_captain() {
         .map(|p| p.id.clone())
         .collect();
 
-    let (captain, penalty, free_kick, corner) =
-        live_match_manager::auto_select_set_pieces(&game, &player_ids);
+    let picks = live_match_manager::auto_select_set_pieces(&game, &player_ids);
 
-    assert!(captain.is_some(), "Should pick a captain");
-    assert!(penalty.is_some(), "Should pick a penalty taker");
-    assert!(free_kick.is_some(), "Should pick a free kick taker");
-    assert!(corner.is_some(), "Should pick a corner taker");
+    assert!(picks.captain.is_some(), "Should pick a captain");
+    assert!(picks.penalty_taker.is_some(), "Should pick a penalty taker");
+    assert!(
+        picks.free_kick_taker.is_some(),
+        "Should pick a free kick taker"
+    );
+    assert!(picks.corner_taker.is_some(), "Should pick a corner taker");
 }
 
 #[test]
@@ -589,8 +591,7 @@ fn auto_select_set_pieces_excludes_gk_from_penalty() {
         .map(|p| p.id.clone())
         .collect();
 
-    let (_, penalty, free_kick, corner) =
-        live_match_manager::auto_select_set_pieces(&game, &player_ids);
+    let picks = live_match_manager::auto_select_set_pieces(&game, &player_ids);
 
     // None of the set piece takers (except captain) should be GK
     let gk_ids: Vec<String> = game
@@ -600,13 +601,13 @@ fn auto_select_set_pieces_excludes_gk_from_penalty() {
         .map(|p| p.id.clone())
         .collect();
 
-    if let Some(pk) = &penalty {
+    if let Some(pk) = &picks.penalty_taker {
         assert!(!gk_ids.contains(pk), "GK should not be penalty taker");
     }
-    if let Some(fk) = &free_kick {
+    if let Some(fk) = &picks.free_kick_taker {
         assert!(!gk_ids.contains(fk), "GK should not be free kick taker");
     }
-    if let Some(ck) = &corner {
+    if let Some(ck) = &picks.corner_taker {
         assert!(!gk_ids.contains(ck), "GK should not be corner taker");
     }
 }
@@ -614,12 +615,11 @@ fn auto_select_set_pieces_excludes_gk_from_penalty() {
 #[test]
 fn auto_select_set_pieces_empty_ids_returns_none() {
     let game = make_game_with_fixture();
-    let (captain, penalty, free_kick, corner) =
-        live_match_manager::auto_select_set_pieces(&game, &[]);
-    assert!(captain.is_none());
-    assert!(penalty.is_none());
-    assert!(free_kick.is_none());
-    assert!(corner.is_none());
+    let picks = live_match_manager::auto_select_set_pieces(&game, &[]);
+    assert!(picks.captain.is_none());
+    assert!(picks.penalty_taker.is_none());
+    assert!(picks.free_kick_taker.is_none());
+    assert!(picks.corner_taker.is_none());
 }
 
 #[test]
@@ -641,8 +641,8 @@ fn auto_select_set_pieces_prefers_high_leadership_captain() {
         .map(|p| p.id.clone())
         .collect();
 
-    let (captain, _, _, _) = live_match_manager::auto_select_set_pieces(&game, &player_ids);
-    assert_eq!(captain, Some("team1_mid0".to_string()));
+    let picks = live_match_manager::auto_select_set_pieces(&game, &player_ids);
+    assert_eq!(picks.captain, Some("team1_mid0".to_string()));
 }
 
 #[test]
@@ -663,8 +663,8 @@ fn auto_select_set_pieces_prefers_high_shooting_penalty() {
         .map(|p| p.id.clone())
         .collect();
 
-    let (_, penalty, _, _) = live_match_manager::auto_select_set_pieces(&game, &player_ids);
-    assert_eq!(penalty, Some("team1_fwd0".to_string()));
+    let picks = live_match_manager::auto_select_set_pieces(&game, &player_ids);
+    assert_eq!(picks.penalty_taker, Some("team1_fwd0".to_string()));
 }
 
 // ---------------------------------------------------------------------------

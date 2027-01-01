@@ -7,7 +7,7 @@ use crate::custom_tactics::INVALID_FORMATION_ERROR;
 use crate::player_rating::{formation_slots, parse_formation, team_slots_for};
 use crate::turn::MatchInjuries;
 use crate::turn::matchday_lookups::{MatchdayLookups, SquadsAtKickOff};
-pub use crate::turn::squad::auto_select_set_pieces;
+pub use crate::turn::squad::{AutoSetPieces, RankedTaker, auto_select_set_pieces};
 use crate::turn::squad::{
     admitted_roles_for_slots, best_eleven_for, build_team_with_bench_from, domain_to_engine_role,
     domain_to_engine_tactics, engine_line, line_familiarity, morale_factor, set_piece_takers_among,
@@ -72,39 +72,39 @@ fn apply_saved_match_roles(
     side: Side,
     match_roles: &MatchRoles,
     starter_ids: &[String],
-    auto_selection: (
-        Option<String>,
-        Option<String>,
-        Option<String>,
-        Option<String>,
-    ),
+    auto_selection: AutoSetPieces,
 ) {
     let starter_id_set = starter_ids.iter().cloned().collect::<HashSet<_>>();
-    let (auto_captain, auto_penalty, auto_free_kick, auto_corner) = auto_selection;
 
-    if let Some(player_id) =
-        resolve_match_role_assignment(&match_roles.captain, &starter_id_set, auto_captain)
-    {
+    if let Some(player_id) = resolve_match_role_assignment(
+        &match_roles.captain,
+        &starter_id_set,
+        auto_selection.captain,
+    ) {
         let _ = match_state.apply_command(MatchCommand::SetCaptain { side, player_id });
     }
 
-    if let Some(player_id) =
-        resolve_match_role_assignment(&match_roles.penalty_taker, &starter_id_set, auto_penalty)
-    {
+    if let Some(player_id) = resolve_match_role_assignment(
+        &match_roles.penalty_taker,
+        &starter_id_set,
+        auto_selection.penalty_taker,
+    ) {
         let _ = match_state.apply_command(MatchCommand::SetPenaltyTaker { side, player_id });
     }
 
     if let Some(player_id) = resolve_match_role_assignment(
         &match_roles.free_kick_taker,
         &starter_id_set,
-        auto_free_kick,
+        auto_selection.free_kick_taker,
     ) {
         let _ = match_state.apply_command(MatchCommand::SetFreeKickTaker { side, player_id });
     }
 
-    if let Some(player_id) =
-        resolve_match_role_assignment(&match_roles.corner_taker, &starter_id_set, auto_corner)
-    {
+    if let Some(player_id) = resolve_match_role_assignment(
+        &match_roles.corner_taker,
+        &starter_id_set,
+        auto_selection.corner_taker,
+    ) {
         let _ = match_state.apply_command(MatchCommand::SetCornerTaker { side, player_id });
     }
 }

@@ -1,9 +1,7 @@
 import { choiceContrast, CONTRAST_TOKEN } from "../ui/contrast";
 import { useRatingTiers } from "../../hooks/useRatingTiers";
 import { ratingTierClass } from "../../lib/ratingTier";
-import { knownPlayers } from "../../lib/playerKnowledge";
 import { useMemo, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 import type { FixtureData, GameStateData } from "../../store/gameStore";
 import { getFixtureCompetitionName, getFixtureDisplayLabel } from "../../lib/helpers";
@@ -14,12 +12,13 @@ import PreMatchLineup, {
   getStatVal,
 } from "./PreMatchLineup";
 import { useConditionBands } from "../../hooks/useConditionBands";
-import { getSetPieceStats } from "./SetPieceSelector";
 import { FormationPitch } from "./FormationPitch";
 import { makeTeamFallback } from "./helpers";
 import { getSquadTacticalFit, translatePositionAbbreviation } from "../squad/SquadTab.helpers";
 import { PhaseBlueprintPanel } from "../tactics/PhaseBlueprintPanel";
-import { setPlayerRole, setTacticsPhase } from "../../services/squadService";
+import { autoSelectSetPieces, setPlayerRole, setTacticsPhase } from "../../services/squadService";
+import { inRankedOrder } from "../../lib/setPieceRanking";
+import { useAutoSetPieces } from "../../hooks/useAutoSetPieces";
 import { getRoleOptions } from "../../lib/playerRoles";
 import type { PlayerRole, TacticsPhaseSettings } from "../../store/types";
 import { PitchToken, Select, TeamLogo, ThemeToggle, type PitchFitTone, toneTextClass } from "../ui";
@@ -91,6 +90,8 @@ export default function PreMatchSetup({
   const userTeam = userSide === "Home" ? homeTeam : awayTeam;
   const oppTeam = userSide === "Home" ? awayTeam : homeTeam;
   const userSetPieces = userSide === "Home" ? snapshot.home_set_pieces : snapshot.away_set_pieces;
+  const userStarterIds = userTeam.players.map((player) => player.id);
+  const autoSetPieces = useAutoSetPieces(userStarterIds, gameState);
   const [userSlotPositions, oppSlotPositions] =
     userSide === "Home"
       ? [snapshot.home_slot_positions, snapshot.away_slot_positions]
@@ -234,7 +235,6 @@ export default function PreMatchSetup({
       )
     : t("match.matchDay");
 
-  const allSquadPlayers = knownPlayers(gameState.players.filter((p) => p.team_id === userTeam.id));
   const userBench = userSide === "Home" ? (snapshot.home_bench ?? []) : (snapshot.away_bench ?? []);
 
   const formationNeeds = parseFormationNeeds(userTeam.formation);
@@ -313,32 +313,14 @@ export default function PreMatchSetup({
 
   const handleAutoSelectSetPieces = async () => {
     try {
-      const ids = userTeam.players.map((p) => p.id);
-      const result = await invoke<{
-        captain: string | null;
-        penalty_taker: string | null;
-        free_kick_taker: string | null;
-        corner_taker: string | null;
-      }>("auto_select_set_pieces", { playerIds: ids });
-      if (result.captain) await handleSetPieceTaker("captain", result.captain);
-      if (result.penalty_taker) await handleSetPieceTaker("penalty", result.penalty_taker);
-      if (result.free_kick_taker) await handleSetPieceTaker("freekick", result.free_kick_taker);
-      if (result.corner_taker) await handleSetPieceTaker("corner", result.corner_taker);
+      const picks = await autoSelectSetPieces(userStarterIds);
+      if (picks.captain) await handleSetPieceTaker("captain", picks.captain);
+      if (picks.penalty_taker) await handleSetPieceTaker("penalty", picks.penalty_taker);
+      if (picks.free_kick_taker) await handleSetPieceTaker("freekick", picks.free_kick_taker);
+      if (picks.corner_taker) await handleSetPieceTaker("corner", picks.corner_taker);
     } catch (err) {
       console.error("Auto-select set pieces failed:", err);
     }
-  };
-
-  const sortedForRole = (role: string) => {
-    const allowGk = role === "captain";
-    return userTeam.players
-      .filter((p) => allowGk || p.position !== "Goalkeeper")
-      .map((p) => {
-        const fullData = allSquadPlayers.find((sp) => sp.id === p.id);
-        const score = fullData ? getSetPieceStats(role, fullData).score : 0;
-        return { id: p.id, name: p.name, score };
-      })
-      .sort((a, b) => b.score - a.score);
   };
 
   const positions = positionTable.lines();
@@ -360,7 +342,7 @@ export default function PreMatchSetup({
         </button>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        {setPieceItems.map(({ role, label, Icon, current }) => (
+        {setPieceItems.map(({ role, label, Icon, current, ranking }) => (
           <div key={role}>
             <label className="mb-1.5 flex items-center gap-1 text-[10px] font-heading uppercase tracking-widest text-gray-500 dark:text-gray-400">
               <Icon className="h-3 w-3" />
@@ -374,7 +356,7 @@ export default function PreMatchSetup({
               aria-label={label}
             >
               <option value="">—</option>
-              {sortedForRole(role).map((p) => (
+              {inRankedOrder(userTeam.players, ranking).map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}
                 </option>
@@ -564,24 +546,28 @@ export default function PreMatchSetup({
       label: t("match.captain"),
       Icon: Crown,
       current: userSetPieces.captain,
+      ranking: autoSetPieces?.captain_ranking,
     },
     {
       role: "penalty",
       label: t("match.penaltyTaker"),
       Icon: CircleDot,
       current: userSetPieces.penalty_taker,
+      ranking: autoSetPieces?.penalty_ranking,
     },
     {
       role: "freekick",
       label: t("match.freeKickTaker"),
       Icon: Footprints,
       current: userSetPieces.free_kick_taker,
+      ranking: autoSetPieces?.free_kick_ranking,
     },
     {
       role: "corner",
       label: t("match.cornerTaker"),
       Icon: CornerDownRight,
       current: userSetPieces.corner_taker,
+      ranking: autoSetPieces?.corner_ranking,
     },
   ];
 

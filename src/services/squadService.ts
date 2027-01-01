@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type { GameStateData, PlayerData, TeamMatchRolesData } from "../store/gameStore";
+import type { AutoSetPieces } from "../store/generated/AutoSetPieces";
 import type { MoraleStatus } from "../store/generated/MoraleStatus";
 import type { PlayerTier } from "../store/generated/PlayerTier";
 import type {
@@ -63,14 +64,10 @@ export async function getSquadFitness(): Promise<SquadFitness | null> {
   return invoke<SquadFitness | null>("get_squad_fitness");
 }
 
-/** The takers the match would use for these players when none are assigned, as the backend picks them. */
-export interface AutoSetPieces {
-  captain: string | null;
-  penalty_taker: string | null;
-  free_kick_taker: string | null;
-  corner_taker: string | null;
-}
-
+/**
+ * The takers the match would use for these players when none are assigned, and the order the backend
+ * puts the players in for each job.
+ */
 export async function autoSelectSetPieces(playerIds: string[]): Promise<AutoSetPieces> {
   return invoke<AutoSetPieces>("auto_select_set_pieces", { playerIds });
 }

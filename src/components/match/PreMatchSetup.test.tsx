@@ -372,6 +372,68 @@ describe("PreMatchSetup positions", () => {
   });
 });
 
+describe("PreMatchSetup set pieces", () => {
+  /**
+   * Given the backend's orders for the eleven: the defender first for corners, the forward for
+   *       penalties, and the goalkeeper only in the captain's
+   * When the set-piece lists are shown
+   * Then each is in the backend's order, and Auto-select gives each job to the first of its list.
+   */
+  it("lists the takers in the order Auto-select picks from", async () => {
+    const mockedInvoke = vi.mocked(invoke);
+    mockedInvoke.mockReset();
+    useGameStore.setState({
+      gameState: {
+        career_token: 7,
+        manager: { team_id: null },
+        players: [],
+      } as unknown as GameStateData,
+    });
+    const ranking = (...ids: string[]) => ids.map((player_id) => ({ player_id, score: 60 }));
+    const commands: unknown[] = [];
+    mockedInvoke.mockImplementation(async (command, args) => {
+      if (command === "apply_match_command") commands.push((args as { command: unknown }).command);
+      if (command !== "auto_select_set_pieces") return undefined;
+      return {
+        captain: "h-gk",
+        penalty_taker: "h-fw",
+        free_kick_taker: "h-mf",
+        corner_taker: "h-df",
+        captain_ranking: ranking("h-gk", "h-mf", "h-fw", "h-df"),
+        penalty_ranking: ranking("h-fw", "h-df", "h-mf"),
+        free_kick_ranking: ranking("h-mf", "h-df", "h-fw"),
+        corner_ranking: ranking("h-df", "h-mf", "h-fw"),
+      };
+    });
+    renderSetup();
+    await act(async () => {}); // the backend has ranked the eleven
+
+    const namesIn = (label: string) => {
+      const list = screen.getByRole("combobox", { name: label });
+      fireEvent.click(list);
+      const [, ...names] = within(screen.getByRole("listbox"))
+        .getAllByRole("option")
+        .map((option) => option.textContent);
+      fireEvent.click(list);
+      return names;
+    };
+    expect(namesIn("match.captain")).toEqual(["Home GK", "Home Mid", "Home Fwd", "Home Def"]);
+    expect(namesIn("match.penaltyTaker")).toEqual(["Home Fwd", "Home Def", "Home Mid"]);
+    expect(namesIn("match.freeKickTaker")).toEqual(["Home Mid", "Home Def", "Home Fwd"]);
+    expect(namesIn("match.cornerTaker")).toEqual(["Home Def", "Home Mid", "Home Fwd"]);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "match.autoSelectTakers" }));
+    });
+    expect(commands).toEqual([
+      { SetCaptain: { side: "Home", player_id: "h-gk" } },
+      { SetPenaltyTaker: { side: "Home", player_id: "h-fw" } },
+      { SetFreeKickTaker: { side: "Home", player_id: "h-mf" } },
+      { SetCornerTaker: { side: "Home", player_id: "h-df" } },
+    ]);
+  });
+});
+
 describe("PreMatchSetup auto-select", () => {
   /** Career 7 on screen; the backend answers the best eleven with `answer`. */
   async function pressAutoSelect(answer: () => unknown) {

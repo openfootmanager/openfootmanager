@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AutoSetPieces } from "../services/squadService";
+import type { AutoSetPieces } from "../store/generated/AutoSetPieces";
 import { useAutoSetPieces } from "./useAutoSetPieces";
 
 vi.mock("../services/squadService", () => ({ autoSelectSetPieces: vi.fn() }));
@@ -14,6 +14,10 @@ const picks = (captain: string): AutoSetPieces => ({
   penalty_taker: "pen",
   free_kick_taker: "fk",
   corner_taker: "cor",
+  captain_ranking: [],
+  penalty_ranking: [],
+  free_kick_ranking: [],
+  corner_ranking: [],
 });
 
 beforeEach(() => {

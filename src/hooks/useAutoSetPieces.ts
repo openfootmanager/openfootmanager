@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
-import { type AutoSetPieces, autoSelectSetPieces } from "../services/squadService";
+import { autoSelectSetPieces } from "../services/squadService";
+import type { AutoSetPieces } from "../store/generated/AutoSetPieces";
 
 /**
  * The takers the backend would use for this starting eleven when none are assigned. It asks again

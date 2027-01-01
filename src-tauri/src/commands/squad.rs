@@ -6,6 +6,7 @@ use tauri::State;
 
 use ofm_core::custom_tactics::parse_play_style;
 use ofm_core::game::Game;
+use ofm_core::live_match_manager::AutoSetPieces;
 use ofm_core::match_day_eligibility::validate_starting_xi;
 use ofm_core::player_rating::SLOT_POSITION_UNKNOWN_ERROR;
 use ofm_core::state::{Career, StateManager};
@@ -643,7 +644,7 @@ pub fn set_player_squad_role_internal(
 pub fn auto_select_set_pieces(
     state: State<'_, Arc<StateManager>>,
     player_ids: Vec<String>,
-) -> Result<serde_json::Value, String> {
+) -> Result<AutoSetPieces, String> {
     log::debug!("[cmd] auto_select_set_pieces: {} players", player_ids.len());
     auto_select_set_pieces_internal(&state, &player_ids)
 }
@@ -651,18 +652,9 @@ pub fn auto_select_set_pieces(
 pub fn auto_select_set_pieces_internal(
     state: &StateManager,
     player_ids: &[String],
-) -> Result<serde_json::Value, String> {
+) -> Result<AutoSetPieces, String> {
     state
-        .get_game(|game| {
-            let (captain, penalty, free_kick, corner) =
-                ofm_core::live_match_manager::auto_select_set_pieces(game, player_ids);
-            serde_json::json!({
-                "captain": captain,
-                "penalty_taker": penalty,
-                "free_kick_taker": free_kick,
-                "corner_taker": corner,
-            })
-        })
+        .get_game(|game| ofm_core::live_match_manager::auto_select_set_pieces(game, player_ids))
         .ok_or_else(|| "be.error.noActiveGameSession".to_string())
 }
 
