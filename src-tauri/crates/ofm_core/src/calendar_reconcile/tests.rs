@@ -376,24 +376,34 @@ fn a_final_round_match_that_clashes_moves_alone() {
     assert_ne!(date_of(&world, "league", "l1"), march(8));
 }
 
-/// Given a dormant cup draw that clashes with an active league fixture, when reconciled, then the league fixture moves.
+/// Given a cup draw nobody follows that clashes with a followed league fixture, when reconciled, then the league fixture moves.
 #[test]
-fn a_dormant_cup_draw_displaces_an_active_league_fixture() {
+fn an_unfollowed_cup_draw_displaces_a_followed_league_fixture() {
     let mut world = vec![
         competition(
-            "league-active",
+            "league-followed",
             1,
-            vec![fx("league-active", "l1", march(8), "a", "b", Kind::League)],
+            vec![fx(
+                "league-followed",
+                "l1",
+                march(8),
+                "a",
+                "b",
+                Kind::League,
+            )],
         ),
         competition(
-            "cup-dormant",
+            "cup-unfollowed",
             0,
-            vec![fx("cup-dormant", "c1", march(9), "a", "z", Kind::Cup)],
+            vec![fx("cup-unfollowed", "c1", march(9), "a", "z", Kind::Cup)],
         ),
     ];
     run(&mut world);
-    assert_eq!(date_of(&world, "cup-dormant", "c1"), march(9));
-    assert!(!too_close(date_of(&world, "league-active", "l1"), march(9)));
+    assert_eq!(date_of(&world, "cup-unfollowed", "c1"), march(9));
+    assert!(!too_close(
+        date_of(&world, "league-followed", "l1"),
+        march(9)
+    ));
 }
 
 /// Given a knockout whose next round is still to be drawn, when a league match must move, then it
