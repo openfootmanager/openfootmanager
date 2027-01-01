@@ -159,23 +159,22 @@ fn needs_world_cup_draw(game: &Game, year: i32) -> bool {
             .any(|cup| crate::world_cup::is_world_cup_finals(cup) && cup.season == year as u32)
 }
 
-/// Whether this year's qualifying is on file and its finals were never drawn. An older version drew
-/// them only for the year a season ended in, so a December season end left the next summer's out.
-fn owes_this_years_finals(game: &Game) -> bool {
-    let year = game.clock.today().year();
-    needs_world_cup_draw(game, year)
-        && game.competitions.iter().any(|campaign| {
-            crate::world_cup::is_world_cup_qualifying(campaign) && campaign.season == year as u32
-        })
+/// The year, this one or one before it, whose qualifying is on file and whose finals were never
+/// drawn. An older version drew them only for the year a season ended in, so a December season end
+/// left the next summer's out. A season that ends on 31 December is renewed a year after them.
+fn owed_finals_year(game: &Game) -> Option<i32> {
+    let this_year = game.clock.today().year();
+    game.competitions
+        .iter()
+        .filter(|campaign| crate::world_cup::is_world_cup_qualifying(campaign))
+        .filter_map(|campaign| i32::try_from(campaign.season).ok())
+        .filter(|year| *year <= this_year && needs_world_cup_draw(game, *year))
+        .max()
 }
 
-/// The year whose finals a draw today is for: this one while its finals are owed, else `next`.
+/// The year whose finals a draw today is for: the one whose finals are owed, else `next`.
 fn finals_year(game: &Game, next: i32) -> i32 {
-    if owes_this_years_finals(game) {
-        game.clock.today().year()
-    } else {
-        next
-    }
+    owed_finals_year(game).unwrap_or(next)
 }
 
 /// A move can skip both the December and spring screens. The old country's
@@ -192,10 +191,10 @@ pub(super) fn draw_after_move(game: &mut Game, closing: &HashSet<String>) {
 ///
 /// The manager's own season end draws them when it comes by August, the last month in which a new
 /// career stages finals, and so does that of a country he has left. From September they wait for
-/// the next season end, and are played after it.
+/// the next season end, and are played after it, in the new year too.
 pub(crate) fn draw_overdue_finals(game: &mut Game) {
     let today = game.clock.today();
-    if today.month() > LAST_SUMMER_MONTH || !owes_this_years_finals(game) {
+    if today.month() > LAST_SUMMER_MONTH || owed_finals_year(game) != Some(today.year()) {
         return;
     }
     let left = game.world_year.decided_by.clone();
@@ -1043,6 +1042,19 @@ mod tests {
         assert_eq!(first_day_of_finals(&game), "2031-01-01");
         assert_eq!(only_finals(&game).season, 2030);
         assert_eq!(only_finals(&game).name, "World Cup 2030");
+    }
+
+    /// Given finals still owed by a career whose league ends on 31 December,
+    /// When the season is renewed on New Year's Day,
+    /// Then they are drawn then, as the finals of the year before.
+    #[test]
+    fn finals_owed_across_new_year_follow_the_season_end() {
+        let mut game = finals_never_drawn("2030-12-31");
+        crate::competition_test_support::finish(&mut game.competitions[0]);
+        game.clock.current_date = at(2031, 1, 1);
+        renew(&mut game, 2030, "2030-12-31");
+        assert_eq!(first_day_of_finals(&game), "2031-01-03");
+        assert_eq!(only_finals(&game).season, 2030);
     }
 
     /// Given a country the manager has left, whose next season opens on the day the finals do,
