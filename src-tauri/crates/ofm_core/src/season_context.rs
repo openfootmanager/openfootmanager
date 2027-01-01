@@ -293,31 +293,46 @@ mod tests {
         assert!(context.season_over_by_new_year);
     }
 
-    /// Given seasons that begin and end on one day or another
+    /// Whether a season from `first_match` to `last_match` counts as over by the new year.
+    fn over_by_new_year(first_match: &str, last_match: &str) -> bool {
+        let league = make_league(vec![
+            make_fixture("first", first_match, FixtureStatus::Scheduled, 1),
+            make_fixture("last", last_match, FixtureStatus::Scheduled, 2),
+        ]);
+        derive_season_context(&make_game((2026, 1, 10), Some(league))).season_over_by_new_year
+    }
+
+    /// Given a season from January to October, or one that ends on 31 December
     /// When season context is derived
-    /// Then a season is over by the new year when it ends in the year it began or in the first week
-    ///      of the next, so one from August to May is not
+    /// Then it is over by the new year
     #[test]
     fn a_season_that_ends_in_the_year_it_began_is_over_by_the_new_year() {
-        for (first_match, last_match, over) in [
-            ("2026-01-28", "2026-10-14", true),
-            ("2026-03-21", "2026-12-31", true),
-            ("2026-03-21", "2027-01-07", true),
-            ("2026-03-21", "2027-01-08", false),
-            ("2026-08-01", "2027-05-23", false),
-        ] {
-            let league = make_league(vec![
-                make_fixture("first", first_match, FixtureStatus::Scheduled, 1),
-                make_fixture("last", last_match, FixtureStatus::Scheduled, 2),
-            ]);
+        assert!(over_by_new_year("2026-01-28", "2026-10-14"));
+        assert!(over_by_new_year("2026-03-21", "2026-12-31"));
+    }
 
-            let context = derive_season_context(&make_game((2026, 1, 10), Some(league)));
+    /// Given a season from March whose last match is on 7 January
+    /// When season context is derived
+    /// Then it is over by the new year: the first week still counts
+    #[test]
+    fn a_season_that_ends_in_the_first_week_of_january_is_over_by_the_new_year() {
+        assert!(over_by_new_year("2026-03-21", "2027-01-07"));
+    }
 
-            assert_eq!(
-                context.season_over_by_new_year, over,
-                "{first_match} to {last_match}"
-            );
-        }
+    /// Given a season from March whose last match is on 8 January
+    /// When season context is derived
+    /// Then it is not over by the new year
+    #[test]
+    fn a_season_that_ends_after_the_first_week_of_january_is_not_over_by_the_new_year() {
+        assert!(!over_by_new_year("2026-03-21", "2027-01-08"));
+    }
+
+    /// Given a season from August to May
+    /// When season context is derived
+    /// Then it is not over by the new year
+    #[test]
+    fn a_season_from_august_to_may_is_not_over_by_the_new_year() {
+        assert!(!over_by_new_year("2026-08-01", "2027-05-23"));
     }
 
     /// Given a split season whose closing half ended in November, and whose next opening half, from
