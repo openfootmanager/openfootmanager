@@ -268,21 +268,23 @@ fn an_unemployed_manager_past_retirement_age_leaves_the_pool_at_season_end() {
     assert!(game.retired_managers.iter().any(|m| m.id == "veteran"));
 }
 
+/// Given a player who retires with no season on record, as a reserve of a new world or anyone in a world
+///       without a past can
+/// When the season ends
+/// Then he is on the market like any other retiree: nobody retires before 33, so he had a career
 #[test]
-fn retired_player_with_no_career_is_not_converted() {
+fn a_retiree_without_a_recorded_season_is_converted() {
     let mut game = make_completed_season_game();
-    let mut p = make_retired_player("no_career");
-    p.career.clear(); // ineligible
-    game.players.push(p);
+    let mut player = make_retired_player("unrecorded");
+    player.career.clear();
+    game.players.push(player);
 
     process_end_of_season(&mut game);
 
     assert!(
-        !game
-            .managers
+        game.managers
             .iter()
-            .any(|m| m.id == "mgr_retired_no_career"),
-        "players with no career entries must not become manager candidates"
+            .any(|manager| manager.id == "mgr_retired_unrecorded")
     );
 }
 

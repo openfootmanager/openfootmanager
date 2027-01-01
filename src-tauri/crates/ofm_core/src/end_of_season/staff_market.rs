@@ -40,7 +40,7 @@ fn eligible_retirees(
 ) -> Vec<RetiredSnapshot> {
     archive
         .iter()
-        .filter(|p| due(p) && !p.career.is_empty())
+        .filter(|p| due(p))
         .map(|p| {
             let mut name_parts = p.full_name.splitn(2, ' ');
             let first_name = name_parts.next().unwrap_or(&p.full_name).to_string();
@@ -62,7 +62,7 @@ fn eligible_retirees(
         .collect()
 }
 
-/// For every archived player who is `due` and has at least one career entry:
+/// For every archived player who is `due`, whether or not a season of his is on record:
 /// * Creates an unemployed manager candidate with deterministic ID `mgr_retired_{player_id}`.
 /// * Creates an unattached scout with deterministic ID `staff_retired_scout_{player_id}`
 ///   ([`RETIRED_PLAYER_SCOUT_ID_PREFIX`]).
