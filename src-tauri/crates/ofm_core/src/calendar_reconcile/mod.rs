@@ -203,19 +203,29 @@ impl<'a> Settling<'a> {
 
     /// Books the last matches of the `finished` editions. A renewed competition no longer holds
     /// them, and its clubs still need their rest after them.
+    ///
+    /// Only the newest edition of each competition can have one. An edition is archived with all its
+    /// played matches, and the next one opens after a break far longer than the rest window, so by
+    /// the time that one is archived too, nothing in the one before it is recent. The day it was
+    /// completed can't tell: for a league it is that of the last match that counts for the table,
+    /// and a playoff can follow it.
     fn book_finished_editions(&mut self, finished: &'a [CompletedEdition]) {
         let horizon = rest_horizon(self.today);
-        let is_recent = |date: &str| Day::parse_lenient(date).filter(|day| *day >= horizon);
-        for edition in finished
-            .iter()
-            .filter(|edition| is_recent(&edition.completed_on).is_some())
-        {
+        let mut newest: HashMap<&str, &CompletedEdition> = HashMap::new();
+        for edition in finished {
+            let kept = newest.entry(&edition.competition_id).or_insert(edition);
+            if edition.season > kept.season {
+                *kept = edition;
+            }
+        }
+        for edition in newest.into_values() {
             for fixture in &edition.fixtures {
                 let layer = Layer::of(&fixture.competition);
                 if layer == Layer::International || fixture.status != FixtureStatus::Completed {
                     continue;
                 }
-                let Some(date) = is_recent(&fixture.date) else {
+                let Some(date) = Day::parse_lenient(&fixture.date).filter(|day| *day >= horizon)
+                else {
                     continue;
                 };
                 let booking = Booking {
