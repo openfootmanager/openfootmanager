@@ -116,7 +116,7 @@
     "installPackage": "Установить пакет (.ofm)",
     "installingPackage": "Установка пакета…",
     "noInstalledPackages": "Пакеты не установлены",
-    "removePackage": "Удалить",
+    "removePackage": "Удалить {{name}}",
     "packageStackErrors": "Ошибки объединения пакетов",
     "stackConflictWarnings": "{{count}} конфликт(ов) пакетов — будет использована версия последнего пакета",
     "competitions": "{{count}} турниров",

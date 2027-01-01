@@ -116,7 +116,7 @@
     "installPackage": "Paket Yükle (.ofm)",
     "installingPackage": "Paket yükleniyor…",
     "noInstalledPackages": "Yüklü paket yok",
-    "removePackage": "Kaldır",
+    "removePackage": "{{name}} paketini kaldır",
     "packageStackErrors": "Paket kombinasyonu hataları",
     "stackConflictWarnings": "{{count}} paket çakışması — oyun yığındaki son sürümü kullanacak",
     "competitions": "{{count}} turnuva",

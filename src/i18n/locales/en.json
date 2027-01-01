@@ -116,7 +116,7 @@
     "installPackage": "Install Package (.ofm)",
     "installingPackage": "Installing package…",
     "noInstalledPackages": "No packages installed",
-    "removePackage": "Remove",
+    "removePackage": "Remove {{name}}",
     "packageStackErrors": "Package combination errors",
     "stackConflictWarnings": "{{count}} package conflict(s) — game will use last-in-stack version",
     "competitions": "{{count}} competitions",
