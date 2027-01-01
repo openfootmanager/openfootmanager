@@ -230,6 +230,19 @@ impl LiveMatchState {
         self.penalty_state.decided()
     }
 
+    /// A penalty given in play, after which the side that gave it away has the ball.
+    pub(super) fn take_penalty<R: Rng>(
+        &mut self,
+        minute: u8,
+        att_side: Side,
+        rng: &mut R,
+    ) -> Vec<MatchEvent> {
+        let events = self.resolve_in_match_penalty(minute, att_side, rng);
+        self.ball_zone = Zone::Midfield;
+        self.possession = att_side.opposite();
+        events
+    }
+
     pub(super) fn resolve_in_match_penalty<R: Rng>(
         &mut self,
         minute: u8,

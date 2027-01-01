@@ -352,6 +352,25 @@ fn draw_by_weight<'a, T, R: Rng>(
         .or(Some(last))
 }
 
+/// The chance that a player of the defending side fouls before a shot is taken. The outfield foul
+/// setting (`MatchConfig::foul_probability`) does not apply in the box.
+pub(crate) const BOX_FOUL_PROBABILITY: f64 = 0.036;
+
+/// The share of fouls in the box that the goalkeeper commits. An assumption: no source we found
+/// counts the penalties goalkeepers give away. It is set above the 14% that the five keepers with
+/// two or more gave away in the Premier League of 2024/25 (12 of 83), which leaves out every keeper
+/// with one. `docs/MATCH_SIMULATION.md` has the sources.
+const GOALKEEPER_BOX_FOUL_SHARE: f64 = 0.20;
+
+/// The line of the player who fouls in his own box: in goal, or in defence.
+pub(crate) fn box_fouler_line<R: Rng>(rng: &mut R) -> Position {
+    if rng.random_range(0.0..1.0f64) < GOALKEEPER_BOX_FOUL_SHARE {
+        Position::Goalkeeper
+    } else {
+        Position::Defender
+    }
+}
+
 /// The share of match injuries that are the fouled player's own. The UEFA injury study puts foul
 /// play behind 21% of them (Ekstrand, Hägglund and Waldén, 2011,
 /// <https://pubmed.ncbi.nlm.nih.gov/19553225/>); the rest come from tackling, collisions, sprints
@@ -1551,5 +1570,27 @@ mod hurt_in_a_foul_tests {
             assert_eq!(*side, his_own, "{id}");
         }
         assert!(hurt.iter().any(|(side, _)| *side == Side::Away));
+    }
+}
+
+#[cfg(test)]
+mod box_fouler_tests {
+    use super::box_fouler_line;
+    use crate::types::Position;
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+
+    /// Given 10,000 fouls in the box,
+    /// When the line of each fouler is drawn,
+    /// Then the goalkeeper commits about a fifth, 2,000 with a standard error of 40, and the
+    ///      defence the rest.
+    #[test]
+    fn a_fifth_of_the_fouls_in_the_box_are_the_goalkeepers() {
+        let mut rng = StdRng::seed_from_u64(1843);
+        let lines: Vec<Position> = (0..10_000).map(|_| box_fouler_line(&mut rng)).collect();
+        let by = |line: Position| lines.iter().filter(|drawn| **drawn == line).count();
+        let keepers = by(Position::Goalkeeper);
+        assert!((1_800..=2_200).contains(&keepers), "{keepers} by keepers");
+        assert_eq!(by(Position::Defender), 10_000 - keepers);
     }
 }

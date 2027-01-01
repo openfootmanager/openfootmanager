@@ -195,17 +195,10 @@ impl LiveMatchState {
         // Deplete stamina for all on-pitch players
         self.deplete_stamina_tick();
 
-        // Simulate 1-3 actions per minute
-        let mut minute_events = Vec::new();
-        let actions = rng.random_range(1..=3u8);
-        for _ in 0..actions {
-            // A goalkeeper sent off stops play until somebody is in goal.
-            if !self.both_goals_are_kept() {
-                break;
-            }
-            let new_events = self.resolve_action(minute, rng);
-            minute_events.extend(new_events);
-        }
+        let mut minute_events = match self.penalty_to_take.take() {
+            Some(att_side) => self.take_penalty(minute, att_side, rng),
+            None => self.play_actions(minute, rng),
+        };
 
         // Possession contest. Tempo (retention) and pressing (ball-winning)
         // weight the battle here; neutral dials are ×1.0 and the transition
@@ -264,6 +257,21 @@ impl LiveMatchState {
         }
     }
 
+    /// The one to three actions of a minute of open play.
+    fn play_actions<R: Rng>(&mut self, minute: u8, rng: &mut R) -> Vec<MatchEvent> {
+        let mut events = Vec::new();
+        let actions = rng.random_range(1..=3u8);
+        for _ in 0..actions {
+            // A goalkeeper sent off stops play until somebody is in goal.
+            if !self.both_goals_are_kept() {
+                break;
+            }
+            let new_events = self.resolve_action(minute, rng);
+            events.extend(new_events);
+        }
+        events
+    }
+
     /// Set the clock for a period that kicks off at `earliest` or, after
     /// stoppage, at the minute after the last one played, and return that
     /// first minute. The clock is left on the minute before it, as the match
@@ -279,9 +287,13 @@ impl LiveMatchState {
     /// End the period once it has run its full length plus its own stoppage:
     /// 45 simulated minutes a half, 15 an extra-time half, counted from the
     /// minute before it kicked off. A second half kicking off at 49 after a
-    /// long first-half stoppage still gets its 45 minutes, 49 to 93.
+    /// long first-half stoppage still gets its 45 minutes, 49 to 93. Time is extended for a penalty
+    /// still to be taken (Law 10), so the minute of that kick is then the period's last.
     fn check_phase_end<R: Rng>(&mut self, minute: u8, _rng: &mut R) -> Vec<MatchEvent> {
         let mut events = Vec::new();
+        if self.penalty_to_take.is_some() {
+            return events;
+        }
         let played = minute.saturating_sub(self.period_started_at);
         match self.phase {
             MatchPhase::FirstHalf if played >= 45 + self.first_half_stoppage => {

@@ -79,7 +79,7 @@ The shooter is any outfield player on the pitch, weighted by the line he plays i
 
 #### Who stands in goal
 
-In a live match nothing goes on while a side has no goalkeeper on the pitch: no minute is played, no interval ends and no shootout begins (`LiveMatchState::needs_a_keeper`). Only a match that the final whistle has decided ends with an empty goal. `step_minute` refuses with `be.error.liveMatch.noKeeper` and changes nothing. A goalkeeper sent off in the middle of a minute ends the play of that minute. Somebody then goes in goal before the next one, either a reserve goalkeeper as a substitute or an outfielder from the pitch (`MatchCommand::PutInGoal`):
+In a live match nothing goes on while a side has no goalkeeper on the pitch: no minute is played, no interval ends and no shootout begins (`LiveMatchState::needs_a_keeper`). Only a match that the final whistle has decided ends with an empty goal. `step_minute` refuses with `be.error.liveMatch.noKeeper` and changes nothing. A goalkeeper sent off in the middle of a minute ends the play of that minute. If he was sent off for a penalty, the kick waits too (see [In-match penalties](#in-match-penalties)). Somebody then goes in goal before the next one, either a reserve goalkeeper as a substitute or an outfielder from the pitch (`MatchCommand::PutInGoal`):
 
 - The outfielder keeps his own attributes and plays at his goalkeeping familiarity. He takes the goalkeeper's slot, and the gap is in the line he came from.
 - A reserve goalkeeper who comes on later takes the goal from him, whoever makes way. The outfielder goes back to the line and slot he left, so the gap is now where the player who made way was. If somebody has already come on in the outfielder's old place, he plays where that player did.
@@ -107,7 +107,7 @@ Both bases are calibrated (#1132). Between two equal 70-rated sides, 46% of unbl
 
 Fouls can occur after tackles in midfield and the attacking third:
 
-1. **Foul probability** — base 40% (`foul_probability`), scaled by the fouler's `aggression` (`0.6 + aggression / 100 × 0.8`), the `HotHead` / `CoolHead` traits and the defending side's pressing and marking. Every shot also carries a fixed 3.6% chance of a foul in the box.
+1. **Foul probability** — base 40% (`foul_probability`), scaled by the fouler's `aggression` (`0.6 + aggression / 100 × 0.8`), the `HotHead` / `CoolHead` traits and the defending side's pressing and marking. Every shot also carries a fixed 3.6% chance of a foul in the box (`shared::BOX_FOUL_PROBABILITY`). The goalkeeper commits **20%** of those and a defender the rest (see [Goalkeepers and fouls](#goalkeepers-and-fouls)).
 2. **If foul occurs in the box** → 50% chance of a **penalty** being awarded (`penalty_probability`).
 3. **Card probability** — 20% chance of a card per foul, scaled by aggression (`0.5 + aggression / 100`), and a fifth of that for a player already booked. 2% of cards are a straight red.
 4. **Second yellow** → automatic red card and sending off.
@@ -118,6 +118,14 @@ The card rates are calibrated against CIES Football Observatory Monthly Report n
 The card for a foul in the box is shown before the penalty is taken, as on the pitch, so a player sent off for it is already gone. The same dice give the same number of cards and penalties either way.
 
 Sent-off players are excluded from all future player selection for their team.
+
+### Goalkeepers and fouls
+
+A goalkeeper only fouls in his own box, and his card follows the same rules as anyone's. Who commits the foul does not change how many there are, so penalties and cards stay as many as they were.
+
+His 20% share is an assumption. We found no count of the penalties goalkeepers give away. The nearest is a floor: in the Premier League of 2024/25 the five goalkeepers who gave away two or more gave away 12 ([Yahoo Sports](https://sports.yahoo.com/article/premier-league-penalties-won-them-100200926.html)) of the season's 83 (Fantasy Football Scout's count, which we saw quoted but could not open), which is 14% before counting any goalkeeper who gave away one.
+
+With that share about 0.13 fouls a match are a goalkeeper's, and about 0.6 goalkeepers are sent off in 1,000 matches. In the Premier League at least one is sent off every season, and never more than four a season since 2000 ([Sky Sports, August 2015](https://www.skysports.com/football/news/12038/9956837/martin-tylers-stats-red-card-records-and-same-scoreline-streaks)), which is 2.6 to 10.5 in 1,000 matches. The match is below that because it has no rule for denying a clear chance, the usual reason for a goalkeeper's red card. Most of the goalkeepers a side loses here are injured.
 
 ### Who is hurt
 
@@ -378,6 +386,8 @@ In live mode, player condition depletes each minute based on `fatigue_per_minute
 ### In-match penalties
 
 In a live match, a penalty awarded during play is taken by the side's designated penalty taker while that player is on the pitch. Otherwise, or when the taker has been sent off, gone off injured or been substituted, it goes to a forward. With no forward left it goes to a midfielder, then a defender, and the goalkeeper takes it only when nobody else is left. The instant engine picks a forward or, if none is left, any available player. Both engines leave the stand-in out of the automatic draw while a teammate can take the kick.
+
+The card for the foul comes first. When it sends the goalkeeper off in a live match, the kick waits until somebody is in goal (`LiveMatchState::penalty_to_take`). The next minute is that kick and nothing else, against the reserve goalkeeper or the outfielder who went in. Time is extended for it, as Law 10 has it: a period does not end with a penalty still to be taken. If the red card leaves the side with fewer than seven players, the match is abandoned and the kick is never taken. In the instant engine the first player still on the pitch faces it at once.
 
 ### Penalty Shootout
 

@@ -2,10 +2,11 @@ use rand::{Rng, RngExt};
 
 use crate::event::{EventType, MatchEvent};
 use crate::shared::{
-    PlayStylePhase, PlayerSnap, TraitContext, home_mod, pick_assister, pick_shooter,
-    play_style_modifier, role_modifier, saved_shot, tactics_buildup_mod, tactics_cross_probability,
-    tactics_defensive_conversion_mod, tactics_foul_modifier, tactics_pressing_press,
-    tactics_shape_modifier, tactics_tempo_progression, tactics_width_versus_shape, trait_bonus,
+    BOX_FOUL_PROBABILITY, PlayStylePhase, PlayerSnap, TraitContext, box_fouler_line, home_mod,
+    pick_assister, pick_shooter, play_style_modifier, role_modifier, saved_shot,
+    tactics_buildup_mod, tactics_cross_probability, tactics_defensive_conversion_mod,
+    tactics_foul_modifier, tactics_pressing_press, tactics_shape_modifier,
+    tactics_tempo_progression, tactics_width_versus_shape, trait_bonus,
 };
 use crate::types::{Position, Side, Zone};
 
@@ -282,9 +283,8 @@ fn box_foul_stops_shot<R: Rng>(
     let def_side = att_side.opposite();
     let zone = Zone::attacking_box(att_side);
 
-    // The outfield foul setting does not apply in the box.
-    if rng.random_range(0.0..1.0f64) < 0.036 {
-        let fouler = snap_player(ctx, def_side, Position::Defender, rng);
+    if rng.random_range(0.0..1.0f64) < BOX_FOUL_PROBABILITY {
+        let fouler = snap_player(ctx, def_side, box_fouler_line(rng), rng);
         let fouled = snap_player(ctx, att_side, Position::Forward, rng);
         ctx.emit(
             MatchEvent::new(minute, EventType::Foul, def_side, zone)
@@ -613,6 +613,23 @@ mod box_foul_tests {
             }
         }
         panic!("no {line:?} fouled in the box");
+    }
+
+    /// Given a goalkeeper who gives a penalty away and is sent off for it in an instant match,
+    /// When the foul is resolved,
+    /// Then the card comes before the kick, so the kick is against the man who goes in goal.
+    #[test]
+    fn a_goalkeeper_sees_red_before_the_penalty_is_taken_instant() {
+        let events = foul_in_the_home_box_by(Position::Goalkeeper);
+        let card = &events[2];
+        assert_eq!(
+            (&card.event_type, card.player_id.as_deref()),
+            (&EventType::RedCard, Some("h_gk"))
+        );
+        assert!(matches!(
+            events[3].event_type,
+            EventType::PenaltyGoal | EventType::PenaltyMiss
+        ));
     }
 
     /// Given a defender who gives a penalty away and is sent off for it in an instant match,

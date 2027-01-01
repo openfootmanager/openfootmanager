@@ -388,6 +388,10 @@ pub struct LiveMatchState {
     // Per-minute stamina depletion tracking (player_id → current effective condition)
     player_conditions: HashMap<String, f64>,
 
+    /// The side with a penalty still to take, because the other side's goalkeeper was sent off for
+    /// it. The next minute is that kick, against whoever has gone in goal by then.
+    penalty_to_take: Option<Side>,
+
     // Penalty shootout state
     penalty_state: PenaltyShootoutState,
 
@@ -452,6 +456,7 @@ impl LiveMatchState {
             et_second_half_stoppage: 0,
             period_started_at: 0,
             player_conditions,
+            penalty_to_take: None,
             penalty_state: PenaltyShootoutState::default(),
             recent_zones: VecDeque::with_capacity(10),
         }
