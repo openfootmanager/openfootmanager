@@ -117,10 +117,17 @@ pub(super) fn career_rows_began_on(game: &Game, season: u32) -> Option<&str> {
 }
 
 /// Whether a season end before the one of `season` dated a player's row. Only a world exported after
-/// it can have one before its own first season end.
+/// it can have one before its own first season end. The retired count too: the answer is asked again
+/// after the season end's retirements.
 fn has_a_dated_row_from_before(game: &Game, season: u32) -> bool {
-    let mut rows = game.players.iter().flat_map(|player| &player.career);
-    rows.any(|row| row.season < season && row.season_began_on.is_some())
+    let of_players = game.players.iter().flat_map(|player| &player.career);
+    let of_retirees = game
+        .retired_players
+        .iter()
+        .flat_map(|player| &player.career);
+    of_players
+        .chain(of_retirees)
+        .any(|row| row.season < season && row.season_began_on.is_some())
 }
 
 /// Records a season end that wrote its career rows under `season`.
@@ -1155,6 +1162,29 @@ mod tests {
 
         assert_eq!(game.world_year.counts_from.as_deref(), Some("2026-07-01"));
         assert_eq!(career_rows_began_on(&game, 2027), None);
+    }
+
+    /// Given a world exported after a season end, where one player's row alone has a day,
+    /// when he retires at the next season end,
+    /// then that season end is still recorded without the day its figures began, as on its rows.
+    #[test]
+    fn a_retirement_does_not_give_the_first_rows_a_start_day() {
+        let mut game = a_first_year_in_england();
+        game.clock.start_date = day(2026, 7, 1).noon();
+        on(&mut game, day(2027, 6, 10));
+        game.players[0].career.push(CareerEntry {
+            season: 2026,
+            season_began_on: Some("2026-07-01".into()),
+            ..Default::default()
+        });
+        open_world_year(&mut game);
+
+        game.players[0].retired = true;
+        crate::retirees::archive_retired_players(&mut game, "2028-05-20", 2027);
+        note_rollover(&mut game, 2027);
+
+        assert!(!game.retired_players.is_empty());
+        assert_eq!(game.world_year.rollover_before_on, None);
     }
 
     /// A career opened in England on 1 August 2026, before its first yearly run. England's last match
