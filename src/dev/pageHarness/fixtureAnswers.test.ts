@@ -23,6 +23,7 @@ import {
   tacticsBlueprintStatus,
   tacticsLineup,
   teamsDirectory,
+  unreadMail,
 } from "./fixture.generated";
 import { UNANSWERED } from "./harnessIpc";
 import { profileCase } from "./profileCases";
@@ -174,6 +175,14 @@ describe("fixture answers", () => {
     expect(Object.keys(squadFitness.statuses).sort()).toEqual(squad.map((p) => p.id).sort());
     const statuses: Record<string, { label_key: string }> = squadFitness.statuses;
     expect(statuses[squad[0].id].label_key).toMatch(/^be\.condition\./);
+  });
+
+  /**
+   * Given the sidebar asking how much mail is unread, when the harness answers, then it gives the
+   * fixture's count, made by the ofm_core function the command reads.
+   */
+  it("answers the unread mail", () => {
+    expect(handlers.get_unread_mail({})).toBe(unreadMail);
   });
 
   /**

@@ -1,10 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type { GameStateData, MessageData } from "../store/gameStore";
+import type { UnreadMail } from "../store/generated/UnreadMail";
 import { invokeForCareer } from "./careerInvoke";
 
 export async function fetchMessages(): Promise<MessageData[]> {
   return invoke<MessageData[]>("get_messages_page", { query: {} });
+}
+
+/** How many messages in the inbox are unread, and how many of those are urgent. */
+export async function getUnreadMail(): Promise<UnreadMail> {
+  return invoke<UnreadMail>("get_unread_mail");
 }
 
 /** Where the previous page of archived mail ended; pass it back to read the next one. */

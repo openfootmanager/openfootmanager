@@ -2308,6 +2308,19 @@ mod tests {
         );
     }
 
+    /// Given an unread urgent message dated tomorrow, which the inbox does not show yet
+    /// When the blockers are worked out
+    /// Then none is about mail: there is nothing in the inbox to read
+    #[test]
+    fn urgent_mail_dated_ahead_of_the_clock_produces_no_blocker() {
+        let mut game = make_game(11);
+        let mut tomorrow = make_message("urgent-1", MessagePriority::Urgent, false);
+        tomorrow.date = "2025-06-16".to_string();
+        game.messages = vec![tomorrow];
+
+        assert!(blocker_by_id(&blockers_as_sent(&game), "urgent_messages").is_none());
+    }
+
     #[test]
     fn key_player_contract_risk_triggers_squad_blocker() {
         let mut game = make_game(11);

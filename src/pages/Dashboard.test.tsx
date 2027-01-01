@@ -281,6 +281,7 @@ describe("Dashboard", () => {
       }
 
       if (command === "check_blocking_actions") return [];
+      if (command === "get_unread_mail") return { unread: 0, urgent: 0 };
 
       return null;
     });

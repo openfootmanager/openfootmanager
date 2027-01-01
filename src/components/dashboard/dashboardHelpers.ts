@@ -10,8 +10,8 @@ import { competitionDisplayName } from "../../lib/competitionName";
 import { getAllCompetitions, getClubFixtures, getFixtureCompetitionName } from "../../lib/fixtures";
 import type { TeamFinanceSnapshotData } from "../../services/financeService";
 import type { TimeBlocker } from "../../store/generated/TimeBlocker";
+import type { UnreadMail } from "../../store/generated/UnreadMail";
 import { getBlockerText } from "../../utils/blockerUtils";
-import { isMessageVisible } from "../../utils/newsVisibility";
 
 export interface DashboardAlert {
   id: string;
@@ -38,6 +38,14 @@ type DashboardFinanceVerdict = Pick<
   | "wageBudgetUsagePercent"
 >;
 
+/** What the backend has answered of the club and its manager, each null until it has. */
+export interface DashboardAnswers {
+  finances: DashboardFinanceVerdict | null;
+  fitness: SquadFitness | null;
+  blockers: ClubAnswer<TimeBlocker[]>;
+  unreadMail: UnreadMail | null;
+}
+
 export function getTodayMatchFixture(gameState: GameStateData): FixtureData | null {
   const today = gameState.clock.current_date.split("T")[0];
 
@@ -46,12 +54,6 @@ export function getTodayMatchFixture(gameState: GameStateData): FixtureData | nu
       (fixture) => fixture.date === today && fixture.status === "Scheduled",
     ) ?? null
   );
-}
-
-export function getUnreadMessagesCount(gameState: GameStateData): number {
-  return gameState.messages.filter(
-    (message) => !message.read && isMessageVisible(message.date, gameState.clock?.current_date),
-  ).length;
 }
 
 /**
@@ -165,19 +167,10 @@ export function getDashboardAlerts(
   gameState: GameStateData,
   hasMatchToday: boolean,
   t: DashboardAlertTranslator,
-  financeSnapshot?: DashboardFinanceVerdict | null,
-  fitness?: SquadFitness | null,
-  blockers: ClubAnswer<TimeBlocker[]> = { value: null, settled: false },
+  { finances, fitness, blockers, unreadMail }: Partial<DashboardAnswers>,
 ): DashboardAlert[] {
   const alerts: DashboardAlert[] = [];
   const myTeam = gameState.teams.find((team) => team.id === gameState.manager.team_id);
-  const urgentUnreadCount = gameState.messages.filter((message) => {
-    return (
-      !message.read &&
-      message.priority === "Urgent" &&
-      isMessageVisible(message.date, gameState.clock?.current_date)
-    );
-  }).length;
 
   // When the staff raise their urgent warning is the backend's rule, the one their inbox message
   // follows; the text says how many players are in a critical state.
@@ -190,47 +183,46 @@ export function getDashboardAlerts(
     });
   }
 
-  alerts.push(...elevenAlerts(blockers, hasMatchToday, t));
+  if (blockers) {
+    alerts.push(...elevenAlerts(blockers, hasMatchToday, t));
+  }
 
-  if (urgentUnreadCount > 0) {
+  if (unreadMail && unreadMail.urgent > 0) {
     alerts.push({
       id: "urgent",
-      text: t("dashboard.alerts.urgentUnread", { count: urgentUnreadCount }),
+      text: t("dashboard.alerts.urgentUnread", { count: unreadMail.urgent }),
       tab: "Inbox",
       severity: "warn",
     });
   }
 
-  if (myTeam && financeSnapshot) {
-    if (financeSnapshot.currentlyInDebt || financeSnapshot.runwayStatus === "critical") {
+  if (myTeam && finances) {
+    if (finances.currentlyInDebt || finances.runwayStatus === "critical") {
       alerts.push({
         id: "finance_crisis",
         text: t("dashboard.alerts.financeCrisis", {
           balance: formatVal(myTeam.finance),
-          weeks: financeSnapshot.cashRunwayWeeks ?? 0,
+          weeks: finances.cashRunwayWeeks ?? 0,
         }),
         tab: "Finances",
         severity: "warn",
       });
-    } else if (financeSnapshot.runwayStatus === "warning") {
+    } else if (finances.runwayStatus === "warning") {
       alerts.push({
         id: "finance_runway",
         text: t("dashboard.alerts.financeRunway", {
-          count: financeSnapshot.cashRunwayWeeks,
+          count: finances.cashRunwayWeeks,
         }),
         tab: "Finances",
         severity: "warn",
       });
     }
 
-    if (
-      financeSnapshot.wageBudgetStatus === "warning" ||
-      financeSnapshot.wageBudgetStatus === "critical"
-    ) {
+    if (finances.wageBudgetStatus === "warning" || finances.wageBudgetStatus === "critical") {
       alerts.push({
         id: "wage_pressure",
         text: t("dashboard.alerts.wagePressure", {
-          percent: financeSnapshot.wageBudgetUsagePercent,
+          percent: finances.wageBudgetUsagePercent,
         }),
         tab: "Finances",
         severity: "warn",
@@ -258,9 +250,7 @@ export function dashboardPageAlerts(
   >,
   hasMatchToday: boolean,
   t: DashboardAlertTranslator,
-  financeVerdict: DashboardFinanceVerdict | null,
-  squadFitness: SquadFitness | null,
-  blockers: ClubAnswer<TimeBlocker[]>,
+  answers: DashboardAnswers,
 ): DashboardAlert[] {
   const { gameState, seasonComplete, seasonTransition, managerStanding, boardExpectation } = home;
   // The board's warning leads: it is the one that can cost the manager the job.
@@ -272,6 +262,6 @@ export function dashboardPageAlerts(
   const boardAlert = boardWarningAlert(managerStanding, homeShowsBoardCard, t);
   return [
     ...(boardAlert ? [boardAlert] : []),
-    ...getDashboardAlerts(gameState, hasMatchToday, t, financeVerdict, squadFitness, blockers),
+    ...getDashboardAlerts(gameState, hasMatchToday, t, answers),
   ];
 }

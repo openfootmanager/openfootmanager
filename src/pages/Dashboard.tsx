@@ -33,7 +33,6 @@ import {
   clubCompetitionLabel,
   getManagerTeamName,
   todayMatch,
-  getUnreadMessagesCount,
 } from "../components/dashboard/dashboardHelpers";
 import { useDashboardBoard } from "../components/dashboard/useDashboardBoard";
 import { type MatchModeType, useAdvanceTime } from "../hooks/useAdvanceTime";
@@ -43,6 +42,7 @@ import { useClubLeagueStanding } from "../components/teamProfile/useClubLeagueSt
 import { useSettingsStore } from "../store/settingsStore";
 import { useDashboardFinance } from "../components/dashboard/useDashboardFinance";
 import { useStoppingBlockers } from "../components/dashboard/useStoppingBlockers";
+import { useUnreadMail } from "../components/dashboard/useUnreadMail";
 
 function useMatchDayLog(
   gameState: GameStateData | null,
@@ -161,8 +161,7 @@ export default function Dashboard({
   initialMessageId,
 }: DashboardProps): JSX.Element {
   const navigate = useNavigate();
-  const { hasActiveGame, gameState, sessionState, setGameState, clearGame, isDirty, markClean } =
-    useGameStore();
+  const { hasActiveGame, gameState, setGameState, clearGame, isDirty, markClean } = useGameStore();
   const { t } = useTranslation();
   // Asked for at mount, next to the position table, so the squad and tactics screens find it there.
   const familiarityRevision = useFamiliarityRevision();
@@ -188,6 +187,7 @@ export default function Dashboard({
   const board = useDashboardBoard(gameState);
   const currentFinanceVerdict = useDashboardFinance(gameState);
   const stoppingBlockers = useStoppingBlockers(gameState);
+  const unreadMail = useUnreadMail(gameState);
 
   const career = useActiveCareer(hasActiveGame, setGameState, clearGame, navigate);
 
@@ -252,8 +252,6 @@ export default function Dashboard({
 
   const currentDate = formatDateFull(gameState.clock.current_date, settings.language);
   const currentDateShort = formatDate(gameState.clock.current_date, settings.language);
-  const unreadMessagesCount =
-    sessionState?.unread_messages_count ?? getUnreadMessagesCount(gameState);
   const myTeamName = getManagerTeamName(gameState);
   const myCompetitionName = clubCompetitionLabel(gameState, clubStanding.standing, t);
   const hasProfileHistory = hasDashboardProfileHistory(profileNavigation);
@@ -275,14 +273,12 @@ export default function Dashboard({
     },
   });
 
-  const dashboardAlerts = dashboardPageAlerts(
-    dashboardTabContentModel,
-    hasMatchToday,
-    t,
-    currentFinanceVerdict,
-    squadFitness,
-    stoppingBlockers,
-  );
+  const dashboardAlerts = dashboardPageAlerts(dashboardTabContentModel, hasMatchToday, t, {
+    finances: currentFinanceVerdict,
+    fitness: squadFitness,
+    blockers: stoppingBlockers,
+    unreadMail,
+  });
 
   return (
     <div className="flex min-h-screen bg-page">
@@ -295,7 +291,7 @@ export default function Dashboard({
         onToggleCollapse={() => {
           void updateSettings({ sidebar_collapsed: !settings.sidebar_collapsed });
         }}
-        unreadMessagesCount={unreadMessagesCount}
+        unreadMessagesCount={unreadMail?.unread ?? 0}
         todayHasMatch={hasMatchToday}
         managerName={gameState.manager.display_name}
         teamName={myTeamName}

@@ -90,6 +90,7 @@ beforeEach(async () => {
     get_career_stage: () => "employed",
     get_finance_snapshot: () => ({ snapshot: createBackendFinanceSnapshot() }),
     get_settings: () => ({ settings: {}, supported_currencies: [] }),
+    get_unread_mail: () => ({ unread: 0, urgent: 0 }),
   };
   invoke.mockReset().mockImplementation(async (command: string) => answers[command]?.() ?? null);
 });
@@ -134,6 +135,7 @@ it("asks for the club and career once in mount order", async () => {
     "get_board_expectation",
     "get_finance_snapshot",
     "check_blocking_actions",
+    "get_unread_mail",
     "get_active_game",
     "get_active_save_id",
     "get_club_league_standing",
@@ -641,6 +643,14 @@ it("drops the old career's fitness warning while the new squad is being checked"
 
   await act(async () => next.resolve(tired(4)));
   expect(button(warning(4))).toBeVisible();
+});
+
+/** Given three unread messages, one urgent, when Home opens, then the badge and the alert say so. */
+it("shows the backend's count of unread and urgent mail", async () => {
+  answers.get_unread_mail = () => ({ unread: 3, urgent: 1 });
+  await openDashboard();
+  expect(button("Inbox (3)")).toBeVisible();
+  expect(button("1 urgent message(s) unread")).toBeVisible();
 });
 
 /** What the backend sends for a saved eleven with `player` injured in it. */

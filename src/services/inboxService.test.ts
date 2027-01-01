@@ -6,6 +6,7 @@ import {
   deleteMessage,
   deleteMessages,
   fetchArchivedMessages,
+  getUnreadMail,
   markAllMessagesRead,
   markMessageRead,
   resolveMessageAction,
@@ -20,6 +21,19 @@ const mockedInvoke = vi.mocked(invoke);
 describe("inboxService", () => {
   beforeEach(() => {
     mockedInvoke.mockReset();
+  });
+
+  /**
+   * Given a backend that counts the inbox
+   * When the unread mail is asked for
+   * Then its command is called and its answer passed on as it is
+   */
+  it("asks the backend for the unread mail", async () => {
+    const mail = { unread: 3, urgent: 1 };
+    mockedInvoke.mockResolvedValueOnce(mail);
+
+    await expect(getUnreadMail()).resolves.toBe(mail);
+    expect(mockedInvoke).toHaveBeenCalledWith("get_unread_mail");
   });
 
   it("marks a single message as read", async () => {

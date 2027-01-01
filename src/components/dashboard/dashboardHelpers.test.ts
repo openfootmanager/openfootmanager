@@ -12,7 +12,6 @@ import {
   clubCompetitionLabel,
   getManagerTeamName,
   getTodayMatchFixture,
-  getUnreadMessagesCount,
 } from "./dashboardHelpers";
 import {
   createSeasonContext,
@@ -294,13 +293,8 @@ describe("dashboardHelpers", (): void => {
     expect(getTodayMatchFixture(gameState)).toBeNull();
   });
 
-  it("returns manager team name and unread count", (): void => {
-    const gameState = createGameState({
-      messages: [createMessage({ id: "m1", read: false }), createMessage({ id: "m2", read: true })],
-    });
-
-    expect(getManagerTeamName(gameState)).toBe("Alpha FC");
-    expect(getUnreadMessagesCount(gameState)).toBe(1);
+  it("returns manager team name", (): void => {
+    expect(getManagerTeamName(createGameState())).toBe("Alpha FC");
   });
 
   it("filters dashboard search results for teams and players", (): void => {
@@ -349,7 +343,6 @@ describe("dashboardHelpers", (): void => {
     const gameState = createGameState({
       teams: [team],
       players: roster,
-      messages: [createMessage({ id: "urgent-1", priority: "Urgent", read: false })],
     });
 
     // The backend counts three players in a critical state (injured ones are not in the squad that
@@ -359,14 +352,11 @@ describe("dashboardHelpers", (): void => {
       critical_count: 3,
       warning: "Critical",
     });
-    const alerts = getDashboardAlerts(
-      gameState,
-      true,
-      translateDashboardAlert,
-      null,
+    const alerts = getDashboardAlerts(gameState, true, translateDashboardAlert, {
       fitness,
-      answered([INJURED_STARTER, TEN_HEALTHY]),
-    );
+      blockers: answered([INJURED_STARTER, TEN_HEALTHY]),
+      unreadMail: { unread: 4, urgent: 1 },
+    });
     const alertIds = alerts.map((alert) => alert.id);
 
     expect(alertIds).toContain("exhausted");
@@ -399,9 +389,7 @@ describe("dashboardHelpers", (): void => {
       createGameState({ teams: [createTeam()] }),
       hasMatchToday,
       translateDashboardAlert,
-      null,
-      null,
-      blockers,
+      { blockers },
     ).map((alert) => alert.id);
 
   /**
@@ -417,9 +405,7 @@ describe("dashboardHelpers", (): void => {
       createGameState({ teams: [createTeam()] }),
       false,
       translateDashboardAlert,
-      null,
-      null,
-      answered([INJURED_STARTER, TEN_HEALTHY]),
+      { blockers: answered([INJURED_STARTER, TEN_HEALTHY]) },
     );
 
     expect(alerts).toEqual([
@@ -450,14 +436,9 @@ describe("dashboardHelpers", (): void => {
       players: [hurt],
     });
 
-    const alerts = getDashboardAlerts(
-      gameState,
-      true,
-      translateDashboardAlert,
-      null,
-      null,
-      answered([]),
-    );
+    const alerts = getDashboardAlerts(gameState, true, translateDashboardAlert, {
+      blockers: answered([]),
+    });
 
     expect(alerts).toEqual([]);
   });
@@ -535,13 +516,9 @@ describe("dashboardHelpers", (): void => {
 
   /** The ids of the alerts for a club whose squad is as fit as `fitness` says. */
   const fitnessAlertIds = (fitness: Partial<SquadFitness>) =>
-    getDashboardAlerts(
-      createGameState({ teams: [createTeam()] }),
-      false,
-      translateDashboardAlert,
-      null,
-      createSquadFitness(fitness),
-    ).map((alert) => alert.id);
+    getDashboardAlerts(createGameState({ teams: [createTeam()] }), false, translateDashboardAlert, {
+      fitness: createSquadFitness(fitness),
+    }).map((alert) => alert.id);
 
   /**
    * Given the staff's urgent warning over two critical players, as it would be if the backend's
@@ -565,6 +542,23 @@ describe("dashboardHelpers", (): void => {
     );
   });
 
+  /**
+   * Given a game on screen with an unread urgent message, and a backend that counts none urgent
+   * When the dashboard alerts are built
+   * Then none is about mail: the dashboard counts none of its own
+   */
+  it("does not count the urgent mail for itself", (): void => {
+    const gameState = createGameState({
+      messages: [createMessage({ id: "urgent-1", priority: "Urgent", read: false })],
+    });
+
+    const alerts = getDashboardAlerts(gameState, false, translateDashboardAlert, {
+      unreadMail: { unread: 1, urgent: 0 },
+    });
+
+    expect(alerts).toEqual([]);
+  });
+
   it("builds dashboard alerts for finance pressure", (): void => {
     const team = createTeam({
       finance: 25000,
@@ -575,17 +569,14 @@ describe("dashboardHelpers", (): void => {
       players: [createPlayer({ id: "p1", wage: 300000 }), createPlayer({ id: "p2", wage: 300000 })],
     });
 
-    const alerts = getDashboardAlerts(
-      gameState,
-      false,
-      translateDashboardAlert,
-      financeVerdict({
+    const alerts = getDashboardAlerts(gameState, false, translateDashboardAlert, {
+      finances: financeVerdict({
         runwayStatus: "critical",
         cashRunwayWeeks: 2,
         wageBudgetStatus: "critical",
         wageBudgetUsagePercent: 120,
       }),
-    );
+    });
     const alertIds = alerts.map((alert) => alert.id);
 
     expect(alertIds).toContain("finance_crisis");
@@ -616,7 +607,9 @@ describe("dashboardHelpers", (): void => {
       ],
     });
 
-    const alerts = getDashboardAlerts(gameState, false, translateDashboardAlert, financeVerdict());
+    const alerts = getDashboardAlerts(gameState, false, translateDashboardAlert, {
+      finances: financeVerdict(),
+    });
     const alertIds = alerts.map((alert) => alert.id);
 
     expect(alertIds).not.toContain("wage_pressure");
@@ -628,12 +621,9 @@ describe("dashboardHelpers", (): void => {
       players: [createPlayer({ wage: 10000 })],
     });
 
-    const alerts = getDashboardAlerts(
-      gameState,
-      false,
-      translateDashboardAlert,
-      financeVerdict({ projectedWeeklyNet: 5200 }),
-    );
+    const alerts = getDashboardAlerts(gameState, false, translateDashboardAlert, {
+      finances: financeVerdict({ projectedWeeklyNet: 5200 }),
+    });
 
     expect(alerts.map((alert) => alert.id)).not.toContain("finance_crisis");
   });
@@ -644,7 +634,7 @@ describe("dashboardHelpers", (): void => {
       players: [createPlayer({ wage: 10000 })],
     });
 
-    const alerts = getDashboardAlerts(gameState, false, translateDashboardAlert);
+    const alerts = getDashboardAlerts(gameState, false, translateDashboardAlert, {});
 
     expect(alerts.some((alert) => alert.tab === "Finances")).toBe(false);
   });
@@ -652,12 +642,9 @@ describe("dashboardHelpers", (): void => {
   it("raises a crisis when the backend says critical despite a healthy local estimate", (): void => {
     const gameState = createGameState({ teams: [createTeam({ finance: 500000 })] });
 
-    const alerts = getDashboardAlerts(
-      gameState,
-      false,
-      translateDashboardAlert,
-      financeVerdict({ runwayStatus: "critical", cashRunwayWeeks: 2 }),
-    );
+    const alerts = getDashboardAlerts(gameState, false, translateDashboardAlert, {
+      finances: financeVerdict({ runwayStatus: "critical", cashRunwayWeeks: 2 }),
+    });
 
     expect(alerts.map((alert) => alert.id)).toContain("finance_crisis");
   });

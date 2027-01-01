@@ -367,6 +367,7 @@ shows it. `Game.league`, the legacy mirror, has none.
 |---------|-----------|---------|-------------|
 | `get_messages_page` | query (`{}`) | `Vec<InboxMessage>` | The inbox as the player sees it: future-dated mail is left out, and youth scouting reports carry their prospects without potential |
 | `get_archived_messages` | before?, limit | `ArchivedMessagesPage` | A page of archived mail, newest first. `before` is the previous page's `next_before`; `limit` is held between 1 and 200 |
+| `get_unread_mail` | (none) | `{unread, urgent}` | How many messages in the inbox are unread, and how many of those are urgent (`slices::inbox::unread_mail`): the sidebar's badge and the dashboard's alert. Future-dated mail is left out |
 | `mark_message_read` | message_id, career_token | `Vec<InboxMessage>` | Mark one message read; an unknown id changes nothing. These inbox writes return the inbox rather than the game |
 | `mark_all_messages_read` | career_token | `Vec<InboxMessage>` | Mark every message read |
 | `delete_message` | message_id, career_token | `Vec<InboxMessage>` | Delete one message |

@@ -473,7 +473,8 @@ fn game_summary_from(game: &Game) -> Result<GameSummary, String> {
         injured: squad.iter().filter(|p| p.injury.is_some()).count(),
         squad_size: squad.len(),
         next_match,
-        unread_messages: ofm_core::slices::inbox::unread_count(game),
+        unread_messages: ofm_core::slices::inbox::unread_mail(&game.messages, game.clock.today())
+            .unread,
     })
 }
 

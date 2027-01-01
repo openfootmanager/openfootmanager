@@ -7,6 +7,7 @@ use ts_rs::TS;
 use ofm_core::contracts::{contract_warning_stage, has_let_expire_intent};
 use ofm_core::game::Game;
 use ofm_core::player_rating::{effective_rating_for_assignment, natural_ovr, team_slots};
+use ofm_core::slices::inbox::unread_mail;
 use ofm_core::squad_safety::{project_user_team_planned_exit_safety, user_team_squad_safety};
 
 fn user_team_context(game: &Game) -> Option<(&domain::team::Team, Vec<&domain::player::Player>)> {
@@ -241,22 +242,15 @@ fn planned_contract_exit_crisis_blocker(game: &Game) -> Option<TimeBlocker> {
 }
 
 fn urgent_unread_messages_blocker(game: &Game) -> Option<TimeBlocker> {
-    let urgent_unread = game
-        .messages
-        .iter()
-        .filter(|message| {
-            !message.read && message.priority == domain::message::MessagePriority::Urgent
-        })
-        .count();
+    let urgent = unread_mail(&game.messages, game.clock.today()).urgent;
 
-    (urgent_unread > 0).then(|| {
-        let unread_count = urgent_unread.to_string();
+    (urgent > 0).then(|| {
         build_blocker(
             "urgent_messages",
             BlockerSeverity::Info,
             "Inbox",
             "notifications.blockers.urgentMessages",
-            [("count", unread_count)],
+            [("count", urgent.to_string())],
         )
     })
 }

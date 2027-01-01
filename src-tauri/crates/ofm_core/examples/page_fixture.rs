@@ -107,6 +107,12 @@ fn render_module(game: &Game) -> Result<String, String> {
     )?;
     export(
         &mut module,
+        "unreadMail",
+        "UnreadMail",
+        &ofm_core::slices::inbox::unread_mail(&game.messages, game.clock.today()),
+    )?;
+    export(
+        &mut module,
         "clubLeagueStanding",
         "ClubLeagueStanding | null",
         &ofm_core::slices::teams::query_club_league_standing(game, &club),
@@ -342,6 +348,7 @@ import type { FamiliarityProjection } from \"../../store/generated/FamiliarityPr
 import type { ManagerStanding } from \"../../store/generated/ManagerStanding\";
 import type { MoraleStatus } from \"../../store/generated/MoraleStatus\";
 import type { TacticsLineup } from \"../../store/generated/TacticsLineup\";
+import type { UnreadMail } from \"../../store/generated/UnreadMail\";
 import type { ConditionStatus, GameStateData, PlayerData } from \"../../store/types\";
 ";
 

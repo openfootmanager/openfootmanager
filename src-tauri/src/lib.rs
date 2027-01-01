@@ -152,6 +152,7 @@ macro_rules! app_commands {
             set_team_kit_pattern,
             hire_staff,
             release_staff,
+            get_unread_mail,
             mark_message_read,
             get_archived_messages,
             delete_message,
