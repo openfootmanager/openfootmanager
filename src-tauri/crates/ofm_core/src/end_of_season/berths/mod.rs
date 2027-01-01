@@ -13,6 +13,7 @@ mod pyramid;
 mod test_support;
 
 use super::closing::country_key;
+use super::season_has_started;
 use crate::promotion::{DivisionPlan, TableZones, apply_plan};
 use crate::world::ladder::division_order;
 use domain::league::League;
@@ -40,26 +41,38 @@ fn division_changes(competitions: &[League], timing: Timing) -> Vec<DivisionPlan
 }
 
 /// Until both tables finish there is no movement plan to inspect. Follow declared
-/// promotion routes first so neither end loses its results before the exchange.
+/// promotion routes first so neither end loses its results before the exchange. An older save can
+/// have renewed one end alone: until that new season begins, its results are gone already.
 pub(super) fn wait_for_exchange_partners(tables: &[League], waiting: &mut HashSet<String>) {
     let leagues: std::collections::HashMap<_, _> = tables
         .iter()
         .filter(|table| crate::world::ladder::is_ladder_table(table))
-        .map(|table| (table.id.as_str(), country_key(table)))
+        .map(|table| (table.id.as_str(), table))
         .collect();
+    let under_way: HashSet<&str> = leagues
+        .values()
+        .copied()
+        .filter(|table| season_has_started(table))
+        .map(country_key)
+        .collect();
+    let renewed_alone = |table: &League, partner: &League| {
+        table.season > partner.season && !under_way.contains(country_key(table))
+    };
     let divisions =
         std::cell::LazyCell::new(|| crate::world::ladder::league_divisions(tables.iter()));
     let mut links = Vec::new();
     for source in tables {
-        let Some(&from) = leagues.get(source.id.as_str()) else {
+        if !leagues.contains_key(source.id.as_str()) {
             continue;
-        };
+        }
         for berth in &source.berths {
-            if let Some(&to) = leagues.get(berth.target.as_str())
-                && from != to
+            if let Some(&target) = leagues.get(berth.target.as_str())
+                && country_key(source) != country_key(target)
+                && !renewed_alone(source, target)
+                && !renewed_alone(target, source)
                 && domestic::eligible(source, berth, &divisions)
             {
-                links.push((from, to));
+                links.push((country_key(source), country_key(target)));
             }
         }
     }

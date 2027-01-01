@@ -445,9 +445,22 @@ describe("HomeTab.helpers", (): void => {
     expect(result?.competitionName).toBe("Copa Continental de Campeões");
   });
 
+  /**
+   * Given digests up to today and one dated tomorrow, when Home asks for them,
+   * then the newest visible ones come first and tomorrow's stays out.
+   */
   it("returns the latest league digest articles in reverse chronological order", (): void => {
     const gameState = createGameState({
+      clock: {
+        current_date: "2025-01-15T00:00:00Z",
+        start_date: "2025-01-01T00:00:00Z",
+      },
       news: [
+        createNewsArticle({
+          id: "tomorrows-news",
+          category: "LeagueRoundup",
+          date: "2025-01-16",
+        }),
         createNewsArticle({
           id: "generic-news",
           category: "TransferRumour",

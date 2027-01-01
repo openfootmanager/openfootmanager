@@ -258,6 +258,7 @@ fn process_day_common(game: &mut Game, today: &str) {
     // Last: a year of growth and the retirements come after everything the day still asks of the
     // players it began with.
     crate::end_of_season::turn_on_the_anniversary(game);
+    crate::end_of_season::draw_overdue_finals(game);
 }
 
 /// Marks the start of a day, before any match of it is played: notes which knockout fixtures the
