@@ -533,7 +533,7 @@ pub fn generate_incoming_transfer_offers(game: &mut Game) {
 mod tests {
     use super::{Game, evaluate_transfer_market, market_buyer_ids};
     use crate::transfers::tests::{acceptance_game, bargain, full_squad, make_game, make_team};
-    use crate::transfers::{TransferNegotiationDecision, make_transfer_bid, process_loan_returns};
+    use crate::transfers::{TransferNegotiationDecision, make_transfer_bid};
     use crate::turn::{finish_live_match_day, process_day};
     use domain::player::ActiveLoan;
     use domain::season::TransferWindowStatus;
@@ -765,8 +765,9 @@ mod tests {
     }
 
     /// Given the user's player on loan at a rival until 1 January, with an option to buy at
-    ///       1,200,000, which is far above his old value and well below his new one
-    /// When the loan ends that day
+    ///       1,200,000, which is far above his old value and well below his new one, and a league
+    ///       that starts on 20 January, so the window is open
+    /// When 1 January arrives, which ends the loan
     /// Then the rival buys him
     #[test]
     fn a_loan_that_ends_on_an_update_day_is_judged_at_the_new_value() {
@@ -783,9 +784,13 @@ mod tests {
             development_reported_minutes: 0,
             development_reported_appearances: 0,
         });
-        let mut game = new_years_day(game, process_day);
+        let clubs = ["team1".to_string(), "team2".to_string()];
+        let first_round = domain::date::Day::from_ymd(2026, 1, 20).unwrap().noon();
+        let league = crate::schedule::generate_league("League", 2026, &clubs, first_round);
+        game.competitions = vec![league];
+        game.sync_legacy_league();
 
-        process_loan_returns(&mut game);
+        let game = new_years_day(game, process_day);
 
         assert_eq!(game.players[0].team_id.as_deref(), Some("team2"));
         assert!(game.players[0].active_loan.is_none());
