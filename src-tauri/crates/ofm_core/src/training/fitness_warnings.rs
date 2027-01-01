@@ -13,6 +13,12 @@ const FRESH_FROM: u8 = 75;
 const EXHAUSTED_BELOW: u8 = 40;
 /// Below this condition a player is in a critical state.
 const CRITICAL_BELOW: u8 = 25;
+/// From this many critical players up the staff's warning is the urgent one.
+const CRITICAL_PLAYERS_FOR_ALARM: usize = 3;
+/// From this many exhausted players up the staff warn about the squad, whatever its average.
+const EXHAUSTED_PLAYERS_FOR_WARNING: usize = 4;
+/// Below this average condition the staff warn about the squad.
+const TIRED_SQUAD_BELOW: f64 = 50.0;
 
 /// The band a player's condition falls in, the one the staff's warnings, the counts and every
 /// screen share.
@@ -96,6 +102,34 @@ pub fn condition_bands() -> Vec<ConditionStatus> {
     (0..=100).map(condition_status).collect()
 }
 
+/// How loudly the staff warn that the squad is tired: in the inbox message of the day and in the
+/// advice on the training screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum FitnessWarning {
+    /// The squad's average is low, or several players are exhausted.
+    Warning,
+    /// Several players are in a critical state.
+    Critical,
+}
+
+/// The one rule for warning about a tired squad, on its exact average: the whole number the screens
+/// show for 49.6 is 50, which is no warning.
+fn fitness_warning(
+    average_condition: f64,
+    exhausted_count: usize,
+    critical_count: usize,
+) -> Option<FitnessWarning> {
+    if critical_count >= CRITICAL_PLAYERS_FOR_ALARM {
+        Some(FitnessWarning::Critical)
+    } else if average_condition < TIRED_SQUAD_BELOW
+        || exhausted_count >= EXHAUSTED_PLAYERS_FOR_WARNING
+    {
+        Some(FitnessWarning::Warning)
+    } else {
+        None
+    }
+}
+
 /// How fit the club's squad is, as the staff's warnings and the screens both read it.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SquadFitness {
@@ -112,6 +146,8 @@ pub struct SquadFitness {
     pub exhausted_count: usize,
     /// Players below 25.
     pub critical_count: usize,
+    /// What the staff say about these figures; none when they have nothing to warn about.
+    pub warning: Option<FitnessWarning>,
     /// Every player of the club, injured and academy players included (the lists show them), by
     /// player id. The counts above leave the injured and the uncalled academy out.
     pub statuses: HashMap<String, ConditionStatus>,
@@ -146,20 +182,24 @@ pub fn squad_fitness(game: &Game, team_id: &str) -> SquadFitness {
     let average_condition = (!healthy.is_empty()).then(|| {
         healthy.iter().map(|p| f64::from(p.condition)).sum::<f64>() / healthy.len() as f64
     });
+    let exhausted_count = healthy
+        .iter()
+        .filter(|p| status_of(p).is_exhausted())
+        .count();
+    let critical_count = healthy
+        .iter()
+        .filter(|p| status_of(p) == FitnessStatus::Critical)
+        .count();
     SquadFitness {
         players: healthy.len(),
         average_condition,
         average_morale: (count != 0).then(|| ((sum + count / 2) / count) as u8),
         // An average of u8 conditions rounds back into u8's range.
         average_status: average_condition.map(|average| condition_status(average.round() as u8)),
-        exhausted_count: healthy
-            .iter()
-            .filter(|p| status_of(p).is_exhausted())
-            .count(),
-        critical_count: healthy
-            .iter()
-            .filter(|p| status_of(p) == FitnessStatus::Critical)
-            .count(),
+        exhausted_count,
+        critical_count,
+        warning: average_condition
+            .and_then(|average| fitness_warning(average, exhausted_count, critical_count)),
         statuses: club
             .into_iter()
             .map(|player| (player.id.clone(), condition_status(player.condition)))
@@ -183,6 +223,7 @@ pub fn check_squad_fitness_warnings(game: &mut Game) {
         average_condition: Some(avg_condition),
         exhausted_count,
         critical_count,
+        warning: Some(warning),
         ..
     } = squad_fitness(game, &user_team_id)
     else {
@@ -231,8 +272,7 @@ pub fn check_squad_fitness_warnings(game: &mut Game) {
 
     use domain::message::*;
 
-    // Critical: multiple players below 25 condition
-    if critical_count >= 3 {
+    if warning == FitnessWarning::Critical {
         let exhausted_names: Vec<String> =
             healthy_first_team(match_day_eligible_players(&game.players, &user_team_id))
                 .iter()
@@ -293,55 +333,52 @@ pub fn check_squad_fitness_warnings(game: &mut Game) {
         return;
     }
 
-    // Warning: average condition below 50 or many exhausted players
-    if avg_condition < 50.0 || exhausted_count >= 4 {
-        let mut msg = InboxMessage::new(msg_id, String::new(), String::new(), sender_name, date)
-            .with_category(MessageCategory::Training)
-            .with_priority(MessagePriority::High)
-            .with_sender_role("")
-            .with_action(MessageAction {
-                id: "go_training".to_string(),
-                label: String::new(),
-                action_type: ActionType::NavigateTo {
-                    route: "/dashboard?tab=Training".to_string(),
-                },
-                resolved: false,
-                label_key: Some("be.msg.fitness.actionAdjust".to_string()),
-            })
-            .with_context(MessageContext {
-                team_id: Some(user_team_id),
-                ..Default::default()
-            })
-            .with_i18n(
-                "be.msg.fitness.warning.subject",
-                &format!(
-                    "be.msg.fitness.warning.body.{}",
-                    match schedule {
-                        TrainingSchedule::Intense => "intense",
-                        TrainingSchedule::Balanced => "balanced",
-                        TrainingSchedule::Light => "light",
-                    }
-                ),
-                {
-                    let mut p = HashMap::new();
-                    p.insert("avgCondition".to_string(), format!("{:.0}", avg_condition));
-                    p.insert("exhaustedCount".to_string(), exhausted_count.to_string());
-                    let sched_key = match schedule {
-                        TrainingSchedule::Intense => "intense",
-                        TrainingSchedule::Balanced => "balanced",
-                        TrainingSchedule::Light => "light",
-                    };
-                    p.insert("schedule".to_string(), sched_key.to_string());
-                    p
-                },
-            );
+    let mut msg = InboxMessage::new(msg_id, String::new(), String::new(), sender_name, date)
+        .with_category(MessageCategory::Training)
+        .with_priority(MessagePriority::High)
+        .with_sender_role("")
+        .with_action(MessageAction {
+            id: "go_training".to_string(),
+            label: String::new(),
+            action_type: ActionType::NavigateTo {
+                route: "/dashboard?tab=Training".to_string(),
+            },
+            resolved: false,
+            label_key: Some("be.msg.fitness.actionAdjust".to_string()),
+        })
+        .with_context(MessageContext {
+            team_id: Some(user_team_id),
+            ..Default::default()
+        })
+        .with_i18n(
+            "be.msg.fitness.warning.subject",
+            &format!(
+                "be.msg.fitness.warning.body.{}",
+                match schedule {
+                    TrainingSchedule::Intense => "intense",
+                    TrainingSchedule::Balanced => "balanced",
+                    TrainingSchedule::Light => "light",
+                }
+            ),
+            {
+                let mut p = HashMap::new();
+                p.insert("avgCondition".to_string(), format!("{:.0}", avg_condition));
+                p.insert("exhaustedCount".to_string(), exhausted_count.to_string());
+                let sched_key = match schedule {
+                    TrainingSchedule::Intense => "intense",
+                    TrainingSchedule::Balanced => "balanced",
+                    TrainingSchedule::Light => "light",
+                };
+                p.insert("schedule".to_string(), sched_key.to_string());
+                p
+            },
+        );
 
-        if has_physio {
-            msg = msg.with_sender_i18n("be.sender.headPhysio", "be.role.headPhysio");
-        } else {
-            msg = msg.with_sender_i18n("be.sender.assistantManager", "be.role.assistantManager");
-        }
-
-        crate::inbox::emit(game, msg);
+    if has_physio {
+        msg = msg.with_sender_i18n("be.sender.headPhysio", "be.role.headPhysio");
+    } else {
+        msg = msg.with_sender_i18n("be.sender.assistantManager", "be.role.assistantManager");
     }
+
+    crate::inbox::emit(game, msg);
 }

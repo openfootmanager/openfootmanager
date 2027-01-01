@@ -3,7 +3,8 @@
 //! staff, first in the list, so a lookup that matched the wrong club would show.
 
 use super::*;
-use domain::message::InboxMessage;
+use domain::message::{InboxMessage, MessagePriority};
+use training::FitnessWarning;
 
 /// Every player of the user's squad at `condition`, then the day's fitness check: the message it
 /// sent, if any.
@@ -28,6 +29,51 @@ fn a_squad_averaging_exactly_fifty_gets_no_warning() {
     let warning = warning_with_squad_at(&mut game, 50);
 
     assert_eq!(warning.map(|message| message.id), None);
+}
+
+/// What the summary the training screen reads says about a squad on `conditions`, and the priority
+/// of the message the staff then send, if any.
+fn told_and_sent(conditions: &[u8]) -> (Option<FitnessWarning>, Option<MessagePriority>) {
+    let mut game = make_game();
+    let player = game.players[0].clone();
+    game.players = conditions
+        .iter()
+        .enumerate()
+        .map(|(index, condition)| {
+            let mut player = player.clone();
+            player.id = format!("squad-{index}");
+            player.condition = *condition;
+            player
+        })
+        .collect();
+    let told = training::squad_fitness(&game, "team1").warning;
+    training::check_squad_fitness_warnings(&mut game);
+    let sent = game
+        .messages
+        .iter()
+        .find(|message| message.id.starts_with("fitness_warn_"))
+        .map(|message| message.priority.clone());
+    (told, sent)
+}
+
+/// Given squads on either side of each limit: an average of 49.6, which the screens round to 50, and
+///       one of exactly 50; four exhausted players and three; three critical players and two
+/// When the summary is read and the staff's daily check runs
+/// Then the summary warns exactly when the inbox does, and as loudly
+#[test]
+fn the_summary_warns_when_the_inbox_does() {
+    let warning = (Some(FitnessWarning::Warning), Some(MessagePriority::High));
+    let critical = (
+        Some(FitnessWarning::Critical),
+        Some(MessagePriority::Urgent),
+    );
+
+    assert_eq!(told_and_sent(&[50, 50, 50, 50, 48]), warning);
+    assert_eq!(told_and_sent(&[50, 50, 50, 50, 50]), (None, None));
+    assert_eq!(told_and_sent(&[39, 39, 39, 39, 100, 100, 100]), warning);
+    assert_eq!(told_and_sent(&[39, 39, 39, 100, 100, 100]), (None, None));
+    assert_eq!(told_and_sent(&[24, 24, 24, 100, 100, 100]), critical);
+    assert_eq!(told_and_sent(&[24, 24, 100, 100, 100]), (None, None));
 }
 
 /// Given the user's club on the intense schedule, and another club on the light one listed first

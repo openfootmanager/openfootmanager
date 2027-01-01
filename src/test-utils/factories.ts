@@ -158,6 +158,7 @@ export function createSquadFitness(overrides: Partial<SquadFitness> = {}): Squad
       averageCondition === null ? null : createConditionStatus(backendBandOf(averageCondition)),
     exhausted_count: 0,
     critical_count: 0,
+    warning: null,
     statuses: {},
     ...overrides,
   };

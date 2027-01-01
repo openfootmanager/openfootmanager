@@ -137,8 +137,9 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
 
   // No advice until the backend has said how fit the squad is: an unanswered 0% is not "tired".
   const staffAdvice =
-    avgCondition !== null
+    fitness && avgCondition !== null
       ? getTrainingStaffAdvice(t, {
+          warning: fitness.warning,
           criticalCount,
           avgCondition,
           exhaustedCount,
