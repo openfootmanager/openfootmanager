@@ -25,7 +25,8 @@ it("highlights the managed side's formation and play style", () => {
       isRunning
       transitioning={false}
       isFinished={false}
-      showSubPanel={false}
+      held={false}
+      pauseRef={{ current: null }}
       subsClosed={false}
       onTogglePause={vi.fn()}
       onSelectPace={vi.fn()}
@@ -71,7 +72,8 @@ it("lists that the match was abandoned among the key events", () => {
       isRunning={false}
       transitioning
       isFinished
-      showSubPanel={false}
+      held={false}
+      pauseRef={{ current: null }}
       subsClosed={false}
       onTogglePause={vi.fn()}
       onSelectPace={vi.fn()}

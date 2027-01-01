@@ -54,6 +54,17 @@ describe("Dialog", () => {
     expect(dialog).toHaveAttribute("aria-modal", "true");
   });
 
+  /** Given a dialog that interrupts, when it opens, then assistive technology is told it is an alert. */
+  it("can be an alert dialog", () => {
+    render(
+      <Dialog label="Out" role="alertdialog">
+        <p>Body</p>
+      </Dialog>,
+    );
+
+    expect(screen.getByRole("alertdialog", { name: "Out" })).toHaveAttribute("aria-modal", "true");
+  });
+
   /**
    * Given a dialog named by a plain label rather than a heading
    * When it opens

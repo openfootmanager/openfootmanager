@@ -37,6 +37,9 @@ const FINISHED_FOLDERS = [
   "./components/match/KickSheet.tsx",
   // Why a match ended early, on the match, post-match and report screens (#1843).
   "./components/match/AbandonedMatchNotice.tsx",
+  // The stop when the manager's side loses a player, and who goes in goal (#1843).
+  "./components/match/IncidentPrompt.tsx",
+  "./components/match/GoalkeeperPicker.tsx",
   "./components/match/PenaltyShootoutScreen.tsx",
   // Its order picker, step 1 of the same redesign.
   "./components/match/ShootoutOrderPicker.tsx",

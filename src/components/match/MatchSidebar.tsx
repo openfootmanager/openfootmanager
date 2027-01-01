@@ -1,5 +1,6 @@
 import { choiceContrast } from "../ui/contrast";
 import { Crosshair, Flag, RefreshCw, Shield, Target, Zap } from "lucide-react";
+import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
 import MatchEventSideBadge from "./MatchEventSideBadge";
@@ -28,8 +29,10 @@ interface MatchSidebarProps {
   isRunning: boolean;
   transitioning: boolean;
   isFinished: boolean;
-  showSubPanel: boolean;
+  /** A dialog over the match holds it: nothing here may play it on. */
+  held: boolean;
   subsClosed: boolean;
+  pauseRef: RefObject<HTMLButtonElement | null>;
   onTogglePause: () => void;
   onSelectPace: (pace: MatchPace) => void;
   onStep: () => void;
@@ -52,8 +55,9 @@ export function MatchSidebar({
   isRunning,
   transitioning,
   isFinished,
-  showSubPanel,
+  held,
   subsClosed,
+  pauseRef,
   onTogglePause,
   onSelectPace,
   onStep,
@@ -91,7 +95,8 @@ export function MatchSidebar({
           onSelectPace={onSelectPace}
           onStep={onStep}
           // No Space while the screen hands over or a dialog is open over the match.
-          enabled={!transitioning && !isFinished && !showSubPanel}
+          enabled={!transitioning && !isFinished && !held}
+          pauseRef={pauseRef}
         />
       </div>
 
