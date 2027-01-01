@@ -1623,6 +1623,80 @@ mod tests {
         assert!(!session.step_many(10).unwrap().is_empty());
     }
 
+    /// A live match in which every foul is in the box and gives a penalty and a red card, played
+    /// until the user's goalkeeper, away, is sent off; and the minutes of the last call.
+    fn stopped_for_the_users_goalkeeper() -> (super::LiveMatchSession, Vec<engine::MinuteResult>) {
+        use engine::{LiveMatchState, MatchConfig, Side};
+        use rand::SeedableRng;
+        for seed in 0..1_000 {
+            let mut session = formation_role_fixture();
+            session.user_side = Some(Side::Away);
+            session.rng = super::ChaCha12Rng::seed_from_u64(seed);
+            let built = &session.match_state;
+            session.match_state = LiveMatchState::new(
+                built.team(Side::Home).clone(),
+                built.team(Side::Away).clone(),
+                MatchConfig {
+                    foul_probability: 0.0,
+                    penalty_probability: 1.0,
+                    yellow_card_probability: 10.0,
+                    red_card_probability: 1.0,
+                    ..MatchConfig::default()
+                },
+                built.bench(Side::Home).to_vec(),
+                built.bench(Side::Away).to_vec(),
+                false,
+            );
+            while !session.is_finished() {
+                let minutes = session.step_many(90).unwrap();
+                if session.match_state.needs_a_keeper(Side::Away) {
+                    return (session, minutes);
+                }
+            }
+        }
+        panic!("the user's goalkeeper was never sent off");
+    }
+
+    /// Given a live match whose user's goalkeeper is sent off for a penalty,
+    /// When the match is asked to go on before anybody is in goal, and again once somebody is,
+    /// Then it has stopped for him with the penalty waiting, it is refused first with the penalty
+    ///      still waiting, and then the next minute is the kick.
+    #[test]
+    fn the_users_match_waits_for_a_goalkeeper_and_then_plays_the_penalty() {
+        use engine::{EventType, Side};
+        let (mut session, minutes) = stopped_for_the_users_goalkeeper();
+        let stop = minutes.last().unwrap();
+        let keeper = session.match_state.team(Side::Away).players[0].id.clone();
+        assert_eq!(
+            lost(stop),
+            [(engine::IncidentKind::SentOff, keeper.as_str())]
+        );
+        assert_eq!(session.snapshot().penalty_to_take, Some(Side::Home));
+
+        let refused = session.step_many(10).unwrap_err();
+        assert_eq!(refused, "be.error.liveMatch.noKeeper");
+        assert_eq!(session.snapshot().penalty_to_take, Some(Side::Home));
+
+        let order = session.match_state.order_a_stand_in(Side::Away).unwrap();
+        session.apply_command(order).unwrap();
+        let next = session.step().unwrap();
+
+        assert_eq!(next.minute, stop.minute + 1);
+        let kicks: Vec<Side> = next
+            .events
+            .iter()
+            .filter(|event| {
+                matches!(
+                    event.event_type,
+                    EventType::PenaltyGoal | EventType::PenaltyMiss
+                )
+            })
+            .map(|event| event.side)
+            .collect();
+        assert_eq!(kicks, [Side::Home]);
+        assert_eq!(session.snapshot().penalty_to_take, None);
+    }
+
     /// `side` with seven players on the pitch, one of whom an injury in this match would take off:
     /// his id.
     fn leave_seven_with_one_to_be_hurt(
