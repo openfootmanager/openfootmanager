@@ -90,7 +90,7 @@ fn create_generated_manager(game: &Game, team_id: &str) -> Option<Manager> {
     let opening_year = game.clock.today().year().max(0) as u32;
 
     // The generator mints a v4 UUID, which no seed controls — and a manager id
-    // reaches `season_awards`, so leaving it random made `generate_past_world_history`
+    // reaches `season_awards`, so leaving it random made a world's past
     // non-reproducible. Derived from the club instead: stable, unique, readable.
     //
     // The id is also what seeds the person, rather than the club: a club that

@@ -931,8 +931,8 @@ impl LiveMatchSession {
 /// [`crate::squad_floor::ready_for_kick_off`]). Every path that plays a club
 /// fixture goes through this before building the teams — the unwatched path
 /// directly, the player's own matches through [`kick_off_live_match`] — so no
-/// match starts with a side that cannot be fielded. The one exception is a match a loaded save
-/// catches up on ([`SquadsAtKickOff::AsTheyStand`]), which may sign nobody.
+/// match starts with a side that cannot be fielded. The exceptions are a match a loaded save catches
+/// up on and one of a season before the career ([`SquadsAtKickOff::AsTheyStand`]): they may sign nobody.
 pub(crate) fn prepare_kick_off(
     game: &mut Game,
     fixture_index: usize,

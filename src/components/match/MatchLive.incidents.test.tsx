@@ -21,8 +21,11 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({
-    t: (key: string, options?: Record<string, unknown>) =>
-      options && !("defaultValue" in options) ? `${key} ${JSON.stringify(options)}` : key,
+    // The second argument is a default text where a screen passes a string.
+    t: (key: string, options?: Record<string, unknown> | string) =>
+      typeof options === "object" && !("defaultValue" in options)
+        ? `${key} ${JSON.stringify(options)}`
+        : key,
     i18n: { language: "en" },
   }),
 }));
@@ -545,6 +548,31 @@ describe("MatchLive, when the manager's side loses a player", () => {
   });
 
   /**
+   * Given a lost goalkeeper and a substitution left, with or without a reserve goalkeeper to bring on
+   * When the prompt opens
+   * Then the main button, first and focused, is the one that fills the goal.
+   */
+  it.each([
+    { on: "a reserve", bench: [RESERVE, STEVENS], order: [/bringOn .*"Barbosa"/, PUT_IN_GOAL] },
+    { on: "no reserve", bench: [STEVENS], order: [PUT_IN_GOAL, new RegExp(SUBSTITUTE)] },
+  ])("leads with what fills the goal with $on goalkeeper", async ({ bench, order }) => {
+    nextMinuteLoses([{ player: KEEPER, kind: "SentOff" }], {
+      home_bench: bench,
+      home_can_come_on: bench.map((reserve) => reserve.id),
+    });
+    renderMatch();
+    await playAMinute();
+
+    const [main, second, ...others] = within(prompt()).getAllByRole("button");
+    expect(main).toHaveAccessibleName(order[0]);
+    expect(main).toHaveFocus();
+    expect(main).toHaveClass("text-on-brand");
+    expect(second).toHaveAccessibleName(order[1]);
+    expect(second).not.toHaveClass("text-on-brand");
+    expect(others).toEqual([]);
+  });
+
+  /**
    * Given a goalkeeper sent off with no reserve who can come on
    * When the manager chooses an outfielder and confirms
    * Then nothing was sent before the confirmation, he is put in goal, and the match goes on
@@ -917,6 +945,8 @@ describe("MatchLive, when the manager's side loses a player", () => {
     expect(board()).toBeInTheDocument();
 
     endTheMatch();
+    await settle();
+    // The hand-over timer starts only once the finished match is drawn.
     await play(700);
 
     expect(screen.queryByRole("dialog")).toBeNull();

@@ -65,6 +65,32 @@ export function IncidentPrompt({
     substitution = t("match.incident.bringOnAReserveKeeper");
   }
 
+  // Without a reserve goalkeeper no substitution fills the goal, so the main button is the one that does.
+  const onlyAnOutfielderCan = needsKeeper && reserveKeepers.length === 0;
+  const substitute = canSubstitute && !subsClosed && (
+    <Button
+      type="button"
+      variant={onlyAnOutfielderCan ? "outline" : "primary"}
+      onClick={() =>
+        onOpenSubstitutions({
+          comingOffId,
+          previewId: needsKeeper ? onlyReserve?.id : undefined,
+        })
+      }
+    >
+      {substitution}
+    </Button>
+  );
+  const putInGoal = needsKeeper && (
+    <Button
+      type="button"
+      variant={onlyAnOutfielderCan ? "primary" : "outline"}
+      onClick={() => setChoosingKeeper(true)}
+    >
+      {t("match.incident.putInGoal")}
+    </Button>
+  );
+
   return (
     <Dialog
       role="alertdialog"
@@ -105,24 +131,9 @@ export function IncidentPrompt({
         />
       ) : (
         <div className="flex flex-col gap-2">
-          {canSubstitute && !subsClosed && (
-            <Button
-              type="button"
-              onClick={() =>
-                onOpenSubstitutions({
-                  comingOffId,
-                  previewId: needsKeeper ? onlyReserve?.id : undefined,
-                })
-              }
-            >
-              {substitution}
-            </Button>
-          )}
-          {needsKeeper && (
-            <Button type="button" variant="outline" onClick={() => setChoosingKeeper(true)}>
-              {t("match.incident.putInGoal")}
-            </Button>
-          )}
+          {onlyAnOutfielderCan && putInGoal}
+          {substitute}
+          {!onlyAnOutfielderCan && putInGoal}
           {!needsKeeper && sentOff && !subsClosed && (
             <Button
               type="button"

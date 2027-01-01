@@ -6,9 +6,10 @@ import { useTranslation } from "react-i18next";
 import MatchLive from "../../components/match/MatchLive";
 import { ThemeProvider } from "../../context/ThemeContext";
 import { changeAppLanguage, type SupportedLanguageCode } from "../../i18n";
+import { getActiveGame } from "../../services/sessionService";
 import type { MatchEvent, MatchSnapshot } from "../../store/liveMatchTypes";
+import type { GameStateData } from "../../store/types";
 import { STYLE_GUIDE_THEME_KEY, type StyleGuideOptions } from "../styleGuide/styleGuideOptions";
-import * as fixture from "./fixture.generated";
 import { fixtureHandlers } from "./fixtureAnswers";
 import { createHarnessIpc } from "./harnessIpc";
 import type { HarnessMatch } from "./harnessPage";
@@ -17,8 +18,14 @@ import { matchFixture } from "./matchFixture";
 
 const nothing = () => {};
 
+interface MatchHostProps {
+  game: GameStateData;
+  opening: MatchSnapshot;
+  picksKeeper: boolean;
+}
+
 /** The live match with a parent that keeps its snapshot and events, as the match page does. */
-function MatchHost({ opening, picksKeeper }: { opening: MatchSnapshot; picksKeeper: boolean }) {
+function MatchHost({ game, opening, picksKeeper }: MatchHostProps) {
   const { t } = useTranslation();
   const [snapshot, setSnapshot] = useState(opening);
   const [events, setEvents] = useState<MatchEvent[]>([]);
@@ -35,7 +42,7 @@ function MatchHost({ opening, picksKeeper }: { opening: MatchSnapshot; picksKeep
   return (
     <MatchLive
       snapshot={snapshot}
-      gameState={fixture.gameState}
+      gameState={game}
       userSide="Home"
       isSpectator={false}
       importantEvents={events}
@@ -69,11 +76,13 @@ export async function mountMatchHarness(
     pastEdge: () => elementsPastEdge(root),
   };
 
+  // The match takes the game as a prop, so it is asked for here the way the dashboard asks for it.
+  const game = await getActiveGame();
   const reactRoot = ReactDOM.createRoot(root);
   reactRoot.render(
     <React.StrictMode>
       <ThemeProvider storageKey={STYLE_GUIDE_THEME_KEY}>
-        <MatchHost opening={snapshot} picksKeeper={match === "goalkeeperPicker"} />
+        <MatchHost game={game} opening={snapshot} picksKeeper={match === "goalkeeperPicker"} />
       </ThemeProvider>
     </React.StrictMode>,
   );

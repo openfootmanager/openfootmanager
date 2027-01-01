@@ -1,6 +1,6 @@
-import { loadGame, routeForActiveCareer } from "../services/careerService";
+import { loadGame, routeForActiveCareer, startNewGame } from "../services/careerService";
 import { useManagerDobError } from "../hooks/useManagerDobError";
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -24,7 +24,7 @@ import { DISCORD_INVITE_URL, GITHUB_REPO_URL } from "../lib/communityLinks";
 import { ReportBugModal } from "../components/diagnostics/ReportBugModal";
 import { EMPTY_DRAFT, type ReportDraft } from "../components/diagnostics/ReportBugModal.helpers";
 import { pendingSaveFiles } from "../services/sessionService";
-import type { ShowMissedDays } from "../components/MissedDaysBar";
+import { useMissedDaysBar } from "../components/useMissedDaysBar";
 import { SaveFileNotices } from "../components/menu/SaveFileNotices";
 import { StartupPrompts } from "../components/menu/StartupPrompts";
 import { showError } from "../lib/errorDialog";
@@ -200,18 +200,9 @@ export default function MainMenu() {
   const [isLoadingSaves, setIsLoadingSaves] = useState(false);
   const latestListing = useRef(0);
   const [loadingSaveId, setLoadingSaveId] = useState<string | null>(null);
-  const missedDaysBar = useRef<ShowMissedDays>(null);
-  const missedDays = useRef<Parameters<ShowMissedDays>[0]>(null);
-  const showMissedDays: ShowMissedDays = (progress) => {
-    missedDays.current = progress;
-    missedDaysBar.current?.(progress);
-  };
-  // Closing the list takes the bar away while the save goes on loading. The one that comes back with
-  // it is told at once how far the days have got.
-  const connectMissedDaysBar = useCallback((bar: ShowMissedDays | null) => {
-    missedDaysBar.current = bar;
-    bar?.(missedDays.current);
-  }, []);
+  // Closing the list takes its bar away while the days go on being played.
+  const missedDays = useMissedDaysBar();
+  const pastDays = useMissedDaysBar();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isStarting, setIsStarting] = useState(false);
   // What the bug report opens with, or null while it is closed: empty from the menu button,
@@ -458,19 +449,24 @@ export default function MainMenu() {
 
     setIsStarting(true);
     try {
-      const game = await invoke<GameStateData>("start_new_game", {
-        firstName: formData.firstName,
-        lastName: formData.lastName,
-        dob: formData.dob,
-        nationality: formData.nationality,
-        startupOptions,
-        packageIds: activePackageIds.length > 0 ? activePackageIds : undefined,
-      });
+      const game = await startNewGame(
+        {
+          firstName: formData.firstName,
+          lastName: formData.lastName,
+          dob: formData.dob,
+          nationality: formData.nationality,
+          startupOptions,
+          packageIds: activePackageIds.length > 0 ? activePackageIds : undefined,
+        },
+        pastDays.show,
+      );
+      pastDays.show(null);
       applyExtraTranslations(game.extra_translations);
       setGameState(game);
       navigate("/select-team");
     } catch (error) {
       console.error("Failed to start game:", error);
+      pastDays.show(null);
       await showError(
         t("errors.title"),
         t("menu.failedStartGame", { error: resolveBackendError(error) }),
@@ -525,8 +521,8 @@ export default function MainMenu() {
   const handleLoadGame = async (saveId: string) => {
     setLoadingSaveId(saveId);
     try {
-      await loadGame(saveId, showMissedDays);
-      showMissedDays(null);
+      await loadGame(saveId, missedDays.show);
+      missedDays.show(null);
       const activeGame = await invoke<GameStateData>("get_active_game");
       try {
         await prewarmManagerSquadPortraits(activeGame);
@@ -538,7 +534,7 @@ export default function MainMenu() {
       navigate(await routeForActiveCareer());
     } catch (error) {
       console.error("Failed to load game:", error);
-      showMissedDays(null);
+      missedDays.show(null);
       setLoadingSaveId(null);
       await showError(
         t("errors.title"),
@@ -826,6 +822,7 @@ export default function MainMenu() {
             <Suspense fallback={<MenuPanelFallback />}>
               <GenerationStep
                 isStarting={isStarting}
+                showPastDays={pastDays.connect}
                 startYear={parseCareerStartYear(formData.startYear) ?? MIN_CAREER_START_YEAR}
                 startPhase={formData.startPhase}
                 historyDepthYears={historyDepthYears}
@@ -843,7 +840,7 @@ export default function MainMenu() {
             <Suspense fallback={<MenuPanelFallback />}>
               <SavesList
                 loadingSaveId={loadingSaveId}
-                showMissedDays={connectMissedDaysBar}
+                showMissedDays={missedDays.connect}
                 saves={saves}
                 unreadFiles={pending.unread}
                 uncomparedFiles={pending.uncompared}

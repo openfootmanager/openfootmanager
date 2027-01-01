@@ -7,8 +7,8 @@ use crate::world::ladder::is_ladder_table;
 use std::collections::HashMap;
 
 /// Drops what the world remembers of any season its leagues have still to finish: the clubs'
-/// records and the awards, which its real end would add a second time, and the generated player
-/// seasons, because the past must not show a season that isn't over.
+/// records and the awards, which its real end would add a second time, and the players' seasons,
+/// because the past must not show a season that isn't over.
 ///
 /// Run once the competitions have been rebuilt for the new date, and before the board sets its
 /// mandates, which read the clubs' records. A career an author wrote stays whole. It gets no second
@@ -35,15 +35,15 @@ pub(crate) fn forget_seasons_still_open(game: &mut Game) {
         let club = team.id.as_str();
         team.history.retain(|record| !is_open(club, record.season));
     }
-    // A world with no generated past owes its managers none, and has no generated career either.
-    if let Some(first_generated) = game.world_history.managers_owed_from {
+    // A world that was given no past owes its managers none, and gave no player a season either.
+    if let Some(first_season) = game.world_history.managers_owed_from {
         let authored = &game.world_history.players_with_an_authored_career;
         for player in &mut game.players {
             if authored.contains(&player.id) {
                 continue;
             }
             player.career.retain(|entry| {
-                entry.season < first_generated || !is_open(&entry.team_id, entry.season)
+                entry.season < first_season || !is_open(&entry.team_id, entry.season)
             });
         }
     }
@@ -63,10 +63,11 @@ pub(crate) fn forget_seasons_still_open(game: &mut Game) {
 mod tests {
     use super::forget_seasons_still_open;
     use crate::game::Game;
-    use crate::history::generate_past_world_history;
+    use crate::history::generate_past_tables;
     use crate::history::tests::make_game;
     use domain::league::League;
     use domain::player::CareerEntry;
+    use domain::world_history::HistoricalSeasonAwardsRecord;
 
     /// Two leagues of two clubs with the seasons of 2029 to 2031 behind them, and the first league
     /// set back into its season of 2031.
@@ -74,7 +75,22 @@ mod tests {
         with_a_past(make_game(), 3)
     }
 
-    /// [`first_league_back_in_2031`] for a given world and number of past seasons.
+    fn awards_of(league: Option<&str>, season: u32) -> HistoricalSeasonAwardsRecord {
+        HistoricalSeasonAwardsRecord {
+            season,
+            competition_id: league.map(str::to_string),
+            golden_boot: None,
+            assist_king: None,
+            player_of_year: None,
+            clean_sheet_king: None,
+            most_appearances: None,
+            young_player: None,
+            manager_of_season: None,
+        }
+    }
+
+    /// [`first_league_back_in_2031`] for a given world and number of past seasons, each with a row for
+    /// every player who came without a career and with the awards of both leagues.
     fn with_a_past(mut game: Game, seasons: u32) -> Game {
         let league = |id: &str, clubs: [&str; 2]| {
             League::new(id.into(), id.into(), 2032, &clubs.map(String::from))
@@ -83,7 +99,23 @@ mod tests {
             league("reopened", ["team-1", "team-2"]),
             league("over", ["team-3", "team-4"]),
         ];
-        generate_past_world_history(&mut game, 2032, seasons);
+        generate_past_tables(&mut game, 2032, seasons);
+        for season in 2032 - seasons..2032 {
+            for league in ["reopened", "over"] {
+                let awards = awards_of(Some(league), season);
+                game.world_history.record_season_awards(awards);
+            }
+            let authored = &game.world_history.players_with_an_authored_career;
+            for player in &mut game.players {
+                if !authored.contains(&player.id) {
+                    player.career.push(CareerEntry {
+                        season,
+                        team_id: player.team_id.clone().expect("a club"),
+                        ..Default::default()
+                    });
+                }
+            }
+        }
         game.competitions[0].season = 2031;
         game
     }
@@ -110,9 +142,9 @@ mod tests {
 
     /// Given the same world
     /// When the open seasons are forgotten
-    /// Then the generated careers of the first league's players end in 2030, and the others' in 2031
+    /// Then the seasons we gave the first league's players end in 2030, and the others' in 2031
     #[test]
-    fn a_player_has_no_generated_season_his_league_is_still_playing() {
+    fn a_player_has_no_season_his_league_is_still_playing() {
         let mut game = first_league_back_in_2031();
 
         forget_seasons_still_open(&mut game);
@@ -129,8 +161,7 @@ mod tests {
         }
     }
 
-    /// A season of 2031 an author wrote that looks like a generated one: 90 minutes a match and no
-    /// rating at the end.
+    /// A season of 2031 an author wrote.
     fn authored_season() -> Vec<CareerEntry> {
         vec![CareerEntry {
             season: 2031,
@@ -169,21 +200,35 @@ mod tests {
         assert_eq!(game.players[0].career, authored_season());
     }
 
-    /// Given the same world, whose awards are across all its leagues
+    /// Given the same world, and awards an author gave across all its leagues in 2031 and in 2030
     /// When the open seasons are forgotten
-    /// Then the awards of 2031 are gone and those of 2030 and 2029 stay
+    /// Then the first league's awards of 2031 and the world's are gone, and the others stay
     #[test]
     fn a_season_still_being_played_has_no_awards() {
         let mut game = first_league_back_in_2031();
+        for season in [2030, 2031] {
+            let awards = awards_of(None, season);
+            game.world_history.record_season_awards(awards);
+        }
 
         forget_seasons_still_open(&mut game);
 
-        let seasons: Vec<u32> = game
+        let kept: Vec<(u32, Option<&str>)> = game
             .world_history
             .season_awards
             .iter()
-            .map(|record| record.season)
+            .map(|record| (record.season, record.competition_id.as_deref()))
             .collect();
-        assert_eq!(seasons, vec![2030, 2029]);
+        assert_eq!(
+            kept,
+            vec![
+                (2031, Some("over")),
+                (2030, None),
+                (2030, Some("over")),
+                (2030, Some("reopened")),
+                (2029, Some("over")),
+                (2029, Some("reopened")),
+            ]
+        );
     }
 }

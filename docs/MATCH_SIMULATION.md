@@ -350,7 +350,7 @@ The match screen then asks him what to do (`IncidentPrompt.tsx`), once for every
 |---|---|
 | An outfielder, injured | Make a substitution, or play on with the players left |
 | An outfielder, sent off | Make a substitution, change the shape, or continue |
-| His goalkeeper | Bring on a reserve goalkeeper, or put an outfielder in goal |
+| His goalkeeper | Bring on a reserve goalkeeper, or put an outfielder in goal. When no reserve goalkeeper can come on, putting an outfielder in goal is the main button, with a substitution second |
 
 The first two can be dismissed, and the match goes on at the speed it had. The last one can't while the goal is empty. When he was sent off for a penalty, the prompt says that whoever goes in goal faces it straight away. An empty goal is read from the snapshot (`home_needs_keeper`, `away_needs_keeper`) and not from the minute's result, so it is there again when the match is reopened. The snapshot also says which side still has a penalty to take (`penalty_to_take`, see [In-match penalties](#in-match-penalties)). The snapshot also lists the bench players a substitution would bring on now (`home_can_come_on`, `away_can_come_on`), so the screen offers nothing the engine refuses. It recommends nobody.
 

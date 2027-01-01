@@ -48,6 +48,7 @@ const CAREER: PlayerCareer = {
   ],
   by_club: [],
   totals: { appearances: 100, goals: 45, assists: 20 },
+  earlier_seasons_unrecorded: false,
 };
 
 describe("buildCareerChart", () => {
@@ -166,9 +167,11 @@ describe("buildCareerChart", () => {
 
   /** Given no season row at all, then there is no chart. */
   it("is empty without seasons", () => {
-    expect(
-      buildCareerChart({ by_season: [], by_club: [], totals: CAREER.totals }, "goals"),
-    ).toEqual({ bars: [], bands: [], trailingMoves: [] });
+    expect(buildCareerChart({ ...CAREER, by_season: [], by_club: [] }, "goals")).toEqual({
+      bars: [],
+      bands: [],
+      trailingMoves: [],
+    });
   });
 
   /**
