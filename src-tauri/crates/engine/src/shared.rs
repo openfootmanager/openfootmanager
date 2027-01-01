@@ -136,6 +136,15 @@ impl PlayerSnap {
     pub fn has_trait(&self, name: &str) -> bool {
         self.traits.iter().any(|t| t == name)
     }
+
+    pub(crate) fn penalty_skill(&self) -> f64 {
+        (f64::from(self.shooting) + f64::from(self.composure)) / 2.0
+    }
+
+    pub(crate) fn in_match_penalty_chance(&self, keeper: &Self) -> f64 {
+        let keeper_skill = (f64::from(keeper.positioning) + f64::from(keeper.decisions)) / 2.0;
+        (0.75 + (self.penalty_skill() - keeper_skill) / 300.0).clamp(0.55, 0.92)
+    }
 }
 
 /// Only a stand-in needs naming on a save. Keeping the usual event unchanged

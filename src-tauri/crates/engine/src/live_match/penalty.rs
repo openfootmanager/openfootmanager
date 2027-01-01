@@ -40,7 +40,7 @@ impl LiveMatchState {
         let taker = self.next_shootout_kicker(kicking_side);
         let gk = self.pick_goalkeeper(kicking_side.opposite());
 
-        let shoot_skill = (taker.shooting as f64 + taker.composure as f64) / 2.0;
+        let shoot_skill = taker.penalty_skill();
         let gk_skill = (gk.reflexes as f64 + gk.handling as f64) / 2.0;
 
         // Fatigue affects penalty accuracy in shootout
@@ -246,7 +246,7 @@ impl LiveMatchState {
         events
     }
 
-    pub(super) fn resolve_in_match_penalty<R: Rng>(
+    pub(crate) fn resolve_in_match_penalty<R: Rng>(
         &mut self,
         minute: u8,
         att_side: Side,
@@ -279,9 +279,7 @@ impl LiveMatchState {
         };
         let gk = self.goalkeeper_facing(att_side.opposite(), rng);
 
-        let shoot_skill = (taker.shooting as f64 + taker.decisions as f64) / 2.0;
-        let gk_skill = (gk.positioning as f64 + gk.decisions as f64) / 2.0;
-        let conversion = (0.75 + (shoot_skill - gk_skill) / 300.0).clamp(0.55, 0.92);
+        let conversion = taker.in_match_penalty_chance(&gk);
         let zone = Zone::attacking_box(att_side);
 
         if rng.random_range(0.0..1.0f64) < conversion {
@@ -333,7 +331,44 @@ impl PenaltyShootoutState {
 
 #[cfg(test)]
 mod tests {
-    use super::PenaltyShootoutState;
+    use super::{LiveMatchState, PenaltyShootoutState, Side};
+    use crate::live_match::MatchCommand;
+    use crate::test_support::{full_side, side_with_two_penalty_takers};
+    use crate::types::MatchConfig;
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+
+    /// Given two equally good shooters, one stronger in composure and the other in decisions,
+    /// When each takes the same penalties against the same keeper during play,
+    /// Then the calmer striker scores more often.
+    #[test]
+    fn the_calmer_striker_scores_more_penalties_when_shooting_is_equal() {
+        let goals = |taker: &str| {
+            let mut state = LiveMatchState::new(
+                side_with_two_penalty_takers(),
+                full_side("a"),
+                MatchConfig::default(),
+                vec![],
+                vec![],
+                false,
+            );
+            state
+                .apply_command(MatchCommand::SetPenaltyTaker {
+                    side: Side::Home,
+                    player_id: taker.into(),
+                })
+                .unwrap();
+            let mut rng = StdRng::seed_from_u64(1894);
+            for minute in 1..=120 {
+                let kick = state.resolve_in_match_penalty(minute, Side::Home, &mut rng);
+                assert_eq!(kick[0].player_id.as_deref(), Some(taker));
+            }
+            state.home_score
+        };
+
+        let (calmer, other) = (goals("h_fwd0"), goals("h_fwd1"));
+        assert!(calmer > other, "{calmer} goals against {other}");
+    }
 
     fn state(
         home_taken: u8,
