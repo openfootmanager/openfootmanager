@@ -14,7 +14,7 @@ export interface CompetitionsView {
   world_cup_champions: WorldCupChampionData[];
   manager_team_id: string | null;
   user_competition_id: string | null;
-  active_competition_ids: string[];
+  followed_competition_ids: string[];
   /** The leagues `fetchFinalTable` has an answer for today. */
   final_table_competition_ids: string[];
 }

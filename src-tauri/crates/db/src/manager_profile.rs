@@ -1,4 +1,4 @@
-use domain::date::Moment;
+use crate::metadata_time_now;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
@@ -54,10 +54,6 @@ pub fn write_profiles(path: &Path, index: &ManagerProfileIndex) -> Result<(), St
     fs::write(path, data).map_err(|_| "be.error.profiles.saveFailed".to_string())
 }
 
-fn profile_timestamp() -> String {
-    Moment::from(std::time::SystemTime::now()).to_rfc3339_offset()
-}
-
 pub fn add_profile(
     path: &Path,
     first_name: String,
@@ -73,7 +69,7 @@ pub fn add_profile(
             && p.date_of_birth == date_of_birth
             && p.nationality == nationality
     }) {
-        existing.last_used_at = Some(profile_timestamp());
+        existing.last_used_at = Some(metadata_time_now());
         let updated = existing.clone();
         write_profiles(path, &index)?;
         return Ok(updated);
@@ -85,7 +81,7 @@ pub fn add_profile(
         last_name,
         date_of_birth,
         nationality,
-        created_at: profile_timestamp(),
+        created_at: metadata_time_now(),
         last_used_at: None,
     };
     index.profiles.push(profile.clone());
@@ -109,7 +105,7 @@ pub fn add_profile_force(
         last_name,
         date_of_birth,
         nationality,
-        created_at: profile_timestamp(),
+        created_at: metadata_time_now(),
         last_used_at: None,
     };
     index.profiles.push(profile.clone());
@@ -146,7 +142,7 @@ pub fn update_profile(
 pub fn touch_profile(path: &Path, id: &str) -> Result<bool, String> {
     let mut index = load_profiles(path)?;
     if let Some(profile) = index.profiles.iter_mut().find(|p| p.id == id) {
-        profile.last_used_at = Some(profile_timestamp());
+        profile.last_used_at = Some(metadata_time_now());
         write_profiles(path, &index)?;
         Ok(true)
     } else {

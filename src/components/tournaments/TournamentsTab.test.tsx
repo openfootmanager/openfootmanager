@@ -579,7 +579,7 @@ describe("TournamentsTab", () => {
     answerCommands({
       get_competitions_view: {
         competitions: [{ ...league, zones: { promotion: [], relegation: [2] } }],
-        active_competition_ids: [league.id],
+        followed_competition_ids: [league.id],
       },
     });
     render(<TournamentsTab gameState={state} onSelectTeam={vi.fn()} />);
@@ -767,7 +767,7 @@ it("opens just the chosen result in an unfollowed league", async () => {
   const game = createGameState();
   assert(game.league);
   game.career_token = 73;
-  game.active_competition_ids = [game.league.id];
+  game.followed_competition_ids = [game.league.id];
   game.teams.push(
     createTeam({ id: "east", name: "East Borough" }),
     createTeam({ id: "west", name: "West Town" }),

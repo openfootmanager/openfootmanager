@@ -177,8 +177,8 @@ const SCHEMA_WORLD: &str = r##"// World manifest — save as package.json at the
   "gameMinVersion": "@minimum@", // optional: empty means no minimum
   "formatVersion": @format@,   // current format. Omit for 0. Newer formats fail validation.
   "baseYear": @year@,           // optional: new projects use the current year
-  "defaultActiveRegions": [],  // optional: region IDs enabled by default
-  "defaultActiveCompetitions": [], // optional: competition IDs enabled by default
+  "defaultFollowedRegions": [], // optional: region IDs the package suggests following
+  "defaultFollowedCompetitions": [], // optional: competition IDs the package suggests following
   "logo": null,                // optional: relative path to a package logo image asset
   "fallbackLeague": null       // optional: overrides for the auto-generated league
                                // when a database package has teams but no
@@ -310,7 +310,8 @@ const SCHEMA_COMPETITION: &str = r##"// Competition entity — place inside comp
   "scope": "Domestic",         // required: "Domestic" | "Regional" | "Continental" | "International"
   "countryId": "ENG",          // optional: country ID (Domestic/Regional competitions)
   "regionId": null,            // optional: region ID (Regional/Continental competitions)
-  "requiredRegionIds": [],     // optional: only create this competition when these regions are active
+  "requiredRegionIds": [],     // optional: regions to follow for this competition to be followed;
+                               //   it is played either way
   "priority": 1,               // optional: scheduling priority (higher = scheduled first)
   "format": {
     "kind": "LeagueTable",     // required: "LeagueTable" | "Knockout" | "GroupAndKnockout"

@@ -291,7 +291,7 @@ mod tests {
     }
 
     fn game_on(year: i32, month: u32, day: u32) -> Game {
-        let clock = GameClock::new(Day::from_ymd(year, month, day).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(year, month, day).unwrap().noon());
         let mut manager = Manager::new(
             "mgr-user".to_string(),
             "Alex".to_string(),
@@ -571,7 +571,7 @@ mod tests {
         let fixture = &mut game.competitions[0].fixtures[0];
         fixture.status = FixtureStatus::Completed;
         fixture.result = Some(MatchResult::default());
-        game.clock = GameClock::new(Day::from_ymd(2025, 6, 23).unwrap().noon().into());
+        game.clock = GameClock::new(Day::from_ymd(2025, 6, 23).unwrap().noon());
         settle_today(&mut game);
 
         assert!(forecast > 0);

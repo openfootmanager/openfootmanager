@@ -51,7 +51,7 @@ pub fn job_board_preview(mut copy: Game, team_id: &str) -> Option<BoardPreview> 
     }
     // Asked before the appointment, which would make the squad the manager's own.
     let knows_the_squad = KnowledgeView::of(&copy).knows_squad_at(team_id);
-    let today = copy.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = copy.clock.today().to_iso();
     crate::job_offers::appoint_manager(&mut copy, team_id, &today).ok()?;
     let mut preview = asked_of_the_user(&copy)?;
     if !knows_the_squad {
@@ -118,7 +118,7 @@ mod tests {
     use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
     use crate::world::test_fixtures::{nation_team, unemployed_manager};
     use crate::world::{ensure_multi_competition_foundations, start_date_for_year};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{
         CompactMatchEvent, CompactMatchReport, CompetitionScope, CompetitionType, FixtureStatus,
         MatchResult,
@@ -157,12 +157,12 @@ mod tests {
         let ids: Vec<String> = ["a", "b", "c", "d", "e", "f", "unrated"]
             .map(String::from)
             .to_vec();
-        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 9, 12).unwrap().noon();
         game.competitions.push(crate::schedule::generate_league(
             "Test League",
             2026,
             &ids,
-            start.into(),
+            start,
         ));
         issue_missing_forecasts(&mut game);
         issue_opening_mandates(&mut game);
@@ -193,8 +193,8 @@ mod tests {
 
     /// Plays every league match before `day` as a goalless draw, and moves the clock to `day`.
     fn play_until(game: &mut Game, year: i32, month: u32, day: u32) {
-        let today = Utc.with_ymd_and_hms(year, month, day, 12, 0, 0).unwrap();
-        let date = today.format("%Y-%m-%d").to_string();
+        let today = Day::from_ymd(year, month, day).unwrap().noon();
+        let date = today.day().to_iso();
         for fixture in &mut game.competitions[0].fixtures {
             if fixture.date.as_str() < date.as_str() {
                 fixture.status = FixtureStatus::Completed;
@@ -503,7 +503,7 @@ mod tests {
     /// the rest with nobody, as a package can, and the build fills them from the free agents. No
     /// match has been played: Brazil's season began before the clock.
     fn world_awaiting_a_manager() -> Game {
-        let clock = GameClock::new(start_date_for_year(2032).unwrap().into());
+        let clock = GameClock::new(start_date_for_year(2032).unwrap());
         let mut teams = Vec::new();
         let mut players = Vec::new();
         for (country, nation) in [("eng", "ENG"), ("br", "BR")] {

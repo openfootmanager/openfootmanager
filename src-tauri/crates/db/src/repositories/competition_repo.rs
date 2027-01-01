@@ -246,6 +246,7 @@ mod tests {
         );
     }
     use crate::game_database::GameDatabase;
+    use domain::date::Day;
     use domain::league::League;
 
     /// Given a competition whose stored fixtures are corrupt, when competitions are loaded, then the
@@ -542,17 +543,17 @@ mod tests {
     }
     #[test]
     fn authored_group_size_survives_sqlite_and_next_season() {
-        use chrono::TimeZone;
         let database = GameDatabase::open_in_memory().unwrap();
         let connection = database.conn();
         let ids: Vec<String> = (0..8).map(|i| format!("club-{i}")).collect();
-        let start = chrono::Utc.with_ymd_and_hms(2031, 8, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2031, 8, 1).unwrap();
         let definition: ofm_core::generator::CompetitionDefinition = serde_json::from_value(
             serde_json::json!({"id":"authored-cup", "name":"Authored Cup", "type":"Cup", "scope":"Domestic",
                 "format":{"kind":"GroupAndKnockout","groupSize":2}, "participants":{"explicit":ids}})
         ).unwrap();
-        let cup = ofm_core::generator::build_explicit_competition(&definition, 2031, start.into())
-            .unwrap();
+        let cup =
+            ofm_core::generator::build_explicit_competition(&definition, 2031, start.midnight())
+                .unwrap();
         replace_competitions(connection, &[cup]).unwrap();
         let stored: String = connection
             .query_row("SELECT rules_json FROM competitions", [], |row| row.get(0))
@@ -566,11 +567,7 @@ mod tests {
             serde_json::to_value(&loaded.rules).unwrap()["group_size"],
             2
         );
-        ofm_core::group_stage::regenerate_for_season(
-            &mut loaded,
-            2032,
-            (start + chrono::Duration::days(366)).date_naive().into(),
-        );
+        ofm_core::group_stage::regenerate_for_season(&mut loaded, 2032, start.add_days(366));
         assert_eq!(loaded.groups.len(), 4);
         assert!(loaded.groups.iter().all(|group| group.team_ids.len() == 2));
         assert_eq!(loaded.fixtures.len(), 8);
@@ -593,7 +590,7 @@ mod tests {
             serde_json::to_value(&legacy.rules).unwrap()["group_size"],
             4
         );
-        ofm_core::group_stage::regenerate_for_season(&mut legacy, 2033, start.date_naive().into());
+        ofm_core::group_stage::regenerate_for_season(&mut legacy, 2033, start);
         assert_eq!(legacy.groups.len(), 2);
         assert_eq!(legacy.fixtures.len(), 24);
     }
@@ -725,9 +722,7 @@ mod tests {
         league.fixtures = ofm_core::schedule::build_round_robin_fixtures(
             &league.id,
             &league.participant_ids,
-            chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d")
-                .unwrap()
-                .into(),
+            Day::parse_lenient(date).unwrap(),
             domain::league::FixtureCompetition::League,
         );
         league

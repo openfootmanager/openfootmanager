@@ -48,7 +48,7 @@ pub fn age_pyramid(game: &Game) -> AgePyramid {
         .players
         .iter()
         .filter(|player| !player.retired)
-        .map(|player| age_on_or_unknown(on.into(), &player.date_of_birth))
+        .map(|player| age_on_or_unknown(on, &player.date_of_birth))
         .collect();
     let seniors = ages.iter().filter(|age| **age >= SENIOR_MIN_AGE).count();
     let share = |count: usize, of: usize| {
@@ -140,7 +140,7 @@ mod tests {
 
     /// The world's date is 1 July 2026.
     fn world(players: Vec<Player>) -> Game {
-        let clock = GameClock::at(Day::from_ymd(2026, 7, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().noon());
         let manager = Manager::new(
             "m".to_string(),
             "M".to_string(),

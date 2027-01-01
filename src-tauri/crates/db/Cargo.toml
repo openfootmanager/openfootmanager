@@ -14,7 +14,6 @@ default = []
 save-snapshots = []
 
 [dependencies]
-chrono = { version = "0.4.44", features = ["serde"] }
 domain = { version = "0.3.0", path = "../domain" }
 log = "0.4"
 ofm_core = { version = "0.3.0", path = "../ofm_core" }

@@ -178,7 +178,7 @@ mod tests {
         use domain::league::League;
         use domain::manager::Manager;
 
-        let clock = GameClock::at(Day::from_ymd(2026, 5, 20).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 5, 20).unwrap().noon());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Test".to_string(),
@@ -253,7 +253,7 @@ mod tests {
     #[test]
     fn a_leap_second_does_not_reopen_the_previous_days_talk() {
         let mut game = game_managing("me", vec![played("f1", "2016-12-30", "me", "them", (1, 0))]);
-        game.clock = crate::clock::GameClock::at("2016-12-31T23:59:60Z".parse().unwrap());
+        game.clock = crate::clock::GameClock::new("2016-12-31T23:59:60Z".parse().unwrap());
         assert_eq!(post_match_moment(&game), None);
     }
 

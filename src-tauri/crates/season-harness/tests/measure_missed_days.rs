@@ -61,7 +61,7 @@ fn measure(case: &Case, seed: u64) {
     .expect("the career begins");
     let took = started.elapsed();
 
-    let opening = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let opening = game.clock.today().to_iso();
     let missed: Vec<_> = game
         .competitions
         .iter()

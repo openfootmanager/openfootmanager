@@ -43,7 +43,7 @@ fn renew(game: &mut Game) {
 }
 
 fn renew_in_year(game: &mut Game, year: i32) {
-    game.clock.current_date = Day::from_ymd(year, 5, 20).unwrap().noon().into();
+    game.clock.current_date = Day::from_ymd(year, 5, 20).unwrap().noon();
     let anchor = Day::from_ymd(year, 8, 1).unwrap().noon();
     regenerate_competitions_for_new_season(game, year as u32, anchor);
 }

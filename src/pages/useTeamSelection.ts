@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { GameStateData, LeagueData, TeamData } from "../store/gameStore";
-import { getActiveCompetitions } from "../lib/helpers";
+import { getFollowedCompetitions } from "../lib/helpers";
 import { useCareerStart } from "./useCareerStart";
 import { useTeamSelectionRatings } from "./useTeamSelectionRatings";
 import { competitionDisplayName } from "../lib/competitionName";
 import {
-  activeRegionIds as scopeActiveRegionIds,
+  followedRegionIds as scopeFollowedRegionIds,
   competitionRequiredRegions,
   enabledCompetitionIds as scopeEnabledCompetitionIds,
   lockedRegions,
@@ -50,7 +50,7 @@ export function useTeamSelection({
   });
   const { clubRatings, getTeamAvgOvr } = useTeamSelectionRatings(gameState);
   const competitions = useMemo(
-    () => (gameState ? sortCompetitions(getActiveCompetitions(gameState)) : []),
+    () => (gameState ? sortCompetitions(getFollowedCompetitions(gameState)) : []),
     [gameState],
   );
 
@@ -236,7 +236,7 @@ export function useTeamSelection({
     ),
     competitions: competitionSelection,
   };
-  const activeRegionIds = scopeActiveRegionIds(
+  const followedRegionIds = scopeFollowedRegionIds(
     scopeDraft,
     lockedRegions(selectedHomeRegionId, selectedTeamCompetitions),
   );
@@ -244,7 +244,7 @@ export function useTeamSelection({
     competitions,
     scopeDraft,
     mandatoryCompetitionIds,
-    new Set(activeRegionIds),
+    new Set(followedRegionIds),
   );
 
   /** Apply the simulation dialog's draft: where the career starts, the regions and the competitions. */
@@ -265,8 +265,8 @@ export function useTeamSelection({
     if (!selectedTeam) return;
     await startCareer({
       teamId: selectedTeam.id,
-      activeRegionIds,
-      activeCompetitionIds: enabledCompetitionIds,
+      followedRegionIds,
+      followedCompetitionIds: enabledCompetitionIds,
     });
   };
 
@@ -284,7 +284,7 @@ export function useTeamSelection({
     showMissedDays,
     competitions,
     regions,
-    activeRegionIds,
+    followedRegionIds,
     leagueGroups,
     visibleClubs,
     getTeamAvgOvr,

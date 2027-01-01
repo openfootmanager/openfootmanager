@@ -374,7 +374,7 @@ mod tests {
             "1980-01-01".into(),
             "England".into(),
         );
-        let clock = GameClock::at(Day::from_ymd(2033, 3, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2033, 3, 1).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         let teams: Vec<String> = ["a", "b", "c", "d", "e", "f"].map(String::from).to_vec();
         let mut league = League::new("league".into(), "League".into(), 2033, &teams);

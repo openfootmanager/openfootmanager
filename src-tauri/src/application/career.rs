@@ -85,7 +85,7 @@ mod tests {
     use std::time::Duration;
 
     fn game_managed_by(first_name: &str) -> Game {
-        let clock = GameClock::at(Day::from_ymd(2026, 7, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().noon());
         let manager = Manager::new(
             "mgr1".to_string(),
             first_name.to_string(),

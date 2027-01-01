@@ -3,13 +3,14 @@
 
 use super::league_awards::{advance_in_may, play_out, spring};
 use super::*;
+use domain::date::Moment;
 
 fn brazil(game: &Game) -> &League {
     game.competition_by_id("bra-1").unwrap()
 }
 
-fn noon(year: i32, month: u32, day: u32) -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(year, month, day, 12, 0, 0).unwrap()
+fn noon(year: i32, month: u32, day: u32) -> Moment {
+    Day::from_ymd(year, month, day).unwrap().noon()
 }
 
 /// Given a manager in England when the season ends on 20 May 2026, who then takes a Brazilian club

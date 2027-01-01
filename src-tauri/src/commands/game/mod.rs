@@ -3,6 +3,7 @@ use std::sync::Arc;
 use tauri::{ipc::Channel, Manager as TauriManager, State};
 
 use db::save_index::SaveEntry;
+use domain::date::Day;
 use domain::manager::Manager;
 use ofm_core::game::Game;
 use ofm_core::state::{Career, StateManager};
@@ -156,8 +157,8 @@ pub(crate) fn start_new_game_internal(
     } = manager_identity(&first_name, &last_name, &nationality)?;
 
     // Validate DOB against the selected career start date.
-    let birth_date = chrono::NaiveDate::parse_from_str(&dob, "%Y-%m-%d")
-        .map_err(|_| "be.error.createManager.invalidDobFormat".to_string())?;
+    let birth_date = Day::parse_lenient(&dob)
+        .ok_or_else(|| "be.error.createManager.invalidDobFormat".to_string())?;
 
     let startup_options = normalize_startup_options(startup_options)?;
     let opening_year = u32::try_from(startup_options.start_year).ok();
@@ -267,8 +268,8 @@ pub async fn select_team(
     state: State<'_, Arc<StateManager>>,
     sm_state: State<'_, Arc<SaveManagerState>>,
     team_id: String,
-    active_region_ids: Option<Vec<String>>,
-    active_competition_ids: Option<Vec<String>>,
+    followed_region_ids: Option<Vec<String>>,
+    followed_competition_ids: Option<Vec<String>>,
     on_progress: Channel<Progress>,
 ) -> Result<Game, String> {
     info!("[cmd] select_team: team_id={}", team_id);
@@ -278,8 +279,8 @@ pub async fn select_team(
         &mut sm,
         &team_id,
         CareerScope {
-            regions: active_region_ids,
-            competitions: active_competition_ids,
+            regions: followed_region_ids,
+            competitions: followed_competition_ids,
         },
         |_| Ok(()),
         shown_on(on_progress, "select_team"),

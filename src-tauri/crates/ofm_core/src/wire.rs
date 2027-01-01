@@ -521,7 +521,7 @@ pub(crate) fn age_for_readers(today: Day, date_of_birth: &str) -> Option<i32> {
     if today == Day::MIN {
         return None;
     }
-    age_on(today.into(), date_of_birth)
+    age_on(today, date_of_birth)
 }
 
 /// A career as the club may see it: each season's rating (`CareerEntry::ovr`) only when the club
@@ -912,7 +912,6 @@ mod tests {
     use crate::clock::GameClock;
     use crate::game::{PotentialRange, ScoutedPlayer};
     use crate::test_support::uniform_attributes;
-    use chrono::{TimeZone, Utc};
     use domain::contract_ledger::ContractRecord;
     use domain::league::FixtureCompetition;
     use domain::manager::Manager;
@@ -959,7 +958,7 @@ mod tests {
             "GB".to_string(),
         );
         manager.team_id = Some("mine".to_string());
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon());
         let players = vec![
             player("own", Some("mine"), 88),
             player("rival", Some("rival"), 82),
@@ -1316,7 +1315,7 @@ mod tests {
     #[test]
     fn the_bid_form_receives_the_reported_value_after_the_january_update() {
         let mut game = world();
-        game.clock = GameClock::new(Utc.with_ymd_and_hms(2027, 1, 1, 12, 0, 0).unwrap());
+        game.clock = GameClock::new(Day::from_ymd(2027, 1, 1).unwrap().noon());
         game.scouted_players[0].attributes = uniform_attributes(74);
         game.players[2].attributes = uniform_attributes(76);
         game.players[2].ovr = 76;

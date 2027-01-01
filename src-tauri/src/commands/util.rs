@@ -64,7 +64,7 @@ mod tests {
     use ofm_core::game::Game;
 
     fn make_game(manager_team_id: Option<&str>, teams: Vec<Team>) -> Game {
-        let clock = GameClock::at(Day::from_ymd(2026, 8, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let mut manager = Manager::new(
             "manager-1".to_string(),
             "Test".to_string(),

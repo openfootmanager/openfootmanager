@@ -6,7 +6,6 @@
 //! The Tauri layer and the season harness both build their games here, so a world a player starts
 //! and a world a test plays are assembled by the same code.
 
-use chrono::Datelike;
 use domain::league::League;
 use domain::manager::Manager;
 use domain::stats::StatsState;
@@ -57,7 +56,7 @@ pub fn build_game_from_imported_world_with_progress(
     reputation_basis: ReputationBasis<'_>,
     on_progress: &mut (dyn FnMut(Progress) + Send),
 ) -> (Game, StatsState) {
-    let opening_year = u32::try_from(clock.start_date.year())
+    let opening_year = u32::try_from(clock.start_date.day().year())
         .unwrap_or_else(|_| crate::generator::default_opening_year());
     crate::generator::normalize_imported_world_for_career_start(&mut world, opening_year);
     build_game_from_world_data_with_progress(
@@ -116,7 +115,7 @@ pub fn build_game_from_world_data_with_progress(
                 &world,
                 reputation_basis,
                 crate::world::preseason_league_year(&clock),
-                game_start.date_naive().into(),
+                game_start.day(),
             )
         })
         .unwrap_or_default();
@@ -130,8 +129,8 @@ pub fn build_game_from_world_data_with_progress(
         retired_players,
         competitions,
         national_teams,
-        default_active_regions,
-        default_active_competitions,
+        default_followed_regions,
+        default_followed_competitions,
         league,
         news,
         stats,
@@ -162,8 +161,7 @@ pub fn build_game_from_world_data_with_progress(
         .iter()
         .any(|staff_member| staff_member.team_id.is_none())
     {
-        game.available_staff_market_last_activity_date =
-            Some(game.clock.current_date.format("%Y-%m-%d").to_string());
+        game.available_staff_market_last_activity_date = Some(game.clock.today().to_iso());
     }
     crate::generator::repair_opening_youth_academies(&mut game);
 
@@ -188,8 +186,8 @@ pub fn build_game_from_world_data_with_progress(
         WorldDataKind::HistoricalSnapshot => {
             game.competitions = competitions;
             game.national_teams = national_teams;
-            game.active_region_ids = default_active_regions;
-            game.active_competition_ids = default_active_competitions;
+            game.followed_region_ids = default_followed_regions;
+            game.followed_competition_ids = default_followed_competitions;
             game.league = league;
             game.promote_legacy_league();
             game.news = news;
@@ -241,6 +239,7 @@ mod tests {
     use super::*;
     use crate::generator::{DefinitionSources, WorldGenConfig, generate_world_data_seeded_with};
     use crate::world::start_date_for_year;
+    use domain::date::Day;
 
     fn manager() -> Manager {
         Manager::new(
@@ -298,7 +297,7 @@ mod tests {
             )
             .unwrap();
             let (game, _) = build_game_from_imported_world(
-                GameClock::new(start_date_for_year(2033).unwrap().into()),
+                GameClock::new(start_date_for_year(2033).unwrap()),
                 manager(),
                 PastHistory {
                     start_year: 2033,
@@ -353,7 +352,7 @@ mod tests {
         config.clubs_per_division = clubs;
         let world = generate_world_data_seeded_with(5, &config, &sources);
         let (game, _) = build_game_from_world_data(
-            GameClock::new(start_date_for_year(year).unwrap().into()),
+            GameClock::new(start_date_for_year(year).unwrap()),
             manager(),
             PastHistory {
                 start_year: year,
@@ -388,10 +387,9 @@ mod tests {
     }
 
     fn assert_windows(game: &Game, country: &str, year: i32) {
-        use chrono::NaiveDate;
-        let date = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        let date = |y, m, d| Day::from_ymd(y, m, d).unwrap();
         let [opening, closing] = halves(game, country);
-        let dates = |half: &League, first: NaiveDate, last: NaiveDate| {
+        let dates = |half: &League, first: Day, last: Day| {
             let end = half.calendar.as_ref().unwrap().season.window_end.unwrap();
             assert_eq!((end.month, end.day), (last.month() as u8, last.day() as u8));
             assert_eq!(
@@ -404,7 +402,7 @@ mod tests {
                 .iter()
                 .filter(|f| f.counts_for_league_standings())
             {
-                let day = NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").unwrap();
+                let day = Day::parse_lenient(&fixture.date).unwrap();
                 assert!(
                     (first..=last).contains(&day),
                     "{} on {day} outside {first} to {last}",
@@ -424,7 +422,7 @@ mod tests {
             .unwrap()
             .to_owned();
         crate::career::date_opening_contracts(game, Some(&club));
-        assert_eq!(game.clock.current_date.month(), 1);
+        assert_eq!(game.clock.today().month(), 1);
         for id in [
             format!("{}-cup", country.to_lowercase()),
             "continental-champions-cup".into(),
@@ -433,7 +431,7 @@ mod tests {
             assert!(cup.participant_ids.contains(&club));
             assert!(!cup.fixtures.is_empty());
         }
-        let today = game.clock.current_date.date_naive().into();
+        let today = game.clock.today();
         let blackout = crate::national_team::international_blackout_around(game, today);
         assert!(!blackout.is_empty());
         for half in halves(game, country) {
@@ -442,7 +440,7 @@ mod tests {
                 .iter()
                 .filter(|f| f.counts_for_league_standings())
             {
-                let day = domain::date::Day::parse_strict(&fixture.date).unwrap();
+                let day = Day::parse_strict(&fixture.date).unwrap();
                 assert!(!blackout.contains(&day), "{} on {day:?}", half.id);
             }
         }
@@ -537,7 +535,7 @@ mod tests {
         let sources = DefinitionSources::embedded_only();
         let world = generate_world_data_seeded_with(5, &WorldGenConfig::compact(), &sources);
         let (clubs, players) = (world.teams.len(), world.players.len());
-        let clock = GameClock::new(start_date_for_year(2033).unwrap().into());
+        let clock = GameClock::new(start_date_for_year(2033).unwrap());
         let history = PastHistory {
             start_year: 2033,
             depth_years: 2,
@@ -577,7 +575,7 @@ mod tests {
             .world_history
             .upsert_rivalry(club.clone(), rival, 10, Some(1950));
         let rivalry = world.world_history.rivalries[0].clone();
-        let clock = GameClock::new(start_date_for_year(2033).unwrap().into());
+        let clock = GameClock::new(start_date_for_year(2033).unwrap());
         let history = PastHistory {
             start_year: 2033,
             depth_years: 2,
@@ -639,7 +637,7 @@ mod tests {
         );
         authored.hire(club.clone());
         world.managers.push(authored);
-        let clock = GameClock::new(start_date_for_year(2033).unwrap().into());
+        let clock = GameClock::new(start_date_for_year(2033).unwrap());
         let history = PastHistory {
             start_year: 2033,
             depth_years: 0,
@@ -686,7 +684,7 @@ mod tests {
             ));
         world.teams[0].manager_id = Some(in_post.id.clone());
         world.managers.push(in_post);
-        let clock = GameClock::new(start_date_for_year(2026).unwrap().into());
+        let clock = GameClock::new(start_date_for_year(2026).unwrap());
         let history = PastHistory {
             start_year: 2026,
             depth_years: 0,
@@ -734,7 +732,7 @@ mod tests {
         in_post.career_history.clear();
         world.teams[0].manager_id = Some(in_post.id.clone());
         world.managers.push(in_post);
-        let clock = GameClock::new(start_date_for_year(2026).unwrap().into());
+        let clock = GameClock::new(start_date_for_year(2026).unwrap());
         let history = PastHistory {
             start_year: 2026,
             depth_years: 0,
@@ -780,7 +778,7 @@ mod tests {
             ));
         world.teams[0].manager_id = Some(in_post.id.clone());
         world.managers.push(in_post);
-        let clock = GameClock::new(start_date_for_year(2026).unwrap().into());
+        let clock = GameClock::new(start_date_for_year(2026).unwrap());
         let history = PastHistory {
             start_year: 2026,
             depth_years: 0,
@@ -789,7 +787,7 @@ mod tests {
         let (game, _) =
             build_game_from_world_data(clock, manager(), history, world, ReputationBasis::Stored);
 
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let stint = game
             .board
             .stints
@@ -848,7 +846,7 @@ mod tests {
         world.retired_managers.push(retired);
         let mut user = manager();
         user.career_history = vec![named("old-club", "2021-07-01", Some("2022-05-30"), 3)];
-        let clock = GameClock::new(start_date_for_year(2026).unwrap().into());
+        let clock = GameClock::new(start_date_for_year(2026).unwrap());
         let history = PastHistory {
             start_year: 2026,
             depth_years: 0,
@@ -902,7 +900,7 @@ mod tests {
         world.competitions = vec![league];
         let mut manager = manager();
         manager.hire(home);
-        let clock = GameClock::new(start_date_for_year(2026).unwrap().into());
+        let clock = GameClock::new(start_date_for_year(2026).unwrap());
         let history = PastHistory {
             start_year: 2026,
             depth_years: 0,
@@ -961,7 +959,7 @@ mod tests {
             .iter()
             .map(|team| format!("{:?}", team.history))
             .collect();
-        let clock = GameClock::new(start_date_for_year(2033).unwrap().into());
+        let clock = GameClock::new(start_date_for_year(2033).unwrap());
         let history = PastHistory {
             start_year: 2033,
             depth_years: 12,
@@ -986,7 +984,7 @@ mod tests {
     #[test]
     fn a_career_built_from_a_world_never_imports_browser_tactics() {
         let sources = DefinitionSources::embedded_only();
-        let clock = GameClock::new(start_date_for_year(2033).unwrap().into());
+        let clock = GameClock::new(start_date_for_year(2033).unwrap());
         let history = PastHistory {
             start_year: 2033,
             depth_years: 0,
@@ -1034,7 +1032,7 @@ mod tests {
                 "2030-06-30",
                 2030,
             ));
-        let clock = GameClock::new(start_date_for_year(2033).unwrap().into());
+        let clock = GameClock::new(start_date_for_year(2033).unwrap());
         let history = PastHistory {
             start_year: 2033,
             depth_years: 0,
@@ -1060,7 +1058,7 @@ mod tests {
         let mut world = generate_world_data_seeded_with(5, &WorldGenConfig::compact(), &sources);
         let retiree_id = world.players[0].id.clone();
         world.players[0].retired = true;
-        let clock = GameClock::new(start_date_for_year(2033).unwrap().into());
+        let clock = GameClock::new(start_date_for_year(2033).unwrap());
         let history = PastHistory {
             start_year: 2033,
             depth_years: 0,
@@ -1096,7 +1094,7 @@ mod tests {
                 "2030-06-30",
                 2030,
             ));
-        let clock = GameClock::new(start_date_for_year(2033).unwrap().into());
+        let clock = GameClock::new(start_date_for_year(2033).unwrap());
         let history = PastHistory {
             start_year: 2033,
             depth_years: 0,
@@ -1128,7 +1126,7 @@ mod tests {
             team.finance = 0;
         }
         let build = |imported: bool| {
-            let clock = GameClock::new(start_date_for_year(2033).unwrap().into());
+            let clock = GameClock::new(start_date_for_year(2033).unwrap());
             let history = PastHistory {
                 start_year: 2033,
                 depth_years: 0,

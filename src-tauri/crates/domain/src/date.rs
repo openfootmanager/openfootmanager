@@ -1,5 +1,8 @@
-use chrono::{DateTime, Datelike, Duration, Months, NaiveDate, NaiveTime, SecondsFormat, Utc};
+use chrono::{
+    DateTime, Datelike, Duration, Local, Months, NaiveDate, NaiveTime, SecondsFormat, Utc,
+};
 use serde::{Deserialize, Serialize};
+use std::fmt;
 use std::time::SystemTime;
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -13,6 +16,12 @@ impl Day {
 
     pub fn from_ymd(year: i32, month: u32, day: u32) -> Option<Self> {
         NaiveDate::from_ymd_opt(year, month, day).map(Self)
+    }
+
+    /// The day on the computer's own calendar, which can be a day off the UTC one. The caller reads
+    /// the clock.
+    pub fn in_local_time(time: SystemTime) -> Self {
+        Self(DateTime::<Local>::from(time).date_naive())
     }
 
     /// The day `text` names, only when it is spelled exactly as [`Self::to_iso`] would spell it.
@@ -37,6 +46,10 @@ impl Day {
 
     pub fn to_english_padded(self) -> String {
         self.0.format("%d %B %Y").to_string()
+    }
+
+    pub fn file_stamp(self) -> String {
+        self.0.format("%Y%m%d").to_string()
     }
 
     pub fn year(self) -> i32 {
@@ -117,6 +130,13 @@ impl Day {
     }
 }
 
+/// Reads as [`Day::to_iso`], for logs and failed checks.
+impl fmt::Display for Day {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.0, f)
+    }
+}
+
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Moment(DateTime<Utc>);
@@ -171,8 +191,19 @@ impl Moment {
         self.0.format("%Y%m%dT%H%M%S%.3fZ").to_string()
     }
 
+    /// Snapshots are pruned by name, so the order of the names is the order they were taken in.
+    pub fn file_stamp_snapshot(self) -> String {
+        self.0.format("%Y%m%d-%H%M%S%.3f").to_string()
+    }
+
     pub fn unix_seconds(self) -> i64 {
         self.0.timestamp()
+    }
+
+    /// The same time of day on `day`. Not a shift by days: that turns a leap second into another
+    /// second, and can land on the day after.
+    pub fn on_day(self, day: Day) -> Self {
+        Self(day.0.and_time(self.0.time()).and_utc())
     }
 
     /// Panics on overflow, as advancing the game clock always has.
@@ -186,41 +217,11 @@ impl Moment {
     }
 }
 
-// Step 5 removes these aliases and conversions once all callers use the game types.
-pub(crate) type LegacyDay = NaiveDate;
-
-/// The two clock fields still have callers that read and set the original wire type directly.
-pub type LegacyMoment = DateTime<Utc>;
-
-impl From<NaiveDate> for Day {
-    fn from(day: NaiveDate) -> Self {
-        Self(day)
-    }
-}
-
-impl From<Day> for NaiveDate {
-    fn from(day: Day) -> Self {
-        day.0
-    }
-}
-
 /// The computer's time, for saves and reports. The caller reads it (`SystemTime::now()`), so this
 /// crate never does. The game clock can be years away from it.
 impl From<SystemTime> for Moment {
     fn from(time: SystemTime) -> Self {
         Self(time.into())
-    }
-}
-
-impl From<DateTime<Utc>> for Moment {
-    fn from(moment: DateTime<Utc>) -> Self {
-        Self(moment)
-    }
-}
-
-impl From<Moment> for DateTime<Utc> {
-    fn from(moment: Moment) -> Self {
-        moment.0
     }
 }
 
@@ -257,6 +258,36 @@ mod tests {
         assert_eq!(
             Day::UNIX_EPOCH.midnight().file_stamp_millis(),
             "19700101T000000.000Z"
+        );
+    }
+
+    /// Given a fraction of a second, when naming a save snapshot, then milliseconds are truncated.
+    #[test]
+    fn a_snapshot_name_keeps_three_fraction_digits() {
+        let at = Moment::parse_rfc3339("2024-02-29T23:59:59.009999999Z").unwrap();
+        assert_eq!(at.file_stamp_snapshot(), "20240229-235959.009");
+        assert_eq!(
+            Day::UNIX_EPOCH.midnight().file_stamp_snapshot(),
+            "19700101-000000.000"
+        );
+    }
+
+    /// Given a single digit month, day and a short year, when naming an export, then all keep their zeros.
+    #[test]
+    fn an_export_name_pads_the_whole_day() {
+        assert_eq!(day("0007-09-01").file_stamp(), "00070901");
+        assert_eq!(day("2024-02-29").file_stamp(), "20240229");
+    }
+
+    /// Given noon UTC, when read on the computer's calendar, then the day is the UTC day or the next one
+    /// (the places furthest ahead of UTC are 14 hours ahead, the furthest behind 12).
+    #[test]
+    fn the_local_day_at_noon_utc_is_never_earlier() {
+        let noon = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(12 * 3_600);
+        let local = Day::in_local_time(noon);
+        assert!(
+            (0..=1).contains(&local.days_since(Day::UNIX_EPOCH)),
+            "{local:?}"
         );
     }
 
@@ -310,6 +341,7 @@ mod tests {
         ] {
             let value = Day::from_ymd(year, month, date).unwrap();
             assert_eq!(value.to_iso(), text);
+            assert_eq!(value.to_string(), text);
             assert_eq!(day(text), value);
             assert_eq!(
                 (value.year(), value.month(), value.day()),
@@ -318,7 +350,6 @@ mod tests {
             let json = format!(r#""{text}""#);
             assert_eq!(serde_json::to_string(&value).unwrap(), json);
             assert_eq!(serde_json::from_str::<Day>(&json).unwrap(), value);
-            assert_eq!(Day::from(NaiveDate::from(value)), value);
         }
     }
 
@@ -455,7 +486,19 @@ mod tests {
                 let json = format!(r#""{text}""#);
                 assert_eq!(serde_json::from_str::<Moment>(&json).unwrap(), value);
                 assert_eq!(serde_json::to_string(&value).unwrap(), format!(r#""{z}""#));
-                assert_eq!(Moment::from(DateTime::<Utc>::from(value)), value);
+            }
+        }
+    }
+
+    /// Given the last second of a day, a leap second too, when put on another day, then it keeps its time.
+    #[test]
+    fn another_day_keeps_the_time_to_the_leap_second() {
+        for time in ["00:00:00", "23:59:59.999", "23:59:60"] {
+            let at = Moment::parse_rfc3339(&format!("2016-12-31T{time}Z")).unwrap();
+            for other in ["2016-12-29", "2017-01-02"] {
+                let moved = at.on_day(day(other));
+                assert_eq!(moved.day(), day(other));
+                assert_eq!(moved.to_rfc3339_z(), format!("{other}T{time}Z"));
             }
         }
     }

@@ -1,5 +1,5 @@
-use chrono::{TimeZone, Utc};
 use db::save_manager::SaveManager;
+use domain::date::Day;
 use domain::{
     league::{CompetitionScope, CompetitionType, FixtureStatus},
     manager::Manager,
@@ -12,8 +12,8 @@ use ofm_core::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-fn tournament_game(active: bool) -> Game {
-    let start = Utc.with_ymd_and_hms(2033, 2, 1, 12, 0, 0).unwrap();
+fn tournament_game(followed: bool) -> Game {
+    let start = Day::from_ymd(2033, 2, 1).unwrap().noon();
     let manager = Manager::new(
         "manager".into(),
         "A".into(),
@@ -58,7 +58,7 @@ fn tournament_game(active: bool) -> Game {
         "Continental nations",
         2033,
         &ids,
-        start.into(),
+        start,
         CompetitionType::InternationalNation,
         CompetitionScope::Continental,
         &GroupStageConfig {
@@ -70,14 +70,14 @@ fn tournament_game(active: bool) -> Game {
         },
     );
     cup.region_id = Some("europe".into());
-    if active {
-        game.active_competition_ids = vec![cup.id.clone()];
-        game.active_region_ids = vec!["europe".into()];
+    if followed {
+        game.followed_competition_ids = vec![cup.id.clone()];
+        game.followed_region_ids = vec!["europe".into()];
     } else {
-        game.active_competition_ids = vec!["unrelated-league".into()];
-        game.active_region_ids = vec!["south-america".into()];
+        game.followed_competition_ids = vec!["unrelated-league".into()];
+        game.followed_region_ids = vec!["south-america".into()];
     }
-    assert_eq!(game.competition_in_active_scope(&cup), active);
+    assert_eq!(game.follows_competition(&cup), followed);
     assert!(!ofm_core::world_cup::is_world_cup_competition(&cup));
     game.competitions.push(cup);
     game
@@ -121,8 +121,8 @@ fn assert_fresh_load_keeps_tournament(game: &Game) -> Game {
     loaded
 }
 
-fn play_tournament_on_its_days(active: bool, live_day: bool) {
-    let mut game = tournament_game(active);
+fn play_tournament_on_its_days(followed: bool, live_day: bool) {
+    let mut game = tournament_game(followed);
     let first_player = game.players[0].id.clone();
     let world_cup_state = serde_json::to_value((
         &game.world_history.world_cup_champions,
@@ -132,7 +132,7 @@ fn play_tournament_on_its_days(active: bool, live_day: bool) {
     let mut previous_results = BTreeMap::new();
     let mut loaded_after_groups = false;
     for day in 0..60 {
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let due: Vec<_> = game.competitions[0]
             .fixtures
             .iter()
@@ -285,31 +285,31 @@ fn play_tournament_on_its_days(active: bool, live_day: bool) {
     assert_fresh_load_keeps_tournament(&game);
 }
 
-/// Given an active continental national tournament, when normal days advance through groups and
-/// knockouts, then every match plays once on its day and fresh loads repair nothing.
+/// Given a continental national tournament the career follows, when normal days advance through
+/// groups and knockouts, then every match plays once on its day and fresh loads repair nothing.
 #[test]
-fn an_active_continental_tournament_plays_on_normal_days() {
+fn a_followed_continental_tournament_plays_on_normal_days() {
     play_tournament_on_its_days(true, false);
 }
 
-/// Given an inactive continental national tournament, when normal days advance through groups and
-/// knockouts, then scope cannot strand it and fresh loads repair nothing.
+/// Given a continental national tournament nobody follows, when normal days advance through groups
+/// and knockouts, then scope cannot strand it and fresh loads repair nothing.
 #[test]
-fn an_inactive_continental_tournament_plays_on_normal_days() {
+fn an_unfollowed_continental_tournament_plays_on_normal_days() {
     play_tournament_on_its_days(false, false);
 }
 
-/// Given an active continental national tournament, when the player's live match days finish,
-/// then groups and knockouts play once on their days and fresh loads repair nothing.
+/// Given a continental national tournament the career follows, when the player's live match days
+/// finish, then groups and knockouts play once on their days and fresh loads repair nothing.
 #[test]
-fn an_active_continental_tournament_plays_on_live_match_days() {
+fn a_followed_continental_tournament_plays_on_live_match_days() {
     play_tournament_on_its_days(true, true);
 }
 
-/// Given an inactive continental national tournament, when the player's live match days finish,
+/// Given a continental national tournament nobody follows, when the player's live match days finish,
 /// then scope cannot strand its groups or knockouts and fresh loads repair nothing.
 #[test]
-fn an_inactive_continental_tournament_plays_on_live_match_days() {
+fn an_unfollowed_continental_tournament_plays_on_live_match_days() {
     play_tournament_on_its_days(false, true);
 }
 
@@ -488,7 +488,7 @@ fn finish_collision_day(live: bool) {
             fixture.postponement = None;
         }
     }
-    game.clock.current_date = Utc.with_ymd_and_hms(2033, 2, 4, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2033, 2, 4).unwrap().noon();
     let mut legal = game.clone();
     for fixture in &mut legal.competitions[0].fixtures {
         if fixture.status == FixtureStatus::Scheduled && overlaps_qualifier(fixture) {
@@ -567,9 +567,9 @@ fn assert_national_rest(game: &Game) {
     for dates in bookings.values_mut() {
         dates.sort();
         for pair in dates.windows(2) {
-            let date = |s: &str| chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap();
+            let date = |s: &str| Day::parse_lenient(s).unwrap();
             assert!(
-                (date(&pair[1]) - date(&pair[0])).num_days() >= 3,
+                date(&pair[1]).days_since(date(&pair[0])) >= 3,
                 "national rest violated: {pair:?}"
             );
         }
@@ -588,7 +588,7 @@ fn complete_competing_tournaments(mut game: Game, live: bool) {
     let mut results = BTreeMap::new();
     let mut published = national_fixture_ids(&game);
     for _ in 0..30 {
-        let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let date = game.clock.today().to_iso();
         if live {
             ofm_core::turn::finish_live_match_day(&mut game);
         } else {
@@ -709,7 +709,8 @@ fn a_normal_day_settles_competing_national_tournaments() {
     finish_collision_day(false);
 }
 
-/// Given the same collision outside active scope, When a live club match day finishes,
+/// Given the same collision in tournaments the career does not follow, When a live club match day
+/// finishes,
 /// Then the national fixture and wear invariants match the normal day and survive reload.
 #[test]
 fn a_live_day_settles_competing_national_tournaments() {
@@ -733,7 +734,7 @@ fn competing_national_squads_do_not_double_book_a_shared_player() {
         .find(|n| n.id == tie.home_team_id)
         .unwrap()
         .squad_player_ids = vec![player];
-    game.clock.current_date = Utc.with_ymd_and_hms(2033, 2, 4, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2033, 2, 4).unwrap().noon();
     ofm_core::turn::process_day(&mut game);
     let moved = game.competitions[0]
         .fixtures
@@ -751,7 +752,7 @@ fn competing_national_squads_do_not_double_book_a_shared_player() {
         FixtureStatus::Completed
     );
     for _ in 0..7 {
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         ofm_core::turn::process_day(&mut game);
         let moved = game.competitions[0]
             .fixtures
@@ -773,7 +774,7 @@ fn competing_national_squads_do_not_double_book_a_shared_player() {
                             && (n.id == f.home_team_id || n.id == f.away_team_id)
                     })
                 })
-                .map(|f| chrono::NaiveDate::parse_from_str(&f.date, "%Y-%m-%d").unwrap())
+                .map(|f| Day::parse_lenient(&f.date).unwrap())
                 .collect();
             appearances.sort();
             assert_eq!(
@@ -781,7 +782,7 @@ fn competing_national_squads_do_not_double_book_a_shared_player() {
                 2,
                 "qualifier and deferred tie must both apply one appearance"
             );
-            assert!((appearances[1] - appearances[0]).num_days() >= 3);
+            assert!(appearances[1].days_since(appearances[0]) >= 3);
             let players = serde_json::to_value(&game.players).unwrap();
             assert_eq!(
                 ofm_core::national_tournament::process_fixtures_due(&mut game, &today),
@@ -805,7 +806,7 @@ fn a_legacy_tournament_collision_is_repaired_without_replaying_wear() {
             fixture.date = "2033-02-04".into();
         }
     }
-    game.clock.current_date = Utc.with_ymd_and_hms(2033, 2, 5, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2033, 2, 5).unwrap().noon();
     let saves = tempfile::tempdir().unwrap();
     let mut writer = SaveManager::init(saves.path()).unwrap();
     let save_id = writer
@@ -886,7 +887,7 @@ fn a_world_cup_replay_draw_keeps_an_unrelated_friendly_on_its_date() {
         "World Cup replay",
         2034,
         &entrants,
-        Utc.with_ymd_and_hms(2033, 2, 4, 12, 0, 0).unwrap().into(),
+        Day::from_ymd(2033, 2, 4).unwrap().noon(),
         CompetitionType::InternationalNation,
         CompetitionScope::International,
     )];
@@ -923,11 +924,7 @@ fn a_new_world_cup_publishes_dates_without_false_postponements() {
     let mut game = tournament_game(false);
     game.competitions.clear();
     let kickoff = game.clock.current_date;
-    ofm_core::world_cup::schedule_world_cup(
-        &mut game,
-        kickoff.into(),
-        &ofm_core::world_cup::FORMAT_16,
-    );
+    ofm_core::world_cup::schedule_world_cup(&mut game, kickoff, &ofm_core::world_cup::FORMAT_16);
     let fixtures = &game.competitions[0].fixtures;
     assert_eq!(fixtures.len(), 24);
     assert!(

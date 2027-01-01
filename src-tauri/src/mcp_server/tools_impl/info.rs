@@ -202,7 +202,7 @@ mod potential_boundary_tests {
 
     /// A game whose one player has potential 88 and whose youth report holds a prospect of 91.
     fn state_with_potentials() -> StateManager {
-        let clock = ofm_core::clock::GameClock::at(Day::from_ymd(2033, 3, 1).unwrap().noon());
+        let clock = ofm_core::clock::GameClock::new(Day::from_ymd(2033, 3, 1).unwrap().noon());
         let manager = domain::manager::Manager::new(
             "mgr".into(),
             "A".into(),
@@ -663,7 +663,7 @@ mod competition_mirror_tests {
     /// The manager of Alpha FC on 15 June 2025: a league match next week in the mirror, a cup
     /// tie tomorrow in competitions.
     fn game_with_cup_tomorrow() -> Game {
-        let clock = GameClock::at(Day::from_ymd(2025, 6, 15).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "A".to_string(),
@@ -846,7 +846,7 @@ mod competition_mirror_tests {
     #[test]
     fn the_game_summary_shows_the_padded_utc_day() {
         let mut game = game_with_cup_tomorrow();
-        game.clock = GameClock::at("2025-06-02T00:15:00+01:00".parse().unwrap());
+        game.clock = GameClock::new("2025-06-02T00:15:00+01:00".parse().unwrap());
         assert_eq!(game_summary_from(&game).unwrap().date, "01 June 2025");
     }
 
@@ -1271,7 +1271,7 @@ mod competition_mirror_tests {
         article: domain::news::NewsArticle,
     ) -> mcp_results::info::NewsItem {
         game.competitions[0].season = 2031;
-        game.clock.current_date = Day::from_ymd(2031, 1, 1).unwrap().noon().into();
+        game.clock.current_date = Day::from_ymd(2031, 1, 1).unwrap().noon();
         game.news = vec![article];
         let app = McpTestApp::with_game(game);
         let news = super::info_news(app.ctx.clone()).unwrap();
@@ -1415,7 +1415,7 @@ mod competition_mirror_tests {
     #[test]
     fn the_fixtures_name_a_cup_the_career_does_not_follow() {
         let mut game = game_with_cup_tomorrow();
-        game.active_competition_ids = vec!["league1".to_string()];
+        game.followed_competition_ids = vec!["league1".to_string()];
 
         let fixtures = fixtures_from(&game).expect("a club in a league");
 
@@ -1639,7 +1639,7 @@ mod fixture_row_tests {
     use domain::league::{Postponement, RescheduleReason};
 
     fn game() -> ofm_core::game::Game {
-        let clock = ofm_core::clock::GameClock::at(Day::from_ymd(2033, 3, 1).unwrap().noon());
+        let clock = ofm_core::clock::GameClock::new(Day::from_ymd(2033, 3, 1).unwrap().noon());
         let manager = domain::manager::Manager::new(
             "mgr".into(),
             "A".into(),
@@ -2377,7 +2377,7 @@ mod player_profile_tests {
             "GB".to_string(),
         );
         manager.team_id = manager_club.map(str::to_string);
-        let clock = GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], players, vec![], vec![]);
         let division = |id: &str, clubs: &[&str]| {
             let clubs: Vec<String> = clubs.iter().map(|club| club.to_string()).collect();
@@ -2683,7 +2683,7 @@ mod finance_snapshot_tests {
             "England".to_string(),
         );
         manager.team_id = manager_club.map(str::to_string);
-        let clock = GameClock::at(Day::from_ymd(2026, 9, 15).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon());
         let game = Game::new(
             clock,
             manager,

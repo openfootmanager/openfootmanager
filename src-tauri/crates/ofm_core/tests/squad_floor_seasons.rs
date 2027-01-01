@@ -14,7 +14,7 @@
 //! them, and parts of the day still draw from ambient randomness. So the proof is
 //! a property: it must hold on every seed, on every run of it.
 
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::manager::Manager;
 use domain::player::{Position, SquadRole};
 use ofm_core::clock::GameClock;
@@ -42,7 +42,7 @@ fn seeded_world(seed: u64) -> Game {
         &WorldGenConfig::compact(),
         &DefinitionSources::embedded_only(),
     );
-    let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+    let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
     let mut manager = Manager::new(
         "floor-mgr".to_string(),
         "Floor".to_string(),
@@ -63,13 +63,13 @@ fn seeded_world(seed: u64) -> Game {
     // The save's seed as well as the world's: without it every world would share
     // seed 0, and every draw through `Game::rng_for` the one stream.
     game.seed = seed;
-    game.available_staff_market_last_activity_date = Some(start.format("%Y-%m-%d").to_string());
+    game.available_staff_market_last_activity_date = Some(start.day().to_iso());
     repair_opening_youth_academies(&mut game);
     game.league = Some(ofm_core::schedule::generate_league(
         "Floor League",
         2026,
         &team_ids,
-        start.into(),
+        start,
     ));
     ofm_core::season_context::refresh_game_context(&mut game);
     game
@@ -140,11 +140,11 @@ fn play_seasons(game: &mut Game, years: u32, label: &str) -> Vec<Census> {
         for _ in 0..365 {
             turn::process_day(game);
         }
-        let today = game.clock.current_date.date_naive();
+        let today = game.clock.today();
         let before: HashSet<String> = game.players.iter().map(|p| p.id.clone()).collect();
         ofm_core::end_of_season::run_the_worlds_year(
             game,
-            today.into(),
+            today,
             2026 + year,
             ofm_core::end_of_season::RunAt::SeasonEnd,
         );
@@ -155,7 +155,7 @@ fn play_seasons(game: &mut Game, years: u32, label: &str) -> Vec<Census> {
                 squad_shortfall(game, &club)
             );
         }
-        censuses.push(census(game, &before, &today.format("%Y-%m-%d").to_string()));
+        censuses.push(census(game, &before, &today.to_iso()));
     }
     censuses
 }
@@ -329,10 +329,10 @@ fn a_world_with_no_free_agents_and_no_academies_still_finishes_every_day() {
                 .len()
         })
         .sum();
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     ofm_core::end_of_season::run_the_worlds_year(
         &mut game,
-        today.into(),
+        today,
         2026,
         ofm_core::end_of_season::RunAt::SeasonEnd,
     );
@@ -350,7 +350,7 @@ fn a_world_with_no_free_agents_and_no_academies_still_finishes_every_day() {
         intake,
         "a player was created beyond the intake"
     );
-    let season_end = today.format("%Y-%m-%d").to_string();
+    let season_end = today.to_iso();
     for newcomer in newcomers {
         assert!(
             newcomer.contract_start() == Some(season_end.as_str()) && newcomer.team_id.is_some(),

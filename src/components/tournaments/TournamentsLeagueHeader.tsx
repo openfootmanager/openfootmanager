@@ -12,7 +12,7 @@ interface TournamentsLeagueHeaderProps {
   league: LeagueData;
   /** The picker's choice. Not always `league`: both halves of a split season show one final table. */
   selectedCompetitionId: string;
-  activeCompetitions: LeagueData[];
+  selectableCompetitions: LeagueData[];
   onSelectCompetition: (id: string) => void;
   participantCount: number;
   progress: CompetitionProgress;
@@ -23,7 +23,7 @@ interface TournamentsLeagueHeaderProps {
 export default function TournamentsLeagueHeader({
   league,
   selectedCompetitionId,
-  activeCompetitions,
+  selectableCompetitions,
   onSelectCompetition,
   participantCount,
   progress,
@@ -75,14 +75,14 @@ export default function TournamentsLeagueHeader({
               {t("tournaments.nTeams", { count: participantCount })}
             </p>
           </div>
-          {activeCompetitions.length > 1 && (
+          {selectableCompetitions.length > 1 && (
             <Select
               value={selectedCompetitionId}
               onChange={(event) => onSelectCompetition(event.target.value)}
               variant="ghost"
               aria-label={t("common.competition")}
             >
-              {activeCompetitions.map((competition) => (
+              {selectableCompetitions.map((competition) => (
                 <option key={competition.id} value={competition.id}>
                   {competitionDisplayName(competition, t)}
                 </option>

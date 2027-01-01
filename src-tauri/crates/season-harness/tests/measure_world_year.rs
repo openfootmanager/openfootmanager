@@ -28,7 +28,7 @@
 use std::str::FromStr;
 use std::time::Instant;
 
-use chrono::NaiveDate;
+use domain::date::Day;
 use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::game::Game;
 use season_harness::driver::{
@@ -47,7 +47,7 @@ struct Career {
 
 fn career(run: &str) -> Career {
     let move_to = |nation, year, month| ClubMove {
-        on: NaiveDate::from_ymd_opt(year, month, 1).expect("the first of a month"),
+        on: Day::from_ymd(year, month, 1).expect("the first of a month"),
         nation,
     };
     let stays = |user_nation, seasons| Career {
@@ -236,10 +236,10 @@ fn the_worlds_yearly_work_at_each_rollover() {
     let mut game = spec.build().expect("the world builds");
     eprintln!(
         "OPENING run={run} world={world} seed={seed} on={} club={}",
-        game.clock.current_date.date_naive(),
+        game.clock.today(),
         managers_club(&game)
     );
-    let opened_on = game.clock.current_date.date_naive();
+    let opened_on = game.clock.today();
     let mut printing = Printing {
         log: WorldYearLog::default(),
         printed_runs: 0,
@@ -259,7 +259,7 @@ fn the_worlds_yearly_work_at_each_rollover() {
     let missed = &printing.log.missed_openers;
     assert!(missed.is_empty(), "idle past the start: {missed:?}");
     if planned > 0 {
-        let now = game.clock.current_date.date_naive();
+        let now = game.clock.today();
         let broken = printing.log.years_not_turned_once(opened_on, now);
         assert!(broken.is_empty(), "not once a year: {broken:?}");
     }

@@ -74,7 +74,7 @@ pub(super) fn count_missed_days_as_played(game: &mut Game, club_id: &str) -> boo
 /// Prepares the days the career missed, hands them to `spend`, and brings the boards up to what is
 /// left of each season. Does nothing, and never calls `spend`, when no match was missed.
 fn spend_missed_days(game: &mut Game, spend: impl FnOnce(&mut Game, Range<Day>)) {
-    let opening = Day::from(game.clock.current_date.date_naive());
+    let opening = game.clock.today();
     let Some(first_day) = first_missed_day(game, opening) else {
         return;
     };
@@ -287,8 +287,8 @@ mod tests {
     fn world_opening(opening: &str, competitions: Vec<League>) -> Game {
         let clubs = || UNDER_WAY.iter().chain(&OVER).chain(&NOT_BEGUN);
         let first_of_july = Day::from_ymd(date(opening).year(), 7, 1).unwrap();
-        let mut clock = GameClock::new(first_of_july.noon().into());
-        clock.current_date = noon(opening).into();
+        let mut clock = GameClock::new(first_of_july.noon());
+        clock.current_date = noon(opening);
         let teams = clubs().map(|id| club_in_442(id)).collect();
         let players = clubs().flat_map(|id| squad_of_fifteen(id)).collect();
         let mut game = Game::new(clock, unemployed_manager(), teams, players, vec![], vec![]);

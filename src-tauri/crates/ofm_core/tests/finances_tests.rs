@@ -99,7 +99,7 @@ fn make_staff(id: &str, team_id: &str, wage: u32) -> Staff {
 /// Create a game set on a Monday (weekday 0) so process_weekly_finances runs.
 fn make_monday_game() -> Game {
     // 2025-06-16 is a Monday
-    let date = Day::from_ymd(2025, 6, 16).unwrap().noon().into();
+    let date = Day::from_ymd(2025, 6, 16).unwrap().noon();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -1063,7 +1063,7 @@ fn wages_deducted_on_monday() {
 
 #[test]
 fn stored_weekly_wage_is_posted_in_full_on_monday() {
-    let date = Day::from_ymd(2025, 6, 16).unwrap().noon().into();
+    let date = Day::from_ymd(2025, 6, 16).unwrap().noon();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -1098,7 +1098,7 @@ fn stored_weekly_wage_is_posted_in_full_on_monday() {
 
 #[test]
 fn monday_payday_splits_loan_wages_between_parent_and_loanee() {
-    let date = Day::from_ymd(2025, 6, 16).unwrap().noon().into();
+    let date = Day::from_ymd(2025, 6, 16).unwrap().noon();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -1175,7 +1175,7 @@ fn season_expenses_tracked() {
 #[test]
 fn weekly_wages_are_charged_to_each_member_own_team() {
     // Given: two teams on a Monday, each with its own players and staff
-    let date = Day::from_ymd(2025, 6, 16).unwrap().noon().into();
+    let date = Day::from_ymd(2025, 6, 16).unwrap().noon();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -1223,7 +1223,7 @@ fn weekly_wages_are_charged_to_each_member_own_team() {
 fn no_processing_on_non_monday() {
     let mut game = make_monday_game();
     // Change to Tuesday
-    game.clock.current_date = Day::from_ymd(2025, 6, 17).unwrap().noon().into();
+    game.clock.current_date = Day::from_ymd(2025, 6, 17).unwrap().noon();
     let initial_finance = game.teams[0].finance;
 
     finances::process_weekly_finances(&mut game);

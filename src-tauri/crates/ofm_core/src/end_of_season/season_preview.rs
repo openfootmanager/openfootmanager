@@ -13,7 +13,7 @@ use super::user_division;
 /// tier and phase. A club that cannot field eleven is listed unrated, never favourite over a rated
 /// club. Nothing is written for a user with no division.
 pub(super) fn publish(game: &mut Game) {
-    let preview_date = game.clock.current_date.to_rfc3339();
+    let preview_date = game.clock.now().to_rfc3339_offset();
     let Some(division) = user_division(game) else {
         return;
     };

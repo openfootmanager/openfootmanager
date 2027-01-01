@@ -5,7 +5,6 @@
 use std::cmp::Reverse;
 use std::collections::HashMap;
 
-use chrono::NaiveDate;
 use domain::age::age_on_or_unknown;
 use domain::date::Day;
 use domain::player::{LoanOfferStatus, Player, PlayerMovementKind, SquadRole};
@@ -32,10 +31,10 @@ const THREE_SEASONS: i64 = 965;
 pub(crate) fn before_the_clubs_plan(game: &mut Game, date: Day, season: u32, at: RunAt) {
     let retiring = done_waiting(game, date);
     if !retiring.is_empty() {
-        retire_players(game, &retiring, date.into(), season, at);
+        retire_players(game, &retiring, date, season, at);
     }
     for player in &mut game.players {
-        if has_outgrown_the_academy(player, date.into()) && moves_up_by_himself(player) {
+        if has_outgrown_the_academy(player, date) && moves_up_by_himself(player) {
             player.squad_role = SquadRole::Senior;
         }
     }
@@ -55,7 +54,7 @@ pub(crate) fn after_the_clubs_planned(game: &mut Game, date: Day, season: u32, a
         .filter(|player| is_the_users(game, player))
         .map(|player| player.full_name.clone())
         .collect();
-    retire_players(game, &leaving, date.into(), season, at);
+    retire_players(game, &leaving, date, season, at);
     crate::last_academy_season::tell_who_left(game, &the_users, date, season);
 }
 
@@ -73,7 +72,7 @@ fn picked_by_nobody(game: &Game, today: Day) -> Vec<usize> {
         .players
         .iter()
         .enumerate()
-        .filter(|(_, player)| has_outgrown_the_academy(player, today.into()))
+        .filter(|(_, player)| has_outgrown_the_academy(player, today))
         .filter(|(_, player)| !moves_up_by_himself(player))
         .filter(|(_, player)| !a_move_keeps_him(game, player, today))
         .filter(|(_, player)| {
@@ -147,7 +146,7 @@ pub(crate) fn academy_season_ends_on(game: &Game) -> Day {
 }
 
 /// Whether `player` is in an academy and, on `date`, has the age it keeps nobody past.
-pub(crate) fn has_outgrown_the_academy(player: &Player, date: NaiveDate) -> bool {
+pub(crate) fn has_outgrown_the_academy(player: &Player, date: Day) -> bool {
     player.squad_role == SquadRole::Youth
         && !player.retired
         && age_on_or_unknown(date, &player.date_of_birth) >= YOUTH_ACADEMY_MAX_AGE

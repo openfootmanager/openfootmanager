@@ -87,7 +87,7 @@ fn make_youth_assignment(id: &str, scout_id: &str) -> YouthScoutingAssignment {
 }
 
 fn make_game(staff: Vec<Staff>) -> Game {
-    let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().midnight().into());
+    let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().midnight());
     let manager = Manager::new(
         "m".to_string(),
         "M".to_string(),

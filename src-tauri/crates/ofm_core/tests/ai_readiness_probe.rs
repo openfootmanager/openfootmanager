@@ -273,7 +273,14 @@ fn build_world(settings: &Settings) -> Game {
         ..Default::default()
     };
 
-    let mut game = Game::new(GameClock::at(start), manager, teams, players, staff, vec![]);
+    let mut game = Game::new(
+        GameClock::new(start),
+        manager,
+        teams,
+        players,
+        staff,
+        vec![],
+    );
     // Laid out the way a save is: `competitions` is the source of truth and the
     // legacy `league` slot mirrors it. A probe that held its fixtures in the
     // legacy slot alone would take a code path no real career takes — and it

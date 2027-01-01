@@ -4,7 +4,7 @@ use crate::{game::Game, national_team, world_cup};
 use domain::date::Day;
 use domain::league::{CompetitionFormat, CompetitionType, FixtureStatus, League, MatchResult};
 
-/// Play national tournaments due today, including those outside the user's active simulation scope.
+/// Play national tournaments due today, including those the user does not follow.
 pub fn process_fixtures_due(game: &mut Game, today: &str) -> usize {
     process_selected_fixtures_due(
         game,

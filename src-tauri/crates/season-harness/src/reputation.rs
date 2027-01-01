@@ -57,7 +57,7 @@ pub fn reputation_report(game: &Game) -> ReputationReport {
         .players
         .iter()
         .filter(|player| {
-            !player.retired && age_on_or_unknown(on.into(), &player.date_of_birth) >= SENIOR_MIN_AGE
+            !player.retired && age_on_or_unknown(on, &player.date_of_birth) >= SENIOR_MIN_AGE
         })
         .collect();
     let mut by_club: HashMap<&str, Vec<&Player>> = HashMap::new();
@@ -309,7 +309,7 @@ mod tests {
 
     /// Ten clubs "c0".."c9", reputation 100 + 10 * index, with the given players.
     fn world(players: Vec<Player>) -> Game {
-        let clock = GameClock::at(Day::from_ymd(2026, 7, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().noon());
         let manager = Manager::new(
             "m".to_string(),
             "M".to_string(),
@@ -595,7 +595,7 @@ mod tests {
     /// Given no teams at all, when the world is reported, then nothing divides by zero.
     #[test]
     fn a_world_without_clubs_reports_zeros() {
-        let clock = GameClock::at(Day::from_ymd(2026, 7, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().noon());
         let manager = Manager::new(
             "m".to_string(),
             "M".to_string(),

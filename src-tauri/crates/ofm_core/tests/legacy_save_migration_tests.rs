@@ -20,7 +20,7 @@ fn team(id: &str) -> Team {
 /// A save written before the multi-competition system: `league` populated,
 /// `competitions` empty.
 fn legacy_save() -> Game {
-    let clock = GameClock::at(Day::from_ymd(2025, 8, 1).unwrap().noon());
+    let clock = GameClock::new(Day::from_ymd(2025, 8, 1).unwrap().noon());
     let mut manager = Manager::new(
         "mgr".to_string(),
         "A".to_string(),
@@ -52,7 +52,7 @@ fn legacy_save() -> Game {
 
     game.league = Some(league);
     game.competitions = vec![];
-    game.active_competition_ids = vec![];
+    game.followed_competition_ids = vec![];
     game
 }
 

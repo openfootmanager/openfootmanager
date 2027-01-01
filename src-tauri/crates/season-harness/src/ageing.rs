@@ -69,10 +69,7 @@ pub fn snapshot_of(game: &Game) -> Snapshot {
         .map(|player| {
             (
                 player.id.clone(),
-                (
-                    player.ovr,
-                    age_on_or_unknown(on.into(), &player.date_of_birth),
-                ),
+                (player.ovr, age_on_or_unknown(on, &player.date_of_birth)),
             )
         })
         .collect()
@@ -84,7 +81,7 @@ pub fn ageing_report(previous: &Snapshot, players: &[Player], on: Day) -> Ageing
     let aged: Vec<(&Player, i32)> = players
         .iter()
         .filter(|player| !player.retired)
-        .map(|player| (player, age_on_or_unknown(on.into(), &player.date_of_birth)))
+        .map(|player| (player, age_on_or_unknown(on, &player.date_of_birth)))
         .collect();
     AgeingReport {
         bands: band_changes(previous, players),

@@ -19,7 +19,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use chrono::NaiveDate;
+use domain::date::Day;
 
 use domain::league::{CompetitionFormat, CompetitionType, FixtureCompetition, FixtureStatus};
 use domain::player::PlayerSeasonStats;
@@ -419,10 +419,10 @@ fn finances_in_range(game: &Game) -> Vec<String> {
 /// Fixtures dated before the career began count too: they are played as it begins (#807), and one
 /// left out is as stranded as one the turn skipped (#652, #653).
 fn no_stranded_fixture(game: &Game) -> Vec<String> {
-    let Some(yesterday) = game.clock.current_date.date_naive().pred_opt() else {
+    let Some(yesterday) = game.clock.today().previous_day() else {
         return Vec::new();
     };
-    ofm_core::matchday::stranded_fixtures(game, yesterday.into())
+    ofm_core::matchday::stranded_fixtures(game, yesterday)
         .into_iter()
         .map(|fixture| {
             format!(
@@ -449,7 +449,7 @@ pub use ofm_core::calendar_booking::MIN_GAP_DAYS as MIN_DAYS_BETWEEN_MATCHES;
 /// Friendlies are left out: the calendar drops a friendly that clashes. The matches from before the
 /// career are read like the rest.
 fn club_rests_between_matches(game: &Game) -> Vec<String> {
-    let mut matches_by_club: BTreeMap<&str, Vec<(NaiveDate, &str)>> = BTreeMap::new();
+    let mut matches_by_club: BTreeMap<&str, Vec<(Day, &str)>> = BTreeMap::new();
     for competition in &game.competitions {
         for fixture in &competition.fixtures {
             let competitive = matches!(
@@ -459,7 +459,7 @@ fn club_rests_between_matches(game: &Game) -> Vec<String> {
                     | FixtureCompetition::ContinentalClub
                     | FixtureCompetition::InternationalClub
             );
-            let Ok(date) = NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d") else {
+            let Some(date) = Day::parse_lenient(&fixture.date) else {
                 continue;
             };
             if !competitive {
@@ -478,7 +478,7 @@ fn club_rests_between_matches(game: &Game) -> Vec<String> {
         matches.sort_unstable();
         for pair in matches.windows(2) {
             let ((first_day, first), (second_day, second)) = (pair[0], pair[1]);
-            let days_apart = (second_day - first_day).num_days();
+            let days_apart = second_day.days_since(first_day);
             if days_apart < MIN_DAYS_BETWEEN_MATCHES {
                 faults.push(format!(
                     "{club} plays {first} on {first_day} and {second} on {second_day}, \
@@ -1084,13 +1084,11 @@ mod tests {
                 .fixtures
                 .retain(|fixture| fixture.competition == FixtureCompetition::League);
             let league_fixture = game.competitions[0].fixtures[0].clone();
-            let day = NaiveDate::parse_from_str(&league_fixture.date, "%Y-%m-%d").unwrap();
+            let day = Day::parse_lenient(&league_fixture.date).unwrap();
             let mut tie = league_fixture;
             tie.id = "a-cup-tie".to_string();
             tie.competition = FixtureCompetition::Cup;
-            tie.date = (day + chrono::Days::new(days.unsigned_abs()))
-                .format("%Y-%m-%d")
-                .to_string();
+            tie.date = day.add_days(days).to_iso();
             game.competitions[0].fixtures.push(tie);
             club_rests_between_matches(&game)
         };
@@ -1659,7 +1657,7 @@ mod tests {
     #[test]
     fn a_played_club_fixture_without_a_report_is_noticed() {
         let mut game = world();
-        let day = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let day = game.clock.today().to_iso();
         let (owner, fixture_id) = complete_a_club_fixture_without_report(&mut game, &day);
 
         let faults = completed_club_fixtures_have_reports(&game);
@@ -1685,9 +1683,9 @@ mod tests {
     #[test]
     fn an_unfollowed_competition_needs_its_reports_too() {
         let mut game = world();
-        let day = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let day = game.clock.today().to_iso();
         complete_a_club_fixture_without_report(&mut game, &day);
-        game.active_competition_ids = vec!["some-other-competition".to_string()];
+        game.followed_competition_ids = vec!["some-other-competition".to_string()];
 
         assert!(!completed_club_fixtures_have_reports(&game).is_empty());
     }
@@ -1698,7 +1696,7 @@ mod tests {
     #[test]
     fn a_forfeited_match_is_noticed() {
         let mut game = world();
-        let day = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let day = game.clock.today().to_iso();
         let (_, fixture_id) = complete_a_club_fixture_without_report(&mut game, &day);
         game.competitions
             .iter_mut()

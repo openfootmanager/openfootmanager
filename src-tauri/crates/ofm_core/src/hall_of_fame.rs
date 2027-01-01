@@ -246,7 +246,7 @@ mod tests {
     }
 
     fn game_with(players: Vec<Player>, teams: Vec<Team>) -> Game {
-        let clock = GameClock::at(Day::from_ymd(2040, 6, 1).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2040, 6, 1).unwrap().noon());
         let manager = Manager::new(
             "mgr".into(),
             "Alex".into(),

@@ -20,7 +20,7 @@ pub(super) fn takeover_club(
         .ok_or("be.error.teamNotFound".to_string())?;
     let team_name = team.name.clone();
 
-    let takeover_date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let takeover_date = game.clock.today().to_iso();
     let incumbent_manager_id = game
         .teams
         .iter()

@@ -189,7 +189,7 @@ impl Game {
     /// [`rng_for`](Self::rng_for) for today's date, which is what nearly every caller
     /// on the day path wants.
     pub fn rng_today(&self, tag: &str) -> ChaCha12Rng {
-        let today = self.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = self.clock.today().to_iso();
         self.rng_for(tag, &today)
     }
 }
@@ -336,11 +336,7 @@ mod tests {
     }
 
     fn game_with_seed(seed: u64) -> Game {
-        let clock = GameClock::new(
-            start_date_for_year(2032)
-                .expect("a valid start year")
-                .into(),
-        );
+        let clock = GameClock::new(start_date_for_year(2032).expect("a valid start year"));
         let manager = Manager::new(
             "manager".to_string(),
             "A".to_string(),

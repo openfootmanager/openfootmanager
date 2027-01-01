@@ -1870,7 +1870,7 @@ mod tests {
     /// A new career saved as `name`: its save id.
     fn saved_career(manager: &SaveManagerState, name: &str) -> String {
         let game = Game::new(
-            GameClock::at(Day::from_ymd(2026, 9, 29).unwrap().midnight()),
+            GameClock::new(Day::from_ymd(2026, 9, 29).unwrap().midnight()),
             Manager::new(
                 "manager-1".to_owned(),
                 "Test".to_owned(),

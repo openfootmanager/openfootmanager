@@ -63,8 +63,8 @@ fn write_world(game: &Game, write: &mut dyn FnMut(&'static str, String)) {
         news,
         competitions,
         national_teams,
-        active_region_ids,
-        active_competition_ids,
+        followed_region_ids,
+        followed_competition_ids,
         league,
         scouting_assignments,
         youth_scouting_assignments,
@@ -118,8 +118,8 @@ fn write_world(game: &Game, write: &mut dyn FnMut(&'static str, String)) {
     whole!(
         clock,
         manager_id,
-        active_region_ids,
-        active_competition_ids,
+        followed_region_ids,
+        followed_competition_ids,
         season_context,
         days_since_last_job_offer,
         available_staff_market_last_activity_date,
@@ -796,7 +796,7 @@ mod tests {
             source: domain::contract_ledger::ContractSource::Renewal,
         };
         change(&mut record);
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let entry = domain::player::PlayerMovementEntry {
             contract: Some(record),
             ..domain::player::PlayerMovementEntry::new(

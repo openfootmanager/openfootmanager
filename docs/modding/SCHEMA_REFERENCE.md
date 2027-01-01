@@ -82,10 +82,12 @@ The World Editor and `ofm-cli new` write `CC0-1.0` for `license`, `0.3.0` for `g
 | `gameMinVersion` | string | no | `""` | Minimum OFM version required. Semver string. Example: `"0.3.0"`. Empty = no requirement. |
 | `formatVersion` | unsigned integer | no | `0` | Package format. New projects use the current value shown below. Older values still load. A newer value fails validation with `unsupportedFormatVersion`. |
 | `baseYear` | integer or null | no | `null` | Season year displayed in the world selector. Example: `2026`. |
-| `defaultActiveRegions` | array of strings | no | `[]` | Region ids that are enabled by default when starting a new game with this package. |
-| `defaultActiveCompetitions` | array of strings | no | `[]` | Competition ids that are enabled by default when starting a new game with this package. |
+| `defaultFollowedRegions` | array of strings | no | `[]` | Region ids the package suggests following. What a player follows decides what reaches their news and inbox, never which matches are played. Every id must exist. A new career does not read this yet: it starts out following everything, and the player chooses. |
+| `defaultFollowedCompetitions` | array of strings | no | `[]` | Competition ids the package suggests following, as above. |
 | `logo` | string or null | no | `null` | Relative path to a package logo image bundled in the package. |
 | `fallbackLeague` | object or null | no | `null` | Overrides for the league auto-generated when a `database` package declares teams but **no** competitions. See below. |
+
+Older packages call the two settings `defaultActiveRegions` and `defaultActiveCompetitions`. Those names still load, and saving the package in the World Editor writes the current ones. Give each setting once: a manifest with both names of one is refused with `invalidEntity`, ``duplicate field `defaultFollowedRegions` ``.
 
 ### `fallbackLeague` overrides
 
@@ -505,7 +507,7 @@ Competitions are the most complex entity. A competition defines a league, cup, o
 |-------|------|---------|-------------|
 | `countryId` | string or null | `null` | Country this competition belongs to (required for `Domestic` scope). |
 | `regionId` | string or null | `null` | Region this competition belongs to (required for `Regional`/`Continental` scope). |
-| `requiredRegionIds` | array of strings | `[]` | Region ids that must be active for this competition to appear. |
+| `requiredRegionIds` | array of strings | `[]` | Ids of regions this competition draws on. Each must exist. They do not decide whether the competition is created or played. Only its clubs do: one left with fewer than two is skipped. A manager can follow it only with all of these regions followed too; managing one of its clubs follows them. For a `ContinentalClub` competition that no [berth](#berths) leads into, they are also the regions whose first divisions and domestic cups fill its places each season. A league or cup counts only when its own `regionId` is one of them. An empty list means every region that some competition has as its `regionId`. Places still free go to the clubs with the highest reputation in those regions. |
 | `priority` | integer | `0` | Tier rank within a country: **lower is the higher division**. Domestic `League` competitions in `LeagueTable` format that share a `countryId` form a promotion/relegation pyramid ordered by it, so a first division is `0` and a second `1`. Gaps are fine. Priorities must be unique within a country except for domestic `positionRange` targets and groups of feeders sharing such a target. A tier tied with a berth target or a sibling feeder also skips automatic swaps. When two divisions share a priority, their `positionRange` berths decide which is higher: a division that sends its first place to another sits below it, and one that sends its last place without its first sits above it. A lone berth for middle places goes up. When the berths don't settle it, the competition whose id sorts first is higher. Also ranks continental cups by prestige, lowest first. |
 | `berths` | array | `[]` | Qualification spots this competition awards to other competitions. See [Berths](#berths). |
 | `seasonStartMonth` | integer (1–12) | `8` | Month the season begins. |

@@ -88,7 +88,7 @@ fn make_scout(id: &str, team_id: &str, judging_ability: u8, judging_potential: u
 }
 
 fn make_game() -> Game {
-    let clock = GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon().into());
+    let clock = GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon());
     let mut manager = Manager::new(
         "mgr1".to_string(),
         "Test".to_string(),

@@ -84,7 +84,7 @@ fn club(id: &str) -> Team {
 
 /// The user's club alpha, exhausted, at home to bravo, fit, with seed `seed`.
 fn game(seed: u64) -> Game {
-    let date = Day::from_ymd(2025, 6, 15).unwrap().noon().into();
+    let date = Day::from_ymd(2025, 6, 15).unwrap().noon();
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Probe".to_string(),

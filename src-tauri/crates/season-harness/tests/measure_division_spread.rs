@@ -151,7 +151,7 @@ impl SpreadRows {
             stars.unattached.s_share,
             stars.unattached.a_share,
         );
-        self.rated_on = game.clock.current_date.format("%Y-%m-%d").to_string();
+        self.rated_on = game.clock.today().to_iso();
         self.opened_with.len()
     }
 

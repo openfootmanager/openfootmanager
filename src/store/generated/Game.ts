@@ -27,7 +27,7 @@ players: Array<ReaderPlayer>, staff: Array<ReaderStaff>,
 /**
  * Serialized with a youth report's prospects' potential left out, as `players` is.
  */
-messages: Array<InboxMessage>, news: Array<NewsArticle>, competitions: Array<ReaderCompetition>, national_teams: Array<NationalTeam>, active_region_ids: Array<string>, active_competition_ids: Array<string>, 
+messages: Array<InboxMessage>, news: Array<NewsArticle>, competitions: Array<ReaderCompetition>, national_teams: Array<NationalTeam>, followed_region_ids: Array<string>, followed_competition_ids: Array<string>, 
 /**
  * DEPRECATED (legacy, back-compat only). Superseded by `competitions`, which
  * is the single source of truth. Retained for two reasons: loading saves

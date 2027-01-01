@@ -134,7 +134,7 @@ mod tests {
             "1980-01-01".into(),
             "ENG".into(),
         );
-        let clock = GameClock::new(Day::from_ymd(2033, 5, 20).unwrap().noon().into());
+        let clock = GameClock::new(Day::from_ymd(2033, 5, 20).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         game.competitions = competitions;
         game
@@ -426,14 +426,14 @@ mod tests {
         continental.required_region_ids = vec!["everywhere".into()];
         let mut game = game_with(vec![continental, league]);
         game.manager.team_id = Some("eng-6".into());
-        game.active_competition_ids = vec!["eng".into()];
-        game.active_region_ids = vec!["england".into()];
+        game.followed_competition_ids = vec!["eng".into()];
+        game.followed_region_ids = vec!["england".into()];
 
         assert_eq!(renew_finished_cups(&mut game, "2034-08-04"), 1);
 
         assert!(sorted_field(&game, "champions").contains(&"eng-6".to_string()));
-        assert_eq!(game.active_competition_ids, ["eng", "champions"]);
-        assert!(game.active_region_ids.contains(&"everywhere".to_string()));
+        assert_eq!(game.followed_competition_ids, ["eng", "champions"]);
+        assert!(game.followed_region_ids.contains(&"everywhere".to_string()));
     }
 
     /// Given a club already drawn into the Europa Cup that then wins its national cup
@@ -523,7 +523,7 @@ mod tests {
     #[test]
     fn processing_a_day_renews_a_finished_cup_whose_next_edition_is_near() {
         let mut game = game_with(vec![september_cup()]);
-        game.clock = GameClock::new(Day::from_ymd(2034, 8, 10).unwrap().noon().into());
+        game.clock = GameClock::new(Day::from_ymd(2034, 8, 10).unwrap().noon());
 
         crate::turn::process_day(&mut game);
 

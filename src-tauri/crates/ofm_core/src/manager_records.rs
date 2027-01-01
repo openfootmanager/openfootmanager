@@ -186,7 +186,7 @@ mod tests {
     /// The user manages "mine"; "rival" and "third" play with him in "division-one", and their
     /// managers are "rival-boss" and "third-boss". "cup" is a knockout competition.
     fn world() -> Game {
-        let clock = GameClock::at(Day::from_ymd(2027, 5, 30).unwrap().noon());
+        let clock = GameClock::new(Day::from_ymd(2027, 5, 30).unwrap().noon());
         let clubs = ["mine", "rival", "third"];
         let teams: Vec<Team> = clubs
             .iter()
