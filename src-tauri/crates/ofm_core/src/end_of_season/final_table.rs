@@ -1,0 +1,233 @@
+//! Which table a league shows between the last match of one season and the first of the next.
+
+use domain::edition_archive::CompletedEdition;
+use domain::league::League;
+
+use super::{domestic_division, season_has_started};
+use crate::season_context::league_opens_on;
+
+/// A league's last finished season, for as long as its new one has no result.
+#[derive(Debug)]
+pub struct FinalTable<'a> {
+    pub edition: &'a CompletedEdition,
+    /// The league `edition` was a season of.
+    pub competition: &'a League,
+    pub new_season_starts_on: Option<String>,
+}
+
+/// The final table `competition` shows today, or `None` when it shows its own. A league is renewed
+/// the evening it ends, so without this its table is empty until the new season kicks off.
+///
+/// The two halves of a split season are two leagues with the same clubs. Both show the table of
+/// the half that ended last, until either of them has a result. Cups show their own draw.
+pub fn final_table_on_show<'a>(
+    competition: &League,
+    competitions: &'a [League],
+    archive: &'a [CompletedEdition],
+) -> Option<FinalTable<'a>> {
+    let division = domestic_division(competition)?;
+    let halves: Vec<&League> = competitions
+        .iter()
+        .filter(|other| other.country_id == competition.country_id)
+        .filter(|other| domestic_division(other).as_ref() == Some(&division))
+        .collect();
+    if halves.iter().any(|half| season_has_started(half)) {
+        return None;
+    }
+    let (competition, edition) = halves
+        .iter()
+        .filter_map(|half| Some((*half, last_season(half, archive)?)))
+        .max_by(|(_, one), (_, other)| one.completed_on.cmp(&other.completed_on))?;
+    Some(FinalTable {
+        edition,
+        competition,
+        new_season_starts_on: halves.iter().filter_map(|half| league_opens_on(half)).min(),
+    })
+}
+
+/// The season before the current one. An older one left in the archive is not last season's.
+fn last_season<'a>(
+    league: &League,
+    archive: &'a [CompletedEdition],
+) -> Option<&'a CompletedEdition> {
+    let season = league.season.checked_sub(1)?;
+    archive
+        .iter()
+        .find(|edition| edition.is_edition_of(&league.id, season))
+}
+
+#[cfg(test)]
+pub(crate) mod test_support {
+    use super::*;
+    use crate::competition_test_support::table;
+    use crate::edition_archive::archive_completed_edition;
+    use crate::schedule::build_round_robin_fixtures_with;
+    use domain::competition_calendar::CalendarMetadata;
+    use domain::date::Day;
+    use domain::league::FixtureCompetition;
+
+    /// A league that finished its 2033 season, as the archive keeps it.
+    pub(crate) fn finished(id: &str, completed_on: &str) -> CompletedEdition {
+        let mut league = table(4, 2);
+        league.id = id.into();
+        for fixture in &mut league.fixtures {
+            fixture.competition_id = id.into();
+        }
+        league.calendar = Some(CalendarMetadata {
+            league_legs: Some(2),
+            ..Default::default()
+        });
+        let mut archive = Vec::new();
+        archive_completed_edition(&mut archive, &league).expect("a finished league");
+        let mut edition = archive.remove(0);
+        edition.completed_on = completed_on.into();
+        edition
+    }
+
+    /// The season after `edition`, drawn up and not played.
+    pub(crate) fn renewed(edition: &CompletedEdition, opens: (i32, u32, u32)) -> League {
+        let (year, month, day) = opens;
+        let mut league = League::new(
+            edition.competition_id.clone(),
+            edition.competition_id.clone(),
+            edition.season + 1,
+            &edition.participant_ids,
+        );
+        league.fixtures = build_round_robin_fixtures_with(
+            &league.id,
+            &league.participant_ids,
+            Day::from_ymd(year, month, day).expect("a date"),
+            FixtureCompetition::League,
+            2,
+            7,
+        );
+        league
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::test_support::{finished, renewed};
+    use super::*;
+    use domain::league::{CompetitionFormat, CompetitionType, FixtureStatus};
+
+    const OPENS: (i32, u32, u32) = (2034, 4, 15);
+
+    fn shown(table: Option<FinalTable>) -> Option<(String, u32, Option<String>)> {
+        table.map(|table| {
+            (
+                table.edition.competition_id.clone(),
+                table.edition.season,
+                table.new_season_starts_on,
+            )
+        })
+    }
+
+    /// Given a league that ended its season and was renewed the same evening
+    /// When its table is asked for before the new season kicks off
+    /// Then it is last season's, with the date of the new season's first match.
+    #[test]
+    fn a_renewed_league_shows_its_final_table_and_the_new_seasons_first_date() {
+        let archive = [finished("br-d1", "2033-12-04")];
+        let competitions = [renewed(&archive[0], OPENS)];
+
+        let table = final_table_on_show(&competitions[0], &competitions, &archive);
+
+        assert_eq!(
+            shown(table),
+            Some(("br-d1".into(), 2033, Some("2034-04-15".into())))
+        );
+    }
+
+    /// Given a renewed league whose last season is archived
+    /// When the first match of the new season has been played
+    /// Then it shows its own table again.
+    #[test]
+    fn the_first_result_of_the_new_season_brings_its_table_back() {
+        let archive = [finished("br-d1", "2033-12-04")];
+        let mut competitions = [renewed(&archive[0], OPENS)];
+        competitions[0].fixtures[0].status = FixtureStatus::Completed;
+
+        let table = final_table_on_show(&competitions[0], &competitions, &archive);
+
+        assert_eq!(shown(table), None);
+    }
+
+    /// Given a career that kept nothing of a league's last season, only an older one
+    /// When its table is asked for before the new season kicks off
+    /// Then it shows its own table: an older season is not last season's.
+    #[test]
+    fn a_league_whose_last_season_was_not_kept_shows_its_own_table() {
+        let mut older = finished("br-d1", "2032-12-04");
+        older.season = 2032;
+        let mut league = renewed(&older, OPENS);
+        league.season = 2034;
+        let competitions = [league];
+
+        let archive = [older];
+        let table = final_table_on_show(&competitions[0], &competitions, &archive);
+
+        assert_eq!(shown(table), None);
+    }
+
+    /// Given the two halves of a split season, both renewed after the second half ended
+    /// When either half's table is asked for
+    /// Then it is that of the half that ended last, and the new season starts with the first half.
+    #[test]
+    fn both_halves_show_the_final_table_of_the_half_that_ended_last() {
+        let archive = [
+            finished("ar-d1-apertura", "2033-06-20"),
+            finished("ar-d1-clausura", "2033-12-15"),
+        ];
+        let competitions = [
+            renewed(&archive[0], (2034, 1, 20)),
+            renewed(&archive[1], (2034, 7, 20)),
+        ];
+
+        for half in &competitions {
+            let table = final_table_on_show(half, &competitions, &archive);
+            assert_eq!(
+                shown(table),
+                Some(("ar-d1-clausura".into(), 2033, Some("2034-01-20".into()))),
+                "opened at {}",
+                half.id
+            );
+        }
+    }
+
+    /// Given the two halves of a split season, both renewed after the second half ended
+    /// When the new opening half has played its first match
+    /// Then the closing half no longer shows last season's table either.
+    #[test]
+    fn a_result_in_one_half_ends_last_season_for_both() {
+        let archive = [
+            finished("ar-d1-apertura", "2033-06-20"),
+            finished("ar-d1-clausura", "2033-12-15"),
+        ];
+        let mut competitions = [
+            renewed(&archive[0], (2034, 1, 20)),
+            renewed(&archive[1], (2034, 7, 20)),
+        ];
+        competitions[0].fixtures[0].status = FixtureStatus::Completed;
+
+        let table = final_table_on_show(&competitions[1], &competitions, &archive);
+
+        assert_eq!(shown(table), None);
+    }
+
+    /// Given a cup whose last edition is archived and whose new one is drawn
+    /// When its table is asked for
+    /// Then there is no final table: a cup shows its own draw.
+    #[test]
+    fn a_cup_shows_its_own_draw() {
+        let archive = [finished("cup", "2033-12-04")];
+        let mut cup = renewed(&archive[0], OPENS);
+        cup.kind = CompetitionType::Cup;
+        cup.rules.format = CompetitionFormat::Knockout;
+        let competitions = [cup];
+
+        let table = final_table_on_show(&competitions[0], &competitions, &archive);
+
+        assert_eq!(shown(table), None);
+    }
+}
