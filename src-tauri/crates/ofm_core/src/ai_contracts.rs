@@ -607,7 +607,11 @@ mod tests {
         game.players.retain(|p| {
             !matches!(
                 p.id.as_str(),
-                "ai_Goalkeeper1" | "ai_Goalkeeper2" | "ai_Defender4" | "ai_Defender5"
+                "ai_Goalkeeper1"
+                    | "ai_Goalkeeper2"
+                    | "ai_Defender3"
+                    | "ai_Defender4"
+                    | "ai_Defender5"
             )
         });
         for n in 0..5 {

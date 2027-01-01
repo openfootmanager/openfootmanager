@@ -493,7 +493,7 @@ mod tests {
         game.players.retain(|p| {
             !matches!(
                 p.id.as_str(),
-                "user_Goalkeeper1" | "user_Goalkeeper2" | "user_Forward3"
+                "user_Goalkeeper1" | "user_Goalkeeper2" | "user_Forward2" | "user_Forward3"
             )
         });
         for n in 0..5 {
