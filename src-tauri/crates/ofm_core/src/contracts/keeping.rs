@@ -189,10 +189,10 @@ fn is_at_his_last_review(player: &Player, today: Day) -> bool {
     remaining_contract_days(player, today) <= DAYS_LEFT_AT_THE_LAST_REVIEW
 }
 
-/// Where in `waiting` the player stands who goes instead of `replaced`. The better players are
-/// reviewed first, so the one replacement a club finds would otherwise cost it the better of two and
-/// leave it the other. None when `replaced` goes all the same: the replacement took the last open
-/// place, or nobody waiting plays in his group, is at his last review and asks for more than fits.
+/// Where in `waiting` the player stands who goes instead of `replaced`, who is then asked about again.
+/// The better players are reviewed first, so the one replacement a club finds would otherwise cost it
+/// the better of two and leave it the other. None when nobody waiting plays in his group, is at his
+/// last review and asks for more than fits.
 pub(crate) fn who_goes_instead(
     game: &Game,
     cached: &mut Option<ClubWageFacts>,
@@ -202,9 +202,6 @@ pub(crate) fn who_goes_instead(
     books: &ClubBooks,
 ) -> Option<usize> {
     let group = game.players[replaced].position.to_group_position();
-    if !has_an_open_place(game, team, &group, books) {
-        return None;
-    }
     let today = game.clock.today();
     let facts = cached.get_or_insert_with(|| ClubWageFacts::of(game, team, books));
     waiting.iter().rposition(|&index| {
@@ -347,6 +344,22 @@ mod tests {
         assert_eq!(keepers_after_the_last_review(reversed), expected);
     }
 
+    /// Given three keepers a club in debt can't pay, of 80, 70 and 65, no other keeper, and one
+    ///       replacement for 500,
+    /// when it reviews them for the last time, then the weakest of the three goes.
+    #[test]
+    fn the_weakest_of_three_keepers_goes_when_there_is_one_replacement() {
+        let mut game = two_keepers_and_one_replacement(6);
+        game.players.retain(|p| p.id != "ai_Goalkeeper0");
+        game.players
+            .push(player("weakest", "ai", Position::Goalkeeper, 65, 26, 6));
+
+        assert_eq!(
+            keepers_after_the_last_review(game),
+            ["free_keeper", "keeper", "other"]
+        );
+    }
+
     /// Given the same two keepers, and the replacement signed by the planning of the week before,
     /// when the club reviews them for the last time, then the better one stays.
     #[test]
@@ -381,7 +394,7 @@ mod tests {
     /// Given the same two keepers at a club that has two others on long contracts,
     /// when the replacement takes the one open place, then both go.
     #[test]
-    fn nobody_goes_instead_when_the_replacement_takes_the_last_place() {
+    fn neither_keeper_stays_when_the_replacement_takes_the_last_place() {
         let mut game = two_keepers_and_one_replacement(6);
         let mut second = player("second", "ai", Position::Goalkeeper, 60, 26, 1_000);
         second.stage_wage(0);
