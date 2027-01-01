@@ -192,30 +192,18 @@ pub fn squad_auto_set_pieces(ctx: Arc<McpContext>) -> Result<SetPiecesAssigned, 
     let game = require_game(&ctx.state_manager)?;
     let team = user_team(&game)?;
 
-    let result = crate::commands::squad::auto_select_set_pieces_internal(
+    let picks = crate::commands::squad::auto_select_set_pieces_internal(
         &ctx.state_manager,
         &team.starting_xi_ids,
     )?;
 
     // Apply the auto-selected roles
     let match_roles = domain::team::MatchRoles {
-        captain: result
-            .get("captain")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
+        captain: picks.captain,
         vice_captain: team.match_roles.vice_captain.clone(),
-        penalty_taker: result
-            .get("penalty_taker")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        free_kick_taker: result
-            .get("free_kick_taker")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        corner_taker: result
-            .get("corner_taker")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
+        penalty_taker: picks.penalty_taker,
+        free_kick_taker: picks.free_kick_taker,
+        corner_taker: picks.corner_taker,
     };
 
     crate::commands::squad::set_team_match_roles_internal(

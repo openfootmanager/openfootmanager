@@ -110,12 +110,12 @@ describe("PreMatchSetup before the position table loads", () => {
   });
 
   /**
-   * Given a table that has not arrived, so no line is known
+   * Given a table that has not arrived, so the screen knows no line
    * When the lineup panel draws its Auto-select button
-   * Then it is disabled: a pick now would ignore position and could leave no goalkeeper.
+   * Then it can be pressed: the backend picks the eleven and needs nothing from the screen.
    */
-  it("keeps Auto-select disabled until the table arrives", () => {
+  it("offers Auto-select before the table arrives", () => {
     renderNotLoaded();
-    expect(screen.getByRole("button", { name: "match.autoSelectXI" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "match.autoSelectXI" })).toBeEnabled();
   });
 });

@@ -1,5 +1,6 @@
 mod goalkeeper;
 mod helpers;
+mod kick_off_eleven;
 mod observation;
 mod off_the_pitch;
 mod penalty;
@@ -13,6 +14,7 @@ use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 
+pub use kick_off_eleven::FieldedPlayer;
 pub(crate) use observation::AiObservation;
 pub use short_side::{MIN_PLAYERS_ON_THE_PITCH, awarded_score};
 pub use substitution::SubstituteArrival;
@@ -235,6 +237,13 @@ pub struct MatchSnapshot {
     pub home_admitted_roles: HashMap<String, Vec<PlayerRole>>,
     #[serde(default)]
     pub away_admitted_roles: HashMap<String, Vec<PlayerRole>>,
+    /// For each starter, by player id, the name of the position he plays: his slot's, moved where
+    /// his manager moved it. Filled by the host, which knows slots: the engine knows only lines and
+    /// leaves it empty.
+    #[serde(default)]
+    pub home_slot_positions: HashMap<String, String>,
+    #[serde(default)]
+    pub away_slot_positions: HashMap<String, String>,
     /// Whether each side has to put somebody in goal before the match can go on: the engine's own
     /// reason to refuse the next minute, so a screen does not work it out.
     #[serde(default)]

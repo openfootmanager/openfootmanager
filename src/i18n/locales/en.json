@@ -3410,6 +3410,7 @@
       "startingXiPlayerNotEligible": "A player in this lineup is not eligible to start for your club.",
       "startingXiDuplicatePlayer": "A player appears twice in this lineup.",
       "startingXiWrongSize": "The starting eleven must have exactly eleven players, or every eligible player if the club has fewer.",
+      "nobodyToComeIn": "Nobody who may play today is left to take this player's place.",
       "online": {
         "off": "Online features are off. Turn them on in Settings to use this."
       },

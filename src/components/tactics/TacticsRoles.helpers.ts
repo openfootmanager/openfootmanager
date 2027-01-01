@@ -1,4 +1,4 @@
-import type { AutoSetPieces } from "../../services/squadService";
+import type { AutoSetPieces } from "../../store/generated/AutoSetPieces";
 import type { PlayerData, TeamMatchRolesData } from "../../store/gameStore";
 
 export const EMPTY_MATCH_ROLES: TeamMatchRolesData = {

@@ -3410,6 +3410,7 @@
       "startingXiPlayerNotEligible": "Ein Spieler in dieser Aufstellung darf für deinen Verein nicht starten.",
       "startingXiDuplicatePlayer": "Ein Spieler kommt in dieser Aufstellung zweimal vor.",
       "startingXiWrongSize": "Die Startelf muss genau elf Spieler haben, oder alle spielberechtigten Spieler, wenn der Verein weniger hat.",
+      "nobodyToComeIn": "Es ist niemand mehr übrig, der heute spielen darf und den Platz dieses Spielers einnehmen kann.",
       "online": {
         "off": "Online-Funktionen sind ausgeschaltet. Schalte sie in den Einstellungen ein, um das zu nutzen."
       },

@@ -194,6 +194,21 @@ describe("SubstitutionsDialog", () => {
   });
 
   /**
+   * Given a match in which a centre midfielder plays as a defensive midfielder
+   * When the dialog lists the eleven
+   * Then his row names the position the match has him in, not the formation's.
+   */
+  it("names each starter's position as the match has it", () => {
+    dialog({
+      snapshot: { ...snapshot(), home_slot_positions: { m2: "DefensiveMidfielder" } },
+    });
+
+    expect(within(xi()).getByRole("button", { name: /Schulz/ })).toHaveAccessibleName(
+      /posAbbr\.DefensiveMidfielder/,
+    );
+  });
+
+  /**
    * Given the dialog opened for a starter, with one bench player in its preview
    * When it is drawn, and then that bench player is pressed
    * Then the starter is chosen from the start, the preview holds the two and nothing is staged

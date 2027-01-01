@@ -54,6 +54,8 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<ofm_core::tactics_lineup::TacticsLineup>();
     // `get_unread_mail` returns it; nothing in `Game` reaches it.
     visitor.visit::<ofm_core::slices::inbox::UnreadMail>();
+    // `auto_select_set_pieces` returns it; nothing in `Game` reaches it.
+    visitor.visit::<ofm_core::live_match_manager::AutoSetPieces>();
     // `get_manager_standing` returns it; nothing in `Game` reaches it.
     visitor.visit::<ofm_core::manager_standing::ManagerStanding>();
     // `get_board_expectation` returns it; nothing in `Game` reaches it.
