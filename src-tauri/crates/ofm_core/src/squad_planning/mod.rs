@@ -4,12 +4,13 @@
 //! an emergency. Planning keeps a club clear of that floor, so the emergency has nothing to do.
 
 mod filling_a_place;
+mod planning_books;
 mod signing_terms;
 #[cfg(test)]
 pub(crate) mod test_fixtures;
 mod weekly_search;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use domain::team::Team;
 
@@ -18,6 +19,7 @@ use crate::game::Game;
 use crate::squad_floor::{MIN_PLAYERS_PER_GROUP, groups_thinnest_first};
 
 pub(crate) use filling_a_place::{BroughtIn, bring_in_one, has_someone_to_bring_in};
+pub(crate) use planning_books::PlanningBooks;
 pub(crate) use weekly_search::look_for_free_agents;
 
 /// What an AI club's ordinary squad planning keeps above the floor: one more
@@ -63,16 +65,14 @@ pub(crate) fn plan_squads_after_departures(game: &mut Game, clubs: &HashSet<Stri
 /// came first in one would come first in the other too.
 fn plan_squads(game: &mut Game, clubs: Vec<String>, stream: &str) {
     let clubs = crate::ai_tactics::in_turn(game, clubs, stream);
-    // Where each club's players are, found once. A signing changes the list of the club he joins
-    // and of the one he leaves, and both are found again where it happens.
-    let mut positions = crate::match_day_eligibility::positions_by_club(&game.players);
+    // Found once for every club planning today. A signing moves a player, and finds him again.
+    let mut books = PlanningBooks::of(game);
     for team_id in &clubs {
         let Some(team) = game.teams.iter().find(|team| &team.id == team_id).cloned() else {
             continue;
         };
-        let club = positions.entry(team_id.clone()).or_default();
-        crate::match_day_eligibility::debug_assert_group_is_current(&game.players, team_id, club);
-        plan_squad_depth(game, &team, &mut positions);
+        books.clubs().debug_assert_current(&game.players, team_id);
+        plan_squad_depth(game, &team, &mut books);
     }
 }
 
@@ -102,57 +102,37 @@ fn is_a_lower_club(game: &Game, team: &Team) -> bool {
 /// contract he may walk. Generated contracts share an end date, so several can
 /// leave a group on the same day — planning replaces them before they go, not
 /// after.
-///
-/// `positions` is where each club's players stand in `game.players`.
-fn plan_squad_depth(game: &mut Game, team: &Team, positions: &mut HashMap<String, Vec<usize>>) {
+fn plan_squad_depth(game: &mut Game, team: &Team, books: &mut PlanningBooks) {
     for (group, floor) in MIN_PLAYERS_PER_GROUP {
-        while seniors_in(game, players_of(positions, team), Some(&group))
-            < floor + PLANNING_MARGIN_PER_GROUP
-        {
-            let Some(brought) = bring_in_one(game, team, &group) else {
+        while seniors_in(game, &team.id, books, Some(&group)) < floor + PLANNING_MARGIN_PER_GROUP {
+            if bring_in_one(game, team, &group, books).is_none() {
                 break;
-            };
-            find_again(positions, game, team, brought);
+            }
         }
     }
-    while seniors_in(game, players_of(positions, team), None) < PLANNING_TARGET_SENIORS {
-        let brought = groups_thinnest_first(game, &team.id)
+    while seniors_in(game, &team.id, books, None) < PLANNING_TARGET_SENIORS {
+        let brought = groups_thinnest_first(game, &team.id, books.clubs().club(&team.id))
             .iter()
-            .find_map(|group| bring_in_one(game, team, group));
-        let Some(brought) = brought else {
+            .find_map(|group| bring_in_one(game, team, group, books));
+        if brought.is_none() {
             break;
-        };
-        find_again(positions, game, team, brought);
+        }
     }
 }
 
-fn players_of<'a>(positions: &'a HashMap<String, Vec<usize>>, team: &Team) -> &'a [usize] {
-    positions.get(&team.id).map_or(&[][..], Vec::as_slice)
-}
-
-/// Finds again where the players stand of the clubs that change when `team` brings someone in.
-fn find_again(
-    positions: &mut HashMap<String, Vec<usize>>,
+/// Seniors registered to the club who will still be under contract past the renewal horizon, in one
+/// group or in all.
+fn seniors_in(
     game: &Game,
-    team: &Team,
-    brought: BroughtIn,
-) {
-    let left_behind = match brought {
-        BroughtIn::Signed { from, .. } => from,
-        BroughtIn::Promoted(_) => None,
-    };
-    for club in left_behind.into_iter().chain([team.id.clone()]) {
-        let found = crate::match_day_eligibility::club_positions(&game.players, &club);
-        positions.insert(club, found);
-    }
-}
-
-/// Seniors among the club's players (`club`: where they stand in `game.players`) who will still
-/// be under contract past the renewal horizon, in one group or in all.
-fn seniors_in(game: &Game, club: &[usize], group: Option<&domain::player::Position>) -> usize {
+    team_id: &str,
+    books: &PlanningBooks,
+    group: Option<&domain::player::Position>,
+) -> usize {
     let current_date = game.clock.today();
-    club.iter()
-        .map(|&position| &game.players[position])
+    books
+        .clubs()
+        .registered(&game.players, team_id)
+        .map(|(_, player)| player)
         .filter(|player| player.squad_role == domain::player::SquadRole::Senior)
         // No end date is a contract the expiry sweep never ends: he stays.
         .filter(|player| {
@@ -167,7 +147,7 @@ fn seniors_in(game: &Game, club: &[usize], group: Option<&domain::player::Positi
 mod tests {
     use super::test_fixtures::{
         DAILY, WEEKLY, assert_each_club_signs_him_some_day, assert_list_order_changes_no_signing,
-        assert_replaying_repeats_the_signings, contract_end, free_agent, review_day,
+        assert_replaying_repeats_the_signings, contract_end, free_agent, lend, review_day,
         signings_on_20_days, today, two_clubs_with_keepers, waiting_for, world,
     };
     use super::*;
@@ -263,6 +243,40 @@ mod tests {
         assert_eq!(keeper.wage(), 14_500);
     }
 
+    /// Given two clubs reviewing on one day, each a keeper short, and two free keepers of 70
+    /// When they plan
+    /// Then the club whose turn comes first signs the one with the lower id, though he is listed
+    ///      last, and the other signs the one who is left: each counts its own new keeper and wants
+    ///      no second
+    #[test]
+    fn of_two_equal_free_keepers_each_club_signs_one_the_lower_id_first() {
+        let mut game = two_clubs_with_keepers(2);
+        game.players
+            .push(free_agent("another_keeper", Position::Goalkeeper, 70));
+        let clubs = vec![game.teams[1].id.clone(), game.teams[2].id.clone()];
+        let turns = crate::ai_tactics::in_turn(&game, clubs, "squads/weekly-planning-order");
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(club_of(&game, "another_keeper"), Some(turns[0].as_str()));
+        assert_eq!(club_of(&game, "free_keeper"), Some(turns[1].as_str()));
+    }
+
+    /// Given a club whose third keeper is out on loan, and a free keeper it can afford
+    /// When it plans its squad
+    /// Then it signs him: a player it has lent out does not count as one of its own
+    #[test]
+    fn a_keeper_lent_out_leaves_a_gap_to_fill() {
+        let mut game = two_clubs_with_keepers(3);
+        let lent = game.players.iter_mut().find(|p| p.id == "ai_Goalkeeper2");
+        let ends_on = domain::date::Day::from_ymd(2027, 6, 30).unwrap();
+        lend(lent.unwrap(), "user", ends_on);
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(club_of(&game, "free_keeper"), Some("ai"));
+    }
+
     fn signed_by_ai(game: &Game, ids: &[&str]) -> usize {
         ids.iter()
             .filter(|id| club_of(game, id) == Some("ai"))
@@ -309,8 +323,11 @@ mod tests {
     fn one_december_signing_fills_the_keeper_gap_through_next_week() {
         let mut game = fill_one_keeper_gap_on("2024-12-30");
         assert_one_veteran_signed(&game, "2026-06-30");
-        let club = crate::match_day_eligibility::club_positions(&game.players, "ai");
-        assert_eq!(seniors_in(&game, &club, Some(&Position::Goalkeeper)), 3);
+        let books = PlanningBooks::of(&game);
+        assert_eq!(
+            seniors_in(&game, "ai", &books, Some(&Position::Goalkeeper)),
+            3
+        );
 
         game.clock.advance_days(7);
         apply_ai_squad_planning(&mut game, review_day());

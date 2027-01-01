@@ -1,7 +1,8 @@
+use crate::club_books::ClubBooks;
 use crate::contracts::RenewalFinancialProjection;
 use crate::finances::{
     calc_cash_runway_weeks, calc_wages, player_weekly_wage_for_team, wage_bill_over_budget,
-    weekly_commitment_at_wage,
+    wages_on_the_books, weekly_commitment_at_wage,
 };
 use crate::game::Game;
 use domain::team::Team;
@@ -167,10 +168,10 @@ pub(crate) struct ClubWageFacts {
 }
 
 impl ClubWageFacts {
-    pub(crate) fn of(game: &Game, team_id: &str) -> Self {
+    pub(crate) fn of(game: &Game, team_id: &str, books: &ClubBooks) -> Self {
         Self {
-            current_bill: calc_wages(game, team_id),
-            staying: crate::squad_floor::StayingSeniors::of(game, team_id),
+            current_bill: wages_on_the_books(game, team_id, books),
+            staying: crate::squad_floor::StayingSeniors::of(game, team_id, books.club(team_id)),
         }
     }
 

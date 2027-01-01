@@ -160,6 +160,29 @@ mod tests {
         );
     }
 
+    /// Given this week's wages posted, and then last week's gate, late
+    /// When the club's cash flow is read
+    /// Then the gate is in the week it is dated, before the one posted first
+    #[test]
+    fn a_payment_posted_late_counts_in_its_own_week() {
+        let mut game = game();
+        post(&mut game, "alpha", -40_000, CashKind::PlayerWages, day(16));
+        post(&mut game, "alpha", 25_000, CashKind::Matchday, day(14));
+
+        let weeks: Vec<(String, i64, i64)> = weekly_cash_flow(&game, "alpha")
+            .into_iter()
+            .map(|week| (week.week_start, week.income, week.expenses))
+            .collect();
+
+        assert_eq!(
+            weeks,
+            [
+                ("2026-02-09".to_string(), 25_000, 0),
+                ("2026-02-16".to_string(), 0, 40_000)
+            ]
+        );
+    }
+
     /// Given one sponsorship payment to the club (its first post, which seeds the club's opening
     ///       balance in the journal the same week) and another club's wages
     /// When the club's cash flow is read
