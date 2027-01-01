@@ -16,6 +16,7 @@ use domain::player::Position;
 use domain::team::Team;
 
 use crate::club_books::ClubBooks;
+use crate::contract_wage_policy::is_a_computer_club_in_debt;
 use crate::contracts::RENEWAL_HORIZON_DAYS;
 use crate::game::Game;
 use crate::squad_floor::{MIN_PLAYERS_PER_GROUP, group_floor, groups_thinnest_first};
@@ -108,7 +109,7 @@ fn is_a_lower_club(game: &Game, team: &Team) -> bool {
 /// after.
 fn plan_squad_depth(game: &mut Game, team: &Team, books: &mut PlanningBooks) {
     for (group, floor) in MIN_PLAYERS_PER_GROUP {
-        while seniors_in(game, &team.id, books.clubs(), Some(&group))
+        while seniors_in(game, team, books.clubs(), Some(&group))
             < floor + PLANNING_MARGIN_PER_GROUP
         {
             if bring_in_one(game, team, &group, books).is_none() {
@@ -116,7 +117,7 @@ fn plan_squad_depth(game: &mut Game, team: &Team, books: &mut PlanningBooks) {
             }
         }
     }
-    while seniors_in(game, &team.id, books.clubs(), None) < PLANNING_TARGET_SENIORS {
+    while seniors_in(game, team, books.clubs(), None) < PLANNING_TARGET_SENIORS {
         let brought = groups_thinnest_first(game, &team.id, books.clubs().club(&team.id))
             .iter()
             .find_map(|group| bring_in_one(game, team, group, books));
@@ -126,29 +127,36 @@ fn plan_squad_depth(game: &mut Game, team: &Team, books: &mut PlanningBooks) {
     }
 }
 
-/// Whether the planning of `team_id` still looks for someone who would take the place of a senior of
+/// Whether the planning of `team` still looks for someone who would take the place of a senior of
 /// `group` whose contract is running down: the club is short in the group or in all without him, as
 /// [`plan_squad_depth`] counts.
 pub(crate) fn has_an_open_place(
     game: &Game,
-    team_id: &str,
+    team: &Team,
     group: &Position,
     books: &ClubBooks,
 ) -> bool {
-    seniors_in(game, team_id, books, Some(group)) < group_floor(group) + PLANNING_MARGIN_PER_GROUP
-        || seniors_in(game, team_id, books, None) < PLANNING_TARGET_SENIORS
+    seniors_in(game, team, books, Some(group)) < group_floor(group) + PLANNING_MARGIN_PER_GROUP
+        || seniors_in(game, team, books, None) < PLANNING_TARGET_SENIORS
 }
 
 /// Seniors registered to the club who will still be under contract past the renewal horizon, in one
 /// group or in all.
-fn seniors_in(game: &Game, team_id: &str, books: &ClubBooks, group: Option<&Position>) -> usize {
+fn seniors_in(game: &Game, team: &Team, books: &ClubBooks, group: Option<&Position>) -> usize {
     let current_date = game.clock.today();
+    let in_debt = is_a_computer_club_in_debt(game, team);
     books
-        .registered(&game.players, team_id)
+        .registered(&game.players, &team.id)
         .map(|(_, player)| player)
         .filter(|player| player.squad_role == domain::player::SquadRole::Senior)
         // No end date is a contract the expiry sweep never ends: he stays.
         .filter(|player| {
+            if in_debt {
+                return crate::squad_floor::stays_past(
+                    player,
+                    current_date.add_days(RENEWAL_HORIZON_DAYS),
+                );
+            }
             crate::contracts::contract_days_remaining(player.contract_end(), current_date)
                 .is_none_or(|days| days > RENEWAL_HORIZON_DAYS)
         })
@@ -338,7 +346,12 @@ mod tests {
         assert_one_veteran_signed(&game, "2026-06-30");
         let books = PlanningBooks::of(&game);
         assert_eq!(
-            seniors_in(&game, "ai", books.clubs(), Some(&Position::Goalkeeper)),
+            seniors_in(
+                &game,
+                &game.teams[1],
+                books.clubs(),
+                Some(&Position::Goalkeeper)
+            ),
             3
         );
 

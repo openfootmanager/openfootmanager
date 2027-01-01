@@ -66,7 +66,7 @@ pub(crate) fn wage_at_a_club_in_debt(
         return Some(most);
     }
     let no_more = no_more_than_today(player, ask);
-    if !has_an_open_place(game, &team.id, &group, books) {
+    if !has_an_open_place(game, team, &group, books) {
         return no_more.filter(|&wage| is_last_review && facts.allows(team, player, wage));
     }
     if !is_last_review && someone_joins_for_the_minimum(game, team, &group, books) {
@@ -371,6 +371,70 @@ mod tests {
             keepers.sort();
             assert_eq!(keepers, expected);
         }
+    }
+
+    fn with_borrowed_keepers(rating: u8) -> Game {
+        let mut game = club_in_debt_short_without_him(6, 365);
+        game.players.retain(|p| p.id != "free_keeper");
+        let end = Day::from_ymd(2027, 6, 30).unwrap();
+        game.clock
+            .advance_days(end.days_since(game.clock.today()) - 6);
+        let own = game.players.iter_mut().find(|p| p.id == "keeper").unwrap();
+        own.stage_contract_end(Some(end.to_iso()));
+        own.ovr = rating;
+        for id in ["first", "second"] {
+            let mut loan = player(id, "user", Position::Goalkeeper, 60, 26, 1_000);
+            crate::squad_planning::test_fixtures::lend(&mut loan, "ai", end);
+            game.players.push(loan);
+        }
+        game
+    }
+
+    fn finish_loans_and_contracts(game: &mut Game) {
+        game.clock.advance_days(6);
+        crate::transfers::process_loan_returns(game);
+        crate::contracts::process_contract_expiries(game);
+    }
+
+    /// Given two borrowed keepers due back on 30 June and no free keeper,
+    /// when the loans and a wanted keeper's deal end together, then he stays off the market.
+    #[test]
+    fn borrowed_keepers_do_not_take_the_place_of_a_wanted_keeper() {
+        let mut game = with_borrowed_keepers(70);
+        apply_ai_contract_decisions(&mut game, review_day());
+        finish_loans_and_contracts(&mut game);
+
+        assert_eq!(keepers_of(&game, "ai"), ["ai_Goalkeeper0", "keeper"]);
+        assert!(squad_shortfall(&game, "ai").is_empty());
+    }
+
+    /// Given a below average keeper needed only after two loans end,
+    /// when contracts are reviewed, then the club keeps him for depth.
+    #[test]
+    fn borrowed_keepers_do_not_hide_the_need_for_cover() {
+        let mut game = with_borrowed_keepers(50);
+        apply_ai_contract_decisions(&mut game, review_day());
+        finish_loans_and_contracts(&mut game);
+
+        assert_eq!(found(&game, "keeper").team_id.as_deref(), Some("ai"));
+    }
+
+    /// Given two loans ending inside the planning period and a free keeper,
+    /// when the club plans, then only the club in debt looks past those loans.
+    #[test]
+    fn only_a_club_in_debt_plans_to_replace_borrowed_keepers() {
+        let mut game = with_borrowed_keepers(70);
+        game.players.push(waiting_for(
+            365,
+            free_agent("free", Position::Goalkeeper, 68),
+        ));
+        let mut solvent = game.clone();
+        solvent.teams[1].finance = 0;
+        apply_ai_squad_planning(&mut game, review_day());
+        apply_ai_squad_planning(&mut solvent, review_day());
+
+        assert_eq!(found(&game, "free").team_id.as_deref(), Some("ai"));
+        assert_eq!(found(&solvent, "free").team_id, None);
     }
 
     /// Given a club past its cap and a keeper of 34 on 500 with 6 days left, whom it neither needs

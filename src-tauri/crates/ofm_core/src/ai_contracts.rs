@@ -51,7 +51,7 @@ pub(crate) fn apply_ai_contract_decisions(game: &mut Game, weekday_num: u32) {
             continue;
         };
         books.debug_assert_current(&game.players, &team_id);
-        let squad = SeniorSquad::of(game, &team_id, &books);
+        let squad = SeniorSquad::of(game, &team, &books);
         // The club's bill and who stays are found for the first verdict and again after a renewal
         // changes them, not for every player refused.
         let mut facts = None;
@@ -92,10 +92,21 @@ struct SeniorSquad {
 }
 
 impl SeniorSquad {
-    fn of(game: &Game, team_id: &str, books: &ClubBooks) -> Self {
+    fn of(game: &Game, team: &Team, books: &ClubBooks) -> Self {
+        let mut counts = senior_counts_among(game, &team.id, books.club(&team.id));
+        if crate::contract_wage_policy::is_a_computer_club_in_debt(game, team) {
+            let horizon = game.clock.today().add_days(RENEWAL_HORIZON_DAYS);
+            for (_, player) in books.registered(&game.players, &team.id) {
+                // The club can renew its own expiring players, but cannot extend a loan here.
+                if player.active_loan.is_some() && !crate::squad_floor::stays_past(player, horizon)
+                {
+                    counts = seniors_besides(player, &team.id, counts);
+                }
+            }
+        }
         Self {
-            counts: senior_counts_among(game, team_id, books.club(team_id)),
-            median_ovr: squad_median_ovr(game, team_id, books),
+            counts,
+            median_ovr: squad_median_ovr(game, &team.id, books),
         }
     }
 }
