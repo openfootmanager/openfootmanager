@@ -66,15 +66,12 @@ pub fn job_board_preview(mut copy: Game, team_id: &str) -> Option<BoardPreview> 
 /// report stays where it is without its events, since the board tells by it how a score came about.
 pub fn drop_what_no_preview_reads(copy: &mut Game) {
     copy.news = Vec::new();
-    let reports = copy
-        .competitions
-        .iter_mut()
-        .chain(&mut copy.league)
-        .flat_map(|competition| &mut competition.fixtures)
-        .filter_map(|fixture| fixture.result.as_mut()?.report.as_mut());
-    for report in reports {
-        report.events = Vec::new();
-    }
+    crate::matchday::drop_match_events(
+        copy.competitions
+            .iter_mut()
+            .chain(&mut copy.league)
+            .flat_map(|competition| &mut competition.fixtures),
+    );
 }
 
 /// What the board of `team_id` would ask if the user began the career there. `None` once the career

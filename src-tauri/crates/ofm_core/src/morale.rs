@@ -14,7 +14,7 @@ pub const MORALE_FLOOR: u8 = 10;
 const MORALE_CEILING: i16 = 100;
 
 /// Where morale heads when nothing else moves it.
-const NEUTRAL_MORALE: i16 = 50;
+pub(crate) const NEUTRAL_MORALE: u8 = 50;
 
 /// The share of the way back to [`NEUTRAL_MORALE`] a player covers at a time: one part in this.
 const PARTS_OF_THE_WAY_BACK: i16 = 10;
@@ -94,7 +94,7 @@ fn clubs_that_played_in_the_week_to(game: &Game, monday: NaiveDate) -> HashSet<S
 /// A player's morale a tenth of the way nearer to neutral, to the nearest whole point. Time does
 /// not lift a player with an unresolved issue: his manager has to deal with it.
 fn one_step_to_neutral(player: &Player) -> u8 {
-    let distance = NEUTRAL_MORALE - i16::from(player.morale);
+    let distance = i16::from(NEUTRAL_MORALE) - i16::from(player.morale);
     let half = PARTS_OF_THE_WAY_BACK / 2 * distance.signum();
     let step = (distance + half) / PARTS_OF_THE_WAY_BACK;
     if step > 0 && player.morale_core.unresolved_issue.is_some() {
