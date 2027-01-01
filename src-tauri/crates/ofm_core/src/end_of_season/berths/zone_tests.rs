@@ -31,7 +31,12 @@ fn world(competitions: Vec<League>) -> Game {
 
 fn read_zones(game: &Game) -> Vec<Value> {
     let payload = serde_json::to_value(game).unwrap();
-    let slice = serde_json::to_value(query_competitions(game, &CompetitionsQuery {})).unwrap();
+    let slice = serde_json::to_value(query_competitions(
+        game,
+        &Default::default(),
+        &CompetitionsQuery {},
+    ))
+    .unwrap();
     assert_eq!(payload["competitions"], slice["competitions"]);
     let rows = payload["competitions"].as_array().unwrap();
     assert_eq!(rows.len(), game.competitions.len());

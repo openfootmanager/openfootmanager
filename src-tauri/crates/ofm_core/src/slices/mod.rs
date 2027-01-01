@@ -12,3 +12,4 @@ pub mod squad;
 pub mod staff;
 pub mod team_selection;
 pub mod teams;
+pub mod top_scorers;

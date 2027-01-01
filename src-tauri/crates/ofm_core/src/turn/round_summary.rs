@@ -1,6 +1,8 @@
 use crate::game::Game;
 use crate::matchday::LeagueRoundContext;
+use crate::scoring_order::{ScoringRecord, by_goals};
 use domain::league::{Fixture, FixtureStatus, StandingEntry, sort_standings};
+use domain::player::Player;
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -63,13 +65,11 @@ pub struct TopScorerDelta {
     pub current_goals: u32,
 }
 
-#[derive(Clone)]
-struct ScorerSnapshot {
-    player_id: String,
-    player_name: String,
-    team_id: String,
-    previous_goals: u32,
-    current_goals: u32,
+/// A scorer before the round and after it.
+struct ScorerSnapshot<'a> {
+    player: &'a Player,
+    before: ScoringRecord<'a>,
+    now: ScoringRecord<'a>,
 }
 
 /// The league matches played on one date. A round postponed in part is summarised once per date, and
@@ -252,57 +252,59 @@ fn build_notable_upset(game: &Game, fixtures: &[&Fixture]) -> Option<NotableUpse
 /// The division's own top scorers, as its awards count them: each player's goals in this division's
 /// matches (`Player::division_stats`), not his season total across every competition. A player of
 /// another competition, whose season may be well under way, is not among them.
+///
+/// Two level on goals are ranked as everywhere else (`scoring_order::by_goals`). A match's report does
+/// not say how long anybody played, so the ranks before the round go by the minutes after it.
 fn build_top_scorer_delta(
     game: &Game,
     division_id: &str,
     fixtures: &[&Fixture],
 ) -> Vec<TopScorerDelta> {
     let round_goals = round_goal_counts(fixtures);
-    let scorers: Vec<ScorerSnapshot> = game
+    let round_assists = round_assist_counts(fixtures);
+    let in_round = |counts: &HashMap<&str, u32>, player: &Player| {
+        counts.get(player.id.as_str()).copied().unwrap_or(0)
+    };
+    let mut scorers: Vec<ScorerSnapshot> = game
         .players
         .iter()
         .filter_map(|player| {
-            let current_goals = player.division_stats(division_id)?.goals;
-            let round_goal_count = round_goals.get(&player.id).copied().unwrap_or(0);
-            let previous_goals = current_goals.saturating_sub(round_goal_count);
-
-            if current_goals == 0 && previous_goals == 0 {
-                return None;
-            }
-
-            Some(ScorerSnapshot {
-                player_id: player.id.clone(),
-                player_name: scorer_display_name(&player.full_name, &player.match_name),
-                team_id: player.team_id.clone().unwrap_or_default(),
-                previous_goals,
-                current_goals,
+            let now = ScoringRecord::of(player, player.division_stats(division_id)?);
+            let before = ScoringRecord {
+                goals: now.goals.saturating_sub(in_round(&round_goals, player)),
+                assists: now.assists.saturating_sub(in_round(&round_assists, player)),
+                ..now
+            };
+            (now.goals > 0).then_some(ScorerSnapshot {
+                player,
+                before,
+                now,
             })
         })
         .collect();
 
-    let previous_ranks = scorer_ranks(&scorers, |scorer| scorer.previous_goals);
-    let current_ranks = scorer_ranks(&scorers, |scorer| scorer.current_goals);
-
-    let mut deltas: Vec<TopScorerDelta> = scorers
-        .into_iter()
-        .map(|scorer| TopScorerDelta {
-            player_id: scorer.player_id.clone(),
-            player_name: scorer.player_name,
-            team_id: scorer.team_id,
-            previous_rank: previous_ranks.get(&scorer.player_id).copied().unwrap_or(0),
-            current_rank: current_ranks.get(&scorer.player_id).copied().unwrap_or(0),
-            previous_goals: scorer.previous_goals,
-            current_goals: scorer.current_goals,
-        })
+    scorers.sort_by(|left, right| by_goals(&left.before, &right.before));
+    let previous_ranks: HashMap<&str, u32> = (1..)
+        .zip(&scorers)
+        .map(|(rank, scorer)| (scorer.player.id.as_str(), rank))
         .collect();
+    scorers.sort_by(|left, right| by_goals(&left.now, &right.now));
 
-    deltas.sort_by(|left, right| {
-        left.current_rank
-            .cmp(&right.current_rank)
-            .then(left.player_name.cmp(&right.player_name))
-    });
-
-    deltas
+    (1..)
+        .zip(&scorers)
+        .map(|(current_rank, scorer)| {
+            let player = scorer.player;
+            TopScorerDelta {
+                player_id: player.id.clone(),
+                player_name: scorer_display_name(&player.full_name, &player.match_name),
+                team_id: player.team_id.clone().unwrap_or_default(),
+                previous_rank: previous_ranks[player.id.as_str()],
+                current_rank,
+                previous_goals: scorer.before.goals,
+                current_goals: scorer.now.goals,
+            }
+        })
+        .collect()
 }
 
 fn scorer_display_name(full_name: &str, match_name: &str) -> String {
@@ -321,40 +323,33 @@ fn scorer_display_name(full_name: &str, match_name: &str) -> String {
     }
 }
 
-fn scorer_ranks(
-    scorers: &[ScorerSnapshot],
-    goals_for_rank: fn(&ScorerSnapshot) -> u32,
-) -> HashMap<String, u32> {
-    // Sort references: `to_vec` deep-cloned three `String`s per scorer only to
-    // rank them, and the ranking never outlives this function.
-    let mut sorted: Vec<&ScorerSnapshot> = scorers.iter().collect();
-    sorted.sort_by(|left, right| {
-        goals_for_rank(right)
-            .cmp(&goals_for_rank(left))
-            .then(left.player_name.cmp(&right.player_name))
-            .then(left.player_id.cmp(&right.player_id))
-    });
-
-    sorted
-        .iter()
-        .enumerate()
-        .map(|(index, scorer)| (scorer.player_id.clone(), index as u32 + 1))
-        .collect()
+fn round_goal_counts<'a>(fixtures: &[&'a Fixture]) -> HashMap<&'a str, u32> {
+    count_each(
+        fixtures
+            .iter()
+            .filter_map(|fixture| fixture.result.as_ref())
+            .flat_map(|result| result.home_scorers.iter().chain(&result.away_scorers))
+            .map(|goal| goal.player_id.as_str()),
+    )
 }
 
-fn round_goal_counts(fixtures: &[&Fixture]) -> HashMap<String, u32> {
+/// Counted as the match counted them for the players' stats: a penalty has no assist.
+fn round_assist_counts<'a>(fixtures: &[&'a Fixture]) -> HashMap<&'a str, u32> {
+    count_each(
+        fixtures
+            .iter()
+            .filter_map(|fixture| fixture.result.as_ref()?.report.as_ref())
+            .flat_map(|report| &report.events)
+            .filter(|event| event.event_type == "Goal")
+            .filter_map(|event| event.secondary_player_id.as_deref()),
+    )
+}
+
+fn count_each<'a>(player_ids: impl Iterator<Item = &'a str>) -> HashMap<&'a str, u32> {
     let mut counts = HashMap::new();
-
-    for fixture in fixtures {
-        let Some(result) = fixture.result.as_ref() else {
-            continue;
-        };
-
-        for scorer in result.home_scorers.iter().chain(result.away_scorers.iter()) {
-            *counts.entry(scorer.player_id.clone()).or_insert(0) += 1;
-        }
+    for player_id in player_ids {
+        *counts.entry(player_id).or_insert(0) += 1;
     }
-
     counts
 }
 
@@ -363,8 +358,13 @@ mod tests {
     use super::*;
     use crate::clock::GameClock;
     use domain::date::Day;
-    use domain::league::{FixtureCompetition, League, MatchResult};
+    use domain::league::{
+        CompactMatchEvent, CompactMatchReport, FixtureCompetition, GoalEvent, League, MatchResult,
+    };
     use domain::manager::Manager;
+    use domain::player::{PlayerSeasonStats, Position};
+
+    use crate::test_support::rated_player;
 
     fn game_with(fixtures: Vec<Fixture>) -> Game {
         let manager = Manager::new(
@@ -488,5 +488,65 @@ mod tests {
         ]);
         let summary = build_round_summary(&game, &round(&game, "2033-03-08", 5)).unwrap();
         assert_eq!(ids(&summary), vec!["f1"]);
+    }
+
+    fn scorer(id: &str, [goals, assists, minutes_played]: [u32; 3]) -> Player {
+        let mut player = rated_player(id, "a", Position::Forward, 60);
+        player.league_stats_by_competition.insert(
+            "league".into(),
+            PlayerSeasonStats {
+                goals,
+                assists,
+                minutes_played,
+                ..Default::default()
+            },
+        );
+        player
+    }
+
+    /// Given three players on five goals, after a round in which Zico scored his fifth from Moran's
+    ///       first assist, and Abel has played more than Zico and less than Moran
+    /// When the summary is built
+    /// Then Moran leads by his assist and Zico is ahead of Abel by his minutes. Before the round Abel
+    ///      led Moran, who had no assist yet, by his minutes, and Zico had a goal less
+    #[test]
+    fn scorers_level_on_goals_are_ranked_by_assists_then_minutes() {
+        let mut played = fixture("f1", 5, "2033-03-08", "a", "b", true);
+        let result = played.result.as_mut().unwrap();
+        result.home_scorers = vec![GoalEvent {
+            player_id: "Zico".into(),
+            minute: 9,
+        }];
+        result.report = Some(CompactMatchReport {
+            events: vec![CompactMatchEvent {
+                minute: 9,
+                event_type: "Goal".into(),
+                side: "Home".into(),
+                player_id: Some("Zico".into()),
+                secondary_player_id: Some("Moran".into()),
+            }],
+            ..Default::default()
+        });
+        let mut game = game_with(vec![played]);
+        game.players = vec![
+            scorer("Zico", [5, 0, 400]),
+            scorer("Abel", [5, 0, 450]),
+            scorer("Moran", [5, 1, 900]),
+        ];
+
+        let summary = build_round_summary(&game, &round(&game, "2033-03-08", 5)).unwrap();
+
+        let ranks: Vec<(&str, u32, u32)> = summary
+            .top_scorer_delta
+            .iter()
+            .map(|scorer| {
+                (
+                    scorer.player_id.as_str(),
+                    scorer.previous_rank,
+                    scorer.current_rank,
+                )
+            })
+            .collect();
+        assert_eq!(ranks, [("Moran", 2, 1), ("Zico", 3, 2), ("Abel", 1, 3)]);
     }
 }

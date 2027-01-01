@@ -406,9 +406,9 @@ fn missed_matches_of_two_matchdays_cost_the_awards() {
     assert_eq!(top_scorer, None);
 }
 
-/// The top scorer of the Brazilian league, its two scorers level on 20 goals and in the roster in
-/// this order, after a save and reload between the rollover that retires the veteran and the
-/// league's end.
+/// The player with the most appearances in the Brazilian league, its two players level on 20 and in
+/// the roster in this order, which settles that tie, after a save and reload between the rollover
+/// that retires the veteran and the league's end.
 fn top_of_a_tie_after_reloading(roster: [(&str, &str, &str); 2]) -> String {
     let mut game = spring_career();
     game.players = roster
@@ -429,8 +429,8 @@ fn top_of_a_tie_after_reloading(roster: [(&str, &str, &str); 2]) -> String {
     process_end_of_season(&mut loaded);
 
     let record = loaded.world_history.league_season_awards("bra", 2030);
-    let winner = record.and_then(|record| record.golden_boot.as_ref());
-    winner.expect("a top scorer").player_id.clone()
+    let winner = record.and_then(|record| record.most_appearances.as_ref());
+    winner.expect("a player with the most").player_id.clone()
 }
 
 const VETERAN: (&str, &str, &str) = ("veteran", "bra-a", "1980-01-01");
