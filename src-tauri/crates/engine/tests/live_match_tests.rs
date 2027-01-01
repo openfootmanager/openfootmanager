@@ -1792,7 +1792,10 @@ fn sent_off_players_tracked() {
             false,
         );
         let mut rng = seeded_rng(seed);
-        run_to_finish(&mut state, &mut rng);
+        // Only to the first red card: with this many, a keeper sent off would end the match.
+        while !state.is_finished() && state.snapshot().sent_off.is_empty() {
+            state.step_minute(&mut rng).unwrap();
+        }
 
         let snap = state.snapshot();
         let has_red = snap
@@ -2424,7 +2427,15 @@ fn home_penalty_takers(
         let mut state = make_live_match(false);
         prepare(&mut state);
         let mut rng = seeded_rng(seed);
-        let results = run_to_finish(&mut state, &mut rng);
+        let mut results = Vec::new();
+        // A side whose keeper is sent off plays no further, and its seed is left out below.
+        while let Ok(result) = state.step_minute(&mut rng) {
+            let done = result.is_finished;
+            results.push(result);
+            if done {
+                break;
+            }
+        }
         let referee_sent_someone_off = state
             .snapshot()
             .sent_off

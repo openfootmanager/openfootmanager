@@ -3087,6 +3087,7 @@
         "notYourSide": "Você só pode dar ordens ao seu próprio time.",
         "shootoutOrderNotEligible": "A ordem dos cobradores deve incluir uma única vez cada um dos seus jogadores disponíveis.",
         "playerNotOnPitch": "O jogador não está em campo",
+        "noKeeper": "Um dos times não tem goleiro em campo. A partida continua quando alguém for para o gol.",
         "keeperAlreadyOn": "Já há um goleiro em campo",
         "playerAlreadySubstitutedOff": "Esse jogador já foi substituído",
         "playerNotOnBench": "O jogador não está no banco",

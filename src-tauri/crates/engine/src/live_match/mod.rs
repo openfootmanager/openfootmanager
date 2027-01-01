@@ -416,8 +416,20 @@ impl LiveMatchState {
     }
 
     /// Step one minute forward. Returns the events that occurred, or the key of why the minute
-    /// cannot be played, with the match as it was.
+    /// cannot be played, with the match as it was: no play goes on, and no shootout kick is taken,
+    /// while a side has nobody in goal.
     pub fn step_minute<R: Rng>(&mut self, rng: &mut R) -> Result<MinuteResult, String> {
+        let ball_in_play = matches!(
+            self.phase,
+            MatchPhase::FirstHalf
+                | MatchPhase::SecondHalf
+                | MatchPhase::ExtraTimeFirstHalf
+                | MatchPhase::ExtraTimeSecondHalf
+                | MatchPhase::PenaltyShootout
+        );
+        if ball_in_play && !self.both_goals_are_kept() {
+            return Err("be.error.liveMatch.noKeeper".into());
+        }
         let mut result = self.play_phase(rng);
         if !self.unreported_events.is_empty() {
             let mut events = std::mem::take(&mut self.unreported_events);

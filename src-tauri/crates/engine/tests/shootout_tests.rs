@@ -421,21 +421,17 @@ fn a_substitution_during_the_shootout_is_refused() {
 
 /// Given a side with nobody left on the pitch at the final whistle,
 /// When the shootout comes,
-/// Then the other side still kicks in its order: a side with nobody cannot hold the other to
-/// nobody.
+/// Then no kick is taken: nobody is in goal to face the first.
 #[test]
-fn a_side_still_kicks_in_order_when_the_other_has_nobody_left() {
+fn no_kick_is_taken_at_a_goal_with_nobody_left_to_keep_it() {
     let whole_away_side_off = send_off(&[
         "a_gk", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "a10",
     ]);
-    let home_order = ids(&[
-        "h4", "h6", "h2", "h1", "h5", "h3", "h8", "h10", "h9", "h7", "h_gk",
-    ]);
-    let shootouts = shootouts(&nothing, &whole_away_side_off);
-    assert!(!shootouts.is_empty(), "some seed reaches a shootout");
-    for kickers in shootouts {
-        assert_follows(&kickers.home, &home_order);
-    }
+    let (mut state, mut rng) = first_shootout(&whole_away_side_off);
+    assert_eq!(
+        state.step_minute(&mut rng).err().as_deref(),
+        Some("be.error.liveMatch.noKeeper")
+    );
 }
 
 /// Given a level match at half-time of extra time, with a substitute on the bench,

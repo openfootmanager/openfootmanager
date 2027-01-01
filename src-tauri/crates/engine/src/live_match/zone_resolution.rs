@@ -345,6 +345,10 @@ impl LiveMatchState {
         if self.box_foul_stops_shot(minute, att_side, &mut events, rng) {
             return events;
         }
+        // The foul may have cost the side its goalkeeper.
+        if self.keeper_on_the_pitch(def_side).is_none() {
+            return events;
+        }
         let squad = &self.team_ref(att_side).players;
         let shooter =
             pick_shooter(squad, &self.off_the_pitch, rng).unwrap_or_else(PlayerSnap::nobody);

@@ -3087,6 +3087,7 @@
         "notYourSide": "Solo puedes dar órdenes a tu propio equipo.",
         "shootoutOrderNotEligible": "El orden de lanzamiento debe incluir una sola vez a cada uno de tus jugadores disponibles.",
         "playerNotOnPitch": "El jugador no está en el campo",
+        "noKeeper": "Un equipo no tiene portero en el campo. El partido seguirá cuando alguien se ponga en la portería.",
         "keeperAlreadyOn": "Ya hay un portero en el campo",
         "playerAlreadySubstitutedOff": "Ese jugador ya fue sustituido",
         "playerNotOnBench": "El jugador no está en el banquillo",

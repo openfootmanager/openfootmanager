@@ -170,7 +170,7 @@ impl LiveMatchState {
         }
 
         for side in [Side::Home, Side::Away] {
-            if let Some(id) = self.goalkeeper_in_goal(side).map(|p| p.id.clone()) {
+            if let Some(id) = self.keeper_on_the_pitch(side).map(|p| p.id.clone()) {
                 *self.minutes_in_goal.entry(id).or_default() += 1;
             }
         }
@@ -182,6 +182,10 @@ impl LiveMatchState {
         let mut minute_events = Vec::new();
         let actions = rng.random_range(1..=3u8);
         for _ in 0..actions {
+            // A goalkeeper sent off stops play until somebody is in goal.
+            if !self.both_goals_are_kept() {
+                break;
+            }
             let new_events = self.resolve_action(minute, rng);
             minute_events.extend(new_events);
         }

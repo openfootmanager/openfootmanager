@@ -5,7 +5,7 @@ use crate::shared::{
     PlayStylePhase, PlayerSnap, condition_factor, forward_press_factor, home_mod,
     play_style_modifier, role_fatigue, tactics_pressing_fatigue, tactics_pressing_press,
 };
-use crate::types::{PlayerData, Position, Side, TeamData};
+use crate::types::{Position, Side, TeamData};
 
 /// The ground each missing player adds to what the rest of a side must cover when it defends.
 const SHORT_HANDED_COST: f64 = 0.7;
@@ -86,12 +86,6 @@ impl LiveMatchState {
             .unwrap_or_else(PlayerSnap::nobody)
     }
 
-    /// Who stands in goal for `side` right now: its goalkeeper, or with none left on the pitch
-    /// the first player who is, who keeps his own attributes but plays out of position.
-    pub(super) fn goalkeeper_in_goal(&self, side: Side) -> Option<&PlayerData> {
-        crate::shared::goalkeeper_in_goal(&self.team_ref(side).players, &self.off_the_pitch)
-    }
-
     /// The goalkeeper a shot or a penalty against `side` meets.
     pub(super) fn goalkeeper_facing<R: Rng>(&self, side: Side, rng: &mut R) -> PlayerSnap {
         // There is one goalkeeper to choose from. The draw is kept because every later draw of a
@@ -101,20 +95,13 @@ impl LiveMatchState {
     }
 
     pub(super) fn pick_goalkeeper(&self, side: Side) -> PlayerSnap {
-        match self.goalkeeper_in_goal(side) {
+        match self.keeper_on_the_pitch(side) {
             Some(keeper) if self.is_a_stand_in(&keeper.id) => PlayerSnap::standing_in(keeper),
-            Some(keeper) if keeper.position == Position::Goalkeeper => PlayerSnap::from(keeper),
-            Some(outfielder) => PlayerSnap::playing_in(outfielder, Position::Goalkeeper),
-            // Everyone is sent off, or there is nobody at all. `create_live_match`
-            // refuses a side with no players, so the latter should not reach here —
-            // but a blank name in an event is a bug worth reporting, and indexing
-            // an empty squad is a window that stops responding.
-            None => self
-                .team_ref(side)
-                .players
-                .first()
-                .map(|p| PlayerSnap::playing_in(p, Position::Goalkeeper))
-                .unwrap_or_else(PlayerSnap::nobody),
+            Some(keeper) => PlayerSnap::from(keeper),
+            // `step_minute` plays nothing while a goal is empty, so no shot reaches here. A
+            // blank name in an event is a bug worth reporting; a panic is a window that stops
+            // responding.
+            None => PlayerSnap::nobody(),
         }
     }
 

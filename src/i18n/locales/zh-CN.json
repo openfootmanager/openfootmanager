@@ -3087,6 +3087,7 @@
         "notYourSide": "你只能向本队下达指令。",
         "shootoutOrderNotEligible": "罚球顺序必须包含你每一名可以罚球的球员，且每人仅出现一次。",
         "playerNotOnPitch": "球员不在场上",
+        "noKeeper": "有一支球队场上没有门将。有人站到门前后，比赛才会继续。",
         "keeperAlreadyOn": "场上已经有门将了",
         "playerAlreadySubstitutedOff": "该球员已经被换下",
         "playerNotOnBench": "球员不在替补席上",

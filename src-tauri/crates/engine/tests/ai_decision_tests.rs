@@ -578,11 +578,7 @@ fn no_instruction_from_the_touchline_breaks_the_ration() {
 // ---------------------------------------------------------------------------
 
 /// A dismissed goalkeeper is the one substitution no manager has to think
-/// about, and the AI had no branch for it at all: the fatigue search skips
-/// goalkeepers by design, and the chasing and lead-protecting branches are
-/// about outfield shape. A side played the rest of the match with
-/// `pick_goalkeeper` falling through to "the first player who is still on the
-/// pitch" — a centre-half in goal, for forty-five minutes, every time.
+/// about: the match does not go on until somebody is in goal.
 #[test]
 fn a_side_whose_goalkeeper_is_sent_off_puts_another_one_in_goal() {
     let mut state = LiveMatchState::new(
@@ -601,14 +597,10 @@ fn a_side_whose_goalkeeper_is_sent_off_puts_another_one_in_goal() {
     state.step_minute(&mut rng).unwrap();
     state.test_send_off("home_gk");
 
-    for _ in 0..10 {
-        if state.step_minute(&mut rng).unwrap().is_finished {
-            break;
-        }
-        for cmd in ai_decide(&state, Side::Home, &manager, &mut rng) {
-            let _ = state.apply_command(cmd);
-        }
+    for cmd in ai_decide(&state, Side::Home, &manager, &mut rng) {
+        let _ = state.apply_command(cmd);
     }
+    state.step_minute(&mut rng).unwrap();
 
     let snapshot = state.snapshot();
     let keeper = snapshot
@@ -619,8 +611,8 @@ fn a_side_whose_goalkeeper_is_sent_off_puts_another_one_in_goal() {
 
     assert!(
         keeper.is_some(),
-        "ten minutes after the goalkeeper was sent off, with a goalkeeper on the \
-         bench and five substitutions unused, there is still nobody in goal: {:?}",
+        "after the goalkeeper was sent off, with a goalkeeper on the bench and \
+         five substitutions unused, there is nobody in goal: {:?}",
         snapshot
             .home_team
             .players

@@ -3122,6 +3122,7 @@
         "notYourSide": "Pokyny lze dávat jen vlastnímu týmu.",
         "shootoutOrderNotEligible": "Pořadí exekutorů musí obsahovat každého hráče, který smí kopat, právě jednou.",
         "playerNotOnPitch": "Hráč není na hřišti",
+        "noKeeper": "Jeden z týmů nemá na hřišti brankáře. Hra bude pokračovat, až se někdo postaví do branky.",
         "keeperAlreadyOn": "V brance už brankář je",
         "playerAlreadySubstitutedOff": "Hráč již byl vystřídán",
         "playerNotOnBench": "Hráč není na lavički",

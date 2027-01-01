@@ -19,6 +19,12 @@ impl LiveMatchState {
         })
     }
 
+    pub(super) fn both_goals_are_kept(&self) -> bool {
+        [Side::Home, Side::Away]
+            .into_iter()
+            .all(|side| self.keeper_on_the_pitch(side).is_some())
+    }
+
     /// Put an outfielder on the pitch in goal, with the attributes he has. He changes places with
     /// the keeper who left: he takes the keeper's slot, and the gap is in the line he came from.
     pub(super) fn put_in_goal(&mut self, side: Side, player_id: &str) -> Result<(), String> {
@@ -147,9 +153,13 @@ pub(super) fn as_he_was<'a>(moved: &'a [PlayerData], player: &'a PlayerData) -> 
 
 #[cfg(test)]
 mod tests {
-    use crate::live_match::{LiveMatchState, MatchCommand};
+    use rand::SeedableRng;
+    use rand::rngs::{StdRng, Xoshiro256PlusPlus};
+
+    use crate::event::EventType;
+    use crate::live_match::{LiveMatchState, MatchCommand, MatchPhase};
     use crate::test_support::{full_side, keeper_match_config, player};
-    use crate::types::{PlayerRole, Position, Side};
+    use crate::types::{MatchConfig, PlayerRole, Position, Side, Zone};
 
     fn kick_off() -> LiveMatchState {
         LiveMatchState::new(
@@ -167,6 +177,149 @@ mod tests {
             side: Side::Home,
             player_id: player_id.into(),
         })
+    }
+
+    /// Given a side whose keeper is off, by a red card or injured, in play or in a shootout,
+    /// When the next minute is to be played,
+    /// Then it is refused, with the clock, the events and the dice as they were; and once somebody
+    ///      is in goal it is played.
+    #[test]
+    fn no_minute_is_played_without_a_goalkeeper() {
+        for phase in [MatchPhase::FirstHalf, MatchPhase::PenaltyShootout] {
+            for injured in [false, true] {
+                let mut state = kick_off();
+                let mut rng = Xoshiro256PlusPlus::seed_from_u64(1843);
+                state.step_minute(&mut rng).unwrap();
+                state.step_minute(&mut rng).unwrap();
+                state.test_set_phase(phase);
+                state.begin_penalty_shootout();
+                if injured {
+                    state.take_off_injured(Side::Home, "h_gk");
+                } else {
+                    state.test_send_off("h_gk");
+                }
+                let before = (state.minute(), state.events.len(), rng.clone());
+
+                let refused = state.step_minute(&mut rng);
+
+                assert_eq!(
+                    refused.err().as_deref(),
+                    Some("be.error.liveMatch.noKeeper"),
+                    "{phase:?}"
+                );
+                assert_eq!((state.minute(), state.events.len(), rng.clone()), before);
+                assert_eq!(state.phase(), phase);
+                put_in_goal(&mut state, "h_def0").unwrap();
+                assert!(state.step_minute(&mut rng).is_ok());
+            }
+        }
+    }
+
+    /// Given a side whose keeper is off at half-time,
+    /// When the second half is kicked off and its first minute is to be played,
+    /// Then the restart is allowed, as no ball is played in it, and the minute is refused.
+    #[test]
+    fn an_interval_may_pass_without_a_goalkeeper() {
+        let mut state = kick_off();
+        let mut rng = StdRng::seed_from_u64(1843);
+        state.test_set_phase(MatchPhase::HalfTime);
+        state.test_send_off("h_gk");
+
+        assert!(state.step_minute(&mut rng).is_ok());
+        assert_eq!(state.phase(), MatchPhase::SecondHalf);
+        assert!(state.step_minute(&mut rng).is_err());
+    }
+
+    /// Every foul is a red card, and none gives a penalty.
+    fn every_foul_a_red_card() -> MatchConfig {
+        MatchConfig {
+            foul_probability: 10.0,
+            yellow_card_probability: 10.0,
+            red_card_probability: 1.0,
+            penalty_probability: 0.0,
+            injury_probability: 0.0,
+            ..MatchConfig::default()
+        }
+    }
+
+    /// A match whose away side has its keeper and two forwards, so that the keeper is often the
+    /// one who tackles, and fouls.
+    fn keeper_among_the_tacklers() -> LiveMatchState {
+        let mut away = full_side("a");
+        away.players
+            .retain(|player| matches!(player.position, Position::Goalkeeper | Position::Forward));
+        LiveMatchState::new(
+            full_side("h"),
+            away,
+            every_foul_a_red_card(),
+            vec![],
+            vec![],
+            false,
+        )
+    }
+
+    /// Given a keeper sent off in the middle of a minute, over many matches,
+    /// When the rest of that minute is played,
+    /// Then nothing more happens in it: no shot meets an outfielder nobody put in goal, and the
+    ///      next minute is refused.
+    #[test]
+    fn a_minute_ends_when_a_goalkeeper_is_sent_off() {
+        let mut dismissals = 0;
+        for seed in 0..200 {
+            let mut state = keeper_among_the_tacklers();
+            let mut rng = StdRng::seed_from_u64(seed);
+            while let Ok(minute) = state.step_minute(&mut rng) {
+                if state.is_on_the_pitch(Side::Away, "a_gk") {
+                    if minute.is_finished {
+                        break;
+                    }
+                    continue;
+                }
+                let after_the_card: Vec<EventType> = minute
+                    .events
+                    .iter()
+                    .skip_while(|event| {
+                        event.player_id.as_deref() != Some("a_gk")
+                            || event.event_type != EventType::RedCard
+                    })
+                    .skip(1)
+                    .map(|event| event.event_type.clone())
+                    .filter(|event| !matches!(event, EventType::HalfTime | EventType::FullTime))
+                    .collect();
+                assert!(after_the_card.is_empty(), "seed {seed}: {after_the_card:?}");
+                dismissals += 1;
+                if state.phase() == MatchPhase::FirstHalf {
+                    assert!(state.step_minute(&mut rng).is_err());
+                }
+                break;
+            }
+        }
+        assert!(dismissals > 100, "only {dismissals} keepers were sent off");
+    }
+
+    /// Given a keeper sent off for a foul in his own box that gives no penalty,
+    /// When the attack he stopped would end in a shot,
+    /// Then there is no shot: nobody is in goal to face it.
+    #[test]
+    fn no_shot_is_taken_at_an_empty_goal_after_a_foul_in_the_box() {
+        let mut dismissals = 0;
+        for seed in 0..1000 {
+            let mut state = keeper_among_the_tacklers();
+            state.test_send_off("a_fwd0");
+            state.test_send_off("a_fwd1");
+            state.possession = Side::Home;
+            state.ball_zone = Zone::attacking_box(Side::Home);
+            let mut rng = StdRng::seed_from_u64(seed);
+
+            let events = state.resolve_action(10, &mut rng);
+
+            if !state.is_on_the_pitch(Side::Away, "a_gk") {
+                let last = events.last().map(|event| event.event_type.clone());
+                assert_eq!(last, Some(EventType::RedCard), "seed {seed}");
+                dismissals += 1;
+            }
+        }
+        assert!(dismissals > 10, "only {dismissals} keepers were sent off");
     }
 
     /// Given a side whose keeper is off, by a red card or injured, and a midfielder on a midfield

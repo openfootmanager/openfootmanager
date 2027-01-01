@@ -3087,6 +3087,7 @@
         "notYourSide": "Só podes dar ordens à tua própria equipa.",
         "shootoutOrderNotEligible": "A ordem dos marcadores tem de incluir uma única vez cada um dos teus jogadores disponíveis.",
         "playerNotOnPitch": "O jogador não está em campo",
+        "noKeeper": "Uma das equipas não tem guarda-redes em campo. O jogo continua quando alguém for para a baliza.",
         "keeperAlreadyOn": "Já há um guarda-redes em campo",
         "playerAlreadySubstitutedOff": "Esse jogador já foi substituído",
         "playerNotOnBench": "O jogador não está no banco",
