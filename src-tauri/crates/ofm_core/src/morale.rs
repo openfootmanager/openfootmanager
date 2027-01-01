@@ -2,7 +2,7 @@
 
 use crate::game::Game;
 use crate::training::TrainingScope;
-use chrono::{Datelike, NaiveDate, Weekday};
+use domain::date::Day;
 use domain::league::FixtureStatus;
 use domain::player::Player;
 use std::collections::HashSet;
@@ -47,8 +47,8 @@ pub fn apply_morale_change(morale: u8, delta: i16) -> u8 {
 /// month, so a squad starts the new season somewhat calmer than it ended the old one but keeps
 /// most of what it built up.
 pub(crate) fn settle_morale_weekly(game: &mut Game, scope: TrainingScope<'_>) {
-    let monday = game.clock.current_date.date_naive();
-    if monday.weekday() != Weekday::Mon {
+    let monday = game.clock.today();
+    if monday.weekday_from_monday() != 0 {
         return;
     }
     let first_of_the_month = monday.day() <= 7;
@@ -69,9 +69,9 @@ pub(crate) fn settle_morale_weekly(game: &mut Game, scope: TrainingScope<'_>) {
 
 /// The clubs that played for something in the seven days that end on `monday`. A renewed
 /// competition's fixtures are in the archive, so the editions finished in that week count too.
-fn clubs_that_played_in_the_week_to(game: &Game, monday: NaiveDate) -> HashSet<String> {
-    let today = monday.to_string();
-    let a_week_ago = (monday - chrono::Duration::days(7)).to_string();
+fn clubs_that_played_in_the_week_to(game: &Game, monday: Day) -> HashSet<String> {
+    let today = monday.to_iso();
+    let a_week_ago = monday.add_days(-7).to_iso();
     let archived = game
         .edition_archive
         .iter()

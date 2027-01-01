@@ -18,6 +18,7 @@ use crate::random_events;
 use crate::scouting;
 use crate::training::{self, TrainingScope};
 use crate::transfers;
+use domain::date::Day;
 use domain::league::FixtureStatus;
 use domain::stats::StatsState;
 use log::{debug, info};
@@ -290,9 +291,9 @@ where
     F: FnMut(StatsState),
 {
     let shown_fixtures = calendar_sweep::take_shown_at_day_start(game, today);
-    if let Ok(day) = chrono::NaiveDate::parse_from_str(today, "%Y-%m-%d") {
-        crate::national_team::settle_tournaments(game, day.into());
-        crate::national_team::settle_for_replay(game, day.into());
+    if let Some(day) = Day::parse_lenient(today) {
+        crate::national_team::settle_tournaments(game, day);
+        crate::national_team::settle_for_replay(game, day);
     }
     calendar_sweep::prepare_calendar(game, today, &shown_fixtures);
     play_club_matches_due(game, today, SquadsAtKickOff::MadeReady, on_capture);
@@ -301,8 +302,8 @@ where
     // Both self-filter by date, so they are no-ops on other days.
     crate::national_team::process_national_team_fixtures_due(game, today);
     crate::national_tournament::process_fixtures_due(game, today);
-    if let Some(tomorrow) = game.clock.current_date.date_naive().succ_opt() {
-        crate::national_team::settle_friendlies(game, tomorrow.into());
+    if let Some(tomorrow) = game.clock.today().next_day() {
+        crate::national_team::settle_friendlies(game, tomorrow);
     }
 
     // A cup whose last tie was played today starts its next edition, so the sweep below settles
@@ -433,8 +434,8 @@ mod tests {
             .min()
             .expect("a scheduled edition");
         game.competitions.push(league);
-        let opening = chrono::NaiveDate::parse_from_str(&opening_day, "%Y-%m-%d").unwrap();
-        game.clock = GameClock::new(opening.and_hms_opt(12, 0, 0).unwrap().and_utc());
+        let opening = Day::parse_lenient(&opening_day).unwrap();
+        game.clock = GameClock::at(opening.noon());
         assert!(game.board.forecasts.is_empty() && game.board.mandates.is_empty());
         game
     }
@@ -490,8 +491,8 @@ mod tests {
             .map(|fixture| fixture.date[..10].to_string())
             .max()
             .expect("a scheduled edition");
-        let last = chrono::NaiveDate::parse_from_str(&last_day, "%Y-%m-%d").unwrap();
-        game.clock = GameClock::new(last.and_hms_opt(12, 0, 0).unwrap().and_utc());
+        let last = Day::parse_lenient(&last_day).unwrap();
+        game.clock = GameClock::at(last.noon());
         assert!(game.board.stints[0].reviews.is_empty());
 
         super::process_day(&mut game);
@@ -835,8 +836,8 @@ mod tests {
     const LOANEE: &str = "b-p9";
 
     /// Lends one of "b"'s players to `borrower` until `days_ahead` days from today.
-    fn lend(game: &mut Game, player_id: &str, borrower: &str, days_ahead: u64) {
-        let end = game.clock.current_date.date_naive() + chrono::Days::new(days_ahead);
+    fn lend(game: &mut Game, player_id: &str, borrower: &str, days_ahead: i64) {
+        let end = game.clock.today().add_days(days_ahead);
         let loanee = game
             .players
             .iter_mut()
@@ -847,7 +848,7 @@ mod tests {
             parent_team_id: "b".to_string(),
             loan_team_id: borrower.to_string(),
             start_date: "2026-07-01".to_string(),
-            end_date: end.format("%Y-%m-%d").to_string(),
+            end_date: end.to_iso(),
             wage_contribution_pct: 100,
             buy_option_fee: None,
             loan_start_minutes: 0,
@@ -857,7 +858,7 @@ mod tests {
         });
     }
 
-    fn with_a_loan_ending(days_ahead: u64) -> Game {
+    fn with_a_loan_ending(days_ahead: i64) -> Game {
         let mut game = an_old_save_on_the_editions_opening_day();
         lend(&mut game, LOANEE, "a", days_ahead);
         game

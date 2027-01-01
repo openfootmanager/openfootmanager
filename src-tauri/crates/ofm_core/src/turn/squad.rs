@@ -591,13 +591,9 @@ pub(crate) fn clubs_with_a_match_soon(game: &Game) -> HashSet<String> {
 fn fixtures_due_soon(game: &Game) -> impl Iterator<Item = &domain::league::Fixture> {
     use domain::league::FixtureStatus;
 
-    let today = game.clock.current_date;
+    let today = game.clock.today();
     let soon: Vec<String> = (1..=CONGESTED_WITHIN_DAYS)
-        .map(|days| {
-            (today + chrono::Duration::days(days))
-                .format("%Y-%m-%d")
-                .to_string()
-        })
+        .map(|days| today.add_days(days).to_iso())
         .collect();
     let (first_day, last_day) = (soon[0].clone(), soon[soon.len() - 1].clone());
     // Both collections, not the usual "competitions, else the legacy slot". A

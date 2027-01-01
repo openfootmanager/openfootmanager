@@ -596,18 +596,16 @@ fn a_congested_run_does_not_make_a_manager_field_a_much_weaker_player() {
 /// A world where `club` has fixtures on the given days from the clock's today.
 fn game_with_fixtures_on(days_from_today: &[i64]) -> Game {
     use crate::clock::GameClock;
-    use chrono::{Duration, TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League};
     use domain::manager::Manager;
 
-    let today = Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap();
+    let today = Day::from_ymd(2026, 8, 1).unwrap();
     let fixtures = days_from_today
         .iter()
         .map(|days| Fixture {
             id: format!("f{days}"),
-            date: (today + Duration::days(*days))
-                .format("%Y-%m-%d")
-                .to_string(),
+            date: today.add_days(*days).to_iso(),
             home_team_id: "club".to_string(),
             away_team_id: "rival".to_string(),
             competition: FixtureCompetition::League,
@@ -624,7 +622,7 @@ fn game_with_fixtures_on(days_from_today: &[i64]) -> Game {
         "England".to_string(),
     );
     let mut game = Game::new(
-        GameClock::new(today),
+        GameClock::at(today.noon()),
         manager,
         vec![],
         vec![],
