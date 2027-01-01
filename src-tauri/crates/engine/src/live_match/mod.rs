@@ -3,6 +3,7 @@ mod helpers;
 mod observation;
 mod off_the_pitch;
 mod penalty;
+mod short_side;
 mod simulation;
 mod snapshot;
 mod substitution;
@@ -13,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 
 pub(crate) use observation::AiObservation;
+pub use short_side::{MIN_PLAYERS_ON_THE_PITCH, awarded_score};
 pub use substitution::SubstituteArrival;
 
 use goalkeeper::as_he_was;
@@ -417,7 +419,7 @@ impl LiveMatchState {
 
     /// Step one minute forward. Returns the events that occurred, or the key of why the minute
     /// cannot be played, with the match as it was: no play goes on, and no shootout kick is taken,
-    /// while a side has nobody in goal.
+    /// while a side has nobody in goal. A side too short to play on ends the match instead.
     pub fn step_minute<R: Rng>(&mut self, rng: &mut R) -> Result<MinuteResult, String> {
         let ball_in_play = matches!(
             self.phase,
@@ -427,10 +429,13 @@ impl LiveMatchState {
                 | MatchPhase::ExtraTimeSecondHalf
                 | MatchPhase::PenaltyShootout
         );
-        if ball_in_play && !self.both_goals_are_kept() {
-            return Err("be.error.liveMatch.noKeeper".into());
-        }
-        let mut result = self.play_phase(rng);
+        let mut result = match self.abandon_for_a_short_side() {
+            Some(abandoned) => abandoned,
+            None if ball_in_play && !self.both_goals_are_kept() => {
+                return Err("be.error.liveMatch.noKeeper".into());
+            }
+            None => self.play_phase(rng),
+        };
         if !self.unreported_events.is_empty() {
             let mut events = std::mem::take(&mut self.unreported_events);
             events.append(&mut result.events);

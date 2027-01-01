@@ -2536,28 +2536,32 @@ fn with_no_forward_on_the_pitch_a_midfielder_takes_the_penalty() {
     );
 }
 
-/// Given a side with only its goalkeeper and defenders left on the pitch,
+/// Given a side with only its goalkeeper and six defenders left on the pitch,
 /// When it is awarded penalties,
 /// Then a defender takes each one, never the goalkeeper.
 #[test]
 fn with_only_defenders_and_the_keeper_left_a_defender_takes_the_penalty() {
-    let gone = [
-        "home_fwd1",
-        "home_fwd2",
-        "home_mid1",
-        "home_mid2",
-        "home_mid3",
-        "home_mid4",
-    ];
+    let mut six_at_the_back = make_live_match(false);
+    change_home_formation(&mut six_at_the_back, "6-2-2");
+    let (defenders, others): (Vec<_>, Vec<_>) = home_lines(&six_at_the_back)
+        .into_iter()
+        .filter(|(_, line)| *line != Position::Goalkeeper)
+        .map(|(id, line)| (id, line == Position::Defender))
+        .partition(|(_, defends)| *defends);
+    let gone: Vec<&str> = others.iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!((defenders.len(), gone.len()), (6, 4));
     let attackers_off = |state: &mut LiveMatchState| {
-        for player in gone {
+        change_home_formation(state, "6-2-2");
+        for player in &gone {
             state.test_send_off(player);
         }
     };
     let takers = home_penalty_takers(&attackers_off, &gone);
     assert!(takers.len() >= 10, "only {} home penalties", takers.len());
     assert!(
-        takers.iter().all(|taker| taker.starts_with("home_def")),
+        takers
+            .iter()
+            .all(|taker| defenders.iter().any(|(id, _)| id == taker)),
         "{takers:?}"
     );
 }

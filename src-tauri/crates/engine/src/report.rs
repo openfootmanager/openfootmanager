@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 use crate::event::{EventType, MatchEvent};
+use crate::live_match::awarded_score;
 use crate::types::{Side, Zone};
 
 // ---------------------------------------------------------------------------
@@ -162,6 +163,8 @@ pub struct GoalDetail {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MatchReport {
+    /// The result, which is the awarded one when the match was abandoned. What was scored on the
+    /// pitch is `goals` and each side's `TeamStats::goals`.
     pub home_goals: u8,
     pub away_goals: u8,
     pub home_stats: TeamStats,
@@ -374,9 +377,20 @@ impl MatchReport {
             50.0
         };
 
+        let fell_short = |side: Side| {
+            events
+                .iter()
+                .any(|event| event.event_type == EventType::MatchAbandoned && event.side == side)
+        };
+        let (home_goals, away_goals) = awarded_score(
+            (home_stats.goals, away_stats.goals),
+            fell_short(Side::Home),
+            fell_short(Side::Away),
+        );
+
         Self {
-            home_goals: home_stats.goals,
-            away_goals: away_stats.goals,
+            home_goals,
+            away_goals,
             home_stats,
             away_stats,
             events,

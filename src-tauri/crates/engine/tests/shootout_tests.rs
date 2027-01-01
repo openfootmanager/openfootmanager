@@ -419,15 +419,16 @@ fn a_substitution_during_the_shootout_is_refused() {
     assert_follows(&play_out(state, rng).home, &home_order);
 }
 
-/// Given a side with nobody left on the pitch at the final whistle,
-/// When the shootout comes,
-/// Then no kick is taken: nobody is in goal to face the first.
+/// Given a shootout that has begun, and a side then left with nobody on the pitch,
+/// When the first kick is to be taken,
+/// Then it is not: nobody is in goal to face the first.
 #[test]
 fn no_kick_is_taken_at_a_goal_with_nobody_left_to_keep_it() {
     let whole_away_side_off = send_off(&[
         "a_gk", "a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8", "a9", "a10",
     ]);
-    let (mut state, mut rng) = first_shootout(&whole_away_side_off);
+    let (mut state, mut rng) = first_shootout(&nothing);
+    whole_away_side_off(&mut state);
     assert_eq!(
         state.step_minute(&mut rng).err().as_deref(),
         Some("be.error.liveMatch.noKeeper")
