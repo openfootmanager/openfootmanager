@@ -55,20 +55,37 @@ mod tests {
         )
     }
 
-    /// Given matches won by the home side, won by the away side and drawn, with no shootout
+    /// Given a match the home side won 2-1, with no shootout
     /// When each club is asked what the match came to
-    /// Then the side with more goals won, the other lost, and a level match is a draw for both
+    /// Then the home side won it and the away side lost it
     #[test]
-    fn goals_decide_a_match_without_a_shootout() {
-        let (win, draw, loss) = (
-            Some(MatchOutcome::Win),
-            Some(MatchOutcome::Draw),
-            Some(MatchOutcome::Loss),
+    fn the_home_side_wins_with_more_goals() {
+        assert_eq!(
+            for_both((2, 1), (None, None)),
+            (Some(MatchOutcome::Win), Some(MatchOutcome::Loss))
         );
+    }
 
-        assert_eq!(for_both((2, 1), (None, None)), (win, loss));
-        assert_eq!(for_both((0, 3), (None, None)), (loss, win));
-        assert_eq!(for_both((1, 1), (None, None)), (draw, draw));
+    /// Given a match the away side won 3-0, with no shootout
+    /// When each club is asked what the match came to
+    /// Then the away side won it and the home side lost it
+    #[test]
+    fn the_away_side_wins_with_more_goals() {
+        assert_eq!(
+            for_both((0, 3), (None, None)),
+            (Some(MatchOutcome::Loss), Some(MatchOutcome::Win))
+        );
+    }
+
+    /// Given a match level at 1-1, with no shootout
+    /// When each club is asked what the match came to
+    /// Then it is a draw for both
+    #[test]
+    fn a_level_match_without_a_shootout_is_a_draw() {
+        assert_eq!(
+            for_both((1, 1), (None, None)),
+            (Some(MatchOutcome::Draw), Some(MatchOutcome::Draw))
+        );
     }
 
     /// Given a tie level at 1-1 that the away side won 4-3 on penalties

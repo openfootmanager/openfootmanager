@@ -633,75 +633,134 @@ mod tests {
         }
     }
 
-    /// Given a friendly cup, as a bracket and as a table, a national cup, a World Cup, its
-    ///       qualifying, which is a table, and a league, each with no matches, with none of two
-    ///       played, with one of two played and with both played
-    /// When each is asked where its edition stands
-    /// Then it has not started, has not started, is running and is finished, the friendly cup too:
-    ///      a friendly cup whose final is played does not read as one still to come
-    #[test]
-    fn every_kind_of_competition_starts_runs_and_finishes() {
-        use CompetitionFormat::{GroupAndKnockout, Knockout, LeagueTable};
-        use CompetitionType as Kind;
-        use EditionStatus::{Finished, NotStarted, Running};
-        use FixtureCompetition as Match;
+    /// The edition has not started with no matches or with none played, runs with one of two played,
+    /// and is finished with both played.
+    fn assert_it_starts_runs_and_finishes(
+        kind: CompetitionType,
+        format: CompetitionFormat,
+        matches: FixtureCompetition,
+    ) {
         use FixtureStatus::{Completed, Scheduled};
-        for (kind, format, matches) in [
-            (Kind::FriendlyCup, Knockout, Match::FriendlyCup),
-            (Kind::FriendlyCup, LeagueTable, Match::FriendlyCup),
-            (Kind::Cup, Knockout, Match::Cup),
-            (
-                Kind::InternationalNation,
-                GroupAndKnockout,
-                Match::InternationalNation,
-            ),
-            (
-                Kind::InternationalNation,
-                LeagueTable,
-                Match::InternationalNation,
-            ),
-            (Kind::League, LeagueTable, Match::League),
-        ] {
-            let status = |statuses: &[FixtureStatus]| {
-                edition_status(&edition(
-                    kind.clone(),
-                    format.clone(),
-                    matches.clone(),
-                    statuses,
-                ))
-            };
-            let case = format!("{kind:?}, {format:?}");
-
-            assert_eq!(status(&[]), NotStarted, "{case}");
-            assert_eq!(status(&[Scheduled, Scheduled]), NotStarted, "{case}");
-            assert_eq!(status(&[Completed, Scheduled]), Running, "{case}");
-            assert_eq!(status(&[Completed, Completed]), Finished, "{case}");
-        }
-    }
-
-    /// Given a league whose clubs have played a friendly and none of their league matches, and one
-    ///       whose league matches are over with a friendly still to come
-    /// When each is asked where its edition stands
-    /// Then the first has not started and the second is finished: a friendly is no part of a table
-    #[test]
-    fn a_friendly_neither_starts_nor_holds_up_a_league() {
-        let with_a_friendly = |league_match: FixtureStatus, friendly: FixtureStatus| {
-            let mut league = edition(
-                CompetitionType::League,
-                CompetitionFormat::LeagueTable,
-                FixtureCompetition::League,
-                &[league_match, friendly],
-            );
-            league.fixtures[1].competition = FixtureCompetition::Friendly;
-            edition_status(&league)
+        let status = |statuses: &[FixtureStatus]| {
+            edition_status(&edition(
+                kind.clone(),
+                format.clone(),
+                matches.clone(),
+                statuses,
+            ))
         };
 
+        assert_eq!(status(&[]), EditionStatus::NotStarted);
+        assert_eq!(status(&[Scheduled, Scheduled]), EditionStatus::NotStarted);
+        assert_eq!(status(&[Completed, Scheduled]), EditionStatus::Running);
+        assert_eq!(status(&[Completed, Completed]), EditionStatus::Finished);
+    }
+
+    /// Given a friendly cup played as a bracket
+    /// When its matches are played one after the other
+    /// Then its edition has not started, then runs, then is finished
+    #[test]
+    fn a_friendly_cup_played_as_a_bracket_starts_runs_and_finishes() {
+        assert_it_starts_runs_and_finishes(
+            CompetitionType::FriendlyCup,
+            CompetitionFormat::Knockout,
+            FixtureCompetition::FriendlyCup,
+        );
+    }
+
+    /// Given a friendly cup played as a table
+    /// When its matches are played one after the other
+    /// Then its edition has not started, then runs, then is finished
+    #[test]
+    fn a_friendly_cup_played_as_a_table_starts_runs_and_finishes() {
+        assert_it_starts_runs_and_finishes(
+            CompetitionType::FriendlyCup,
+            CompetitionFormat::LeagueTable,
+            FixtureCompetition::FriendlyCup,
+        );
+    }
+
+    /// Given a national cup
+    /// When its matches are played one after the other
+    /// Then its edition has not started, then runs, then is finished
+    #[test]
+    fn a_national_cup_starts_runs_and_finishes() {
+        assert_it_starts_runs_and_finishes(
+            CompetitionType::Cup,
+            CompetitionFormat::Knockout,
+            FixtureCompetition::Cup,
+        );
+    }
+
+    /// Given a World Cup
+    /// When its matches are played one after the other
+    /// Then its edition has not started, then runs, then is finished
+    #[test]
+    fn a_world_cup_starts_runs_and_finishes() {
+        assert_it_starts_runs_and_finishes(
+            CompetitionType::InternationalNation,
+            CompetitionFormat::GroupAndKnockout,
+            FixtureCompetition::InternationalNation,
+        );
+    }
+
+    /// Given World Cup qualifying, which is a table
+    /// When its matches are played one after the other
+    /// Then its edition has not started, then runs, then is finished
+    #[test]
+    fn world_cup_qualifying_starts_runs_and_finishes() {
+        assert_it_starts_runs_and_finishes(
+            CompetitionType::InternationalNation,
+            CompetitionFormat::LeagueTable,
+            FixtureCompetition::InternationalNation,
+        );
+    }
+
+    /// Given a league
+    /// When its matches are played one after the other
+    /// Then its edition has not started, then runs, then is finished
+    #[test]
+    fn a_league_starts_runs_and_finishes() {
+        assert_it_starts_runs_and_finishes(
+            CompetitionType::League,
+            CompetitionFormat::LeagueTable,
+            FixtureCompetition::League,
+        );
+    }
+
+    /// Where a league's edition stands with one league match and one friendly as given.
+    fn league_with_a_friendly(
+        league_match: FixtureStatus,
+        friendly: FixtureStatus,
+    ) -> EditionStatus {
+        let mut league = edition(
+            CompetitionType::League,
+            CompetitionFormat::LeagueTable,
+            FixtureCompetition::League,
+            &[league_match, friendly],
+        );
+        league.fixtures[1].competition = FixtureCompetition::Friendly;
+        edition_status(&league)
+    }
+
+    /// Given a league whose clubs have played a friendly and none of their league matches
+    /// When it is asked where its edition stands
+    /// Then it has not started: a friendly is no part of a table
+    #[test]
+    fn a_friendly_does_not_start_a_league() {
         assert_eq!(
-            with_a_friendly(FixtureStatus::Scheduled, FixtureStatus::Completed),
+            league_with_a_friendly(FixtureStatus::Scheduled, FixtureStatus::Completed),
             EditionStatus::NotStarted
         );
+    }
+
+    /// Given a league whose matches are over with a friendly still to come
+    /// When it is asked where its edition stands
+    /// Then it is finished
+    #[test]
+    fn a_friendly_still_to_come_does_not_hold_up_a_league() {
         assert_eq!(
-            with_a_friendly(FixtureStatus::Completed, FixtureStatus::Scheduled),
+            league_with_a_friendly(FixtureStatus::Completed, FixtureStatus::Scheduled),
             EditionStatus::Finished
         );
     }

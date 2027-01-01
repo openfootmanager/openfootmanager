@@ -33,7 +33,7 @@ fn a_squad_averaging_exactly_fifty_gets_no_warning() {
 
 /// What the summary the training screen reads says about a squad on `conditions`, and the priority
 /// of the message the staff then send, if any.
-fn told_and_sent(conditions: &[u8]) -> (Option<FitnessWarning>, Option<MessagePriority>) {
+fn told_and_sent(conditions: &[u8]) -> ToldAndSent {
     let mut game = make_game();
     let player = game.players[0].clone();
     game.players = conditions
@@ -56,24 +56,61 @@ fn told_and_sent(conditions: &[u8]) -> (Option<FitnessWarning>, Option<MessagePr
     (told, sent)
 }
 
-/// Given squads on either side of each limit: an average of 49.6, which the screens round to 50, and
-///       one of exactly 50; four exhausted players and three; three critical players and two
-/// When the summary is read and the staff's daily check runs
-/// Then the summary warns exactly when the inbox does, and as loudly
-#[test]
-fn the_summary_warns_when_the_inbox_does() {
-    let warning = (Some(FitnessWarning::Warning), Some(MessagePriority::High));
-    let critical = (
-        Some(FitnessWarning::Critical),
-        Some(MessagePriority::Urgent),
-    );
+/// What the summary says and the priority of what the inbox gets, for each of the three answers.
+type ToldAndSent = (Option<FitnessWarning>, Option<MessagePriority>);
+const NOTHING: ToldAndSent = (None, None);
+const WARNING: ToldAndSent = (Some(FitnessWarning::Warning), Some(MessagePriority::High));
+const CRITICAL: ToldAndSent = (
+    Some(FitnessWarning::Critical),
+    Some(MessagePriority::Urgent),
+);
 
-    assert_eq!(told_and_sent(&[50, 50, 50, 50, 48]), warning);
-    assert_eq!(told_and_sent(&[50, 50, 50, 50, 50]), (None, None));
-    assert_eq!(told_and_sent(&[39, 39, 39, 39, 100, 100, 100]), warning);
-    assert_eq!(told_and_sent(&[39, 39, 39, 100, 100, 100]), (None, None));
-    assert_eq!(told_and_sent(&[24, 24, 24, 100, 100, 100]), critical);
-    assert_eq!(told_and_sent(&[24, 24, 100, 100, 100]), (None, None));
+/// Given a squad averaging 49.6, which the screens round to 50
+/// When the summary is read and the staff's daily check runs
+/// Then the summary warns and the inbox gets a message of high priority
+#[test]
+fn an_average_the_screens_round_up_to_fifty_is_warned_about_in_both() {
+    assert_eq!(told_and_sent(&[50, 50, 50, 50, 48]), WARNING);
+}
+
+/// Given a squad averaging exactly 50
+/// When the summary is read and the staff's daily check runs
+/// Then neither warns
+#[test]
+fn an_average_of_exactly_fifty_is_warned_about_in_neither() {
+    assert_eq!(told_and_sent(&[50, 50, 50, 50, 50]), NOTHING);
+}
+
+/// Given four exhausted players in a squad that averages above 50
+/// When the summary is read and the staff's daily check runs
+/// Then the summary warns and the inbox gets a message of high priority
+#[test]
+fn four_exhausted_players_are_warned_about_in_both() {
+    assert_eq!(told_and_sent(&[39, 39, 39, 39, 100, 100, 100]), WARNING);
+}
+
+/// Given three exhausted players in a squad that averages above 50
+/// When the summary is read and the staff's daily check runs
+/// Then neither warns
+#[test]
+fn three_exhausted_players_are_warned_about_in_neither() {
+    assert_eq!(told_and_sent(&[39, 39, 39, 100, 100, 100]), NOTHING);
+}
+
+/// Given three players in critical condition
+/// When the summary is read and the staff's daily check runs
+/// Then the summary is critical and the inbox gets an urgent message
+#[test]
+fn three_critical_players_are_critical_in_both() {
+    assert_eq!(told_and_sent(&[24, 24, 24, 100, 100, 100]), CRITICAL);
+}
+
+/// Given two players in critical condition in a squad that averages above 50
+/// When the summary is read and the staff's daily check runs
+/// Then neither warns
+#[test]
+fn two_critical_players_are_warned_about_in_neither() {
+    assert_eq!(told_and_sent(&[24, 24, 100, 100, 100]), NOTHING);
 }
 
 /// Given the user's club on the intense schedule, and another club on the light one listed first

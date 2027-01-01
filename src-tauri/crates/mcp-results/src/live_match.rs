@@ -315,6 +315,7 @@ pub struct MatchFinished {
     pub date: String,
     /// What the match came to for the user's club, a shootout deciding a level tie. None for a
     /// match between two other clubs.
+    #[serde(default)]
     pub your_outcome: Option<Outcome>,
     /// The rest of the round's results, when the round was summarised.
     pub round_results: Option<Vec<RoundScore>>,
@@ -435,24 +436,31 @@ mod match_finished_tests {
     use super::MatchFinished;
     use crate::time::Outcome;
 
-    /// Given a finished match of the user's club, and one watched between two other clubs
-    /// When an agent reads each answer
-    /// Then the first says what it came to for the club, and the second claims nothing
+    fn answer(your_outcome: Option<Outcome>) -> String {
+        MatchFinished {
+            date: "15 June 2025".to_string(),
+            your_outcome,
+            round_results: None,
+        }
+        .to_string()
+    }
+
+    /// Given a finished match of the user's club
+    /// When an agent reads the answer
+    /// Then it says what the match came to for the club
     #[test]
     fn the_answer_says_what_the_match_came_to_for_the_club() {
-        let answer = |your_outcome| {
-            MatchFinished {
-                date: "15 June 2025".to_string(),
-                your_outcome,
-                round_results: None,
-            }
-            .to_string()
-        };
-
         assert_eq!(
             answer(Some(Outcome::Won)),
             "## Match Finished\n\n**Date**: 15 June 2025\n\nYour team won the match."
         );
+    }
+
+    /// Given a finished match watched between two other clubs
+    /// When an agent reads the answer
+    /// Then it claims no outcome
+    #[test]
+    fn the_answer_claims_nothing_for_a_match_of_two_other_clubs() {
         assert_eq!(answer(None), "## Match Finished\n\n**Date**: 15 June 2025");
     }
 }

@@ -26,6 +26,7 @@ pub struct AdvanceMatchResult {
     pub involves_user: bool,
     /// What the match came to for the user's club, a shootout deciding a level tie; `None` when
     /// the club did not play in it.
+    #[serde(default)]
     pub user_result: Option<MatchOutcome>,
 }
 
@@ -264,32 +265,49 @@ mod tests {
         );
     }
 
-    /// Given a cup tie of the user's club, level at 1-1, decided on penalties during this advance,
-    ///       once lost 3-4 and once won 5-4
+    /// What the recap says of the user's cup tie, level at 1-1 and decided by `penalties`, and of the
+    /// match between two other clubs beside it.
+    fn recap_of_a_shootout(penalties: (u8, u8)) -> Vec<(String, Option<MatchOutcome>)> {
+        let mut game = game_with_user_competition();
+        game.competitions[0].fixtures[1].result = Some(MatchResult {
+            home_goals: 1,
+            away_goals: 1,
+            home_penalties: Some(penalties.0),
+            away_penalties: Some(penalties.1),
+            ..MatchResult::default()
+        });
+        collect_advance_results(&game, "2026-08-10")
+            .into_iter()
+            .map(|result| (result.home_team, result.user_result))
+            .collect()
+    }
+
+    /// Given a level cup tie of the user's club, lost 3-4 on penalties during this advance
     /// When the advance's results are collected
-    /// Then the recap is told it was lost and then won, never that it was drawn, and nothing about
-    ///      the match between two other clubs
+    /// Then the recap is told it was lost, and nothing about the match between two other clubs
     #[test]
-    fn a_tie_decided_on_penalties_is_won_or_lost_in_the_recap() {
-        for (penalties, outcome) in [((3, 4), MatchOutcome::Loss), ((5, 4), MatchOutcome::Win)] {
-            let mut game = game_with_user_competition();
-            let tie = &mut game.competitions[0].fixtures[1];
-            tie.result = Some(MatchResult {
-                home_goals: 1,
-                away_goals: 1,
-                home_penalties: Some(penalties.0),
-                away_penalties: Some(penalties.1),
-                ..MatchResult::default()
-            });
+    fn a_tie_lost_on_penalties_is_lost_in_the_recap() {
+        assert_eq!(
+            recap_of_a_shootout((3, 4)),
+            vec![
+                ("home FC".to_string(), Some(MatchOutcome::Loss)),
+                ("away FC".to_string(), None)
+            ]
+        );
+    }
 
-            let results = collect_advance_results(&game, "2026-08-10");
-
-            let told: Vec<_> = results
-                .iter()
-                .map(|result| (result.home_team.as_str(), result.user_result))
-                .collect();
-            assert_eq!(told, vec![("home FC", Some(outcome)), ("away FC", None)]);
-        }
+    /// Given a level cup tie of the user's club, won 5-4 on penalties during this advance
+    /// When the advance's results are collected
+    /// Then the recap is told it was won, and nothing about the match between two other clubs
+    #[test]
+    fn a_tie_won_on_penalties_is_won_in_the_recap() {
+        assert_eq!(
+            recap_of_a_shootout((5, 4)),
+            vec![
+                ("home FC".to_string(), Some(MatchOutcome::Win)),
+                ("away FC".to_string(), None)
+            ]
+        );
     }
 
     /// Given the user's club entered in a cup that keeps no table, and a cup tie it played during

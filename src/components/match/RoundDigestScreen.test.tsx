@@ -23,6 +23,7 @@ vi.mock("react-i18next", () => ({
         return `${params?.country} Erste Division`;
       if (key === "tournaments.competitions.nationalCup") return `${params?.country} Pokal`;
       if (key === "nations.de") return "Deutschland";
+      if (key === "match.cupPenalties") return `penalties ${params?.home}-${params?.away}`;
       return key;
     },
   }),
@@ -436,7 +437,7 @@ describe("RoundDigestScreen", () => {
 
     expect(screen.getByText("match.victory")).toBeInTheDocument();
     expect(screen.queryByText("match.draw")).not.toBeInTheDocument();
-    expect(screen.getByText(/^match\.cupPenalties/)).toBeInTheDocument();
+    expect(screen.getByText("penalties 5-4")).toBeInTheDocument();
   });
 
   it("renders the standings and top scorers for a league fixture", () => {
