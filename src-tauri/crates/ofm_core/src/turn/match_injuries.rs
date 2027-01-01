@@ -7,12 +7,40 @@
 use crate::game::Game;
 use crate::messages;
 use crate::player_wear::roll_injury;
+use crate::seed::rng_for_seed;
+use domain::player::Injury;
+
+/// The dice that decide how bad the injuries of one match are, and the only place they are rolled.
+/// They are seeded from the career, the day, the fixture and the player, so an injury rolled while
+/// the match is played is the one the result applies afterwards.
+#[derive(Debug, Clone)]
+pub(crate) struct InjuryDice {
+    seed: u64,
+    day: String,
+    fixture_id: String,
+}
+
+impl InjuryDice {
+    /// The dice of today's match `fixture_id`.
+    pub(crate) fn today(game: &Game, fixture_id: &str) -> Self {
+        Self {
+            seed: game.seed,
+            day: game.clock.today().to_iso(),
+            fixture_id: fixture_id.to_string(),
+        }
+    }
+
+    /// The injury `player_id` has if the match hurts him: the same one however often it is asked.
+    pub(crate) fn roll(&self, player_id: &str) -> Injury {
+        let tag = format!("post-match/injury/{}/{player_id}", self.fixture_id);
+        roll_injury(&mut rng_for_seed(self.seed, &tag, &self.day))
+    }
+}
 
 /// Turns the engine's injury events into player injuries.
 ///
 /// One injury per player per match, never on an already injured player, and never one the engine
-/// did not produce. The rolls are seeded from the day, the fixture and the player, so the same
-/// season always injures the same players for the same time.
+/// did not produce. How bad each one is comes from the match's [`InjuryDice`].
 pub(super) fn apply_match_injuries(
     game: &mut Game,
     fixture_id: &str,
@@ -20,6 +48,7 @@ pub(super) fn apply_match_injuries(
 ) {
     let user_team_id = game.manager.team_id.clone();
     let today = game.clock.today().to_iso();
+    let dice = InjuryDice::today(game, fixture_id);
     let mut physio_reports = Vec::new();
 
     for event in report
@@ -31,7 +60,6 @@ pub(super) fn apply_match_injuries(
             continue;
         };
 
-        let mut rng = game.rng_today(&format!("post-match/injury/{fixture_id}/{player_id}"));
         let Some(player) = game
             .players
             .iter_mut()
@@ -43,7 +71,7 @@ pub(super) fn apply_match_injuries(
             continue;
         }
 
-        let injury = roll_injury(&mut rng);
+        let injury = dice.roll(player_id);
         if user_team_id.is_some() && player.team_id == user_team_id {
             physio_reports.push((player.id.clone(), player.match_name.clone(), injury.clone()));
         }
@@ -72,7 +100,7 @@ mod tests {
     use domain::date::Day;
     use domain::{
         manager::Manager,
-        player::{Injury, Player, Position},
+        player::{Player, Position},
         team::Team,
     };
     use engine::{EventType, MatchEvent, MatchReport, Side, TeamStats, Zone};
@@ -161,6 +189,27 @@ mod tests {
             .iter()
             .filter(|message| message.id.starts_with("match_injury_"))
             .collect()
+    }
+
+    /// Given a career, a fixture and a player,
+    /// When the match's dice are rolled for the player,
+    /// Then the injury is the one the career's own stream of that day, fixture and player gives: a
+    ///      career in progress keeps the injuries it would have had.
+    #[test]
+    fn the_match_dice_are_the_careers_own_stream_for_the_day_fixture_and_player() {
+        let game = game();
+
+        for player in ["home-0", "home-1", "away-2"] {
+            let rolled = InjuryDice::today(&game, "fixture-1").roll(player);
+            let expected = roll_injury(&mut game.rng_for(
+                &format!("post-match/injury/fixture-1/{player}"),
+                "2025-06-15",
+            ));
+            assert_eq!(
+                (rolled.name, rolled.days_remaining),
+                (expected.name, expected.days_remaining)
+            );
+        }
     }
 
     /// Given a club match in which the engine records an injury to a player
