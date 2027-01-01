@@ -456,9 +456,10 @@ pub(crate) fn rollover_division(game: &Game) -> Option<&League> {
 
 /// For a save from before the rollover day was kept: take it from the latest finished edition of a
 /// league table the [`followed_club`] played in, so a report from an earlier season in that save
-/// still reads as out of date, and the world's yearly work is not run again too soon. True when it filled the day in. A new career has no such edition and stays
-/// without one. So does one whose record has a season end and no yearly run: a manager who moved in
-/// the first season can finish the new country's before the world's year is over.
+/// still reads as out of date, and the world's yearly work is not run again too soon. True when it
+/// filled the day in. A new career has no such edition and stays without one. So does one whose
+/// record already says that no yearly run has come: a manager who moved in the first season can have
+/// a club whose season ended before the world's year was over, with him there or before he came.
 pub fn backfill_last_season_rollover(game: &mut Game) -> bool {
     if game.last_season_rollover_on.is_some() || game.world_year.last_rollover_on.is_some() {
         return false;
@@ -478,6 +479,7 @@ pub fn backfill_last_season_rollover(game: &mut Game) -> bool {
         .filter(|edition| edition.participant_ids.iter().any(|id| id == club))
         .filter(|edition| is_league_table(&edition.competition_id))
         .map(|edition| edition.completed_on.as_str())
+        .filter(|day| world_year::may_miss_a_run(game, day))
         .max()
         .map(str::to_string);
     game.last_season_rollover_on = last_league_season_end;

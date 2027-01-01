@@ -234,13 +234,13 @@ pub fn apply_seasonal_aging(game: &mut Game, current_date: Day, season: u32, at:
         crate::player_rating::refresh_player_derived(player, current_date);
 
         // A loan follows the borrower. The missed review travels with the player even
-        // if his next move puts him on another unfinished calendar.
+        // if his next move puts him on another unfinished calendar. The finals he is picked for come
+        // first however long he has waited.
         let playing_club = player.team_id.as_deref();
         let already_waited = player.season_stints.retirement_deferred;
         player.season_stints.retirement_deferred = age >= FIRST_RETIREMENT_AGE
-            && !already_waited
-            && (playing_club.is_some_and(|club| waiting.contains(club))
-                || at_a_world_cup.contains(&player.id));
+            && (at_a_world_cup.contains(&player.id)
+                || (!already_waited && playing_club.is_some_and(|club| waiting.contains(club))));
         if player.season_stints.retirement_deferred {
             continue;
         }
@@ -889,6 +889,23 @@ mod tests {
         let mut game = game_since(star.clone(), "2027-02-23");
         star.id = "other".into();
         game.players.push(star);
+        let kickoff = Day::from_ymd(2027, 6, 12).unwrap();
+        crate::test_support::pick_for_a_world_cup(&mut game, &["star"], kickoff);
+
+        let in_april = Day::from_ymd(2027, 4, 20).unwrap();
+        apply_seasonal_aging(&mut game, in_april, 2026);
+
+        assert_eq!(ids(&game), ["star"]);
+        assert!(game.players[0].season_stints.retirement_deferred);
+    }
+
+    /// Given a player of 39 in the squad for a World Cup still to be played, whose review the season
+    ///       end before had already put off
+    /// When a season end runs the yearly work before the finals
+    /// Then he has not retired, and his review is still owed.
+    #[test]
+    fn a_player_picked_for_a_world_cup_waits_for_it_a_second_time() {
+        let mut game = game_since(waiting_veteran("star"), "2027-02-23");
         let kickoff = Day::from_ymd(2027, 6, 12).unwrap();
         crate::test_support::pick_for_a_world_cup(&mut game, &["star"], kickoff);
 

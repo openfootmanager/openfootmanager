@@ -276,14 +276,19 @@ pub fn spread_fixture_dates(fixtures: &mut [Fixture], start_date: Day, max_per_d
     }
 }
 
+/// Lists the clubs of a league from before a competition kept its own list: those of its table.
+pub fn recover_participants(league: &mut League) {
+    if league.participant_ids.is_empty() {
+        league.participant_ids = league.standings.iter().map(|s| s.team_id.clone()).collect();
+    }
+}
+
 /// Reset a league for a new season in place, preserving its identity, name, and
 /// participants but clearing results and regenerating standings and fixtures.
 /// Participants are taken from `participant_ids`, falling back to the previous
 /// standings for legacy leagues that never recorded a participant list.
 pub fn regenerate_league_for_season(league: &mut League, season: u32, start_date: Day) {
-    if league.participant_ids.is_empty() {
-        league.participant_ids = league.standings.iter().map(|s| s.team_id.clone()).collect();
-    }
+    recover_participants(league);
     league.season = season;
     crate::calendar_identity::record_regenerated_calendar(league, start_date);
     league.standings = league
