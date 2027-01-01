@@ -16,7 +16,8 @@ use log::warn;
 use ofm_core::clock::GameClock;
 
 use super::{
-    current_date_for_phase, first_package_error_message, start_date_for_year, StartupOptions,
+    current_date_for_phase, first_package_error_message, refuse_an_opening_too_late,
+    start_date_for_year, StartupOptions,
 };
 
 pub(super) fn load_world_data_from_path(
@@ -244,6 +245,8 @@ pub(super) fn game_clock_for_world(
             current_date_for_phase(startup_options.start_year, startup_options.start_phase)?
         }
     };
+    refuse_an_opening_too_late(start_year)?;
+    refuse_an_opening_too_late(clock.today().year())?;
     Ok(clock)
 }
 
@@ -611,6 +614,49 @@ mod tests {
         assert_eq!(
             result.unwrap_err(),
             "be.error.createManager.invalidStartYear"
+        );
+    }
+
+    fn clock_of_a_snapshot(base_year: i32, snapshot_date: Option<&str>) -> Result<i32, String> {
+        let startup_options = StartupOptions {
+            start_year: 2032,
+            start_phase: StartPhase::SeasonStart,
+            history_depth_years: 0,
+        };
+        let mut world = make_historical_snapshot_world();
+        world.metadata.base_year = Some(base_year);
+        world.metadata.snapshot_date = snapshot_date.map(str::to_string);
+        game_clock_for_world(&startup_options, &world.metadata).map(|clock| clock.today().year())
+    }
+
+    /// Given a historical world of a year too near the calendar's end, when a career opens in it
+    /// with an ordinary start year asked for, then it is refused.
+    #[test]
+    fn a_snapshot_cannot_bring_a_year_past_the_last_start_year() {
+        assert_eq!(clock_of_a_snapshot(2999, None), Ok(2999));
+        assert_eq!(
+            clock_of_a_snapshot(3000, None),
+            Err("be.error.createManager.invalidStartYear".to_string())
+        );
+    }
+
+    /// Given a historical world whose base year is too near the calendar's end, when a career opens
+    /// in it, then it is refused although the day it was saved on is an ordinary one.
+    #[test]
+    fn a_snapshot_day_does_not_excuse_a_base_year_past_the_last_start_year() {
+        assert_eq!(
+            clock_of_a_snapshot(3000, Some("2032-07-01T00:00:00Z")),
+            Err("be.error.createManager.invalidStartYear".to_string())
+        );
+    }
+
+    /// Given a historical world saved on a day too near the calendar's end, when a career opens in
+    /// it, then it is refused although its base year is an ordinary one.
+    #[test]
+    fn a_snapshot_cannot_bring_a_day_past_the_last_start_year() {
+        assert_eq!(
+            clock_of_a_snapshot(2032, Some("9999-12-01T00:00:00Z")),
+            Err("be.error.createManager.invalidStartYear".to_string())
         );
     }
 }
