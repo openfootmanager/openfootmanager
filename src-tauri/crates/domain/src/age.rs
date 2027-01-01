@@ -9,15 +9,14 @@ pub const UNKNOWN_BIRTH_AGE: i32 = 30;
 /// Whole years between `born` and `on`: the birthday counts from its own day. Compared by
 /// month and day, never by day-of-year, which is off by one after 28 February across a leap
 /// year.
-pub fn age_between(born: impl Into<Day>, on: impl Into<Day>) -> i32 {
-    let (born, on) = (born.into(), on.into());
+pub fn age_between(born: Day, on: Day) -> i32 {
     let had_birthday = (on.month(), on.day()) >= (born.month(), born.day());
     on.year() - born.year() - i32::from(!had_birthday)
 }
 
 /// The age on `on` of someone born on `date_of_birth` (`YYYY-MM-DD`), or `None` when the date
 /// cannot be read.
-pub fn age_on(on: impl Into<Day>, date_of_birth: &str) -> Option<i32> {
+pub fn age_on(on: Day, date_of_birth: &str) -> Option<i32> {
     let born = Day::parse_lenient(date_of_birth)?;
     Some(age_between(born, on))
 }
@@ -32,12 +31,12 @@ pub fn season_midpoint(year: i32) -> Day {
 
 /// Whole years old on `on`, for the ratings and recovery bands that work in unsigned ages. A
 /// birth date that cannot be read is `UNKNOWN_BIRTH_AGE`, and a birth after `on` is zero.
-pub fn playing_age(on: impl Into<Day>, date_of_birth: &str) -> u32 {
+pub fn playing_age(on: Day, date_of_birth: &str) -> u32 {
     u32::try_from(age_on_or_unknown(on, date_of_birth)).unwrap_or(0)
 }
 
 /// `age_on`, with a birth date that cannot be read taken as `UNKNOWN_BIRTH_AGE`.
-pub fn age_on_or_unknown(on: impl Into<Day>, date_of_birth: &str) -> i32 {
+pub fn age_on_or_unknown(on: Day, date_of_birth: &str) -> i32 {
     age_on(on, date_of_birth).unwrap_or(UNKNOWN_BIRTH_AGE)
 }
 

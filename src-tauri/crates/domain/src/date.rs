@@ -211,41 +211,11 @@ impl Moment {
     }
 }
 
-// Step 5 removes these aliases and conversions once all callers use the game types.
-pub(crate) type LegacyDay = NaiveDate;
-
-/// The two clock fields still have callers that read and set the original wire type directly.
-pub type LegacyMoment = DateTime<Utc>;
-
-impl From<NaiveDate> for Day {
-    fn from(day: NaiveDate) -> Self {
-        Self(day)
-    }
-}
-
-impl From<Day> for NaiveDate {
-    fn from(day: Day) -> Self {
-        day.0
-    }
-}
-
 /// The computer's time, for saves and reports. The caller reads it (`SystemTime::now()`), so this
 /// crate never does. The game clock can be years away from it.
 impl From<SystemTime> for Moment {
     fn from(time: SystemTime) -> Self {
         Self(time.into())
-    }
-}
-
-impl From<DateTime<Utc>> for Moment {
-    fn from(moment: DateTime<Utc>) -> Self {
-        Self(moment)
-    }
-}
-
-impl From<Moment> for DateTime<Utc> {
-    fn from(moment: Moment) -> Self {
-        moment.0
     }
 }
 
@@ -374,7 +344,6 @@ mod tests {
             let json = format!(r#""{text}""#);
             assert_eq!(serde_json::to_string(&value).unwrap(), json);
             assert_eq!(serde_json::from_str::<Day>(&json).unwrap(), value);
-            assert_eq!(Day::from(NaiveDate::from(value)), value);
         }
     }
 
@@ -511,7 +480,6 @@ mod tests {
                 let json = format!(r#""{text}""#);
                 assert_eq!(serde_json::from_str::<Moment>(&json).unwrap(), value);
                 assert_eq!(serde_json::to_string(&value).unwrap(), format!(r#""{z}""#));
-                assert_eq!(Moment::from(DateTime::<Utc>::from(value)), value);
             }
         }
     }
