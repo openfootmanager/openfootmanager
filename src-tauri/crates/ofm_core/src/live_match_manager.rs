@@ -1833,12 +1833,12 @@ mod tests {
     #[test]
     fn a_match_stepped_or_run_to_its_end_stops_when_a_side_is_short() {
         type Play = fn(&mut super::LiveMatchSession) -> Result<Vec<engine::MinuteResult>, String>;
-        let ways: [Play; 3] = [
-            |session| session.step_many(20),
-            super::LiveMatchSession::run_to_completion,
-            super::LiveMatchSession::play_out_unmanaged,
+        let ways: [(&str, Play); 3] = [
+            ("stepped", |session| session.step_many(20)),
+            ("run to its end", super::LiveMatchSession::run_to_completion),
+            ("left", super::LiveMatchSession::play_out_unmanaged),
         ];
-        for play in ways {
+        for (way, play) in ways {
             let mut session = formation_role_fixture();
             session.step().unwrap();
             for player in ["away-1", "away-2", "away-3", "away-9", "away-10"] {
@@ -1847,10 +1847,10 @@ mod tests {
 
             let minutes = play(&mut session).unwrap();
 
-            assert_eq!(minutes.len(), 1);
-            assert!(minutes[0].is_finished);
+            assert_eq!(minutes.len(), 1, "{way}");
+            assert!(minutes[0].is_finished, "{way}");
             let report = session.match_state.into_report();
-            assert_eq!((report.home_goals, report.away_goals), (3, 0));
+            assert_eq!((report.home_goals, report.away_goals), (3, 0), "{way}");
         }
     }
 

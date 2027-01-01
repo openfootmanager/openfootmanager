@@ -510,28 +510,61 @@ mod match_result_tests {
         }
     }
 
-    /// Given a match abandoned because of its away side, one abandoned because of both, one played
-    ///       to its end and one with no report,
-    /// When each is asked how it was abandoned,
-    /// Then the first two say whose players ran out and when, and the others were not.
+    /// A result whose events are a red card for the away side in the 71st minute and the end of the
+    /// match in the same one, recorded against each of `short_sides`.
+    fn result_ended_by(short_sides: &[&str]) -> MatchResult {
+        let mut events = vec![(71u8, "RedCard", "Away")];
+        events.extend(
+            short_sides
+                .iter()
+                .map(|side| (71, MATCH_ABANDONED_EVENT, *side)),
+        );
+        result_with_events(&events)
+    }
+
+    /// Given a match abandoned because its away side ran out of players,
+    /// When it is asked how it was abandoned,
+    /// Then it says the away side fell short, and when.
     #[test]
-    fn a_result_says_which_sides_ended_it_early() {
-        let red = (71, "RedCard", "Away");
-        let by = |side| (71, MATCH_ABANDONED_EVENT, side);
-        let abandonment = |home_fell_short, away_fell_short| {
+    fn a_result_says_which_side_ended_it_early() {
+        assert_eq!(
+            result_ended_by(&["Away"]).abandonment(),
             Some(Abandonment {
                 minute: 71,
-                home_fell_short,
-                away_fell_short,
+                home_fell_short: false,
+                away_fell_short: true,
             })
-        };
+        );
+    }
 
-        let away = result_with_events(&[red, by("Away")]);
-        let both = result_with_events(&[red, by("Home"), by("Away")]);
+    /// Given a match abandoned because both sides ran out of players,
+    /// When it is asked how it was abandoned,
+    /// Then it says both fell short, and when.
+    #[test]
+    fn a_result_says_when_both_sides_ended_it_early() {
+        assert_eq!(
+            result_ended_by(&["Home", "Away"]).abandonment(),
+            Some(Abandonment {
+                minute: 71,
+                home_fell_short: true,
+                away_fell_short: true,
+            })
+        );
+    }
 
-        assert_eq!(away.abandonment(), abandonment(false, true));
-        assert_eq!(both.abandonment(), abandonment(true, true));
-        assert_eq!(result_with_events(&[red]).abandonment(), None);
+    /// Given a match with a red card that was played to its end,
+    /// When it is asked how it was abandoned,
+    /// Then it was not.
+    #[test]
+    fn a_match_played_to_its_end_was_not_abandoned() {
+        assert_eq!(result_ended_by(&[]).abandonment(), None);
+    }
+
+    /// Given a result with no match report,
+    /// When it is asked how it was abandoned,
+    /// Then it was not, as far as anybody can say.
+    #[test]
+    fn a_result_without_a_report_was_not_abandoned() {
         assert_eq!(MatchResult::default().abandonment(), None);
     }
 

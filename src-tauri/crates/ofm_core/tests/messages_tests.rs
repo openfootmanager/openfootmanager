@@ -573,17 +573,18 @@ fn an_abandoned_match_message_says_who_fell_short_and_when() {
         (true, true, "team2", "both"),
     ] {
         let message = abandoned_in_minute_63(home_short, away_short, reader);
+        let case = format!("home short {home_short}, away short {away_short}, read by {reader}");
 
         let expected = format!("be.msg.matchAbandoned.body.{who}");
-        assert_eq!(message.body_key, Some(expected), "{reader}");
+        assert_eq!(message.body_key, Some(expected), "{case}");
         let text = |name: &str| message.i18n_params.get(name).map(String::as_str);
-        assert_eq!(text("minute"), Some("63"));
+        assert_eq!(text("minute"), Some("63"), "{case}");
         let rival = if reader == "team1" {
             "Rival FC"
         } else {
             "Test FC"
         };
-        assert_eq!(text("opponent"), Some(rival));
+        assert_eq!(text("opponent"), Some(rival), "{case}");
     }
 }
 

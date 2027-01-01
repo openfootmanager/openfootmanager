@@ -318,46 +318,53 @@ mod tests {
         }
     }
 
-    /// Given a match awarded to the away side because the home side ran out of players, and one
-    ///       both sides ran out in, in the league and in a cup,
-    /// When the report is written,
-    /// Then it says the match was abandoned, by whom and when, and still lists who scored.
-    #[test]
-    fn a_report_of_an_abandoned_match_says_why_it_ended() {
+    /// The report of a match abandoned in the 70th minute because of the home side, and of the away
+    /// side too with `away_fell_short`, says so with `body`, in a league and in a cup alike.
+    fn assert_the_report_says_why_it_ended(away_fell_short: bool, body: &str) {
         let home = [scorer("p-alice", "Alice", 10)];
         for competition in [FixtureCompetition::League, FixtureCompetition::Cup] {
-            for (away_fell_short, body) in [(false, "oneShort"), (true, "bothShort")] {
-                let article = match_report_article(&MatchReportFacts {
-                    abandonment: Some(Abandonment {
-                        minute: 70,
-                        home_fell_short: true,
-                        away_fell_short,
-                    }),
-                    ..facts(
-                        "fix1",
-                        competition.clone(),
-                        (0, 3),
-                        (&home, &[]),
-                        5,
-                        "2025-06-15",
-                    )
-                });
+            let case = format!("{competition:?}");
+            let article = match_report_article(&MatchReportFacts {
+                abandonment: Some(Abandonment {
+                    minute: 70,
+                    home_fell_short: true,
+                    away_fell_short,
+                }),
+                ..facts("fix1", competition, (0, 3), (&home, &[]), 5, "2025-06-15")
+            });
 
-                assert_eq!(
-                    article.headline_key.as_deref(),
-                    Some("be.news.matchReport.headline.abandoned")
-                );
-                assert_eq!(
-                    article.body_key,
-                    Some(format!("be.news.matchReport.bodyAbandoned.{body}"))
-                );
-                let param = |name: &str| article.i18n_params.get(name).map(String::as_str);
-                assert_eq!(param("minute"), Some("70"));
-                assert_eq!(param("shortSide"), Some("Alpha FC"));
-                assert!(param("scorersData").unwrap().contains("Alice"));
-                assert_eq!(article.player_ids, ["p-alice"]);
-            }
+            assert_eq!(
+                article.headline_key.as_deref(),
+                Some("be.news.matchReport.headline.abandoned"),
+                "{case}"
+            );
+            assert_eq!(
+                article.body_key,
+                Some(format!("be.news.matchReport.bodyAbandoned.{body}")),
+                "{case}"
+            );
+            let param = |name: &str| article.i18n_params.get(name).map(String::as_str);
+            assert_eq!(param("minute"), Some("70"), "{case}");
+            assert_eq!(param("shortSide"), Some("Alpha FC"), "{case}");
+            assert!(param("scorersData").unwrap().contains("Alice"), "{case}");
+            assert_eq!(article.player_ids, ["p-alice"], "{case}");
         }
+    }
+
+    /// Given a match awarded to the away side because the home side ran out of players,
+    /// When the report is written,
+    /// Then it says the home side ended it, and when, and still lists who scored.
+    #[test]
+    fn a_report_of_an_abandoned_match_says_who_ran_out_of_players() {
+        assert_the_report_says_why_it_ended(false, "oneShort");
+    }
+
+    /// Given a match both sides ran out of players in,
+    /// When the report is written,
+    /// Then it says that both did, and when, and still lists who scored.
+    #[test]
+    fn a_report_of_an_abandoned_match_says_when_both_sides_ran_out_of_players() {
+        assert_the_report_says_why_it_ended(true, "bothShort");
     }
 
     #[test]
