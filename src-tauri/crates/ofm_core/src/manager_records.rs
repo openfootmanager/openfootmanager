@@ -72,7 +72,7 @@ pub(crate) fn credit_league_season(manager: &mut Manager, season: &LeagueSeason)
 /// (`is_ladder_table`) edition archived from `game.edition_archive[first_new..]`. An edition is
 /// archived once when its country closes. The manager then in charge takes the whole season,
 /// as the user's manager does: a record does not split a season by the matches each manager took.
-/// The user's manager is credited from his own division at his season's end
+/// The user's manager is credited from his club's closing tables at his season's end
 /// (`process_end_of_season`), so he is left out here.
 pub(crate) fn credit_managers_of_newly_archived_leagues(game: &mut Game, first_new: usize) {
     // Borrowed field by field, so the archive is read while the managers are written.

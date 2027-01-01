@@ -13,6 +13,7 @@ use crate::game::Game;
 use domain::league::{
     Berth, BerthRule, CompetitionScope, CompetitionType, FixtureStatus, League, StandingEntry,
 };
+use domain::team::{Team, TeamSeasonRecord};
 
 /// Domestic league finishes that earn a continental berth — the top N of each
 /// first division. Cup winners qualify on top of these.
@@ -28,18 +29,19 @@ pub(super) enum Results {
 }
 
 impl Results {
-    fn final_table(self, game: &Game, league: &League) -> Vec<StandingEntry> {
+    /// The clubs of `league` in the order of its final table, the champion first.
+    fn final_order(self, game: &Game, league: &League) -> Vec<String> {
         if is_league_season_ended(league) {
-            return league.sorted_standings();
+            return clubs_in_order(league.sorted_standings());
         }
         if let Some(last) =
             crate::edition_archive::latest_edition(&game.edition_archive, &league.id)
         {
-            return last.standings.clone();
+            return clubs_in_order(last.standings.clone());
         }
         match self {
-            Self::SeasonEnding => league.sorted_standings(),
-            Self::LastFinished => Vec::new(),
+            Self::SeasonEnding => clubs_in_order(league.sorted_standings()),
+            Self::LastFinished => last_order_on_record(&game.teams, league),
         }
     }
 
@@ -52,6 +54,36 @@ impl Results {
     }
 }
 
+fn clubs_in_order(table: Vec<StandingEntry>) -> Vec<String> {
+    table.into_iter().map(|entry| entry.team_id).collect()
+}
+
+/// The order `league` finished its last season in, from the records its clubs keep of it. A season
+/// from before the career is in no archive, and those records are all that is left of it.
+///
+/// An author can have written of one club alone. The order ends at the first place nobody is known
+/// to have taken, so that no club moves up into it.
+fn last_order_on_record(teams: &[Team], league: &League) -> Vec<String> {
+    let records: Vec<(&Team, &TeamSeasonRecord)> = teams
+        .iter()
+        .flat_map(|team| team.history.iter().map(move |record| (team, record)))
+        .filter(|(_, record)| record.competition_id == league.id)
+        .filter(|(_, record)| record.season < league.season && record.league_position > 0)
+        .collect();
+    let last_season = records.iter().map(|(_, record)| record.season).max();
+    let mut places: Vec<(u32, &str)> = records
+        .iter()
+        .filter(|(_, record)| Some(record.season) == last_season)
+        .map(|(team, record)| (record.league_position, team.id.as_str()))
+        .collect();
+    places.sort_unstable();
+    (1..)
+        .zip(places)
+        .take_while(|(rank, (position, _))| position <= rank)
+        .map(|(_, (_, club))| club.to_string())
+        .collect()
+}
+
 fn last_archived_champion(game: &Game, cup: &League) -> Option<String> {
     crate::edition_archive::champion_of_latest_edition_before(
         &game.edition_archive,
@@ -62,7 +94,8 @@ fn last_archived_champion(game: &Game, cup: &League) -> Option<String> {
 }
 
 /// The next field of the continental `cup` on a day between season ends, from the last season each
-/// of its feeders finished. A country that has not finished one yet sends nobody by its results.
+/// of its feeders finished. In a career's first year that can be one from before it. A country with
+/// no season on record sends nobody by its results.
 pub(crate) fn field_from_last_finished(game: &Game, cup: &League) -> Vec<String> {
     berth_field(game, cup, Results::LastFinished)
         .unwrap_or_else(|| inferred_field(game, cup, Results::LastFinished))
@@ -146,13 +179,13 @@ fn inferred_field(game: &Game, competition: &League, results: Results) -> Vec<St
         first_division.entry(country).or_insert(competition);
     }
     for league in first_division.values() {
-        for entry in results
-            .final_table(game, league)
+        for club in results
+            .final_order(game, league)
             .into_iter()
             .take(CONTINENTAL_LEAGUE_SLOTS)
         {
-            if seen.insert(entry.team_id.clone()) {
-                qualified.push(entry.team_id);
+            if seen.insert(club.clone()) {
+                qualified.push(club);
             }
         }
     }
@@ -251,9 +284,7 @@ fn evaluate_berth_rule(
 ) -> Vec<String> {
     match rule {
         BerthRule::PositionRange { from, to } => {
-            position_range(results.final_table(game, source).into_iter(), *from, *to)
-                .map(|entry| entry.team_id)
-                .collect()
+            position_range(results.final_order(game, source).into_iter(), *from, *to).collect()
         }
         BerthRule::CupWinner => results.cup_winner(game, source).into_iter().collect(),
         BerthRule::PlayoffWinner { .. } => Vec::new(),
@@ -542,6 +573,7 @@ mod tests {
     use super::*;
     use crate::competition_test_support::{cup, table};
     use crate::test_support::game_with_user_at_user;
+    use crate::world::test_fixtures::nation_team;
     use domain::date::Day;
 
     fn restarted_country() -> Game {
@@ -601,5 +633,152 @@ mod tests {
             cup_champion(&game, &game.competitions[1]),
             Some(game.edition_archive[1].champion_id.clone())
         );
+    }
+
+    /// `club`'s place in `league` at the end of `season`.
+    struct Place(&'static str, &'static str, u32, u32);
+
+    /// The clubs "a" to "f" in the league "first", whose season of 2033 has yet to begin, and "up",
+    /// which is in it too. No season of it is in the archive, and the clubs' records are `places`.
+    fn first_season_of_a_career(places: &[Place]) -> Game {
+        let ids = ["a", "b", "c", "d", "e", "f", "up"];
+        let teams = ids
+            .iter()
+            .map(|id| {
+                let mut team = nation_team(id, "AR", 500);
+                team.history = places
+                    .iter()
+                    .filter(|Place(club, ..)| club == id)
+                    .map(|&Place(_, league, season, position)| TeamSeasonRecord {
+                        season,
+                        league_position: position,
+                        played: 10,
+                        won: 0,
+                        drawn: 10,
+                        lost: 0,
+                        goals_for: 0,
+                        goals_against: 0,
+                        competition_id: league.to_string(),
+                    })
+                    .collect();
+                team
+            })
+            .collect();
+        let mut game = game_with_user_at_user(teams, vec![]);
+        let start = Day::from_ymd(2033, 2, 1).unwrap().midnight();
+        let mut league =
+            crate::schedule::generate_league("first", 2033, &ids.map(String::from), start);
+        league.id = "first".into();
+        game.competitions = vec![league];
+        game
+    }
+
+    fn first_three(game: &Game, results: Results) -> Vec<String> {
+        let places = BerthRule::PositionRange { from: 1, to: 3 };
+        evaluate_berth_rule(game, &game.competitions[0], &places, results)
+    }
+
+    /// Given a league in a career's first season, whose clubs have records of the two before it
+    /// When a cup is drawn from the last finished seasons
+    /// Then the places go in the order of 2032, and no club gets one for 2031
+    #[test]
+    fn a_first_season_sends_clubs_in_the_order_of_the_one_before_it() {
+        let game = first_season_of_a_career(&[
+            Place("e", "first", 2031, 1),
+            Place("f", "first", 2031, 2),
+            Place("a", "first", 2031, 3),
+            Place("a", "first", 2032, 2),
+            Place("b", "first", 2032, 3),
+            Place("c", "first", 2032, 1),
+            Place("d", "first", 2032, 4),
+        ]);
+
+        assert_eq!(first_three(&game, Results::LastFinished), ["c", "a", "b"]);
+    }
+
+    /// Given the same league with a finished season in the archive, in another order than the records
+    /// When a cup is drawn from the last finished seasons
+    /// Then the places go in the order of the archive
+    #[test]
+    fn a_season_in_the_archive_comes_before_the_clubs_records() {
+        let mut game = first_season_of_a_career(&[
+            Place("a", "first", 2032, 1),
+            Place("b", "first", 2032, 2),
+            Place("c", "first", 2032, 3),
+        ]);
+        let order = ["f", "e", "d", "c", "b", "a"];
+        game.edition_archive
+            .push(domain::edition_archive::CompletedEdition {
+                competition_id: "first".into(),
+                season: 2032,
+                completed_on: "2032-12-05".into(),
+                champion_id: "f".into(),
+                participant_ids: order.map(String::from).to_vec(),
+                standings: order.map(|id| StandingEntry::new(id.into())).to_vec(),
+                groups: vec![],
+                knockout_rounds: vec![],
+                fixtures: vec![],
+            });
+
+        assert_eq!(first_three(&game, Results::LastFinished), ["f", "e", "d"]);
+    }
+
+    /// Given a league in the first season of a world with no past
+    /// When a cup is drawn from the last finished seasons
+    /// Then the league sends nobody
+    #[test]
+    fn a_first_season_in_a_world_with_no_past_sends_nobody() {
+        let game = first_season_of_a_career(&[]);
+
+        assert!(first_three(&game, Results::LastFinished).is_empty());
+    }
+
+    /// Given a club that won the second division in 2032 and is now in the first
+    /// When a cup is drawn from the last finished seasons
+    /// Then the first division's places go to the clubs that earned them there
+    #[test]
+    fn a_promoted_club_gets_no_place_for_its_old_league() {
+        let game = first_season_of_a_career(&[
+            Place("up", "second", 2032, 1),
+            Place("a", "first", 2032, 1),
+            Place("b", "first", 2032, 2),
+            Place("c", "first", 2032, 3),
+        ]);
+
+        assert_eq!(first_three(&game, Results::LastFinished), ["a", "b", "c"]);
+    }
+
+    /// Given an author who wrote that two clubs were first in 2032 and one was fourth, one with no
+    ///       place, and one first in 2033, which is still to be played
+    /// When a cup is drawn from the last finished seasons
+    /// Then the two go in the order of their ids, and nobody takes the third place
+    #[test]
+    fn an_authors_records_give_only_the_places_they_name() {
+        let game = first_season_of_a_career(&[
+            Place("b", "first", 2032, 1),
+            Place("a", "first", 2032, 1),
+            Place("c", "first", 2032, 4),
+            Place("d", "first", 2032, 0),
+            Place("e", "first", 2033, 1),
+        ]);
+
+        assert_eq!(first_three(&game, Results::LastFinished), ["a", "b"]);
+    }
+
+    /// Given a league in a career's first season, whose clubs have records of the one before
+    /// When a season's end draws a cup
+    /// Then the places still go in the order of the league's own table
+    #[test]
+    fn a_seasons_end_does_not_read_the_clubs_records() {
+        let game = first_season_of_a_career(&[
+            Place("f", "first", 2032, 1),
+            Place("e", "first", 2032, 2),
+            Place("d", "first", 2032, 3),
+        ]);
+        let table = game.competitions[0].sorted_standings();
+        let order: Vec<String> = clubs_in_order(table).into_iter().take(3).collect();
+        assert_ne!(order, ["f", "e", "d"]);
+
+        assert_eq!(first_three(&game, Results::SeasonEnding), order);
     }
 }
