@@ -145,6 +145,8 @@ export interface MatchSnapshot {
   home_yellows: Record<string, number>;
   away_yellows: Record<string, number>;
   sent_off: string[];
+  /** Off the pitch with a serious injury: unlike a player sent off, he can be replaced. */
+  injured_off: string[];
   penalty_shootout?: PenaltyShootoutSnapshot | null;
   /** Engine marks out of ten by player id; filled once the match is over. */
   player_ratings?: Record<string, number>;

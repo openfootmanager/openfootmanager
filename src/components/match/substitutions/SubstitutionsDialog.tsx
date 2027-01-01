@@ -186,6 +186,7 @@ export function SubstitutionsDialog({
           <PlayersTab
             view={view}
             sentOff={snapshot.sent_off}
+            injuredOff={snapshot.injured_off}
             conditionOf={conditionOf}
             moraleOf={moraleOf}
             numberOf={numberOf}

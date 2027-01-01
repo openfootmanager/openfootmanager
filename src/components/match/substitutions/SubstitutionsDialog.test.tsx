@@ -101,6 +101,7 @@ function snapshot(subsMade = 0): MatchSnapshot {
     home_yellows: { d3: 1 },
     away_yellows: {},
     sent_off: [],
+    injured_off: [],
     substitutions: [],
     events: [],
   } as unknown as MatchSnapshot;
@@ -190,6 +191,24 @@ describe("SubstitutionsDialog", () => {
     expect(screen.getByText(/Stopper.*→.*Stevens/)).toBeInTheDocument();
     expect(screen.getByText(/substitutions\.stagedCount.*"count":1/)).toBeInTheDocument();
     expect(mockedSend).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Given a starter who has gone off injured
+   * When the dialog opens, and his row and then a bench row are pressed
+   * Then he is not drawn on the pitch, his row names the injury, and the swap for him is staged.
+   */
+  it("offers a player who went off injured to be replaced", () => {
+    dialog({ snapshot: { ...snapshot(), injured_off: ["d2"] } });
+
+    const pitch = screen.getByRole("group", { name: "substitutions.pitchLabel" });
+    expect(within(pitch).queryByRole("button", { name: /Stopper/ })).not.toBeInTheDocument();
+    expect(within(xi()).getByRole("button", { name: /Stopper/ })).toHaveAccessibleName(
+      /match\.eventTypes\.Injury/,
+    );
+    stageStopperForStevens();
+
+    expect(screen.getByText(/Stopper.*→.*Stevens/)).toBeInTheDocument();
   });
 
   /**

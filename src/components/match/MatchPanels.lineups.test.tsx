@@ -54,6 +54,7 @@ const snapshot = {
   home_yellows: {},
   away_yellows: {},
   sent_off: [],
+  injured_off: [],
 } as unknown as MatchSnapshot;
 
 describe("Lineups", () => {
@@ -103,6 +104,19 @@ describe("Lineups condition bars", () => {
     expect(screen.getByText("Fwd Starter")).toHaveClass("line-through");
     const fill = screen.getByTestId("lineup-condition-f");
     expect(fill.closest('[class*="opacity-"]')).toBeNull();
+  });
+
+  /**
+   * Given a starter who has gone off injured and nobody sent off
+   * When the lineup is drawn
+   * Then his name is struck through and the injury is named, and nobody else's is.
+   */
+  it("marks a player who went off injured", () => {
+    render(<Lineups snapshot={{ ...snapshot, injured_off: ["f"] }} />);
+
+    expect(screen.getByText("Fwd Starter")).toHaveClass("line-through");
+    expect(screen.getByText("Keeper Starter")).not.toHaveClass("line-through");
+    expect(screen.getAllByText("match.eventTypes.Injury")).toHaveLength(1);
   });
 
   /**

@@ -10,6 +10,7 @@ import { SwapPreview } from "./SwapPreview";
 export interface PlayersTabProps {
   view: SideView;
   sentOff: string[];
+  injuredOff: string[];
   conditionOf: (playerId: string) => ConditionStatus | undefined;
   moraleOf: (playerId: string) => number | undefined;
   numberOf: (playerId: string) => number | null | undefined;
@@ -36,7 +37,8 @@ export interface PlayersTabProps {
 }
 
 export function PlayersTab(props: PlayersTabProps) {
-  const { view, sentOff, conditionOf, moraleOf, numberOf, comingOn, selectedId } = props;
+  const { view, sentOff, injuredOff, conditionOf, moraleOf, numberOf, comingOn, selectedId } =
+    props;
   // Two columns (the eleven; the bench) and, where the container is 64rem wide or
   // more, the pitch as a third beside them. Below that the pitch is left out: it only repeats the
   // eleven, and its tokens cannot be told apart in less than 14rem. The preview is a strip under all
@@ -47,7 +49,7 @@ export function PlayersTab(props: PlayersTabProps) {
         <SubsPitch
           formation={view.team.formation}
           players={view.team.players}
-          sentOff={sentOff}
+          offThePitch={[...sentOff, ...injuredOff]}
           conditionOf={conditionOf}
           yellows={view.yellows}
           knocks={view.knocks}
@@ -61,6 +63,7 @@ export function PlayersTab(props: PlayersTabProps) {
         formation={view.team.formation}
         players={view.team.players}
         sentOff={sentOff}
+        injuredOff={injuredOff}
         conditionOf={conditionOf}
         moraleOf={moraleOf}
         yellows={view.yellows}

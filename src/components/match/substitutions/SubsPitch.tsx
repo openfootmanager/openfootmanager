@@ -19,7 +19,8 @@ export interface SubsPitchProps {
   formation: string;
   /** The eleven, in the engine's slot order. */
   players: EnginePlayerData[];
-  sentOff: string[];
+  /** Those of the eleven who have left it, sent off or injured: their slots are empty. */
+  offThePitch: string[];
   /** The backend's condition for a player, in its band and tone; none until it arrives. */
   conditionOf: (playerId: string) => ConditionStatus | undefined;
   /** Cards shown so far, by player id. */
@@ -49,7 +50,7 @@ function Markings() {
 export function SubsPitch({
   formation,
   players,
-  sentOff,
+  offThePitch,
   conditionOf,
   yellows,
   knocks,
@@ -60,7 +61,7 @@ export function SubsPitch({
 }: SubsPitchProps) {
   const { t } = useTranslation();
   const tokens = useRef<(HTMLButtonElement | null)[]>([]);
-  const slots = layoutFormationSlots(formation, players, sentOff);
+  const slots = layoutFormationSlots(formation, players, offThePitch);
   // The one tab stop: the selected token, or the first when nothing is selected.
   const selectedIndex = slots.findIndex((slot) => slot.player.id === selectedId);
   const stopIndex = selectedIndex >= 0 ? selectedIndex : 0;

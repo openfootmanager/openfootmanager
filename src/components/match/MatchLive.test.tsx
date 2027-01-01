@@ -73,6 +73,7 @@ const SNAPSHOT = {
   home_yellows: {},
   away_yellows: {},
   sent_off: [],
+  injured_off: [],
 } as unknown as MatchSnapshot;
 
 const HALF_TIME: MinuteResult = {
