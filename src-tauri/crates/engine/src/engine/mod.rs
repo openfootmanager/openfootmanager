@@ -351,13 +351,17 @@ mod seeded_match_tests {
     use rand::SeedableRng;
     use rand::rngs::Xoshiro256PlusPlus;
 
+    /// The pinned values are the match as it is played since #1843, when who fouls in the box became
+    /// a draw of its own and the card came before the penalty. They say only that it has not
+    /// changed since, so a change to the rules or to the order of the draws is expected to move
+    /// them.
     fn assert_original_match(report: MatchReport, mut rng: Xoshiro256PlusPlus, expected_log: u64) {
         assert_eq!((report.home_goals, report.away_goals), (3, 3));
         assert_eq!(report.away_stats.penalties, 1);
         assert_eq!(report.events.len(), 262);
         assert_eq!(rng.next_u64(), 2_512_729_875_704_602_000);
         // FNV-1a pins all the events, including player ids and live commentary, without
-        // checking in two full logs. Seed 2 includes an away penalty in minute 20.
+        // checking in two full logs. Seed 2 was chosen for its away penalty.
         let bytes = serde_json::to_vec(&report.events).unwrap();
         let log = bytes
             .into_iter()
@@ -368,7 +372,7 @@ mod seeded_match_tests {
     }
 
     /// Given two starting keepers, when the instant match runs with seed 2,
-    /// then the score, events and next draw stay as they were before #1773.
+    /// then the score, events and next draw are the pinned ones.
     #[test]
     fn both_keepers_keep_the_original_seeded_instant_match() {
         let mut rng = Xoshiro256PlusPlus::seed_from_u64(2);
@@ -382,7 +386,7 @@ mod seeded_match_tests {
     }
 
     /// Given two starting keepers, when the live match runs with seed 2,
-    /// then the score, events and next draw stay as they were before #1773.
+    /// then the score, events and next draw are the pinned ones.
     #[test]
     fn both_keepers_keep_the_original_seeded_live_match() {
         let mut state = LiveMatchState::new(
