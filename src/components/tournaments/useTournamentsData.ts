@@ -68,9 +68,15 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     clubCompetitionId && (activeIds.length === 0 || activeIds.includes(clubCompetitionId))
       ? activeCompetitions.find((c) => c.id === clubCompetitionId)
       : undefined;
+  const finalTableIds = competitionsView?.final_table_competition_ids;
+  // A new manager's club can have finished in a league the career never followed.
+  const clubsFinalTable = selectableCompetitions.find(
+    (c) => c.id === clubCompetitionId && finalTableIds?.includes(c.id),
+  );
   const league =
     selected ??
     followedClubCompetition ??
+    clubsFinalTable ??
     activeCompetitions.find((c) => userTeamId && c.participant_ids?.includes(userTeamId)) ??
     activeCompetitions[0] ??
     selectableCompetitions[0] ??
@@ -100,7 +106,7 @@ export function useTournamentsData(gameState: GameStateData): UseTournamentsData
     selectableCompetitions,
     setSelectedCompetitionId,
     league,
-    finalTableIds: competitionsView?.final_table_competition_ids,
+    finalTableIds,
     currentSeason,
     worldCupChampion,
   };

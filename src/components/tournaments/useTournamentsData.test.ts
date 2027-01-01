@@ -124,6 +124,32 @@ describe("useTournamentsData", () => {
   });
 
   /**
+   * Given a manager who takes over, between seasons, a club promoted from a league the career does
+   *       not follow
+   * When the competitions view says its own table is that league's final one
+   * Then the page opens on it, and not on the league the club is in now.
+   */
+  it("opens on the final table of an unfollowed league the club finished in", async () => {
+    const competitions = [
+      competition("first", { kind: "League", participant_ids: ["team-1"] }),
+      competition("second", { kind: "League" }),
+    ];
+    mockedFetch.mockResolvedValue(
+      slice({
+        competitions,
+        manager_team_id: "team-1",
+        user_competition_id: "second",
+        active_competition_ids: ["first"],
+        final_table_competition_ids: ["first", "second"],
+      }),
+    );
+
+    const { result } = renderHook(() => useTournamentsData(gameState()));
+
+    await waitFor(() => expect(result.current.league?.id).toBe("second"));
+  });
+
+  /**
    * Given a league the career does not follow, renewed with no result yet
    * When the competitions view says it shows last season's final table
    * Then the picker offers it, after the usual choices, and not the ones with nothing to show
