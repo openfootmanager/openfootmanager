@@ -48,11 +48,10 @@ pub(super) fn country_key(table: &League) -> &str {
 }
 
 /// Whether `table` finished a season after `partner`'s current one began. Season numbers can't tell:
-/// two countries that exchange clubs can stay a year apart. A save from before finished seasons were
-/// kept has no dates, so there any season end counts.
+/// two countries that exchange clubs can stay a year apart.
 fn finished_during(game: &Game, table: &League, partner: &League) -> bool {
-    if game.edition_archive.is_empty() {
-        return world_year::last_rollover_on(game).is_some();
+    if may_have_finished_unrecorded(game, table) {
+        return true;
     }
     let competitive = partner.fixtures.iter().filter(|f| f.is_competitive());
     let Some(began) = competitive.map(|fixture| fixture.date.as_str()).min() else {
@@ -61,6 +60,17 @@ fn finished_during(game: &Game, table: &League, partner: &League) -> bool {
     game.edition_archive
         .iter()
         .any(|edition| edition.competition_id == table.id && edition.completed_on.as_str() >= began)
+}
+
+/// Whether the last season end came before this save began to keep finished seasons, and it knows of
+/// none of `table` since. Such a save cannot tell whether that season end was its.
+fn may_have_finished_unrecorded(game: &Game, table: &League) -> bool {
+    let Some(rollover) = world_year::last_rollover_on(game) else {
+        return false;
+    };
+    game.edition_archive.iter().all(|edition| {
+        edition.competition_id != table.id && edition.completed_on.as_str() > rollover
+    })
 }
 
 enum Settlement {
@@ -288,6 +298,7 @@ mod tests {
     };
     use domain::competition_calendar::CalendarMetadata;
     use domain::date::Day;
+    use domain::edition_archive::CompletedEdition;
     use domain::finance::CashKind;
     use domain::league::{FixtureStatus, MatchResult};
     use domain::player::{Position, SquadRole};
@@ -393,6 +404,20 @@ mod tests {
         posts
             .filter(|post| post.club_id == club && post.kind == CashKind::PrizeMoney)
             .count()
+    }
+
+    fn finished_edition(id: &str, completed_on: &str) -> CompletedEdition {
+        CompletedEdition {
+            competition_id: id.into(),
+            season: 2027,
+            completed_on: completed_on.into(),
+            champion_id: "e".into(),
+            participant_ids: Vec::new(),
+            standings: Vec::new(),
+            groups: Vec::new(),
+            knockout_rounds: Vec::new(),
+            fixtures: Vec::new(),
+        }
     }
 
     fn end_the_day(game: &mut Game, day: Day) {
@@ -922,6 +947,21 @@ mod tests {
         assert!(FIRST.iter().all(|club| clubs.contains(&club.to_string())));
     }
 
+    /// Given the same older save, in which a cup elsewhere has finished since and is the first
+    ///       competition it keeps,
+    /// when England's last match is played in March,
+    /// then England closes that day all the same.
+    #[test]
+    fn a_cup_finished_elsewhere_does_not_bring_the_wait_back() {
+        let mut game = england_linked_to_a_later_france();
+        game.edition_archive
+            .push(finished_edition("cup", "2028-03-01"));
+
+        end_the_day(&mut game, march(7));
+
+        assert_eq!(seasons(&game), [2028, 2028]);
+    }
+
     /// Given a new career in which England's partner opens its first season in the next year,
     /// when England's last match is played before that,
     /// then England keeps its table until both can exchange clubs.
@@ -985,17 +1025,7 @@ mod tests {
     fn a_partner_that_finished_during_the_season_holds_nobody_back() {
         let mut game = england_linked_to_a_later_france();
         game.edition_archive
-            .push(domain::edition_archive::CompletedEdition {
-                competition_id: "eng-2".into(),
-                season: 2027,
-                completed_on: "2028-02-20".into(),
-                champion_id: "e".into(),
-                participant_ids: Vec::new(),
-                standings: Vec::new(),
-                groups: Vec::new(),
-                knockout_rounds: Vec::new(),
-                fixtures: Vec::new(),
-            });
+            .push(finished_edition("eng-2", "2028-02-20"));
 
         end_the_day(&mut game, march(7));
 
