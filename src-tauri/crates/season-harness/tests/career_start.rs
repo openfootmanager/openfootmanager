@@ -260,30 +260,50 @@ fn englands_season_under_way_ends_once_in_an_argentine_career() {
     }
 }
 
-/// Given the worlds of an English and of a Brazilian club's career
-/// When each begins
-/// Then it opens on the day it always did, with England's league in the season it always was in
+/// Given a world with England and Brazil
+/// When a career begins at an English club
+/// Then it opens on 1 July, with both countries' seasons of 2033 ahead
 #[test]
-fn english_and_brazilian_careers_open_as_they_always_did() {
-    for (user_nation, opening, season, first_english_match) in [
-        ("ENG", "2033-07-01", 2033, "2033-08-01"),
-        ("BR", "2032-12-15", 2032, "2032-08-01"),
-    ] {
-        let game = WorldSpec {
-            nations: ENGLAND_AND_BRAZIL,
-            user_nation,
-            ..WorldSpec::gate(1)
-        }
-        .build()
-        .expect("the career begins");
+fn an_english_career_opens_as_it_always_did() {
+    let game = a_career_with_england_and_brazil("ENG");
 
-        assert_eq!(opening_day(&game), opening);
-        assert_eq!(competition(&game, "eng-d1").season, season);
-        assert_eq!(first_match(&game, "eng-d1"), first_english_match);
-        assert_eq!(competition(&game, "br-d1").season, 2033);
-        assert_eq!(first_match(&game, "br-d1"), "2033-01-28");
-        assert_the_past_was_played(&game);
+    assert_eq!(opening_day(&game), "2033-07-01");
+    assert_englands_season(&game, 2033, "2033-08-01");
+    assert_brazils_season_of_2033(&game);
+    assert_the_past_was_played(&game);
+}
+
+/// Given the same world
+/// When a career begins at a Brazilian club
+/// Then it opens on 15 December, in the middle of England's season of 2032
+#[test]
+fn a_brazilian_career_opens_as_it_always_did() {
+    let game = a_career_with_england_and_brazil("BR");
+
+    assert_eq!(opening_day(&game), "2032-12-15");
+    assert_englands_season(&game, 2032, "2032-08-01");
+    assert_brazils_season_of_2033(&game);
+    assert_the_past_was_played(&game);
+}
+
+fn a_career_with_england_and_brazil(user_nation: &'static str) -> Game {
+    WorldSpec {
+        nations: ENGLAND_AND_BRAZIL,
+        user_nation,
+        ..WorldSpec::gate(1)
     }
+    .build()
+    .expect("the career begins")
+}
+
+fn assert_englands_season(game: &Game, season: u32, first: &str) {
+    assert_eq!(competition(game, "eng-d1").season, season);
+    assert_eq!(first_match(game, "eng-d1"), first);
+}
+
+fn assert_brazils_season_of_2033(game: &Game) {
+    assert_eq!(competition(game, "br-d1").season, 2033);
+    assert_eq!(first_match(game, "br-d1"), "2033-01-28");
 }
 
 /// Given a career that opens 120 days into the season, at a club whose league began in August
