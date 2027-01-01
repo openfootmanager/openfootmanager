@@ -421,7 +421,7 @@ fn a_substitution_during_the_shootout_is_refused() {
 
 /// Given a shootout that has begun, and a side then left with nobody on the pitch,
 /// When the first kick is to be taken,
-/// Then it is not: nobody is in goal to face the first.
+/// Then it is not, and neither side has taken one: nobody is in goal to face it.
 #[test]
 fn no_kick_is_taken_at_a_goal_with_nobody_left_to_keep_it() {
     let whole_away_side_off = send_off(&[
@@ -429,10 +429,16 @@ fn no_kick_is_taken_at_a_goal_with_nobody_left_to_keep_it() {
     ]);
     let (mut state, mut rng) = first_shootout(&nothing);
     whole_away_side_off(&mut state);
-    assert_eq!(
-        state.step_minute(&mut rng).err().as_deref(),
-        Some("be.error.liveMatch.noKeeper")
-    );
+    let taken = |state: &LiveMatchState| {
+        let shootout = state.snapshot().penalty_shootout.expect("a shootout is on");
+        (shootout.home_taken, shootout.away_taken)
+    };
+    let before = taken(&state);
+
+    let refused = state.step_minute(&mut rng).err();
+
+    assert_eq!(refused.as_deref(), Some("be.error.liveMatch.noKeeper"));
+    assert_eq!(taken(&state), before);
 }
 
 /// Given a level match at half-time of extra time, with a substitute on the bench,

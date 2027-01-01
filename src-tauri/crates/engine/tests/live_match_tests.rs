@@ -2415,9 +2415,26 @@ fn designate_home_fwd1(state: &mut LiveMatchState) {
         .expect("home_fwd1 is on the pitch");
 }
 
+/// The minutes of the match from here to its end, or `None` when a side has lost its keeper with
+/// nobody to answer for it. Any other refusal fails the test.
+fn minutes_to_the_end(state: &mut LiveMatchState, rng: &mut StdRng) -> Option<Vec<MinuteResult>> {
+    let mut minutes = Vec::new();
+    while !state.is_finished() {
+        match state.step_minute(rng) {
+            Ok(minute) => minutes.push(minute),
+            Err(refusal) => {
+                assert_eq!(refusal, "be.error.liveMatch.noKeeper");
+                return None;
+            }
+        }
+    }
+    Some(minutes)
+}
+
 /// The takers of every home penalty over many seeds, with `prepare` applied before kick-off.
-/// Seeds in which the referee sent anyone off are left out, since `prepare` decides who is off
-/// the pitch; `sent_off_by_prepare` names the players it sends off itself.
+/// Only matches played to their end count, and not those in which the referee sent anyone off,
+/// since `prepare` decides who is off the pitch; `sent_off_by_prepare` names the players it sends
+/// off itself.
 fn home_penalty_takers(
     prepare: &dyn Fn(&mut LiveMatchState),
     sent_off_by_prepare: &[&str],
@@ -2426,16 +2443,9 @@ fn home_penalty_takers(
     for seed in 0..PENALTY_SEEDS {
         let mut state = make_live_match(false);
         prepare(&mut state);
-        let mut rng = seeded_rng(seed);
-        let mut results = Vec::new();
-        // A side whose keeper is sent off plays no further, and its seed is left out below.
-        while let Ok(result) = state.step_minute(&mut rng) {
-            let done = result.is_finished;
-            results.push(result);
-            if done {
-                break;
-            }
-        }
+        let Some(results) = minutes_to_the_end(&mut state, &mut seeded_rng(seed)) else {
+            continue;
+        };
         let referee_sent_someone_off = state
             .snapshot()
             .sent_off
