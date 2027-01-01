@@ -637,6 +637,8 @@ pub struct ReaderPlayer {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub active_loan: Option<ActiveLoan>,
     pub morale_core: PlayerMoraleCore,
+    /// Whether he refuses to talk about a new contract with the manager today.
+    pub renewal_talks_blocked: bool,
     pub jersey_number: Option<u8>,
     pub movement_history: Vec<ReaderMovement>,
     pub wage: Option<u32>,
@@ -676,6 +678,7 @@ impl ReaderPlayer {
         };
         let contract_start = player.contract_start().map(str::to_owned);
         let contract_end = player.contract_end().map(str::to_owned);
+        let renewal_talks_blocked = crate::contracts::has_active_manager_block(&player, today);
         // Every field by name, so a field added to `Player` does not compile here until the wire
         // decides what a reader receives of it.
         let Player {
@@ -770,6 +773,7 @@ impl ReaderPlayer {
             loan_offers,
             active_loan,
             morale_core,
+            renewal_talks_blocked,
             jersey_number,
         }
     }
@@ -880,7 +884,7 @@ mod tests {
     use domain::league::FixtureCompetition;
     use domain::manager::Manager;
     use domain::message::MessageContext;
-    use domain::player::Position;
+    use domain::player::{ContractRenewalState, Position, RenewalSessionStatus};
     use domain::staff::{StaffAttributes, StaffRole};
 
     fn player(id: &str, team_id: Option<&str>, potential: u8) -> Player {
@@ -1190,6 +1194,7 @@ mod tests {
             );
             let mut expected = serde_json::to_value(without_potential(player.clone())).unwrap();
             expected["age"] = 18.into();
+            expected["renewal_talks_blocked"] = false.into();
             assert_eq!(value["players"][index], expected, "{}", player.id);
         }
     }
@@ -1588,8 +1593,9 @@ mod tests {
 
     /// Given the club's own player
     /// When he is written as a reader's player and as the game holds him
-    /// Then the two are the same JSON but for his potential and the age only a reader is given: the
-    ///      wire type carries every field `Player` writes, so none is lost by mirroring it
+    /// Then the two are the same JSON but for his potential and what only a reader is given (his age
+    ///      and whether he talks about a renewal): the wire type carries every field `Player`
+    ///      writes, so none is lost by mirroring it
     #[test]
     fn a_reader_player_writes_every_field_a_player_does() {
         let own = player("own", Some("mine"), 88);
@@ -1598,6 +1604,7 @@ mod tests {
             serde_json::to_value(ReaderPlayer::of(&own, &KnowledgeView::of(&world()))).unwrap();
         let mut truth = serde_json::to_value(without_potential(own)).unwrap();
         truth["age"] = 18.into();
+        truth["renewal_talks_blocked"] = false.into();
 
         assert_eq!(reader, truth);
     }
@@ -1710,11 +1717,14 @@ mod tests {
         assert_eq!(after["players"][0]["traits"], serde_json::json!([]));
     }
 
+    /// The fields of a player worked out for a reader, which the game and the save never hold.
+    const READER_ONLY: [&str; 3] = ["market_value_to", "age", "renewal_talks_blocked"];
+
     /// Given the same world
     /// When it is written as the truthful form and as a reader's copy
     /// Then the two differ only in the potentials (his own and each season's), the Wonderkid
     ///      tags, wages, and the ratings and attributes the club does not know, which the truthful form
-    ///      gives as they are, and the ages, which only a reader is given
+    ///      gives as they are, and what only a reader is given (`READER_ONLY`)
     #[test]
     fn the_truthful_form_only_differs_in_private_player_fields() {
         let game = world();
@@ -1738,14 +1748,12 @@ mod tests {
             redacted["players"][index]["attributes"] =
                 serde_json::to_value(&player.attributes).unwrap();
             redacted["players"][index]["market_value"] = player.market_value.into();
-            redacted["players"][index]
-                .as_object_mut()
-                .unwrap()
-                .remove("market_value_to");
-            redacted["players"][index]
-                .as_object_mut()
-                .unwrap()
-                .remove("age");
+            for field in READER_ONLY {
+                redacted["players"][index]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove(field);
+            }
         }
         redacted["messages"][0]["context"]
             .as_object_mut()
@@ -2046,6 +2054,62 @@ mod tests {
         assert_eq!(saved[0].get("stage"), None);
         assert_eq!(truthful["competitions"][0]["knockout_rounds"], saved);
         assert_eq!(truthful["league"]["knockout_rounds"], saved);
+    }
+
+    /// Whether the screens are told that talks are blocked, on 15 September 2026, for a player whose
+    /// renewal state has this `status` and names this last day of a block.
+    fn renewal_talks_blocked(status: RenewalSessionStatus, until: Option<&str>) -> bool {
+        let mut game = world();
+        game.players[0].morale_core.renewal_state = Some(ContractRenewalState {
+            status,
+            manager_blocked_until: until.map(str::to_string),
+            ..ContractRenewalState::default()
+        });
+        let value = serde_json::to_value(&game).unwrap();
+        value["players"][0]["renewal_talks_blocked"]
+            .as_bool()
+            .unwrap()
+    }
+
+    /// Given a player who refuses to talk until today
+    /// When the game is sent
+    /// Then his talks are still blocked: the block holds through the day it names
+    #[test]
+    fn renewal_talks_are_blocked_through_the_day_the_block_ends() {
+        assert!(renewal_talks_blocked(
+            RenewalSessionStatus::Blocked,
+            Some("2026-09-15")
+        ));
+    }
+
+    /// Given a player whose refusal to talk ended yesterday
+    /// When the game is sent
+    /// Then his talks are open again
+    #[test]
+    fn renewal_talks_open_the_day_after_the_block_ends() {
+        assert!(!renewal_talks_blocked(
+            RenewalSessionStatus::Blocked,
+            Some("2026-09-14")
+        ));
+    }
+
+    /// Given a player who refuses to talk, with no day named
+    /// When the game is sent
+    /// Then his talks are blocked
+    #[test]
+    fn renewal_talks_are_blocked_when_the_block_names_no_day() {
+        assert!(renewal_talks_blocked(RenewalSessionStatus::Blocked, None));
+    }
+
+    /// Given a player in open talks, with a day in the future left over from an old block
+    /// When the game is sent
+    /// Then his talks are not blocked
+    #[test]
+    fn open_renewal_talks_are_not_blocked() {
+        assert!(!renewal_talks_blocked(
+            RenewalSessionStatus::Open,
+            Some("2099-01-01")
+        ));
     }
 
     fn scout(id: &str, date_of_birth: &str) -> Staff {

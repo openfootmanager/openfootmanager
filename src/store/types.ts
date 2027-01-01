@@ -355,6 +355,8 @@ export interface PlayerData {
   active_loan?: ActiveLoanData | null;
   traits: string[];
   morale_core?: PlayerMoraleCoreData;
+  /** Whether he refuses to talk about a new contract today; only the game state carries it. */
+  renewal_talks_blocked?: boolean;
   /** Position-weighted overall rating (1–99). Computed by the backend from the player's natural position. */
   ovr?: number;
   /** Player's potential ceiling (1–99). Set at generation; higher than ovr for young players. */

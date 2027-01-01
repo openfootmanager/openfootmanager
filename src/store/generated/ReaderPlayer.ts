@@ -42,4 +42,8 @@ market_value_to: number | null, stats: PlayerSeasonStats,
  * This season's league matches, keyed by the competition where they were played.
  * Transfers preserve the entries; each division ranks only its own matches.
  */
-league_stats_by_competition: { [key in string]: PlayerSeasonStats }, career: Array<CareerEntry>, training_focus: TrainingFocus | null, transfer_listed: boolean, loan_listed: boolean, transfer_offers: Array<TransferOffer>, loan_offers: Array<LoanOffer>, active_loan: ActiveLoan | null, morale_core: PlayerMoraleCore, jersey_number: number | null, movement_history: Array<ReaderMovement>, wage: number | null, contract_start: string | null, contract_end: string | null, };
+league_stats_by_competition: { [key in string]: PlayerSeasonStats }, career: Array<CareerEntry>, training_focus: TrainingFocus | null, transfer_listed: boolean, loan_listed: boolean, transfer_offers: Array<TransferOffer>, loan_offers: Array<LoanOffer>, active_loan: ActiveLoan | null, morale_core: PlayerMoraleCore, 
+/**
+ * Whether he refuses to talk about a new contract with the manager today.
+ */
+renewal_talks_blocked: boolean, jersey_number: number | null, movement_history: Array<ReaderMovement>, wage: number | null, contract_start: string | null, contract_end: string | null, };
