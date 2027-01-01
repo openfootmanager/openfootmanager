@@ -95,8 +95,9 @@ pub(crate) fn displayed_squad_ovr(squad: &[&Player], formation: &str) -> Option<
 }
 
 /// The mean condition-free slot fit of `eleven`, which is never empty: entry `i` in slot `i` of
-/// `slots`, a player beyond the slots in his natural position.
-fn mean_slot_rating(slots: &[Position], eleven: &[&Player]) -> f64 {
+/// `slots`, a player beyond the slots in his natural position. A nation's strength reads it too
+/// (`national_team::nation_strength`).
+pub(crate) fn mean_slot_rating(slots: &[Position], eleven: &[&Player]) -> f64 {
     let total: f64 = eleven
         .iter()
         .enumerate()

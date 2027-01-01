@@ -15,6 +15,7 @@ use playoffs::{
     announce_inter_confed_playoff, decided_playoff_winners, resolve_inter_confed_playoff,
 };
 
+use std::cell::LazyCell;
 use std::collections::{BTreeMap, HashMap};
 
 use domain::date::{Day, Moment};
@@ -138,28 +139,33 @@ pub(crate) fn nation_of(player: &Player) -> &str {
     }
 }
 
-/// Player OVRs per nation, strongest first.
-fn national_pools(game: &Game) -> BTreeMap<String, Vec<u8>> {
-    let mut pools: BTreeMap<String, Vec<u8>> = BTreeMap::new();
-    for player in &game.players {
-        pools
-            .entry(nation_of(player).to_string())
-            .or_default()
-            .push(player.ovr);
-    }
-    for ovrs in pools.values_mut() {
-        ovrs.sort_unstable_by(|a, b| b.cmp(a));
+/// Every nation's players, found in one pass, each nation's in the order of `players`.
+type NationalPools<'a> = BTreeMap<&'a str, Vec<&'a Player>>;
+
+fn national_pools(players: &[Player]) -> NationalPools<'_> {
+    let mut pools = NationalPools::new();
+    for player in players {
+        pools.entry(nation_of(player)).or_default().push(player);
     }
     pools
 }
 
-/// Average OVR of a pool's best XI.
-fn pool_strength(ovrs: &[u8]) -> f64 {
-    let xi: Vec<u8> = ovrs.iter().copied().take(11).collect();
-    if xi.is_empty() {
-        return 0.0;
-    }
-    xi.iter().map(|&ovr| ovr as u32).sum::<u32>() as f64 / xi.len() as f64
+/// The strength of nation `code`, which has no players when `pools` does not list it.
+fn strength_in(pools: &NationalPools, code: &str) -> f64 {
+    let pool = pools.get(code).map(Vec::as_slice).unwrap_or_default();
+    crate::national_team::nation_strength(pool)
+}
+
+/// `codes` by `score`, highest first, ties by code. Each nation is scored once, not at every
+/// comparison: a score can mean picking and rating an eleven.
+fn strongest_first(codes: &[String], score: impl Fn(&str) -> f64) -> Vec<String> {
+    let mut scored: Vec<(f64, &String)> = codes.iter().map(|code| (score(code), code)).collect();
+    scored.sort_by(|(left_score, left), (right_score, right)| {
+        right_score
+            .total_cmp(left_score)
+            .then_with(|| left.cmp(right))
+    });
+    scored.into_iter().map(|(_, code)| code.clone()).collect()
 }
 
 /// Pick the World Cup field, balanced across confederations like a real
@@ -168,10 +174,10 @@ fn pool_strength(ovrs: &[u8]) -> f64 {
 /// confederation-balanced field keeps the FIFA draw's per-group caps
 /// satisfiable and the bracket realistic.
 fn select_field(game: &Game, format: &WorldCupFormat) -> Vec<String> {
-    let pools = national_pools(game);
+    let pools = national_pools(&game.players);
 
     // Candidate nations by region (catalog guarantees coverage in empty worlds).
-    let mut candidate_codes: Vec<String> = pools.keys().cloned().collect();
+    let mut candidate_codes: Vec<String> = pools.keys().map(|code| (*code).to_string()).collect();
     for nation in nations::NATION_CATALOG {
         candidate_codes.push(nation.code.to_string());
     }
@@ -186,19 +192,8 @@ fn select_field(game: &Game, format: &WorldCupFormat) -> Vec<String> {
             .or_default()
             .push(code);
     }
-    let strength = |code: &str| {
-        pools
-            .get(code)
-            .map(|ovrs| pool_strength(ovrs))
-            .unwrap_or(0.0)
-    };
     for codes in by_region.values_mut() {
-        codes.sort_by(|a, b| {
-            strength(b)
-                .partial_cmp(&strength(a))
-                .unwrap_or(std::cmp::Ordering::Equal)
-                .then_with(|| a.cmp(b))
-        });
+        *codes = strongest_first(codes, |code| strength_in(&pools, code));
     }
 
     let counts: BTreeMap<String, usize> = by_region
@@ -266,57 +261,35 @@ pub(crate) fn host_for_year(game: &Game, year: i32) -> Option<String> {
         })
 }
 
-/// Initial ranking points for a nation with the given squad strength: a neutral
-/// base lifted by best-XI quality, so a fresh world's pots reflect strength
-/// before any results have moved the ranking.
+/// Initial ranking points for a nation with the given strength: a neutral base
+/// lifted by it, so a fresh world's pots reflect strength before any results
+/// have moved the ranking.
 fn seed_points_for(strength: f64) -> f64 {
     1000.0 + strength * 10.0
 }
 
-/// Seed world-ranking points (from squad strength) for any field nation that
-/// has not been ranked yet. Existing ranking points are left untouched so
-/// accumulated results are preserved across tournaments.
-fn seed_world_ranking(game: &mut Game, field: &[String], pools: &BTreeMap<String, Vec<u8>>) {
+/// Seed world-ranking points (from strength) for any field nation that has not
+/// been ranked yet. Existing ranking points are left untouched so accumulated
+/// results are preserved across tournaments.
+fn seed_world_ranking(game: &mut Game, field: &[String]) {
+    let pools = national_pools(&game.players);
     for code in field {
-        let strength = pools
-            .get(code)
-            .map(|ovrs| pool_strength(ovrs))
-            .unwrap_or(0.0);
         game.world_history
-            .seed_ranking(code, seed_points_for(strength));
+            .seed_ranking(code, seed_points_for(strength_in(&pools, code)));
     }
 }
 
 /// Order nation `codes` by world ranking, strongest first, falling back to
-/// squad strength for any nation not yet ranked.
+/// strength for any nation not yet ranked.
 pub(crate) fn ranked_field(game: &Game, codes: &[String]) -> Vec<String> {
-    ranked_field_with_pools(game, codes, &national_pools(game))
-}
-
-/// As [`ranked_field`], but reusing pools already computed by the caller.
-fn ranked_field_with_pools(
-    game: &Game,
-    codes: &[String],
-    pools: &BTreeMap<String, Vec<u8>>,
-) -> Vec<String> {
-    let points_of = |code: &str| -> f64 {
-        game.world_history.ranking_points(code).unwrap_or_else(|| {
-            seed_points_for(
-                pools
-                    .get(code)
-                    .map(|ovrs| pool_strength(ovrs))
-                    .unwrap_or(0.0),
-            )
-        })
-    };
-    let mut ordered: Vec<String> = codes.to_vec();
-    ordered.sort_by(|a, b| {
-        points_of(b)
-            .partial_cmp(&points_of(a))
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then_with(|| a.cmp(b))
-    });
-    ordered
+    // Built only for an unranked nation. By the draw the whole field has been ranked, so nobody is
+    // rated again there.
+    let pools = LazyCell::new(|| national_pools(&game.players));
+    strongest_first(codes, |code| {
+        game.world_history
+            .ranking_points(code)
+            .unwrap_or_else(|| seed_points_for(strength_in(&pools, code)))
+    })
 }
 
 /// Confederation cap for one World Cup group: at most one team per confederation
@@ -495,11 +468,10 @@ fn draw_world_cup_groups(
     game: &Game,
     field_codes: &[String],
     host_code: Option<&str>,
-    pools: &BTreeMap<String, Vec<u8>>,
     rng: &mut impl Rng,
 ) -> Vec<Vec<String>> {
     const GROUP_SIZE: usize = domain::league::DEFAULT_GROUP_SIZE as usize;
-    let mut ranked = ranked_field_with_pools(game, field_codes, pools);
+    let mut ranked = ranked_field(game, field_codes);
     // The host is seeded into Pot 1 regardless of its ranking.
     if let Some(host) = host_code
         && let Some(position) = ranked.iter().position(|code| code == host)
@@ -539,10 +511,13 @@ fn draw_world_cup_groups(
 fn prepare_national_squads(game: &mut Game, field: &[String]) {
     let today = game.clock.today();
     let current_year = today.year() as u32;
-    let pools = national_pools(game);
+    let pool_sizes: Vec<usize> = {
+        let pools = national_pools(&game.players);
+        let size_of = |code: &String| pools.get(code.as_str()).map_or(0, Vec::len);
+        field.iter().map(size_of).collect()
+    };
     let mut rng = game.rng_today("national-pool");
-    for code in field {
-        let have = pools.get(code).map(|ovrs| ovrs.len()).unwrap_or(0);
+    for (code, have) in field.iter().zip(pool_sizes) {
         for slot in have..TOPPED_UP_POOL {
             let mut agent =
                 crate::generator::generate_national_team_player(code, slot, current_year, &mut rng);
@@ -551,15 +526,16 @@ fn prepare_national_squads(game: &mut Game, field: &[String]) {
         }
     }
 
+    let pools = national_pools(&game.players);
     for code in field {
-        let mut squad: Vec<(String, u8)> = game
-            .players
-            .iter()
-            .filter(|player| nation_of(player) == code)
-            .map(|player| (player.id.clone(), player.ovr))
+        let pool = pools
+            .get(code.as_str())
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let squad_player_ids: Vec<String> = crate::national_team::called_up(pool)
+            .into_iter()
+            .map(|player| player.id.clone())
             .collect();
-        squad.sort_by_key(|entry| std::cmp::Reverse(entry.1));
-        let squad_player_ids: Vec<String> = squad.into_iter().take(23).map(|(id, _)| id).collect();
 
         let nation_name_key = Some(format!("nations.{}", code.to_lowercase()));
         if let Some(team) = game
@@ -649,16 +625,13 @@ pub(crate) fn schedule_world_cup_with_history(
         field.push(host.to_string());
     }
     prepare_national_squads(game, &field);
-    // Pools are stable now that squads are built; reuse them for both the
-    // ranking seed and the draw rather than scanning the player base twice.
-    let pools = national_pools(game);
-    seed_world_ranking(game, &field, &pools);
+    seed_world_ranking(game, &field);
 
     // FIFA draw: pots seeded by world ranking (host into Pot 1), one team per
     // confederation per group except UEFA (≤2). Deterministic per cup year.
     let mut draw_rng = game.world_cup_rng(WorldCupStream::Draw, year);
     let group_ids: Vec<Vec<String>> =
-        draw_world_cup_groups(game, &field, host_code.as_deref(), &pools, &mut draw_rng)
+        draw_world_cup_groups(game, &field, host_code.as_deref(), &mut draw_rng)
             .iter()
             .map(|group| {
                 group
@@ -766,8 +739,8 @@ fn confederation_of_code(game: &Game, code: &str) -> String {
 /// plus the catalog nations, deduped. The catalog's split Americas qualify
 /// together as CONCACAF, so each confederation's campaign is a single pool.
 fn qualifying_candidates_by_confederation(game: &Game) -> BTreeMap<String, Vec<String>> {
-    let pools = national_pools(game);
-    let mut codes: Vec<String> = pools.keys().cloned().collect();
+    let pools = national_pools(&game.players);
+    let mut codes: Vec<String> = pools.keys().map(|code| (*code).to_string()).collect();
     for nation in nations::NATION_CATALOG {
         codes.push(nation.code.to_string());
     }
@@ -1537,11 +1510,8 @@ mod tests {
         );
     }
 
-    /// Given Andorra with eleven strikers rated 88 and San Marino with a natural eleven rated 80
-    /// When the World Cup field is picked and the two are put in order
-    /// Then Andorra goes first: a nation is rated on its highest overalls, whatever their positions
-    #[test]
-    fn a_nation_of_strikers_is_placed_on_its_highest_overalls() {
+    /// Andorra with eleven strikers rated 88, and San Marino with a natural eleven rated 80.
+    fn strikers_of_andorra_and_a_balanced_san_marino() -> Game {
         let mut game = empty_game();
         game.players = of_nation("SM", natural_eleven("sm", "none", 80));
         game.players.extend(of_nation(
@@ -1550,12 +1520,35 @@ mod tests {
                 .map(|n| rated_player(&format!("ad{n}"), "none", Position::Forward, 88))
                 .collect(),
         ));
+        game
+    }
 
-        assert_eq!(european_entrants(&game)[..2], ["AD", "SM"]);
+    /// Given Andorra with eleven strikers rated 88 and San Marino with a natural eleven rated 80
+    /// When the World Cup field is picked and the two are put in order
+    /// Then San Marino goes first: a nation is rated on the side it would field, each player in the
+    ///      slot he would play, not on its highest overalls
+    #[test]
+    fn a_balanced_nation_goes_ahead_of_one_with_higher_overalls_out_of_position() {
+        let game = strikers_of_andorra_and_a_balanced_san_marino();
+
+        assert_eq!(european_entrants(&game)[..2], ["SM", "AD"]);
         assert_eq!(
-            ranked_field(&game, &["SM".to_string(), "AD".to_string()]),
-            ["AD", "SM"]
+            ranked_field(&game, &["AD".to_string(), "SM".to_string()]),
+            ["SM", "AD"]
         );
+    }
+
+    /// Given the same two nations, neither of them ranked yet
+    /// When the World Cup field is seeded
+    /// Then San Marino starts with more ranking points
+    #[test]
+    fn a_balanced_nation_is_seeded_ahead_of_one_with_higher_overalls_out_of_position() {
+        let mut game = strikers_of_andorra_and_a_balanced_san_marino();
+
+        seed_world_ranking(&mut game, &["AD".to_string(), "SM".to_string()]);
+
+        let points = |code: &str| game.world_history.ranking_points(code);
+        assert!(points("SM") > points("AD"));
     }
 
     fn first_knockout_start(cup: &League) -> Moment {
@@ -2181,7 +2174,7 @@ mod tests {
         game.seed = seed;
         game.legacy_world_cup_draw = legacy;
         let mut rng = game.world_cup_rng(WorldCupStream::Draw, 2026);
-        draw_world_cup_groups(&game, &field, None, &BTreeMap::new(), &mut rng)
+        draw_world_cup_groups(&game, &field, None, &mut rng)
     }
 
     fn ranked_nations(codes: &str) -> Vec<String> {
@@ -2195,7 +2188,7 @@ mod tests {
             game.world_history.seed_ranking(code, 2000.0 - rank as f64);
         }
         let mut rng = game.world_cup_rng(WorldCupStream::Draw, 2026);
-        let groups = draw_world_cup_groups(&game, field, None, &BTreeMap::new(), &mut rng);
+        let groups = draw_world_cup_groups(&game, field, None, &mut rng);
         (groups, rng.random())
     }
 

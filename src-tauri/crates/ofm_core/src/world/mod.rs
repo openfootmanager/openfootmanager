@@ -104,8 +104,7 @@ fn build_national_teams(game: &Game) -> Vec<NationalTeam> {
 
     players_by_nation
         .into_iter()
-        .map(|(nation, mut players)| {
-            players.sort_by_key(|player| std::cmp::Reverse(player.ovr));
+        .map(|(nation, players)| {
             let nation_label = crate::nations::nation_display_name(&nation);
             let mut national_team = NationalTeam::new(
                 format!("nt-{}", nation.to_lowercase()),
@@ -113,9 +112,8 @@ fn build_national_teams(game: &Game) -> Vec<NationalTeam> {
                 nation.clone(),
                 Some(game.region_for_country(&nation)),
             );
-            national_team.squad_player_ids = players
+            national_team.squad_player_ids = crate::national_team::called_up(&players)
                 .into_iter()
-                .take(23)
                 .map(|player| player.id.clone())
                 .collect();
             national_team
