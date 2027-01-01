@@ -40,6 +40,20 @@ describe("useAutoSetPieces", () => {
   });
 
   /**
+   * Given an eleven with a player whose id, written by a package, has a comma in it
+   * When the hook mounts
+   * Then the backend is asked about that id whole, not about its two halves.
+   */
+  it("asks about an id with a comma in it as it is", async () => {
+    mockedAuto.mockResolvedValue(picks("c1"));
+
+    const { result } = renderHook(() => useAutoSetPieces(["wing,one", "b"]));
+
+    await waitFor(() => expect(result.current?.captain).toBe("c1"));
+    expect(mockedAuto).toHaveBeenCalledExactlyOnceWith(["wing,one", "b"]);
+  });
+
+  /**
    * Given no one is in the eleven yet
    * When the hook mounts
    * Then nothing is asked.

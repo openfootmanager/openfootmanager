@@ -104,9 +104,10 @@ pub fn tactics_lineup(game: &Game) -> Result<TacticsLineup, String> {
 }
 
 /// The eleven `team_id` would field with the starter `player_id` sent to the bench: the player who
-/// fills his slot best today, of those who may play and have no slot, takes it, as he would if the
-/// starter were hurt. Everyone else keeps his slot. Fails with a translation key when he does not
-/// start or nobody is left to come in.
+/// fills his slot best today, of the healthy who may play and have no slot, takes it, as he would if
+/// the starter were hurt. Everyone else keeps his slot. Fails with a translation key when he does
+/// not start or nobody healthy is left to come in: the match calls on the injured only to complete
+/// an eleven, never in place of a man who can play.
 pub fn eleven_with_a_starter_benched(
     game: &Game,
     team_id: &str,
@@ -123,7 +124,7 @@ pub fn eleven_with_a_starter_benched(
         .ok_or(NOT_A_STARTER_ERROR)?;
     let without_a_slot = eligible_among(&club)
         .into_iter()
-        .filter(|player| !eleven.contains(&player.id));
+        .filter(|player| player.injury.is_none() && !eleven.contains(&player.id));
     let newcomer = best_for_the_slot(without_a_slot, slot).ok_or(NOBODY_TO_COME_IN_ERROR)?;
     eleven[index].clone_from(&newcomer.id);
     Ok(eleven)
@@ -510,6 +511,22 @@ mod tests {
         game.players.retain(|player| player.id.starts_with('s'));
         let nobody_left = eleven_with_a_starter_benched(&game, CLUB, "s1");
         assert_eq!(nobody_left, Err(NOBODY_TO_COME_IN_ERROR.to_string()));
+    }
+
+    /// Given a club with ten healthy players and two injured ones, so that the match has to call on
+    ///       one of the two to complete its eleven
+    /// When a healthy starter is sent to the bench
+    /// Then it is refused: the other injured player does not come in for a man who can play.
+    #[test]
+    fn an_injured_player_does_not_come_in_for_a_benched_starter() {
+        let mut game = game();
+        game.players
+            .retain(|player| player.id.starts_with('s') || player.id == "hurt");
+        injure(&mut game, "s10");
+
+        let refused = eleven_with_a_starter_benched(&game, CLUB, "s1");
+
+        assert_eq!(refused, Err(NOBODY_TO_COME_IN_ERROR.to_string()));
     }
 
     /// Given a manager without a club

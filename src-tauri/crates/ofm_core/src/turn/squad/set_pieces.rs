@@ -61,7 +61,7 @@ pub(crate) fn set_piece_takers_among(players: &[&Player]) -> AutoSetPieces {
     });
     // Two attributes and half of a third: doubled, a figure of five parts.
     let free_kick_ranking = ranking(&outfielders, 5, |p| {
-        2 * (delivery(&p.attributes) + u16::from(p.attributes.shooting) / 2)
+        2 * delivery(&p.attributes) + u16::from(p.attributes.shooting)
     });
     let free_kick_taker = first(&free_kick_ranking);
     let corner_ranking = ranking(&outfielders, 2, |p| {
@@ -184,6 +184,24 @@ mod tests {
         ] {
             assert_eq!(pick.as_deref(), Some(ranking[0].player_id.as_str()));
         }
+    }
+
+    /// Given two players alike but for a single point of shooting, 53 against 52
+    /// When the free-kick order is made
+    /// Then the point counts, though shooting counts half: the better of the two goes first.
+    #[test]
+    fn a_single_point_of_shooting_counts_for_free_kicks() {
+        let squad = [
+            player("better", Position::Striker, |a| a.shooting = 53),
+            player("other", Position::Striker, |a| a.shooting = 52),
+        ];
+
+        let picks = takers(&squad);
+
+        assert_eq!(
+            order(&picks.free_kick_ranking),
+            [("better", 51), ("other", 50)]
+        );
     }
 
     /// Given two players whose averages round to the same score, and two with the same figure

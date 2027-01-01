@@ -13,12 +13,14 @@ import type { AutoSetPieces } from "../store/generated/AutoSetPieces";
  */
 export function useAutoSetPieces(playerIds: string[], revision?: unknown): AutoSetPieces | null {
   const [answer, setAnswer] = useState<{ key: string; picks: AutoSetPieces } | null>(null);
-  const key = playerIds.join(",");
+  // An id may hold any character (a package writes its own), so no separator is safe.
+  const key = JSON.stringify(playerIds);
 
   useEffect(() => {
-    if (key === "") return;
+    const ids = JSON.parse(key) as string[];
+    if (ids.length === 0) return;
     let cancelled = false;
-    autoSelectSetPieces(key.split(","))
+    autoSelectSetPieces(ids)
       .then((picks) => {
         if (!cancelled) setAnswer({ key, picks });
       })

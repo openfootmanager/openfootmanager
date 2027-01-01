@@ -149,30 +149,47 @@ mod tests {
         assert!(state.player_conditions.contains_key("h_sub_gk"));
     }
 
-    /// Given a match waiting at kick-off,
-    /// When an eleven is fielded that names a player who is not in the match, one that names a
-    ///      player twice, or one of ten,
-    /// Then each is refused with its own reason, and the side stays as it was.
-    #[test]
-    fn an_eleven_that_cannot_be_fielded_changes_nothing() {
+    /// The home eleven with `change` made to it is refused for `reason`, and the side stays as it was.
+    fn assert_refused(change: impl FnOnce(&mut Vec<FieldedPlayer>), reason: &str) {
         let mut state = waiting();
         let before = (lineup(&state), bench(&state));
-        let mut a_stranger = as_it_stands(&state);
-        a_stranger[3].player_id = "a_def0".into();
-        let mut twice = as_it_stands(&state);
-        twice[3].player_id = "h_def0".into();
-        let ten = as_it_stands(&state)[..10].to_vec();
+        let mut eleven = as_it_stands(&state);
+        change(&mut eleven);
 
-        for (eleven, refusal) in [
-            (a_stranger, "be.error.startingXiPlayerNotEligible"),
-            (twice, "be.error.startingXiDuplicatePlayer"),
-            (ten, "be.error.startingXiWrongSize"),
-        ] {
-            let refused = state.field_before_kick_off(Side::Home, &eleven).err();
+        let refused = state.field_before_kick_off(Side::Home, &eleven).err();
 
-            assert_eq!(refused.as_deref(), Some(refusal));
-            assert_eq!((lineup(&state), bench(&state)), before);
-        }
+        assert_eq!(refused.as_deref(), Some(reason));
+        assert_eq!((lineup(&state), bench(&state)), before);
+    }
+
+    /// Given a match waiting at kick-off,
+    /// When an eleven is fielded that names a player of the other side,
+    /// Then it is refused and nothing changes.
+    #[test]
+    fn an_eleven_with_somebody_who_is_not_in_the_side_is_refused() {
+        assert_refused(
+            |eleven| eleven[3].player_id = "a_def0".into(),
+            "be.error.startingXiPlayerNotEligible",
+        );
+    }
+
+    /// Given a match waiting at kick-off,
+    /// When an eleven is fielded that names a player twice,
+    /// Then it is refused and nothing changes.
+    #[test]
+    fn an_eleven_that_names_a_player_twice_is_refused() {
+        assert_refused(
+            |eleven| eleven[3].player_id = "h_def0".into(),
+            "be.error.startingXiDuplicatePlayer",
+        );
+    }
+
+    /// Given a match waiting at kick-off with eleven on the side,
+    /// When ten are fielded,
+    /// Then it is refused and nothing changes.
+    #[test]
+    fn an_eleven_of_ten_is_refused() {
+        assert_refused(|eleven| eleven.truncate(10), "be.error.startingXiWrongSize");
     }
 
     /// Given a match that has kicked off,
