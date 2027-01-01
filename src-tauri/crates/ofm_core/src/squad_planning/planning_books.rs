@@ -15,8 +15,10 @@ use crate::leaving_the_game::{academy_season_ends_on, has_outgrown_the_academy};
 /// Made for one pass over the clubs, or for one club's emergency, and dropped with it.
 pub(crate) struct PlanningBooks {
     clubs: ClubBooks,
+    protect_matchday_squads: bool,
     academy_leavers: OnceCell<AcademyLeavers>,
     expiries: OnceCell<HashMap<String, [Vec<Day>; 4]>>,
+    leave_recruits_from: Vec<String>,
 }
 
 /// The youngsters who are too old for an academy on the day the world is next expected to turn a year
@@ -33,9 +35,51 @@ impl PlanningBooks {
     pub(crate) fn of(game: &Game) -> Self {
         Self {
             clubs: ClubBooks::of(game),
+            protect_matchday_squads: false,
             academy_leavers: OnceCell::new(),
             expiries: OnceCell::new(),
+            leave_recruits_from: Vec::new(),
         }
+    }
+
+    pub(crate) fn for_emergency(game: &Game) -> Self {
+        Self {
+            protect_matchday_squads: true,
+            ..Self::of(game)
+        }
+    }
+
+    pub(crate) fn for_load(game: &Game) -> Self {
+        let today = game.clock.today();
+        let mut leave_recruits_from = vec![today.to_iso()];
+        // The anniversary runs after the daily squad check, just before the
+        // clock advances. Its first save is the next morning. A season end
+        // leaves the clock on intake day and records that same date for both.
+        if let Some(run) = game.last_season_rollover_on.as_deref()
+            && Some(run) != crate::end_of_season::last_rollover_on(game)
+            && today
+                .checked_add_days(-1)
+                .is_some_and(|day| day.to_iso() == run)
+        {
+            leave_recruits_from.push(run.to_string());
+        }
+        Self {
+            leave_recruits_from,
+            ..Self::for_emergency(game)
+        }
+    }
+
+    // The yearly repair runs before intake. Repeating it on load must see the
+    // same academy, without excluding opening contracts or today's renewals.
+    pub(super) fn may_promote(&self, player: &Player) -> bool {
+        if self.leave_recruits_from.is_empty() {
+            return true;
+        }
+        !player.movement_history.iter().any(|entry| {
+            entry.kind == domain::player::PlayerMovementKind::FreeAgentSigning
+                && self.leave_recruits_from.contains(&entry.date)
+                && entry.to_team_id == player.team_id
+        })
     }
 
     pub(crate) fn clubs(&self) -> &ClubBooks {
@@ -82,8 +126,22 @@ impl PlanningBooks {
     pub(super) fn academy_leavers(&self, game: &Game) -> &AcademyLeavers {
         self.academy_leavers.get_or_init(|| {
             let ends_on = academy_season_ends_on(game);
+            // Emergency signings can precede a live report. Ordinary planning
+            // runs after the reports and cannot field the signing again today.
+            let playing = if self.protect_matchday_squads {
+                crate::training::teams_playing_on(game, &game.clock.today().to_iso())
+            } else {
+                Default::default()
+            };
             let positions = (0..game.players.len())
-                .filter(|&position| has_outgrown_the_academy(&game.players[position], ends_on))
+                .filter(|&position| {
+                    let player = &game.players[position];
+                    has_outgrown_the_academy(player, ends_on)
+                        && player
+                            .team_id
+                            .as_ref()
+                            .is_some_and(|club| !playing.contains(club))
+                })
                 .collect();
             AcademyLeavers { ends_on, positions }
         })

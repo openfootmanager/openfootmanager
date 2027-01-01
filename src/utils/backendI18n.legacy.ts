@@ -27,11 +27,40 @@ const LEGACY_TAKEOVER_CONTRACT_REVIEW_URGENT_RE =
 const LEGACY_TAKEOVER_CONTRACT_REVIEW_FINAL_MONTH_RE =
   /^Your assistant has reviewed the squad contracts after your arrival\. (?<totalExpiring>\d+) player\(s\) are due to come up for renewal this season, (?<urgentContracts>\d+) need attention inside the next six months, and (?<finalMonthContracts>\d+) are already in the final month\.(?:\r?\n){2}Stabilize the urgent cases first, then work through the wider renewal list in stages\.$/;
 
+const LEGACY_ENGLISH_DAY_RE = /^(?<month>[A-Z][a-z]+) (?<day>\d{1,2}), (?<year>\d{4})$/;
+const ENGLISH_MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
 export type BackendTextResolver = (
   key: string | undefined,
   fallback: string,
   params?: Record<string, string>,
 ) => string;
+
+/**
+ * v0.2.0's season schedule letter saved its first day in English words ("July 31, 2026"), which
+ * would stay English in every language. Returned as the ISO day the backend sends now; any other
+ * text comes back as it is.
+ */
+export function readLegacyEnglishDay(value: string): string {
+  const match = value.match(LEGACY_ENGLISH_DAY_RE);
+  const month = ENGLISH_MONTHS.indexOf(match?.groups?.month ?? "") + 1;
+  if (!match?.groups || month === 0) return value;
+  const { day, year } = match.groups;
+  return `${year}-${String(month).padStart(2, "0")}-${day.padStart(2, "0")}`;
+}
 
 export function inferLegacyDelegatedRenewalsParams(
   message: MessageData,

@@ -184,6 +184,23 @@ impl StatsState {
             .map(|row| self.player_record(row))
     }
 
+    /// The players' records of the matches `pick` has an answer for, each with that answer. It is
+    /// asked by fixture id and season, and once for a match however many played in it.
+    pub fn player_matches_in<T: Copy>(
+        &self,
+        pick: impl Fn(&str, u32) -> Option<T>,
+    ) -> impl Iterator<Item = (T, PlayerMatchStatsRecord<&str>)> {
+        let picked: Vec<Option<T>> = self
+            .matches
+            .iter()
+            .map(|facts| pick(self.text(facts.fixture_id), facts.season))
+            .collect();
+        self.players.iter().filter_map(move |row| {
+            let answer = picked[row.match_id as usize]?;
+            Some((answer, self.player_record(row)))
+        })
+    }
+
     fn player_record(&self, row: &PlayerRow) -> PlayerMatchStatsRecord<&str> {
         let facts = &self.matches[row.match_id as usize];
         PlayerMatchStatsRecord {
@@ -751,6 +768,26 @@ mod tests {
             .map(|r| r.team_id)
             .collect::<Vec<_>>();
         assert_eq!(clubs, ["red", "green"]);
+    }
+
+    /// Given one fixture id used in two seasons, and another match, when the matches of one season of
+    /// it are picked, then only that season's records come back, with the answer given for it.
+    #[test]
+    fn player_matches_are_picked_by_fixture_and_season() {
+        let mut next_season = player();
+        next_season.season = 2031;
+        let mut semi_final = player();
+        semi_final.fixture_id = "semi-final".into();
+        let stats = StatsState::from_records(vec![next_season, semi_final, player()], vec![]);
+
+        let picked: Vec<_> = stats
+            .player_matches_in(|fixture, season| {
+                ((fixture, season) == ("final", 2030)).then_some("cup")
+            })
+            .map(|(answer, record)| (answer, record.into_owned()))
+            .collect();
+
+        assert_eq!(picked, [("cup", player())]);
     }
 
     /// Given a club named on both sides of different rows, when looking it up, then only its own rows count.

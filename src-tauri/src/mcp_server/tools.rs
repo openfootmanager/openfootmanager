@@ -1602,24 +1602,24 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 Ok(v) => v,
                 Err(e) => return Ok(e),
             };
-            match tools_impl::help::help_find_tool(ctx, query) {
-                Ok(value) => Ok(success(value)),
-                Err(e) => Ok(err_result(&e)),
-            }
+            Ok(success(tools_impl::help::help_find_tool(
+                &ctx.config,
+                query,
+            )))
         }
     );
 
     // help_list_categories
     if !disabled.contains(&"help_list_categories".to_string()) {
+        let categories = tools_impl::help::help_list_categories(&context.config);
         router.add_route(ToolRoute::new_dyn(
             simple_tool(
                 "help_list_categories",
                 "List all tool categories with counts",
             ),
-            |_tool_context| {
-                Box::pin(complete(async move {
-                    Ok(success(tools_impl::help::help_list_categories()))
-                }))
+            move |_tool_context| {
+                let categories = categories.clone();
+                Box::pin(complete(async move { Ok(success(categories)) }))
             },
         ));
     }
@@ -3065,7 +3065,7 @@ mod tests {
         );
     }
 
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
 
     /// Given the competition-mode decision (the raw dump is not available to a competition agent)
     /// When the docs and the registration are read
@@ -3106,6 +3106,101 @@ mod tests {
             .nth(1)
             .expect("registered tool description");
         assert!(description.contains("not available in competition mode"));
+    }
+
+    /// The tool reference of `docs/MCP_SERVER.md`.
+    fn tool_reference() -> &'static str {
+        include_str!("../../../docs/MCP_SERVER.md")
+            .split_once("\n## Tool Reference\n")
+            .expect("the docs have a tool reference")
+            .1
+            .split("\n## ")
+            .next()
+            .unwrap()
+    }
+
+    /// A category heading's name and tool count: `### Club (8 tools)` gives `("Club", 8)`. A heading
+    /// without a count is not a category.
+    fn category_heading(line: &str) -> Option<(&str, usize)> {
+        let (name, count) = line.strip_prefix("### ")?.rsplit_once(" (")?;
+        let count = count
+            .strip_suffix(" tools)")
+            .or_else(|| count.strip_suffix(" tool)"))?;
+        Some((name, count.parse().ok()?))
+    }
+
+    /// The (category, tool) pair of every row in the category tables of `reference`.
+    fn documented_tools(reference: &str) -> Vec<(&str, &str)> {
+        let mut category = None;
+        let mut tools = Vec::new();
+        for line in reference.lines() {
+            if line.starts_with("### ") {
+                category = category_heading(line).map(|(name, _)| name);
+            }
+            let row = line
+                .strip_prefix("| `")
+                .and_then(|first_cell| first_cell.split_once("` |"));
+            if let (Some(category), Some((tool, _))) = (category, row) {
+                tools.push((category, tool));
+            }
+        }
+        tools
+    }
+
+    /// Given the tool catalog
+    /// When the first line of the docs' tool reference is read
+    /// Then it states how many tools and how many categories the catalog has.
+    #[test]
+    fn the_docs_state_how_many_tools_and_categories_there_are() {
+        let catalog = tool_catalog();
+        let categories: BTreeSet<_> = catalog.iter().map(|(_, _, category)| category).collect();
+        let stated = format!(
+            "{} tools are available across {} categories.",
+            catalog.len(),
+            categories.len()
+        );
+
+        // At the start of a line: "197 tools" also contains "97 tools".
+        assert!(
+            tool_reference()
+                .lines()
+                .any(|line| line.starts_with(&stated)),
+            "docs/MCP_SERVER.md does not say: {stated}"
+        );
+    }
+
+    /// Given the tool catalog
+    /// When the category headings in the docs are read
+    /// Then there is one for each category, with the number of tools the catalog has in it.
+    #[test]
+    fn each_category_heading_in_the_docs_counts_its_tools() {
+        let mut in_catalog = BTreeMap::new();
+        for (_, _, category) in tool_catalog() {
+            *in_catalog.entry(category).or_insert(0_usize) += 1;
+        }
+        let mut in_docs: Vec<_> = tool_reference()
+            .lines()
+            .filter_map(category_heading)
+            .collect();
+        in_docs.sort_unstable();
+
+        assert_eq!(in_docs, in_catalog.into_iter().collect::<Vec<_>>());
+    }
+
+    /// Given the tool catalog
+    /// When the rows of the category tables in the docs are read
+    /// Then every tool has exactly one, under its own category, and no row names another tool.
+    #[test]
+    fn the_docs_list_every_tool_once_under_its_category() {
+        let mut in_catalog: Vec<_> = tool_catalog()
+            .into_iter()
+            .map(|(tool, _, category)| (category, tool))
+            .collect();
+        in_catalog.sort_unstable();
+        let mut in_docs = documented_tools(tool_reference());
+        in_docs.sort_unstable();
+
+        assert_eq!(in_docs, in_catalog);
     }
 
     /// Given exact fixture identity without an index, when parsed for match_start,

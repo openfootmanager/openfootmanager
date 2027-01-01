@@ -28,6 +28,7 @@ const dates = (today: string, latestEnd: string, seasonEnd: string | null = "202
   today,
   latestEnd,
   seasonEnd,
+  seasonOverByNewYear: false,
 });
 
 describe("TransfersTab.helpers", () => {
@@ -99,6 +100,28 @@ describe("TransfersTab.helpers", () => {
     expect(getDefaultLoanPeriodId(dates("2026-08-01T12:00:00Z", "2028-06-30"))).toBe(
       "january_window",
     );
+  });
+
+  /**
+   * Given a season, to 14 October, the backend says is over by the new year
+   * When the loan lengths are listed, and the one to open on is chosen
+   * Then 1 January is not among them, the other three are as they were, and the form opens on the
+   *      end of the season
+   */
+  it("offers no loan to 1 January where the season is over by then", () => {
+    const springToAutumn = {
+      ...dates("2026-08-01", "2028-06-30", "2026-10-15"),
+      seasonOverByNewYear: true,
+    };
+
+    const options = buildLoanPeriodOptions(springToAutumn);
+
+    expect(options.map((option) => [option.id, option.endDate])).toEqual([
+      ["three_months", "2026-10-30"],
+      ["end_of_season", "2026-10-15"],
+      ["twelve_months", "2027-08-01"],
+    ]);
+    expect(getDefaultLoanPeriodId(springToAutumn)).toBe("end_of_season");
   });
 
   it("disables loan period presets that outlive the player contract", () => {

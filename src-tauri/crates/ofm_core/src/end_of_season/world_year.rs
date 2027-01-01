@@ -102,9 +102,37 @@ fn latest_return_of(day: Day, today: Day) -> Option<Day> {
         .or_else(|| after_years(years - 1))
 }
 
+/// The day the figures of the rows written under `season` began counting.
+///
+/// A new career knows when its first figures began. Without that date its first rows
+/// look like the undated past of a league the manager moved to. A world exported from a career can't
+/// say: its figures began at a season end it doesn't name, so its first rows keep no day.
+pub(super) fn career_rows_began_on(game: &Game, season: u32) -> Option<&str> {
+    last_rollover_on(game).or_else(|| {
+        let opened_on = game.world_year.counts_from.as_deref();
+        opened_on.filter(|day| {
+            *day == first_day(game).to_iso() && !has_a_dated_row_from_before(game, season)
+        })
+    })
+}
+
+/// Whether a season end before the one of `season` dated a player's row. Only a world exported after
+/// it can have one before its own first season end. The retired count too: the answer is asked again
+/// after the season end's retirements.
+fn has_a_dated_row_from_before(game: &Game, season: u32) -> bool {
+    let of_players = game.players.iter().flat_map(|player| &player.career);
+    let of_retirees = game
+        .retired_players
+        .iter()
+        .flat_map(|player| &player.career);
+    of_players
+        .chain(of_retirees)
+        .any(|row| row.season < season && row.season_began_on.is_some())
+}
+
 /// Records a season end that wrote its career rows under `season`.
 pub(super) fn note_rollover(game: &mut Game, season: u32) {
-    let before = last_rollover_on(game).map(str::to_string);
+    let before = career_rows_began_on(game, season).map(str::to_string);
     let today = game.clock.today().to_iso();
     let year = &mut game.world_year;
     year.rollover_before_on = before;
@@ -259,8 +287,7 @@ pub(super) fn last_league_day_in(
     country: &str,
     counts: impl Fn(&FixtureStatus) -> bool,
 ) -> Option<Day> {
-    game.competitions_in_play()
-        .iter()
+    game.matchday_competitions()
         .filter(|table| crate::world::ladder::is_ladder_table(table))
         .filter(|table| country_key(table) == country)
         .flat_map(|table| &table.fixtures)
@@ -408,6 +435,19 @@ pub fn backfill_world_year(game: &mut Game) {
         counts_from,
         known: true,
     };
+}
+
+/// Whether the record can be without a yearly run that came with a season end on `day`.
+///
+/// Before it is started it has none of them, and one kept from the career's first day has them all.
+/// One worked out from an older save had the manager's own league to go by, so it can only be without
+/// those from before his first club.
+pub(super) fn may_miss_a_run(game: &Game, day: &str) -> bool {
+    let year = &game.world_year;
+    let spells = &game.manager.career_history;
+    !year.known
+        || (year.counts_from.is_none()
+            && spells.iter().all(|spell| spell.start_date.as_str() > day))
 }
 
 /// The club the manager had when `day` came, or his first one when no day is given.
@@ -1055,6 +1095,110 @@ mod tests {
 
     // -- who leaves the game early, for a manager who moves ---------------------------------
 
+    /// Given a December start in Brazil and a move to England before May,
+    /// when the first retirement review reads two rows labelled 2026,
+    /// then only the appearances since the career opened count.
+    #[test]
+    fn a_first_year_move_counts_only_the_live_season_for_retirement() {
+        let mut game = a_first_year_in_england();
+        move_to(&mut game, "user");
+        game.clock.start_date = day(2026, 12, 10).noon();
+        on(&mut game, day(2026, 12, 10));
+        open_world_year(&mut game);
+        let player = game
+            .players
+            .iter_mut()
+            .find(|p| p.team_id.as_deref() == Some("user"))
+            .unwrap();
+        let id = player.id.clone();
+        player.career.push(CareerEntry {
+            season: 2026,
+            team_id: "user".into(),
+            appearances: 30,
+            ..Default::default()
+        });
+        player.stats.appearances = 4;
+
+        move_to(&mut game, "eng");
+        play_out(&mut game.competitions[0]);
+        on(&mut game, day(2027, 5, 21));
+        process_end_of_season(&mut game);
+
+        let rows = rows_since_the_last_run(&game)
+            .expect("the English season ended before the anniversary");
+        let player = game.players.iter().find(|p| p.id == id).unwrap();
+        assert_eq!(player.career.len(), 2);
+        assert_eq!(player.career[0].season_began_on, None);
+        let counted: Vec<_> = player
+            .career
+            .iter()
+            .filter(|row| rows.include(row))
+            .map(|row| row.appearances)
+            .collect();
+        assert_eq!(counted, [4]);
+        assert_eq!(
+            player.career[1].season_began_on.as_deref(),
+            Some("2026-12-10")
+        );
+    }
+
+    /// Given a world exported in March 2033 from a career begun on 10 December 2031,
+    /// when its first season ends,
+    /// then the rows carry no day, because nobody knows when their figures began.
+    #[test]
+    fn the_first_rows_in_a_world_from_an_older_career_have_no_start_day() {
+        let mut game = a_first_year_in_england();
+        game.clock.start_date = day(2031, 12, 10).noon();
+        on(&mut game, day(2033, 3, 1));
+        open_world_year(&mut game);
+
+        assert_eq!(game.world_year.counts_from.as_deref(), Some("2032-12-10"));
+        assert_eq!(career_rows_began_on(&game, 2033), None);
+    }
+
+    /// Given a world exported in June 2027, after the first season end of a career begun on
+    ///       1 July 2026,
+    /// when its first season ends,
+    /// then the rows carry no day: the figures began at that season end, not when the career did.
+    #[test]
+    fn the_first_rows_in_a_world_exported_after_a_season_end_have_no_start_day() {
+        let mut game = a_first_year_in_england();
+        game.clock.start_date = day(2026, 7, 1).noon();
+        on(&mut game, day(2027, 6, 10));
+        game.players[0].career.push(CareerEntry {
+            season: 2026,
+            season_began_on: Some("2026-07-01".into()),
+            ..Default::default()
+        });
+        open_world_year(&mut game);
+
+        assert_eq!(game.world_year.counts_from.as_deref(), Some("2026-07-01"));
+        assert_eq!(career_rows_began_on(&game, 2027), None);
+    }
+
+    /// Given a world exported after a season end, where one player's row alone has a day,
+    /// when he retires at the next season end,
+    /// then that season end is still recorded without the day its figures began, as on its rows.
+    #[test]
+    fn a_retirement_does_not_give_the_first_rows_a_start_day() {
+        let mut game = a_first_year_in_england();
+        game.clock.start_date = day(2026, 7, 1).noon();
+        on(&mut game, day(2027, 6, 10));
+        game.players[0].career.push(CareerEntry {
+            season: 2026,
+            season_began_on: Some("2026-07-01".into()),
+            ..Default::default()
+        });
+        open_world_year(&mut game);
+
+        game.players[0].retired = true;
+        crate::retirees::archive_retired_players(&mut game, "2028-05-20", 2027);
+        note_rollover(&mut game, 2027);
+
+        assert!(!game.retired_players.is_empty());
+        assert_eq!(game.world_year.rollover_before_on, None);
+    }
+
     /// A career opened in England on 1 August 2026, before its first yearly run. England's last match
     /// is on 20 May 2027 and Brazil's on 1 December. Every club has two of everyone, none of them old
     /// enough to retire, so no club has a place to fill but in goal.
@@ -1084,7 +1228,7 @@ mod tests {
         game.players.push(youngster);
     }
 
-    /// A midfielder of 26 rated 60 who lost his club on `free_since`.
+    /// A midfielder of 26 rated 60 who lost his club on `free_since`, in a market that can spare him.
     fn add_free_agent(game: &mut Game, free_since: &str) {
         let mut agent = rated_player("agent", "eng", Position::Midfielder, 60);
         agent.team_id = None;
@@ -1092,6 +1236,7 @@ mod tests {
         agent.date_of_birth = "2000-01-01".into();
         agent.note_without_a_club(free_since);
         game.players.push(agent);
+        crate::squad_planning::test_fixtures::fill_the_market(game);
     }
 
     /// Ends each day from `from` to `to` as the day loop does: the letters, the countries that have

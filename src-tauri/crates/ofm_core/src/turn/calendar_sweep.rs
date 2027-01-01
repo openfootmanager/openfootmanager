@@ -139,10 +139,16 @@ fn settle_calendar_today(
         .filter(|competition| has_bracket(competition))
         .map(|competition| competition.id.clone())
         .collect();
-    calendar_reconcile::settle_calendar(&mut game.competitions, blackout, first_day, |planned| {
-        !bracket_competitions.contains(&planned.competition_id)
-            || shown.contains(&(planned.competition_id.clone(), planned.fixture_id.clone()))
-    })
+    calendar_reconcile::settle_calendar(
+        &mut game.competitions,
+        &game.edition_archive,
+        blackout,
+        first_day,
+        |planned| {
+            !bracket_competitions.contains(&planned.competition_id)
+                || shown.contains(&(planned.competition_id.clone(), planned.fixture_id.clone()))
+        },
+    )
 }
 
 #[cfg(test)]

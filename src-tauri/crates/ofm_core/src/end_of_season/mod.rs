@@ -183,8 +183,7 @@ fn world_season_table(game: &Game) -> Option<&League> {
 /// By priority and then by id. The order of the list would not do: a save hands the competitions
 /// back sorted by season too, so a renewed league changes places in it.
 fn first_ranked_ladder_table(game: &Game, counts: impl Fn(&League) -> bool) -> Option<&League> {
-    game.competitions_in_play()
-        .iter()
+    game.matchday_competitions()
         .filter(|table| crate::world::ladder::is_ladder_table(table) && counts(table))
         .min_by_key(|table| (table.priority, table.id.as_str()))
 }
@@ -195,11 +194,11 @@ fn user_league_tables(game: &Game) -> Vec<&League> {
         let today = game.clock.today().to_iso();
         return followed_club(game)
             .into_iter()
-            .flat_map(|club| club_league_tables(&game.competitions, club))
+            .flat_map(|club| club_league_tables(game.matchday_competitions(), club))
             .filter(|table| has_league_season(table, &today))
             .collect();
     };
-    club_league_tables(&game.competitions, user_id)
+    club_league_tables(game.matchday_competitions(), user_id)
         .filter(|table| {
             // Older saves record membership only in the standings.
             table.participant_ids.is_empty() || table.participant_ids.iter().any(|id| id == user_id)
@@ -456,9 +455,10 @@ pub(crate) fn rollover_division(game: &Game) -> Option<&League> {
 
 /// For a save from before the rollover day was kept: take it from the latest finished edition of a
 /// league table the [`followed_club`] played in, so a report from an earlier season in that save
-/// still reads as out of date, and the world's yearly work is not run again too soon. True when it filled the day in. A new career has no such edition and stays
-/// without one. So does one whose record has a season end and no yearly run: a manager who moved in
-/// the first season can finish the new country's before the world's year is over.
+/// still reads as out of date, and the world's yearly work is not run again too soon. True when it
+/// filled the day in. A new career has no such edition and stays without one. So does one whose
+/// record already says that no yearly run has come: a manager who moved in the first season can have
+/// a club whose season ended before the world's year was over, with him there or before he came.
 pub fn backfill_last_season_rollover(game: &mut Game) -> bool {
     if game.last_season_rollover_on.is_some() || game.world_year.last_rollover_on.is_some() {
         return false;
@@ -478,6 +478,7 @@ pub fn backfill_last_season_rollover(game: &mut Game) -> bool {
         .filter(|edition| edition.participant_ids.iter().any(|id| id == club))
         .filter(|edition| is_league_table(&edition.competition_id))
         .map(|edition| edition.completed_on.as_str())
+        .filter(|day| world_year::may_miss_a_run(game, day))
         .max()
         .map(str::to_string);
     game.last_season_rollover_on = last_league_season_end;

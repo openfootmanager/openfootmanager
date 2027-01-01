@@ -65,6 +65,16 @@ pub(crate) fn full_side(prefix: &str) -> TeamData {
     }
 }
 
+/// Both forwards shoot at 70. The first is calmer and the second makes better decisions.
+pub(crate) fn side_with_two_penalty_takers() -> TeamData {
+    let mut home = full_side("h");
+    home.players[9].composure = 90;
+    home.players[9].decisions = 30;
+    home.players[10].composure = 30;
+    home.players[10].decisions = 90;
+    home
+}
+
 /// Whether two figures are the same to within rounding.
 pub(crate) fn same(left: f64, right: f64) -> bool {
     (left - right).abs() < 1e-9

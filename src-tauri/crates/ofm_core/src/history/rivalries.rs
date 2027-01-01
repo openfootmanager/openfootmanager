@@ -26,6 +26,11 @@ pub(super) fn update_historical_rivalries(
     {
         return;
     }
+    game.world_history.generated_rivalry_finishes.push((
+        season,
+        team_a.to_string(),
+        team_b.to_string(),
+    ));
     let existing = game
         .world_history
         .rivalries
@@ -41,6 +46,22 @@ pub(super) fn update_historical_rivalries(
         .max(55 + deterministic_u32(&format!("{team_a}/{team_b}/{season}/rivalry"), 36) as u8);
     game.world_history
         .upsert_rivalry(team_a, team_b, intensity, started_season);
+}
+
+/// The stored intensity is the strongest finish. Removing one needs the others in their
+/// original order, including which of the two clubs won each time.
+pub(super) fn forget_open_finishes(game: &mut Game, is_open: impl Fn(&str, u32) -> bool) {
+    let finishes = std::mem::take(&mut game.world_history.generated_rivalry_finishes);
+    game.world_history.rivalries.retain(|rivalry| {
+        !finishes
+            .iter()
+            .any(|(_, first, second)| is_between(rivalry, first, second))
+    });
+    for (season, first, second) in finishes {
+        if !is_open(&first, season) && !is_open(&second, season) {
+            update_historical_rivalries(game, season, (&first, &second), &[]);
+        }
+    }
 }
 
 fn is_between(rivalry: &WorldRivalry, one: &str, other: &str) -> bool {
@@ -104,6 +125,22 @@ mod tests {
             rivalry(&game, "team-3", "team-4").started_season,
             Some(2020)
         );
+    }
+
+    /// Given a rivalry strengthened in 2031, when that season reopens,
+    /// then its strength and start year are those of the earlier finish.
+    #[test]
+    fn reopening_undoes_a_renewal_without_losing_the_original_rivalry() {
+        let mut game = make_game();
+        game.competitions[0].season = 2031;
+        super::update_historical_rivalries(&mut game, 2026, ("team-1", "team-2"), &[]);
+        let before = game.world_history.rivalries.clone();
+        super::update_historical_rivalries(&mut game, 2031, ("team-1", "team-2"), &[]);
+        assert_ne!(before, game.world_history.rivalries);
+
+        crate::history::forget_seasons_still_open(&mut game);
+
+        assert_eq!(game.world_history.rivalries, before);
     }
 
     /// Given a world file that has every pair of its clubs as mild rivals since 1950

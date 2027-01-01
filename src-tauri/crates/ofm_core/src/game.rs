@@ -479,6 +479,19 @@ impl Game {
         }
     }
 
+    /// Simulation moves one competition into the legacy slot with `mem::take`.
+    /// Read it in place of the empty table, never in addition to a real schedule
+    /// that may have changed since the mirror was last refreshed.
+    pub(crate) fn matchday_competitions(&self) -> impl Iterator<Item = &League> {
+        self.competitions_in_play().iter().map(|table| {
+            if table.id.is_empty() && table.fixtures.is_empty() {
+                self.league.as_ref().unwrap_or(table)
+            } else {
+                table
+            }
+        })
+    }
+
     /// [`Self::competitions_in_play`], to change them. The mirror is not written again:
     /// [`Self::sync_legacy_league`] does that.
     pub(crate) fn competitions_in_play_mut(&mut self) -> &mut [League] {

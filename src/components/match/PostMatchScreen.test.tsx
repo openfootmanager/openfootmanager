@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { i18nReady } from "../../i18n";
@@ -578,6 +579,91 @@ describe("PostMatchScreen", (): void => {
     fireEvent.click(screen.getByText("match.skip"));
     expect(onFinish).toHaveBeenCalledTimes(1);
     expect(onContinue).not.toHaveBeenCalled();
+  });
+});
+
+describe("the tabs after a match", (): void => {
+  const tab = (name: string) => screen.getByRole("tab", { name });
+
+  /** The screen of a manager whose team played, with the focus on its first tab, the team talk. */
+  async function openOnTeamTalk() {
+    const user = userEvent.setup();
+    render(
+      <ThemeProvider>
+        <PostMatchScreen
+          snapshot={makeSnapshot()}
+          gameState={makeGameState()}
+          userSide="Home"
+          userResult="win"
+          isSpectator={false}
+          importantEvents={[]}
+          onContinue={vi.fn()}
+          onFinish={vi.fn()}
+        />
+      </ThemeProvider>,
+    );
+    await user.click(tab("match.postMatchTeamTalk"));
+    return user;
+  }
+
+  /**
+   * Given the post-match screen with the focus on a tab
+   * When the player presses the right arrow
+   * Then the next tab opens, shows its panel and has the focus.
+   */
+  it("opens the next tab with the right arrow", async () => {
+    const user = await openOnTeamTalk();
+
+    await user.keyboard("{ArrowRight}");
+
+    expect(tab("match.matchReport")).toHaveFocus();
+    expect(tab("match.matchReport")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel", { name: "match.matchReport" })).toBeVisible();
+    expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
+  });
+
+  /**
+   * Given the post-match screen with the focus on the match report's tab
+   * When the player presses the left arrow
+   * Then the tab before it opens, shows its panel and has the focus.
+   */
+  it("opens the previous tab with the left arrow", async () => {
+    const user = await openOnTeamTalk();
+    await user.click(tab("match.matchReport"));
+
+    await user.keyboard("{ArrowLeft}");
+
+    expect(tab("match.postMatchTeamTalk")).toHaveFocus();
+    expect(tab("match.postMatchTeamTalk")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel", { name: "match.postMatchTeamTalk" })).toBeVisible();
+  });
+
+  /**
+   * Given a tone picked for the team talk but not delivered
+   * When the player looks at another tab and comes back
+   * Then the tone is still picked.
+   */
+  it("keeps the picked tone while another tab is open", async () => {
+    const user = await openOnTeamTalk();
+    const tone = { name: /match\.teamTalkOptions\.calm\.label/ };
+    await user.click(screen.getByRole("button", tone));
+
+    await user.click(tab("match.playerRatings"));
+    expect(screen.queryByRole("button", tone)).not.toBeInTheDocument();
+    await user.click(tab("match.postMatchTeamTalk"));
+
+    expect(screen.getByRole("button", tone)).toHaveAttribute("aria-pressed", "true");
+  });
+
+  /**
+   * Given the post-match screen
+   * When a screen reader reaches its tabs
+   * Then the tab list has a name.
+   */
+  it("names the tab list", async () => {
+    await openOnTeamTalk();
+
+    expect(screen.getByRole("tablist", { name: "Match Details" })).toBeInTheDocument();
   });
 });
 

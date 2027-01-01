@@ -32,6 +32,9 @@ use crate::game::Game;
 /// Must match `MIN_CAREER_START_YEAR` in `src/pages/MainMenu.tsx`.
 pub const MIN_START_YEAR: i32 = 1900;
 
+/// The last year a career may open in: the last one the generator makes a world for.
+pub const MAX_START_YEAR: i32 = crate::generator::MAX_OPENING_YEAR as i32;
+
 pub fn start_date_for_year(start_year: i32) -> Result<Moment, String> {
     // Use June 1 in World Cup years so a fresh career opens just before the
     // tournament, keeping the WC in June rather than scheduling it in July.

@@ -1,16 +1,20 @@
 import { useEffect, useMemo, useState } from "react";
 
+import {
+  nameTopScorers,
+  type TopScorerEntry,
+} from "../components/tournaments/TournamentsTab.helpers";
 import { resultsKey } from "../lib/fixtures";
 import { type FinalTableData, fetchFinalTable } from "../services/competitionsService";
 import type { GameStateData, LeagueData } from "../store/gameStore";
-import type { PlayerNameEntry } from "../store/generated/PlayerNameEntry";
 import { type KnowledgeAnswer, useKnowledgeAnswer } from "./useKnowledgeAnswer";
 
 interface FinalTable {
   /** The league as its last season ended. In a split season, the half that ended last. */
   league: LeagueData;
   newSeasonStartsOn: string;
-  playerNames: Record<string, PlayerNameEntry>;
+  /** That season's leading scorers, the best first. */
+  topScorers: TopScorerEntry[];
 }
 
 /** An answer that is not there yet, or that failed and can be asked for again. */
@@ -65,7 +69,7 @@ function shownAs(table: FinalTableData | null): FinalTable | null {
     table && {
       league: { ...table.competition, zones: table.zones },
       newSeasonStartsOn: table.new_season_starts_on,
-      playerNames: table.player_names,
+      topScorers: nameTopScorers(table.top_scorers, table.player_names),
     }
   );
 }

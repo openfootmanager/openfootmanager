@@ -250,6 +250,7 @@ pub(crate) fn settle_club_calendar(
 ) {
     let shown = crate::calendar_reconcile::settle_calendar(
         &mut game.competitions,
+        &game.edition_archive,
         blackout,
         game.clock.today(),
         |planned| retained.contains(&planned.competition_id),

@@ -18,7 +18,8 @@ interface TournamentsOverviewProps {
   knockoutRounds: KnockoutRound[];
   isKnockout: boolean;
   isPreseason: boolean;
-  topScorers: TopScorerEntry[];
+  /** Null until the backend says who they are: an empty list says nobody has scored. */
+  topScorers: TopScorerEntry[] | null;
   teams: TournamentsTeamLookup;
   onSelectPlayer?: (id: string) => void;
 }
@@ -100,11 +101,13 @@ export default function TournamentsOverview({
         <CardBody className="p-0">{summary}</CardBody>
       </Card>
 
-      <TournamentsTopScorers
-        topScorers={topScorers}
-        onSelectTeam={teams.onSelectTeam}
-        onSelectPlayer={onSelectPlayer}
-      />
+      {topScorers && (
+        <TournamentsTopScorers
+          topScorers={topScorers}
+          onSelectTeam={teams.onSelectTeam}
+          onSelectPlayer={onSelectPlayer}
+        />
+      )}
     </div>
   );
 }

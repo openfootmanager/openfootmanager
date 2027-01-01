@@ -1,5 +1,5 @@
 import { choiceContrast } from "../ui/contrast";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GameStateData } from "../../store/gameStore";
 import type { MatchOutcome } from "../../store/generated/MatchOutcome";
@@ -14,7 +14,7 @@ import { AbandonedMatchNotice } from "./AbandonedMatchNotice";
 import { abandonmentOf, MATCH_ABANDONED } from "./abandonment";
 import { getEventDisplay, getPlayerName, keyEventText, makeTeamFallback } from "./helpers";
 import { getTalkIcon } from "./TeamTalkIcons";
-import { MoraleValue, MoraleBar, Badge, TeamLogo, ThemeToggle } from "../ui";
+import { MoraleValue, MoraleBar, Badge, TabPanel, Tabs, TeamLogo, ThemeToggle } from "../ui";
 import { QuickStat, renderScorers, PlayerRatingsPanel } from "./PostMatchHelpers";
 import { PossessionDonut } from "./PostMatchCharts";
 import {
@@ -102,6 +102,7 @@ export default function PostMatchScreen({
   onFinish,
 }: PostMatchScreenProps) {
   const { t } = useTranslation();
+  const tabsId = useId();
   const teamTalkOptions = getTeamTalkOptions(t);
   const [activeTab, setActiveTab] = useState<PostMatchTab>(
     !isSpectator && userSide ? "teamTalk" : "matchReport",
@@ -326,28 +327,14 @@ export default function PostMatchScreen({
 
       {/* Tab Bar */}
       <div className="bg-white dark:bg-navy-800 border-b border-gray-200 dark:border-navy-700 transition-colors duration-300">
-        <div className="px-6">
-          <div className="flex gap-1" role="tablist">
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                id={`tab-${tab.id}`}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab.id}
-                aria-controls={`tabpanel-${tab.id}`}
-                onClick={() => setActiveTab(tab.id)}
-                className={`${choiceContrast(activeTab === tab.id)} flex items-center gap-2 px-5 py-3 text-sm font-heading font-bold uppercase tracking-wider border-b-2 transition-colors ${
-                  activeTab === tab.id
-                    ? "border-primary-500 text-selected"
-                    : "border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-                }`}
-              >
-                {tab.icon}
-                {tab.label}
-              </button>
-            ))}
-          </div>
+        <div className="flex h-toolbar px-6">
+          <Tabs
+            idPrefix={tabsId}
+            label={t("match.matchDetails")}
+            tabs={tabs}
+            selectedId={activeTab}
+            onSelect={(id) => setActiveTab(id as PostMatchTab)}
+          />
         </div>
       </div>
 
@@ -356,10 +343,9 @@ export default function PostMatchScreen({
         <div className="px-6 py-6">
           {/* Team Talk Tab */}
           {!isSpectator && userSide && (
-            <div
-              id="tabpanel-teamTalk"
-              role="tabpanel"
-              aria-labelledby="tab-teamTalk"
+            <TabPanel
+              idPrefix={tabsId}
+              tabId="teamTalk"
               hidden={activeTab !== "teamTalk"}
               className="max-w-2xl mx-auto"
             >
@@ -498,14 +484,13 @@ export default function PostMatchScreen({
                   )}
                 </div>
               )}
-            </div>
+            </TabPanel>
           )}
 
           {/* Match Report Tab */}
-          <div
-            id="tabpanel-matchReport"
-            role="tabpanel"
-            aria-labelledby="tab-matchReport"
+          <TabPanel
+            idPrefix={tabsId}
+            tabId="matchReport"
             hidden={activeTab !== "matchReport"}
             className="grid grid-cols-2 gap-6"
           >
@@ -607,13 +592,12 @@ export default function PostMatchScreen({
                 </div>
               </div>
             )}
-          </div>
+          </TabPanel>
 
           {/* Player Ratings Tab */}
-          <div
-            id="tabpanel-playerRatings"
-            role="tabpanel"
-            aria-labelledby="tab-playerRatings"
+          <TabPanel
+            idPrefix={tabsId}
+            tabId="playerRatings"
             hidden={activeTab !== "playerRatings"}
             className="grid grid-cols-2 gap-6"
           >
@@ -626,13 +610,12 @@ export default function PostMatchScreen({
                 userSide={userSide}
               />
             ))}
-          </div>
+          </TabPanel>
 
           {/* Tactics Tab */}
-          <div
-            id="tabpanel-tactics"
-            role="tabpanel"
-            aria-labelledby="tab-tactics"
+          <TabPanel
+            idPrefix={tabsId}
+            tabId="tactics"
             hidden={activeTab !== "tactics"}
             className="grid grid-cols-2 gap-6"
           >
@@ -741,7 +724,7 @@ export default function PostMatchScreen({
                 </div>
               );
             })}
-          </div>
+          </TabPanel>
         </div>
       </div>
     </div>
