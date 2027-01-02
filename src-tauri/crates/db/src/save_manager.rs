@@ -31,6 +31,7 @@ pub struct SaveManager {
     /// a listing during play can put the other in the index: play still goes back to the file it
     /// came from (#1709).
     opened: HashMap<String, SaveEntry>,
+    accepting_saves: bool,
 }
 
 /// The key the UI shows when the save-manager mutex is poisoned, or the saves
@@ -531,10 +532,25 @@ impl SaveManager {
             saves_dir: saves_dir.to_path_buf(),
             save_index,
             opened: HashMap::new(),
+            accepting_saves: true,
         })
     }
 
+    /// A request to exit can return before the process stops. Keep queued saves
+    /// from starting in that gap, even after the caller releases the manager lock.
+    pub fn stop_accepting_saves(&mut self) {
+        self.accepting_saves = false;
+    }
+
+    fn ensure_open(&self) -> Result<(), String> {
+        if !self.accepting_saves {
+            return Err(SAVE_MANAGER_UNAVAILABLE_ERROR.to_string());
+        }
+        Ok(())
+    }
+
     fn ensure_save_index_ready(&mut self) -> Result<(), String> {
+        self.ensure_open()?;
         self.save_index.ensure_loaded()
     }
 
@@ -645,6 +661,7 @@ impl SaveManager {
     /// copy lands or a delete selects its file. For a read that must never publish a rebuild,
     /// use [`Self::saves_on_disk`].
     pub fn reread_index(&mut self) -> Result<(), String> {
+        self.ensure_open()?;
         self.save_index.reload()
     }
 
@@ -694,6 +711,7 @@ impl SaveManager {
 
     pub fn load_saves(&mut self) -> Result<Vec<SaveEntry>, String> {
         // The listing is where a save named as not read just now is tried again (#1640).
+        self.ensure_open()?;
         self.save_index.retry_unread()?;
         let missing: Vec<_> = self
             .save_index
@@ -4849,6 +4867,95 @@ mod tests {
             loaded_stats.team_matches().next().unwrap().shots_on_target,
             6
         );
+    }
+
+    /// Given a saved career, when another write reaches the manager after shutdown begins,
+    /// then the last completed game and match history are still on disk.
+    #[test]
+    fn shutdown_keeps_the_last_completed_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let mut game = sample_game_with_league();
+        game.manager.reputation = 777;
+        let id = saves
+            .create_save_with_stats(&game, &sample_stats_state(), "Career")
+            .unwrap();
+
+        saves.stop_accepting_saves();
+        game.manager.reputation = 123;
+        let empty = StatsState::default();
+        assert_eq!(
+            saves.save_game_with_stats(&game, &empty, &id).unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+        assert_eq!(
+            saves.save_game(&game, &id).unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+        assert_eq!(
+            saves.save_stats_state(&empty, &id).unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+
+        let mut reader = SaveManager::init(dir.path()).unwrap();
+        let (saved, stats) = reader.load_career(&id).unwrap();
+        assert_eq!(saved.manager.reputation, 777);
+        assert_eq!(stats.player_matches().len(), 1);
+    }
+
+    /// Given an existing career, when shutdown begins, then a load that could rewrite
+    /// the career cannot start either.
+    #[test]
+    fn shutdown_refuses_to_open_a_career_for_repair() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let id = saves.create_save(&sample_game(), "Career").unwrap();
+        saves.stop_accepting_saves();
+
+        assert_eq!(
+            saves.load_game(&id).unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+    }
+
+    /// Given a manager shutting down, when a listing could rebuild the index,
+    /// then no new index work starts.
+    #[test]
+    fn shutdown_refuses_to_refresh_the_save_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        saves.stop_accepting_saves();
+
+        assert_eq!(
+            saves.reread_index().unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+        assert_eq!(
+            saves.load_saves().unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+    }
+
+    /// Given a manager shutting down, when a new career tries to save,
+    /// then no database is created.
+    #[test]
+    fn shutdown_refuses_to_create_a_new_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let game = sample_game();
+        saves.stop_accepting_saves();
+
+        assert_eq!(
+            saves
+                .create_save_with_stats(&game, &StatsState::default(), "Career")
+                .unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+        assert_eq!(
+            saves.create_save(&game, "Career").unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+        assert_eq!(db_file_count(dir.path()), 0);
     }
 
     #[test]

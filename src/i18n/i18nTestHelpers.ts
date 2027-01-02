@@ -88,6 +88,13 @@ export function collectUntranslatedKeys(
   });
 }
 
+/** Keys whose text is empty or only spaces: present, so nothing counts them missing, yet unreadable. */
+export function collectBlankKeys(locale: LocaleTree): string[] {
+  return traverseLocaleTree(locale, locale, [], (_key, value, _candidateValue, path) =>
+    typeof value === "string" && value.trim() === "" ? [path.join(".")] : [],
+  );
+}
+
 /**
  * Keys the candidate locale carries that `en.json` does not — the direction
  * `collectMissingKeys` cannot see. A key here is dead weight at best: a

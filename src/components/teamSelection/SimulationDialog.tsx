@@ -24,8 +24,6 @@ interface SimulationDialogProps {
   regions: readonly WorldRegionData[];
   /** The competitions the player can choose to follow. */
   competitions: readonly LeagueData[];
-  /** An exported world's clubs can play in leagues outside that choice. */
-  worldCompetitions?: readonly LeagueData[];
   teams: readonly TeamData[];
   /** The chosen club's competitions: always followed, so locked. None until a club is chosen. */
   yourCompetitions: readonly LeagueData[];
@@ -61,7 +59,6 @@ function LockChip({ lock, id }: { lock: RegionLock; id: string }) {
 export default function SimulationDialog({
   regions,
   competitions,
-  worldCompetitions = competitions,
   teams,
   yourCompetitions,
   initial,
@@ -83,9 +80,9 @@ export default function SimulationDialog({
   const yourIds = new Set(yourCompetitions.map((competition) => competition.id));
   const enabledCount = enabledCompetitionIds(competitions, draft, yourIds, followedRegions).length;
   const clubCountries = useMemo(() => {
-    const leagueByClub = domesticLeagueByClub(worldCompetitions);
+    const leagueByClub = domesticLeagueByClub(competitions);
     return teams.map((team) => listedCountry(team, leagueByClub));
-  }, [worldCompetitions, teams]);
+  }, [competitions, teams]);
   const homeRegion = regions.find((region) => region.id === draft.homeRegionId);
   // Every region the simulation can need has a switch: the world's regions, and any a competition
   // needs, a lock names or the draft switched on that no club is in. Without one, such a region
@@ -125,6 +122,22 @@ export default function SimulationDialog({
 
   function setRegionOn(regionId: string, on: boolean) {
     setDraft((current) => ({ ...current, regions: { ...current.regions, [regionId]: on } }));
+  }
+
+  /**
+   * A competition switched on brings its regions: the one it is in can be on only because it is
+   * home, and a club picked elsewhere afterwards would drop the competition without a word.
+   */
+  function toggleCompetition(competition: LeagueData) {
+    setDraft((current) => {
+      const on = current.competitions[competition.id] !== true;
+      const needed = on ? competitionRequiredRegions(competition) : [];
+      return {
+        ...current,
+        regions: { ...current.regions, ...Object.fromEntries(needed.map((id) => [id, true])) },
+        competitions: { ...current.competitions, [competition.id]: on },
+      };
+    });
   }
 
   function addMissingRegions(competition: LeagueData, regionIds: readonly string[]) {
@@ -291,15 +304,7 @@ export default function SimulationDialog({
                             disabled={state.yours || state.blocked}
                             aria-label={t("teamSelect.scope.simulate", { name })}
                             aria-describedby={state.yours || state.blocked ? reasonId : undefined}
-                            onChange={() =>
-                              setDraft((current) => ({
-                                ...current,
-                                competitions: {
-                                  ...current.competitions,
-                                  [competition.id]: current.competitions[competition.id] !== true,
-                                },
-                              }))
-                            }
+                            onChange={() => toggleCompetition(competition)}
                           />
                           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                             <span className="flex flex-wrap items-center gap-2">

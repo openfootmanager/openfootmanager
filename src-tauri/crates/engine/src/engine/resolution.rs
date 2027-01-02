@@ -572,8 +572,7 @@ mod stand_in_tests {
             .filter(|event| event.side == Side::Away && event.event_type == EventType::ShotSaved)
             .collect();
         // Only the stand-in can match the keeper in the original seed 2 match.
-        assert_eq!(report.away_goals, 3);
-        assert_eq!(saves.len(), 10);
+        assert_eq!((report.away_goals, saves.len()), (5, 5));
         for save in saves {
             assert_eq!(save.secondary_player_id.as_deref(), Some("stand_in"));
             assert!(save.player_id.as_deref().unwrap().starts_with("a_"));

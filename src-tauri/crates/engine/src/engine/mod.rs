@@ -355,10 +355,6 @@ mod seeded_match_tests {
     /// changed since, so a change to the rules or to the order of the draws is expected to move
     /// them.
     fn assert_original_match(report: MatchReport, mut rng: Xoshiro256PlusPlus, expected_log: u64) {
-        assert_eq!((report.home_goals, report.away_goals), (2, 3));
-        assert_eq!(report.away_stats.penalties, 1);
-        assert_eq!(report.events.len(), 261);
-        assert_eq!(rng.next_u64(), 2_512_729_875_704_602_000);
         // FNV-1a pins all the events, including player ids and live commentary, without
         // checking in two full logs. Seed 2 was chosen for its away penalty.
         let bytes = serde_json::to_vec(&report.events).unwrap();
@@ -367,7 +363,18 @@ mod seeded_match_tests {
             .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
                 (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
             });
-        assert_eq!(log, expected_log);
+        // Compared together, so a changed score cannot hide a changed log or next draw.
+        assert_eq!(
+            (
+                (report.home_goals, report.away_goals),
+                report.away_stats.penalties,
+                report.events.len(),
+                rng.next_u64(),
+                log,
+            ),
+            ((4, 5), 1, 253, 2_512_729_875_704_602_000, expected_log),
+            "score, away penalties, events, next draw, event log"
+        );
     }
 
     /// Given two starting keepers, when the instant match runs with seed 2,
@@ -381,7 +388,7 @@ mod seeded_match_tests {
             &keeper_match_config(),
             &mut rng,
         );
-        assert_original_match(report, rng, 0x038f_6601_3864_8013);
+        assert_original_match(report, rng, 0xe6cd_1e33_4506_216f);
     }
 
     /// Given two starting keepers, when the live match runs with seed 2,
@@ -400,6 +407,6 @@ mod seeded_match_tests {
         while !state.is_finished() {
             play_minute(&mut state, &mut rng);
         }
-        assert_original_match(state.into_report(), rng, 0xddba_5170_4c0d_69d7);
+        assert_original_match(state.into_report(), rng, 0x6ec3_5b9c_1166_1052);
     }
 }

@@ -130,7 +130,7 @@ fn pay_gates_from_the_opening(game: &mut Game) {
 }
 
 /// What the player asked to follow, on top of the chosen club's own
-/// region and competitions. `None` asks for nothing more.
+/// region and competitions. Omitting both lists accepts the world's choices.
 #[derive(Debug, Clone, Default)]
 pub struct CareerScope {
     pub regions: Option<Vec<String>>,
@@ -228,6 +228,16 @@ fn begin_career_spending_missed_days(
         return Err("be.error.teamNotFound".to_string());
     }
 
+    // Use the choices shown before the clock moves and the club calendar can be rebuilt.
+    // A submitted list, even an empty one, replaces the suggestions.
+    let scope = if scope.regions.is_none() && scope.competitions.is_none() {
+        CareerScope {
+            regions: Some(game.followed_region_ids.clone()),
+            competitions: Some(game.followed_competition_ids.clone()),
+        }
+    } else {
+        scope
+    };
     ensure_multi_competition_foundations(game);
     date_opening_contracts(game, Some(team_id));
     let opening = game.clock.current_date;

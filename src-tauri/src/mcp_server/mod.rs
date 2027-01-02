@@ -40,7 +40,7 @@ pub(crate) fn start_if_requested(app: &tauri::App) -> io::Result<()> {
         let mcp_port = mcp_config.port;
         tauri::async_runtime::spawn(async move {
             if let Err(e) = start_mcp_server(mcp_config, state, saves, app_handle).await {
-                log::error!(target: STARTUP_LOG_TARGET, "[mcp] MCP server failed: {}", e);
+                log::error!(target: STARTUP_LOG_TARGET, "[mcp] MCP server failed on port {mcp_port}: {e}");
             }
         });
 
@@ -89,50 +89,102 @@ fn auto_start_save_id(started: Result<Option<String>, String>) -> io::Result<Str
         })
 }
 
-/// Start the MCP SSE server on the configured port.
-///
-/// This spawns an axum HTTP server that implements the MCP Streamable HTTP
-/// transport. The server runs on the tokio runtime (separate from Tauri's
-/// thread pool) and accesses `StateManager` / `SaveManagerState` via
-/// `Arc` references.
 async fn start_mcp_server(
     config: McpConfig,
     state_manager: Arc<StateManager>,
-    save_manager_state: Arc<SaveManagerState>,
+    saves: Arc<SaveManagerState>,
     app_handle: tauri::AppHandle,
-) -> Result<(), String> {
-    // Extract values needed for server setup before moving config into the handler
+) -> io::Result<()> {
     let port = config.port;
     let allowed_hosts = config.allowed_hosts.clone();
+    let handler =
+        server::OfmMcpHandler::new(config, state_manager, saves.clone(), app_handle.clone());
 
-    let mcp_handler =
-        server::OfmMcpHandler::new(config, state_manager, save_manager_state, app_handle);
-
-    let listener = tokio::net::TcpListener::bind(format!("127.0.0.1:{}", port))
-        .await
-        .map_err(|e| format!("Failed to bind MCP server to 127.0.0.1:{}: {}", port, e))?;
-
-    log::info!("[mcp] MCP SSE server listening on 127.0.0.1:{}", port);
-
-    transport::serve(listener, mcp_handler, allowed_hosts, shutdown_signal())
-        .await
-        .map_err(|e| format!("MCP server error: {}", e))
+    transport::serve(
+        port,
+        handler,
+        allowed_hosts,
+        shutdown_signal(),
+        move |reason| {
+            if reason == transport::Shutdown::TimedOut {
+                log::warn!("[mcp] Timed out waiting for clients on port {port} to disconnect");
+            }
+            tauri::async_runtime::spawn_blocking(move || {
+                exit_after_save(&saves, || app_handle.exit(0));
+            });
+        },
+    )
+    .await
 }
 
-/// Wait for a shutdown signal (Ctrl-C or process termination).
-async fn shutdown_signal() {
-    tokio::signal::ctrl_c()
-        .await
-        .expect("Failed to install Ctrl-C handler");
-    log::info!("[mcp] Shutdown signal received, stopping MCP server");
+fn exit_after_save(saves: &SaveManagerState, exit: impl FnOnce()) {
+    // The lock covers the checksum and index update after the database commit, too.
+    // Only the network wait is bounded. A slow disk must get to finish the write.
+    match saves.0.lock() {
+        Ok(mut manager) => manager.stop_accepting_saves(),
+        Err(_) => log::error!("[mcp] Save manager unavailable during shutdown"),
+    }
+    exit();
+}
+
+#[cfg(unix)]
+async fn shutdown_signal() -> io::Result<()> {
+    use tokio::signal::unix::{signal, SignalKind};
+
+    let mut terminate = signal(SignalKind::terminate())?;
+    tokio::select! {
+        result = tokio::signal::ctrl_c() => result,
+        received = terminate.recv() => received.ok_or_else(|| io::Error::other("SIGTERM listener closed")),
+    }
+}
+
+#[cfg(not(unix))]
+async fn shutdown_signal() -> io::Result<()> {
+    tokio::signal::ctrl_c().await
 }
 
 #[cfg(test)]
 mod tests {
     use super::{auto_start_request, auto_start_save_id, start_from_config};
+    use crate::commands::game::testkit::make_bootstrap_test_game;
     use crate::commands::game::AUTO_START_NEEDS_CLUB_ERROR;
     use crate::mcp_server::config::parse_mcp_config_from_iter;
     use std::io::ErrorKind;
+
+    /// Given a save under the manager lock, when shutdown races it,
+    /// then the exit callback sees the completed save and cannot start another one.
+    #[test]
+    fn exit_waits_for_the_writer_and_refuses_later_saves() {
+        use db::save_manager::SaveManager;
+        use std::sync::Mutex;
+
+        let dir = tempfile::tempdir().unwrap();
+        let saves = crate::SaveManagerState(Mutex::new(SaveManager::init(dir.path()).unwrap()));
+        let mut game = make_bootstrap_test_game();
+        let mut writer = saves.0.lock().unwrap();
+        let id = writer.create_save(&game, "Career").unwrap();
+        game.manager.reputation = 731;
+
+        std::thread::scope(|scope| {
+            let exit = scope.spawn(|| {
+                let mut requested = false;
+                super::exit_after_save(&saves, || {
+                    let mut reader = SaveManager::init(dir.path()).unwrap();
+                    assert_eq!(reader.load_game(&id).unwrap().manager.reputation, 731);
+                    let mut late = saves.0.try_lock().unwrap();
+                    assert_eq!(
+                        late.save_game(&game, &id).unwrap_err(),
+                        crate::SAVE_MANAGER_UNAVAILABLE_ERROR
+                    );
+                    requested = true;
+                });
+                assert!(requested);
+            });
+            writer.save_game(&game, &id).unwrap();
+            drop(writer);
+            exit.join().unwrap();
+        });
+    }
 
     /// Given no port, when setup checks the arguments, then it skips the server and continues.
     #[test]

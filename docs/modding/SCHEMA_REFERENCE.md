@@ -82,10 +82,22 @@ The World Editor and `ofm-cli new` write `CC0-1.0` for `license`, `0.3.0` for `g
 | `gameMinVersion` | string | no | `""` | Minimum OFM version required. Semver string. Example: `"0.3.0"`. Empty = no requirement. |
 | `formatVersion` | unsigned integer | no | `0` | Package format. New projects use the current value shown below. Older values still load. A newer value fails validation with `unsupportedFormatVersion`. |
 | `baseYear` | integer or null | no | `null` | Season year displayed in the world selector. Example: `2026`. |
-| `defaultFollowedRegions` | array of strings | no | `[]` | Region ids the package suggests following. What a player follows decides what reaches their news and inbox, never which matches are played. Every id must exist. A new career does not read this yet: it starts out following everything, and the player chooses. |
-| `defaultFollowedCompetitions` | array of strings | no | `[]` | Competition ids the package suggests following, as above. |
+| `defaultFollowedRegions` | array of strings | no | `[]` | Region ids to tick when the player chooses a club. |
+| `defaultFollowedCompetitions` | array of strings | no | `[]` | Competition ids to tick when the player chooses a club. |
 | `logo` | string or null | no | `null` | Relative path to a package logo image bundled in the package. |
 | `fallbackLeague` | object or null | no | `null` | Overrides for the league auto-generated when a `database` package declares teams but **no** competitions. See below. |
+
+### What a new career follows
+
+Following a competition controls news and inbox messages. These settings never change match dates, results or tables.
+
+Each id must be valid in the package or merged stack. A competition can still be missing from the built world, for example when fewer than two clubs qualify. The game ignores missing competitions and regions that no built competition has as its `regionId`. It treats a list with no remaining ids as empty. In a stack the packages' lists are joined, so one package that suggests a competition limits what the whole stack ticks.
+
+- With both lists empty, the game ticks everything.
+- With only regions, it ticks the competitions whose `regionId` is on the list.
+- With any competitions listed, it ticks those competitions. It keeps any listed regions on and adds each competition's own region and its `requiredRegionIds`. Adding a region this way leaves other competitions there unticked.
+
+The chosen club's region, its competitions and the regions they need stay ticked. The player can change the other choices before starting. The World Cup and qualifying still join the list when their schedules are published.
 
 Older packages call the two settings `defaultActiveRegions` and `defaultActiveCompetitions`. Those names still load, and saving the package in the World Editor writes the current ones. Give each setting once: a manifest with both names of one is refused with `invalidEntity`, ``duplicate field `defaultFollowedRegions` ``.
 

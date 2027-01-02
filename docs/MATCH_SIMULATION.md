@@ -99,11 +99,11 @@ The assister is a midfielder on the pitch other than the shooter, or any other t
 
 1. **Accuracy check** — base accuracy (configurable, default 24.5%) plus `(shooter_rating - 50) / 200`, from the shooter's `shooting + composure + decisions`. Clamped to 15%–85%.
    - **Miss**: 40% chance the shot is blocked, 60% chance off target.
-2. **Conversion check** — base conversion (default 25%, times the defending side's defensive-line modifier and divided by its short-handed cover) plus `(shooter_rating - goalkeeper_rating) / 150`. Clamped to 10%–70%.
-
-Both bases are calibrated. Between two equal 70-rated sides, 46% of unblocked shots go on target, inside the Premier League's 45.10% over two decades to 49.96% in 2023/24 (premierleague.com, "Season trends: Clinical finishing key to record goals total", 27 May 2024; accuracy excluding blocks). This figure is cited, not derived. No open source gives a league-wide share of shots on target scored, so the conversion base is calibrated instead to the derived goal total: the shipped world's season lands in all five scoreline bands (openfootball, CC0), at about 2.9 goals a game. At 28% a season plays 3.1 goals a game, with home clean sheets under their band. `engine/tests/shot_rate_tests.rs` pins both shares.
+2. **Conversion check** starts at 30% by default. Multiply by the defending side's defensive-line modifier, divide by its short-handed cover in live matches, then add `(shooter_rating - goalkeeper_rating) / 150`. The chance stays between 10% and 70%.
    - **Score**: Goal event emitted with scorer + assister.
    - **Save**: Shot saved event.
+
+The accuracy check uses the Premier League's share of unblocked shots on target, 45.10% over two decades and 49.96% in 2023/24 (premierleague.com, "Season trends: Clinical finishing key to record goals total", 27 May 2024). Conversion is tuned against league goals per match. Across 14 top divisions with generated first keepers in their prime and a 30% base, two pairs of seeds averaged 3.05 and 3.03 in season one, 2.68 and 2.60 in season ten, and 2.76 and 2.73 in season twenty (#1739). `engine/tests/shot_rate_tests.rs` checks both shot rates between equal sides.
 
 ### Foul & Discipline
 
@@ -302,7 +302,7 @@ All probabilities and multipliers are tuneable via `MatchConfig`:
 |---|---|---|
 | `home_advantage` | 1.08 | Multiplier for home team ratings |
 | `shot_accuracy_base` | 0.245 | Base chance a shot is on target |
-| `goal_conversion_base` | 0.25 | Base chance an on-target shot scores |
+| `goal_conversion_base` | 0.30 | Base chance an on-target shot scores |
 | `fatigue_per_minute` | 0.20 | Condition loss per minute (live mode) |
 | `foul_probability` | 0.40 | Base chance a tackle results in a foul |
 | `yellow_card_probability` | 0.20 | Chance a foul produces a yellow |

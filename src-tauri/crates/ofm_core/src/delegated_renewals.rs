@@ -399,13 +399,7 @@ mod tests {
     use domain::player::{PlayerAttributes, Position};
     use domain::staff::{Staff, StaffAttributes};
 
-    /// Given room for one rise and equal asks from a spare forward and a third keeper,
-    /// when the assistant handles both lists, then the keeper gets the rise in either order.
-    #[test]
-    fn the_assistant_gives_the_only_rise_to_the_keeper_in_either_order() {
-        use crate::squad_planning::test_fixtures::{found, player, world};
-
-        let mut game = world();
+    fn users_assistant() -> Staff {
         let mut assistant = Staff::new(
             "assistant".into(),
             "A".into(),
@@ -420,7 +414,17 @@ mod tests {
             },
         );
         assistant.team_id = Some("user".into());
-        game.staff.push(assistant);
+        assistant
+    }
+
+    /// Given room for one rise and equal asks from a spare forward and a third keeper,
+    /// when the assistant handles both lists, then the keeper gets the rise in either order.
+    #[test]
+    fn the_assistant_gives_the_only_rise_to_the_keeper_in_either_order() {
+        use crate::squad_planning::test_fixtures::{found, player, world};
+
+        let mut game = world();
+        game.staff.push(users_assistant());
         game.players.retain(|p| p.id != "user_Goalkeeper2");
         game.players
             .iter_mut()
@@ -475,21 +479,7 @@ mod tests {
         use crate::squad_planning::test_fixtures::{found, player, today, world};
 
         let mut game = world();
-        let mut assistant = Staff::new(
-            "assistant".into(),
-            "A".into(),
-            "Assistant".into(),
-            "1985-01-01".into(),
-            StaffRole::AssistantManager,
-            StaffAttributes {
-                coaching: 90,
-                judging_ability: 90,
-                judging_potential: 90,
-                physiotherapy: 30,
-            },
-        );
-        assistant.team_id = Some("user".into());
-        game.staff.push(assistant);
+        game.staff.push(users_assistant());
         game.players.retain(|p| {
             !matches!(
                 p.id.as_str(),
@@ -536,6 +526,75 @@ mod tests {
         let forward = report.cases.iter().find(|case| case.player_id == "forward");
         assert_eq!(
             forward.unwrap().note_key.as_deref(),
+            Some("be.msg.delegatedRenewals.notes.boardWagePolicy")
+        );
+    }
+
+    /// Given a club one keeper and one defender short of the minimum once the season ends, with two
+    /// expiring keepers better than its expiring defender, and room for both keepers' rises,
+    /// when the assistant handles all three, then the best keeper and the defender get new contracts
+    /// and the second keeper, no longer needed, is refused.
+    #[test]
+    fn a_keepers_renewal_puts_the_defender_ahead_of_the_second_keeper() {
+        use crate::squad_planning::test_fixtures::{contract_end, found, player, today, world};
+
+        let mut game = world();
+        game.staff.push(users_assistant());
+        game.players.retain(|p| {
+            !matches!(
+                p.id.as_str(),
+                "user_Goalkeeper1"
+                    | "user_Goalkeeper2"
+                    | "user_Defender3"
+                    | "user_Defender4"
+                    | "user_Defender5"
+            )
+        });
+        for n in 0..5 {
+            let id = format!("cover{n}");
+            game.players
+                .push(player(&id, "user", Position::Midfielder, 60, 26, 1_000));
+        }
+        for (id, position, ovr) in [
+            ("best_keeper", Position::Goalkeeper, 70),
+            ("second_keeper", Position::Goalkeeper, 65),
+            ("defender", Position::Defender, 50),
+        ] {
+            game.players.push(player(id, "user", position, ovr, 27, 6));
+        }
+        let ask = |id: &str| renewal_ask(found(&game, id), &game.teams[0], today());
+        // The wage limit is 110% of the budget: today's bill and the two keepers' rises, no more. Taken
+        // in the order they started in, both keepers fit, and the defender is kept over the limit.
+        let both_keepers_rises =
+            i64::from(ask("best_keeper")) + i64::from(ask("second_keeper")) - 2_000;
+        game.teams[0].wage_budget =
+            (crate::finances::calc_wages(&game, "user") + both_keepers_rises) * 100 / 110 + 1;
+        let second_keepers_end = contract_end(&game, "second_keeper");
+
+        let report = delegate_renewals(
+            &mut game,
+            DelegatedRenewalOptions {
+                player_ids: None,
+                max_wage_increase_pct: 5_000,
+                max_contract_years: 3,
+            },
+        )
+        .unwrap();
+
+        let renewed: Vec<&str> = report
+            .cases
+            .iter()
+            .filter(|case| case.agreed_wage.is_some())
+            .map(|case| case.player_id.as_str())
+            .collect();
+        assert_eq!(renewed, ["best_keeper", "defender"]);
+        assert_eq!(contract_end(&game, "second_keeper"), second_keepers_end);
+        let refused = report
+            .cases
+            .iter()
+            .find(|case| case.player_id == "second_keeper");
+        assert_eq!(
+            refused.unwrap().note_key.as_deref(),
             Some("be.msg.delegatedRenewals.notes.boardWagePolicy")
         );
     }
