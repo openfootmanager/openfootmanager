@@ -25,7 +25,7 @@ fn a_generated_squad_is_given_something_to_do() {
         &ClubStandards::undivided(&reputations),
         country_codes,
         2026,
-        &names_def,
+        names_def,
         &mut rng,
     );
 

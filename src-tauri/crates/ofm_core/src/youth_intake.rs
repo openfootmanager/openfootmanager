@@ -162,7 +162,8 @@ fn draw_recruits(game: &Game, team_index: usize, plan: &IntakePlan, date: Day) -
     );
     let team = &game.teams[team_index];
     let reputations = crate::generator::ReputationScale::of_clubs(&game.teams);
-    plan.groups
+    let mut drawn: Vec<Drawn> = plan
+        .groups
         .iter()
         .filter_map(|group| {
             let mut recruit = crate::generator::generate_youth_intake_recruit(
@@ -188,7 +189,14 @@ fn draw_recruits(game: &Game, team_index: usize, plan: &IntakePlan, date: Day) -
                 end,
             })
         })
-        .collect()
+        .collect();
+    crate::generator::tell_apart_from_team_mates(
+        drawn.iter_mut().map(|one| &mut one.recruit),
+        &team.id,
+        game,
+        &mut rng,
+    );
+    drawn
 }
 
 /// A recruit is generated to be [`INTAKE_AGE`] in the year he joins. One whose birthday is still to
@@ -368,6 +376,24 @@ mod tests {
                 "{club} took nobody into its academy"
             );
         }
+    }
+
+    /// Given a youngster who would join with the surname of a player already in the academy
+    /// When the club takes its intake
+    /// Then he joins with another surname.
+    #[test]
+    fn a_recruit_does_not_share_a_surname_with_a_player_of_the_club() {
+        let mut before = world([1, 3, 3, 2], [0, 1, 1, 0]);
+        let surname = newcomers(&before, &intake(&before), "user")[0]
+            .match_name
+            .clone();
+        before.players[0].match_name = surname.clone();
+
+        let after = intake(&before);
+
+        let joined = newcomers(&before, &after, "user");
+        assert!(!joined.is_empty());
+        assert!(joined.iter().all(|player| player.match_name != surname));
     }
 
     #[test]

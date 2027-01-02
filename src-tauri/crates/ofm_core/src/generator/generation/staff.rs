@@ -187,7 +187,7 @@ mod tests {
                 &def,
                 Some("club-id"),
                 2026,
-                &names_def,
+                names_def,
                 &mut crate::seed::rng_from_u64(597),
                 UNATTACHED_STAFF_REPUTATION,
             )
@@ -224,7 +224,7 @@ mod tests {
             &def,
             Some("club-id"),
             2026,
-            &names_def,
+            names_def,
             &mut rand::rngs::StdRng::seed_from_u64(7),
             UNATTACHED_STAFF_REPUTATION,
         );
