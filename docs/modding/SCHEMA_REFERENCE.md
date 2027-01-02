@@ -568,10 +568,23 @@ Competitions are the most complex entity. A competition defines a league, cup, o
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `kind` | string | — | `"LeagueTable"`, `"Knockout"`, or `"GroupAndKnockout"` |
-| `legs` | integer | `2` | _(LeagueTable / groups phase only)_ Number of legs per round-robin cycle. `1` = one-leg, `2` = home and away. |
+| `legs` | integer | `2` | _(LeagueTable / groups phase only)_ How many times each pair of clubs meets. `1` = once, `2` = home and away. Three or more are allowed while the league fits in a year; see below. |
 | `groupSize` | integer | `4` | _(GroupAndKnockout only)_ Maximum clubs per group. Uneven fields are balanced across groups. |
 | `qualifiersPerGroup` | integer | `2` | _(GroupAndKnockout only)_ Clubs advancing from each group. |
 | `bestThirdQualifiers` | integer | `0` | _(GroupAndKnockout only)_ Best third-placed teams that also advance (like the 2026 World Cup format). |
+
+A `LeagueTable` plays one round a week and must finish before its next season starts, so it has room for 53 rounds. One leg takes one round fewer than the number of clubs, or as many rounds as clubs when that number is odd. Validation refuses a longer league and names the most legs it can have. For a selector it counts the clubs the selector finds.
+
+| Clubs | Most `legs` |
+|-------|-------------|
+| 4 | 17 |
+| 10 | 5 |
+| 18 | 3 |
+| 20 | 2 |
+| 27 | 1 |
+| 54 | 1 |
+
+More than 54 clubs do not fit in one league table, whatever its `legs`.
 
 ### `participants`
 

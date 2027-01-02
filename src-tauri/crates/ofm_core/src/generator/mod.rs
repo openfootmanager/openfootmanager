@@ -1307,6 +1307,9 @@ fn filler_club_defs(
     defs
 }
 
+/// The id of the league made for a package with clubs and no competitions.
+const FALLBACK_LEAGUE_ID: &str = "ofm-fallback-league";
+
 /// Synthesise the fallback league played over `team_ids` when a database package
 /// declares teams but no competitions. Author overrides (`cfg`) tune the name,
 /// legs, and scope; each falls back to the built-in default when unset.
@@ -1325,7 +1328,7 @@ fn build_fallback_competition(
         .unwrap_or(CompetitionScope::Domestic);
 
     CompetitionDefinition {
-        id: "ofm-fallback-league".to_string(),
+        id: FALLBACK_LEAGUE_ID.to_string(),
         // A custom name is used verbatim; otherwise keep the localized default
         // name (driven by name_key, with `name` as the raw fallback).
         name: custom_name

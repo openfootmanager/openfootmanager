@@ -3177,6 +3177,8 @@
         "validationFailed": "Le paquet contient des erreurs de validation : {{errors}}",
         "unknownCompetition": "« {{field}} » référence une compétition inconnue « {{id}} ».",
         "unknownRegion": "« {{field}} » référence une région inconnue « {{id}} ».",
+        "tooManyLeagueLegs": "Le championnat « {{name}} » ne peut pas se terminer en un an : {{clubs}} clubs, une journée par semaine, manches : {{legs}}. Le maximum possible est de {{maxLegs}}.",
+        "tooManyLeagueClubs": "Le championnat « {{name}} » ne peut pas se terminer en un an avec {{clubs}} clubs, même en aller simple avec une journée par semaine. Le nombre maximal de clubs est {{maxClubs}}.",
         "reversedRange": "L'équipe « {{team}} » a un {{field}} inversé (min > max).",
         "outOfRange": "L’équipe « {{team}} » a des valeurs {{field}} hors limites (réputation 0–1000, finances ≥ 0).",
         "potentialOutOfRange": "\"{{entity}}\" a un potentiel de {{potential}}. Le potentiel doit être compris entre 1 et 99.",

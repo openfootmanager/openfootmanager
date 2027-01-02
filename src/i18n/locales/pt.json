@@ -3177,6 +3177,8 @@
         "validationFailed": "O pacote tem erros de validação: {{errors}}",
         "unknownCompetition": "\"{{field}}\" refere uma competição desconhecida \"{{id}}\".",
         "unknownRegion": "\"{{field}}\" refere uma região desconhecida \"{{id}}\".",
+        "tooManyLeagueLegs": "A liga «{{name}}» não consegue terminar num ano: {{clubs}} clubes, uma jornada por semana, voltas: {{legs}}. O máximo de voltas possível é {{maxLegs}}.",
+        "tooManyLeagueClubs": "A liga «{{name}}» não consegue terminar num ano com {{clubs}} clubes, nem sequer a uma volta com uma jornada por semana. O máximo de clubes possível é {{maxClubs}}.",
         "reversedRange": "A equipa \"{{team}}\" tem um {{field}} invertido (mín > máx).",
         "outOfRange": "A equipa \"{{team}}\" tem valores de {{field}} fora do intervalo (reputação 0–1000, finanças ≥ 0).",
         "potentialOutOfRange": "\"{{entity}}\" tem um potencial de {{potential}}. O potencial deve estar entre 1 e 99.",

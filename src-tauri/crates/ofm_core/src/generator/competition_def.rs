@@ -19,6 +19,7 @@ use domain::team::Team;
 
 use crate::world::ladder::{LadderTable, parallel_groups, same_division};
 
+mod league_length;
 mod pending_feeders;
 mod shared_clubs;
 
@@ -734,6 +735,9 @@ fn validate_format(competition: &CompetitionDefinition, errors: &mut Vec<Definit
         competition.participants.explicit.as_ref().map(Vec::len),
         errors,
     );
+    if let Some(clubs) = &competition.participants.explicit {
+        league_length::validate(competition, clubs.len(), errors);
+    }
     if let Some(legs) = format.legs
         && legs == 0
     {
@@ -866,6 +870,7 @@ pub(super) fn definition_findings(
         }
         let raised_before = errors.len();
         validate_group_qualification(competition, Some(entrants), &mut errors);
+        league_length::validate(competition, entrants, &mut errors);
         for error in &mut errors[raised_before..] {
             error.competition_index = Some(index);
         }

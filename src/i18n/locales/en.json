@@ -3212,6 +3212,8 @@
         "validationFailed": "The package has validation errors: {{errors}}",
         "unknownCompetition": "\"{{field}}\" references unknown competition \"{{id}}\".",
         "unknownRegion": "\"{{field}}\" references unknown region \"{{id}}\".",
+        "tooManyLeagueLegs": "The league \"{{name}}\" cannot finish within a year: {{clubs}} clubs, one round a week, legs: {{legs}}. The most legs it can have is {{maxLegs}}.",
+        "tooManyLeagueClubs": "The league \"{{name}}\" cannot finish within a year with {{clubs}} clubs, even over one leg at one round a week. The most clubs it can have is {{maxClubs}}.",
         "reversedRange": "Team \"{{team}}\" has a reversed {{field}} (min > max).",
         "outOfRange": "Team \"{{team}}\" has out-of-range {{field}} values (reputation 0–1000, finance ≥ 0).",
         "potentialOutOfRange": "\"{{entity}}\" has a potential of {{potential}}. Potential must be between 1 and 99.",

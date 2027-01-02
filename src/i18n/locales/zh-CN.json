@@ -3177,6 +3177,8 @@
         "validationFailed": "该包存在验证错误：{{errors}}",
         "unknownCompetition": "\"{{field}}\" 引用了未知的赛事 \"{{id}}\"。",
         "unknownRegion": "\"{{field}}\" 引用了未知的区域 \"{{id}}\"。",
+        "tooManyLeagueLegs": "联赛“{{name}}”无法在一年内结束：共 {{clubs}} 家俱乐部，每周一轮，循环次数为 {{legs}}。最多可设 {{maxLegs}} 次循环。",
+        "tooManyLeagueClubs": "联赛“{{name}}”有 {{clubs}} 家俱乐部，即使只打单循环、每周一轮，也无法在一年内结束。最多可有 {{maxClubs}} 家俱乐部。",
         "reversedRange": "球队 \"{{team}}\" 的 {{field}} 范围颠倒（最小值 > 最大值）。",
         "outOfRange": "球队 \"{{team}}\" 的 {{field}} 值超出范围（声望 0–1000，财务 ≥ 0）。",
         "potentialOutOfRange": "“{{entity}}”的潜力为 {{potential}}。潜力必须介于 1 到 99 之间。",

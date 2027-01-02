@@ -315,7 +315,8 @@ const SCHEMA_COMPETITION: &str = r##"// Competition entity — place inside comp
   "priority": 1,               // optional: within a country, a lower number means a higher division
   "format": {
     "kind": "LeagueTable",     // required: "LeagueTable" | "Knockout" | "GroupAndKnockout"
-    "legs": 2                  // optional: round-robin legs for LeagueTable/groups (default 2)
+    "legs": 2                  // optional: round-robin legs for LeagueTable/groups (default 2);
+                               //   a LeagueTable plays one round a week and must fit in a year
     // GroupAndKnockout only:
     // "groupSize": 4,         // clubs per group
     // "qualifiersPerGroup": 2,// clubs advancing per group
@@ -1824,6 +1825,50 @@ mod tests {
             documented_version_default(CoreEntityKind::Names, "version"),
             names.version
         );
+    }
+
+    /// Given each row of the reference's table of the most legs a league can have
+    /// When a league of that many clubs is checked with those legs, and with one more
+    /// Then the first is accepted and the second refused.
+    #[test]
+    fn the_reference_gives_the_most_legs_each_league_can_have() {
+        let section = reference_section(CoreEntityKind::Competition);
+        let (_, table) = section
+            .split_once("| Clubs | Most `legs` |")
+            .expect("the table of legs");
+        let rows: Vec<(usize, u8)> = table
+            .lines()
+            .skip(2)
+            .take_while(|line| line.starts_with('|'))
+            .map(|line| {
+                let mut cells = line.split('|').map(str::trim).skip(1);
+                let clubs = cells.next().expect("clubs").parse().expect("a number");
+                let legs = cells.next().expect("legs").parse().expect("a number");
+                (clubs, legs)
+            })
+            .collect();
+        assert!(rows.len() > 1, "{table}");
+
+        for (clubs, legs) in rows {
+            let errors_with = |legs: u8| {
+                let format = json!({"kind": "LeagueTable", "legs": legs});
+                let dir = group_cup_package(&format!("most-legs-{clubs}-{legs}"), clubs, format);
+                let (_, errors) = load_world_package(&dir);
+                std::fs::remove_dir_all(&dir).ok();
+                errors
+            };
+            let allowed = errors_with(legs);
+            assert!(
+                allowed.is_empty(),
+                "{clubs} clubs, {legs} legs: {allowed:?}"
+            );
+            let refused = errors_with(legs + 1);
+            assert_eq!(refused.len(), 1, "{clubs} clubs, {legs} legs and one more");
+            assert!(
+                refused[0].code.ends_with(".tooManyLeagueLegs"),
+                "{refused:?}"
+            );
+        }
     }
 
     /// Each text field that takes a fixed list of values, with the list the game reads it by.
