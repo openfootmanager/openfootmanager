@@ -667,6 +667,11 @@ impl SaveManager {
     pub fn save_progress(&self, save_id: &str) -> Option<SaveProgress> {
         // The listed file, which Load Game opens. A career in play can have come from another one.
         let db_path = self.file_of(self.save_index.find(save_id)?).ok()?;
+        // SQLite puts files beside a save with a write-ahead log even to read it. The game never
+        // makes such a save; another program can.
+        if crate::save_copy::uses_write_ahead_log(&db_path) {
+            return None;
+        }
         // Read-only: listing saves must never migrate or write a save file.
         let conn = Connection::open_with_flags(&db_path, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
         // Only the two date columns: a save written before a later game_meta migration
@@ -1586,6 +1591,33 @@ mod tests {
 
         assert_eq!(progress.game_date, "2026-09-01T00:00:00+00:00");
         assert_eq!(progress.days_elapsed, 62);
+    }
+
+    fn file_names_in(folder: &Path) -> std::collections::BTreeSet<std::ffi::OsString> {
+        fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect()
+    }
+
+    /// Given a save another program left with a write-ahead log, which even a read-only connection
+    ///       adds files to
+    /// When its progress is read
+    /// Then there is none, and nothing was put beside the save.
+    #[test]
+    fn save_progress_leaves_no_file_beside_a_save_with_a_write_ahead_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let save_id = sm.create_save(&sample_game(), "Career").unwrap();
+        let conn = Connection::open(sm.save_db_path(&save_id).unwrap()).unwrap();
+        conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+        drop(conn);
+        let before = file_names_in(dir.path());
+
+        let progress = sm.save_progress(&save_id);
+
+        assert_eq!(file_names_in(dir.path()), before);
+        assert_eq!(progress, None);
     }
 
     fn sample_game() -> Game {
