@@ -147,6 +147,23 @@ The `blockedReturn` warning names a club registered in both a feeder and its dom
 
 The `sharedClub` warning names a club and two leagues that offer it places in different divisions. If it qualifies through both, it takes the higher offer and stays registered in the other league. The editor and CLI both accept the package.
 
+Warnings appear after the result and never change the exit code. For a directory
+package, `be.warning.package.unusedAsset` names each unreferenced file under
+`assets/` in its `asset` parameter. The scan skips package data files
+(`.json`, `.yaml`, `.yml`). If part of the folder cannot be read,
+`be.warning.package.assetScanIncomplete` appears alongside any findings.
+The scan skips `.ofm` archives and merged stacks. If a base cannot be read and
+the merge never runs, the scan still checks the directory you asked to validate.
+
+Club logos, player photos, competition logos and the package logo count as
+references. Rooted paths and paths containing `..` components or backslashes
+do not count. The scan strips the package ID prefix and ignores repeated
+slashes and `.` components. An exact spelling wins. A different case counts
+only if the disk finds the reference and the scan found no exact match.
+For example, if both `assets/logo.png` and `assets/Logo.png` ship and only
+the first is named, the second gets a warning. A link also ships under its
+own name, so using its target alone leaves the link unused.
+
 The game ignores unrecognized fields. They produce warnings and the package still loads, validates and packs. Each warning names the file, the field, how many entries carry it and, for a likely typo, the suggested spelling. A dot separates nested fields. A literal dot in a key appears as `\.`.
 
 In a bulk file, `fieldOutsideItems` reports an ignored key beside `items` separately, without counting it as an entry. Move a misplaced field into the entry it belongs to. A names file can still supply top-level `pools` alongside `items`.
@@ -210,6 +227,7 @@ ofm-cli pack my-league --output ~/releases/my-league-1.0.0.ofm
 
 **Notes:**
 - Runs the package's own checks first; if there are errors the archive is not created and a full error list is printed. It does not check a patch's references to its base database (it prints a note saying so): use `validate --base` for that
+- Warnings appear before packing and never block it. An unused file still ships in the archive.
 - The default filename uses the manifest ID. Without a manifest, packing falls back to the directory name or `package.ofm`. The in-game installer requires a manifest.
 - Use an existing output folder outside the source tree.
 - The archive includes all files in the directory (data + assets). Non-data files (`.md`, `.txt`, images) are preserved but not parsed by the loader
