@@ -473,6 +473,10 @@
     }
   },
   "youthAcademy": {
+    "shortlistTitle": "Genç oyuncu kısa listesi",
+    "shortlistHint": "Kısa listenize aldığınız gençler, onlarla sözleşme imzalayana veya onları eleyene kadar burada kalır.",
+    "shortlistNone": "Kısa listenizde genç oyuncu yok.",
+    "shortlistReport": "Rapor",
     "title": "Altyapı",
     "playersUnder21": "{{count}} oyuncu ≤21",
     "recoveryTitle": "Akademinizi kurun",

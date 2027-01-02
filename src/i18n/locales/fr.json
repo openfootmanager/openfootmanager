@@ -473,6 +473,10 @@
     }
   },
   "youthAcademy": {
+    "shortlistTitle": "Présélection de jeunes",
+    "shortlistHint": "Les jeunes que vous avez présélectionnés, jusqu'à ce que vous les engagiez ou les écartiez.",
+    "shortlistNone": "Aucun jeune dans votre présélection.",
+    "shortlistReport": "Rapport",
     "title": "Académie des Jeunes",
     "playersUnder21": "{{count}} joueurs ≤21",
     "recoveryTitle": "Construire votre centre",
