@@ -3207,6 +3207,7 @@ dependencies = [
  "proptest",
  "rand",
  "rand_chacha",
+ "semver",
  "serde",
  "serde_ignored",
  "serde_json",

@@ -10,6 +10,13 @@ export const COACHING_SPECIALIZATIONS = ["Fitness", "Technique", "Tactics", "Def
 export const KIT_PATTERNS = ["Solid", "Stripes", "Hoops", "HalfAndHalf", "Diagonal"] as const;
 export const FOOT_OPTIONS = ["Left", "Right", "Both"] as const;
 export const PACKAGE_TYPES = ["database", "patch", "assets"] as const;
+export const SELECTOR_KIND_FIELDS = {
+  topByReputation: ["country", "count", "excludeCompetitions"],
+  allInCountry: ["country", "excludeCompetitions"],
+  allInRegion: ["region", "excludeCompetitions"],
+  championsOf: ["sourceCompetition", "count"],
+} as const;
+export const FALLBACK_LEAGUE_LEGS = [1, 2] as const;
 export const WIRE_MAX = { u8: 255, u32: 4294967295, safe: 9007199254740991 } as const;
 export const RATING_MIN = 1;
 export const RATING_MAX = 99;

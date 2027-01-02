@@ -19,8 +19,13 @@ use domain::team::Team;
 
 use crate::world::ladder::{LadderTable, parallel_groups, same_division};
 
+mod league_length;
 mod pending_feeders;
+mod selector_fields;
 mod shared_clubs;
+
+pub(super) use league_length::is_too_long;
+pub use selector_fields::SelectorField;
 
 // Qualification berths live in `domain` so the runtime `League` can carry them;
 // re-export here so authored definitions and `ofm_core::generator` consumers
@@ -199,27 +204,6 @@ pub enum SelectorKind {
     AllInRegion,
     /// Top `count` finishers of another competition (continental qualification).
     ChampionsOf,
-}
-
-impl SelectorSpec {
-    // championsOf ranks its source directly, without filtering out other tables.
-    fn effective_exclusions(&self) -> &[String] {
-        match self.kind {
-            SelectorKind::ChampionsOf => &[],
-            SelectorKind::TopByReputation
-            | SelectorKind::AllInCountry
-            | SelectorKind::AllInRegion => &self.exclude_competitions,
-        }
-    }
-
-    fn participant_limit(&self) -> usize {
-        match self.kind {
-            SelectorKind::TopByReputation | SelectorKind::ChampionsOf => {
-                self.count.map_or(usize::MAX, |count| count as usize)
-            }
-            SelectorKind::AllInCountry | SelectorKind::AllInRegion => usize::MAX,
-        }
-    }
 }
 
 /// A single validation problem. `code` is an i18n key; `params` fills its
@@ -734,6 +718,9 @@ fn validate_format(competition: &CompetitionDefinition, errors: &mut Vec<Definit
         competition.participants.explicit.as_ref().map(Vec::len),
         errors,
     );
+    if let Some(clubs) = &competition.participants.explicit {
+        league_length::validate(competition, clubs.len(), errors);
+    }
     if let Some(legs) = format.legs
         && legs == 0
     {
@@ -847,8 +834,10 @@ pub(super) fn definition_findings(
 ) -> (Vec<DefinitionError>, Vec<DefinitionError>) {
     let mut errors = validate_entries(file, &WorldValidationContext::from_field(field));
     let mut warnings = Vec::new();
+    // A league too long for a year still has its clubs, so the checks that need them go on.
     let participants = errors
-        .is_empty()
+        .iter()
+        .all(is_too_long)
         .then(|| resolve_definition_participants(file, field, basis));
     let divisions = receiving_tables(file, participants.as_ref());
     detect_duplicate_tier_priorities(file, &divisions, is_patch, &mut errors);
@@ -856,6 +845,11 @@ pub(super) fn definition_findings(
         return (errors, warnings);
     };
     validate_feeder_rosters(file, participants, &divisions, &mut errors, &mut warnings);
+    if is_patch {
+        // A base can add clubs to a selector or take them away, so only the merged world has the
+        // field that plays. An explicit list is already whole and was checked by validate_format.
+        return (errors, warnings);
+    }
     for (index, competition) in file.competitions.iter().enumerate() {
         if competition.participants.selector.is_none() {
             continue; // Explicit lists were checked by validate_format.
@@ -866,6 +860,7 @@ pub(super) fn definition_findings(
         }
         let raised_before = errors.len();
         validate_group_qualification(competition, Some(entrants), &mut errors);
+        league_length::validate(competition, entrants, &mut errors);
         for error in &mut errors[raised_before..] {
             error.competition_index = Some(index);
         }
@@ -1043,14 +1038,14 @@ fn validate_selector(
                 &competition.id,
             )),
         },
-        SelectorKind::ChampionsOf => match &selector.source_competition {
-            Some(source) if known_ids.contains(source.as_str()) => {}
+        SelectorKind::ChampionsOf => match selector.effective_source() {
+            Some(source) if known_ids.contains(source) => {}
             Some(source) => errors.push(
                 DefinitionError::new(
                     "be.error.competitionDef.unknownSourceCompetition",
                     &competition.id,
                 )
-                .with("source", source.clone()),
+                .with("source", source),
             ),
             None => errors.push(DefinitionError::new(
                 "be.error.competitionDef.selectorMissingSource",
@@ -1059,7 +1054,7 @@ fn validate_selector(
         },
     }
 
-    for excluded in &selector.exclude_competitions {
+    for excluded in selector.effective_exclusions() {
         if !known_ids.contains(excluded.as_str()) {
             errors.push(
                 DefinitionError::new(
@@ -1078,10 +1073,9 @@ fn detect_selector_cycles(file: &CompetitionDefinitionFile, errors: &mut Vec<Def
     let mut dependencies: HashMap<&str, &str> = HashMap::new();
     for competition in &file.competitions {
         if let Some(selector) = &competition.participants.selector
-            && selector.kind == SelectorKind::ChampionsOf
-            && let Some(source) = &selector.source_competition
+            && let Some(source) = selector.effective_source()
         {
-            dependencies.insert(competition.id.as_str(), source.as_str());
+            dependencies.insert(competition.id.as_str(), source);
         }
     }
 
@@ -1198,10 +1192,8 @@ fn reassign_competition_id(competition: &mut League, new_id: &str) {
 fn dependency_ids(def: &CompetitionDefinition) -> Vec<String> {
     let mut deps = Vec::new();
     if let Some(selector) = &def.participants.selector {
-        if let Some(source) = &selector.source_competition {
-            deps.push(source.clone());
-        }
-        deps.extend(selector.exclude_competitions.iter().cloned());
+        deps.extend(selector.effective_source().map(str::to_string));
+        deps.extend(selector.effective_exclusions().iter().cloned());
     }
     deps
 }
@@ -1273,9 +1265,9 @@ fn resolve_participants(
             // are played, continental fields are re-qualified from real domestic
             // standings at rollover (see
             // `end_of_season::continental_qualified_entrants`).
-            let source = selector.source_competition.clone().unwrap_or_default();
+            let source = selector.effective_source().unwrap_or_default();
             let mut clubs: Vec<&FieldClub> = resolved
-                .get(&source)
+                .get(source)
                 .map(|ids| {
                     ids.iter()
                         .filter_map(|id| field.clubs.iter().find(|team| &team.id == id))

@@ -69,6 +69,19 @@ pub enum CoachingSpecialization {
     Youth,       // Also listed at the academy. No training focus matches it.
 }
 
+impl CoachingSpecialization {
+    /// Every coaching specialization. A new variant breaks the exhaustive match in this list's test until it is in both.
+    pub const ALL: [CoachingSpecialization; 7] = [
+        CoachingSpecialization::Fitness,
+        CoachingSpecialization::Technique,
+        CoachingSpecialization::Tactics,
+        CoachingSpecialization::Defending,
+        CoachingSpecialization::Attacking,
+        CoachingSpecialization::GoalKeeping,
+        CoachingSpecialization::Youth,
+    ];
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 // camelCase matches the package convention (see SCHEMA_REFERENCE) and the World
 // Editor frontend, so authored staff attributes round-trip both ways. The
@@ -144,7 +157,7 @@ impl Staff {
 
 #[cfg(test)]
 mod tests {
-    use super::{Staff, StaffAttributes, StaffRole};
+    use super::{CoachingSpecialization, Staff, StaffAttributes, StaffRole};
 
     /// Given the list of every staff role and an exhaustive numbering of the enum's variants
     /// When the list is checked against it
@@ -164,6 +177,28 @@ mod tests {
         let numbers: Vec<usize> = StaffRole::ALL.iter().map(number).collect();
 
         assert_eq!(numbers, vec![0, 1, 2, 3]);
+    }
+
+    /// Given the list of every coaching specialization and an exhaustive numbering of the enum's variants
+    /// When the list is checked against it
+    /// Then it has one entry per number, in order.
+    #[test]
+    fn coaching_specialization_all_lists_every_variant_once() {
+        fn number(value: &CoachingSpecialization) -> usize {
+            match value {
+                CoachingSpecialization::Fitness => 0,
+                CoachingSpecialization::Technique => 1,
+                CoachingSpecialization::Tactics => 2,
+                CoachingSpecialization::Defending => 3,
+                CoachingSpecialization::Attacking => 4,
+                CoachingSpecialization::GoalKeeping => 5,
+                CoachingSpecialization::Youth => 6,
+            }
+        }
+
+        let numbers: Vec<usize> = CoachingSpecialization::ALL.iter().map(number).collect();
+
+        assert_eq!(numbers, vec![0, 1, 2, 3, 4, 5, 6]);
     }
 
     fn staff() -> Staff {

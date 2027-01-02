@@ -340,6 +340,27 @@ mod tests {
             .all(|p| p.date_of_birth.as_str() < "1962-01-01"));
     }
 
+    /// Given a package directory whose `gameMinVersion` cannot be read
+    /// When a career is started from it
+    /// Then its two clubs load, as they do from an installed package.
+    #[test]
+    fn a_career_starts_from_a_directory_with_an_unreadable_game_version() {
+        let dir = base_database_dir("unreadable-version");
+        let manifest = dir.join("world.yaml");
+        let written = std::fs::read_to_string(&manifest).unwrap();
+        std::fs::write(&manifest, format!("{written}gameMinVersion: '0.3'\n")).unwrap();
+
+        let loaded = load_world_data(
+            Some(dir.to_str().unwrap()),
+            Some(2031),
+            &ofm_core::generator::DefinitionSources::embedded_only(),
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+
+        let (world, _) = loaded.expect("the career's world loads");
+        assert_eq!(world.teams.len(), 2);
+    }
+
     /// A patch package directory that signs a player for a club no package defines.
     fn ghost_club_patch(tag: &str) -> std::path::PathBuf {
         let dir = temp_pkg_dir(tag);

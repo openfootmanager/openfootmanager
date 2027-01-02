@@ -3214,12 +3214,15 @@
         "archiveTooLarge": "The package exceeds the maximum allowed size.",
         "tooManyFiles": "The package contains too many files.",
         "versionTooOld": "This package requires a newer version of the game.",
+        "unreadableGameVersion": "\"{{value}}\" cannot be read as a minimum game version. Write three numbers, such as 0.3.0.",
         "noDatabasePackage": "At least one database package must be active to start a career.",
         "projectAlreadyExists": "A project with this ID already exists.",
         "outputInsideSource": "The output file cannot be saved inside the source directory.",
         "validationFailed": "The package has validation errors: {{errors}}",
         "unknownCompetition": "\"{{field}}\" references unknown competition \"{{id}}\".",
         "unknownRegion": "\"{{field}}\" references unknown region \"{{id}}\".",
+        "tooManyLeagueLegs": "The league \"{{name}}\" cannot finish within a year: {{clubs}} clubs, one round a week, legs: {{legs}}. The most legs it can have is {{maxLegs}}.",
+        "tooManyLeagueClubs": "The league \"{{name}}\" cannot finish within a year with {{clubs}} clubs, even over one leg. The most clubs it can have is {{maxClubs}}.",
         "reversedRange": "Team \"{{team}}\" has a reversed {{field}} (min > max).",
         "outOfRange": "Team \"{{team}}\" has out-of-range {{field}} values (reputation 0–1000, finance ≥ 0).",
         "potentialOutOfRange": "\"{{entity}}\" has a potential of {{potential}}. Potential must be between 1 and 99.",
@@ -4332,7 +4335,8 @@
         "unknownFieldSuggestion": "The game does not know the field \"{{field}}\", so it ignores it. Did you mean \"{{suggestion}}\"? Entries affected: {{entities}}.",
         "unknownPackageType": "The game does not know the package type \"{{value}}\", so it may not treat this package as you intended. Accepted values: {{accepted}}.",
         "unknownValue": "The game does not know the value \"{{value}}\" in \"{{field}}\" for \"{{id}}\", so it uses \"{{used}}\". Accepted values: {{accepted}}.",
-        "unknownValueGroup": "The game does not know the value \"{{value}}\" in \"{{field}}\", so it uses \"{{used}}\". Accepted values: {{accepted}}. Entries affected: {{entities}}."
+        "unknownValueGroup": "The game does not know the value \"{{value}}\" in \"{{field}}\", so it uses \"{{used}}\". Accepted values: {{accepted}}. Entries affected: {{entities}}.",
+        "selectorFieldIgnored": "Competition \"{{id}}\" picks its clubs with the \"{{kind}}\" rule, which does not use \"{{field}}\", so that value changes nothing. Remove it, or pick a rule that uses it."
       }
     }
   },
@@ -4753,6 +4757,7 @@
     "competitionSelectorRegion": "Region",
     "competitionSelectorCount": "Count",
     "competitionSelectorSource": "Source Competition",
+    "competitionSelectorExclude": "Leave Out Clubs From",
     "saveCompetition": "Save Competition",
     "competitionFormats": {
       "LeagueTable": "League Table",

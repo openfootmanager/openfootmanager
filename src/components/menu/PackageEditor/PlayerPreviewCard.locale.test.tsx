@@ -5,6 +5,10 @@ import i18n, { i18nReady } from "../../../i18n";
 import { emptyPlayer } from "./helpers";
 import { PlayerPreviewCard } from "./PlayerPreviewCard";
 
+vi.mock("../../../hooks/usePositionGroups", async () => {
+  const { cannedPositionsModule } = await import("../../../test-utils/positionTable");
+  return cannedPositionsModule();
+});
 vi.mock("../../../hooks/useRatingTiers", async () => {
   const { cannedRatingTiersModule } = await import("../../../test-utils/ratingTiers");
   return cannedRatingTiersModule();

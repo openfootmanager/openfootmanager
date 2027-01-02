@@ -1,4 +1,4 @@
-use domain::competition_calendar::{CalendarDate, SeasonPhase};
+use domain::competition_calendar::{CalendarDate, SeasonCalendar, SeasonPhase};
 use domain::date::{Day, Moment};
 use domain::league::{
     CompetitionFormat, CompetitionRules, CompetitionScope, CompetitionType, Fixture,
@@ -104,26 +104,14 @@ pub fn build_round_robin_fixtures_with(
 /// The calendar is attached before the first draw so a renewal uses the same rules.
 pub(crate) fn schedule_table(league: &mut League, start: Day, competition: FixtureCompetition) {
     let legs = league_table_legs(league);
+    let clubs = league.participant_ids.len();
+    let country = league.country_id.as_deref();
     let mut phase = SeasonPhase::Annual;
     let mut gap = LEAGUE_MATCHDAY_GAP_DAYS;
-    if legs == 1
-        && league
-            .country_id
-            .as_deref()
-            .is_some_and(crate::nations::is_split_season_country)
-        && let Some(calendar) = &mut league.calendar
-    {
-        phase = calendar
-            .season
-            .division
-            .as_ref()
-            .map_or(SeasonPhase::Annual, |d| d.phase);
+    if let Some(calendar) = &mut league.calendar {
+        phase = played_phase(country, legs, &calendar.season);
+        gap = matchday_gap(country, legs, &calendar.season, clubs, start);
         if phase == SeasonPhase::Opening {
-            if let Some(end) = calendar.season.window_end
-                && (start.month(), start.day()) == (2, 1)
-            {
-                gap = opening_gap(start, end, league.participant_ids.len());
-            }
             calendar.matchday_gap_days = Some(gap);
         }
     }
@@ -136,6 +124,37 @@ pub(crate) fn schedule_table(league: &mut League, start: Day, competition: Fixtu
         gap.into(),
         phase,
     );
+}
+
+/// The half of a split season a table is played as. Only a single leg in a country that splits its
+/// year makes one.
+fn played_phase(country: Option<&str>, legs: u8, season: &SeasonCalendar) -> SeasonPhase {
+    if legs != 1 || !country.is_some_and(crate::nations::is_split_season_country) {
+        return SeasonPhase::Annual;
+    }
+    season
+        .division
+        .as_ref()
+        .map_or(SeasonPhase::Annual, |division| division.phase)
+}
+
+/// The days between the rounds of a league table of `clubs` clubs that opens on `start`.
+pub(crate) fn matchday_gap(
+    country: Option<&str>,
+    legs: u8,
+    season: &SeasonCalendar,
+    clubs: usize,
+    start: Day,
+) -> u32 {
+    match season.window_end {
+        Some(end)
+            if (start.month(), start.day()) == (2, 1)
+                && played_phase(country, legs, season) == SeasonPhase::Opening =>
+        {
+            opening_gap(start, end, clubs)
+        }
+        _ => LEAGUE_MATCHDAY_GAP_DAYS,
+    }
 }
 
 // The finals can close June before the last weekly round. Plan around them before

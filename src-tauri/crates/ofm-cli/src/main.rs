@@ -3,14 +3,17 @@ mod append;
 use clap::{Parser, Subcommand, ValueEnum};
 use colored::Colorize;
 use comfy_table::{presets::UTF8_FULL, Table};
+use ofm_core::finances::MIN_OPENING_RUNWAY_WEEKS;
 use ofm_core::generator::scaffold::{
     current_package_year, NEW_PACKAGE_LICENSE, NEW_PACKAGE_MIN_VERSION, PACKAGE_TYPES,
 };
 use ofm_core::generator::{
-    entity_template, export_directory_to_ofm, footedness_names, is_valid_package_id,
-    kit_pattern_names, load_world_package, load_world_package_from_ofm, new_package_meta,
-    play_style_names, read_package_manifest_from_ofm, scaffold_package, slugify, stack_check,
-    EntityKind as CoreEntityKind,
+    coaching_specialization_names, competition_format_names, competition_scope_names,
+    competition_type_names, entity_template, export_directory_to_ofm, footedness_names,
+    is_valid_package_id, kit_pattern_names, load_world_package, load_world_package_from_ofm,
+    new_package_meta, play_style_names, position_names, read_package_manifest_from_ofm,
+    scaffold_package, slugify, stack_check, staff_role_names, EntityKind as CoreEntityKind,
+    SelectorKind, FALLBACK_LEAGUE_LEGS, MAX_OPENING_YEAR, MIN_OPENING_YEAR,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -177,9 +180,11 @@ const SCHEMA_WORLD: &str = r##"// World manifest — save as package.json at the
   "license": "@license@",      // required: SPDX identifier
   "packageType": "database",   // optional: @packageTypes@
                                //   (omitting it means "database"; "" is rejected)
-  "gameMinVersion": "@minimum@", // optional: empty means no minimum
+  "gameMinVersion": "@minimum@", // optional: all three numbers; empty means no minimum
   "formatVersion": @format@,   // current format. Omit for 0. Newer formats fail validation.
-  "baseYear": @year@,           // optional: new projects use the current year
+  "baseYear": @year@,           // optional: new projects use the current year. It does not set the year
+                               //   of a career, which the player picks. A world built without a career
+                               //   uses it, no earlier than @firstYear@ and no later than @lastYear@
   "defaultFollowedRegions": [], // optional: region IDs the package suggests following
   "defaultFollowedCompetitions": [], // optional: competition IDs the package suggests following
   "logo": null,                // optional: relative path to a package logo image asset
@@ -188,24 +193,26 @@ const SCHEMA_WORLD: &str = r##"// World manifest — save as package.json at the
                                // competitions, e.g.
                                // { "name": "My League", "legs": 2,
                                //   "scope": "Domestic" }
+                               // legs: @fallbackLegs@. scope: @scopes@
 }"##;
 
 const SCHEMA_TEAM: &str = r##"// Team entity — place inside teams/*.json in the "items" array.
 // This is an annotated reference. Use 'ofm-cli add team "Club Name"' to scaffold a real file.
 {
-  "id": "my-club",            // required: stable slug (auto-uuid if empty)
+  "id": "my-club",            // required: stable slug
   "name": "My Club FC",       // required: full display name
-  "shortName": "MCF",         // required: 2-5 char abbreviation
+  "shortName": "MCF",         // optional: 2-5 char abbreviation
   "city": "London",           // required
   "country": "ENG",           // required: country ID matching your countries/*.json
-  "colors": {
+  "colors": {                 // required
     "primary": "#cc0000",     // required: hex color
     "secondary": "#ffffff"    // required: hex color
   },
   "playStyle": "Balanced",    // optional: @playStyles@
   "stadiumName": "My Arena",  // optional
   "reputationRange": [300, 900],      // optional: [min, max] 0-1000
-  "financeRange": [500000, 10000000], // optional: [min, max] budget in euros
+  "financeRange": [500000, 10000000], // optional: [min, max] budget in euros. A club always
+                              //   starts with enough to pay its wages for @cashWeeks@ weeks
   "kitPattern": "Solid",      // optional: @kitPatterns@
   "foundedYear": 1900,        // optional: year founded (randomly generated if omitted)
   "logo": null                // optional: relative path to logo image asset
@@ -214,16 +221,14 @@ const SCHEMA_TEAM: &str = r##"// Team entity — place inside teams/*.json in th
 const SCHEMA_PLAYER: &str = r##"// Player entity — place inside players/*.json in the "items" array.
 // This is an annotated reference. Use 'ofm-cli add player "First Last"' to scaffold a real file.
 {
-  "id": "player-slug",        // required: stable slug (auto-uuid if empty)
-  "name": "First Last",       // required: full display name
-  "firstName": "First",       // required
-  "lastName": "Last",         // required
-  "club": "club-id",          // team ID in this package or a patch's base
-  "nationality": "ENG",       // required: country ID
-  "position": "CentralMidfielder", // required: Goalkeeper | Defender | Midfielder | Forward |
-                              //   RightBack | CenterBack | LeftBack | RightWingBack | LeftWingBack |
-                              //   DefensiveMidfielder | CentralMidfielder | AttackingMidfielder |
-                              //   RightMidfielder | LeftMidfielder | RightWinger | LeftWinger | Striker
+  "id": "player-slug",        // required: stable slug
+  "name": "First Last",       // optional: what the player is called
+  "firstName": "First",       // optional: taken from "name" when both are left out
+  "lastName": "Last",         // optional
+  "club": "club-id",          // optional: team ID in this package or a patch's base;
+                              //   empty/omitted = free agent
+  "nationality": "ENG",       // optional: country ID
+  "position": "CentralMidfielder", // optional: @positions@ (defaults to "Goalkeeper")
   "footedness": "Right",      // optional: @feet@ (if omitted, the game picks one
                               // for a general position and uses "Right" for any other)
   "dateOfBirth": "1995-01-01",// optional: ISO date (YYYY-MM-DD)
@@ -268,14 +273,13 @@ const SCHEMA_PLAYER: &str = r##"// Player entity — place inside players/*.json
 const SCHEMA_STAFF: &str = r##"// Staff entity — place inside staff/*.json in the "items" array.
 // This is an annotated reference. Use 'ofm-cli add staff "First Last"' to scaffold a real file.
 {
-  "id": "staff-slug",         // required: stable slug (auto-uuid if empty)
-  "firstName": "First",       // required
-  "lastName": "Last",         // required
+  "id": "staff-slug",         // required: stable slug
+  "firstName": "First",       // optional
+  "lastName": "Last",         // optional
   "club": "club-id",          // optional: team ID; empty/omitted = unattached / free agent
-  "nationality": "ENG",       // required: country ID
-  "role": "Coach",            // required: AssistantManager | Coach | Scout | Physio
-  "specialization": null,     // optional (coaches): Fitness | Technique | Tactics | Defending
-                              //            | Attacking | GoalKeeping | Youth
+  "nationality": "ENG",       // optional: country ID
+  "role": "Coach",            // optional: @staffRoles@ (defaults to "Coach")
+  "specialization": null,     // optional, for coaches: @specializations@
   "dateOfBirth": "1975-01-01",// optional: ISO date (YYYY-MM-DD)
   "age": null,                // optional: integer (used if dateOfBirth absent)
   "knownAs": null,            // optional: what they are called when it differs from their name
@@ -308,31 +312,37 @@ const SCHEMA_COMPETITION: &str = r##"// Competition entity — place inside comp
 {
   "id": "eng-premier-league",  // required: stable slug
   "name": "Premier League",    // required: display name
-  "type": "League",            // required: "League" | "Cup" | "ContinentalClub" |
-                                //   "InternationalClub" | "InternationalNation" | "FriendlyCup"
-  "scope": "Domestic",         // required: "Domestic" | "Regional" | "Continental" | "International"
-  "countryId": "ENG",          // optional: country ID (Domestic/Regional competitions)
+  "type": "League",            // required: @competitionTypes@
+  "scope": "Domestic",         // required: @scopes@
+  "countryId": "ENG",          // optional: country ID. A domestic league without one has no promotion or
+                               //   relegation by "priority", and a "calendar" division is refused
   "regionId": null,            // optional: region ID (Regional/Continental competitions)
   "requiredRegionIds": [],     // optional: regions to follow for this competition to be followed;
                                //   it is played either way
   "priority": 1,               // optional: within a country, a lower number means a higher division
-  "format": {
-    "kind": "LeagueTable",     // required: "LeagueTable" | "Knockout" | "GroupAndKnockout"
-    "legs": 2                  // optional: round-robin legs for LeagueTable/groups (default 2)
+  "format": {                  // required
+    "kind": "LeagueTable",     // required: @formats@
+    "legs": 2                  // optional: round-robin legs for LeagueTable/groups (default 2);
+                               //   a LeagueTable must end within a year, at one round a week
+                               //   ("windowEnd" below says when it plays more often)
     // GroupAndKnockout only:
     // "groupSize": 4,         // clubs per group
     // "qualifiersPerGroup": 2,// clubs advancing per group
-    // "bestThirdQualifiers": 0// best runners-up also advancing
+    // "bestThirdQualifiers": 0// best clubs placed just below those that also advance:
+                             //   third-placed with 2 qualifiers per group, runners-up with 1
   },
   // Participant selection - use "selector" for rule-based or "explicit" for fixed list:
-  "participants": {
+  "participants": {            // required
     "selector": {
-      "kind": "topByReputation", // "topByReputation" | "allInCountry" | "allInRegion" | "championsOf"
+      "kind": "topByReputation", // required: @selectorKinds@
+      // A field the kind does not use changes nothing, and validation warns about it.
       "country": "ENG",          // required for topByReputation / allInCountry
-      "count": 20                // number of teams to select
+      "count": 20                // most clubs to take: required for topByReputation (2 or more),
+                                 //   optional for championsOf
       // "region": "europe",     // required for allInRegion
-      // "excludeCompetitions": ["eng-premier-league"], // leaves out clubs already in these
-      // "sourceCompetition": "eng-championship" // required for ChampionsOf
+      // "excludeCompetitions": ["eng-premier-league"], // leaves out clubs already in these:
+      //   optional for topByReputation / allInCountry / allInRegion
+      // "sourceCompetition": "eng-championship" // required for championsOf
     }
     // OR fixed list:
     // "explicit": ["club-a", "club-b", "club-c"]
@@ -345,7 +355,9 @@ const SCHEMA_COMPETITION: &str = r##"// Competition entity — place inside comp
       "tier": 1,         // positive tier number
       "phase": "annual"  // "annual" (default) | "opening" | "closing"
     },
-    "windowEnd": null    // optional: { "month": 6, "day": 30 }; required for opening/closing
+    "windowEnd": null    // optional: { "month": 6, "day": 30 }; required for opening/closing.
+                         //   In AR and CO, an opening half of one leg from 1 February plays up to
+                         //   every three days to end by then, and later if that is not enough
   },
   // Berths - qualification spots this competition awards into others:
   // rule.kind: "positionRange" (+ from, to) | "cupWinner" | "playoffWinner" (+ from, to);
@@ -363,13 +375,13 @@ const SCHEMA_NAMES: &str = r##"// Names entity — place inside names/*.json in 
 {
   "version": 1,                 // optional. Defaults to 0. Separate from the package format.
   "description": "Name pools",  // optional
-  "pools": {
-    // One entry per country ID. A later package replaces the whole pool for that country.
+  "pools": {                    // required
+    // One entry per nationality, by the code players carry: Brazil is BR, not BRA. A later package replaces the whole pool for that country.
     "ENG": {
       "first_names": ["James", "Oliver", "Harry"],
       "last_names":  ["Smith", "Jones", "Williams"]
     },
-    "BRA": {
+    "BR": {
       "first_names": ["Lucas", "Gabriel", "Pedro"],
       "last_names":  ["Silva", "Santos", "Oliveira"]
     }
@@ -463,15 +475,55 @@ fn entity_schema_text(entity: &EntityKind, year: i32) -> String {
         &ofm_core::generator::package::SUPPORTED_PACKAGE_FORMAT_VERSION.to_string(),
     )
     .replace("@year@", &year.to_string())
+    .replace("@firstYear@", &MIN_OPENING_YEAR.to_string())
+    .replace("@lastYear@", &MAX_OPENING_YEAR.to_string())
+    .replace("@cashWeeks@", &MIN_OPENING_RUNWAY_WEEKS.to_string())
     .replace("@packageTypes@", &quoted_choices(&PACKAGE_TYPES))
     .replace("@playStyles@", &quoted_choices(&play_style_names()))
     .replace("@kitPatterns@", &quoted_choices(&kit_pattern_names()))
     .replace("@feet@", &quoted_choices(&footedness_names()))
+    .replace("@positions@", &quoted_choices(&position_names()))
+    .replace("@staffRoles@", &quoted_choices(&staff_role_names()))
+    .replace(
+        "@specializations@",
+        &quoted_choices(&coaching_specialization_names()),
+    )
+    .replace(
+        "@competitionTypes@",
+        &quoted_choices(&competition_type_names()),
+    )
+    .replace("@scopes@", &quoted_choices(&competition_scope_names()))
+    .replace("@formats@", &quoted_choices(&competition_format_names()))
+    .replace(
+        "@selectorKinds@",
+        &quoted_choices(&SelectorKind::ALL.map(|kind| kind.name())),
+    )
+    .replace(
+        "@fallbackLegs@",
+        &FALLBACK_LEAGUE_LEGS
+            .map(|legs| legs.to_string())
+            .join(" | "),
+    )
 }
 
-fn quoted_choices(values: &[&str]) -> String {
-    let quoted: Vec<String> = values.iter().map(|value| format!("\"{value}\"")).collect();
-    quoted.join(" | ")
+/// The values as a file writes them, separated by `|`. A long list goes on in the comment of the
+/// next line.
+fn quoted_choices<T: std::fmt::Display>(values: &[T]) -> String {
+    const LONGEST_LINE: usize = 80;
+    let mut text = String::new();
+    let mut line_length = 0;
+    for value in values {
+        let choice = format!("\"{value}\"");
+        if line_length + choice.len() > LONGEST_LINE {
+            text.push_str(" |\n                              //   ");
+            line_length = 0;
+        } else if !text.is_empty() {
+            text.push_str(" | ");
+        }
+        line_length += choice.len() + " | ".len();
+        text.push_str(&choice);
+    }
+    text
 }
 
 fn cmd_schema(entity: &EntityKind) -> i32 {
@@ -850,8 +902,10 @@ fn cmd_info(file: &Path) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ofm_core::generator::package_warnings;
-    use ofm_core::generator::schema_field_paths;
+    use ofm_core::generator::{
+        build_world_from_package_seeded, package_warnings, resolve_definitions, schema_field_paths,
+        DefinitionSources,
+    };
     use std::collections::BTreeSet;
 
     /// The #457 reproduction at the command boundary.
@@ -938,11 +992,9 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
-    /// A real on-disk package, so these scenarios exercise pack's validation gate.
-    fn group_cup_package(name: &str, entrants: usize, format: serde_json::Value) -> PathBuf {
-        let dir = scratch_dir(name);
-        std::fs::create_dir_all(&dir).expect("temp dir");
-        let teams: Vec<_> = (0..entrants)
+    /// `count` English clubs, `club-0` onwards, in the package at `dir`.
+    fn write_clubs(dir: &Path, count: usize) {
+        let teams: Vec<_> = (0..count)
             .map(|i| {
                 json!({
                     "id": format!("club-{i}"), "name": format!("Club {i}"), "city": "City",
@@ -956,6 +1008,13 @@ mod tests {
             json!({"schema": "team", "items": teams}).to_string(),
         )
         .expect("teams written");
+    }
+
+    /// A real on-disk package, so these scenarios exercise pack's validation gate.
+    fn group_cup_package(name: &str, entrants: usize, format: serde_json::Value) -> PathBuf {
+        let dir = scratch_dir(name);
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        write_clubs(&dir, entrants);
         std::fs::write(dir.join("cup.json"), json!({
             "schema": "competition", "id": "authored-cup", "name": "Authored Cup",
             "type": "Cup", "scope": "Domestic", "format": format,
@@ -1440,79 +1499,18 @@ mod tests {
         );
     }
 
-    /// The values `ofm-cli schema player` offers for `position`, read out of the
-    /// annotated block's comment (which wraps over several lines).
-    ///
-    /// Prose written for a reader, parsed for a test, so it tolerates what a
-    /// reader would: a parenthetical after a value (`Forward (generic)`) is an
-    /// aside about the value, not part of it.
-    fn documented_positions_in(schema: &str) -> Vec<String> {
-        let start = schema
-            .find("\"position\"")
-            .expect("the player schema declares a position");
-        let rest = &schema[start..];
-        let end = rest.find("\"footedness\"").unwrap_or(rest.len());
-        rest[..end]
-            .split("//")
-            .skip(1)
-            .collect::<String>()
-            .replace("required:", " ")
-            .split('|')
-            .map(|value| value.split('(').next().unwrap_or(value).trim().to_string())
-            .filter(|value| !value.is_empty())
-            .collect()
-    }
-
-    fn documented_positions() -> Vec<String> {
-        documented_positions_in(SCHEMA_PLAYER)
-    }
-
+    /// Given a player made with `ofm-cli add player`
+    /// When its position is looked up among the ones the schema lists
+    /// Then it is one of them.
     #[test]
-    fn reading_the_position_list_tolerates_how_it_is_written() {
-        // The list is prose: it wraps over lines, and a value may carry an aside
-        // explaining it. Reading those asides as part of the value would fail
-        // the check below on a wording change alone, which is a test failing for
-        // a reason that has nothing to do with what it is testing.
-        let sample = r##"{
-  "position": "Striker",      // required: Goalkeeper | CentralMidfielder
-                              //   | Forward (generic)
-  "footedness": "Right",
-}"##;
-
-        assert_eq!(
-            documented_positions_in(sample),
-            vec!["Goalkeeper", "CentralMidfielder", "Forward"]
-        );
-    }
-
-    #[test]
-    fn the_annotated_schema_lists_positions_the_loader_accepts() {
-        // The block used to offer `GK | CB | LB | RB | CDM | CM | CAM | LW | RW
-        // | ST` — abbreviations the loader accepts none of. A modder following
-        // `ofm-cli schema player` wrote a file that could not deserialize, and
-        // the field-set parity tests could not see it: they compare which fields
-        // exist, not which values are legal.
-        let documented = documented_positions();
-        assert!(
-            documented.len() > 5,
-            "no position list found in the player schema: {documented:?}"
-        );
-        for position in &documented {
-            let player = json!({ "id": "p", "position": position });
-            assert!(
-                serde_json::from_value::<ofm_core::generator::PlayerDef>(player).is_ok(),
-                "`ofm-cli schema player` offers position {position:?}, which the loader rejects"
-            );
-        }
-
-        // And what the template scaffolds has to be one of them.
+    fn a_scaffolded_player_has_a_position_the_schema_lists() {
         let template = entity_template(CoreEntityKind::from(&EntityKind::Player), Some("Sam Doe"));
         let scaffolded = template["position"]
             .as_str()
             .unwrap_or_default()
             .to_string();
         assert!(
-            documented.contains(&scaffolded),
+            position_names().contains(&scaffolded),
             "`ofm-cli add player` scaffolds position {scaffolded:?}, which the schema does not list"
         );
     }
@@ -1729,62 +1727,427 @@ mod tests {
         );
     }
 
-    /// Each text field that takes a fixed list of values, with the list the game reads it by.
-    fn listed_fields() -> [(EntityKind, &'static str, Vec<&'static str>); 4] {
-        [
-            (EntityKind::World, "packageType", PACKAGE_TYPES.to_vec()),
-            (EntityKind::Team, "playStyle", play_style_names()),
-            (EntityKind::Team, "kitPattern", kit_pattern_names()),
-            (EntityKind::Player, "footedness", footedness_names()),
+    /// Given each row of the reference's table of the most legs a league can have
+    /// When a league of that many clubs is checked with those legs, and with one more
+    /// Then the first is accepted and the second refused.
+    #[test]
+    fn the_reference_gives_the_most_legs_each_league_can_have() {
+        let section = reference_section(CoreEntityKind::Competition);
+        let (_, table) = section
+            .split_once("| Clubs | Most `legs` |")
+            .expect("the table of legs");
+        let rows: Vec<(usize, u8)> = table
+            .lines()
+            .skip(2)
+            .take_while(|line| line.starts_with('|'))
+            .map(|line| {
+                let mut cells = line.split('|').map(str::trim).skip(1);
+                let clubs = cells.next().expect("clubs").parse().expect("a number");
+                let legs = cells.next().expect("legs").parse().expect("a number");
+                (clubs, legs)
+            })
+            .collect();
+        assert!(rows.len() > 1, "{table}");
+
+        for (clubs, legs) in rows {
+            let errors_with = |legs: u8| {
+                let format = json!({"kind": "LeagueTable", "legs": legs});
+                let dir = group_cup_package(&format!("most-legs-{clubs}-{legs}"), clubs, format);
+                let (_, errors) = load_world_package(&dir);
+                std::fs::remove_dir_all(&dir).ok();
+                errors
+            };
+            let allowed = errors_with(legs);
+            assert!(
+                allowed.is_empty(),
+                "{clubs} clubs, {legs} legs: {allowed:?}"
+            );
+            let refused = errors_with(legs + 1);
+            assert_eq!(refused.len(), 1, "{clubs} clubs, {legs} legs and one more");
+            assert!(
+                refused[0].code.ends_with(".tooManyLeagueLegs"),
+                "{refused:?}"
+            );
+        }
+    }
+
+    /// Each field that takes a fixed list of values and has it in its own row of
+    /// SCHEMA_REFERENCE.md, by path, with the list the game reads it by.
+    fn listed_fields() -> Vec<(EntityKind, &'static str, Vec<String>)> {
+        vec![
+            (EntityKind::World, "packageType", texts(&PACKAGE_TYPES)),
+            (EntityKind::Team, "playStyle", texts(&play_style_names())),
+            (EntityKind::Team, "kitPattern", texts(&kit_pattern_names())),
+            (EntityKind::Player, "footedness", texts(&footedness_names())),
+            (EntityKind::Staff, "role", staff_role_names()),
+            (
+                EntityKind::Staff,
+                "specialization",
+                coaching_specialization_names(),
+            ),
+            (
+                EntityKind::Competition,
+                "format.kind",
+                competition_format_names(),
+            ),
         ]
     }
 
-    /// Given each text field that takes a fixed list of values
+    /// Each field whose values have a table of their own in SCHEMA_REFERENCE.md, with the heading
+    /// or the first column title the table comes after.
+    fn fields_with_a_table() -> Vec<(EntityKind, &'static str, &'static str, Vec<String>)> {
+        vec![
+            (
+                EntityKind::Player,
+                "position",
+                "### Position Values",
+                position_names(),
+            ),
+            (
+                EntityKind::Competition,
+                "type",
+                "### Competition Types",
+                competition_type_names(),
+            ),
+            (
+                EntityKind::Competition,
+                "scope",
+                "### Competition Scopes",
+                competition_scope_names(),
+            ),
+            (
+                EntityKind::Competition,
+                "participants.selector.kind",
+                "| Selector Kind |",
+                texts(&SelectorKind::ALL.map(|kind| kind.name())),
+            ),
+        ]
+    }
+
+    fn texts<T: ToString>(values: &[T]) -> Vec<String> {
+        values.iter().map(T::to_string).collect()
+    }
+
+    /// The comment beside a field of an annotated block, with the lines it goes on over.
+    fn comment_beside(text: &str, path: &str) -> String {
+        let mut lines = text.lines();
+        let mut comment: Vec<&str> = Vec::new();
+        for name in path.split('.') {
+            let key = format!("\"{name}\":");
+            let line = lines
+                .by_ref()
+                .find(|line| line.trim_start().starts_with(&key))
+                .unwrap_or_else(|| panic!("{path} is not shown"));
+            comment = line
+                .split_once("//")
+                .map(|(_, beside)| beside.trim())
+                .into_iter()
+                .collect();
+        }
+        comment.extend(
+            lines
+                .map_while(|line| line.trim_start().strip_prefix("//"))
+                .map(str::trim),
+        );
+        comment.join(" ")
+    }
+
+    /// Given each field that takes a fixed list of values
     /// When `ofm-cli schema <entity>` prints the field
     /// Then its comment offers exactly the values the game accepts.
     #[test]
     fn the_annotated_schema_offers_exactly_the_values_the_game_accepts() {
-        for (entity, field, accepted) in listed_fields() {
-            let text = entity_schema_text(&entity, 2037);
-            let key = format!("\"{field}\":");
-            let line = text
-                .lines()
-                .find(|line| line.trim_start().starts_with(&key))
-                .unwrap();
-            let (_, comment) = line.split_once("// optional: ").unwrap();
+        let in_tables = fields_with_a_table()
+            .into_iter()
+            .map(|(entity, path, _, accepted)| (entity, path, accepted));
+        for (entity, path, accepted) in listed_fields().into_iter().chain(in_tables) {
+            let comment = comment_beside(&entity_schema_text(&entity, 2037), path);
             let offered: Vec<&str> = comment
-                .split(" (")
-                .next()
-                .unwrap_or_default()
                 .split(" | ")
-                .map(|value| value.trim_matches('"'))
+                .filter_map(|value| value.split('"').nth(1))
                 .collect();
 
-            assert_eq!(offered, accepted, "{field}");
+            assert_eq!(offered, accepted, "{path}");
         }
     }
 
-    /// Given each text field that takes a fixed list of values
+    /// Given each field that takes a fixed list of values, those of the fallback league included
     /// When an author looks it up in its table of SCHEMA_REFERENCE.md
     /// Then the sentence "One of: ..." lists exactly the values the game accepts.
     #[test]
     fn the_schema_reference_lists_exactly_the_values_the_game_accepts() {
-        for (entity, field, accepted) in listed_fields() {
+        let fallback_league = [
+            (
+                EntityKind::World,
+                "fallbackLeague.legs",
+                texts(&FALLBACK_LEAGUE_LEGS),
+            ),
+            (
+                EntityKind::World,
+                "fallbackLeague.scope",
+                competition_scope_names(),
+            ),
+        ];
+        for (entity, path, accepted) in listed_fields().into_iter().chain(fallback_league) {
             let section = reference_section(CoreEntityKind::from(&entity));
-            let prefix = format!("| `{field}` |");
+            let name = path.rsplit('.').next().unwrap_or(path);
+            let prefix = format!("| `{name}` |");
             let row = section
                 .lines()
                 .find(|line| line.starts_with(&prefix))
-                .unwrap();
+                .unwrap_or_else(|| panic!("{path} has no row"));
             let (_, after) = row
                 .split_once("One of: ")
-                .unwrap_or_else(|| panic!("{field} has no list of values"));
+                .unwrap_or_else(|| panic!("{path} has no list of values"));
             let sentence = after.split('.').next().unwrap_or_default();
             let documented: Vec<&str> = code_spans(sentence)
                 .map(|value| value.trim_matches('"'))
                 .collect();
 
-            assert_eq!(documented, accepted, "{field}");
+            assert_eq!(documented, accepted, "{path}");
+        }
+    }
+
+    /// Given each field whose values have a table of their own in SCHEMA_REFERENCE.md
+    /// When an author reads the table
+    /// Then it has one row for each value the game accepts, and no other.
+    #[test]
+    fn the_schema_reference_has_a_row_for_each_value_the_game_accepts() {
+        for (entity, path, before_table, mut accepted) in fields_with_a_table() {
+            let section = reference_section(CoreEntityKind::from(&entity));
+            let (_, after) = section
+                .split_once(before_table)
+                .unwrap_or_else(|| panic!("no table for {path}"));
+            let mut documented: Vec<&str> = after
+                .lines()
+                .skip_while(|line| !line.starts_with("| `"))
+                .take_while(|line| line.starts_with('|'))
+                .filter_map(|row| code_spans(row).next())
+                .map(|value| value.trim_matches('"'))
+                .collect();
+
+            documented.sort_unstable();
+            accepted.sort_unstable();
+            assert_eq!(documented, accepted, "{path}");
+        }
+    }
+
+    /// Whether the table of `field` in a section of SCHEMA_REFERENCE.md says it is required. The
+    /// competition section has a table for each instead of a column.
+    fn documented_as_required(section: &str, field: &str) -> bool {
+        let whole = format!("| `{field}` |");
+        let nested = format!("| `{field}.");
+        let (at, row) = section
+            .lines()
+            .enumerate()
+            .find(|(_, line)| line.starts_with(&whole) || line.starts_with(&nested))
+            .unwrap_or_else(|| panic!("{field} has no row"));
+        match section
+            .lines()
+            .position(|line| line == "### Optional Fields")
+        {
+            Some(optional_fields) => at < optional_fields,
+            None => row
+                .split('|')
+                .nth(3)
+                .is_some_and(|cell| cell.trim() == "yes"),
+        }
+    }
+
+    /// Given each entity as `ofm-cli schema` prints it, and the same without one of its fields
+    /// When a package with it is loaded
+    /// Then it is refused exactly for the fields the printed comment and SCHEMA_REFERENCE.md call
+    ///      required.
+    #[test]
+    fn the_required_fields_are_those_a_package_is_refused_without() {
+        let dir = scratch_dir("required-fields");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        write_clubs(&dir, 20);
+        let refused = |entity: &serde_json::Value| {
+            std::fs::write(dir.join("entity.json"), entity.to_string()).expect("entity written");
+            !load_world_package(&dir).1.is_empty()
+        };
+
+        for kind in ALL_ENTITIES {
+            let text = entity_schema_text(kind, 2037);
+            let section = reference_section(CoreEntityKind::from(kind));
+            let mut entity: serde_json::Value =
+                serde_json::from_str(&template_without_comments(&text)).expect("valid JSON");
+            entity["schema"] = json!(CoreEntityKind::from(kind).schema_name());
+            if entity.get("club").is_some() {
+                entity["club"] = json!("club-0");
+            }
+            if entity.get("calendar").is_some() {
+                // Its division needs a country, which is no rule about the country itself.
+                entity["calendar"] = Value::Null;
+            }
+            assert!(!refused(&entity), "{kind:?} does not load as printed");
+
+            let fields: Vec<String> = entity
+                .as_object()
+                .expect("an object")
+                .keys()
+                .filter(|field| *field != "schema")
+                .cloned()
+                .collect();
+            for field in fields {
+                let mut without = entity.clone();
+                without.as_object_mut().expect("an object").remove(&field);
+                let required = refused(&without);
+
+                assert_eq!(
+                    comment_beside(&text, &field).starts_with("required"),
+                    required,
+                    "`ofm-cli schema`: {kind:?} {field}"
+                );
+                assert_eq!(
+                    documented_as_required(&section, &field),
+                    required,
+                    "SCHEMA_REFERENCE.md: {kind:?} {field}"
+                );
+            }
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Given the two full competition examples of SCHEMA_REFERENCE.md in a package of 20 clubs
+    /// When the package is validated and its world is built
+    /// Then there is no error, and both competitions are in the world.
+    #[test]
+    fn the_competition_examples_in_the_reference_are_built() {
+        let dir = scratch_dir("reference-examples");
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        write_clubs(&dir, 20);
+        let section = reference_section(CoreEntityKind::Competition);
+        let examples = section
+            .split("```json")
+            .skip(1)
+            .filter_map(|block| block.split("```").next())
+            .filter(|example| example.contains("\"schema\": \"competition\""));
+        for (index, example) in examples.enumerate() {
+            std::fs::write(dir.join(format!("competition-{index}.json")), example)
+                .expect("example written");
+        }
+
+        let (package, errors) = load_world_package(&dir);
+        assert!(errors.is_empty(), "{errors:?}");
+        let world = build_world_from_package_seeded(
+            595,
+            &package,
+            Some(2037),
+            &DefinitionSources::embedded_only(),
+        )
+        .expect("the world builds");
+        let built = resolve_definitions(
+            world
+                .competition_definitions
+                .as_ref()
+                .expect("competitions"),
+            &world,
+            2037,
+            ofm_core::world::start_date_for_year(2037).expect("a start date"),
+        );
+
+        let ids: BTreeSet<&str> = built.iter().map(|league| league.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            BTreeSet::from(["continental-champions-cup", "eng-premier-league"])
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Given the years a world can be built in and the cash every club starts with
+    /// When an author reads the rows of `baseYear` and `financeRange`
+    /// Then they give those limits.
+    #[test]
+    fn the_reference_gives_the_limits_a_world_is_built_with() {
+        for (kind, field, limits) in [
+            (
+                CoreEntityKind::World,
+                "baseYear",
+                vec![MIN_OPENING_YEAR.to_string(), MAX_OPENING_YEAR.to_string()],
+            ),
+            (
+                CoreEntityKind::Team,
+                "financeRange",
+                vec![MIN_OPENING_RUNWAY_WEEKS.to_string()],
+            ),
+        ] {
+            let section = reference_section(kind);
+            let prefix = format!("| `{field}` |");
+            let row = section
+                .lines()
+                .find(|line| line.starts_with(&prefix))
+                .unwrap_or_else(|| panic!("{field} has no row"));
+            for limit in limits {
+                assert!(
+                    code_spans(row).any(|code| code == limit),
+                    "{field} does not give {limit}"
+                );
+            }
+        }
+    }
+
+    /// Given the name pools `ofm-cli schema names` shows
+    /// When their codes are looked up among the nationalities of the game
+    /// Then each is one: a pool under another code is never used.
+    #[test]
+    fn the_annotated_name_pools_are_for_real_nationalities() {
+        let names: serde_json::Value =
+            serde_json::from_str(&template_without_comments(SCHEMA_NAMES)).expect("valid JSON");
+        let codes: Vec<&String> = names["pools"].as_object().expect("pools").keys().collect();
+
+        assert!(!codes.is_empty());
+        for code in codes {
+            assert!(
+                ofm_core::nations::nation_by_code(code).is_some(),
+                "{code} is no nationality"
+            );
+        }
+    }
+
+    /// Given each selector kind
+    /// When an author looks up its fields in SCHEMA_REFERENCE.md
+    /// Then its row names exactly the fields the game reads for it.
+    #[test]
+    fn the_schema_reference_gives_each_selector_kind_the_fields_it_reads() {
+        let section = reference_section(CoreEntityKind::Competition);
+        for kind in SelectorKind::ALL {
+            let prefix = format!("| `\"{}\"` |", kind.name());
+            let row = section
+                .lines()
+                .find(|line| line.starts_with(&prefix))
+                .unwrap_or_else(|| panic!("no row for {kind:?}"));
+            let fields = row.split('|').nth(3).expect("the column of fields");
+
+            let documented: BTreeSet<&str> = code_spans(fields).collect();
+            let read: BTreeSet<&str> = kind.fields().iter().map(|field| field.name()).collect();
+            assert_eq!(documented, read, "{kind:?}");
+        }
+    }
+
+    /// Given each field of a selector in `ofm-cli schema competition`
+    /// When its comment names the kinds it is for
+    /// Then they are exactly the kinds that read it.
+    #[test]
+    fn the_annotated_schema_gives_each_selector_field_the_kinds_that_read_it() {
+        let (_, selector) = SCHEMA_COMPETITION
+            .split_once("\"selector\": {")
+            .expect("the selector");
+        for field in SelectorKind::ALL.iter().flat_map(|kind| kind.fields()) {
+            let (_, after) = selector
+                .split_once(&format!("\"{}\": ", field.name()))
+                .unwrap_or_else(|| panic!("{field:?} is not shown"));
+            // The comment runs to the next line that shows a field.
+            let comment = after.split("\": ").next().unwrap_or_default();
+
+            for kind in SelectorKind::ALL {
+                assert_eq!(
+                    comment.contains(kind.name()),
+                    kind.fields().contains(field),
+                    "{field:?} {kind:?}"
+                );
+            }
         }
     }
 

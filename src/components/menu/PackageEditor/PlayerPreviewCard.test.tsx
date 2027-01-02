@@ -6,6 +6,10 @@ import { PlayerPreviewCard } from "./PlayerPreviewCard";
 import { emptyAttributes } from "./helpers";
 import type { PlayerDef } from "./types";
 
+vi.mock("../../../hooks/usePositionGroups", async () => {
+  const { cannedPositionsModule } = await import("../../../test-utils/positionTable");
+  return cannedPositionsModule();
+});
 vi.mock("../../../hooks/useRatingTiers", async () => {
   const { cannedRatingTiersModule } = await import("../../../test-utils/ratingTiers");
   return cannedRatingTiersModule();

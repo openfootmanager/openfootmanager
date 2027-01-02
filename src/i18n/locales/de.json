@@ -3179,12 +3179,15 @@
         "archiveTooLarge": "Das Paket überschreitet die maximal zulässige Größe.",
         "tooManyFiles": "Das Paket enthält zu viele Dateien.",
         "versionTooOld": "Dieses Paket erfordert eine neuere Version des Spiels.",
+        "unreadableGameVersion": "„{{value}}“ ist als Mindestversion des Spiels nicht lesbar. Gib drei Zahlen an, zum Beispiel 0.3.0.",
         "noDatabasePackage": "Mindestens ein Datenbankpaket muss aktiv sein, um eine Karriere zu starten.",
         "projectAlreadyExists": "Ein Projekt mit dieser ID existiert bereits.",
         "outputInsideSource": "Die Ausgabedatei kann nicht im Quellverzeichnis gespeichert werden.",
         "validationFailed": "Das Paket enthält Validierungsfehler: {{errors}}",
         "unknownCompetition": "\"{{field}}\" verweist auf unbekannten Wettbewerb \"{{id}}\".",
         "unknownRegion": "\"{{field}}\" verweist auf unbekannte Region \"{{id}}\".",
+        "tooManyLeagueLegs": "Die Liga „{{name}}“ kann nicht innerhalb eines Jahres enden: {{clubs}} Vereine, ein Spieltag pro Woche, Runden: {{legs}}. Möglich sind höchstens {{maxLegs}}.",
+        "tooManyLeagueClubs": "Die Liga „{{name}}“ kann mit {{clubs}} Vereinen nicht innerhalb eines Jahres enden, auch nicht als Einfachrunde. Möglich sind höchstens {{maxClubs}} Vereine.",
         "reversedRange": "Team \"{{team}}\" hat einen umgekehrten {{field}} (min > max).",
         "outOfRange": "Team \"{{team}}\" hat {{field}}-Werte außerhalb des gültigen Bereichs (Reputation 0–1000, Finanzen ≥ 0).",
         "potentialOutOfRange": "„{{entity}}“ hat ein Potenzial von {{potential}}. Das Potenzial muss zwischen 1 und 99 liegen.",
@@ -4332,7 +4335,8 @@
         "unknownFieldSuggestion": "Das Spiel kennt das Feld „{{field}}“ nicht und ignoriert es. Meintest du „{{suggestion}}“? Betroffene Einträge: {{entities}}.",
         "unknownPackageType": "Das Spiel kennt den Pakettyp „{{value}}“ nicht und behandelt dieses Paket daher möglicherweise anders, als du es vorgesehen hast. Zulässige Werte: {{accepted}}.",
         "unknownValue": "Das Spiel kennt den Wert „{{value}}“ im Feld „{{field}}“ von „{{id}}“ nicht und verwendet „{{used}}“. Zulässige Werte: {{accepted}}.",
-        "unknownValueGroup": "Das Spiel kennt den Wert „{{value}}“ im Feld „{{field}}“ nicht und verwendet „{{used}}“. Zulässige Werte: {{accepted}}. Betroffene Einträge: {{entities}}."
+        "unknownValueGroup": "Das Spiel kennt den Wert „{{value}}“ im Feld „{{field}}“ nicht und verwendet „{{used}}“. Zulässige Werte: {{accepted}}. Betroffene Einträge: {{entities}}.",
+        "selectorFieldIgnored": "Der Wettbewerb „{{id}}“ wählt seine Vereine mit der Regel „{{kind}}“, die „{{field}}“ nicht verwendet. Dieser Wert ändert also nichts. Entferne ihn oder wähle eine Regel, die ihn verwendet."
       }
     }
   },
@@ -4753,6 +4757,7 @@
     "competitionSelectorRegion": "Region",
     "competitionSelectorCount": "Anzahl",
     "competitionSelectorSource": "Quellwettbewerb",
+    "competitionSelectorExclude": "Vereine auslassen aus",
     "saveCompetition": "Wettbewerb speichern",
     "competitionFormats": {
       "LeagueTable": "Ligatabelle",

@@ -72,16 +72,16 @@ The World Editor and `ofm-cli new` write `CC0-1.0` for `license`, `0.3.0` for `g
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `id` | string | yes | — | Stable slug used as the install key. Lowercase letters, numbers, and hyphens only. Example: `"bundesliga-2026"`. Must be unique. |
+| `id` | string | yes | — | Stable slug used as the install key. Use lowercase letters, numbers and hyphens. Other characters can load too; the [end of this section](#package-id-rules) says what is refused. Example: `"bundesliga-2026"`. Must be unique. |
 | `name` | string | yes | — | Human-readable display name. Example: `"Bundesliga 2026"`. |
 | `description` | string | no | `""` | Short description shown in the world selector. |
 | `version` | string | yes | — | Semantic version. Example: `"1.0.0"`. Increment on each update. |
 | `author` | string | no | `""` | Author name or username. |
 | `license` | string | yes | — | [SPDX license identifier](https://spdx.org/licenses/). Examples: `"CC-BY-4.0"`, `"CC0-1.0"`, `"MIT"`. |
 | `packageType` | string | no | `"database"` | One of: `"database"`, `"patch"`, `"assets"`. Omitting it is fine — it resolves to `"database"`. Only an explicitly empty value (`""`) is rejected. Text outside the list gets an [`unknownPackageType` warning](CLI_REFERENCE.md#ofm-cli-validate-path). |
-| `gameMinVersion` | string | no | `""` | Minimum OFM version required. Semver string. Example: `"0.3.0"`. Empty = no requirement. |
+| `gameMinVersion` | string | no | `""` | Minimum OFM version required, with all three numbers. Example: `"0.3.0"`; `"0.3"` cannot be read. Empty = no requirement. Validation and the installer both refuse one they cannot read, with `unreadableGameVersion`. A career can still start from a package folder or an installed package that has one. |
 | `formatVersion` | unsigned integer | no | `0` | Package format. New projects use the current value shown below. Older values still load. A newer value fails validation with `unsupportedFormatVersion`. |
-| `baseYear` | integer or null | no | `null` | Season year displayed in the world selector. Example: `2026`. |
+| `baseYear` | integer or null | no | `null` | The year the package is about. It does not set the year of a career, which opens in the year the player picks, or in the current year when none is given. Only a world built outside a career and without a year, as when the game looks into a package folder, is built for this year: a year before `1900` counts as `1900`, and one after `2999` as `2999`. Example: `2026`. |
 | `defaultFollowedRegions` | array of strings | no | `[]` | Region ids to tick when the player chooses a club. |
 | `defaultFollowedCompetitions` | array of strings | no | `[]` | Competition ids to tick when the player chooses a club. |
 | `logo` | string or null | no | `null` | Relative path to a package logo image bundled in the package. |
@@ -108,8 +108,8 @@ When a `database` package defines teams but no competitions, the engine synthesi
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `name` | string or null | localized "Default League" | Display name, used verbatim. |
-| `legs` | integer or null | `2` | Rounds each pair plays: `1` (single) or `2` (double round-robin). Other values are ignored. |
-| `scope` | string or null | `"Domestic"` | One of `"Domestic"`, `"Regional"`, `"Continental"`, `"International"`. |
+| `legs` | integer or null | `2` | How many times each pair meets. One of: `1`, `2`. Other values are ignored. |
+| `scope` | string or null | `"Domestic"` | One of: `"Domestic"`, `"Regional"`, `"Continental"`, `"International"`. |
 
 If you define your own competitions, this object is ignored.
 
@@ -144,6 +144,8 @@ The installer uses `id` as the install key. It also gives `ofm-cli pack` its
 default filename. Choosing a different output path leaves the install key unchanged.
 Packing fails if a manifest is present but lacks required fields.
 
+#### Package id rules
+
 Because it becomes a filename, the `id` must be a plain one, or validation
 reports `be.error.package.invalidPackageId`: it cannot start with a dot, end
 with a dot or a space, contain `/`, `\`, `..`, control characters or
@@ -160,7 +162,7 @@ Defines a football club.
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `id` | string | no | _(auto-UUID)_ | Stable slug used to reference this team in players and competitions. Auto-generated from `name` if empty. Example: `"manchester-city"`. |
+| `id` | string | yes | — | Stable slug used to reference this team in players and competitions. A missing or empty one is refused with `missingId`. Example: `"manchester-city"`. |
 | `name` | string | yes | — | Full display name. Example: `"Manchester City"`. |
 | `shortName` | string | no | `""` | 2–5 character abbreviation for standings tables. Example: `"MCI"`. |
 | `city` | string | yes | — | City the team is based in. |
@@ -170,7 +172,7 @@ Defines a football club.
 | `playStyle` | string | no | `"Balanced"` | Team's tactical tendency. One of: `"Balanced"`, `"Attacking"`, `"Defensive"`, `"Possession"`, `"Counter"`, `"HighPress"`. Any other value, including another case such as `"balanced"`, is read as `"Balanced"` with an [`unknownValue` warning](CLI_REFERENCE.md#ofm-cli-validate-path). |
 | `stadiumName` | string | no | `""` | Home stadium name. |
 | `reputationRange` | [integer, integer] or null | no | `null` | `[min, max]` reputation (0–1000). The game draws a random value in this range at world generation. Higher = more prestigious. It also sets how good the players the game generates for the club are. In a country with several divisions, those squads are drawn further apart than the clubs' reputations alone would put them, towards the spread the whole country has. The gaps are at most doubled in a country with two levels and tripled in one with three, so clubs you give nearly the same reputation still get nearly equal squads. Players you write yourself keep the ratings you give them. |
-| `financeRange` | [integer, integer] or null | no | `null` | `[min, max]` budget in euros. The game draws a random value in this range at world generation. |
+| `financeRange` | [integer, integer] or null | no | `null` | `[min, max]` budget in euros. The game draws a random value in this range at world generation. A club always starts with enough to pay its wages for `16` weeks, so a low range can end higher. |
 | `logo` | string or null | no | `null` | Relative path to the team's logo image inside the package. Example: `"assets/logos/manchester-city.png"`. |
 | `kitPattern` | string or null | no | `null` | Jersey pattern used when drawing the club's kit. One of: `"Solid"`, `"Stripes"`, `"Hoops"`, `"HalfAndHalf"`, `"Diagonal"`. Any other value is read as `"Solid"` with an [`unknownValue` warning](CLI_REFERENCE.md#ofm-cli-validate-path). |
 | `foundedYear` | integer or null | no | `null` | Year the team was founded. If omitted or `null`, the game draws a random year between 1880 and 1959 at world generation. Example: `2005`. |
@@ -206,7 +208,7 @@ retires when he is old. There is nothing to set for this.
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `id` | string | no | _(auto-UUID)_ | Stable slug. Auto-generated from `name` if empty. |
+| `id` | string | yes | — | Stable slug. A missing or empty one is refused with `missingId`. |
 | `name` | string | no | `""` | What the player is called. With `firstName`/`lastName` it is the on-pitch and schedule name: `"Pelé"` stays `"Pelé"`, and a name that starts with the first name drops those words (`"Alfredo Di Stefano"` with `firstName: "Alfredo"` is `"Di Stefano"`, `"Nicolás de la Cruz"` is `"de la Cruz"`). The squad and finance tables show the real name, `firstName` + `lastName`. Alone, without `firstName`/`lastName`, it is split at the first space into first and last name. If `name` is omitted or empty, the on-pitch name falls back to `lastName`, then the full name. |
 | `firstName` | string | no | `""` | First name. Used for display and name pool lookup. |
 | `lastName` | string | no | `""` | Last name. |
@@ -386,13 +388,13 @@ Defines a non-playing staff member (manager assistant, coach, scout, or physio).
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `id` | string | no | _(auto-UUID)_ | Stable slug. Auto-generated from the name if empty. |
+| `id` | string | yes | — | Stable slug. A missing or empty one is refused with `missingId`. |
 | `firstName` | string | no | `""` | First name. |
 | `lastName` | string | no | `""` | Last name. |
 | `club` | string | no | `""` | Team `id` this staff member belongs to. Empty = unattached / free agent. |
 | `nationality` | string | no | `""` | Country `id` (ISO alpha-2 or football code). |
-| `role` | string | no | `"Coach"` | One of `"AssistantManager"`, `"Coach"`, `"Scout"`, `"Physio"`. |
-| `specialization` | string or null | no | `null` | Coaching focus (coaches only): `"Fitness"`, `"Technique"`, `"Tactics"`, `"Defending"`, `"Attacking"`, `"GoalKeeping"`, `"Youth"`. |
+| `role` | string | no | `"Coach"` | One of: `"AssistantManager"`, `"Coach"`, `"Scout"`, `"Physio"`. |
+| `specialization` | string or null | no | `null` | Coaching focus (coaches only). One of: `"Fitness"`, `"Technique"`, `"Tactics"`, `"Defending"`, `"Attacking"`, `"GoalKeeping"`, `"Youth"`. |
 | `dateOfBirth` | string or null | no | `null` | ISO 8601 date: `"YYYY-MM-DD"`. |
 | `age` | integer or null | no | `null` | Age at world generation start. Used if `dateOfBirth` is absent. |
 | `knownAs` | string or null | no | `null` | What they are called when it differs from their name, for example `"Cafu"` for Marcos Evangelista. `firstName` and `lastName` stay the real name; the game shows `knownAs` wherever a staff name is drawn. |
@@ -499,7 +501,7 @@ The following codes are in the built-in catalog and can be used in `team.country
 | `SN` | Senegal | `GH` | Ghana | `EG` | Egypt |
 | `MA` | Morocco | `ZA` | South Africa | `AU` | Australia |
 
-This is not the complete list. To see all supported codes, run `ofm-cli schema country` or check the `nations` module in the source.
+This is not the complete list. The full list is in [`nations.rs`](../../src-tauri/crates/ofm_core/src/nations.rs) in the source.
 
 ---
 
@@ -522,14 +524,14 @@ Competitions are the most complex entity. A competition defines a league, cup, o
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `countryId` | string or null | `null` | Country this competition belongs to (required for `Domestic` scope). |
-| `regionId` | string or null | `null` | Region this competition belongs to (required for `Regional`/`Continental` scope). |
+| `countryId` | string or null | `null` | Country this competition belongs to. Set it for `Domestic` scope: a league without one takes no part in the promotion and relegation that `priority` sets up. Only a `calendar.division` is refused without it. |
+| `regionId` | string or null | `null` | Region this competition belongs to. Set it for `Regional` and `Continental` scope. It loads without one, but then choosing that region to follow does not choose the competition. |
 | `requiredRegionIds` | array of strings | `[]` | Ids of regions this competition draws on. Each must exist. They do not decide whether the competition is created or played. Only its clubs do: one left with fewer than two is skipped. A manager can follow it only with all of these regions followed too; managing one of its clubs follows them. For a `ContinentalClub` competition that no [berth](#berths) leads into, they are also the regions whose first divisions and domestic cups fill its places each season. A league or cup counts only when its own `regionId` is one of them. An empty list means every region that some competition has as its `regionId`. Places still free go to the clubs with the highest reputation in those regions. |
 | `priority` | integer | `0` | Tier rank within a country: **lower is the higher division**. Domestic `League` competitions in `LeagueTable` format that share a `countryId` form a promotion/relegation pyramid ordered by it, so a first division is `0` and a second `1`. Gaps are fine. Priorities must be unique within a country except for domestic `positionRange` targets and groups of feeders sharing such a target. A tier tied with a berth target or a sibling feeder also skips automatic swaps. When two divisions share a priority, their `positionRange` berths decide which is higher: a division that sends its first place to another sits below it, and one that sends its last place without its first sits above it. A lone berth for middle places goes up. When the berths don't settle it, the competition whose id sorts first is higher. Also ranks continental cups by prestige, lowest first. |
 | `berths` | array | `[]` | Qualification spots this competition awards to other competitions. See [Berths](#berths). |
 | `seasonStartMonth` | integer (1–12) | `8` | Month the season begins. |
 | `seasonStartDay` | integer (1–31) | `1` | Day of the month the season begins. |
-| `calendar` | object or null | `null` in scaffolds | Optional retained season specification; does not yet change scheduling or rollover. Scaffolds leave grouping undeclared so format, scope and country can be changed in the Package Editor, which has no calendar control. Use the annotated `ofm-cli schema competition` shape to opt in. |
+| `calendar` | object or null | `null` in scaffolds | The tier of the division and, in a split season, which half this is. The game shows both with the league. It changes match dates only in Argentina (`AR`) and Colombia (`CO`), and only for a table of one leg: a club at home to another in the opening half is away to it in the closing half, and an opening half that starts on 1 February plays more often than once a week when it needs to in order to end by `windowEnd`, or before the finals in a World Cup year. Its rounds are never less than three days apart, so a half with too many of them still ends later. Every other table plays one round a week whatever this says. Scaffolds leave grouping undeclared so format, scope and country can be changed in the Package Editor, which has no calendar control. Use the annotated `ofm-cli schema competition` shape to opt in. |
 | `calendar.division.familyId` | string | absent | Non-blank stable family shared by related tiers/phases. A division declaration requires a domestic league-table format and `countryId`. |
 | `calendar.division.tier` | positive integer | absent | Explicit tier within that family. Names and participant overlap never supply this identity. |
 | `calendar.division.phase` | enum | `"annual"` | `"annual"`, `"opening"` or `"closing"`. Opening/closing declarations require `windowEnd`. |
@@ -569,11 +571,24 @@ Competitions are the most complex entity. A competition defines a league, cup, o
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `kind` | string | — | `"LeagueTable"`, `"Knockout"`, or `"GroupAndKnockout"` |
-| `legs` | integer | `2` | _(LeagueTable / groups phase only)_ Number of legs per round-robin cycle. `1` = one-leg, `2` = home and away. |
+| `kind` | string | — | One of: `"LeagueTable"`, `"Knockout"`, `"GroupAndKnockout"`. |
+| `legs` | integer | `2` | _(LeagueTable / groups phase only)_ How many times each pair of clubs meets. `1` = once, `2` = home and away. Three or more are allowed while the league fits in a year; see below. |
 | `groupSize` | integer | `4` | _(GroupAndKnockout only)_ Maximum clubs per group. Uneven fields are balanced across groups. |
 | `qualifiersPerGroup` | integer | `2` | _(GroupAndKnockout only)_ Clubs advancing from each group. |
-| `bestThirdQualifiers` | integer | `0` | _(GroupAndKnockout only)_ Best third-placed teams that also advance (like the 2026 World Cup format). |
+| `bestThirdQualifiers` | integer | `0` | _(GroupAndKnockout only)_ How many of the best clubs placed just below the automatic places also advance. With `qualifiersPerGroup` `2` they are the best third-placed clubs, like in the 2026 World Cup; with `1`, the best runners-up. |
+
+A `LeagueTable` must finish before its next season starts. It plays one round a week, so it has room for 53 rounds; the opening half of a split season can play more often (see `calendar`), down to a round every three days, and has room for 122. One leg takes one round fewer than the number of clubs, or as many rounds as clubs when that number is odd. Validation refuses a longer league and names the most legs it can have. For a selector it counts the clubs the selector finds; in a patch, whose base can change them, it does so only with the base (`ofm-cli validate <patch> --base <base>`) and when a career starts.
+
+| Clubs | Most `legs` |
+|-------|-------------|
+| 4 | 17 |
+| 10 | 5 |
+| 18 | 3 |
+| 20 | 2 |
+| 27 | 1 |
+| 54 | 1 |
+
+At one round a week, more than 54 clubs do not fit in one league table, whatever its `legs`.
 
 ### `participants`
 
@@ -610,12 +625,14 @@ with [`validate --base`](INSTALLING_PACKAGES.md#multiple-packages-and-merging).
 }
 ```
 
-| Selector Kind | Description | Required fields |
-|---------------|-------------|-----------------|
-| `"topByReputation"` | Top N clubs by reputation in a country | `country`, `count` (≥ 2) |
-| `"allInCountry"` | All clubs from a country | `country` |
-| `"allInRegion"` | All clubs from a region | `region` |
-| `"championsOf"` | Top N finishers of another competition | `sourceCompetition`, optionally `count` |
+| Selector Kind | Description | Fields it uses |
+|---------------|-------------|----------------|
+| `"topByReputation"` | Top N clubs by reputation in a country | `country`, `count` (≥ 2), optionally `excludeCompetitions` |
+| `"allInCountry"` | All clubs from a country | `country`, optionally `excludeCompetitions` |
+| `"allInRegion"` | All clubs from a region | `region`, optionally `excludeCompetitions` |
+| `"championsOf"` | Top N finishers of another competition, or all its clubs without a `count` | `sourceCompetition`, optionally `count` |
+
+A kind picks the same clubs whatever the other fields say. Validation warns about each one that is filled in, with `selectorFieldIgnored`.
 
 ### `berths`
 
@@ -679,7 +696,7 @@ A league awarding several berths at once — a continental place and a relegatio
 
 ### Full Example
 
-A domestic league using `topByReputation` selector:
+A domestic league using `topByReputation` selector, whose first eight go to the cup below:
 
 ```json
 {
@@ -702,14 +719,14 @@ A domestic league using `topByReputation` selector:
     }
   },
   "berths": [
-    { "target": "eng-champions-cup", "rule": { "kind": "positionRange", "from": 1, "to": 4 } }
+    { "target": "continental-champions-cup", "rule": { "kind": "positionRange", "from": 1, "to": 8 } }
   ],
   "seasonStartMonth": 8,
   "seasonStartDay": 1
 }
 ```
 
-A group + knockout continental tournament:
+A group + knockout continental tournament. The selector fills its first season with the eight strongest clubs of the league, and the league's berths fill the later ones. A competition left with fewer than two clubs is not created, so a selector that takes only one champion never makes a cup:
 
 ```json
 {
@@ -730,7 +747,7 @@ A group + knockout continental tournament:
     "selector": {
       "kind": "championsOf",
       "sourceCompetition": "eng-premier-league",
-      "count": 1
+      "count": 8
     }
   }
 }
@@ -740,7 +757,7 @@ A group + knockout continental tournament:
 
 ## `names` — Name Pools
 
-Provides first and last name lists for random player name generation. Keyed by ISO 3166-1 alpha-2 country code.
+Provides first and last name lists for random player name generation. Keyed by the code players carry as their `nationality`: the [country codes](#country-codes) above, such as `BR` for Brazil and `ENG` for England, or the `id` of a country your package defines. A pool under any other code, such as `BRA`, is not used for that country's players.
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|

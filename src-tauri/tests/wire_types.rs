@@ -248,6 +248,7 @@ fn export_package_rules(dir: &Path) -> Result<(), String> {
         TEAM_COLOR_HEX,
     };
     use ofm_core::generator::scaffold::PACKAGE_TYPES;
+    use ofm_core::generator::{SelectorKind, FALLBACK_LEAGUE_LEGS};
     let mut output = String::from("// Generated from the package wire types.\n");
     for (name, ty) in [
         ("PLAY_STYLES", "PlayStyle"),
@@ -266,6 +267,15 @@ fn export_package_rules(dir: &Path) -> Result<(), String> {
     }
     output.push_str(&format!(
         "export const PACKAGE_TYPES = {PACKAGE_TYPES:?} as const;\n"
+    ));
+    output.push_str("export const SELECTOR_KIND_FIELDS = {\n");
+    for kind in SelectorKind::ALL {
+        let fields: Vec<_> = kind.fields().iter().map(|field| field.name()).collect();
+        output.push_str(&format!("  {}: {fields:?},\n", kind.name()));
+    }
+    output.push_str("} as const;\n");
+    output.push_str(&format!(
+        "export const FALLBACK_LEAGUE_LEGS = {FALLBACK_LEAGUE_LEGS:?} as const;\n"
     ));
     output.push_str(&format!(
         "export const WIRE_MAX = {{ u8: {}, u32: {}, safe: {MAX_AUTHORED_VALUE} }} as const;\n\

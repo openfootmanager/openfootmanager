@@ -12,6 +12,7 @@ rand = "0.10"
 # Named, not `rand::rngs::StdRng`: rand reserves the right to change what StdRng is, and a saved
 # career must replay the same way after a dependency bump. See `Game::rng_for`.
 rand_chacha = "0.10"
+semver = "1"
 serde = { version = "1.0.228", features = ["derive"] }
 # Says which fields of a package file the parser skipped (`generator/unknown_fields.rs`).
 serde_ignored = "0.1"

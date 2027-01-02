@@ -13,6 +13,7 @@
 //! A ground an author wrote into a package (a later change) is a value in place of this one: the
 //! caller takes it when there is one and asks here when there is not, so nothing here changes.
 
+use crate::reputation::MAX_REPUTATION;
 use crate::stable_hash::stable_hash;
 use domain::team::Team;
 
@@ -20,9 +21,8 @@ use domain::team::Team;
 pub const CAPACITY_MIN: u32 = 10_000;
 pub const CAPACITY_MAX: u32 = 80_000;
 
-/// Reputation runs 0 to 1000; a club at 0 has [`CAPACITY_MIN`] seats and one at 1000 has
+/// A club at reputation 0 has [`CAPACITY_MIN`] seats and one at [`MAX_REPUTATION`] has
 /// [`CAPACITY_MAX`] before the spread.
-const REPUTATION_SCALE: u32 = 1_000;
 const SEATS_ABOVE_THE_MINIMUM_AT_FULL_REPUTATION: u32 = CAPACITY_MAX - CAPACITY_MIN;
 
 /// Two clubs of one reputation differ by up to this share either way.
@@ -36,9 +36,9 @@ const SEAT_ROUNDING: f64 = 100.0;
 /// the line, and just under 1.0 is the largest (10% over it). Always within
 /// [`CAPACITY_MIN`], [`CAPACITY_MAX`].
 pub fn capacity_for(reputation: u32, position_in_spread: f64) -> u32 {
-    let reputation = reputation.min(REPUTATION_SCALE);
+    let reputation = reputation.min(MAX_REPUTATION);
     let on_the_line = f64::from(
-        CAPACITY_MIN + SEATS_ABOVE_THE_MINIMUM_AT_FULL_REPUTATION * reputation / REPUTATION_SCALE,
+        CAPACITY_MIN + SEATS_ABOVE_THE_MINIMUM_AT_FULL_REPUTATION * reputation / MAX_REPUTATION,
     );
     let spread = (position_in_spread.clamp(0.0, 1.0) * 2.0 - 1.0) * SPREAD_PERCENT / 100.0;
     let seats = (on_the_line * (1.0 + spread) / SEAT_ROUNDING).round() * SEAT_ROUNDING;

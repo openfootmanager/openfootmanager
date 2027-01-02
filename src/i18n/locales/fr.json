@@ -3179,12 +3179,15 @@
         "archiveTooLarge": "Le paquet dépasse la taille maximale autorisée.",
         "tooManyFiles": "Le paquet contient trop de fichiers.",
         "versionTooOld": "Ce paquet nécessite une version plus récente du jeu.",
+        "unreadableGameVersion": "« {{value}} » n’est pas lisible comme version minimale du jeu. Écrivez trois nombres, par exemple 0.3.0.",
         "noDatabasePackage": "Au moins un paquet de base de données doit être actif pour démarrer une carrière.",
         "projectAlreadyExists": "Un projet avec cet identifiant existe déjà.",
         "outputInsideSource": "Le fichier de sortie ne peut pas être enregistré dans le répertoire source.",
         "validationFailed": "Le paquet contient des erreurs de validation : {{errors}}",
         "unknownCompetition": "« {{field}} » référence une compétition inconnue « {{id}} ».",
         "unknownRegion": "« {{field}} » référence une région inconnue « {{id}} ».",
+        "tooManyLeagueLegs": "Le championnat « {{name}} » ne peut pas se terminer en un an : {{clubs}} clubs, une journée par semaine, manches : {{legs}}. Le maximum possible est de {{maxLegs}}.",
+        "tooManyLeagueClubs": "Le championnat « {{name}} » ne peut pas se terminer en un an avec {{clubs}} clubs, même en aller simple. Le nombre maximal de clubs est {{maxClubs}}.",
         "reversedRange": "L'équipe « {{team}} » a un {{field}} inversé (min > max).",
         "outOfRange": "L’équipe « {{team}} » a des valeurs {{field}} hors limites (réputation 0–1000, finances ≥ 0).",
         "potentialOutOfRange": "\"{{entity}}\" a un potentiel de {{potential}}. Le potentiel doit être compris entre 1 et 99.",
@@ -4332,7 +4335,8 @@
         "unknownFieldSuggestion": "Le jeu ne connaît pas le champ « {{field}} » et l’ignore. Vouliez-vous dire « {{suggestion}} » ? Entrées concernées : {{entities}}.",
         "unknownPackageType": "Le jeu ne connaît pas le type de paquet « {{value}} » et risque de ne pas traiter ce paquet comme vous l’attendez. Valeurs acceptées : {{accepted}}.",
         "unknownValue": "Le jeu ne connaît pas la valeur « {{value}} » dans « {{field}} » pour « {{id}} » et utilise « {{used}} ». Valeurs acceptées : {{accepted}}.",
-        "unknownValueGroup": "Le jeu ne connaît pas la valeur « {{value}} » dans « {{field}} » et utilise « {{used}} ». Valeurs acceptées : {{accepted}}. Entrées concernées : {{entities}}."
+        "unknownValueGroup": "Le jeu ne connaît pas la valeur « {{value}} » dans « {{field}} » et utilise « {{used}} ». Valeurs acceptées : {{accepted}}. Entrées concernées : {{entities}}.",
+        "selectorFieldIgnored": "La compétition « {{id}} » choisit ses clubs avec la règle « {{kind}} », qui n’utilise pas « {{field}} » : cette valeur ne change rien. Supprimez-la ou choisissez une règle qui l’utilise."
       }
     }
   },
@@ -4753,6 +4757,7 @@
     "competitionSelectorRegion": "Région",
     "competitionSelectorCount": "Nombre",
     "competitionSelectorSource": "Compétition source",
+    "competitionSelectorExclude": "Exclure les clubs de",
     "saveCompetition": "Enregistrer la Compétition",
     "competitionFormats": {
       "LeagueTable": "Championnat",

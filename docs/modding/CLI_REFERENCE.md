@@ -171,6 +171,8 @@ The game ignores unrecognized fields. They produce warnings and the package stil
 
 The `unknownValue` warning names a club's `playStyle` or `kitPattern`, or a player's `footedness`, whose text is not one the game accepts. The spelling must match exactly, so `"balanced"` and `""` are reported too. The warning gives the value written, the one the game uses instead and every accepted value. A field left out gets no warning. When more than ten entries of a file carry the same value, `unknownValueGroup` gives their number instead of naming each. A `packageType` outside `database`, `patch` and `assets` gets `unknownPackageType`. None of these stops the package from loading or packing.
 
+The `selectorFieldIgnored` warning names a field of a competition's `selector` that its `kind` does not use, such as `count` with `allInCountry`. The clubs are picked as if it were not there. The [table of selector kinds](SCHEMA_REFERENCE.md#participants) lists the fields each kind uses.
+
 In a bulk file, `fieldOutsideItems` reports an ignored key beside `items` separately, without counting it as an entry. Move a misplaced field into the entry it belongs to. A names file can still supply top-level `pools` alongside `items`.
 
 ```bash
@@ -269,6 +271,8 @@ ofm-cli info my-league.ofm
 | `invalidEntity` | Entity body is malformed or missing required fields | `schema` |
 | `missingId` | Entity has an empty `id` field — `kind=world` means the package manifest itself | `kind` (entity type) |
 | `missingMetadata` | The package manifest leaves a required field blank: `name`, `version`, `license`, or an explicitly empty `packageType` (omitting `packageType` resolves to `"database"`) | `field` |
+| `unreadableGameVersion` | `gameMinVersion` is not a full version of three numbers such as `0.3.0`. The installer refuses the package with the same message | `value` |
+| `versionTooOld` | `gameMinVersion` is newer than the game. Only the installer gives this | _(none)_ |
 | `invalidPackageId` | `id` is not a plain filename the installer can use: it starts with a dot, ends with a dot or space, contains `/`, `\`, `..`, a control character, or Windows-reserved punctuation (`<`, `>`, `:`, `"`, `\|`, `?`, `*`), is longer than 251 bytes, is a Windows device name (`CON`, `NUL`, `COM1`, `COM¹`…), or is `assets` | `id` |
 | `unsupportedFormatVersion` | Package written against a newer `formatVersion` than this build understands | `version`, `supported` |
 | `duplicateId` | Two entities of the same type share an `id` | `kind`, `id` |
@@ -276,6 +280,8 @@ ofm-cli info my-league.ofm
 | `unknownCountry` | Team or player references a country that does not exist | `entity`, `country` |
 | `unknownTeam` | A player or staff member references a team `id` that does not exist | `entity`, `team` |
 | `unknownRegion` | `defaultFollowedRegions` lists a region id that does not exist | `id`, `field` |
+| `tooManyLeagueLegs` | A `LeagueTable` competition cannot finish within a year with this many legs, counting the clubs its selector finds | `name`, `clubs`, `legs`, `maxLegs`, `competition` |
+| `tooManyLeagueClubs` | A `LeagueTable` competition has too many clubs to finish even one leg in a year | `name`, `clubs`, `maxClubs`, `competition` |
 | `zipSlip` | Archive contains a path traversal attack | _(entry name)_ |
 | `symlinkDetected` | Archive contains a symlink | _(entry name)_ |
 | `tooManyFiles` | Archive exceeds 10,000 files | — |

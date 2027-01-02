@@ -22,6 +22,7 @@ use super::authored_player::{
     authored_player_errors, invalid_date_of_birth_error, is_valid_date_of_birth,
 };
 use super::competition_def::UNKNOWN_TEAM as COMPETITION_UNKNOWN_TEAM;
+use super::game_version::{UNREADABLE_GAME_VERSION, required_game_version};
 use super::unknown_fields::UnknownFields;
 use super::{CompetitionDefinition, NamesDefinition, TeamDef};
 
@@ -507,8 +508,7 @@ const POTENTIAL_BELOW_OVERALL: &str = "be.error.package.potentialBelowOverall";
 const POTENTIAL_BELOW_DEFAULT: &str = "be.error.package.potentialBelowDefaultAbility";
 
 pub use super::authored_player::MAX_AUTHORED_VALUE;
-/// Maximum team reputation. Reputation is a `u32`, so it cannot go below 0.
-pub const MAX_REPUTATION: u32 = 1000;
+pub use crate::reputation::MAX_REPUTATION;
 pub const RATING_MIN: u8 = 1;
 pub const RATING_MAX: u8 = 99;
 pub const TEAM_COLOR_DIGITS: usize = 6;
@@ -917,8 +917,12 @@ pub fn load_world_package(dir: &Path) -> (WorldPackage, Vec<PackageError>) {
 /// in it; without this a patch naming a club nobody defines passed, and its players and staff at
 /// that club were silently not built (#1198). The world check runs only on a package that passed
 /// its own, so no problem is reported twice.
+///
+/// A `gameMinVersion` that cannot be read is not reported. It tells the installer whether a game is
+/// new enough, and a package that is already here plays, as an installed one does.
 pub fn load_world_package_as_world(dir: &Path) -> (WorldPackage, Vec<PackageError>) {
-    let (package, errors) = load_world_package(dir);
+    let (package, mut errors) = load_world_package(dir);
+    errors.retain(|error| error.code != UNREADABLE_GAME_VERSION);
     if !errors.is_empty() {
         return (package, errors);
     }
@@ -1140,6 +1144,12 @@ pub fn validate_manifest(package: &WorldPackage) -> Vec<PackageError> {
             errors.push(PackageError::new(MISSING_METADATA, file).with("field", field));
         }
     }
+    if let Err(error) = required_game_version(&meta.game_min_version) {
+        errors.push(PackageError {
+            file: file.to_string(),
+            ..error
+        });
+    }
 
     errors
 }
@@ -1155,7 +1165,7 @@ pub fn validate_manifest(package: &WorldPackage) -> Vec<PackageError> {
 /// issues and edited in place.
 pub fn is_manifest_metadata_error(error: &PackageError) -> bool {
     match error.code.as_str() {
-        MISSING_METADATA => true,
+        MISSING_METADATA | UNREADABLE_GAME_VERSION => true,
         // An id that exists but cannot be used is the same kind of problem as
         // one that is absent, and is repaired on the same screen. Leaving it
         // out meant a package whose id contained a `/` still could not be

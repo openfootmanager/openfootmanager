@@ -240,8 +240,8 @@ fn package_info_from_path(
     })
 }
 
-/// Refuse a package that requires a newer game than this one. A version that does not parse is
-/// treated as incompatible rather than skipped; an empty one means any version.
+/// Refuse a package that requires a newer game than this one, or whose requirement cannot be read.
+/// An empty one means any version.
 ///
 /// A nightly meets a plain release requirement as the release it was built from: its app version
 /// `0.3.0-nightly.412` exists so the updater ranks runs (#583), and semver puts it below `0.3.0`,
@@ -251,11 +251,10 @@ fn check_game_min_version(
     game_min_version: &str,
     game_version: &semver::Version,
 ) -> Result<(), String> {
-    if game_min_version.is_empty() {
+    let Some(required) = ofm_core::generator::required_game_version(game_min_version)
+        .map_err(|error| super::game::first_package_error_message(&[error]))?
+    else {
         return Ok(());
-    }
-    let Ok(required) = semver::Version::parse(game_min_version) else {
-        return Err("be.error.package.versionTooOld".to_string());
     };
     let compared = if required.pre.is_empty() {
         semver::Version::new(game_version.major, game_version.minor, game_version.patch)
@@ -1154,6 +1153,41 @@ mod tests {
         assert_eq!(install("1.0.0"), "be.error.package.versionTooOld");
     }
 
+    /// Given one package whose game version cannot be read
+    /// When the installer, the command line check and the World Editor each look at it
+    /// Then all three give the same refusal, and the editor still opens the package to correct it.
+    #[test]
+    fn an_unreadable_game_version_is_refused_alike_by_every_tool() {
+        let temp = TempCommandDir::new();
+        let root = temp.path();
+        let archive = install_candidate(root, "database", "three");
+
+        let refusal =
+            super::install_package_internal(&archive, &root.join("packages"), None, &game("1.0.0"))
+                .unwrap_err();
+        let cli = ofm_core::generator::stack_check(&archive, &[]);
+        let editor = crate::commands::package_editor::validate_package_project(
+            root.join("source").to_string_lossy().into_owned(),
+        )
+        .expect("the editor opens the package");
+
+        assert_eq!(
+            refusal,
+            "be.error.package.unreadableGameVersion?value=three"
+        );
+        assert_eq!(
+            crate::commands::game::first_package_error_message(&cli.errors),
+            refusal
+        );
+        assert_eq!(cli.errors.len(), 1);
+        let editor: Vec<_> = editor
+            .issues
+            .iter()
+            .map(|issue| format!("{}?value={}", issue.code, issue.params["value"]))
+            .collect();
+        assert_eq!(editor, [refusal]);
+    }
+
     /// Given a selected archive already at its install path, when reinstalled,
     /// then its bytes survive and the library contains just that archive.
     #[test]
@@ -1613,9 +1647,8 @@ mod tests {
     }
 
     /// Given a stable release
-    /// When the package requires the same release, an older one, a newer one, nothing, or a
-    ///      version that does not parse
-    /// Then it installs, installs, is refused, installs, and is refused.
+    /// When the package requires the same release, an older one, a newer one, or nothing
+    /// Then only the newer one is refused.
     #[test]
     fn a_stable_release_installs_packages_up_to_its_own_version() {
         let stable = game("0.3.0");
@@ -1625,7 +1658,6 @@ mod tests {
         assert_eq!(check_game_min_version("0.2.0", &stable), Ok(()));
         assert_eq!(check_game_min_version("0.4.0", &stable), too_old);
         assert_eq!(check_game_min_version("", &stable), Ok(()));
-        assert_eq!(check_game_min_version("three", &stable), too_old);
     }
 }
 
