@@ -94,6 +94,11 @@ pub(super) fn independent_contract_problems(def: &PlayerDef) -> Vec<ContractErro
     problems
 }
 
+/// The day contract lengths are counted from when the package gives no later start.
+pub(super) fn opening_day(opening_year: u32) -> Option<Day> {
+    Day::from_ymd(i32::try_from(opening_year).ok()?, 1, 1)
+}
+
 /// Resolve what an author wrote about a player's contract.
 ///
 /// - An end date is kept exactly. It is correct for the period it was written for
@@ -101,8 +106,9 @@ pub(super) fn independent_contract_problems(def: &PlayerDef) -> Vec<ContractErro
 /// - A length counts from the start year when there is one, and otherwise
 ///   from the year the career opens in, ending on 30 June as every generated
 ///   contract does. That is what lets one package be played in any era.
-/// - A start on its own is half an interval. Rather than invent an end, the length
-///   generation would have rolled (`rolled_years`) is counted from it.
+/// - A start on its own is half an interval. The length generation rolled (`rolled_years`) is
+///   what he has left: it counts from the year the career opens in, or from a start later than
+///   that, so nobody opens a career with a contract that is already over.
 /// - Nothing at all is `Ok(AuthoredContract::default())`: generation decides.
 pub(super) fn resolve_authored_contract(
     def: &PlayerDef,
@@ -128,15 +134,16 @@ pub(super) fn resolve_authored_contract(
         (None, Some(length), start) => Some(match start {
             Some(start) => contract_end_after(start, length)
                 .ok_or(ContractError::InvalidDate("contractStart"))?,
-            None => i32::try_from(opening_year)
-                .ok()
-                .and_then(|year| Day::from_ymd(year, 1, 1))
+            None => opening_day(opening_year)
                 .and_then(|start| contract_end_after(start, length))
                 .ok_or(ContractError::InvalidDate("contractLength"))?,
         }),
         (None, None, Some(start)) => Some(
-            contract_end_after(start, rolled_years)
-                .ok_or(ContractError::InvalidDate("contractStart"))?,
+            contract_end_after(
+                opening_day(opening_year).map_or(start, |opening| opening.max(start)),
+                rolled_years,
+            )
+            .ok_or(ContractError::InvalidDate("contractStart"))?,
         ),
         (None, None, None) => None,
     };
@@ -368,15 +375,20 @@ mod tests {
         assert_eq!(resolved.end, Some(day(2025, 6, 30)));
     }
 
-    /// Given a player whose new contract length is agreed
-    /// When the real signing or generation entry point completes
-    /// Then the calculated employment contract ends on 30 June.
+    /// Given a start and no end in a career that opens in 2026, the start two years before the
+    ///       opening or two years after it
+    /// When the contract is resolved
+    /// Then the rolled length (`resolve` passes three years) counts from the later of the two.
     #[test]
-    fn a_start_alone_rolls_the_generated_length_from_it() {
-        // `resolve` passes a rolled length of 3.
-        let resolved = resolve(serde_json::json!({ "contractStart": "2024-01-15" })).unwrap();
-        assert_eq!(resolved.start, Some(day(2024, 1, 15)));
-        assert_eq!(resolved.end, Some(day(2027, 6, 30)));
+    fn a_start_alone_gets_the_rolled_length_from_the_opening_year_or_later() {
+        for (start, kept, end) in [
+            ("2024-01-15", day(2024, 1, 15), day(2029, 6, 30)),
+            ("2028-01-15", day(2028, 1, 15), day(2031, 6, 30)),
+        ] {
+            let resolved = resolve(serde_json::json!({ "contractStart": start })).unwrap();
+            assert_eq!(resolved.start, Some(kept));
+            assert_eq!(resolved.end, Some(end), "started {start}");
+        }
     }
 
     #[test]

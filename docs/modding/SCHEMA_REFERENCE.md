@@ -255,8 +255,8 @@ A contract runs from a start to an end, and you can write either or both ends of
   ending on 30 June like every generated contract. So the same package works whichever year a player
   starts in. Use this for a package meant to be played in any era.
 - Give **one or the other**. Writing both is an error, because they say the same thing two ways.
-- **`contractStart` alone** is half an interval. The game rolls a length and counts it from your
-  start, so you get a whole contract and the start is yours.
+- **`contractStart` alone** is half an interval. Your start is kept, and the game rolls how long the
+  player has left: counted from the year the career opens in, or from your start if it is later.
 - **Leave all three out** and the game rolls a contract that starts with the career.
 
 A rolled length depends on the player's age in the opening year, the same for your players as for

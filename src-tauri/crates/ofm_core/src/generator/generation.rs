@@ -15,7 +15,7 @@ use domain::player::{Player, Position};
 use domain::team::PlayStyle;
 use rand::{Rng, RngExt};
 
-use super::authored_player::{is_valid_date_of_birth, resolve_authored_contract};
+use super::authored_player::{is_valid_date_of_birth, opening_day, resolve_authored_contract};
 use super::definitions::NamesDefinition;
 use crate::contracts::{contract_end_after, iso};
 use crate::player_rating::{
@@ -27,13 +27,12 @@ use names::{
 };
 
 fn generated_contract_end(opening_year: u32, years: u32) -> Option<Day> {
-    let start = Day::from_ymd(i32::try_from(opening_year).ok()?, 1, 1)?;
-    contract_end_after(start, years)
+    contract_end_after(opening_day(opening_year)?, years)
 }
 
 /// How many years a contract nobody wrote runs: the older the player, the shorter. Every player
 /// a new world is made of asks here, whether the game made him up or a package left his contract
-/// out. Whatever his age it draws once, so an age alone never moves the players drawn after him.
+/// out.
 fn roll_contract_years(age: u32, rng: &mut impl Rng) -> u32 {
     match age {
         ..=21 => rng.random_range(3..6),
@@ -490,6 +489,18 @@ mod tests {
         }
     }
 
+    /// Given players of 32 or more, When their contract lengths are rolled,
+    /// Then about four in ten get one year and the others two.
+    #[test]
+    fn fewer_than_half_of_the_veterans_get_a_single_year() {
+        let mut rng = crate::seed::rng_from_u64(594);
+        let single_years = (0..10_000)
+            .filter(|_| roll_contract_years(34, &mut rng) == 1)
+            .count();
+
+        assert!((3_800..=4_200).contains(&single_years), "{single_years}");
+    }
+
     /// Given a slot kept for a youngster and one that is not, and an age the caller has fixed,
     /// When a player is generated for the slot,
     /// Then he is that age: the slot's own draw of ages is not made.
@@ -696,30 +707,31 @@ mod tests {
         assert_eq!(player.contract_end(), Some("2026-06-30"));
     }
 
-    /// A start alone is half an interval. Rather than invent an end date, the engine
-    /// rolls a length for his age, counted from the author's start, so the
-    /// interval is whole and the start is the author's.
-    /// Given a player whose new contract length is agreed
-    /// When the real signing or generation entry point completes
-    /// Then the calculated employment contract ends on 30 June.
+    /// Given a player of 36 in a career that opens in 2026, with a contract start and no end: one
+    ///       two years before the career, one two years after
+    /// When he is generated many times
+    /// Then his start is kept, and the one or two years a player of his age gets count from the
+    ///      later of the two, so the contract is never over before the career begins
     #[test]
-    fn a_start_with_no_end_keeps_the_start_and_rolls_a_length_from_it() {
-        let player = generate_from_json(
-            striker_json(serde_json::json!({ "contractStart": "2024-01-15" })),
-            2026,
-        );
+    fn a_start_with_no_end_is_kept_and_leaves_him_the_years_of_his_age() {
+        let mut rng = crate::seed::rng_from_u64(594);
+        for (start, ends) in [
+            ("2024-01-15", ["2027-06-30", "2028-06-30"]),
+            ("2028-01-15", ["2029-06-30", "2030-06-30"]),
+        ] {
+            let mut rolled = std::collections::BTreeSet::new();
+            for _ in 0..50 {
+                let player = generate_from_json_drawing_from(
+                    striker_json(serde_json::json!({ "contractStart": start })),
+                    2026,
+                    &mut rng,
+                );
+                assert_eq!(player.contract_start(), Some(start));
+                rolled.insert(player.contract_end().expect("an end was rolled").to_owned());
+            }
 
-        assert_eq!(player.contract_start(), Some("2024-01-15"));
-        let end = player.contract_end().expect("an end was rolled");
-        assert!(end > "2024-01-15", "ended {end}, not after the start");
-        assert!(
-            end <= "2029-06-30",
-            "{end} is more than five years from the start"
-        );
-        assert!(
-            end.ends_with("-06-30"),
-            "{end}: the calculated contract should end on 30 June"
-        );
+            assert_eq!(Vec::from_iter(rolled), ends, "started {start}");
+        }
     }
 
     #[test]
