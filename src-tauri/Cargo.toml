@@ -192,5 +192,5 @@ optional = true
 
 [dependencies.tokio]
 version = "1"
-features = ["net", "rt-multi-thread", "macros", "signal"]
+features = ["net", "rt-multi-thread", "macros", "signal", "time"]
 optional = true

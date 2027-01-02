@@ -353,6 +353,17 @@ impl PlayerRoll {
         }
     }
 
+    /// Later in a career a club has several grown keepers to choose from. Three points
+    /// on the club's bell gave the opening starter a similar advantage in the twenty-season
+    /// scoring trials for #1739.
+    pub(super) fn for_first_keeper(mut self, age: u32) -> Self {
+        self.age = Some(age);
+        if let Some(standard) = &mut self.standard {
+            standard.shift += 3.0;
+        }
+        self
+    }
+
     /// A youngster joining the academy of a club of `reputation`, of `age` (or the slot's age),
     /// in a world whose clubs' reputations are spread as `scale` says.
     ///
@@ -574,6 +585,21 @@ mod tests {
     use super::*;
     use crate::player_rating::ovr_from_attributes;
     use domain::player::Player;
+
+    /// Given a club's usual ceiling distribution, When its first goalkeeper is drawn,
+    /// Then the centre rises three points and the spread stays the same.
+    #[test]
+    fn the_first_keeper_gets_three_points_on_his_clubs_bell() {
+        let scale = ReputationScale::new(500.0, 150.0);
+        for reputation in [300, 700] {
+            let club = PlayerRoll::for_club(reputation, &ClubStandards::undivided(&scale));
+            let mut expected = club.standard.unwrap();
+            expected.shift += 3.0;
+            let keeper = club.for_first_keeper(28);
+            assert_eq!(keeper.age, Some(28));
+            assert_eq!(keeper.standard, Some(expected));
+        }
+    }
 
     /// A fixed-seed league's worth of generated players, 23 slots a club, with the age each was
     /// generated at (the opening year less the year of birth, which is what the generator sets
