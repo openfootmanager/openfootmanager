@@ -375,7 +375,7 @@ impl WorldPackage {
     /// them at all (a test fixture, a synthesised world): `package.json` is
     /// where an author would look first. A merged stack carries the manifest of
     /// whichever package supplied the surviving metadata.
-    fn manifest_source(&self) -> &str {
+    pub(super) fn manifest_source(&self) -> &str {
         if self.manifest_file.is_empty() {
             "package.json"
         } else {

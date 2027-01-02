@@ -4321,7 +4321,10 @@
         "assetScanIncomplete": "Not every file under {{asset}} could be listed, so unused assets may not all be reported.",
         "fieldOutsideItems": "The game ignores \"{{field}}\" outside \"items\". If it belongs to an entry, move it into that entry.",
         "unknownField": "The game does not know the field \"{{field}}\", so it ignores it. Correct its name or remove it. Entries affected: {{entities}}.",
-        "unknownFieldSuggestion": "The game does not know the field \"{{field}}\", so it ignores it. Did you mean \"{{suggestion}}\"? Entries affected: {{entities}}."
+        "unknownFieldSuggestion": "The game does not know the field \"{{field}}\", so it ignores it. Did you mean \"{{suggestion}}\"? Entries affected: {{entities}}.",
+        "unknownPackageType": "The game does not know the package type \"{{value}}\", so it may not treat this package as you intended. Accepted values: {{accepted}}.",
+        "unknownValue": "The game does not know the value \"{{value}}\" in \"{{field}}\" for \"{{id}}\", so it uses \"{{used}}\". Accepted values: {{accepted}}.",
+        "unknownValueGroup": "The game does not know the value \"{{value}}\" in \"{{field}}\", so it uses \"{{used}}\". Accepted values: {{accepted}}. Entries affected: {{entities}}."
       }
     }
   },

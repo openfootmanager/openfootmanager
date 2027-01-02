@@ -96,6 +96,23 @@ describe("TeamForm club range guidance", () => {
   });
 });
 
+/** Given a club whose play style the game does not know, when editing it, then the field shows the
+ * author's own text rather than a style they did not write. */
+it("shows a play style the game does not know as it is written", () => {
+  renderTeam({ playStyle: "Pressing" });
+  expect(screen.getByRole("combobox", { name: "worldEditor.teamPlayStyle" })).toHaveTextContent(
+    /^Pressing$/,
+  );
+});
+
+/** Given a club whose kit pattern the game does not know, when editing it, then the author's own
+ * text is the chosen pattern and Solid is not. */
+it("shows a kit pattern the game does not know as it is written", () => {
+  renderTeam({ kitPattern: "Checks" });
+  expect(screen.getByRole("button", { name: "Checks", pressed: true })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Solid", pressed: false })).toBeInTheDocument();
+});
+
 /** Given no authored kit pattern, when editing the team, then Solid is the visible default. */
 it("marks the default kit pattern as chosen", () => {
   renderTeam({ kitPattern: null });

@@ -12,7 +12,6 @@ use slots::{compute_alternate_position, jersey_number_for_slot, position_for_slo
 
 use domain::date::Day;
 use domain::player::{Player, Position};
-use domain::team::PlayStyle;
 use rand::{Rng, RngExt};
 
 use super::authored_player::{is_valid_date_of_birth, opening_day, resolve_authored_contract};
@@ -58,17 +57,6 @@ pub(super) fn seeded_id(rng: &mut impl Rng) -> String {
     uuid::Builder::from_random_bytes(bytes)
         .into_uuid()
         .to_string()
-}
-
-pub(super) fn play_style_from_str(s: &str) -> PlayStyle {
-    match s {
-        "Attacking" => PlayStyle::Attacking,
-        "Defensive" => PlayStyle::Defensive,
-        "Possession" => PlayStyle::Possession,
-        "Counter" => PlayStyle::Counter,
-        "HighPress" => PlayStyle::HighPress,
-        _ => PlayStyle::Balanced,
-    }
 }
 
 fn roll_birth(
@@ -252,13 +240,8 @@ fn apply_authored_profile(player: &mut Player, def: &super::package::PlayerDef) 
     if !def.alternate_positions.is_empty() {
         player.alternate_positions = def.alternate_positions.clone();
     }
-    if let Some(ref foot_str) = def.footedness {
-        let preferred = match foot_str.as_str() {
-            "Left" => domain::player::Footedness::Left,
-            "Both" => domain::player::Footedness::Both,
-            _ => domain::player::Footedness::Right,
-        };
-        apply_authored_foot(player, preferred);
+    if let Some(foot) = &def.footedness {
+        apply_authored_foot(player, super::listed_values::read_footedness(foot));
     } else if player.position == Position::Goalkeeper {
         player.footedness = foot_from_id(&player.id);
     }
@@ -681,6 +664,28 @@ mod tests {
             .unwrap()
             .extend(extra.as_object().unwrap().clone());
         base
+    }
+
+    /// Given players whose foot is written as each of the game's own, and two written otherwise
+    /// When they are generated
+    /// Then each of the game's own is that foot and the others are right-footed.
+    #[test]
+    fn a_foot_the_game_does_not_know_makes_a_right_footed_player() {
+        use domain::player::Footedness;
+        for (written, foot) in [
+            ("Left", Footedness::Left),
+            ("Right", Footedness::Right),
+            ("Both", Footedness::Both),
+            ("left", Footedness::Right),
+            ("", Footedness::Right),
+        ] {
+            let player = generate_from_json(
+                striker_json(serde_json::json!({ "footedness": written })),
+                2026,
+            );
+
+            assert_eq!(player.footedness, foot, "{written:?}");
+        }
     }
 
     #[test]

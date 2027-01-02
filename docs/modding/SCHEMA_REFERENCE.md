@@ -78,7 +78,7 @@ The World Editor and `ofm-cli new` write `CC0-1.0` for `license`, `0.3.0` for `g
 | `version` | string | yes | — | Semantic version. Example: `"1.0.0"`. Increment on each update. |
 | `author` | string | no | `""` | Author name or username. |
 | `license` | string | yes | — | [SPDX license identifier](https://spdx.org/licenses/). Examples: `"CC-BY-4.0"`, `"CC0-1.0"`, `"MIT"`. |
-| `packageType` | string | no | `"database"` | One of: `"database"`, `"patch"`, `"assets"`. Omitting it is fine — it resolves to `"database"`. Only an explicitly empty value (`""`) is rejected. |
+| `packageType` | string | no | `"database"` | One of: `"database"`, `"patch"`, `"assets"`. Omitting it is fine — it resolves to `"database"`. Only an explicitly empty value (`""`) is rejected. Text outside the list gets an [`unknownPackageType` warning](CLI_REFERENCE.md#ofm-cli-validate-path). |
 | `gameMinVersion` | string | no | `""` | Minimum OFM version required. Semver string. Example: `"0.3.0"`. Empty = no requirement. |
 | `formatVersion` | unsigned integer | no | `0` | Package format. New projects use the current value shown below. Older values still load. A newer value fails validation with `unsupportedFormatVersion`. |
 | `baseYear` | integer or null | no | `null` | Season year displayed in the world selector. Example: `2026`. |
@@ -167,12 +167,12 @@ Defines a football club.
 | `country` | string | yes | — | Football country code. See [Country Codes](#country-codes) below. Example: `"ENG"`. |
 | `colors.primary` | string | yes | — | Primary kit color as a hex string. Example: `"#1c6bba"`. |
 | `colors.secondary` | string | yes | — | Secondary kit color as a hex string. Example: `"#ffffff"`. |
-| `playStyle` | string | no | `"Balanced"` | Team's tactical tendency. One of: `"Balanced"`, `"Attacking"`, `"Defensive"`, `"Possession"`, `"Counter"`, `"HighPress"`. An unrecognised value is silently read as `"Balanced"`. |
+| `playStyle` | string | no | `"Balanced"` | Team's tactical tendency. One of: `"Balanced"`, `"Attacking"`, `"Defensive"`, `"Possession"`, `"Counter"`, `"HighPress"`. Any other value, including another case such as `"balanced"`, is read as `"Balanced"` with an [`unknownValue` warning](CLI_REFERENCE.md#ofm-cli-validate-path). |
 | `stadiumName` | string | no | `""` | Home stadium name. |
 | `reputationRange` | [integer, integer] or null | no | `null` | `[min, max]` reputation (0–1000). The game draws a random value in this range at world generation. Higher = more prestigious. It also sets how good the players the game generates for the club are. In a country with several divisions, those squads are drawn further apart than the clubs' reputations alone would put them, towards the spread the whole country has. The gaps are at most doubled in a country with two levels and tripled in one with three, so clubs you give nearly the same reputation still get nearly equal squads. Players you write yourself keep the ratings you give them. |
 | `financeRange` | [integer, integer] or null | no | `null` | `[min, max]` budget in euros. The game draws a random value in this range at world generation. |
 | `logo` | string or null | no | `null` | Relative path to the team's logo image inside the package. Example: `"assets/logos/manchester-city.png"`. |
-| `kitPattern` | string or null | no | `null` | Jersey pattern used when drawing the club's kit. One of: `"Solid"`, `"Stripes"`, `"Hoops"`, `"HalfAndHalf"`, `"Diagonal"`. |
+| `kitPattern` | string or null | no | `null` | Jersey pattern used when drawing the club's kit. One of: `"Solid"`, `"Stripes"`, `"Hoops"`, `"HalfAndHalf"`, `"Diagonal"`. Any other value is read as `"Solid"` with an [`unknownValue` warning](CLI_REFERENCE.md#ofm-cli-validate-path). |
 | `foundedYear` | integer or null | no | `null` | Year the team was founded. If omitted or `null`, the game draws a random year between 1880 and 1959 at world generation. Example: `2005`. |
 
 **Example:**
@@ -213,7 +213,7 @@ retires when he is old. There is nothing to set for this.
 | `club` | string | no | `""` | Team `id` this player starts at. Must match an existing team. |
 | `nationality` | string | no | `""` | Country `id` (ISO alpha-2 or football code). Example: `"ENG"`, `"ES"`. |
 | `position` | string | no | `"Goalkeeper"` | Player position. See [Position Values](#position-values). |
-| `footedness` | string or null | no | Depends on position | Choose `"Right"`, `"Left"` or `"Both"` for any position. See [Identity fields](#identity-fields). |
+| `footedness` | string or null | no | Depends on position | Preferred foot, for any position. One of: `"Left"`, `"Right"`, `"Both"`. Any other value is read as `"Right"` with an [`unknownValue` warning](CLI_REFERENCE.md#ofm-cli-validate-path). See [Identity fields](#identity-fields) for a player without one. |
 | `dateOfBirth` | string or null | no | `null` | ISO 8601 date: `"YYYY-MM-DD"`. Example: `"1990-05-15"`. |
 | `age` | integer or null | no | `null` | Player age at world generation start. Used if `dateOfBirth` is absent. |
 | `youth` | boolean | no | `false` | If `true`, the player joins the club's youth/academy squad instead of the first team. |

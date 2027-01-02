@@ -5,6 +5,7 @@ pub mod definitions;
 mod division_spread;
 pub mod file_format;
 mod generation;
+mod listed_values;
 pub mod package;
 mod package_save;
 mod package_stack;
@@ -23,6 +24,7 @@ pub use competition_def::*;
 pub use definitions::*;
 pub use file_format::{load_definition_file, parse_definition_str};
 pub use generation::ability::ReputationScale;
+pub use listed_values::{footedness_names, kit_pattern_names, play_style_names};
 pub use package::{
     ConfederationDef, ConflictSeverity, CountryDef, MAX_ARCHIVE_BYTES, PackageError, PackageInfo,
     PackageLock, PlayerCareerEntryDef, PlayerDef, RESERVED_PACKAGE_ID, StackConflict, StaffDef,
@@ -72,7 +74,8 @@ use generation::slots::{
     MIN_PLAYERS_PER_GROUP, SQUAD_SLOTS, senior_slot, senior_slot_for, youth_slots_for_target,
 };
 use generation::staff::{generate_random_staff_from_def, generate_random_unemployed_manager};
-use generation::{generate_player_from_def, generate_random_player_from_def, play_style_from_str};
+use generation::{generate_player_from_def, generate_random_player_from_def};
+use listed_values::{read_kit_pattern, read_play_style};
 
 const MAX_OPENING_EXPIRING_CONTRACTS: usize = 2;
 const DEFAULT_TEAM_REPUTATION_RANGE: [u32; 2] = [300, 900];
@@ -741,16 +744,14 @@ fn build_team_with_identity(
         primary: tdef.colors.primary.clone(),
         secondary: tdef.colors.secondary.clone(),
     };
-    team.play_style = play_style_from_str(&tdef.play_style);
+    team.play_style = read_play_style(&tdef.play_style);
     // A club's tactics are its style expressed in the nine dials the engine
     // actually reads. Set here rather than left at the neutral default, which is
     // where every club in every save had been sitting: see `ai_tactics`.
     team.tactics_phase = crate::ai_tactics::blueprint_for(&team.play_style);
     team.media.logo = tdef.logo.clone();
-    if let Some(ref pattern_str) = tdef.kit_pattern
-        && let Ok(pattern) = pattern_str.parse()
-    {
-        team.kit_pattern = pattern;
+    if let Some(pattern) = &tdef.kit_pattern {
+        team.kit_pattern = read_kit_pattern(pattern);
     }
     team
 }
@@ -1815,6 +1816,34 @@ mod tests {
             "colors": { "primary": "#ff0000", "secondary": "#ffffff" }
         }))
         .expect("team def should deserialize")
+    }
+
+    /// Given clubs whose style and kit are written as the game's own, and one written otherwise
+    /// When they are built
+    /// Then the game's own are used, and the other club is balanced in a plain shirt.
+    #[test]
+    fn a_style_or_kit_the_game_does_not_know_builds_the_default_club() {
+        use domain::team::{KitPattern, PlayStyle};
+        for (style, kit, expected) in [
+            (
+                "HighPress",
+                "Hoops",
+                (PlayStyle::HighPress, KitPattern::Hoops),
+            ),
+            (
+                "Pressing",
+                "hoops",
+                (PlayStyle::Balanced, KitPattern::Solid),
+            ),
+        ] {
+            let mut tdef = test_team_def();
+            tdef.play_style = style.to_string();
+            tdef.kit_pattern = Some(kit.to_string());
+
+            let team = build_team(&tdef, &mut StdRng::seed_from_u64(7));
+
+            assert_eq!((team.play_style, team.kit_pattern), expected);
+        }
     }
 
     /// A club whose reputation is pinned to a single value — one rating typed into

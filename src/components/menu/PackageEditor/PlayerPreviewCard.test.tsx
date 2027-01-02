@@ -46,6 +46,14 @@ describe("PlayerPreviewCard", () => {
     expect(screen.queryByText("Left")).not.toBeInTheDocument();
   });
 
+  /** Given a player whose foot the game does not know, when previewed, then the card shows the
+   * author's own text and not a translation key. */
+  it("shows a foot the game does not know as it is written", () => {
+    const editing = makePlayer({ footedness: "Ambidextrous" });
+    render(<PlayerPreviewCard editing={editing} photoDataUrl={null} />);
+    expect(screen.getByText("Ambidextrous")).toBeInTheDocument();
+  });
+
   it("omits the footedness row for right-footed players (the default)", () => {
     render(<PlayerPreviewCard editing={makePlayer({ footedness: "Right" })} photoDataUrl={null} />);
     // The whole row is gone — assert on the row label, not just the value, so a

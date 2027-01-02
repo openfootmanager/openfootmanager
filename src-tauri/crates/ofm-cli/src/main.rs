@@ -2,12 +2,13 @@ use clap::{Parser, Subcommand, ValueEnum};
 use colored::Colorize;
 use comfy_table::{presets::UTF8_FULL, Table};
 use ofm_core::generator::scaffold::{
-    current_package_year, NEW_PACKAGE_LICENSE, NEW_PACKAGE_MIN_VERSION,
+    current_package_year, NEW_PACKAGE_LICENSE, NEW_PACKAGE_MIN_VERSION, PACKAGE_TYPES,
 };
 use ofm_core::generator::{
-    entity_template, export_directory_to_ofm, is_valid_package_id, load_world_package,
-    load_world_package_from_ofm, new_package_meta, read_package_manifest_from_ofm,
-    scaffold_package, slugify, stack_check, EntityKind as CoreEntityKind,
+    entity_template, export_directory_to_ofm, footedness_names, is_valid_package_id,
+    kit_pattern_names, load_world_package, load_world_package_from_ofm, new_package_meta,
+    play_style_names, read_package_manifest_from_ofm, scaffold_package, slugify, stack_check,
+    EntityKind as CoreEntityKind,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -40,7 +41,7 @@ enum Commands {
         author: String,
         #[arg(long, default_value = "1.0.0")]
         version: String,
-        #[arg(long, default_value = "database", value_parser = ofm_core::generator::scaffold::PACKAGE_TYPES)]
+        #[arg(long, default_value = "database", value_parser = PACKAGE_TYPES)]
         r#type: String,
     },
     /// Print an annotated schema template for an entity type
@@ -172,7 +173,7 @@ const SCHEMA_WORLD: &str = r##"// World manifest — save as package.json at the
   "version": "1.0.0",          // required: semver string
   "author": "Your Name",       // optional: author or username
   "license": "@license@",      // required: SPDX identifier
-  "packageType": "database",   // optional: "database" | "patch" | "assets"
+  "packageType": "database",   // optional: @packageTypes@
                                //   (omitting it means "database"; "" is rejected)
   "gameMinVersion": "@minimum@", // optional: empty means no minimum
   "formatVersion": @format@,   // current format. Omit for 0. Newer formats fail validation.
@@ -199,12 +200,11 @@ const SCHEMA_TEAM: &str = r##"// Team entity — place inside teams/*.json in th
     "primary": "#cc0000",     // required: hex color
     "secondary": "#ffffff"    // required: hex color
   },
-  "playStyle": "Balanced",    // optional: "Balanced" | "Attacking" | "Defensive"
-                              //   | "Possession" | "Counter" | "HighPress"
+  "playStyle": "Balanced",    // optional: @playStyles@
   "stadiumName": "My Arena",  // optional
   "reputationRange": [300, 900],      // optional: [min, max] 0-1000
   "financeRange": [500000, 10000000], // optional: [min, max] budget in euros
-  "kitPattern": "Solid",      // optional: "Solid" | "Stripes" | "Hoops" | "HalfAndHalf" | "Diagonal"
+  "kitPattern": "Solid",      // optional: @kitPatterns@
   "foundedYear": 1900,        // optional: year founded (randomly generated if omitted)
   "logo": null                // optional: relative path to logo image asset
 }"##;
@@ -222,8 +222,8 @@ const SCHEMA_PLAYER: &str = r##"// Player entity — place inside players/*.json
                               //   RightBack | CenterBack | LeftBack | RightWingBack | LeftWingBack |
                               //   DefensiveMidfielder | CentralMidfielder | AttackingMidfielder |
                               //   RightMidfielder | LeftMidfielder | RightWinger | LeftWinger | Striker
-  "footedness": "Right",      // Right | Left | Both for any position. If omitted, the game
-                              // picks for general groups and uses Right for specific positions.
+  "footedness": "Right",      // optional: @feet@ (if omitted, the game picks one
+                              // for a general position and uses "Right" for any other)
   "dateOfBirth": "1995-01-01",// optional: ISO date (YYYY-MM-DD)
   "age": null,                // optional: integer (used if dateOfBirth absent)
   "youth": false,             // optional: true places the player in the club's youth/academy squad
@@ -445,16 +445,7 @@ fn cmd_new(
 
 fn entity_schema_text(entity: &EntityKind, year: i32) -> String {
     match entity {
-        EntityKind::World => {
-            return SCHEMA_WORLD
-                .replace("@license@", NEW_PACKAGE_LICENSE)
-                .replace("@minimum@", NEW_PACKAGE_MIN_VERSION)
-                .replace(
-                    "@format@",
-                    &ofm_core::generator::package::SUPPORTED_PACKAGE_FORMAT_VERSION.to_string(),
-                )
-                .replace("@year@", &year.to_string())
-        }
+        EntityKind::World => SCHEMA_WORLD,
         EntityKind::Team => SCHEMA_TEAM,
         EntityKind::Player => SCHEMA_PLAYER,
         EntityKind::Staff => SCHEMA_STAFF,
@@ -463,7 +454,22 @@ fn entity_schema_text(entity: &EntityKind, year: i32) -> String {
         EntityKind::Competition => SCHEMA_COMPETITION,
         EntityKind::Names => SCHEMA_NAMES,
     }
-    .to_string()
+    .replace("@license@", NEW_PACKAGE_LICENSE)
+    .replace("@minimum@", NEW_PACKAGE_MIN_VERSION)
+    .replace(
+        "@format@",
+        &ofm_core::generator::package::SUPPORTED_PACKAGE_FORMAT_VERSION.to_string(),
+    )
+    .replace("@year@", &year.to_string())
+    .replace("@packageTypes@", &quoted_choices(&PACKAGE_TYPES))
+    .replace("@playStyles@", &quoted_choices(&play_style_names()))
+    .replace("@kitPatterns@", &quoted_choices(&kit_pattern_names()))
+    .replace("@feet@", &quoted_choices(&footedness_names()))
+}
+
+fn quoted_choices(values: &[&str]) -> String {
+    let quoted: Vec<String> = values.iter().map(|value| format!("\"{value}\"")).collect();
+    quoted.join(" | ")
 }
 
 fn cmd_schema(entity: &EntityKind) -> i32 {
@@ -1819,6 +1825,65 @@ mod tests {
             documented_version_default(CoreEntityKind::Names, "version"),
             names.version
         );
+    }
+
+    /// Each text field that takes a fixed list of values, with the list the game reads it by.
+    fn listed_fields() -> [(EntityKind, &'static str, Vec<&'static str>); 4] {
+        [
+            (EntityKind::World, "packageType", PACKAGE_TYPES.to_vec()),
+            (EntityKind::Team, "playStyle", play_style_names()),
+            (EntityKind::Team, "kitPattern", kit_pattern_names()),
+            (EntityKind::Player, "footedness", footedness_names()),
+        ]
+    }
+
+    /// Given each text field that takes a fixed list of values
+    /// When `ofm-cli schema <entity>` prints the field
+    /// Then its comment offers exactly the values the game accepts.
+    #[test]
+    fn the_annotated_schema_offers_exactly_the_values_the_game_accepts() {
+        for (entity, field, accepted) in listed_fields() {
+            let text = entity_schema_text(&entity, 2037);
+            let key = format!("\"{field}\":");
+            let line = text
+                .lines()
+                .find(|line| line.trim_start().starts_with(&key))
+                .unwrap();
+            let (_, comment) = line.split_once("// optional: ").unwrap();
+            let offered: Vec<&str> = comment
+                .split(" (")
+                .next()
+                .unwrap_or_default()
+                .split(" | ")
+                .map(|value| value.trim_matches('"'))
+                .collect();
+
+            assert_eq!(offered, accepted, "{field}");
+        }
+    }
+
+    /// Given each text field that takes a fixed list of values
+    /// When an author looks it up in its table of SCHEMA_REFERENCE.md
+    /// Then the sentence "One of: ..." lists exactly the values the game accepts.
+    #[test]
+    fn the_schema_reference_lists_exactly_the_values_the_game_accepts() {
+        for (entity, field, accepted) in listed_fields() {
+            let section = reference_section(CoreEntityKind::from(&entity));
+            let prefix = format!("| `{field}` |");
+            let row = section
+                .lines()
+                .find(|line| line.starts_with(&prefix))
+                .unwrap();
+            let (_, after) = row
+                .split_once("One of: ")
+                .unwrap_or_else(|| panic!("{field} has no list of values"));
+            let sentence = after.split('.').next().unwrap_or_default();
+            let documented: Vec<&str> = code_spans(sentence)
+                .map(|value| value.trim_matches('"'))
+                .collect();
+
+            assert_eq!(documented, accepted, "{field}");
+        }
     }
 
     /// Given the world example, when an author copies it, then it uses the current package format.
