@@ -32,6 +32,17 @@ pub enum RunAt {
     MidSeason,
 }
 
+impl RunAt {
+    /// The last day whose matches and weekly reviews are over when the work runs on `today`. A season
+    /// ends before the day on the clock is played; the other runs close one.
+    pub(crate) fn last_day_played(self, today: Day) -> Day {
+        match self {
+            Self::SeasonEnd => today.add_days(-1),
+            Self::MidSeason => today,
+        }
+    }
+}
+
 /// The yearly work's record. Persistence is `game_meta.world_year_json`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -167,7 +178,7 @@ pub fn run_the_worlds_year(game: &mut Game, date: Day, season: u32, at: RunAt) {
     crate::staff_retirement::apply_staff_retirement(game, date);
     crate::ai_staff_hiring::hire_for_every_ai_club(game);
     game.last_season_rollover_on = Some(date.to_iso());
-    crate::squad_planning::plan_every_ai_squad(game);
+    crate::squad_planning::plan_every_ai_squad(game, at);
     crate::leaving_the_game::after_the_clubs_planned(game, date, season, at);
     crate::youth_intake::apply_youth_intake(game, date, season);
     crate::contracts::refresh_market_values(game);

@@ -67,7 +67,7 @@ pub(crate) fn bring_in_one(
     if is_short && let Some(youngster) = best_academy_player(game, &team.id, group, 0, books) {
         return Some(promote(game, youngster));
     }
-    if !is_short && can_wait_for_its_next_review(game, team, group, books.clubs()) {
+    if !is_short && can_wait_for_its_next_review(game, team, group, books) {
         return None;
     }
     if let Some(signed) = sign_the_first_at(game, team, &candidates, wage_for_the_floor, books) {
@@ -100,11 +100,13 @@ fn can_wait_for_its_next_review(
     game: &Game,
     team: &Team,
     group: &Position,
-    books: &ClubBooks,
+    books: &PlanningBooks,
 ) -> bool {
+    let reviewed_until = books.reviewed_until(game, &team.id);
+    let seniors = |group| seniors_in(game, team, books.clubs(), group, reviewed_until);
     is_a_computer_club_in_debt(game, team)
-        && seniors_in(game, team, books, Some(group)) >= group_floor(group)
-        && seniors_in(game, team, books, None) >= MIN_SENIOR_PLAYERS
+        && seniors(Some(group)) >= group_floor(group)
+        && seniors(None) >= MIN_SENIOR_PLAYERS
 }
 
 fn promote(game: &mut Game, index: usize) -> BroughtIn {
@@ -390,10 +392,14 @@ pub(super) fn weakest_senior(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::end_of_season::RunAt;
     use crate::squad_planning::test_fixtures::{
         academy, add_club_of_reputation, aged, found, free_agent, review_day, waiting_for, world,
     };
-    use crate::squad_planning::{apply_ai_squad_planning, plan_every_ai_squad};
+    use crate::squad_planning::{
+        apply_ai_squad_planning, plan_every_ai_squad, plan_squads_after_departures,
+    };
+    use std::collections::HashSet;
 
     /// "ai", with `keepers` senior keepers of the three it plans for and the two of the floor.
     fn club_with_keepers(keepers: usize) -> Game {
@@ -518,6 +524,59 @@ mod tests {
             [(-1, 183), (-1, 7), (-1, 6), (0, 183)].map(|(cash, days)| is_signed(cash, days)),
             [false, false, true, true]
         );
+    }
+
+    /// Given a club in debt, past its budget, with two keepers, and a free keeper who asks for more than
+    ///       the minimum
+    /// When all clubs plan together, or those that lost a player do, some days after the club's own
+    ///      review day, and one of its keepers has `days_left`
+    /// Then it signs the free keeper only if its last review of that contract is over. At a season's
+    ///      end the reviews of the day on the clock are still to come, and mid-season they are not
+    #[test]
+    fn a_club_in_debt_replaces_nobody_before_his_last_review() {
+        type Planning = fn(&mut Game, RunAt);
+        let after_departures: Planning = |game, at| {
+            plan_squads_after_departures(game, &HashSet::from(["ai".to_string()]), at);
+        };
+        let is_signed = |plan: Planning, at: RunAt, days_since_review: i64, days_left: i64| {
+            let mut game = club_with_keepers(2);
+            while game.clock.today().weekday_from_monday() != review_day() {
+                game.clock.advance_days(1);
+            }
+            game.clock.advance_days(days_since_review);
+            let own = game.players.iter_mut().find(|p| p.id == "ai_Goalkeeper1");
+            let end = game.clock.today().add_days(days_left).to_iso();
+            own.unwrap().stage_contract_end(Some(end));
+            game.players.push(free_keeper());
+            game.teams[1].wage_budget = 1_000;
+            game.teams[1].finance = -1;
+
+            plan(&mut game, at);
+
+            found(&game, "free_keeper").team_id.is_some()
+        };
+
+        for (at, days_since_review, days_left, signs) in [
+            (RunAt::SeasonEnd, 1, 5, true),
+            (RunAt::SeasonEnd, 1, 6, false),
+            (RunAt::SeasonEnd, 6, 0, true),
+            (RunAt::SeasonEnd, 6, 1, false),
+            (RunAt::SeasonEnd, 0, 0, false),
+            (RunAt::MidSeason, 0, 6, true),
+            (RunAt::MidSeason, 0, 7, false),
+            (RunAt::MidSeason, 3, 4, false),
+        ] {
+            for (planning, plan) in [
+                ("every club", plan_every_ai_squad as Planning),
+                ("after departures", after_departures),
+            ] {
+                assert_eq!(
+                    is_signed(plan, at, days_since_review, days_left),
+                    signs,
+                    "{planning}, {at:?}, {days_since_review} days after the review, {days_left} days left"
+                );
+            }
+        }
     }
 
     /// Given a gap above the squad floor, a youngster of 15, or of 16, and nobody else
@@ -769,7 +828,7 @@ mod tests {
     /// when the clubs have their last chance to sign him, then he stays in the game as a senior.
     #[test]
     fn a_match_on_the_years_last_day_does_not_cost_a_keeper_his_last_chance() {
-        use crate::end_of_season::{RunAt, run_the_worlds_year};
+        use crate::end_of_season::run_the_worlds_year;
 
         let mut game = emergency_with_another_clubs_match(domain::league::FixtureStatus::Completed);
         let keeper = game
@@ -892,7 +951,7 @@ mod tests {
             .map(|days| {
                 let mut day = game.clone();
                 day.clock.advance_days(days);
-                plan_every_ai_squad(&mut day);
+                plan_every_ai_squad(&mut day, RunAt::MidSeason);
                 let youngster = found(&day, "released");
                 assert_eq!(youngster.squad_role, SquadRole::Senior);
                 youngster.team_id.clone().unwrap()

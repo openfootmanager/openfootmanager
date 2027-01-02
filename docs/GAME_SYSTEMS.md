@@ -785,7 +785,8 @@ them, nor are its delegated renewals.
 - **Somebody cheaper takes his place** (`contracts::keeping::settle_the_last_reviews`). This is decided
   at the last weekly review before a player's contract ends, and not earlier. Until then a player whose
   ask does not fit gets no offer, and the club's squad planning counts him as there, so nobody is signed
-  for his place.
+  for his place. That holds for the planning all clubs do at a season's end too, whatever day their own
+  review falls on.
   - At the last review a player who fits the budget renews as at any club, for his ask or for the most
     that fits. Besides the players it would want anyway, the club looks at everyone whose place would be
     open without him, because several contracts can end in the same week.
