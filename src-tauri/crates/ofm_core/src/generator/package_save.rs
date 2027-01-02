@@ -290,10 +290,14 @@ fn stage<T: Serialize>(file: Pending<T>, format: FileFormat) -> Result<(), Stage
     if let Some(parent) = file.path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| not_created(e.to_string()))?;
     }
-    // Created over whatever is there, as before: a stale `.tmp` left by a crash is replaced, not
-    // a reason to refuse every later save.
-    let out =
-        std::fs::File::create(staging_path(&file.path)).map_err(|e| not_created(e.to_string()))?;
+    let staged = staging_path(&file.path);
+    let blocked = |error: std::io::Error| not_created(format!("{}: {error}", staged.display()));
+    // A stale `.tmp` left by a crash is replaced, not a reason to refuse every later save. Anything
+    // else there is refused: a package from elsewhere could hold a link to a file outside it.
+    if std::fs::symlink_metadata(&staged).is_ok_and(|there| there.is_file()) {
+        std::fs::remove_file(&staged).map_err(blocked)?;
+    }
+    let out = std::fs::File::create_new(&staged).map_err(blocked)?;
     let mut out = std::io::BufWriter::new(out);
     match format {
         FileFormat::Yaml => {
@@ -1165,40 +1169,76 @@ mod tests {
         assert!(!staged_manifest, "the staged manifest is removed");
     }
 
-    /// Given a package whose staging file for the clubs is a device that accepts the create but
-    ///       fails every write, as a full disk does (so the file exists when the write fails)
-    /// When the package is saved
-    /// Then the save fails, the half-created staging file is removed, no staged manifest is left, and
-    ///      the clubs file and the manifest are unchanged
-    #[cfg(unix)]
+    /// What a file holds when its write fails halfway, as on a full disk, or goes through.
+    struct Written {
+        whole: bool,
+    }
+
+    impl Serialize for Written {
+        fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            use serde::ser::{Error, SerializeMap};
+            let mut map = serializer.serialize_map(None)?;
+            map.serialize_entry("schema", "team")?;
+            if !self.whole {
+                return Err(S::Error::custom("the disk is full"));
+            }
+            map.end()
+        }
+    }
+
+    /// Given two files to write, the second of which fails once its staging file exists
+    /// When they are written as a set, in either format
+    /// Then the write fails, no staging file is left, and both files are unchanged
     #[test]
     fn a_staging_file_that_fails_mid_write_is_removed() {
-        if !Path::new("/dev/full").exists() {
-            return;
+        for format in [FileFormat::Json, FileFormat::Yaml] {
+            let dir = package_dir(&[("a.json", "a"), ("b.json", "b")]);
+            let pending =
+                Vec::from(
+                    [("a.json", true), ("b.json", false)].map(|(file, whole)| Pending {
+                        path: dir.join(file),
+                        contents: Written { whole },
+                    }),
+                );
+
+            let result = write_all(pending, format);
+            let left: Vec<_> = ["a.json.tmp", "b.json.tmp"]
+                .into_iter()
+                .filter(|file| dir.join(file).exists())
+                .collect();
+            let files = ["a.json", "b.json"].map(|file| std::fs::read_to_string(dir.join(file)));
+            std::fs::remove_dir_all(&dir).ok();
+
+            assert!(result.unwrap_err().contains("the disk is full"));
+            assert_eq!(left, Vec::<&str>::new());
+            assert_eq!(files.map(Result::unwrap), ["a", "b"]);
         }
+    }
+
+    /// Given a package holding a link to a file outside it, where the clubs file is staged
+    /// When the package is saved
+    /// Then the save fails, and the file outside is as it was
+    #[cfg(unix)]
+    #[test]
+    fn a_save_never_writes_through_a_link() {
+        let outside = package_dir(&[("notes.txt", "mine")]);
         let dir = package_dir(&[
             ("package.json", MANIFEST),
             ("teams/teams.json", &team_file(&["fc-a"])),
         ]);
-        let staging = dir.join("teams").join("teams.json.tmp");
-        std::os::unix::fs::symlink("/dev/full", &staging).expect("a full disk stood in");
-        let teams_before = std::fs::read(dir.join("teams").join("teams.json")).expect("readable");
+        let notes = outside.join("notes.txt");
+        std::os::unix::fs::symlink(&notes, dir.join("teams/teams.json.tmp")).expect("linked");
         let package = edited(&dir, |package| {
             package.meta.as_mut().expect("meta sent").name = "Renamed".to_string()
         });
 
         let result = save_package_files(&dir, &package);
-        let staging_left = std::fs::symlink_metadata(&staging).is_ok();
-        let staged_manifest = dir.join("package.json.tmp").exists();
-        let manifest = std::fs::read_to_string(dir.join("package.json")).expect("readable");
-        let teams_after = std::fs::read(dir.join("teams").join("teams.json")).expect("readable");
+        let notes = std::fs::read_to_string(notes);
         std::fs::remove_dir_all(&dir).ok();
+        std::fs::remove_dir_all(&outside).ok();
 
-        assert!(result.is_err(), "the save reports the failed write");
-        assert!(!staging_left, "the half-written staging file is removed");
-        assert!(!staged_manifest, "the staged manifest is removed");
-        assert_eq!(manifest, MANIFEST);
-        assert_eq!(teams_after, teams_before);
+        assert!(result.is_err(), "the save reports the link");
+        assert_eq!(notes.unwrap(), "mine");
     }
 
     /// Given a staging path that already holds something this save did not make and cannot
