@@ -511,8 +511,8 @@ The `/sim-lab` page builds synthetic teams to tune the match engine without a lo
 ```
 MainMenu → Create Manager → Choose World → Choose Team → Dashboard
     │              │               │              │
-    │         form input     generate_world   choose_team
-    │                        or load JSON      command
+    │         form input     start_new_game   select_team
+    │                        command           command
     │                             │              │
     │                        ┌────┴────┐    ┌────┴────┐
     │                        │Generator│    │  Game   │
