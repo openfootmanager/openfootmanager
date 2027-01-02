@@ -94,6 +94,8 @@ const MIN_FREE_AGENTS_PER_CLUB: usize = 2;
 /// See the module comment.
 const MAX_CLUBS_BELOW_ZERO: usize = 16;
 
+const SEASONS: usize = 20;
+
 /// One world after its twenty seasons.
 struct Settled {
     seed: u64,
@@ -129,13 +131,23 @@ impl Settled {
 }
 
 /// The worlds that end their last season with too many computer clubs below zero, as a line for each.
+/// A world without a count for every season is named too: its last count is not the end it stands for.
 fn worlds_deep_in_debt(worlds: &[Settled]) -> Vec<String> {
     worlds
         .iter()
-        .filter_map(|world| Some((world.seed, *world.clubs_below_zero.last()?)))
-        .filter(|(_, below_zero)| *below_zero > MAX_CLUBS_BELOW_ZERO)
-        .map(|(seed, below_zero)| {
-            format!("seed {seed}: {below_zero} clubs (at most {MAX_CLUBS_BELOW_ZERO})")
+        .filter_map(|world| {
+            let seed = world.seed;
+            match world.clubs_below_zero[..] {
+                [.., at_the_end] if world.clubs_below_zero.len() == SEASONS => {
+                    (at_the_end > MAX_CLUBS_BELOW_ZERO).then(|| {
+                        format!("seed {seed}: {at_the_end} clubs (at most {MAX_CLUBS_BELOW_ZERO})")
+                    })
+                }
+                _ => Some(format!(
+                    "seed {seed}: clubs in debt counted in {} of {SEASONS} seasons",
+                    world.clubs_below_zero.len()
+                )),
+            }
         })
         .collect()
 }
@@ -197,7 +209,8 @@ fn settle(seed: u64) -> Settled {
     let mut game = WorldSpec::shipped(seed).build().expect("the world builds");
     eprintln!("seed {seed} opening: {:?}", distribution_report(&game));
     let mut logs = (DistributionLog::default(), DebtLog::default());
-    run_seasons(&mut game, RunOptions::seasons(20), &mut logs).expect("the seasons play");
+    run_seasons(&mut game, RunOptions::seasons(SEASONS as u32), &mut logs)
+        .expect("the seasons play");
     let (distribution, debt) = logs;
 
     let world = Settled {
@@ -343,12 +356,15 @@ mod gate {
         }
     }
 
-    fn world_with_clubs_below_zero(seed: u64, clubs_below_zero: &[usize]) -> Settled {
+    /// A world that had no club in debt until its last seasons, which ended with `last_seasons`.
+    fn world_with_clubs_below_zero(seed: u64, last_seasons: &[usize]) -> Settled {
+        let mut clubs_below_zero = vec![0; SEASONS - last_seasons.len()];
+        clubs_below_zero.extend(last_seasons);
         Settled {
             seed,
             clubs: 440,
             after_each_season: Vec::new(),
-            clubs_below_zero: clubs_below_zero.to_vec(),
+            clubs_below_zero,
         }
     }
 
@@ -379,6 +395,25 @@ mod gate {
         assert_eq!(
             worlds_deep_in_debt(&worlds),
             ["seed 1: 17 clubs (at most 16)"]
+        );
+    }
+
+    /// Given a world whose debts were never counted and one counted for nineteen seasons of twenty,
+    /// When their debts are checked,
+    /// Then both are named: nothing shows how they ended.
+    #[test]
+    fn a_world_without_a_count_for_every_season_is_named() {
+        let mut never_counted = world_with_clubs_below_zero(1, &[]);
+        never_counted.clubs_below_zero.clear();
+        let mut stopped_early = world_with_clubs_below_zero(2, &[]);
+        stopped_early.clubs_below_zero.pop();
+
+        assert_eq!(
+            worlds_deep_in_debt(&[never_counted, stopped_early]),
+            [
+                "seed 1: clubs in debt counted in 0 of 20 seasons",
+                "seed 2: clubs in debt counted in 19 of 20 seasons",
+            ]
         );
     }
 
