@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { collectOrphanKeys } from "./i18nTestHelpers";
+import { collectBlankKeys, collectOrphanKeys } from "./i18nTestHelpers";
 
 /**
  * The locale-fixture assertion in `localeCoverage.test.ts` passes whenever the
@@ -46,5 +46,14 @@ describe("collectOrphanKeys", () => {
     const en = { menu: { save: "Save", load: "Load" } };
 
     expect(collectOrphanKeys(en, { menu: { save: "Speichern" } })).toEqual([]);
+  });
+});
+
+describe("collectBlankKeys", () => {
+  /** Given an empty text, one of only spaces and a real one, when read, then the first two are named. */
+  it("names the texts that are empty or only spaces, at any depth", () => {
+    const locale = { title: "", menu: { save: "Save", deeper: { load: "   " } } };
+
+    expect(collectBlankKeys(locale)).toEqual(["title", "menu.deeper.load"]);
   });
 });
