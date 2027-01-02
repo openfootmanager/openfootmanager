@@ -985,6 +985,67 @@ pub(crate) fn home_mod(side: Side, config: &MatchConfig) -> f64 {
 pub(crate) const BOOKED_CARD_FACTOR: f64 = 0.2;
 
 #[cfg(test)]
+mod duel_strength_tests {
+    use super::PlayerSnap;
+
+    type Skill = (&'static str, for<'a> fn(&mut PlayerSnap<'a>));
+    const SKILLS: [Skill; 13] = [
+        ("pace", |one| one.pace = 40),
+        ("agility", |one| one.agility = 40),
+        ("passing", |one| one.passing = 40),
+        ("tackling", |one| one.tackling = 40),
+        ("dribbling", |one| one.dribbling = 40),
+        ("defending", |one| one.defending = 40),
+        ("positioning", |one| one.positioning = 40),
+        ("vision", |one| one.vision = 40),
+        ("decisions", |one| one.decisions = 40),
+        ("composure", |one| one.composure = 40),
+        ("teamwork", |one| one.teamwork = 40),
+        ("aerial", |one| one.aerial = 40),
+        ("stamina", |one| one.stamina = 40),
+    ];
+
+    /// The skills that count, each found by giving it to a player who has nothing else.
+    fn read_by(strength: for<'a> fn(&PlayerSnap<'a>) -> f64) -> Vec<&'static str> {
+        let mut read = Vec::new();
+        for (name, learn) in SKILLS {
+            let mut player = PlayerSnap::nobody();
+            learn(&mut player);
+            let worth = strength(&player);
+            if worth != 0.0 {
+                // A quarter of 40, to the fourth power: each skill weighs the same.
+                assert_eq!(worth, 10_000.0, "{name}");
+                read.push(name);
+            }
+        }
+        read
+    }
+
+    /// Given a player with a single skill,
+    /// When his strength in each duel is read,
+    /// Then only that duel's own four skills count, and each as much as the others.
+    #[test]
+    fn each_duel_reads_its_own_four_skills() {
+        assert_eq!(
+            read_by(|one| one.midfield_duel_on_the_ball()),
+            ["passing", "dribbling", "vision", "teamwork"]
+        );
+        assert_eq!(
+            read_by(|one| one.midfield_duel_off_the_ball()),
+            ["tackling", "positioning", "decisions", "teamwork"]
+        );
+        assert_eq!(
+            read_by(|one| one.final_third_duel_on_the_ball()),
+            ["pace", "agility", "dribbling", "composure"]
+        );
+        assert_eq!(
+            read_by(|one| one.final_third_duel_off_the_ball()),
+            ["tackling", "defending", "positioning", "aerial"]
+        );
+    }
+}
+
+#[cfg(test)]
 mod phase_modifier_tests {
     /// Given every role and the phases its position is consulted on,
     /// When the modifiers the engine can actually apply are collected,
