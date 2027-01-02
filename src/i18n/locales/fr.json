@@ -845,7 +845,7 @@
   },
   "tactics": {
     "injuredStarters": {
-      "notice": "Blessés mais toujours dans votre composition enregistrée : {{injured}}. Jouent à leur place : {{replacements}}.",
+      "notice": "Toujours dans votre composition enregistrée malgré une blessure : {{injured}}. En remplacement : {{replacements}}.",
       "keepLineup": "Garder cette composition"
     },
     "formationStyle": "Formation & style",

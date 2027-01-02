@@ -845,7 +845,7 @@
   },
   "tactics": {
     "injuredStarters": {
-      "notice": "Lesionados que siguen en tu alineación guardada: {{injured}}. Juegan en su lugar: {{replacements}}.",
+      "notice": "Aún en tu alineación guardada, pero de baja por lesión: {{injured}}. En su lugar: {{replacements}}.",
       "keepLineup": "Mantener esta alineación"
     },
     "formationStyle": "Formación y Estilo",

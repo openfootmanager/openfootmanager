@@ -43,6 +43,12 @@ export default function InjuredStartersNotice({
     if (document.activeElement === document.body) next.focus();
   }, [answer, injuredCover]);
 
+  // A notice that comes up later is about another injury, which the earlier "saved" says nothing of.
+  const isShown = injuredCover !== null;
+  useEffect(() => {
+    if (isShown) setAnswer((last) => (last === "saved" ? null : last));
+  }, [isShown]);
+
   const names = (players: InjuredStartersCover["injured"]) =>
     players.map((player) => player.match_name).join(", ");
   const saved = answer === "saved" ? t("tactics.tacticSaved") : "";

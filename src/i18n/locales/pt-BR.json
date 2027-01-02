@@ -845,7 +845,7 @@
   },
   "tactics": {
     "injuredStarters": {
-      "notice": "Lesionados, mas ainda na escalação salva: {{injured}}. Jogam no lugar: {{replacements}}.",
+      "notice": "Ainda na escalação salva, mas fora por lesão: {{injured}}. Em substituição: {{replacements}}.",
       "keepLineup": "Manter esta escalação"
     },
     "formationStyle": "Formação & Estilo",

@@ -845,7 +845,7 @@
   },
   "tactics": {
     "injuredStarters": {
-      "notice": "Verletzt, aber noch in deiner gespeicherten Aufstellung: {{injured}}. Stattdessen spielt: {{replacements}}.",
+      "notice": "Verletzt, aber noch in deiner gespeicherten Aufstellung: {{injured}}. Als Ersatz: {{replacements}}.",
       "keepLineup": "Aufstellung übernehmen"
     },
     "formationStyle": "Formation & Stil",

@@ -845,7 +845,7 @@
   },
   "tactics": {
     "injuredStarters": {
-      "notice": "Травмированы, но всё ещё в сохранённом составе: {{injured}}. Вместо них играют: {{replacements}}.",
+      "notice": "Всё ещё в сохранённом составе, несмотря на травму: {{injured}}. Замена: {{replacements}}.",
       "keepLineup": "Оставить этот состав"
     },
     "formationStyle": "Схема и стиль",
