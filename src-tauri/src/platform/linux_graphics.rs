@@ -15,6 +15,10 @@
 //! `__NV_DISABLE_EXPLICIT_SYNC=1` fixes the same crash while keeping the DMABuf renderer — one
 //! rung cheaper on Tauri's ladder of workarounds, and the one this now prefers.
 //!
+//! WebKitGTK 2.54.2 fixed that crash itself (<https://bugs.webkit.org/show_bug.cgi?id=324551>), so
+//! from there on Wayland needs no workaround. Older versions still do, and the AppImage brings its
+//! own older WebKitGTK.
+//!
 //! Full measurements, including the options that turned out to be dead ends, are in
 //! `docs/LINUX_GRAPHICS.md`.
 
@@ -44,7 +48,7 @@ enum GpuProfile {
 /// different policies on different hardware, and because the policy is what the tests assert on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Policy {
-    /// Touch nothing. Correct on AMD and Intel, where the DMABuf renderer works.
+    /// Touch nothing. Correct wherever the DMABuf renderer works as it is.
     Nothing,
     /// Keep the DMABuf renderer, but disable NVIDIA's explicit sync. Accelerated and stable.
     NvidiaExplicitSyncOff,
@@ -58,11 +62,19 @@ enum Policy {
 struct GraphicsEnvironment {
     /// DRM driver names, e.g. `["nvidia", "i915"]`.
     gpu_drivers: Vec<String>,
-    /// How many launches in a row failed to survive startup. See [`startup_state_path`].
+    /// The WebKitGTK loaded at runtime, which is the player's own except in the AppImage.
+    webkit: Option<(u32, u32, u32)>,
+    wayland: bool,
+    /// Failed launches on record: those in a row on this setting, and those that ruled out the
+    /// ones before it. See [`startup_state_path`].
     consecutive_failures: u32,
 }
 
-/// Failed launches tolerated before giving up on the accelerated path.
+/// The first WebKitGTK that starts on NVIDIA under Wayland with explicit sync left on.
+const WEBKIT_WITH_NVIDIA_WAYLAND_FIX: (u32, u32, u32) = (2, 54, 2);
+
+/// Failed launches tolerated before giving up on a setting and trying the next in
+/// [`GraphicsEnvironment::settings_to_try`].
 ///
 /// A count rather than a flag, because a single failure is not good evidence. The process can die
 /// young for reasons that have nothing to do with rendering — the user closing a mistakenly
@@ -75,9 +87,70 @@ struct GraphicsEnvironment {
 const ESCALATE_AFTER: u32 = 2;
 
 impl GraphicsEnvironment {
+    fn detect() -> Self {
+        let mut env = Self {
+            gpu_drivers: detect_gpu_drivers(),
+            webkit: tauri::webview_version()
+                .ok()
+                .and_then(|version| parse_webkit_version(&version)),
+            wayland: opens_on_wayland(
+                std::env::var_os("WAYLAND_DISPLAY").is_some_and(|display| !display.is_empty()),
+                std::env::var("GDK_BACKEND").ok().as_deref(),
+            ),
+            consecutive_failures: 0,
+        };
+        env.consecutive_failures = read_consecutive_failures(env.settings_to_try());
+        env
+    }
+
     fn has_nvidia(&self) -> bool {
         self.gpu_drivers.iter().any(|driver| driver == "nvidia")
     }
+
+    /// What `auto` tries on this machine, best first. The last one always starts.
+    fn settings_to_try(&self) -> &'static [Policy] {
+        let webkit_copes_with_nvidia =
+            self.wayland && self.webkit >= Some(WEBKIT_WITH_NVIDIA_WAYLAND_FIX);
+        if !self.has_nvidia() {
+            &[Policy::Nothing, Policy::DisableDmabuf]
+        } else if webkit_copes_with_nvidia {
+            &[
+                Policy::Nothing,
+                Policy::NvidiaExplicitSyncOff,
+                Policy::DisableDmabuf,
+            ]
+        } else {
+            &[Policy::NvidiaExplicitSyncOff, Policy::DisableDmabuf]
+        }
+    }
+
+    /// How many settings repeated failures have ruled out.
+    fn settings_ruled_out(&self) -> u32 {
+        let last = self.settings_to_try().len() as u32 - 1;
+        (self.consecutive_failures / ESCALATE_AFTER).min(last)
+    }
+
+    /// The failures to keep on record once this launch has survived. Those that ruled out an
+    /// earlier setting stay: forgetting them would send the next launch back to a setting that
+    /// crashes here.
+    fn failures_once_alive(&self) -> u32 {
+        self.settings_ruled_out() * ESCALATE_AFTER
+    }
+}
+
+/// Whether GTK will open its window on Wayland. `backend` is `GDK_BACKEND`, a list in order of
+/// preference.
+fn opens_on_wayland(has_wayland_display: bool, backend: Option<&str>) -> bool {
+    let preferred = backend
+        .and_then(|list| list.split(',').next())
+        .map(str::trim)
+        .unwrap_or_default();
+    has_wayland_display && matches!(preferred, "" | "*" | "wayland")
+}
+
+fn parse_webkit_version(raw: &str) -> Option<(u32, u32, u32)> {
+    let mut parts = raw.split('.').map(|part| part.parse().ok());
+    Some((parts.next()??, parts.next()??, parts.next()??))
 }
 
 impl GpuProfile {
@@ -97,11 +170,9 @@ fn policy_for(profile: GpuProfile, env: &GraphicsEnvironment) -> Policy {
     match profile {
         GpuProfile::Off => Policy::Nothing,
         GpuProfile::Safe => Policy::DisableDmabuf,
-        // Repeated failures to survive startup are evidence the accelerated path does not work
-        // here, whatever the hardware claims. Drop to the configuration that always starts.
-        GpuProfile::Auto if env.consecutive_failures >= ESCALATE_AFTER => Policy::DisableDmabuf,
-        GpuProfile::Auto if env.has_nvidia() => Policy::NvidiaExplicitSyncOff,
-        GpuProfile::Auto => Policy::Nothing,
+        // Repeated failures to survive startup are evidence a setting does not work here, whatever
+        // the hardware claims.
+        GpuProfile::Auto => env.settings_to_try()[env.settings_ruled_out() as usize],
     }
 }
 
@@ -203,8 +274,8 @@ fn startup_state_path() -> Option<PathBuf> {
     Some(base.join("openfootmanager").join("startup-failures"))
 }
 
-/// The file's contents: the app version that recorded the failures, the pid that wrote them, and
-/// the count.
+/// The file's contents: the app version that recorded the failures, the pid that wrote them, the
+/// count, and the settings it counts through.
 ///
 /// Stamping the version is what stops an escalation being permanent. Once the counter reaches
 /// the threshold the fallback is chosen, and the fallback deliberately never touches the counter
@@ -220,28 +291,46 @@ fn startup_state_path() -> Option<PathBuf> {
 /// record apart from another instance's. Comparing contents alone is not enough: two launches
 /// started together write byte-identical text, so a survivor would happily delete the record left
 /// by the one that actually crashed — erasing the very evidence the fallback depends on.
-fn format_state(failures: u32) -> String {
+///
+/// The settings are there because the count only means something against them. A player who moves
+/// from Wayland to X11, or whose WebKitGTK is updated, gets another list, on which the same count
+/// would rule out a setting that never failed.
+fn format_state(failures: u32, settings: &[Policy]) -> String {
     format!(
-        "{} {} {}",
+        "{} {} {} {}",
         env!("CARGO_PKG_VERSION"),
         std::process::id(),
-        failures
+        failures,
+        list_of(settings),
     )
 }
 
-fn parse_state(raw: &str) -> u32 {
+/// One word, so it stays a single field of the file.
+fn list_of(settings: &[Policy]) -> String {
+    let names: Vec<_> = settings
+        .iter()
+        .map(|policy| format!("{policy:?}"))
+        .collect();
+    names.join(",")
+}
+
+fn parse_state(raw: &str, settings: &[Policy]) -> u32 {
     let mut parts = raw.split_whitespace();
-    match (parts.next(), parts.next(), parts.next()) {
-        // Written by a different version: the verdict was about different code, so start over.
-        (Some(env!("CARGO_PKG_VERSION")), Some(_pid), Some(count)) => count.parse().unwrap_or(0),
+    match (parts.next(), parts.next(), parts.next(), parts.next()) {
+        // Written by a different version, or about other settings: start over.
+        (Some(env!("CARGO_PKG_VERSION")), Some(_pid), Some(count), Some(counted))
+            if counted == list_of(settings) =>
+        {
+            count.parse().unwrap_or(0)
+        }
         _ => 0,
     }
 }
 
-fn read_consecutive_failures() -> u32 {
+fn read_consecutive_failures(settings: &[Policy]) -> u32 {
     startup_state_path()
         .and_then(|path| std::fs::read_to_string(path).ok())
-        .map(|raw| parse_state(&raw))
+        .map(|raw| parse_state(&raw, settings))
         .unwrap_or(0)
 }
 
@@ -252,9 +341,46 @@ fn read_consecutive_failures() -> u32 {
 /// inside the window costs one increment, which the next successful launch clears.
 const STARTUP_GRACE: std::time::Duration = std::time::Duration::from_secs(8);
 
+/// What a launch that might not start leaves in the state file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct StartupRecord {
+    /// Written up front, counting this launch as failed.
+    if_it_dies: String,
+    /// Replaces it once the launch has survived. `None` clears the file.
+    once_alive: Option<String>,
+}
+
+impl StartupRecord {
+    fn of(env: &GraphicsEnvironment) -> Self {
+        let kept = env.failures_once_alive();
+        let settings = env.settings_to_try();
+        Self {
+            // Saturating because the player can edit the file.
+            if_it_dies: format_state(env.consecutive_failures.saturating_add(1), settings),
+            once_alive: (kept > 0).then(|| format_state(kept, settings)),
+        }
+    }
+
+    /// Take the failure back. Only our own record: if another instance has written since, the file
+    /// is now its attempt to account for, and changing it would hide a crash that really happened.
+    fn settle(&self, path: &std::path::Path) {
+        let ours = std::fs::read_to_string(path).is_ok_and(|current| current == self.if_it_dies);
+        if !ours {
+            return;
+        }
+        let settled = match &self.once_alive {
+            Some(kept) => std::fs::write(path, kept),
+            None => std::fs::remove_file(path),
+        };
+        if let Err(error) = settled {
+            log::warn!("Could not update {}: {error}", path.display());
+        }
+    }
+}
+
 /// Exactly what this launch wrote to the state file, or `None` if it wrote nothing.
 ///
-/// `watch_startup` clears the counter only when the file still holds this — a cheap ownership
+/// `watch_startup` takes the failure back only when the file still holds this — a cheap ownership
 /// check, made meaningful by the pid in [`format_state`].
 ///
 /// This is not a lock, and the read-modify-write is still not atomic: two launches racing can both
@@ -269,11 +395,11 @@ const STARTUP_GRACE: std::time::Duration = std::time::Duration::from_secs(8);
 /// single-player desktop game that is launched once at a time. Until then a dropped increment costs
 /// one extra launch on the fast path and nothing else, which is cheaper than the machinery to
 /// prevent it.
-static WROTE: OnceLock<String> = OnceLock::new();
+static WROTE: OnceLock<StartupRecord> = OnceLock::new();
 
 /// The record this launch will write, decided by `configure_graphics` and held back until
 /// `record_startup_attempt`. Empty for a launch that tracks nothing.
-static PENDING: OnceLock<String> = OnceLock::new();
+static PENDING: OnceLock<StartupRecord> = OnceLock::new();
 
 /// Apply the rendering policy for this machine.
 ///
@@ -289,10 +415,7 @@ pub fn configure_graphics(headless: bool) {
     let raw = std::env::var("OFM_GPU_PROFILE").unwrap_or_default();
     let profile = GpuProfile::parse(&raw);
 
-    let env = GraphicsEnvironment {
-        gpu_drivers: detect_gpu_drivers(),
-        consecutive_failures: read_consecutive_failures(),
-    };
+    let env = GraphicsEnvironment::detect();
 
     let policy = policy_for(profile, &env);
     // `var_os`, not `var`: a variable set to a non-UTF-8 value is still set, and overriding it
@@ -305,16 +428,18 @@ pub fn configure_graphics(headless: bool) {
     let tracking = tracks_this_launch(headless, profile, policy);
 
     let mut decision = format!(
-        "Linux graphics: profile={profile:?} policy={policy:?} gpus={:?} (OFM_GPU_PROFILE={}), set {to_set:?}",
+        "Linux graphics: profile={profile:?} policy={policy:?} gpus={:?} webkit={:?} wayland={} (OFM_GPU_PROFILE={}), set {to_set:?}",
         env.gpu_drivers,
+        env.webkit,
+        env.wayland,
         if raw.is_empty() { "<unset>" } else { &raw },
     );
-    if policy == Policy::DisableDmabuf && profile == GpuProfile::Auto {
+    if profile == GpuProfile::Auto && env.settings_ruled_out() > 0 {
         decision.push_str(&format!(
-            " — {} launches in a row failed to survive startup, so the conservative path was \
+            " — earlier launches failed to survive startup with {}, so a more careful setting was \
              chosen. It will retry by itself after the next update, or delete {} to retry now; \
              see docs/LINUX_GRAPHICS.md",
-            env.consecutive_failures,
+            list_of(&env.settings_to_try()[..env.settings_ruled_out() as usize]),
             startup_state_path()
                 .map(|p| p.display().to_string())
                 .unwrap_or_else(|| "the startup-failures file".to_owned()),
@@ -323,11 +448,8 @@ pub fn configure_graphics(headless: bool) {
     let _ = DECISION.set(decision);
 
     if tracking {
-        // Saturating is defence in depth rather than a live fix: any count at or above
-        // ESCALATE_AFTER resolves to the fallback, which is not tracked, so only 0 and 1 can
-        // reach here today. It costs nothing and survives someone raising the threshold.
         // `configure_graphics` runs once per process; if it ever ran twice the first record wins.
-        PENDING.get_or_init(|| format_state(env.consecutive_failures.saturating_add(1)));
+        PENDING.get_or_init(|| StartupRecord::of(&env));
     }
 }
 
@@ -341,7 +463,7 @@ pub fn configure_graphics(headless: bool) {
 /// (Tauri builds the plugins before it creates the windows, so a plugin's setup is the place; see
 /// `platform::startup_attempt_plugin`).
 pub fn record_startup_attempt() {
-    let Some(contents) = PENDING.get() else {
+    let Some(record) = PENDING.get() else {
         return;
     };
     let Some(path) = startup_state_path() else {
@@ -350,8 +472,8 @@ pub fn record_startup_attempt() {
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    if std::fs::write(&path, contents).is_ok() {
-        WROTE.get_or_init(|| contents.clone());
+    if std::fs::write(&path, &record.if_it_dies).is_ok() {
+        WROTE.get_or_init(|| record.clone());
     }
 }
 
@@ -377,14 +499,7 @@ pub fn watch_startup() {
 
     std::thread::spawn(move || {
         std::thread::sleep(STARTUP_GRACE);
-        // Clear only our own record. If another instance has written since, the file is now its
-        // attempt to account for, and deleting it would hide a crash that really happened.
-        match std::fs::read_to_string(&path) {
-            Ok(current) if current == ours => {
-                let _ = std::fs::remove_file(&path);
-            }
-            _ => {}
-        }
+        ours.settle(&path);
     });
 }
 
@@ -414,6 +529,7 @@ mod tests {
             .plugin(crate::platform::startup_attempt_plugin())
             .build(tauri::test::mock_context(tauri::test::noop_assets()))
             .expect("a mock app");
+        let expected = format_state(1, GraphicsEnvironment::detect().settings_to_try());
         let written_by_recording = std::fs::read_to_string(&record).ok();
 
         match previous {
@@ -429,7 +545,7 @@ mod tests {
             !written_by_configuring,
             "configuring the graphics must not record an attempt"
         );
-        assert_eq!(written_by_recording, Some(format_state(1)));
+        assert_eq!(written_by_recording, Some(expected));
     }
 
     /// Given a headless run on a machine whose policy would otherwise track the launch
@@ -446,6 +562,24 @@ mod tests {
         ));
     }
 
+    const TWO_SETTINGS: &[Policy] = &[Policy::NvidiaExplicitSyncOff, Policy::DisableDmabuf];
+
+    /// Given a machine on Wayland where two launches failed with nothing set,
+    /// When the player moves to X11, where the first setting is another one,
+    /// Then those failures no longer count; back on Wayland they still do.
+    #[test]
+    fn failures_count_only_against_the_settings_they_were_about() {
+        let wayland = nvidia_on_wayland((2, 54, 2));
+        let x11 = GraphicsEnvironment {
+            wayland: false,
+            ..wayland.clone()
+        };
+        let on_file = format_state(2, wayland.settings_to_try());
+
+        assert_eq!(parse_state(&on_file, x11.settings_to_try()), 0);
+        assert_eq!(parse_state(&on_file, wayland.settings_to_try()), 2);
+    }
+
     fn nothing_set(_: &str) -> bool {
         false
     }
@@ -453,7 +587,15 @@ mod tests {
     fn env_with(drivers: &[&str]) -> GraphicsEnvironment {
         GraphicsEnvironment {
             gpu_drivers: drivers.iter().map(|d| (*d).to_owned()).collect(),
-            consecutive_failures: 0,
+            ..GraphicsEnvironment::default()
+        }
+    }
+
+    fn nvidia_on_wayland(webkit: (u32, u32, u32)) -> GraphicsEnvironment {
+        GraphicsEnvironment {
+            webkit: Some(webkit),
+            wayland: true,
+            ..env_with(&["i915", "nvidia"])
         }
     }
 
@@ -474,22 +616,182 @@ mod tests {
     /// the real filesystem and process environment. It pins the *decision sequence*, so a change
     /// to when the counter is written could drift from this model and still pass. Keep the two in
     /// step by hand.
-    fn replay(launches: usize, survives: impl Fn(Policy) -> bool) -> Vec<Policy> {
-        let mut failures = 0;
+    fn replay(
+        mut env: GraphicsEnvironment,
+        launches: usize,
+        survives: impl Fn(Policy) -> bool,
+    ) -> Vec<Policy> {
         let mut chosen = Vec::new();
         for _ in 0..launches {
-            let env = env_failing(&["nvidia"], failures);
             let policy = policy_for(GpuProfile::Auto, &env);
-            let tracking = should_track_startup(GpuProfile::Auto, policy);
-            if tracking {
-                failures += 1; // written up front, before the webview exists
-            }
-            if survives(policy) && tracking {
-                failures = 0; // the launch lived; take the increment back
+            if should_track_startup(GpuProfile::Auto, policy) {
+                env.consecutive_failures = if survives(policy) {
+                    env.failures_once_alive()
+                } else {
+                    env.consecutive_failures + 1
+                };
             }
             chosen.push(policy);
         }
         chosen
+    }
+
+    /// Given an NVIDIA card on Wayland and a WebKitGTK that has the fix,
+    /// When the game starts,
+    /// Then it sets nothing.
+    #[test]
+    fn a_fixed_webkit_needs_no_workaround_on_wayland() {
+        for webkit in [(2, 54, 2), (2, 54, 10), (2, 100, 0), (3, 0, 0)] {
+            assert!(
+                vars_to_set(GpuProfile::Auto, &nvidia_on_wayland(webkit), nothing_set).is_empty(),
+                "{webkit:?}"
+            );
+        }
+    }
+
+    /// Given an NVIDIA card on Wayland and a WebKitGTK from before the fix, such as the
+    /// AppImage's own,
+    /// When the game starts,
+    /// Then it turns explicit sync off.
+    #[test]
+    fn an_older_webkit_keeps_the_workaround_on_wayland() {
+        for webkit in [(2, 9, 9), (2, 50, 4), (2, 52, 6), (2, 54, 1)] {
+            assert_eq!(
+                policy_for(GpuProfile::Auto, &nvidia_on_wayland(webkit)),
+                Policy::NvidiaExplicitSyncOff,
+                "{webkit:?}"
+            );
+        }
+    }
+
+    /// Given an NVIDIA card under X11, which the fix does not touch,
+    /// When the game starts with a WebKitGTK that has it,
+    /// Then it keeps the workaround it always had there.
+    #[test]
+    fn a_fixed_webkit_keeps_the_workaround_on_x11() {
+        let env = GraphicsEnvironment {
+            wayland: false,
+            ..nvidia_on_wayland((2, 54, 2))
+        };
+        assert_eq!(
+            policy_for(GpuProfile::Auto, &env),
+            Policy::NvidiaExplicitSyncOff
+        );
+    }
+
+    /// Given an NVIDIA card on Wayland and a WebKitGTK whose version cannot be read,
+    /// When the game starts,
+    /// Then it keeps the workaround.
+    #[test]
+    fn an_unknown_webkit_keeps_the_workaround() {
+        let env = GraphicsEnvironment {
+            webkit: None,
+            ..nvidia_on_wayland((2, 54, 2))
+        };
+        assert_eq!(
+            policy_for(GpuProfile::Auto, &env),
+            Policy::NvidiaExplicitSyncOff
+        );
+    }
+
+    /// Given a machine that crashes without the workaround although its WebKitGTK has the fix,
+    /// When the game is started again and again,
+    /// Then the third launch turns explicit sync off, and every later one does too.
+    #[test]
+    fn a_machine_the_fix_does_not_help_settles_on_the_workaround() {
+        let chosen = replay(nvidia_on_wayland((2, 54, 2)), 6, |policy| {
+            policy == Policy::NvidiaExplicitSyncOff
+        });
+        assert_eq!(chosen[..2], [Policy::Nothing; 2]);
+        assert_eq!(chosen[2..], [Policy::NvidiaExplicitSyncOff; 4]);
+    }
+
+    /// Given a machine where only the slow path starts,
+    /// When the game is started again and again,
+    /// Then it tries each faster setting twice and stays on the slow path.
+    #[test]
+    fn a_machine_nothing_else_helps_settles_on_the_slow_path() {
+        let chosen = replay(nvidia_on_wayland((2, 54, 2)), 6, |policy| {
+            policy == Policy::DisableDmabuf
+        });
+        assert_eq!(chosen[..2], [Policy::Nothing; 2]);
+        assert_eq!(chosen[2..4], [Policy::NvidiaExplicitSyncOff; 2]);
+        assert_eq!(chosen[4..], [Policy::DisableDmabuf; 2]);
+    }
+
+    fn settled(env: &GraphicsEnvironment, on_file: Option<&str>) -> Option<String> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("startup-failures");
+        let record = StartupRecord::of(env);
+        std::fs::write(&path, on_file.unwrap_or(&record.if_it_dies)).unwrap();
+        record.settle(&path);
+        std::fs::read_to_string(&path).ok()
+    }
+
+    /// Given a launch on the first setting after one failure,
+    /// When it survives,
+    /// Then no failure stays on file.
+    #[test]
+    fn surviving_on_the_first_setting_clears_the_file() {
+        assert_eq!(settled(&env_failing(&["nvidia"], 1), None), None);
+    }
+
+    /// Given a launch on the second of three settings,
+    /// When it survives,
+    /// Then the two failures that ruled out the first setting stay on file.
+    #[test]
+    fn surviving_on_a_later_setting_keeps_the_failures_before_it() {
+        let env = GraphicsEnvironment {
+            consecutive_failures: 3,
+            ..nvidia_on_wayland((2, 54, 2))
+        };
+        assert_eq!(
+            settled(&env, None),
+            Some(format_state(2, env.settings_to_try()))
+        );
+    }
+
+    /// Given a file another launch has written since,
+    /// When this launch survives,
+    /// Then the other launch's failure stays on file.
+    #[test]
+    fn surviving_leaves_another_launchs_failure_alone() {
+        let theirs = "0.3.0 1 1";
+        assert_eq!(
+            settled(&env_with(&["nvidia"]), Some(theirs)).as_deref(),
+            Some(theirs)
+        );
+    }
+
+    /// Given the version text WebKitGTK reports,
+    /// When it is read,
+    /// Then all three numbers count, and anything else counts as unknown.
+    #[test]
+    fn the_webkit_version_is_read_whole_or_not_at_all() {
+        assert_eq!(parse_webkit_version("2.54.10"), Some((2, 54, 10)));
+        for raw in ["", "2.54", "2.x.1", "unknown"] {
+            assert_eq!(parse_webkit_version(raw), None, "{raw:?}");
+        }
+    }
+
+    /// Given a Wayland session,
+    /// When the player asks GTK for X11 first,
+    /// Then the window counts as X11; with no wish or Wayland first it counts as Wayland.
+    #[test]
+    fn the_players_choice_of_backend_decides_whether_it_is_wayland() {
+        for backend in [
+            None,
+            Some(""),
+            Some("*"),
+            Some("wayland"),
+            Some("wayland,x11"),
+        ] {
+            assert!(opens_on_wayland(true, backend), "{backend:?}");
+            assert!(!opens_on_wayland(false, backend), "{backend:?}");
+        }
+        for backend in ["x11", "x11,wayland"] {
+            assert!(!opens_on_wayland(true, Some(backend)), "{backend}");
+        }
     }
 
     #[test]
@@ -581,7 +883,9 @@ mod tests {
         // The bug this guards: the fallback used to clear the counter when it survived, so the
         // next launch retried the path that had just crashed. Users saw crash / works / crash /
         // works forever. The fallback must stay put once chosen.
-        let chosen = replay(6, |policy| policy == Policy::DisableDmabuf);
+        let chosen = replay(env_with(&["nvidia"]), 6, |policy| {
+            policy == Policy::DisableDmabuf
+        });
         assert_eq!(
             chosen,
             vec![
@@ -599,7 +903,7 @@ mod tests {
     fn healthy_hardware_never_degrades_however_often_it_is_relaunched() {
         // Every launch survives, so the counter is taken back each time and the fast path is
         // kept indefinitely.
-        let chosen = replay(6, |_| true);
+        let chosen = replay(env_with(&["nvidia"]), 6, |_| true);
         assert!(chosen.iter().all(|p| *p == Policy::NvidiaExplicitSyncOff));
     }
 
@@ -624,11 +928,11 @@ mod tests {
         // DisableDmabuf, which is not tracked, so nothing ever writes or clears the counter
         // again. Two unlucky launches would pin a healthy machine to CPU compositing forever,
         // with no route back a player would find. An upgrade re-earns the verdict.
-        let stamped = format_state(ESCALATE_AFTER);
-        assert_eq!(parse_state(&stamped), ESCALATE_AFTER);
+        let stamped = format_state(ESCALATE_AFTER, TWO_SETTINGS);
+        assert_eq!(parse_state(&stamped, TWO_SETTINGS), ESCALATE_AFTER);
 
-        let from_an_older_build = format!("0.0.1-old {ESCALATE_AFTER}");
-        assert_eq!(parse_state(&from_an_older_build), 0);
+        let from_an_older_build = stamped.replace(env!("CARGO_PKG_VERSION"), "0.0.1-old");
+        assert_eq!(parse_state(&from_an_older_build, TWO_SETTINGS), 0);
     }
 
     #[test]
@@ -636,18 +940,19 @@ mod tests {
         // Without the pid, two instances started together write byte-identical text, and the one
         // that survives deletes the record belonging to the one that crashed — so the crash is
         // never counted and the fallback never engages. The count must still be readable.
-        let ours = format_state(1);
+        let ours = format_state(1, TWO_SETTINGS);
         let theirs = format!(
-            "{} {} {}",
+            "{} {} {} {}",
             env!("CARGO_PKG_VERSION"),
             std::process::id() + 1,
-            1
+            1,
+            list_of(TWO_SETTINGS)
         );
 
         assert_ne!(ours, theirs, "records from two launches must not collide");
-        assert_eq!(parse_state(&ours), 1);
+        assert_eq!(parse_state(&ours, TWO_SETTINGS), 1);
         assert_eq!(
-            parse_state(&theirs),
+            parse_state(&theirs, TWO_SETTINGS),
             1,
             "any launch's count is still readable"
         );
@@ -667,8 +972,9 @@ mod tests {
             "not a version 4",
             "\0",
             concat!(env!("CARGO_PKG_VERSION"), " 2"),
+            concat!(env!("CARGO_PKG_VERSION"), " 2 2"),
         ] {
-            assert_eq!(parse_state(raw), 0, "input: {raw:?}");
+            assert_eq!(parse_state(raw, TWO_SETTINGS), 0, "input: {raw:?}");
         }
     }
 
@@ -677,8 +983,8 @@ mod tests {
         // The file is user-writable, so a huge value has to be handled. It round-trips, and it
         // reaches the fallback rather than the increment — which is why the saturating add is
         // defence in depth rather than the thing preventing an overflow panic.
-        let raw = format_state(u32::MAX);
-        assert_eq!(parse_state(&raw), u32::MAX);
+        let raw = format_state(u32::MAX, TWO_SETTINGS);
+        assert_eq!(parse_state(&raw, TWO_SETTINGS), u32::MAX);
 
         let env = env_failing(&["nvidia"], u32::MAX);
         assert_eq!(policy_for(GpuProfile::Auto, &env), Policy::DisableDmabuf);
