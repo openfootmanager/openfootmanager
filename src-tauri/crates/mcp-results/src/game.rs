@@ -261,25 +261,32 @@ tool_results!(
 mod tests {
     use super::*;
 
+    fn saves(game_date: Option<&str>, days_elapsed: Option<u32>) -> SaveList {
+        SaveList {
+            saves: vec![SaveSummary {
+                id: "save-1".to_string(),
+                manager_name: "Jane Doe".to_string(),
+                last_played_at: "2026-08-02T00:00:00Z".to_string(),
+                game_date: game_date.map(str::to_string),
+                days_elapsed,
+            }],
+        }
+    }
+
     /// Given a save whose database could be read, so it has an in-game date and day count
     /// When the save list is rendered as text
     /// Then the In-Game column shows the calendar date and the days since the career started.
     #[test]
     fn the_in_game_column_shows_the_date_and_day_for_a_readable_save() {
-        let list = SaveList {
-            saves: vec![SaveSummary {
-                id: "save-1".to_string(),
-                manager_name: "Jane Doe".to_string(),
-                last_played_at: "2026-08-02T00:00:00Z".to_string(),
-                game_date: Some("2026-08-15T00:00:00+00:00".to_string()),
-                days_elapsed: Some(45),
-            }],
-        };
+        let text = saves(Some("2026-08-15T00:00:00+00:00"), Some(45)).to_string();
 
-        let text = list.to_string();
-
-        assert!(text.contains("In-Game"), "{text}");
-        assert!(text.contains("2026-08-15 (day 45)"), "{text}");
+        assert_eq!(
+            text,
+            "## Saves\n\n\
+             | ID | Manager | Last Played | In-Game |\n\
+             |---|---|---|---|\n\
+             | save-1 | Jane Doe | 2026-08-02T00:00:00Z | 2026-08-15 (day 45) |"
+        );
     }
 
     /// Given a save whose database could not be read, so it has no in-game progress
@@ -287,20 +294,29 @@ mod tests {
     /// Then the In-Game column shows a dash rather than a blank or a zero.
     #[test]
     fn the_in_game_column_shows_a_dash_when_progress_is_absent() {
-        let list = SaveList {
-            saves: vec![SaveSummary {
-                id: "save-1".to_string(),
-                manager_name: "Jane Doe".to_string(),
-                last_played_at: "2026-08-02T00:00:00Z".to_string(),
-                game_date: None,
-                days_elapsed: None,
-            }],
-        };
+        let text = saves(None, None).to_string();
 
-        let text = list.to_string();
+        assert_eq!(
+            text.lines().last(),
+            Some("| save-1 | Jane Doe | 2026-08-02T00:00:00Z | \u{2014} |"),
+            "{text}"
+        );
+    }
 
-        assert!(text.contains('\u{2014}'), "{text}");
-        assert!(!text.contains("day "), "{text}");
+    /// Given the answer of a build from before saves carried their in-game progress
+    /// When a newer client reads it
+    /// Then the save is there without progress, rather than the whole answer being refused.
+    #[test]
+    fn a_save_listed_by_an_older_build_reads_without_progress() {
+        let older = serde_json::json!({
+            "id": "save-1",
+            "manager_name": "Jane Doe",
+            "last_played_at": "2026-08-02T00:00:00Z",
+        });
+
+        let save: SaveSummary = serde_json::from_value(older).unwrap();
+
+        assert_eq!(save, saves(None, None).saves[0]);
     }
 
     /// Given a world that opens without a club
