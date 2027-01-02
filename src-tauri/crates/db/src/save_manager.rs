@@ -5414,6 +5414,7 @@ mod tests {
         let entry = deleting.list_saves()[0].clone();
         fs::remove_file(&file).unwrap();
         game.manager.first_name = "Bea".into();
+        game.manager.refresh_display_name();
         playing.save_game(&game, &id).unwrap();
         let siblings = sqlite_files(&file);
 
