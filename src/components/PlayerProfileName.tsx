@@ -1,3 +1,5 @@
+import { INSET_FOCUS_RING } from "./ui/focusRing";
+
 interface PlayerProfileNameProps {
   name: string;
   playerId: string;
@@ -20,7 +22,7 @@ export default function PlayerProfileName({
         event.stopPropagation();
         onSelectPlayer(playerId);
       }}
-      className={`${style} rounded-sm group-hover:text-selected transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel`}
+      className={`${style} rounded-sm group-hover:text-selected transition-colors ${INSET_FOCUS_RING}`}
     >
       {name}
     </button>

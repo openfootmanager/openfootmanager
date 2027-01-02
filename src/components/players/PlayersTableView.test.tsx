@@ -61,6 +61,7 @@ describe("PlayersTableView", () => {
       team_id: null,
       team_name: null,
       market_value: 1000,
+      market_value_to: null,
       ovr: null,
       transfer_listed: false,
       loan_listed: false,
