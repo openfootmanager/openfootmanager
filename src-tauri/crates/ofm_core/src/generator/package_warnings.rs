@@ -12,7 +12,9 @@ mod authoring;
 
 use std::collections::HashSet;
 
-use super::package::{PackageError, RepeatedNamePool, WorldPackage, is_contained_asset_path};
+use super::package::{
+    PackageError, RepeatedNamePool, WorldPackage, is_contained_asset_path, is_package_data_file,
+};
 use crate::nations::nation_by_code;
 
 pub(super) const COUNTRY_WITHOUT_REGION: &str = "be.warning.package.countryWithoutRegion";
@@ -139,7 +141,7 @@ fn unused_asset_warnings(
     files
         .into_iter()
         .filter(|file| {
-            !is_package_data_file(file)
+            !is_package_data_file(std::path::Path::new(file))
                 && !referenced.contains(file)
                 && !alternate_case.contains(&file.to_lowercase())
         })
@@ -150,14 +152,6 @@ fn unused_asset_warnings(
 /// The warning that the `assets/` scan could not inspect part of the tree.
 fn asset_scan_incomplete() -> PackageError {
     PackageError::new(ASSET_SCAN_INCOMPLETE, "assets").with("asset", "assets")
-}
-
-/// Whether `file` (a package-relative path) is package data the loader consumes rather than an
-/// asset: definitions and translations are discovered recursively whatever folder they sit in,
-/// so a team file under `assets/` is used even though no picture reference names it (#1281).
-fn is_package_data_file(file: &str) -> bool {
-    let lower = file.to_ascii_lowercase();
-    lower.ends_with(".json") || lower.ends_with(".yaml") || lower.ends_with(".yml")
 }
 
 /// Every regular file under `current`, as its path relative to the package root with forward
@@ -1184,17 +1178,39 @@ mod tests {
     ///      (#1281)
     #[test]
     fn package_data_under_assets_is_not_warned_about() {
-        let warnings = orphan_warnings_for(
-            "data-under-assets",
-            &[
-                ("assets/teams.json", r#"{"schema":"team","items":[]}"#),
-                ("assets/notes.yaml", "note: data"),
-                ("assets/images/orphan.png", "unused"),
-            ],
+        let dir = package_dir("data-under-assets");
+        write(
+            &dir,
+            "assets/package.json",
+            r#"{"schema":"world","id":"pkg","name":"Package A","version":"1.0.0","license":"CC0-1.0"}"#,
         );
+        write(&dir, "assets/teams.json", TEAM_WITH_LOGO.1);
+        write(&dir, "assets/players.yaml", "schema: player\nitems: []");
+        write(&dir, "assets/staff.YML", "schema: staff\nitems: []");
+        write(&dir, "assets/translations.en.json", "{}");
+        write(&dir, "assets/images/orphan.png", "unused");
+        let (package, errors) = load_world_package(&dir);
 
+        let warnings = orphaned_asset_warnings(&package, &dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        assert!(errors.is_empty(), "{errors:?}");
+        assert!(package.meta.is_some());
+        assert_eq!(package.teams.len(), 1);
+        assert!(package.extra_translations.contains_key("en"));
         assert_eq!(warnings.len(), 1, "{warnings:?}");
         assert_eq!(warnings[0].file, "assets/images/orphan.png");
+    }
+
+    /// Given a file named only `.json`, when the loader skips it because it
+    /// has no extension, then the asset scan reports the unused file.
+    #[test]
+    fn a_dotfile_named_json_is_not_package_data() {
+        let warnings = orphan_warnings_for("dotfile", &[("assets/.json", "unused")]);
+
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert_eq!(warnings[0].code, UNUSED_ASSET);
+        assert_eq!(warnings[0].file, "assets/.json");
     }
 
     /// Given a club logo referenced qualified with a repeated separator

@@ -544,6 +544,16 @@ impl PackageError {
 // Loading
 // ---------------------------------------------------------------------------
 
+pub(super) fn is_package_data_file(path: &Path) -> bool {
+    matches!(
+        path.extension()
+            .and_then(|ext| ext.to_str())
+            .map(str::to_ascii_lowercase)
+            .as_deref(),
+        Some("json" | "yaml" | "yml")
+    )
+}
+
 /// Recursively collect every JSON/YAML file under `dir`.
 pub(super) fn collect_data_files(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
     for entry in std::fs::read_dir(dir)? {
@@ -551,13 +561,7 @@ pub(super) fn collect_data_files(dir: &Path, out: &mut Vec<PathBuf>) -> std::io:
         let path = entry.path();
         if path.is_dir() {
             collect_data_files(&path, out)?;
-        } else if matches!(
-            path.extension()
-                .and_then(|ext| ext.to_str())
-                .map(str::to_ascii_lowercase)
-                .as_deref(),
-            Some("json") | Some("yaml") | Some("yml")
-        ) {
+        } else if is_package_data_file(&path) {
             out.push(path);
         }
     }
@@ -2103,14 +2107,7 @@ fn extract_package_definitions(
 }
 
 fn is_package_definition_entry(name: &Path) -> bool {
-    !is_package_asset_entry(name)
-        && matches!(
-            name.extension()
-                .and_then(|ext| ext.to_str())
-                .map(str::to_ascii_lowercase)
-                .as_deref(),
-            Some("json" | "yaml" | "yml")
-        )
+    !is_package_asset_entry(name) && is_package_data_file(name)
 }
 
 /// Extract only the package's `assets/` tree.
