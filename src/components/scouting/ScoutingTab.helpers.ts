@@ -1,11 +1,7 @@
 import type { ScoutingAssignment, StaffData } from "../../store/gameStore";
+import { MAX_ASSIGNMENTS_PER_SCOUT } from "../../store/generated/GameRules";
 
 type ScoutWorkloadAssignment = Pick<ScoutingAssignment, "scout_id">;
-
-export function scoutMaxSlots(ability: number): number {
-  void ability;
-  return 1;
-}
 
 export function scoutAssignmentCount(
   assignments: ScoutWorkloadAssignment[],
@@ -19,7 +15,6 @@ export function calculateAvailableScouts(
   assignments: ScoutWorkloadAssignment[],
 ): StaffData[] {
   return scouts.filter(
-    (scout) =>
-      scoutAssignmentCount(assignments, scout.id) < scoutMaxSlots(scout.attributes.judgingAbility),
+    (scout) => scoutAssignmentCount(assignments, scout.id) < MAX_ASSIGNMENTS_PER_SCOUT,
   );
 }

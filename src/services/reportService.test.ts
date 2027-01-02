@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
+import type { CrashNotice } from "../store/generated/CrashNotice";
 import {
   type BundleSummary,
   type DiagnosticsReport,
@@ -224,7 +225,11 @@ describe("reportService", () => {
    * then the notice comes back as the backend gives it.
    */
   it("asks the backend for the crash to offer a report for", async () => {
-    const notice = { occurred_at: "2026-10-02T21:14:00+00:00", app_version: "0.3.0" };
+    const notice: CrashNotice = {
+      occurred_at: "2026-10-02T21:14:00+00:00",
+      app_version: "0.3.0",
+      message: "index out of bounds",
+    };
     mockedInvoke.mockResolvedValueOnce(notice);
 
     await expect(crashNotice()).resolves.toBe(notice);

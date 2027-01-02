@@ -3,6 +3,7 @@ import type { TransferNegotiationFeedbackData } from "../../services/transfersSe
 import { formatExactMoney } from "../../lib/helpers";
 import { formatWholeMoneyInput } from "../../lib/valueFormatting";
 import { resolveBackendError } from "../../utils/backendI18n";
+import { MAX_LOAN_DAYS, MIN_LOAN_DAYS } from "../../store/generated/GameRules";
 
 type Translate = (key: string, options?: Record<string, string | number>) => string;
 
@@ -23,8 +24,6 @@ export interface LoanPeriodOption {
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
-const MIN_LOAN_DAYS = 30;
-const MAX_LOAN_DAYS = 370;
 
 /** A fee in the player's chosen currency, as a whole number for the input: the caller converts. */
 export function formatTransferFeeInput(fee: number | null | undefined): string {
@@ -111,11 +110,11 @@ function buildLoanPeriodOption(
   labelKey: string,
   currentDate: Date,
   endDate: Date,
-  contractEnd: Date | null,
+  latestEnd: Date | null,
 ): LoanPeriodOption {
   const loanDays = daysBetween(currentDate, endDate);
   const outsideLoanRules = loanDays < MIN_LOAN_DAYS || loanDays > MAX_LOAN_DAYS;
-  const afterContractEnd = contractEnd !== null && endDate.getTime() > contractEnd.getTime();
+  const afterContractEnd = latestEnd !== null && endDate.getTime() > latestEnd.getTime();
 
   return {
     id,
@@ -134,13 +133,16 @@ function buildLoanPeriodOption(
 export interface LoanDates {
   /** The day the loan would start. */
   today: string;
-  contractEnd: string | null | undefined;
+  /** The backend's last day for a loan of this player; none when his contract sets no limit. */
+  latestEnd: string | null | undefined;
   /** The backend's end date for a season-long loan; none when it names no season. */
   seasonEnd: string | null | undefined;
+  /** The backend's answer whether 1 January falls after that season, between it and the next. */
+  seasonOverByNewYear: boolean;
 }
 
 export function buildLoanPeriodOptions(
-  { today: currentDateValue, contractEnd: contractEndValue, seasonEnd }: LoanDates,
+  { today: currentDateValue, latestEnd: latestEndValue, seasonEnd, seasonOverByNewYear }: LoanDates,
   currentOfferEndDateValue?: string | null,
 ): LoanPeriodOption[] {
   const currentDate = parseUtcDate(currentDateValue);
@@ -148,7 +150,7 @@ export function buildLoanPeriodOptions(
     return [];
   }
 
-  const contractEnd = parseUtcDate(contractEndValue);
+  const latestEnd = parseUtcDate(latestEndValue);
   const seasonEndDate = parseUtcDate(seasonEnd);
   const presets: { id: LoanPeriodPresetId; labelKey: string; date: Date }[] = [
     {
@@ -156,11 +158,15 @@ export function buildLoanPeriodOptions(
       labelKey: "transfers.loanPeriodThreeMonths",
       date: addUtcDays(currentDate, 90),
     },
-    {
-      id: "january_window",
-      labelKey: "transfers.loanPeriodJanuaryWindow",
-      date: nextJanuaryWindow(currentDate),
-    },
+    ...(seasonOverByNewYear
+      ? []
+      : [
+          {
+            id: "january_window" as const,
+            labelKey: "transfers.loanPeriodJanuaryWindow",
+            date: nextJanuaryWindow(currentDate),
+          },
+        ]),
     ...(seasonEndDate
       ? [
           {
@@ -178,7 +184,7 @@ export function buildLoanPeriodOptions(
   ];
 
   const presetOptions = presets.map((preset) =>
-    buildLoanPeriodOption(preset.id, preset.labelKey, currentDate, preset.date, contractEnd),
+    buildLoanPeriodOption(preset.id, preset.labelKey, currentDate, preset.date, latestEnd),
   );
   const currentOfferEndDate = parseUtcDate(currentOfferEndDateValue);
   if (!currentOfferEndDate) {
@@ -196,7 +202,7 @@ export function buildLoanPeriodOptions(
       "transfers.loanPeriodCurrentOffer",
       currentDate,
       currentOfferEndDate,
-      contractEnd,
+      latestEnd,
     ),
     ...presetOptions,
   ];

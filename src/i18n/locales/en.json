@@ -11,6 +11,8 @@
     "noSaves": "No saved games found.",
     "loadingSaves": "Loading saves...",
     "deleteConfirm": "Delete <strong>{{name}}</strong>?",
+    "deleteKeptToo": "Its copies from before an update are deleted too ({{size}}).",
+    "deleteKeptTooUnknown": "Any copies of it from before an update are deleted too.",
     "delete": "Delete",
     "cancel": "Cancel",
     "manager": "Manager: {{name}}",
@@ -18,7 +20,15 @@
     "noResults": "No results",
     "importedDescription": "Imported world database",
     "importedPackageDescription": "Imported world package",
+    "playingMissedMatches": "Playing the matches this save missed",
     "loadGameFailed": "Couldn't load the save: {{error}}",
+    "loadSavesFailed": "Couldn't list your saves: {{error}}",
+    "unreadSaves": "These save files couldn't be read just now, so they aren't in this list. Nothing was changed. Close any other program using them, or free some disk space, then open this list again. Files: {{files}}",
+    "uncheckedSaves": {
+      "one": "{{total}} save file couldn't be fully checked. Open this list again to retry the comparison. {{files}}",
+      "few": "{{total}} save files couldn't be fully checked. Open this list again to retry the comparison. {{files}}",
+      "other": "{{total}} save files couldn't be fully checked. Open this list again to retry the comparison. {{files}}"
+    },
     "invalidWorldDb": "Invalid world database file: {{error}}",
     "failedStartGame": "Failed to start game: {{error}}",
     "openDiscord": "Open Discord community",
@@ -71,6 +81,7 @@
     "competitionsErrorsTitle": "This competitions file can't be used:",
     "startCareer": "Start Career",
     "creatingWorld": "Creating World...",
+    "playingPastSeasons": "Playing the last three seasons",
     "teams": "{{count}} teams",
     "players": "{{count}} players",
     "randomWorld": "Random World",
@@ -95,7 +106,7 @@
     },
     "historyDepth": {
       "label": "Generated History",
-      "hint": "Choose how much backstory to generate. Deeper archives add more context but take longer to create.",
+      "hint": "Choose how far back the league tables go. The last three seasons are played match by match, with scorers and awards; older ones have only tables and champions.",
       "reference": "This world already includes its own historical archive.",
       "applied": "{{count}} generated seasons",
       "none": "No backstory",
@@ -105,7 +116,7 @@
     "installPackage": "Install Package (.ofm)",
     "installingPackage": "Installing package…",
     "noInstalledPackages": "No packages installed",
-    "removePackage": "Remove",
+    "removePackage": "Remove {{name}}",
     "packageStackErrors": "Package combination errors",
     "stackConflictWarnings": "{{count}} package conflict(s) — game will use last-in-stack version",
     "competitions": "{{count}} competitions",
@@ -149,18 +160,23 @@
     "saveGame": "Save game",
     "saving": "Saving...",
     "saved": "Saved!",
+    "changedDuringSave": "The game changed while saving. Save again to keep the latest changes.",
     "collapseSidebar": "Collapse sidebar",
     "expandSidebar": "Expand sidebar",
     "alerts": {
       "exhausted": "{{count}} player(s) in critical condition (<25%)",
-      "injuredStartingXi": "{{count}} injured player(s) in Starting XI — replace them",
-      "incompleteStartingXi": "Starting XI incomplete — set your lineup",
       "urgentUnread": "{{count}} urgent message(s) unread",
       "matchTodayStartingXi": "Match today! Set your starting XI",
       "financeCrisis": "Finances critical — balance {{balance}}, runway {{weeks}} week(s)",
       "financeRunway": "Cash runway down to {{count}} week(s)",
       "wagePressure": "Wage bill at {{percent}}% of budget",
-      "lineupUnavailable": "Couldn't check your lineup — try again shortly"
+      "lineupUnavailable": "Couldn't check your lineup — try again shortly",
+      "boardWarningResults": "The board has warned you. What concerns it now: your results",
+      "boardFinalWarningResults": "You are on a final warning from the board. What concerns it now: your results",
+      "boardWarningFinances": "The board has warned you. What concerns it now: the club's finances",
+      "boardFinalWarningFinances": "You are on a final warning from the board. What concerns it now: the club's finances",
+      "boardWarningBoth": "The board has warned you. What concerns it now: your results and the club's finances",
+      "boardFinalWarningBoth": "You are on a final warning from the board. What concerns it now: your results and the club's finances"
     },
     "unemployedBanner": "You are currently without a club. Job offers may arrive in your inbox.",
     "digestAdvancing": "Advancing...",
@@ -171,6 +187,7 @@
     "digestSimulating": "Processing...",
     "digestMatchDay": "Match Day",
     "digestMatchDayDesc": "Your fixture is ready to play.",
+    "digestNoMatch": "Days passed without a match: {{days}}",
     "matchModeMenu": "Choose match mode",
     "digestReturnHome": "Back to Dashboard",
     "digestBlocked": "Action Required",
@@ -248,9 +265,6 @@
     "viewAll": "View All",
     "noMessages": "No recent messages.",
     "unreadMessages": "{{count}} unread message(s)",
-    "playerMomentum": "Player Momentum",
-    "inForm": "In Form",
-    "lowMorale": "Low Morale",
     "winningStreak": "Winning streak!",
     "losingStreak": "Losing streak",
     "unbeatenRun": "Unbeaten run",
@@ -268,7 +282,50 @@
     "inProgress": "In Progress",
     "objectivesMet": "{{done}}/{{total}} objectives met — Board satisfaction: {{pct}}%",
     "unavailablePlayers": "Unavailable Players",
-    "daysUnavailable": "{{count}} day(s) remaining"
+    "daysUnavailable": "{{count}} day(s) remaining",
+    "board": {
+      "targetPlace": "Target: {{place}} or better, or {{points}} points",
+      "targetPoints": "Target: {{points}} points",
+      "targetSinceTakeover": "Target: {{points}} points from the {{games}} matches left when you took over",
+      "targetMatchesLeft": "Target: {{points}} points from the {{games}} matches left",
+      "previewTitle": "What the board would ask of you",
+      "targetUnavailable": "The current target can't be shown right now.",
+      "progress": "Now {{place}} of {{clubs}} · {{points}} pts from {{played}} played · {{remaining}} to play",
+      "progressNoPlace": "{{points}} pts from {{played}} played · {{remaining}} to play",
+      "notStarted": "The first match this target covers is still to come.",
+      "nothingJudged": "No match judged yet.",
+      "onCourse": "On course",
+      "offCourse": "Off course",
+      "pace": "{{earned}} pts from {{judged}} judged matches. On course from {{line}} pts; the board expected {{expected}}.",
+      "why": "Why the board expects this",
+      "whyRank": "Squad rated {{rank}} of {{clubs}} by Club OVR: worth {{points}} pts",
+      "whyLastSeason": "Last season's form: {{points}} pts",
+      "whyFactor": "{{factor}}: {{points}} pts",
+      "factor": {
+        "recent_finishes": "Recent finishes",
+        "honours": "Honours",
+        "resources": "Resources",
+        "staff": "Coaching staff",
+        "reputation": "Club stature"
+      },
+      "blames": {
+        "results": "The board blames your results.",
+        "finances": "The board blames the club's finances.",
+        "both": "The board blames your results and the club's finances."
+      },
+      "wageBudgetKept": "Wage budget kept",
+      "wageBudgetOverspent": "Wage budget overspent",
+      "whySeasonLimit": "Held within what the matches can give: {{points}} pts",
+      "whyMargin": "Margin the board allows: {{points}} pts",
+      "satisfaction": "Board satisfaction: {{pct}}%",
+      "winsMilestone": "Hoped for, not judged: {{target}} league wins",
+      "winsSoFar": "{{won}} of {{target}} so far",
+      "cards": {
+        "league": "League target",
+        "wages": "Wage budget",
+        "wins": "League wins"
+      }
+    }
   },
   "season": {
     "preseasonStatus": "Preseason Status",
@@ -281,6 +338,8 @@
     "noOpener": "Opening day not scheduled yet.",
     "standingsLocked": "League standings will unlock after competitive matches begin.",
     "tournamentsPreseasonHint": "Competition tables and award races will appear once the season gets underway.",
+    "lastSeasonsFinalTable": "Last season's final table",
+    "newSeasonStartsOn": "New season starts on {{date}}",
     "windowClosed": "Transfer window closed",
     "windowClosesToday": "Transfer deadline day",
     "windowClosesInDays": "{{count}} day(s) left in the window",
@@ -302,6 +361,9 @@
     "title": "Choose your club",
     "subtitle": "Select the team you want to manage",
     "confirming": "Confirming...",
+    "missedMatches": {
+      "label": "Playing the matches before you take over"
+    },
     "manage": "Manage {{name}}",
     "steps": {
       "label": "New career steps",
@@ -312,23 +374,23 @@
       "done": "completed"
     },
     "back": "Back to world generation",
-    "simulation": "Simulation",
+    "simulation": "Following",
     "manageNone": "Manage",
     "scope": {
-      "title": "What the world simulates",
-      "subtitle": "Choose which regions and competitions the game simulates in full. More of them make each day take longer.",
+      "title": "What you follow",
+      "subtitle": "Choose which regions and competitions you follow. Every match in the world is played either way; you see the fixtures, tables and news of the ones you follow.",
       "sectionStart": "1 · Where you start",
-      "sectionRegions": "2 · Regions simulated",
+      "sectionRegions": "2 · Regions you follow",
       "sectionCompetitions": "3 · Competitions",
       "regionMeta": "{{countries}} · {{clubs}} clubs",
-      "simulate": "Simulate {{name}}",
+      "simulate": "Follow {{name}}",
       "needs": "Needs {{regions}}",
       "add": "Add {{regions}}",
       "groupCount": "{{on}} of {{total}}",
-      "groupSimulated": "{{on}} of {{total}} simulated",
+      "groupSimulated": "{{on}} of {{total}} followed",
       "needOne": "Switch on at least one competition.",
-      "summary": "{{regions}} regions · {{competitions}} competitions simulated",
-      "clubs": "{{clubs}} clubs in the simulated regions",
+      "summary": "Regions: {{regions}} · Competitions followed: {{competitions}}",
+      "clubs": "{{clubs}} clubs in the regions you follow",
       "apply": "Apply"
     },
     "rail": {
@@ -346,9 +408,7 @@
       "label": "Chosen club",
       "emptyTitle": "No club chosen yet",
       "emptyHint": "Pick a club from the list to see its squad, budgets and what the board expects.",
-      "boardExpects": "Board expects",
-      "boardExpectsDetail": "Top {{position}}, or {{points}} league points",
-      "boardExpectsPointsDetail": "{{points}} league points",
+      "fullSeasonAim": "Full-season aim",
       "transferBudget": "Transfer budget",
       "wageBudget": "Wage budget",
       "balance": "Balance",
@@ -385,8 +445,6 @@
     "likelyXi": "Likely XI",
     "competitions": "Competitions",
     "keyPlayers": "Key Players",
-    "activeCompetitions": "Active Competitions",
-    "clubCompetitionsAlwaysSimulated": "Your club's competitions are always simulated, even if you switch off other regions or tournaments.",
     "selectClubPrompt": "Select a club to inspect its squad and competitions.",
     "playersCount": "{{count}} players",
     "regionLabels": {
@@ -465,6 +523,7 @@
     "overallRatingTier": "Overall {{value}}, tier {{tier}}",
     "namedRating": "{{name}} {{value}}",
     "namedRatingTier": "{{name}} {{value}}, tier {{tier}}",
+    "potentialTier": "Potential tier {{tier}}",
     "listViewLabel": "Show as",
     "listViewTable": "Table",
     "listViewCards": "Cards",
@@ -508,6 +567,7 @@
     "unemployed": "You are currently unemployed.",
     "freeAgent": "Free Agent",
     "unknown": "Unknown",
+    "unknownClub": "Unknown club",
     "present": "Present",
     "season": "Season {{n}}",
     "matchday": "Matchday {{n}}",
@@ -689,7 +749,10 @@
     "lastPage": "Last page",
     "sortBy": "Sort by",
     "sortAscending": "Ascending",
-    "lineupLoading": "The squad is still loading, so lineup changes are not available yet."
+    "lineupLoading": "The squad is still loading, so lineup changes are not available yet.",
+    "nationalityShort": "Nat.",
+    "ageShort": "Age",
+    "dayOfTotal": "Day {{played}} of {{total}}"
   },
   "teamSelection": {
     "title": "Choose Your Club",
@@ -705,6 +768,9 @@
     "developing": "Developing"
   },
   "squad": {
+    "columns": "Columns",
+    "columnsTitle": "Squad list columns",
+    "columnsHint": "Choose the attributes to show. Click a column's header to sort by it: players level on it stay in the order of the column you sorted by before.",
     "title": "{{team}} Squad",
     "playerCount": "{{count}} Players",
     "noPlayers": "No players found in your squad.",
@@ -975,7 +1041,6 @@
     "naturalFit": "Natural position",
     "adaptedFit": "Can play there",
     "moraleLevels": {
-      "superb": "Superb",
       "veryGood": "Very Good",
       "good": "Good",
       "okay": "Okay",
@@ -1007,11 +1072,12 @@
     "todayIs": "Today is <strong>{{day}}</strong> — {{type}}.",
     "aTrainingDay": "a training day",
     "aRestDay": "a rest day",
-    "currentlyTraining": "Currently training: <strong>{{attrs}}</strong> at <strong>{{intensity}}</strong> intensity.",
+    "currentlyTraining": "Team plan: <strong>{{attrs}}</strong> at <strong>{{intensity}}</strong> intensity.",
     "goalkeepersLabel": "Goalkeepers",
-    "recoveryNote": "Players will focus on rest and condition recovery on all days.",
+    "recoveryNote": "Recovery sessions restore condition without a training cost.",
     "effectiveFocus": "Focus",
-    "trainingAppliedNote": "Training is applied on scheduled training days when you advance time. Rest days provide full recovery.",
+    "reserveSessions": "On Medium or High, players outside your likely eleven with over 85% condition can train at High, even the day before a match. They grow faster but tire more. Low keeps everyone on light sessions.",
+    "trainingAppliedNote": "When you advance time, the squad follows the schedule except on match days. Rest days help players recover.",
     "criticalCondition": "{{count}} player(s) in critical condition (<25%)",
     "exhaustedPlayers": "{{count}} player(s) exhausted (<40%)",
     "staffAlert": "Staff Alert",
@@ -1053,7 +1119,7 @@
       },
       "Recovery": {
         "label": "Recovery",
-        "desc": "Rest day — max recovery"
+        "desc": "Restore condition without attribute gains"
       }
     },
     "intensities": {
@@ -1110,7 +1176,7 @@
       "assignPlayer": "Assign to group",
       "removePlayer": "Remove from group",
       "playerCount": "{{count}} player(s)",
-      "maxGroups": "Maximum 5 training groups allowed.",
+      "maxGroups": "Maximum {{max}} training groups allowed.",
       "defaultGroupNames": {
         "0": "Defenders",
         "1": "Midfielders",
@@ -1435,6 +1501,7 @@
     "makeBid": "Make Transfer Bid",
     "makeLoanOffer": "Make Loan Offer",
     "offerContract": "Offer Contract",
+    "expectedWage": "Expected wage: {{wage}}",
     "makeOffer": "Make Offer",
     "dealType": "Deal type",
     "dealChooserHint": "Choose how to approach this player. Only available routes can be started.",
@@ -1465,6 +1532,7 @@
     "bidImpactOverTransferBudget": "This bid exceeds your transfer budget",
     "bidImpactOverBalance": "This bid would push the club into debt",
     "bidImpactOverWagePolicy": "The board would refuse his wage: it breaks the club's wage policy",
+    "bidImpactMayBreakWagePolicy": "The board would refuse his wage at the top of that range: it breaks the club's wage policy",
     "bidAccepted": "Bid accepted! Player signed.",
     "bidCountered": "They came back with revised terms.",
     "bidRejected": "Bid rejected — offer too low.",
@@ -1613,11 +1681,16 @@
     "filterAgeMax": "Max age",
     "filterOvrMin": "Min OVR",
     "filterOvrMax": "Max OVR",
+    "filterValueMin": "Min value",
+    "filterValueMax": "Max value",
+    "hiddenByGame": "Hidden because the game decides a filtered figure: {{count}}",
+    "decidedByGame": "Decided by the game",
     "allTeams": "All Teams",
     "nPlayersFound": "{{count}} player(s) found",
     "noMatch": "No players match your filters.",
     "showingFirst": "Showing first {{shown}} of {{total}} players. Refine your search to see more.",
-    "showingRange": "{{from}}–{{to}} of {{total}}"
+    "showingRange": "{{from}}–{{to}} of {{total}}",
+    "filters": "Filters"
   },
   "teams": {
     "searchPlaceholder": "Search clubs…",
@@ -1902,6 +1975,7 @@
     "careerChartPrevious": "Previous season",
     "careerChartNext": "Next season",
     "noCareer": "No career history yet — first season.",
+    "earlierSeasonsNotRecorded": "Earlier seasons are not recorded.",
     "movementHistory": "Movement History",
     "noMovementHistory": "No transfer or loan movement recorded yet.",
     "movementPermanentTransfer": "Transfer",
@@ -2049,6 +2123,8 @@
     "teamStyle": "Team Style"
   },
   "simLab": {
+    "batchSeed": "Batch seed",
+    "invalidSeed": "Enter a whole number from 0 to 18446744073709551615 or leave the field blank.",
     "simulatingGames": "Simulating games: {{games}}"
   },
   "settings": {
@@ -2105,9 +2181,18 @@
     "export": "Export",
     "exportedTo": "Exported to: {{path}}",
     "clearSaves": "Clear All Saves",
-    "clearSavesDesc": "Permanently delete all saved games",
+    "clearSavesDesc": "Permanently delete all saved games, with their copies from before an update",
+    "clearSavesDuringCareerDesc": "Permanently delete all saved games except the open career, with their copies from before an update",
     "clear": "Clear",
     "savesCleared": "Saves cleared!",
+    "clearFailedNames": "Couldn't delete {{names}}.",
+    "clearedListOutdated": "The saves were deleted. {{loadGame}} may still list them until you clear again.",
+    "deletedStillListed": "Deleted saves may still appear in {{loadGame}} until you clear again.",
+    "unreadFilesLeft": {
+      "one": "{{files}} save file couldn't be read and is still in the saves folder. Open {{loadGame}} to try again.",
+      "few": "{{files}} save files couldn't be read and are still in the saves folder. Open {{loadGame}} to try again.",
+      "other": "{{files}} save files couldn't be read and are still in the saves folder. Open {{loadGame}} to try again."
+    },
     "about": "About",
     "matchModes": {
       "live": "Go to the Field",
@@ -2339,6 +2424,31 @@
       "orderFailed": "Your order couldn't be set. Try again."
     },
     "fullTime": "Full Time",
+    "abandoned": {
+      "title": "Match abandoned",
+      "oneShort": "{{team}} had fewer than seven players left on the pitch in minute {{minute}}, so the win goes to {{opponent}}.",
+      "bothShort": "Both sides had fewer than seven players left on the pitch in minute {{minute}}, so the score stands.",
+      "recordsCount": "Goals, cards and minutes still count for the players."
+    },
+    "incident": {
+      "injured": "{{minute}}′ {{player}} is injured and can't continue",
+      "sentOff": "{{minute}}′ {{player}} has been sent off",
+      "emptyGoal": "Nobody is in goal",
+      "keeperNeeded": "The match can't go on without a goalkeeper.",
+      "noReserveKeeper": "No reserve goalkeeper can come on, so somebody else has to go in goal.",
+      "facesAPenalty": "Whoever goes in goal faces a penalty straight away.",
+      "withoutASubstitution": "Without a substitution, {{players}} players play on.",
+      "youPlayOnWith": "{{players}} players play on.",
+      "noSubstitutionsLeft": "No substitutions left: {{players}} players play on.",
+      "nobodyCanComeOn": "Nobody can come on: {{players}} players play on.",
+      "bringOn": "Bring on {{player}}",
+      "bringOnAReserveKeeper": "Bring on a reserve goalkeeper",
+      "putInGoal": "Put an outfielder in goal",
+      "whoGoesInGoal": "Who goes in goal?",
+      "confirmInGoal": "Put {{player}} in goal",
+      "changeShape": "Change shape",
+      "playOnWith": "Play on with {{players}}"
+    },
     "ft": "FT",
     "firstHalfEvents": "First Half Events",
     "noMajorEvents": "No major events.",
@@ -2399,6 +2509,8 @@
     "otherMatchesUnavailable": "Other match context unavailable for this fixture yet.",
     "viewDetails": "View details",
     "matchDetails": "Match Details",
+    "reportLoadFailed": "Could not load the match report.",
+    "noReport": "No details were kept for this match.",
     "scorers": "Scorers",
     "noGoals": "No goals scored.",
     "matchComplete": "Match complete.",
@@ -2424,7 +2536,9 @@
         "questions": {
           "win": "A strong result today, {{userScore}}-{{oppScore}} against {{oppName}}. How pleased are you with the performance?",
           "loss": "A tough result today, losing {{userScore}}-{{oppScore}} to {{oppName}}. What went wrong out there?",
-          "draw": "A {{userScore}}-{{oppScore}} draw against {{oppName}}. Is that a fair result?"
+          "draw": "A {{userScore}}-{{oppScore}} draw against {{oppName}}. Is that a fair result?",
+          "winOnPenalties": "You beat {{oppName}} on penalties after a {{userScore}}-{{oppScore}} draw. How pleased are you with the performance?",
+          "lossOnPenalties": "You lost to {{oppName}} on penalties after a {{userScore}}-{{oppScore}} draw. What went wrong out there?"
         },
         "responses": {
           "win": {
@@ -2636,7 +2750,8 @@
       "Corner": "Corner",
       "FreeKick": "Free Kick",
       "Foul": "Foul",
-      "PenaltyAwarded": "Penalty Awarded"
+      "PenaltyAwarded": "Penalty Awarded",
+      "MatchAbandoned": "Match Abandoned"
     },
     "commentary": {
       "Goal": {
@@ -2863,6 +2978,13 @@
           "0": "That's it — full time!",
           "1": "The referee brings the match to an end."
         }
+      },
+      "MatchAbandoned": {
+        "headline": "MATCH ABANDONED",
+        "lines": {
+          "0": "{{team}} have fewer than seven players left. The referee ends the match.",
+          "1": "The referee stops the match: {{team}} are down to fewer than seven players."
+        }
       }
     },
     "matchReport": "Match Report",
@@ -3015,29 +3137,43 @@
       "seasonNotComplete": "Season is not yet complete",
       "managedTeamNotFound": "Managed team not found",
       "unknownFacilityType": "Unknown facility type",
+      "unknownTrainingFocus": "Unknown training focus",
+      "unknownTrainingIntensity": "Unknown training intensity",
+      "unknownTrainingSchedule": "Unknown training schedule",
+      "tooManyTrainingGroups": "A club can have at most {{max}} training groups.",
+      "unknownMatchMode": "Unknown match mode",
+      "unknownTacticsValue": "Unknown tactics setting",
+      "competitionNotFound": "Competition not found",
       "liveMatch": {
-        "inProgress": "A match is in progress. Finish it before saving, advancing time or starting another match.",
+        "inProgress": "Finish the match first.",
         "noLeague": "No league data is available for this match.",
         "fixtureNotFound": "The selected fixture could not be found.",
         "fixtureNotScheduled": "This fixture is no longer scheduled and cannot be played.",
-        "emptySquad": "One of the teams has no available players, so the match cannot be played.",
+        "fixtureNotToday": "This match is not scheduled for today.",
+        "emptySquad": "One of the teams cannot field seven players, so the match cannot be played.",
         "maxSubstitutionsReached": "Maximum substitutions reached",
+        "matchOver": "The match is over: no more changes can be made.",
         "preMatchSwapTooLate": "Pre-match swaps are only allowed before kick-off",
         "cannotSubstituteSentOffPlayer": "Cannot substitute a sent-off player",
         "noSubstitutionsForShootout": "No substitutions once extra time is over: the shootout is taken by the players on the pitch at the final whistle.",
         "shootoutOrderNotNow": "The shootout order can only be set after extra time, before the first kick.",
         "shootoutOrderNotYourSide": "You can only set your own side's shootout order.",
+        "notYourMatch": "Your club is playing in a different match today.",
         "notYourSide": "You can only give orders to your own team.",
         "shootoutOrderNotEligible": "The shootout order must list each of your eligible players exactly once.",
         "playerNotOnPitch": "Player not on pitch",
+        "noKeeper": "A side has no goalkeeper on the pitch. Play goes on once somebody is in goal.",
+        "keeperAlreadyOn": "Your side already has a goalkeeper on the pitch",
         "playerAlreadySubstitutedOff": "Player has already been substituted off",
         "playerNotOnBench": "Player not on bench",
         "playerNotInStartingXi": "Player not in starting XI",
         "pressConferenceAlreadyHeld": "You have already held a press conference about this match",
+        "unknownPressAnswer": "Unknown press conference answer",
         "pressQuestionAnsweredTwice": "Each press conference question can be answered only once",
         "noCompletedMatch": "No completed match found for your team"
       },
       "teamTalk": {
+        "unknownTone": "Unknown team talk tone",
         "notAtABreak": "A team talk can only be given at half-time or after the match.",
         "alreadyGiven": "You have already given the team talk for this moment."
       },
@@ -3127,6 +3263,7 @@
         "tooFewParticipants": "At least two participants are required.",
         "unknownTeam": "Unknown team \"{{team}}\".",
         "duplicateTeam": "Team \"{{team}}\" is listed more than once.",
+        "overlappingFeeders": "Club “{{team}}” is in both “{{first}}” and “{{second}}”. Leagues that send clubs to the same division must have exactly the same clubs or no club in common.",
         "selectorMissingCountry": "This selector needs a country.",
         "selectorCountTooSmall": "This selector needs a count of at least 2.",
         "selectorMissingRegion": "This selector needs a region.",
@@ -3144,6 +3281,13 @@
         "corrupted": "This save file is corrupted and can't be loaded.",
         "incompatibleVersion": "This save was made by a newer version of the game (save v{{saveVersion}}; this build supports up to v{{supported}}). Update the game to load it.",
         "incompatibleLayout": "This save's data doesn't match the version it claims to be, so it can't be loaded safely. Nothing in the file was changed.",
+        "diskFull": "There isn't enough disk space to update this save to this version of the game. The save wasn't changed. Free up some space and load it again.",
+        "diskFullCopyKept": "There isn't enough disk space to update this save to this version of the game. The save wasn't changed, and a copy of it was kept. Free up some space and load it again.",
+        "upgradeFailedCopyKept": "This save couldn't be updated to this version of the game. The save wasn't changed, and a copy of it was kept. You can go on playing it in the version that made it.",
+        "notLoadedAfterUpgrade": "This save couldn't be loaded while it was being updated to this version of the game. A copy of it from before the update was kept. If the disk is almost full, free up some space and load it again.",
+        "noRoomForCopy": "There isn't enough disk space to keep a copy of this save before updating it to this version of the game, so it wasn't updated or changed. Free up about {{megabytes}} MB and load it again.",
+        "copyNotKept": "A copy of this save couldn't be made before updating it to this version of the game, so it wasn't updated or changed. Check that the game can write to its saves folder and that the disk works, then load it again.",
+        "inUse": "Another window or program is using this save, so it wasn't updated to this version of the game. Close the other one and load it again.",
         "missingData": "This save is missing required data and can't be loaded.",
         "invalidWorld": "This save's world or mod data is invalid and can't be loaded.",
         "unknown": "This save couldn't be loaded due to an unexpected error."
@@ -3173,7 +3317,7 @@
         "unreadable": "This file is not a save the game can read.",
         "developmentBuild": "This save's layout doesn't match any version this build knows, so it may come from a development build or be damaged. It can't be copied safely, so it was left where it is.",
         "legacyFormat": "This save uses an old pre-release format this build can't read, so it can't be copied. It was left where it is.",
-        "busy": "Another window of this version is already copying these careers. Let it finish there.",
+        "busy": "Another window is using these saves. Try again shortly.",
         "answerNotRecorded": "Your answer could not be saved. Try again."
       },
       "finance": {
@@ -3266,6 +3410,7 @@
       "startingXiPlayerNotEligible": "A player in this lineup is not eligible to start for your club.",
       "startingXiDuplicatePlayer": "A player appears twice in this lineup.",
       "startingXiWrongSize": "The starting eleven must have exactly eleven players, or every eligible player if the club has fewer.",
+      "nobodyToComeIn": "Nobody who may play today is left to take this player's place.",
       "online": {
         "off": "Online features are off. Turn them on in Settings to use this."
       },
@@ -3328,6 +3473,22 @@
         "exportedName": "Exported World",
         "exportedDescription": "World with {{teamCount}} teams exported from saved game"
       },
+      "welcome": {
+        "subject0": "Welcome to {{team}}",
+        "subject1": "New Era at {{team}}",
+        "subject2": "{{team}} Awaits Your Leadership",
+        "body0": "The board of directors at {{team}} is delighted to welcome you as the new manager.\n\nWe have high hopes for your tenure and believe you can lead this club to glory. Your first task will be to review the squad and prepare a tactical plan for the upcoming season.\n\nWe wish you the best of luck.",
+        "body1": "On behalf of the entire {{team}} family, we are thrilled to announce your appointment as manager.\n\nThe fans are eager to see your vision for the team. Please take time to assess the squad, review our financial position, and set your tactical approach.\n\nThe board stands behind you.",
+        "body2": "Welcome to {{team}}! The supporters and staff are excited about the future under your guidance.\n\nWe recommend you start by reviewing your squad's strengths and weaknesses, then set up your preferred formation and training regime.\n\nThe upcoming season will be a true test — make us proud.",
+        "actionReview": "Review Squad",
+        "actionThank": "Thank the Board"
+      },
+      "schedule": {
+        "subject": "Season Schedule Released",
+        "body0": "The {{league}} schedule has been released. The season kicks off on {{start}}.\n\nReview the fixture list and ensure your squad is ready for the challenges ahead. Pre-season preparation will be crucial.",
+        "body1": "Fixture list confirmed! The {{league}} season begins on {{start}}.\n\nStudy the opening fixtures carefully — a strong start can set the tone for the whole campaign. Make sure your key players are match-fit.",
+        "actionView": "View Fixtures"
+      },
       "preMatch": {
         "subject": "Upcoming: vs {{opponent}} ({{venue}})",
         "body0": "Your {{venue}} match against {{opponent}} is coming up on {{matchDate}}.\n\nMatchday {{matchday}} of the Premier Division. Make sure your starting XI is in good shape and your tactics are set.\n\nMake the most of playing at {{venue}}.",
@@ -3353,6 +3514,26 @@
           "draw": "Full time: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.\n\nA point earned in Matchday {{matchday}}. Depending on results elsewhere, this could be valuable. The team fought hard but couldn't find a winner."
         },
         "actionStandings": "View Standings"
+      },
+      "matchForfeited": {
+        "subject": {
+          "us": "Match Forfeited: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "opponent": "Walkover: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+          "neither": "Match Not Played: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}"
+        },
+        "body": {
+          "us": "Boss, we could not field seven players against {{opponent}}, so we forfeited the match. It goes down as {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Boss, {{opponent}} could not field seven players, so they forfeited the match. The win is ours: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "neither": "Boss, neither we nor {{opponent}} could field seven players, so the match was not played. It goes down as {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
+      },
+      "matchAbandoned": {
+        "subject": "Match Abandoned: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}",
+        "body": {
+          "us": "Boss, we were left with fewer than seven players, so the referee abandoned the match in minute {{minute}}. It goes down as {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "opponent": "Boss, {{opponent}} were left with fewer than seven players, so the referee abandoned the match in minute {{minute}}. The win is ours: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.",
+          "both": "Boss, both we and {{opponent}} were left with fewer than seven players, so the referee abandoned the match in minute {{minute}}. The score stands: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}."
+        }
       },
       "staffAdvice": {
         "subject": "Staff Report — Coaching Vacancies",
@@ -3621,7 +3802,7 @@
       },
       "moodReport": {
         "subject": "Dressing Room Report — Mood: {{mood}}",
-        "body": "Here is your weekly dressing room report:\n\n• Overall mood: {{mood}} (avg morale: {{avgMorale}})\n• Players in high spirits (80+): {{highCount}}\n• Players with low morale (<40): {{lowCount}}\n• Total squad: {{total}}"
+        "body": "Here is your weekly dressing room report:\n\n• Overall mood: {{mood}} (avg morale: {{avgMorale}})\n• Players in high spirits: {{highCount}}\n• Players with low morale: {{lowCount}}\n• Total squad: {{total}}"
       },
       "boardConfidence": {
         "subject": "Board Meeting — Results Under Scrutiny",
@@ -3927,6 +4108,15 @@
       "staffRetiring": {
         "subject": "{{name}} will retire at the end of next season",
         "body": "{{name}} ({{role}}) retires at the end of next season. It is worth looking for a replacement in good time."
+      },
+      "lastAcademySeason": {
+        "subject": "{{player}}: last season in the academy",
+        "body": "{{player}} will be {{age}} when this academy season ends, around {{date}}, which is too old for the academy. Only clear talents and players bought from another club move up to the senior squad on their own then. Everyone else leaves the club and gives up football, unless out on loan that day. A promotion to the senior squad before that day keeps {{player}} at the club.",
+        "actionView": "View Academy"
+      },
+      "academyLeavers": {
+        "subject": "Leaving the academy: {{team}}",
+        "body": "Too old for the academy, not promoted to the senior squad and giving up football: {{players}}."
       }
     },
     "news": {
@@ -3946,7 +4136,8 @@
             "0": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Honours Even",
             "1": "{{home}} and {{away}} Share the Spoils",
             "2": "Stalemate at {{home}}'s Ground"
-          }
+          },
+          "abandoned": "{{home}} {{homeGoals}} - {{awayGoals}} {{away}}: Match Abandoned"
         },
         "body0": "In Matchday {{matchday}} action, the match ended {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. The result could have implications on the league standings as the season progresses.\n\nGoals: {{scorers}}",
         "body1": "The match ended {{home}} {{homeGoals}} - {{awayGoals}} {{away}} in a Matchday {{matchday}} clash. Both sides gave their all in an engaging contest.\n\nGoals: {{scorers}}",
@@ -3954,6 +4145,10 @@
         "body0.noScorers": "In Matchday {{matchday}} action, the match ended {{home}} {{homeGoals}} - {{awayGoals}} {{away}}. The result could have implications on the league standings as the season progresses.",
         "body1.noScorers": "The match ended {{home}} {{homeGoals}} - {{awayGoals}} {{away}} in a Matchday {{matchday}} clash. Both sides gave their all in an engaging contest.",
         "body2.noScorers": "Matchday {{matchday}} delivered another exciting encounter as {{home}} faced {{away}} ({{homeGoals}}-{{awayGoals}}). The fans were treated to a competitive fixture.",
+        "bodyAbandoned": {
+          "oneShort": "The match between {{home}} and {{away}} was abandoned in minute {{minute}} because {{shortSide}} had fewer than seven players left on the pitch. It goes down as {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}",
+          "bothShort": "The match between {{home}} and {{away}} was abandoned in minute {{minute}} because neither side had seven players left on the pitch. The score stands: {{home}} {{homeGoals}} - {{awayGoals}} {{away}}.{{scorersSection}}"
+        },
         "scorer": "{{player}} ({{minute}}', {{team}})",
         "scorersSection": "\n\nGoals: {{scorers}}",
         "reportFriendly": {
@@ -4111,6 +4306,12 @@
     "warning": {
       "package": {
         "countryWithoutRegion": "This package defines the country \"{{name}}\" ({{code}}) outside the game's nation list and puts it in no confederation, so its clubs are filed under Europe. Give it a confederation to place it.",
+        "blockedReturn": "Club “{{team}}” plays in both “{{competition}}” and “{{target}}”. If it is due to return from “{{target}}”, no club will go up or down between these leagues that season.",
+        "sharedClub": "Club “{{team}}” plays in “{{other}}” and “{{competition}}”, which offer places in different divisions. If it qualifies through both, it takes the place in the higher division and stays registered in the other league.",
+        "blankTeamField": "Club \"{{id}}\" has a blank \"{{field}}\" field.",
+        "nonStandardTeamColor": "Use #RRGGBB for \"{{field}}\" of club \"{{id}}\" so the colour picker can display it.",
+        "ratingOutsideRange": "The rating \"{{field}}\" for \"{{id}}\" is outside the recommended range of {{min}}–{{max}}.",
+        "ratingGroupOutsideRange": "The rating \"{{field}}\" is outside the recommended range of {{min}}–{{max}} in {{entities}} entries.",
         "freeAgentFieldIgnored": "Player \"{{id}}\" has no club, so is a free agent with no contract: \"{{field}}\" is ignored. Give the player a club to use it, or remove the field.",
         "repeatedNamePool": "The name pool for {{country}} was already given in {{first}}; this file's pool replaces it. Keep one of them, or give them different countries.",
         "patchClubRefsUnverified": "This patch names clubs it does not define. Alone, it cannot tell the clubs of its base database from mistakes, so they were not checked here. The game checks them when the patch is stacked on its base.",
@@ -4347,16 +4548,6 @@
       "competition": "New Competition"
     },
     "estimatedRating": "est.",
-    "positionGroupFilter": {
-      "Goalkeeper": "All goalkeepers",
-      "Defender": "All defenders",
-      "Midfielder": "All midfielders",
-      "Forward": "All forwards"
-    },
-    "filterByPosition": "Filter by position",
-    "allPositions": "All positions",
-    "positionFilterByGroup": "By group",
-    "positionFilterBySpecific": "Specific position",
     "showingEntries": "Showing {{shown}} of {{total}}",
     "title": "World Editor",
     "home": {
@@ -4498,6 +4689,7 @@
     "playerContractLength": "Contract length (years)",
     "playerContractLengthHelp": "An alternative to an end date. Counted from the start date if there is one, otherwise from the year the career opens, so the player is never already out of contract. Give an end date or a length, not both.",
     "playerWageHelp": "Per week. Leave blank and it is worked out from the player's value.",
+    "playerValueHelp": "The player's value on the day the career opens. After that it rises and falls in proportion as their ability and age change. Leave blank and it is worked out from their ability and age.",
     "playerStatusSection": "Status",
     "playerAlternatePositions": "Alternate positions",
     "playerAlternatePositionsHelp": "Other positions this player can play. Only for a specific position such as Striker: a general group like Forward has them worked out from the attributes.",
@@ -4521,6 +4713,7 @@
     "poolKey": "Country",
     "poolFirstNames": "First Names",
     "poolLastNames": "Last Names",
+    "poolNameCounts": "{{first}} first · {{last}} last",
     "poolAddName": "Add name",
     "poolNamePlaceholder": "Type a name…",
     "savePool": "Save Pool",
@@ -4616,6 +4809,7 @@
     "worldNamePlaceholder": "e.g. Premier League 2026",
     "worldId": "World ID",
     "worldIdHint": "Derived from name — used as the folder name",
+    "idSuggestionFailed": "Couldn’t generate an ID from this name.",
     "worldAuthor": "Author",
     "worldDesc": "Description",
     "createWorld": "Create World",
@@ -4681,7 +4875,8 @@
     },
     "repReadoutSingle": "{{min}}–{{max}} of {{scaleMax}} · {{band}}",
     "repReadoutSpan": "{{min}}–{{max}} of {{scaleMax}} · {{minBand}} to {{maxBand}}",
-    "budgetReadout": "{{min}}–{{max}} per month · transfer budget {{transferMin}}–{{transferMax}}"
+    "budgetReadout": "{{min}}–{{max}} per month · transfer budget {{transferMin}}–{{transferMax}}",
+    "broadPositionOnly": "No exact position"
   },
   "packageBuild": {
     "title": "Build Your World",
@@ -4775,7 +4970,8 @@
     "title": "The game closed unexpectedly",
     "body": "Your last session ended in a crash. Reporting it helps us fix it — you will see everything that would be sent before anything leaves your computer.",
     "report": "Report it",
-    "notNow": "Not now"
+    "notNow": "Not now",
+    "prefill": "The game closed unexpectedly on {{date}} (version {{version}}). The error was: {{message}}"
   },
   "stableSaveCopy": {
     "title": "Bring your careers over from the stable version?",

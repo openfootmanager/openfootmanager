@@ -10,10 +10,9 @@ use rand::RngExt;
 use std::collections::HashSet;
 
 use super::definitions::NamesDefinition;
-use super::generation::{
-    canonicalize_generated_nationality, generate_random_staff_unattached_from_def,
-    pick_nationality_from_def, seeded_id,
-};
+use super::generation::names::{canonicalize_generated_nationality, pick_nationality_from_def};
+use super::generation::seeded_id;
+use super::generation::staff::generate_random_staff_unattached_from_def;
 use super::{create_staff_generator_context, team_local_nationality};
 
 /// The fewest candidates a role's pool holds, whatever the world's size: the old standard batch's
@@ -531,7 +530,7 @@ mod tests {
             let mut club_rng = rng(7);
             let clubs_staff: Vec<Staff> = (0..entrants.len())
                 .map(|_| {
-                    super::super::generation::generate_random_staff_from_def(
+                    super::super::generation::staff::generate_random_staff_from_def(
                         "team-0",
                         role.clone(),
                         &countries[0],

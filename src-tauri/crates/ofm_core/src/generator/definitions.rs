@@ -455,10 +455,11 @@ pub struct WorldManifestV2 {
     pub description: String,
     #[serde(default)]
     pub regions: Vec<WorldRegionDefinition>,
-    #[serde(default)]
-    pub default_active_regions: Vec<String>,
-    #[serde(default)]
-    pub default_active_competitions: Vec<String>,
+    // The aliases are the names these had in worlds exported before every match was played.
+    #[serde(default, alias = "defaultActiveRegions")]
+    pub default_followed_regions: Vec<String>,
+    #[serde(default, alias = "defaultActiveCompetitions")]
+    pub default_followed_competitions: Vec<String>,
     pub shards: WorldShardRefs,
     /// The built ids a package gave clubs it authored without an id. Written to the manifest so a
     /// shard reload keeps them anonymous; older manifests load with an empty set (#1312).
@@ -494,8 +495,11 @@ pub struct WorldData {
     pub competition_definitions: Option<super::competition_def::CompetitionDefinitionFile>,
     pub national_teams: Vec<domain::national_team::NationalTeam>,
     pub regions: Vec<WorldRegionDefinition>,
-    pub default_active_regions: Vec<String>,
-    pub default_active_competitions: Vec<String>,
+    // Aliased as in `WorldManifestV2`; the fields of this one are snake_case in the file.
+    #[serde(alias = "default_active_regions")]
+    pub default_followed_regions: Vec<String>,
+    #[serde(alias = "default_active_competitions")]
+    pub default_followed_competitions: Vec<String>,
     pub league: Option<domain::league::League>,
     pub news: Vec<domain::news::NewsArticle>,
     pub stats: domain::stats::StatsState,

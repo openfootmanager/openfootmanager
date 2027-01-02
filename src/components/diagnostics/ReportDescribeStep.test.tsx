@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { EMPTY_DRAFT } from "./ReportBugModal.helpers";
@@ -9,6 +10,28 @@ vi.mock("react-i18next", () => ({
 }));
 
 describe("ReportDescribeStep", () => {
+  /** Given a draft, when the frequency changes, then only the pressed choice gets the strong fill. */
+  it("moves the selected fill with the reported frequency", () => {
+    function Draft() {
+      const [draft, setDraft] = useState(EMPTY_DRAFT);
+      return (
+        <ReportDescribeStep
+          draft={draft}
+          onDraftChange={(change) => setDraft({ ...draft, ...change })}
+          showErrors={false}
+          missing={[]}
+        />
+      );
+    }
+    render(<Draft />);
+    const previous = screen.getByRole("button", { pressed: true });
+    const next = screen.getByRole("button", { name: "reportBug.frequency.once" });
+    fireEvent.click(next);
+    expect(screen.getByRole("button", { pressed: true })).toBe(next);
+    expect(next).toHaveClass("bg-selected-fill", "text-on-brand");
+    expect(previous).not.toHaveClass("bg-selected-fill");
+  });
+
   /**
    * Given the frequency choice
    * When its buttons render

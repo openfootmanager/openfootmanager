@@ -3,6 +3,7 @@
 //! language from the same parts.
 
 use crate::game::Game;
+use crate::news::PreviewDivision;
 use domain::league::League;
 
 use super::user_division;
@@ -12,7 +13,7 @@ use super::user_division;
 /// tier and phase. A club that cannot field eleven is listed unrated, never favourite over a rated
 /// club. Nothing is written for a user with no division.
 pub(super) fn publish(game: &mut Game) {
-    let preview_date = game.clock.current_date.to_rfc3339();
+    let preview_date = game.clock.now().to_rfc3339_offset();
     let Some(division) = user_division(game) else {
         return;
     };
@@ -30,18 +31,24 @@ pub(super) fn publish(game: &mut Game) {
         })
         .collect();
     let preview = crate::news::season_preview_article(
-        &crate::news::PreviewDivision {
+        &PreviewDivision::from(division),
+        &clubs,
+        &preview_date,
+    );
+    game.news.push(preview);
+}
+
+impl<'a> From<&'a League> for PreviewDivision<'a> {
+    fn from(division: &'a League) -> Self {
+        Self {
             name: &division.name,
             name_key: division.name_key.as_deref(),
             country_id: division.country_id.as_deref(),
             season: division.season,
             tier: division_tier(division),
             phase: division_phase(division),
-        },
-        &clubs,
-        &preview_date,
-    );
-    game.news.push(preview);
+        }
+    }
 }
 
 /// The tier of a generated division (1 is the top flight), or `None` for a hand-made one, which has

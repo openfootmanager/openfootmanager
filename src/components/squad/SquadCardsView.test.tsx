@@ -170,7 +170,7 @@ describe("SquadRosterView cards", () => {
     setListView("cards");
   });
 
-  afterEach(() => setListView("table"));
+  afterEach(() => useSettingsStore.setState(useSettingsStore.getInitialState()));
 
   /**
    * Given list_view is "cards"
@@ -477,6 +477,36 @@ describe("SquadRosterView cards", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "common.sortAscending" }));
     expect(firstCardName()).toBe("M4");
+  });
+
+  /**
+   * Given pace chosen as a column of the table
+   * When the cards are sorted by it
+   * Then the sort control offers it and the fastest player's card comes first.
+   */
+  it("sorts the cards by an attribute chosen as a column", () => {
+    const { settings } = useSettingsStore.getState();
+    useSettingsStore.setState({ settings: { ...settings, squad_attribute_columns: ["pace"] } });
+    const squad = makeSquad();
+    for (const player of squad) {
+      player.attributes = { ...player.attributes, pace: player.id === "m3" ? 88 : 50 };
+    }
+    renderRoster(squad);
+    expect(firstCardName()).toBe("GK1");
+
+    fireEvent.click(screen.getByRole("combobox", { name: "common.sortBy" }));
+    fireEvent.click(screen.getByRole("option", { name: "common.attributes.pace" }));
+
+    expect(firstCardName()).toBe("M3");
+  });
+
+  /** Given default columns, when the sort menu opens, then it offers no pace sort. */
+  it("leaves pace out of the default card sorts", () => {
+    renderRoster();
+    fireEvent.click(screen.getByRole("combobox", { name: "common.sortBy" }));
+
+    expect(screen.getByRole("option", { name: "common.name" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "common.attributes.pace" })).toBeNull();
   });
 
   /**

@@ -24,10 +24,11 @@ function translateEnglishOfferLabel(key: string): string {
 }
 
 /** Loan dates with the backend naming the season's last day of loan, unless a test says other. */
-const dates = (today: string, contractEnd: string, seasonEnd: string | null = "2027-05-24") => ({
+const dates = (today: string, latestEnd: string, seasonEnd: string | null = "2027-05-24") => ({
   today,
-  contractEnd,
+  latestEnd,
   seasonEnd,
+  seasonOverByNewYear: false,
 });
 
 describe("TransfersTab.helpers", () => {
@@ -99,6 +100,28 @@ describe("TransfersTab.helpers", () => {
     expect(getDefaultLoanPeriodId(dates("2026-08-01T12:00:00Z", "2028-06-30"))).toBe(
       "january_window",
     );
+  });
+
+  /**
+   * Given a season, to 14 October, the backend says is over by the new year
+   * When the loan lengths are listed, and the one to open on is chosen
+   * Then 1 January is not among them, the other three are as they were, and the form opens on the
+   *      end of the season
+   */
+  it("offers no loan to 1 January where the season is over by then", () => {
+    const springToAutumn = {
+      ...dates("2026-08-01", "2028-06-30", "2026-10-15"),
+      seasonOverByNewYear: true,
+    };
+
+    const options = buildLoanPeriodOptions(springToAutumn);
+
+    expect(options.map((option) => [option.id, option.endDate])).toEqual([
+      ["three_months", "2026-10-30"],
+      ["end_of_season", "2026-10-15"],
+      ["twelve_months", "2027-08-01"],
+    ]);
+    expect(getDefaultLoanPeriodId(springToAutumn)).toBe("end_of_season");
   });
 
   it("disables loan period presets that outlive the player contract", () => {
@@ -192,6 +215,22 @@ describe("TransfersTab.helpers", () => {
         disabledReasonKey: "transfers.loanPeriodUnavailableRules",
       });
     }
+  });
+
+  /**
+   * Given a loan that would start on 1 August 2026 and a contract that outlives it
+   * When the current offer ends after 29, 30, 370 or 371 days
+   * Then 30 and 370 days can be chosen, and a day less or a day more cannot.
+   */
+  it.each([
+    ["2026-08-30", true],
+    ["2026-08-31", false],
+    ["2027-08-06", false],
+    ["2027-08-07", true],
+  ])("a loan ending on %s is out of reach: %s", (endDate, disabled) => {
+    const [offer] = buildLoanPeriodOptions(dates("2026-08-01", "2029-06-30"), endDate);
+
+    expect(offer).toMatchObject({ id: "current_offer", endDate, disabled });
   });
 
   it("preserves unmatched incoming loan offer dates as counter periods", () => {

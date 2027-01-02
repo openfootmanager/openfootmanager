@@ -121,7 +121,7 @@ export function MatchScoreboard({
       {/* Possession bar */}
       <div className="mt-2">
         <div className="flex items-center gap-2 text-xs">
-          <span className="font-heading font-bold text-primary-400 w-12 text-right">
+          <span className="font-heading font-bold text-match-home w-12 text-right">
             {snapshot.home_possession_pct.toFixed(0)}%
           </span>
           <div className="flex-1 h-1.5 bg-gray-300 dark:bg-navy-700 rounded-full overflow-hidden flex motion-safe:transition-colors motion-safe:duration-300">
@@ -134,7 +134,7 @@ export function MatchScoreboard({
               style={{ width: `${snapshot.away_possession_pct}%` }}
             />
           </div>
-          <span className="font-heading font-bold text-indigo-400 w-12">
+          <span className="font-heading font-bold text-match-away w-12">
             {snapshot.away_possession_pct.toFixed(0)}%
           </span>
         </div>

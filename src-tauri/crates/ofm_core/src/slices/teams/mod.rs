@@ -67,6 +67,9 @@ pub struct TeamCard {
     /// none for a club that cannot field eleven.
     pub club_ovr: Option<u8>,
     pub total_value: u64,
+    /// The top of the range when the club does not know the whole squad; none when `total_value`
+    /// is exact.
+    pub total_value_to: Option<u64>,
     pub league_pos: u32,
     pub standing: Option<TeamStanding>,
     /// The club's last five results as "W", "D" or "L", oldest first, as the club keeps them

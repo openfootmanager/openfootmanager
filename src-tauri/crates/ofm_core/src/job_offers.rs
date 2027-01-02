@@ -68,6 +68,29 @@ fn response_effect(i18n_key: &str, team_name: &str) -> JobOfferResponseEffect {
 
 const VACANCY_SUBSTRING: &str = "is not vacant";
 
+/// The job offer category also includes rejection letters. Only offer IDs can lead to a hire.
+pub fn is_job_offer_id(message_id: &str) -> bool {
+    message_id.starts_with("job_offer_")
+}
+
+/// Whether `message` is a job offer the manager has still to answer.
+pub fn is_open_job_offer(message: &InboxMessage) -> bool {
+    is_job_offer_id(&message.id) && message.actions.iter().any(|action| !action.resolved)
+}
+
+/// Whether the job at `team_id` is open to the manager today: its club has made an offer that is
+/// still to be answered, or would consider an application. An offer stands whatever the club's
+/// reputation; whether the club still has the vacancy is the appointment's own check.
+pub(crate) fn job_is_open_to_the_manager(game: &Game, team_id: &str) -> bool {
+    let today = game.clock.today().to_iso();
+    let offered = game.messages.iter().any(|message| {
+        is_open_job_offer(message)
+            && message.context.team_id.as_deref() == Some(team_id)
+            && crate::slices::inbox::message_is_visible(&message.date, &today)
+    });
+    offered || application_refusal(game, team_id).is_none()
+}
+
 pub(crate) fn expire_outstanding_job_offers_for_team(game: &mut Game, team_id: &str) {
     let team_name = game
         .teams
@@ -77,7 +100,7 @@ pub(crate) fn expire_outstanding_job_offers_for_team(game: &mut Game, team_id: &
         .unwrap_or_else(|| team_id.to_string());
 
     for message in game.messages.iter_mut().filter(|message| {
-        message.id.starts_with("job_offer_") && message.context.team_id.as_deref() == Some(team_id)
+        is_job_offer_id(&message.id) && message.context.team_id.as_deref() == Some(team_id)
     }) {
         message.read = true;
         message.subject = String::new();
@@ -178,12 +201,6 @@ pub fn hire_manager(game: &mut Game, team_id: &str, date: &str) -> Result<String
     // this tenure on another board's season, so every appointment replaces them (#1511).
     crate::board_objectives::reassign_objectives(game);
 
-    info!(
-        "[job_offers] Manager {} hired at {} (satisfaction reset to 50)",
-        game.manager.full_name(),
-        team_name
-    );
-
     Ok(team_name)
 }
 
@@ -239,19 +256,18 @@ pub fn switch_manager_team(
     let manager_id = game.manager.id.clone();
     crate::board_state::close_stint(game, &manager_id, &previous_team_id, date);
 
-    info!(
-        "[job_offers] Manager {} resigning from {} to take new role",
-        game.manager.full_name(),
-        previous_team_name
-    );
-
     hire_manager(game, new_team_id, date)
 }
 
 /// Single entry point for moving the manager into `new_team_id`, used by both
-/// the inbox-accept and active-application paths. Dispatches to
-/// `switch_manager_team` when employed and `hire_manager` when not.
-fn appoint_manager(game: &mut Game, new_team_id: &str, date: &str) -> Result<String, String> {
+/// the inbox-accept and active-application paths, and by the board preview on a
+/// copy of the game (`board_preview`). Dispatches to `switch_manager_team` when
+/// employed and `hire_manager` when not.
+pub(crate) fn appoint_manager(
+    game: &mut Game,
+    new_team_id: &str,
+    date: &str,
+) -> Result<String, String> {
     if game.manager.team_id.is_some() {
         switch_manager_team(game, new_team_id, date)
     } else {
@@ -346,7 +362,7 @@ fn get_offer_candidates(game: &Game, rng: &mut impl rand::Rng) -> Vec<JobOpportu
 }
 
 fn send_job_offer(game: &mut Game, opportunity: &JobOpportunity, _rng: &mut impl rand::Rng) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let msg_id = format!("job_offer_{}_{}", opportunity.team_id, today);
 
     if crate::inbox::already_emitted(game, &msg_id) {
@@ -431,37 +447,44 @@ pub fn get_available_jobs(game: &Game) -> Vec<JobOpportunity> {
     jobs
 }
 
+/// Why an application to `team_id` is refused before anyone considers it, or `None` when only
+/// chance decides it.
+fn application_refusal(game: &Game, team_id: &str) -> Option<JobApplicationResult> {
+    if game.manager.team_id.as_deref() == Some(team_id) {
+        return Some(JobApplicationResult::SameTeam);
+    }
+    let Some(team) = game
+        .teams
+        .iter()
+        .find(|team| team.id == team_id && team.manager_id.is_none())
+    else {
+        return Some(JobApplicationResult::InvalidTeam);
+    };
+    let current_team = game
+        .manager
+        .team_id
+        .as_deref()
+        .and_then(|id| game.teams.iter().find(|team| team.id == id));
+    current_team
+        .is_some_and(|current| !is_better_club(current.reputation, team.reputation))
+        .then_some(JobApplicationResult::NotBetterClub)
+}
+
 /// Active application by the manager for a specific team's job. Works for both
 /// unemployed managers (any team within the rep gap) and employed managers
 /// (only "better" clubs per `is_better_club`, hire path goes through
 /// `switch_manager_team`).
 pub fn apply_for_job(game: &mut Game, team_id: &str) -> JobApplicationResult {
-    if game.manager.team_id.as_deref() == Some(team_id) {
-        return JobApplicationResult::SameTeam;
+    if let Some(refusal) = application_refusal(game, team_id) {
+        return refusal;
     }
-
-    let team = match game.teams.iter().find(|t| t.id == team_id) {
-        Some(t) if t.manager_id.is_none() => t,
-        None => return JobApplicationResult::InvalidTeam,
-        Some(_) => return JobApplicationResult::InvalidTeam,
+    let Some(team) = game.teams.iter().find(|team| team.id == team_id) else {
+        return JobApplicationResult::InvalidTeam;
     };
 
     let team_rep = team.reputation;
     let mgr_rep = game.manager.reputation;
     let team_name = team.name.clone();
-
-    let current_team = game.manager.team_id.as_ref().and_then(|id| {
-        game.teams
-            .iter()
-            .find(|t| &t.id == id)
-            .map(|t| (t.id.clone(), t.reputation))
-    });
-
-    if let Some((_, cur_rep)) = &current_team
-        && !is_better_club(*cur_rep, team_rep)
-    {
-        return JobApplicationResult::NotBetterClub;
-    }
 
     let gap = team_rep.saturating_sub(mgr_rep);
 
@@ -480,7 +503,7 @@ pub fn apply_for_job(game: &mut Game, team_id: &str) -> JobApplicationResult {
     let mut rng = game.rng_today(&format!("job-application/{team_id}"));
     let roll = rng.random_range(1..=100);
 
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
 
     if roll <= success_pct {
         match appoint_manager(game, team_id, &today) {
@@ -536,7 +559,7 @@ pub fn apply_job_offer_response(
     action_id: &str,
     option_id: &str,
 ) -> Option<JobOfferResponseEffect> {
-    if !message_id.starts_with("job_offer_") {
+    if !is_job_offer_id(message_id) {
         return None;
     }
 
@@ -570,9 +593,16 @@ pub fn apply_job_offer_response(
                     &team_name,
                 ));
             }
-            let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+            let today = game.clock.today().to_iso();
             match appoint_manager(game, &team_id, &today) {
-                Ok(name) => Some(response_effect("be.msg.jobOffer.effects.accepted", &name)),
+                Ok(name) => {
+                    info!(
+                        "[job_offers] Offer accepted: {} at {}",
+                        game.manager.full_name(),
+                        name
+                    );
+                    Some(response_effect("be.msg.jobOffer.effects.accepted", &name))
+                }
                 Err(e) if e.contains(VACANCY_SUBSTRING) => Some(response_effect(
                     "be.msg.jobOffer.effects.unavailable",
                     &team_name,
@@ -595,7 +625,7 @@ pub fn apply_job_offer_response(
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::team::Team;
 
@@ -735,7 +765,7 @@ mod tests {
     }
 
     fn make_game(satisfaction: u8, has_team: bool) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 11, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 11, 1).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Alex".to_string(),

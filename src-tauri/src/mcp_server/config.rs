@@ -59,6 +59,9 @@ fn apply_career_option(
     match flag {
         "--mcp-seed" => options.seed = Some(value.parse().map_err(|_| invalid())?),
         "--mcp-start-year" => options.start_year = Some(value.parse().map_err(|_| invalid())?),
+        "--mcp-history-depth-years" => {
+            options.history_depth_years = Some(value.parse().map_err(|_| invalid())?);
+        }
         _ => options.start_phase = Some(value.to_string()),
     }
     Ok(())
@@ -85,14 +88,19 @@ impl McpMode {
             Self::Sandbox => &[],
             Self::Competition => &[
                 "game_new",
+                "game_preview_team",
                 "game_select_team",
                 "game_export_world",
                 "game_exit",
                 "game_load_save",
+                // The shared folder can hold a player's careers and their pre-upgrade copies.
+                "game_delete_save",
                 // The raw dump holds every club's players and finances; competition agents follow
                 // the same knowledge rule as players (maintainer ruling, 22 Oct).
                 "info_game_state",
                 "dev_full_game_state",
+                // It reads what the dump leaves out: any two clubs' match in full.
+                "info_match_report",
             ],
         }
     }
@@ -195,7 +203,10 @@ where
                     });
                 }
             }
-            "--mcp-seed" | "--mcp-start-year" | "--mcp-start-phase" => {
+            "--mcp-seed"
+            | "--mcp-start-year"
+            | "--mcp-start-phase"
+            | "--mcp-history-depth-years" => {
                 let flag = args[i].clone();
                 i += 1;
                 let value = args.get(i).ok_or_else(|| format!("{flag} needs a value"))?;
@@ -264,7 +275,8 @@ where
         Some(auto_start) => auto_start.options = career_options,
         None if career_options != Default::default() => {
             return Err(
-                "--mcp-seed, --mcp-start-year and --mcp-start-phase need --mcp-auto-start"
+                "--mcp-seed, --mcp-start-year, --mcp-start-phase and --mcp-history-depth-years need \
+                 --mcp-auto-start"
                     .to_string(),
             );
         }
@@ -343,7 +355,7 @@ mod tests {
         assert!(config.auto_start.is_some());
     }
 
-    /// Given the app launched with a seed, start year and phase after `--mcp-auto-start`
+    /// Given the app launched with a seed, start year, phase and history after `--mcp-auto-start`
     /// When the arguments are parsed
     /// Then the auto-start carries the same options `game_new` takes.
     #[test]
@@ -359,6 +371,8 @@ mod tests {
             "2030",
             "--mcp-start-phase",
             "midSeason",
+            "--mcp-history-depth-years",
+            "0",
         ])
         .unwrap()
         .expect("config");
@@ -367,6 +381,7 @@ mod tests {
         assert_eq!(options.seed, Some(7));
         assert_eq!(options.start_year, Some(2030));
         assert_eq!(options.start_phase.as_deref(), Some("midSeason"));
+        assert_eq!(options.history_depth_years, Some(0));
     }
 
     /// Given a career flag with no value after it
@@ -426,19 +441,22 @@ mod tests {
     }
 
     /// Given competition mode, when the mode restrictions are collected,
-    /// then the five setup tools and the two state dumps are hidden.
+    /// then setup, save deletion, the two state dumps and the match report are hidden.
     #[test]
     fn competition_hides_the_setup_tools_and_the_state_dumps() {
         assert_eq!(
             McpMode::Competition.disabled_tools(),
             [
                 "game_new",
+                "game_preview_team",
                 "game_select_team",
                 "game_export_world",
                 "game_exit",
                 "game_load_save",
+                "game_delete_save",
                 "info_game_state",
                 "dev_full_game_state",
+                "info_match_report",
             ]
         );
         assert!(McpMode::Sandbox.disabled_tools().is_empty());

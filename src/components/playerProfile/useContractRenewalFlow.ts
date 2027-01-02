@@ -10,7 +10,6 @@ import {
   type NegotiationFeedbackData,
   getRenewalStatusClassName,
   getRenewalStatusMessage,
-  hasActiveManagerRenewalBlock,
   type RenewalProjectionData,
   type RenewalResponseData,
   shouldDisableRenewalSubmit,
@@ -28,7 +27,6 @@ import {
 
 interface UseContractRenewalFlowArgs {
   player: GamePlayerData;
-  gameState: GameStateData;
   /** Whether the manager's club employs an assistant who could take the talks. */
   hasAssistantManager: boolean;
   onGameUpdate?: (game: GameStateData) => void;
@@ -67,7 +65,6 @@ interface UseContractRenewalFlowResult {
  */
 export function useContractRenewalFlow({
   player,
-  gameState,
   hasAssistantManager,
   onGameUpdate,
 }: UseContractRenewalFlowArgs): UseContractRenewalFlowResult {
@@ -114,6 +111,7 @@ export function useContractRenewalFlow({
   const renewalStatusClassName = getRenewalStatusClassName(negotiation.status);
 
   function openRenewalModal(): void {
+    if (player.wage == null) return;
     const prefill = prefillMoney(player.wage, formatWholeMoneyInput);
     setRenewalWage(prefill.text);
     setRenewalPrefill(prefill);
@@ -122,7 +120,7 @@ export function useContractRenewalFlow({
     reset();
     clearProjection();
 
-    if (hasActiveManagerRenewalBlock(player, gameState.clock.current_date)) {
+    if (player.renewal_talks_blocked) {
       patch({ sessionStatus: "blocked", isTerminal: true });
     }
 

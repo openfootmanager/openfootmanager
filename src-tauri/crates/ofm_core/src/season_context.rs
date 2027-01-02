@@ -1,13 +1,15 @@
 use crate::end_of_season::{
-    club_league_tables, followed_club, is_league_complete, is_season_complete,
+    club_league_tables, followed_club, is_league_complete, is_season_complete, season_has_started,
 };
 use crate::game::Game;
-use chrono::{Datelike, Duration, NaiveDate};
+use domain::date::Day;
 use domain::league::League;
 use domain::season::{SeasonContext, SeasonPhase, TransferWindowContext, TransferWindowStatus};
 
 const TRANSFER_WINDOW_PRESEASON_DAYS: i64 = 30;
 const TRANSFER_WINDOW_POST_START_DAYS: i64 = 30;
+/// How far into January the last match of a season can slip and still be over by the new year.
+const NEW_YEAR_SLACK_DAYS: i64 = 7;
 
 pub fn refresh_game_context(game: &mut Game) {
     game.season_context = derive_season_context(game);
@@ -15,52 +17,64 @@ pub fn refresh_game_context(game: &mut Game) {
 
 pub fn derive_season_context(game: &Game) -> SeasonContext {
     let Some(league) = crate::end_of_season::user_division(game) else {
-        return SeasonContext::default();
+        // Home still offers the rollover when there is no league to show.
+        return SeasonContext {
+            season_complete: is_season_complete(game),
+            ..SeasonContext::default()
+        };
     };
 
     let season_start = league_boundary_date(league, Boundary::Start);
     let season_end = league_boundary_date(league, Boundary::End);
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
 
     let phase = if is_league_complete(league) {
         SeasonPhase::PostSeason
-    } else if league_has_started(league) {
+    } else if season_has_started(league) {
         SeasonPhase::InSeason
     } else {
         SeasonPhase::Preseason
     };
 
     let days_until_season_start = season_start.and_then(|start| {
-        let days = (start - current_date).num_days();
+        let days = start.days_since(current_date);
         (days >= 0).then_some(days)
     });
 
     let transfer_window = derive_transfer_window_context(current_date, season_start);
+    let last_table = last_league_table(game, league);
+    let last_league_day = league_boundary_date(last_table, Boundary::End);
 
     SeasonContext {
         phase,
-        season_start: season_start.map(format_date),
-        season_end: season_end.map(format_date),
-        season_loan_end: last_league_day(game, league)
-            .and_then(|end| end.succ_opt())
-            .map(format_date),
+        season_start: season_start.map(Day::to_iso),
+        season_end: season_end.map(Day::to_iso),
+        season_loan_end: last_league_day.and_then(Day::next_day).map(Day::to_iso),
+        season_over_by_new_year: league_boundary_date(last_table, Boundary::Start)
+            .zip(last_league_day)
+            .is_some_and(|(first, last)| {
+                last.add_days(-NEW_YEAR_SLACK_DAYS).year() <= first.year()
+            }),
         days_until_season_start,
         transfer_window,
         season_complete: is_season_complete(game),
     }
 }
 
-/// The last day on the followed club's league calendar, played or still to come. A split season has
-/// two tables, and `league`, the one the screens show, may be the half already over.
-fn last_league_day(game: &Game, league: &League) -> Option<NaiveDate> {
-    let club_tables = followed_club(game)
+/// The table of the followed club that ends last, played or still to come. A split season has two,
+/// and `league`, the one the screens show, may be the half already over.
+fn last_league_table<'a>(game: &'a Game, league: &'a League) -> &'a League {
+    followed_club(game)
         .into_iter()
-        .flat_map(|club| club_league_tables(&game.competitions, club));
-
-    std::iter::once(league)
-        .chain(club_tables)
-        .filter_map(|table| league_boundary_date(table, Boundary::End))
-        .max()
+        .flat_map(|club| club_league_tables(&game.competitions, club))
+        .fold(league, |latest, table| {
+            let ends_on = |league| league_boundary_date(league, Boundary::End);
+            if ends_on(table) > ends_on(latest) {
+                table
+            } else {
+                latest
+            }
+        })
 }
 
 #[derive(Copy, Clone)]
@@ -69,29 +83,26 @@ enum Boundary {
     End,
 }
 
-fn league_boundary_date(league: &League, boundary: Boundary) -> Option<NaiveDate> {
+/// The day of a league's first match, played or still to come.
+pub(crate) fn league_opens_on(league: &League) -> Option<String> {
+    league_boundary_date(league, Boundary::Start).map(Day::to_iso)
+}
+
+fn league_boundary_date(league: &League, boundary: Boundary) -> Option<Day> {
     league
         .fixtures
         .iter()
         .filter(|fixture| fixture.counts_for_league_standings())
-        .filter_map(|fixture| NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").ok())
+        .filter_map(|fixture| Day::parse_lenient(&fixture.date))
         .reduce(|left, right| match boundary {
             Boundary::Start => left.min(right),
             Boundary::End => left.max(right),
         })
 }
 
-fn league_has_started(league: &League) -> bool {
-    league.standings.iter().any(|entry| entry.played > 0)
-        || league.fixtures.iter().any(|fixture| {
-            fixture.counts_for_league_standings()
-                && fixture.status == domain::league::FixtureStatus::Completed
-        })
-}
-
 fn derive_transfer_window_context(
-    current_date: NaiveDate,
-    season_start: Option<NaiveDate>,
+    current_date: Day,
+    season_start: Option<Day>,
 ) -> TransferWindowContext {
     let Some(mut window_season_start) = season_start else {
         return TransferWindowContext::default();
@@ -109,13 +120,13 @@ fn derive_transfer_window_context(
     let (status, days_until_opens, days_remaining) = if current_date < opens_on {
         (
             TransferWindowStatus::Closed,
-            Some((opens_on - current_date).num_days()),
+            Some(opens_on.days_since(current_date)),
             None,
         )
     } else if current_date > closes_on {
         (TransferWindowStatus::Closed, None, None)
     } else {
-        let remaining = (closes_on - current_date).num_days();
+        let remaining = closes_on.days_since(current_date);
         let status = if remaining == 0 {
             TransferWindowStatus::DeadlineDay
         } else {
@@ -124,38 +135,30 @@ fn derive_transfer_window_context(
         (status, None, Some(remaining))
     };
 
-    TransferWindowContext {
+    let mut window = TransferWindowContext {
         status,
-        opens_on: Some(format_date(opens_on)),
-        closes_on: Some(format_date(closes_on)),
+        opens_on: Some(opens_on.to_iso()),
+        closes_on: Some(closes_on.to_iso()),
         days_until_opens,
         days_remaining,
-    }
+        deals_register_on: None,
+    };
+    window.deals_register_on =
+        crate::transfers::registration_day(&window, current_date).map(Day::to_iso);
+    window
 }
 
-fn format_date(date: NaiveDate) -> String {
-    date.format("%Y-%m-%d").to_string()
+fn transfer_window_opens_on(season_start: Day) -> Day {
+    season_start.add_days(-TRANSFER_WINDOW_PRESEASON_DAYS)
 }
 
-fn transfer_window_opens_on(season_start: NaiveDate) -> NaiveDate {
-    season_start - Duration::days(TRANSFER_WINDOW_PRESEASON_DAYS)
+fn transfer_window_closes_on(season_start: Day) -> Day {
+    season_start.add_days(TRANSFER_WINDOW_POST_START_DAYS)
 }
 
-fn transfer_window_closes_on(season_start: NaiveDate) -> NaiveDate {
-    season_start + Duration::days(TRANSFER_WINDOW_POST_START_DAYS)
-}
-
-fn add_year_clamped(date: NaiveDate) -> NaiveDate {
-    let target_year = date.year() + 1;
-    date.with_year(target_year).unwrap_or_else(|| {
-        NaiveDate::from_ymd_opt(target_year, date.month(), 1)
-            .and_then(|first_of_month| {
-                first_of_month
-                    .checked_add_months(chrono::Months::new(1))
-                    .and_then(|next_month| next_month.checked_sub_signed(Duration::days(1)))
-            })
-            .expect("target year and month should produce a valid date")
-    })
+fn add_year_clamped(date: Day) -> Day {
+    date.checked_add_months(12)
+        .expect("target year and month should produce a valid date")
 }
 
 #[cfg(test)]
@@ -163,7 +166,7 @@ mod tests {
     use super::derive_season_context;
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{
         Fixture, FixtureCompetition, FixtureStatus, League, MatchResult, StandingEntry,
     };
@@ -174,9 +177,8 @@ mod tests {
     /// The dashboard decides whether to show the end-of-season screen, and it
     /// must agree with `advance_to_next_season`, which refuses to roll over
     /// unless `is_season_complete`. The screen used to be driven from the
-    /// *first* competition in the list — in a generated world that is a foreign
-    /// league on another calendar, so an English career whose season ended in
-    /// April was told to wait for an Argentine Apertura that runs to October.
+    /// *first* competition in the list. An English career whose season ended in
+    /// April could wait until October for an old two-leg Argentine Apertura.
     /// The screen never appeared and the player could not continue.
     #[test]
     fn season_complete_reports_the_users_own_season_not_the_first_competition() {
@@ -288,6 +290,87 @@ mod tests {
         let context = derive_season_context(&game);
 
         assert_eq!(context.season_loan_end.as_deref(), Some("2026-12-07"));
+        assert!(context.season_over_by_new_year);
+    }
+
+    /// Whether a season from `first_match` to `last_match` counts as over by the new year.
+    fn over_by_new_year(first_match: &str, last_match: &str) -> bool {
+        let league = make_league(vec![
+            make_fixture("first", first_match, FixtureStatus::Scheduled, 1),
+            make_fixture("last", last_match, FixtureStatus::Scheduled, 2),
+        ]);
+        derive_season_context(&make_game((2026, 1, 10), Some(league))).season_over_by_new_year
+    }
+
+    /// Given a season from January to October, or one that ends on 31 December
+    /// When season context is derived
+    /// Then it is over by the new year
+    #[test]
+    fn a_season_that_ends_in_the_year_it_began_is_over_by_the_new_year() {
+        assert!(over_by_new_year("2026-01-28", "2026-10-14"));
+        assert!(over_by_new_year("2026-03-21", "2026-12-31"));
+    }
+
+    /// Given a season from March whose last match is on 7 January
+    /// When season context is derived
+    /// Then it is over by the new year: the first week still counts
+    #[test]
+    fn a_season_that_ends_in_the_first_week_of_january_is_over_by_the_new_year() {
+        assert!(over_by_new_year("2026-03-21", "2027-01-07"));
+    }
+
+    /// Given a season from March whose last match is on 8 January
+    /// When season context is derived
+    /// Then it is not over by the new year
+    #[test]
+    fn a_season_that_ends_after_the_first_week_of_january_is_not_over_by_the_new_year() {
+        assert!(!over_by_new_year("2026-03-21", "2027-01-08"));
+    }
+
+    /// Given a season from August to May
+    /// When season context is derived
+    /// Then it is not over by the new year
+    #[test]
+    fn a_season_from_august_to_may_is_not_over_by_the_new_year() {
+        assert!(!over_by_new_year("2026-08-01", "2027-05-23"));
+    }
+
+    /// Given a split season whose closing half ended in November, and whose next opening half, from
+    ///       February to June, is already drawn
+    /// When season context is derived
+    /// Then the season is over by the new year: it is the coming half that counts, not the two as one
+    #[test]
+    fn a_split_season_is_over_by_the_new_year_when_its_coming_half_is() {
+        let half = |id: &str, first: &str, last: &str, status: FixtureStatus| {
+            let mut league = make_league(vec![
+                make_fixture(&format!("{id}-first"), first, status.clone(), 1),
+                make_fixture(&format!("{id}-last"), last, status, 2),
+            ]);
+            league.id = id.to_string();
+            league.participant_ids = vec!["team1".to_string(), "team2".to_string()];
+            league
+        };
+        let mut game = make_game((2026, 11, 20), None);
+        game.manager.hire("team1".to_string());
+        game.competitions = vec![
+            half(
+                "clausura",
+                "2026-07-01",
+                "2026-11-04",
+                FixtureStatus::Completed,
+            ),
+            half(
+                "apertura",
+                "2027-02-01",
+                "2027-06-07",
+                FixtureStatus::Scheduled,
+            ),
+        ];
+
+        let context = derive_season_context(&game);
+
+        assert_eq!(context.season_loan_end.as_deref(), Some("2027-06-08"));
+        assert!(context.season_over_by_new_year);
     }
 
     /// Given a manager who has never had a club, and a league sitting in the legacy mirror
@@ -345,6 +428,7 @@ mod tests {
                 home_penalties: None,
                 away_penalties: None,
                 expected_points: None,
+                unplayed: None,
             }),
             ..Default::default()
         }
@@ -366,8 +450,9 @@ mod tests {
 
     fn make_game(current_date: (i32, u32, u32), league: Option<League>) -> Game {
         let clock = GameClock::new(
-            Utc.with_ymd_and_hms(current_date.0, current_date.1, current_date.2, 12, 0, 0)
-                .unwrap(),
+            Day::from_ymd(current_date.0, current_date.1, current_date.2)
+                .unwrap()
+                .noon(),
         );
         let mut manager = Manager::new(
             "mgr1".to_string(),
@@ -491,6 +576,49 @@ mod tests {
         assert_eq!(context.transfer_window.days_remaining, None);
     }
 
+    /// The day a deal agreed on `today` is registered, in a league that opens on 1 August 2026:
+    /// its window runs from 2 July to 31 August.
+    fn deals_register_on(today: (i32, u32, u32)) -> Option<String> {
+        let opener = make_fixture("fx1", "2026-08-01", FixtureStatus::Scheduled, 1);
+        let game = make_game(today, Some(make_league(vec![opener])));
+        derive_season_context(&game)
+            .transfer_window
+            .deals_register_on
+    }
+
+    /// Given a transfer window that is shut and opens on 2 July
+    /// When season context is derived the day before
+    /// Then a deal agreed that day is registered on 2 July.
+    #[test]
+    fn a_deal_made_with_the_window_shut_is_registered_the_day_it_opens() {
+        assert_eq!(
+            deals_register_on((2026, 7, 1)).as_deref(),
+            Some("2026-07-02")
+        );
+    }
+
+    /// Given an open transfer window
+    /// When season context is derived
+    /// Then a deal agreed that day is registered the same day.
+    #[test]
+    fn a_deal_made_with_the_window_open_is_registered_the_same_day() {
+        assert_eq!(
+            deals_register_on((2026, 7, 10)).as_deref(),
+            Some("2026-07-10")
+        );
+    }
+
+    /// Given the last day of a transfer window
+    /// When season context is derived
+    /// Then a deal agreed that day is still registered the same day.
+    #[test]
+    fn a_deal_made_on_deadline_day_is_registered_the_same_day() {
+        assert_eq!(
+            deals_register_on((2026, 8, 31)).as_deref(),
+            Some("2026-08-31")
+        );
+    }
+
     #[test]
     fn derives_in_season_context_after_matches_begin() {
         let mut alpha = StandingEntry::new("team1".to_string());
@@ -546,5 +674,37 @@ mod tests {
 
         assert_eq!(context.phase, SeasonPhase::PostSeason);
         assert_eq!(context.season_end.as_deref(), Some("2026-08-08"));
+    }
+}
+
+#[cfg(test)]
+mod date_tests {
+    use super::derive_season_context;
+    use crate::schedule::generate_league;
+    use crate::test_support::game_with_user_at_user;
+
+    /// Given a league that opened on leap day, when its next transfer window is
+    /// shown, then the next opener is clamped without moving this season's bounds.
+    #[test]
+    fn the_next_window_counts_thirty_days_either_side_of_the_clamped_opener() {
+        let mut game = game_with_user_at_user(vec![], vec![]);
+        game.clock.current_date = "2025-01-01T00:00:00Z".parse().unwrap();
+        game.league = Some(generate_league(
+            "League",
+            2024,
+            &["user".into(), "away".into()],
+            "2024-02-29T00:00:00Z".parse().unwrap(),
+        ));
+        let context = derive_season_context(&game);
+        assert_eq!(context.season_start.as_deref(), Some("2024-02-29"));
+        assert_eq!(context.season_end.as_deref(), Some("2024-03-07"));
+        assert_eq!(
+            context.transfer_window.opens_on.as_deref(),
+            Some("2025-01-29")
+        );
+        assert_eq!(
+            context.transfer_window.closes_on.as_deref(),
+            Some("2025-03-30")
+        );
     }
 }

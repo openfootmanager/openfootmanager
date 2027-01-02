@@ -76,35 +76,79 @@ export function findNextFixture(fixtures: FixtureData[], teamId: string): Fixtur
   }, undefined);
 }
 
-export function getActiveCompetitions(
-  gameState: Pick<GameStateData, "competitions" | "league" | "active_competition_ids">,
+/** Every competition of the world, or the one league of a save from before there was a list. */
+export function getAllCompetitions(
+  gameState: Pick<GameStateData, "competitions" | "league">,
 ): LeagueData[] {
-  const competitions =
-    gameState.competitions && gameState.competitions.length > 0
-      ? gameState.competitions
-      : gameState.league
-        ? [gameState.league]
-        : [];
-  const activeIds = gameState.active_competition_ids ?? [];
-  if (activeIds.length === 0) {
+  if (gameState.competitions && gameState.competitions.length > 0) {
+    return gameState.competitions;
+  }
+  return gameState.league ? [gameState.league] : [];
+}
+
+/**
+ * Names the season each competition is in and how many results it has. It changes when a season ends
+ * and with every match played, and either can come without a new day: an agent can end a season, or
+ * start a match, while a page is open.
+ */
+export function resultsKey(gameState: Pick<GameStateData, "competitions" | "league">): string {
+  return getAllCompetitions(gameState)
+    .map(({ id, season, fixtures }) => {
+      const results = fixtures.filter((fixture) => fixture.result).length;
+      return `${id} ${season} ${results}`;
+    })
+    .join("|");
+}
+
+/**
+ * The competitions the career follows: whose matches make the news. Never ask it for the club's own
+ * matches, which are the player's whether he follows their competition or not: that is
+ * `getClubFixtures`.
+ */
+export function getFollowedCompetitions(
+  gameState: Pick<GameStateData, "competitions" | "league" | "followed_competition_ids">,
+): LeagueData[] {
+  const competitions = getAllCompetitions(gameState);
+  const followedIds = gameState.followed_competition_ids ?? [];
+  if (followedIds.length === 0) {
     return competitions;
   }
 
-  return competitions.filter((competition) => activeIds.includes(competition.id));
+  return competitions.filter((competition) => followedIds.includes(competition.id));
 }
 
-export function getAllFixturesAcrossCompetitions(
-  gameState: Pick<GameStateData, "competitions" | "league" | "active_competition_ids">,
+/**
+ * The matches of the manager's club, in every competition it plays in. A national team's match is
+ * never the club's, even when a package gives the club the id of a national side.
+ */
+export function getClubFixtures(
+  gameState: Pick<GameStateData, "competitions" | "league" | "manager">,
 ): FixtureData[] {
-  return getActiveCompetitions(gameState).flatMap((competition) => competition.fixtures);
+  const teamId = gameState.manager?.team_id ?? null;
+  if (!teamId) {
+    return [];
+  }
+
+  return getAllCompetitions(gameState)
+    .filter((competition) => competition.kind !== "InternationalNation")
+    .flatMap((competition) => competition.fixtures)
+    .filter(
+      (fixture) =>
+        fixture.competition !== "InternationalNation" &&
+        (fixture.home_team_id === teamId || fixture.away_team_id === teamId),
+    );
 }
 
-function competitionIncludesTeam(competition: LeagueData, teamId: string): boolean {
+/** National sides' tournaments hold no club, even one a package gave a national side's id. */
+function competitionIncludesClub(competition: LeagueData, clubId: string): boolean {
+  if (competition.kind === "InternationalNation") {
+    return false;
+  }
   return (
-    (competition.participant_ids?.includes(teamId) ?? false) ||
-    competition.standings.some((entry) => entry.team_id === teamId) ||
+    (competition.participant_ids?.includes(clubId) ?? false) ||
+    competition.standings.some((entry) => entry.team_id === clubId) ||
     competition.fixtures.some(
-      (fixture) => fixture.home_team_id === teamId || fixture.away_team_id === teamId,
+      (fixture) => fixture.home_team_id === clubId || fixture.away_team_id === clubId,
     )
   );
 }
@@ -116,10 +160,18 @@ export function hasEverManaged(
   return (manager?.team_id ?? null) !== null || (manager?.career_history?.length ?? 0) > 0;
 }
 
-// The manager's own domestic league — the source of truth for the league-table
-// cards. In the multi-competition world this lives in `gameState.competitions`;
-// the legacy `gameState.league` is kept only as a fallback for old saves.
-//
+// The mirror carries the game's choice of competition. Read the live table by id because the
+// mirror can lag behind the results and lacks the projected promotion and relegation places.
+export function clubCompetitionFromGame(
+  gameState: Pick<GameStateData, "league" | "manager">,
+  competitions: LeagueData[],
+): LeagueData | undefined {
+  const teamId = gameState.manager?.team_id;
+  const id = gameState.league?.id;
+  if (!teamId || !id) return undefined;
+  return competitions.find((c) => c.id === id && competitionIncludesClub(c, teamId));
+}
+
 // With no club the mirror follows the league of the last club he managed (the game syncs it so),
 // which a sacked manager reads. A manager who has never had a club has no league: the game keeps
 // the mirror on the world's first competition for him (the season's rollover reads it), and the
@@ -134,18 +186,23 @@ export function getUserCompetition(
   const competitions = gameState.competitions ?? [];
 
   if (teamId && competitions.length > 0) {
+    const selected = clubCompetitionFromGame(gameState, competitions);
+    if (selected) {
+      return selected;
+    }
+
     const domestic = competitions.find(
       (competition) =>
         competition.kind === "League" &&
         competition.scope === "Domestic" &&
-        competitionIncludesTeam(competition, teamId),
+        competitionIncludesClub(competition, teamId),
     );
     if (domestic) {
       return domestic;
     }
 
     const fallback = competitions.find((competition) =>
-      competitionIncludesTeam(competition, teamId),
+      competitionIncludesClub(competition, teamId),
     );
     if (fallback) {
       return fallback;
@@ -155,30 +212,52 @@ export function getUserCompetition(
   return gameState.league ?? null;
 }
 
-// Every active competition the manager's team takes part in (league, cups,
-// continental). Used to find the next fixture regardless of competition.
-export function getUserCompetitions(
-  gameState: Pick<GameStateData, "competitions" | "league" | "active_competition_ids" | "manager">,
+/**
+ * The competitions a screen lets the player browse: those the career follows and those the club
+ * `teamId` plays in, in the world's order.
+ */
+export function competitionsOnShow(
+  competitions: LeagueData[],
+  followedIds: string[],
+  teamId: string | null,
 ): LeagueData[] {
-  const teamId = gameState.manager?.team_id ?? null;
-  const active = getActiveCompetitions(gameState);
-
-  if (!teamId) {
-    return active;
+  if (followedIds.length === 0) {
+    return competitions;
   }
-
-  const mine = active.filter((competition) => competitionIncludesTeam(competition, teamId));
-  return mine.length > 0 ? mine : active;
+  return competitions.filter(
+    (competition) =>
+      followedIds.includes(competition.id) ||
+      (teamId !== null && competitionIncludesClub(competition, teamId)),
+  );
 }
 
 export function getUserNextFixture(
-  gameState: Pick<GameStateData, "competitions" | "league" | "active_competition_ids" | "manager">,
+  gameState: Pick<GameStateData, "competitions" | "league" | "manager">,
 ): FixtureData | null {
   const teamId = gameState.manager?.team_id ?? null;
   if (!teamId) {
     return null;
   }
 
-  const fixtures = getUserCompetitions(gameState).flatMap((competition) => competition.fixtures);
-  return findNextFixture(fixtures, teamId) ?? null;
+  return findNextFixture(getClubFixtures(gameState), teamId) ?? null;
+}
+
+/**
+ * Keep the usual choices first. A result elsewhere can be read without following its league, and so
+ * can last season's final table (`finalTableIds`), which a renewed league shows with no result.
+ */
+export function includingPlayedCompetitions(
+  usual: LeagueData[],
+  all: LeagueData[],
+  finalTableIds: string[] = [],
+): LeagueData[] {
+  const listed = new Set(usual.map((competition) => competition.id));
+  const others = all.filter(
+    (competition) =>
+      !listed.has(competition.id) &&
+      competition.kind !== "InternationalNation" &&
+      (finalTableIds.includes(competition.id) ||
+        competition.fixtures.some((fixture) => fixture.status === "Completed" && fixture.result)),
+  );
+  return [...usual, ...others];
 }

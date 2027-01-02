@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type { NegotiationFeedbackPanelData } from "../components/NegotiationFeedbackPanel";
 import type { GameStateData } from "../store/gameStore";
+import type { FreeAgentOpeningOfferCommandResponse } from "../store/generated/FreeAgentOpeningOfferCommandResponse";
 import { invokeForCareer } from "./careerInvoke";
 
 export interface FreeAgentContractProjection {
@@ -26,12 +27,6 @@ export interface FreeAgentContractResponseData {
   is_terminal: boolean;
   cooled_off?: boolean;
   feedback?: NegotiationFeedbackPanelData | null;
-}
-
-/** The terms the backend opens free-agent talks with: `ofm_core::contracts::RenewalOffer`. */
-export interface FreeAgentOpeningOffer {
-  weekly_wage: number;
-  contract_years: number;
 }
 
 export interface FreeAgentContractProjectionResponseData {
@@ -60,6 +55,8 @@ export async function previewFreeAgentContractImpact(
   });
 }
 
-export async function getFreeAgentOpeningOffer(playerId: string): Promise<FreeAgentOpeningOffer> {
-  return invoke<FreeAgentOpeningOffer>("get_free_agent_opening_offer", { playerId });
+export async function getFreeAgentOpeningOffer(
+  playerId: string,
+): Promise<FreeAgentOpeningOfferCommandResponse> {
+  return invoke<FreeAgentOpeningOfferCommandResponse>("get_free_agent_opening_offer", { playerId });
 }

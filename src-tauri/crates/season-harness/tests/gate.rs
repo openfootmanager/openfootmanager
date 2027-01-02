@@ -10,6 +10,7 @@ use ofm_core::game::Game;
 use season_harness::driver::{DayPath, HarnessError, RunOptions, SeasonObserver, run_seasons};
 use season_harness::fingerprint::{Cadence, StatsLog, Trail, fingerprint, first_difference};
 use season_harness::invariants::Invariants;
+use season_harness::played::PlayedMatches;
 use season_harness::worlds::WorldSpec;
 
 const SEASONS: u32 = 2;
@@ -48,7 +49,7 @@ fn a_season_played_through_the_live_path_holds_every_invariant() {
     let mut game = WorldSpec::gate(1).build().expect("the world builds");
     let mut invariants = Invariants::new(&game);
     let mut stats = StatsLog::default();
-    let mut played = PlayedMatches::default();
+    let mut played = EngineMatches::default();
     let options = RunOptions {
         day_path: DayPath::UserMatchLive,
         ..RunOptions::seasons(1)
@@ -68,10 +69,10 @@ fn a_season_played_through_the_live_path_holds_every_invariant() {
         summary.live_days
     );
     assert!(
-        stats.captures() >= played.0,
+        stats.captures() >= played.count,
         "{} captures for {} engine matches: the live path is not handing over the player's own",
         stats.captures(),
-        played.0
+        played.count
     );
     assert!(
         invariants.is_clean(),
@@ -126,10 +127,10 @@ fn an_argentine_career_opens_on_the_start_of_its_clubs_season() {
     let team = game.teams.iter().find(|team| team.id == club).unwrap();
     assert_eq!(team.football_nation, "AR");
     assert!(
-        game.clock.current_date < ofm_core::world::start_date_for_year(2033).unwrap(),
+        game.clock.now() < ofm_core::world::start_date_for_year(2033).unwrap(),
         "Argentina's season starts before the game's own start date, so the clock \
          is set back to it; it stayed on {}",
-        game.clock.current_date
+        game.clock.today()
     );
 }
 
@@ -161,7 +162,7 @@ fn a_flat_league_world_is_rejected_before_a_day_is_played() {
         "Flat League",
         2033,
         &team_ids,
-        game.clock.current_date,
+        game.clock.now(),
     ));
 
     let invariants = Invariants::new(&game);
@@ -177,16 +178,29 @@ fn a_flat_league_world_is_rejected_before_a_day_is_played() {
     );
 }
 
-/// A manager the board is about to sack: satisfaction gone and a warning
-/// already given. Left alone, the game fires them on the first day and every
+/// A manager the board is about to sack: satisfaction gone, a warning already
+/// given, and a spell too old for the board's dismissal grace. A new spell is
+/// safe for its first ten league matches, long enough for good results to win
+/// the board back. Left alone, the game fires them on the first day and every
 /// later rollover does nothing.
 fn about_to_be_sacked(seed: u64) -> ofm_core::game::Game {
     let mut game = WorldSpec::gate(seed).build().expect("the world builds");
     game.manager.satisfaction = 0;
     game.manager.warning_stage = 1;
+    let manager = game.manager.id.clone();
+    let spell = game
+        .board
+        .stints
+        .iter_mut()
+        .find(|stint| stint.manager_id == manager && stint.ended_on.is_none())
+        .expect("the board has the manager's spell on record");
+    spell.league_matches_judged = None;
     game
 }
 
+/// Given a manager the board is about to sack,
+/// When a season is run with nothing holding them in the job,
+/// Then the run stops on the first day and says so.
 #[test]
 fn a_manager_the_board_would_sack_is_reported_when_nothing_holds_them_on() {
     let mut game = about_to_be_sacked(1);
@@ -199,9 +213,22 @@ fn a_manager_the_board_would_sack_is_reported_when_nothing_holds_them_on() {
     let error = run_seasons(&mut game, options, &mut invariants)
         .expect_err("a sacked manager must stop the run, not be run through");
 
-    assert!(matches!(error, HarnessError::ManagerLost { .. }), "{error}");
+    // The first day, before a match: not a sacking that bad results brought.
+    assert!(
+        matches!(
+            error,
+            HarnessError::ManagerLost {
+                season: 1,
+                day: Some(1)
+            }
+        ),
+        "{error}"
+    );
 }
 
+/// Given the same manager,
+/// When a season is run with the tenure guard,
+/// Then they are still in the job at the end of it.
 #[test]
 fn the_tenure_guard_keeps_that_manager_in_the_job_for_the_season() {
     let mut game = about_to_be_sacked(1);
@@ -239,22 +266,19 @@ fn a_season_that_will_not_finish_stops_the_run_and_names_what_is_unfinished() {
     }
 }
 
-/// Counts the club matches that were played with the engine, just before the rollover replaces them.
+/// Counts the club matches the run played with the engine.
 #[derive(Default)]
-struct PlayedMatches(usize);
+struct EngineMatches {
+    played: PlayedMatches,
+    count: usize,
+}
 
-impl SeasonObserver for PlayedMatches {
+impl SeasonObserver for EngineMatches {
     fn on_before_rollover(&mut self, game: &Game, _season: u32) {
-        self.0 += game
-            .competitions
-            .iter()
-            .flat_map(|competition| &competition.fixtures)
-            .filter(|fixture| {
-                fixture
-                    .result
-                    .as_ref()
-                    .is_some_and(|result| result.report.is_some())
-            })
+        let new = self.played.since_last(game).into_iter();
+        self.count += new
+            .filter_map(|fixture| fixture.result.as_ref())
+            .filter(|result| result.report.is_some())
             .count();
     }
 }
@@ -271,7 +295,7 @@ fn the_same_seed_plays_the_same_seasons() {
         let mut game = WorldSpec::gate(1).build().expect("the world builds");
         let mut invariants = Invariants::new(&game);
         let mut trail = Trail::new(Cadence::Weekly);
-        let mut played = PlayedMatches::default();
+        let mut played = EngineMatches::default();
         // The invariants are not under test here, only that the two runs agree; but a run that
         // stopped early would agree with itself without having played the season.
         run_seasons(
@@ -280,12 +304,12 @@ fn the_same_seed_plays_the_same_seasons() {
             &mut ((&mut invariants, &mut trail), &mut played),
         )
         .expect("the season plays");
-        assert!(played.0 > 0, "the season played no engine match");
+        assert!(played.count > 0, "the season played no engine match");
         assert!(
-            trail.captures() >= played.0,
+            trail.captures() >= played.count,
             "{} captures for {} engine matches: the driver is not forwarding them",
             trail.captures(),
-            played.0
+            played.count
         );
         (trail.text(), fingerprint(&game))
     };

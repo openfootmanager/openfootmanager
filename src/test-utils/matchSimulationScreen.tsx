@@ -7,6 +7,7 @@
  * `vi.mock("../components/match/MatchLive", async () => (await import(...)).matchLiveModule())`.
  */
 
+import { defaultTeamTraining } from "./factories";
 import { emptyTeamStats } from "./teamStats";
 
 /** A stand-in for the `PreMatchSetup` screen. */
@@ -111,8 +112,17 @@ export function halfTimeBreakModule() {
 /** A stand-in for the `PostMatchScreen` screen. */
 export function postMatchScreenModule() {
   return {
-    default: ({ onContinue, onFinish }: { onContinue?: () => void; onFinish?: () => void }) => (
+    default: ({
+      userResult,
+      onContinue,
+      onFinish,
+    }: {
+      userResult?: string | null;
+      onContinue?: () => void;
+      onFinish?: () => void;
+    }) => (
       <div>
+        <div data-testid="postmatch-result">{userResult ?? "none"}</div>
         <button type="button" data-testid="postmatch-continue" onClick={onContinue}>
           Continue
         </button>
@@ -130,11 +140,13 @@ export function roundDigestScreenModule() {
     default: ({
       roundSummary,
       currentFixture,
+      userResult,
       onPressConference,
       onFinish,
     }: {
       roundSummary?: unknown;
       currentFixture?: { id: string } | null;
+      userResult?: string | null;
       onPressConference?: () => void;
       onFinish?: () => void;
     }) => (
@@ -142,6 +154,7 @@ export function roundDigestScreenModule() {
         <div data-testid="digest-round-summary">
           {roundSummary ? JSON.stringify(roundSummary) : "null"}
         </div>
+        <div data-testid="digest-result">{userResult ?? "none"}</div>
         <div data-testid="digest-fixture">{currentFixture?.id ?? "none"}</div>
         <button type="button" data-testid="digest-press" onClick={onPressConference}>
           Press Conference
@@ -157,7 +170,9 @@ export function roundDigestScreenModule() {
 /** A stand-in for the `PressConference` screen. */
 export function pressConferenceModule() {
   return {
-    default: () => <div data-testid="press" />,
+    default: ({ userResult }: { userResult?: string | null }) => (
+      <div data-testid="press">{userResult ?? "none"}</div>
+    ),
   };
 }
 
@@ -244,6 +259,7 @@ export function makeSnapshot(
     home_yellows: {},
     away_yellows: {},
     sent_off: [],
+    injured_off: [],
     ...overrides,
   };
 }
@@ -292,9 +308,7 @@ export function makeGameState(): Record<string, unknown> {
         season_expenses: 0,
         formation: "4-4-2",
         play_style: "Balanced",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1900,
         colors: { primary: "#00ff00", secondary: "#ffffff" },
         starting_xi_ids: [],
@@ -318,9 +332,7 @@ export function makeGameState(): Record<string, unknown> {
         season_expenses: 0,
         formation: "4-4-2",
         play_style: "Balanced",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1900,
         colors: { primary: "#0000ff", secondary: "#ffffff" },
         starting_xi_ids: [],

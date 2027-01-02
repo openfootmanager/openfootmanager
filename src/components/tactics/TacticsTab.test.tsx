@@ -61,6 +61,8 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
+vi.mock("../../hooks/useMoraleBands", () => ({ useMoraleBands: () => [] }));
+
 vi.mock("../../hooks/useRatingTiers", async () => {
   const { cannedRatingTiersModule } = await import("../../test-utils/ratingTiers");
   return cannedRatingTiersModule();
@@ -456,7 +458,9 @@ describe("TacticsTab", () => {
         act_();
         await act(async () => {});
         const result = {
-          saved: mockedInvoke.mock.calls.some(([command]) => command === "set_starting_xi"),
+          saved: mockedInvoke.mock.calls.some(([command]) =>
+            ["set_starting_xi", "bench_starter"].includes(command),
+          ),
           comparisonOpen: screen.queryByText("tactics.comparePlayer") !== null,
         };
         cleanup();
@@ -847,7 +851,12 @@ describe("TacticsTab", () => {
     });
   });
 
-  it("offers a starter's context menu the move to the bench", async () => {
+  /**
+   * Given a starter in the lineup table and a defender on the bench
+   * When he is moved to the bench from his menu
+   * Then the backend is asked to bench him and picks who comes in: the screen sends no eleven.
+   */
+  it("leaves who comes in for a benched starter to the backend", async () => {
     render(
       <TacticsTab gameState={makeGameState()} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />,
     );
@@ -857,10 +866,11 @@ describe("TacticsTab", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "tactics.moveToBench" }));
 
     await waitFor(() => {
-      expect(mockedInvoke).toHaveBeenCalledWith("set_starting_xi", {
+      expect(mockedInvoke).toHaveBeenCalledWith("bench_starter", {
         careerToken: 0,
-        playerIds: ["gk1", "d5", "d2", "d3", "d4", "m1", "m2", "m3", "m4", "f1", "f2"],
+        playerId: "d1",
       });
     });
+    expect(mockedInvoke).not.toHaveBeenCalledWith("set_starting_xi", expect.anything());
   });
 });

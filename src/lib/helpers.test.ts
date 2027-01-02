@@ -1,53 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  getTeamName,
-  getTeamShort,
   findNextFixture,
   formatMatchDate,
   formatDate,
   formatDateFull,
   formatDateShort,
-  calcAge,
   formatExactMoney,
   formatVal,
   formatWeeklyAmount,
   getPlayerOvr,
+  shownAge,
 } from "./helpers";
-import type { TeamData, FixtureData, PlayerData } from "../store/gameStore";
-import { useGameStore, type GameStateData } from "../store/gameStore";
+import type { FixtureData, PlayerData } from "../store/gameStore";
 import { useSettingsStore } from "../store/settingsStore";
 
 // ---------------------------------------------------------------------------
 // Minimal test fixtures
 // ---------------------------------------------------------------------------
-
-const makeTeam = (overrides: Partial<TeamData> = {}): TeamData => ({
-  id: "team_1",
-  name: "Test FC",
-  short_name: "TFC",
-  country: "England",
-  city: "London",
-  stadium_name: "Test Stadium",
-  stadium_capacity: 50000,
-  finance: 1000000,
-  manager_id: null,
-  reputation: 500,
-  wage_budget: 200000,
-  transfer_budget: 500000,
-  season_income: 0,
-  season_expenses: 0,
-  formation: "4-4-2",
-  play_style: "Balanced",
-  training_focus: "Physical",
-  training_intensity: "Medium",
-  training_schedule: "Balanced",
-  founded_year: 1900,
-  colors: { primary: "#000", secondary: "#fff" },
-  starting_xi_ids: [],
-  form: [],
-  history: [],
-  ...overrides,
-});
 
 const makePlayer = (overrides: Partial<PlayerData> = {}): PlayerData => ({
   id: "player_1",
@@ -149,38 +118,6 @@ afterEach(() => {
 // Tests
 // ---------------------------------------------------------------------------
 
-describe("getTeamName", () => {
-  const teams = [
-    makeTeam({ id: "t1", name: "Alpha FC" }),
-    makeTeam({ id: "t2", name: "Beta United" }),
-  ];
-
-  it("returns team name for valid id", () => {
-    expect(getTeamName(teams, "t1")).toBe("Alpha FC");
-    expect(getTeamName(teams, "t2")).toBe("Beta United");
-  });
-
-  it("returns 'Free Agent' for null id", () => {
-    expect(getTeamName(teams, null)).toBe("Free Agent");
-  });
-
-  it("returns 'Unknown' for non-existent id", () => {
-    expect(getTeamName(teams, "t999")).toBe("Unknown");
-  });
-});
-
-describe("getTeamShort", () => {
-  const teams = [makeTeam({ id: "t1", short_name: "ALP" })];
-
-  it("returns short name for valid id", () => {
-    expect(getTeamShort(teams, "t1")).toBe("ALP");
-  });
-
-  it("returns '???' for non-existent id", () => {
-    expect(getTeamShort(teams, "t999")).toBe("???");
-  });
-});
-
 describe("findNextFixture", () => {
   it("finds scheduled fixture for team", () => {
     const fixtures = [
@@ -231,35 +168,17 @@ describe("getPlayerOvr", () => {
   });
 });
 
-describe("calcAge", () => {
-  // Regression: calcAge was hardcoded to `2026 - birth year`, so every
-  // displayed age froze at the starting season as the game clock advanced.
-  afterEach(() => {
-    useGameStore.getState().clearGame();
+describe("shownAge", () => {
+  /** Given an age the backend sent, when it is shown, then it is that age, a baby's 0 included. */
+  it("shows the age as it came", () => {
+    expect(shownAge({ age: 27 })).toBe(27);
+    expect(shownAge({ age: 0 })).toBe(0);
   });
 
-  it("ages players as the in-game clock advances across seasons", () => {
-    useGameStore.setState({
-      gameState: { clock: { current_date: "2026-08-01" } } as unknown as GameStateData,
-    });
-    expect(calcAge("1996-01-15")).toBe(30);
-
-    useGameStore.setState({
-      gameState: { clock: { current_date: "2028-08-01" } } as unknown as GameStateData,
-    });
-    expect(calcAge("1996-01-15")).toBe(32);
-  });
-
-  it("only increments after the birthday has passed", () => {
-    useGameStore.setState({
-      gameState: { clock: { current_date: "2027-05-01" } } as unknown as GameStateData,
-    });
-    expect(calcAge("2000-06-01")).toBe(26);
-
-    useGameStore.setState({
-      gameState: { clock: { current_date: "2027-06-02" } } as unknown as GameStateData,
-    });
-    expect(calcAge("2000-06-01")).toBe(27);
+  /** Given a birth date the backend could not read, when the age is shown, then it is no number. */
+  it("gives no number where there is no age", () => {
+    expect(shownAge({ age: null })).toBeNaN();
+    expect(shownAge({})).toBeNaN();
   });
 });
 

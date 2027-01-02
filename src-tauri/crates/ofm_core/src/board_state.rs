@@ -66,6 +66,15 @@ pub(crate) fn open_stint_after_the_days_matches(
     id
 }
 
+/// Whether the manager of `stint` answers for a fixture dated `date`: one on a later day, or one on
+/// the day the stint opened unless it opened after that day's matches (an AI appointment in the
+/// day's tail). The one rule for the board's mandates and for its judgement of each result.
+pub(crate) fn answers_for(stint: &Stint, date: &str) -> bool {
+    let day = date.get(..10).unwrap_or(date);
+    let started = stint.started_on.as_str();
+    day > started || (day == started && !stint.opened_after_the_days_matches)
+}
+
 /// The id of the open stint of `manager_id` at `club_id`, if there is one.
 pub(crate) fn open_stint_id(board: &BoardState, manager_id: &str, club_id: &str) -> Option<u64> {
     board
@@ -149,7 +158,7 @@ pub(crate) fn open_missing_stints(game: &mut Game) -> bool {
 }
 
 fn open_stints_for_managers_in_post(game: &mut Game, start: StintStart) -> bool {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let missing: Vec<(String, String, String)> = game
         .teams
         .iter()
@@ -227,8 +236,7 @@ pub fn adopt(game: &mut Game) -> bool {
     if game.board.adoption_version < ADOPTION_STEP_INCOME_HISTORY {
         // A journal backfilled from the old ledgers holds no gates and no sponsor money, and one
         // an earlier build backfilled is not told apart from a complete one: take today.
-        game.board.income_history_from =
-            Some(game.clock.current_date.format("%Y-%m-%d").to_string());
+        game.board.income_history_from = Some(game.clock.today().to_iso());
         game.board.adoption_version = ADOPTION_STEP_INCOME_HISTORY;
         changed = true;
     }
@@ -249,7 +257,7 @@ pub fn restart(game: &mut Game) {
         ..BoardState::default()
     };
     if let Some(club_id) = game.manager.team_id.clone() {
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let club_name = game
             .teams
             .iter()
@@ -282,7 +290,7 @@ pub(crate) fn forget_career_stint_ids(game: &mut Game) {
 /// stint opened) and after the clock is set back (a career opening at the start of its club's
 /// season), so no stint starts after the day it could first be closed on.
 pub(crate) fn reconcile_open_stints(game: &mut Game) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let open: Vec<(u64, String, String)> = game
         .board
         .stints
@@ -875,7 +883,7 @@ mod tests {
         let changed = adopt(&mut game);
 
         assert!(changed);
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         assert_eq!(game.board.income_history_from, Some(today));
         assert_eq!(game.board.adoption_version, CURRENT_ADOPTION_VERSION);
     }

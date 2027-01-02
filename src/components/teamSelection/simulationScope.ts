@@ -1,19 +1,9 @@
-import type { LeagueData, TeamData, WorldRegionData } from "../../store/gameStore";
+import type { LeagueData, WorldRegionData } from "../../store/gameStore";
 import { SCOPE_ORDER } from "../tournaments/CompetitionsOverview";
 
-/**
- * The regions a competition needs simulated: those it names, and its own region for a domestic or
- * regional one. Sorted, without repeats.
- */
+/** The regions a competition needs simulated, as the backend works them out: sorted, each once. */
 export function competitionRequiredRegions(competition: LeagueData): string[] {
-  const regionIds = new Set(competition.required_region_ids ?? []);
-  if (
-    (competition.scope === "Domestic" || competition.scope === "Regional") &&
-    competition.region_id
-  ) {
-    regionIds.add(competition.region_id);
-  }
-  return Array.from(regionIds).sort();
+  return competition.needed_region_ids ?? [];
 }
 
 /**
@@ -53,7 +43,7 @@ export function lockedRegions(
  * The regions simulated: the locked ones and those switched on, sorted. A region need not be one
  * the world lists a club in: a competition may need one that has none, and "Add" turns it on.
  */
-export function activeRegionIds(
+export function followedRegionIds(
   draft: ScopeDraft,
   locks: ReadonlyMap<string, RegionLock>,
 ): string[] {
@@ -78,11 +68,11 @@ export function competitionState(
   competition: LeagueData,
   draft: ScopeDraft,
   yourCompetitionIds: ReadonlySet<string>,
-  active: ReadonlySet<string>,
+  followedRegions: ReadonlySet<string>,
 ): CompetitionState {
   const yours = yourCompetitionIds.has(competition.id);
   const missingRegionIds = competitionRequiredRegions(competition).filter(
-    (regionId) => !active.has(regionId),
+    (regionId) => !followedRegions.has(regionId),
   );
   const blocked = missingRegionIds.length > 0;
   return {
@@ -98,10 +88,12 @@ export function enabledCompetitionIds(
   competitions: readonly LeagueData[],
   draft: ScopeDraft,
   yourCompetitionIds: ReadonlySet<string>,
-  active: ReadonlySet<string>,
+  followedRegions: ReadonlySet<string>,
 ): string[] {
   return competitions
-    .filter((competition) => competitionState(competition, draft, yourCompetitionIds, active).on)
+    .filter(
+      (competition) => competitionState(competition, draft, yourCompetitionIds, followedRegions).on,
+    )
     .map((competition) => competition.id);
 }
 
@@ -126,14 +118,19 @@ export function groupCompetitions(competitions: readonly LeagueData[]): Competit
     .map(([scope, grouped]) => ({ scope, competitions: grouped }));
 }
 
-/** The clubs in the regions simulated, for the dialog's footer. */
+/**
+ * How many clubs are in the regions simulated. `clubCountries` holds the country each club is listed
+ * under (`listedCountry`), one entry a club.
+ */
 export function clubsInRegions(
   regions: readonly WorldRegionData[],
-  activeIds: ReadonlySet<string>,
-  teams: readonly TeamData[],
+  followedRegions: ReadonlySet<string>,
+  clubCountries: readonly string[],
 ): number {
   const countries = new Set(
-    regions.filter((region) => activeIds.has(region.id)).flatMap((region) => region.country_codes),
+    regions
+      .filter((region) => followedRegions.has(region.id))
+      .flatMap((region) => region.country_codes),
   );
-  return teams.filter((team) => countries.has(team.country)).length;
+  return clubCountries.filter((country) => countries.has(country)).length;
 }

@@ -1,10 +1,23 @@
 use crate::game::Game;
-use crate::player_rating::{natural_ovr, team_slots};
+use crate::player_rating::{natural_ovr, refresh_player_derived, team_slots};
 use domain::player::{Footedness, Player, Position, default_weak_foot};
 use std::collections::HashMap;
 
 pub fn upgrade_game_player_identities(game: &mut Game) -> bool {
     upgrade_game_identities(game, false)
+}
+
+/// Rates every player who has no rating yet (a save from before ratings existed, a world file that
+/// leaves them out), and gives one without a ceiling his. After the positions are settled, since a
+/// rating is the one at his natural position. Returns how many it rated.
+pub fn rate_unrated_players(game: &mut Game) -> usize {
+    let today = game.clock.today();
+    let mut rated = 0;
+    for player in game.players.iter_mut().filter(|player| player.ovr == 0) {
+        refresh_player_derived(player, today);
+        rated += 1;
+    }
+    rated
 }
 
 /// Backfills weak foot for saves created before the field existed.
@@ -29,7 +42,7 @@ fn upgrade_game_identities(game: &mut Game, preserve_weak_foot: bool) -> bool {
     let slot_map = build_assigned_slot_map(game);
     let mut changed = false;
 
-    let on = game.clock.current_date.date_naive();
+    let on = game.clock.today();
 
     for player in &mut game.players {
         // Zero marks a field absent from an old save, not a playable weak-foot rating.
@@ -87,8 +100,8 @@ fn upgrade_identity(
     // refresh computes: a generated player was rated at his coarse slot position, and left so he
     // would jump (about 1.4 points on average) the first time the game refreshed him.
     //
-    // A player with no rating at all (a save from before ratings existed) is left to the loader's
-    // age-based backfill, which also draws his ceiling.
+    // A player with no rating at all is left to `rate_unrated_players`, which also draws his
+    // ceiling.
     let rated_changed = refresh_rating_to_natural_position(player);
 
     changed || rated_changed
@@ -534,7 +547,7 @@ fn stable_hash(value: &str) -> u64 {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::player::PlayerAttributes;
     use domain::team::Team;
@@ -856,7 +869,7 @@ mod tests {
     /// Then his wonderkid tag follows his new rating: he is tagged, as the rule says.
     #[test]
     fn re_rating_a_player_at_career_open_reconciles_his_wonderkid_tag() {
-        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 7, 1).unwrap();
         let attrs = PlayerAttributes {
             pace: 62,
             stamina: 62,
@@ -887,7 +900,7 @@ mod tests {
             .traits
             .retain(|t| *t != domain::player::PlayerTrait::Wonderkid);
         let mut game = Game::new(
-            GameClock::new(start),
+            GameClock::new(start.midnight()),
             make_manager(),
             vec![make_team()],
             vec![prospect],
@@ -898,7 +911,7 @@ mod tests {
         upgrade_game_player_identities(&mut game);
 
         let player = &game.players[0];
-        let age = domain::age::playing_age(start.date_naive(), &player.date_of_birth);
+        let age = domain::age::playing_age(start, &player.date_of_birth);
         assert!(
             player.ovr < 71,
             "the fixture must re-rate him well below his ceiling"
@@ -918,8 +931,8 @@ mod tests {
 
     #[test]
     fn upgrade_game_player_identities_uses_team_slot_context() {
-        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
-        let clock = GameClock::new(start);
+        let start = Day::from_ymd(2026, 7, 1).unwrap();
+        let clock = GameClock::new(start.midnight());
         let mut team = make_team();
         team.formation = "4-4-2".to_string();
         team.starting_xi_ids = vec![

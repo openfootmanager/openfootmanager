@@ -1,10 +1,13 @@
 use log::info;
 
+use super::dismissal::JobAtStart;
 use crate::commands::round_summary::{build_round_summary_dto, RoundSummaryDto};
-use domain::league::FixtureStatus;
+use domain::league::{Fixture, FixtureStatus};
+use domain::player::Player;
 use ofm_core::game::Game;
 use ofm_core::live_match_manager::{self, MatchMode};
 use ofm_core::live_player_status::{live_club_status, LiveClubStatus};
+use ofm_core::match_outcome::MatchOutcome;
 use ofm_core::state::{Career, StateManager, NO_ACTIVE_GAME_ERROR};
 use ofm_core::turn::{build_cup_round_summaries, CupRoundSummary};
 use serde::{Deserialize, Serialize};
@@ -15,9 +18,14 @@ pub struct FinishLiveMatchResponse {
     pub round_summary: Option<RoundSummaryDto>,
     #[serde(default)]
     pub cup_round_summaries: Vec<CupRoundSummary>,
+    /// What the match came to for the club the user managed when it was played, a shootout deciding
+    /// a level tie; `None` for a watched match between two other clubs.
+    #[serde(default)]
+    pub user_result: Option<MatchOutcome>,
+    /// Whether the board sacked the manager on the day this match ended.
+    #[serde(default)]
+    pub fired: bool,
 }
-
-type FinishedDay = (Game, Option<RoundSummaryDto>, Vec<CupRoundSummary>);
 
 /// The match a screen saw, as far as its snapshot names it: its two clubs, home and away.
 #[derive(Debug, Clone, Copy)]
@@ -73,7 +81,10 @@ pub fn finish_observed_live_match(
     // report always describes a completed match.
     if !session.is_finished() {
         info!("[cmd] finish_live_match: match not finished, running to completion");
-        session.play_out_unmanaged();
+        if let Err(refusal) = session.play_out_unmanaged() {
+            state.set_live_match(session);
+            return Err(refusal);
+        }
     }
 
     let fixture_index = session.fixture_index;
@@ -98,8 +109,9 @@ pub fn finish_observed_live_match(
     // GUI/MCP write is never clobbered by a stale whole-game clone. Stats
     // captures are appended after the lock is released.
     let mut captures = Vec::new();
-    let (game, round_summary, cup_round_summaries) =
-        state.update_game_for(career, |game| -> Result<FinishedDay, String> {
+    let response =
+        state.update_game_for(career, |game| -> Result<FinishLiveMatchResponse, String> {
+            let job = JobAtStart::of(game);
             // Check the authoritative competition before changing the legacy
             // mirror. A stale session must not replay a completed fixture or
             // leave the mirror pointing at a cup when finish is rejected.
@@ -122,9 +134,10 @@ pub fn finish_observed_live_match(
             {
                 return Err("be.error.liveMatch.fixtureNotFound".to_string());
             }
-            if fixture.status != FixtureStatus::Scheduled {
-                return Err("be.error.liveMatch.fixtureNotScheduled".to_string());
-            }
+            // In case the date or the clock moved under an open match. The session has already been
+            // taken, so refusing its result leaves today playable and the slot free.
+            let played_on = game.clock.today().to_iso();
+            ensure_fixture_due_today(fixture, &played_on)?;
 
             // `fixture_index` belongs to the session's competition (possibly
             // a cup), while game.league may mirror the domestic league. Swap
@@ -132,6 +145,16 @@ pub fn finish_observed_live_match(
             if let Some(idx) = competition_index {
                 game.league = Some(game.competitions[idx].clone());
             }
+
+            // Read before the day is finished, which can cost the manager the job.
+            let user_result = game.manager.team_id.as_deref().and_then(|club_id| {
+                MatchOutcome::for_club(
+                    club_id,
+                    (&home_team_id, &away_team_id),
+                    (report.home_goals, report.away_goals),
+                    (report.home_penalties, report.away_penalties),
+                )
+            });
 
             // A no-op when the day was begun at kick-off; otherwise it notes what was shown before
             // the player's result is applied, which may draw the next round.
@@ -164,8 +187,7 @@ pub fn finish_observed_live_match(
 
             // The digest describes the user's league round, and `build_round_summary` reads the
             // competition `sync_legacy_league` has just mirrored — so its context has to come
-            // from that same competition. The session's `round_matchday` and
-            // `round_previous_standings` describe whatever the user *played*, which on a cup day
+            // from that same competition, not from whatever the user *played*, which on a cup day
             // is the cup: a knockout cup has no table at all, so its standings would be an empty
             // baseline for the league's deltas, and its matchday would select the wrong round.
             //
@@ -176,9 +198,6 @@ pub fn finish_observed_live_match(
             // the fallback for a session that has none.
             let summary_context = league_round_context
                 .or_else(|| ofm_core::matchday::user_league_round_context(game));
-
-            // The sweep advances the clock, and the cup summary is scoped to the day just played.
-            let played_on = game.clock.current_date.format("%Y-%m-%d").to_string();
 
             ofm_core::turn::finish_live_match_day_with_capture(game, &mut |capture| {
                 captures.push(capture)
@@ -192,19 +211,29 @@ pub fn finish_observed_live_match(
             let round_summary =
                 summary_context.and_then(|context| build_round_summary_dto(game, &context));
 
-            let cup_round_summaries = build_cup_round_summaries(game, &played_on);
-
-            Ok((game.clone(), round_summary, cup_round_summaries))
+            Ok(FinishLiveMatchResponse {
+                cup_round_summaries: build_cup_round_summaries(game, &played_on),
+                game: game.clone(),
+                round_summary,
+                user_result,
+                fired: job.was_lost(game),
+            })
         })??;
     for capture in captures {
         state.append_stats_state(capture);
     }
 
-    Ok(FinishLiveMatchResponse {
-        game,
-        round_summary,
-        cup_round_summaries,
-    })
+    Ok(response)
+}
+
+// The commands use lowercase names. The MatchMode variants start with capitals.
+pub(super) fn parse_match_mode(mode: &str) -> Result<MatchMode, String> {
+    match mode {
+        "live" => Ok(MatchMode::Live),
+        "spectator" => Ok(MatchMode::Spectator),
+        "instant" => Ok(MatchMode::Instant),
+        _ => Err("be.error.unknownMatchMode".to_string()),
+    }
 }
 
 pub fn start_live_match_with_identity(
@@ -221,11 +250,7 @@ pub fn start_live_match_with_identity(
         "[cmd] start_live_match: fixture={}, mode={}, competition={:?}, fixture_id={:?}",
         fixture_index, mode, competition_id, fixture_id
     );
-    let match_mode = match mode {
-        "spectator" => MatchMode::Spectator,
-        "instant" => MatchMode::Instant,
-        _ => MatchMode::Live,
-    };
+    let match_mode = parse_match_mode(mode)?;
 
     // Everything runs under the game lock (update_game) so a concurrent
     // GUI/MCP write is never clobbered; captures and the live session are
@@ -249,35 +274,61 @@ pub fn start_live_match_with_identity(
     Ok(snapshot)
 }
 
+fn ensure_fixture_due_today(fixture: &Fixture, today: &str) -> Result<(), String> {
+    if fixture.status != FixtureStatus::Scheduled {
+        return Err("be.error.liveMatch.fixtureNotScheduled".to_string());
+    }
+    if fixture.date != today {
+        return Err("be.error.liveMatch.fixtureNotToday".to_string());
+    }
+    Ok(())
+}
+
+fn ensure_fixture_for_start(game: &Game, today: &str, copies: &[&Fixture]) -> Result<(), String> {
+    for fixture in copies {
+        ensure_fixture_due_today(fixture, today)?;
+    }
+    let Some(club) = game.manager.team_id.as_deref() else {
+        return Ok(());
+    };
+    // Continue decides whether there is a match to protect. Any of the club's matches
+    // is a valid choice, even if Continue would pick a different one first.
+    if copies
+        .iter()
+        .any(|fixture| fixture.home_team_id != club && fixture.away_team_id != club)
+        && game.user_has_scheduled_match_on(today)
+    {
+        return Err("be.error.liveMatch.notYourMatch".to_string());
+    }
+    Ok(())
+}
+
 fn resolve_fixture_for_start(
     game: &mut Game,
     requested_index: usize,
     competition_id: Option<&str>,
     fixture_id: Option<&str>,
+    today: &str,
 ) -> Result<(usize, bool), String> {
     // After a restart, game.league may mirror the domestic league
     // while the selected fixture belongs to a cup. Resolve the exact
     // competition and fixture IDs before creating the session.
     let mut fixture_index = requested_index;
-    let mut swapped_league = false;
     match (competition_id, fixture_id) {
         (Some(competition_id), Some(fixture_id)) => {
             let competition = game
                 .competitions
                 .iter()
-                .find(|competition| competition.id == competition_id)
-                .cloned();
+                .find(|competition| competition.id == competition_id);
             if let Some(competition) = competition {
                 fixture_index = competition
                     .fixtures
                     .iter()
                     .position(|fixture| fixture.id == fixture_id)
                     .ok_or("be.error.liveMatch.fixtureNotFound")?;
-                if competition.fixtures[fixture_index].status != FixtureStatus::Scheduled {
-                    return Err("be.error.liveMatch.fixtureNotScheduled".to_string());
-                }
-                game.league = Some(competition);
-                swapped_league = true;
+                ensure_fixture_for_start(game, today, &[&competition.fixtures[fixture_index]])?;
+                game.league = Some(competition.clone());
+                return Ok((fixture_index, true));
             } else if game.competitions.is_empty() {
                 let league = game.league.as_ref().ok_or("be.error.liveMatch.noLeague")?;
                 if league.id != competition_id {
@@ -309,14 +360,14 @@ fn resolve_fixture_for_start(
         if current_fixture.id != fixture.id {
             return Err("be.error.liveMatch.fixtureNotFound".to_string());
         }
-        if current_fixture.status != FixtureStatus::Scheduled {
-            return Err("be.error.liveMatch.fixtureNotScheduled".to_string());
-        }
+        // The competition is authoritative, but kick-off reads the possibly stale mirror.
+        ensure_fixture_for_start(game, today, &[current_fixture, fixture])?;
     } else if !game.competitions.is_empty() {
         return Err("be.error.liveMatch.fixtureNotFound".to_string());
+    } else {
+        ensure_fixture_for_start(game, today, &[fixture])?;
     }
-
-    Ok((fixture_index, swapped_league))
+    Ok((fixture_index, false))
 }
 
 fn start_selected_fixture(
@@ -327,8 +378,9 @@ fn start_selected_fixture(
     fixture_id: Option<&str>,
     captures: &mut Vec<domain::stats::StatsState>,
 ) -> Result<(engine::MatchSnapshot, live_match_manager::LiveMatchSession), String> {
+    let today = game.clock.today().to_iso();
     let (fixture_index, swapped_league) =
-        resolve_fixture_for_start(game, fixture_index, competition_id, fixture_id)?;
+        resolve_fixture_for_start(game, fixture_index, competition_id, fixture_id, &today)?;
 
     // A caller's flag cannot turn a league draw into a knockout result or suppress
     // a cup decider. Resolve identity first so the shared rule reads this fixture's
@@ -359,30 +411,17 @@ fn start_selected_fixture(
     // past. simulate_other_matches only touches Scheduled fixtures, so
     // the session-restore path (where they are already Completed) is
     // naturally idempotent.
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    let fixture_is_today = game
-        .league
-        .as_ref()
-        .and_then(|league| league.fixtures.get(fixture_index))
-        .map(|fixture| fixture.date == today)
-        .unwrap_or(false);
-    if fixture_is_today {
-        ofm_core::turn::simulate_other_matches_with_capture(
-            game,
-            &today,
-            Some(fixture_index),
-            &mut |capture| captures.push(capture),
-        );
-        if let Some(league) = game.league.clone() {
-            if let Some(idx) = game.competitions.iter().position(|c| c.id == league.id) {
-                game.competitions[idx] = league;
-                game.sync_legacy_league();
-            }
+    ofm_core::turn::simulate_other_matches_with_capture(
+        game,
+        &today,
+        Some(fixture_index),
+        &mut |capture| captures.push(capture),
+    );
+    if let Some(league) = game.league.clone() {
+        if let Some(idx) = game.competitions.iter().position(|c| c.id == league.id) {
+            game.competitions[idx] = league;
+            game.sync_legacy_league();
         }
-    } else if swapped_league && !game.competitions.is_empty() {
-        // The swap now persists (update_game mutates in place); restore
-        // the legacy mirror when no simulation ran to do it for us.
-        game.sync_legacy_league();
     }
 
     Ok((snapshot, session))
@@ -416,9 +455,9 @@ pub fn step_live_match(
                     return Ok::<_, String>(None);
                 }
                 Ok(Some(if minutes <= 1 {
-                    vec![session.step()]
+                    vec![session.step()?]
                 } else {
-                    session.step_many(minutes)
+                    session.step_many(minutes)?
                 }))
             })
             .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())??;
@@ -473,6 +512,38 @@ pub fn apply_match_command(
     );
 
     Ok(snapshot)
+}
+
+/// The user's side fields the eleven the match-day rule picks for the slots it plays, each in his
+/// slot, while the match waits at kick-off
+/// (`LiveMatchSession::field_best_eleven_before_kick_off`). Only the match: the saved eleven stays
+/// as it is, as with a swap.
+pub fn auto_select_match_eleven(
+    state: &StateManager,
+    career: Career,
+) -> Result<engine::MatchSnapshot, String> {
+    info!("[cmd] auto_select_match_eleven");
+    // Held across both reads, so the club that is picked from is the one in the match.
+    let _operation = super::live_session::operation();
+    let club: Vec<Player> = state
+        .get_game(|game| {
+            let plays_for_the_user = |player: &&Player| {
+                player.team_id.is_some() && player.team_id == game.manager.team_id
+            };
+            game.players
+                .iter()
+                .filter(plays_for_the_user)
+                .cloned()
+                .collect()
+        })
+        .ok_or_else(|| NO_ACTIVE_GAME_ERROR.to_string())?;
+    state
+        .with_live_match(|session| {
+            career.check_token(session.career_token)?;
+            session.field_best_eleven_before_kick_off(&club)?;
+            Ok::<engine::MatchSnapshot, String>(session.snapshot())
+        })
+        .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())?
 }
 
 /// How the user's own players stand in the match as it is now (`ofm_core::live_player_status`):
@@ -556,18 +627,19 @@ pub fn live_roles_after_substitutions(
 
 /// Sets the order the user's own side takes its shootout kicks in, for a caller that names no side
 /// and so can only ever set its own. Refused if another career is active. Only the MCP tool asks:
-/// the screen sends its order as a match command.
+/// the screen sends its order as a match command. Answers with that side too, read at the same
+/// moment: a match finished right after would turn an order already taken into an error.
 #[cfg(feature = "mcp")]
 pub fn set_own_shootout_order(
     state: &StateManager,
     career: Career,
     player_ids: Vec<String>,
-) -> Result<engine::MatchSnapshot, String> {
+) -> Result<(engine::MatchSnapshot, Option<engine::Side>), String> {
     state
         .with_live_match(|session| {
             career.check_token(session.career_token)?;
             session.set_own_shootout_order(player_ids)?;
-            Ok::<engine::MatchSnapshot, String>(session.snapshot())
+            Ok::<_, String>((session.snapshot(), session.user_side))
         })
         .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())?
 }
@@ -584,6 +656,18 @@ pub fn get_match_snapshot(state: &StateManager) -> Result<engine::MatchSnapshot,
     );
 
     Ok(snapshot)
+}
+
+/// The match in progress and the side the user manages in it, as [`live_match_user_side`] has it,
+/// read at the same moment. An agent's tool that read them one after the other could find the match
+/// finished in between, and would answer a step already played with an error.
+#[cfg(feature = "mcp")]
+pub fn snapshot_with_user_side(
+    state: &StateManager,
+) -> Result<(engine::MatchSnapshot, Option<engine::Side>), String> {
+    state
+        .with_live_match(|session| (session.snapshot(), session.user_side))
+        .ok_or_else(|| "be.error.noActiveLiveMatch".to_string())
 }
 
 /// The side the user manages in the match in progress, or `None` for one the user only watches (a

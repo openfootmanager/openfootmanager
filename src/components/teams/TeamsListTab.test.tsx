@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
+import { formatVal } from "../../lib/valueFormatting";
 import type { GameStateData } from "../../store/gameStore";
 import { useSettingsStore } from "../../store/settingsStore";
 import type { TeamCard, TeamsDirectory, TeamsDirectoryQuery } from "../../services/teamsService";
@@ -131,6 +132,8 @@ function buildCard(overrides: {
   reputation?: number;
   form?: string[];
   manager?: TeamCard["manager"];
+  total_value?: number;
+  total_value_to?: number | null;
 }): TeamCard {
   return {
     team: {
@@ -148,7 +151,8 @@ function buildCard(overrides: {
     },
     roster_size: 22,
     club_ovr: overrides.club_ovr === undefined ? 65 : overrides.club_ovr,
-    total_value: 1_000_000,
+    total_value: overrides.total_value ?? 1_000_000,
+    total_value_to: overrides.total_value_to ?? null,
     league_pos: overrides.league_pos,
     form: overrides.form ?? [],
     standing:
@@ -643,6 +647,29 @@ describe("TeamsListTab as a table", () => {
       Squad: "22",
     });
     expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+  });
+
+  /**
+   * Given a club whose squad the manager does not know, worth 26 to 36 million
+   * When the table shows it
+   * Then its value is both ends of that range, not one figure.
+   */
+  it("shows a range for the value of a squad the club does not know", async () => {
+    setupDirectoryMock([
+      buildCard({
+        id: "faraway",
+        name: "Faraway FC",
+        league_pos: 1,
+        total_value: 26_000_000,
+        total_value_to: 36_000_000,
+      }),
+      buildCard({ id: "mine", name: "Mine FC", league_pos: 2 }),
+    ]);
+
+    render(<TeamsListTab gameState={gameStateWithManagerTeam("mine")} onSelectTeam={vi.fn()} />);
+
+    await screen.findByRole("table", { name: "League" });
+    expect(rowCells("Faraway FC").Value).toBe(`${formatVal(26_000_000)}–${formatVal(36_000_000)}`);
   });
 
   /**

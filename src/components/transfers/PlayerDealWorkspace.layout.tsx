@@ -1,13 +1,16 @@
+import { choiceContrast } from "../ui/contrast";
 import { TransferBudgetCard } from "./TransferBudgetCard";
 import type { ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { GamePlayerData, TeamData } from "../../store/gameStore";
 import { countryName } from "../../lib/countries";
-import { calcAge, formatVal, formatWeeklyWage, getTeamName } from "../../lib/helpers";
+import { formatMarketValue, formatWeeklyWage, getTeamName, shownAge } from "../../lib/helpers";
 import { type VisibleFigures, visibleRatingText, visibleWageText } from "../../lib/playerKnowledge";
 import { CountryFlag, PlayerAvatar } from "../ui";
 import type { DealKind } from "./PlayerDealWorkspace";
+import { useRatingTiers } from "../../hooks/useRatingTiers";
+import { ratingTierClass } from "../../lib/ratingTier";
 import { naturalPositionOf } from "../../lib/positions";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 
@@ -22,7 +25,7 @@ export interface DealOption {
 
 function routeButtonClass(isSelected: boolean, isDisabled: boolean): string {
   const base =
-    "min-h-[88px] w-full rounded-lg border px-3 py-3 text-left transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 dark:focus-visible:ring-primary-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-navy-800";
+    "min-h-[88px] w-full rounded-lg border px-3 py-3 text-left transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600 dark:focus-visible:ring-primary-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-navy-800";
   if (isDisabled)
     return `${base} border-gray-200 bg-gray-50 text-gray-500 opacity-80 dark:border-navy-600 dark:bg-navy-900/50 dark:text-gray-300`;
   if (isSelected)
@@ -50,15 +53,15 @@ export function DealWorkspaceHeader({
   onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const teamName = player.team_id ? getTeamName(teams, player.team_id) : t("common.freeAgent");
-  const age = calcAge(player.date_of_birth);
+  const teamName = getTeamName(teams, player.team_id, t);
+  const age = shownAge(player);
   return (
     <header className="shrink-0 border-b border-gray-200 bg-white px-4 py-3 shadow-sm dark:shadow-sm dark:border-navy-600 dark:bg-navy-800">
       <div className="flex items-center gap-4">
         <button
           type="button"
           onClick={onClose}
-          className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 dark:focus-visible:ring-primary-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-navy-800 -ml-2 flex shrink-0 items-center gap-2 rounded-lg px-2 py-2 text-sm text-gray-500 transition-colors duration-150 motion-reduce:transition-none hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-navy-700 dark:hover:text-white"
+          className="focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600 dark:focus-visible:ring-primary-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-navy-800 -ml-2 flex shrink-0 items-center gap-2 rounded-lg px-2 py-2 text-sm text-gray-500 transition-colors duration-150 motion-reduce:transition-none hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-navy-700 dark:hover:text-white"
           aria-label={t("common.back")}
         >
           <ArrowLeft className="h-5 w-5" />
@@ -124,7 +127,7 @@ export function DealWorkspaceRoutes({
             type="button"
             disabled={disabled}
             onClick={() => onSelectKind(option.kind)}
-            className={routeButtonClass(selected, disabled)}
+            className={`${routeButtonClass(selected, disabled)} ${choiceContrast(selected)}`}
             aria-pressed={selected}
             aria-label={option.title}
           >
@@ -176,17 +179,22 @@ export function DealWorkspaceFacts({
   offeredWage?: number | null;
 }) {
   const { t } = useTranslation();
+  const tierOf = useRatingTiers();
+  const ratingColour =
+    figures.ovr === null ? "text-fg-subtle" : ratingTierClass(tierOf(figures.ovr), "text");
   return (
     <aside className="min-h-0 space-y-4 lg:overflow-y-auto">
       <div className="rounded-lg border border-gray-200 dark:border-navy-600 bg-white p-4  dark:bg-navy-800 ">
         <p className={factLabelClass()}>{t("common.ovr")}</p>
-        <p className="mt-1 font-heading text-3xl font-bold tabular-nums text-primary-700 dark:text-primary-400">
+        <p className={`mt-1 font-heading text-3xl font-bold tabular-nums ${ratingColour}`}>
           {visibleRatingText(figures.ovr)}
         </p>
         <div className="mt-4 grid grid-cols-2 gap-3">
           <div>
             <p className={factLabelClass()}>{t("common.value")}</p>
-            <p className={`${factValueClass()} tabular-nums`}>{formatVal(player.market_value)}</p>
+            <p className={`${factValueClass()} tabular-nums`}>
+              {formatMarketValue(player.market_value, player.market_value_to)}
+            </p>
           </div>
           <div>
             <p className={factLabelClass()}>{t("common.currentWage")}</p>

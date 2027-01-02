@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
 import type { JSX } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -81,6 +81,7 @@ function Harness({ player }: { player: PlayerData }): JSX.Element {
   const flow = useLoanCounterFlow({
     loanRegistrationDate: "2026-08-01",
     seasonLoanEnd: "2027-05-24",
+    seasonOverByNewYear: false,
     onGameUpdate: undefined,
     transferWindowBlocksRegistration: false,
   });
@@ -116,7 +117,7 @@ describe("useLoanCounterFlow buy option fee", () => {
    */
   it("opens at the offer in pounds and sends the stored euros", async () => {
     speak("GBP");
-    const player = createPlayer({ id: "player-1", contract_end: "2028-06-30" });
+    const player = createPlayer({ id: "player-1", latest_loan_end: "2028-06-30" });
     const game = gameWith(player);
     mockedCounterLoanOffer.mockResolvedValue({
       decision: "accepted",
@@ -153,7 +154,7 @@ describe("useLoanCounterFlow buy option fee", () => {
    */
   it("sends the euros a typed pound figure buys", async () => {
     speak("GBP");
-    const player = createPlayer({ id: "player-1", contract_end: "2028-06-30" });
+    const player = createPlayer({ id: "player-1", latest_loan_end: "2028-06-30" });
     const game = gameWith(player);
     mockedCounterLoanOffer.mockResolvedValue({
       decision: "accepted",
@@ -180,4 +181,66 @@ describe("useLoanCounterFlow buy option fee", () => {
       );
     });
   });
+});
+
+/**
+ * Given a player the backend says can be lent until 15 November at the latest, whatever his contract
+ * When the counter to an offer for him opens on 1 August
+ * Then the three months can be chosen, and the twelve are shut because of his contract.
+ */
+it("shuts the loan lengths that run past the backend's last day", () => {
+  const player = createPlayer({
+    id: "player-1",
+    contract_end: "2030-06-30",
+    latest_loan_end: "2026-11-15",
+  });
+  const { result } = renderHook(() =>
+    useLoanCounterFlow({
+      loanRegistrationDate: "2026-08-01",
+      seasonLoanEnd: "2027-05-24",
+      seasonOverByNewYear: false,
+      onGameUpdate: undefined,
+      transferWindowBlocksRegistration: false,
+    }),
+  );
+
+  act(() => result.current.openLoanCounterOffer(player, OFFER));
+
+  const length = (id: string) =>
+    result.current.loanCounterPeriodOptions.find((each) => each.id === id);
+  expect(length("three_months")).toMatchObject({ disabled: false });
+  expect(length("twelve_months")).toMatchObject({
+    disabled: true,
+    disabledReasonKey: "transfers.loanPeriodUnavailableContract",
+  });
+});
+
+/**
+ * Given a manager whose season is over by the new year
+ * When the counter to an offer to borrow a player of theirs opens
+ * Then 1 January is not among the lengths to choose from
+ */
+it("offers no counter to 1 January where the season is over by then", () => {
+  const { result } = renderHook(() =>
+    useLoanCounterFlow({
+      loanRegistrationDate: "2026-08-01",
+      seasonLoanEnd: "2026-12-07",
+      seasonOverByNewYear: true,
+      onGameUpdate: undefined,
+      transferWindowBlocksRegistration: false,
+    }),
+  );
+
+  act(() =>
+    result.current.openLoanCounterOffer(createPlayer({ id: "player-1" }), {
+      ...OFFER,
+      end_date: "2026-12-07",
+    }),
+  );
+
+  expect(result.current.loanCounterPeriodOptions.map((each) => each.id)).toEqual([
+    "three_months",
+    "end_of_season",
+    "twelve_months",
+  ]);
 });

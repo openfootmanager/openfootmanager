@@ -60,4 +60,17 @@ describe("PlayerProfileRenewalModal", () => {
     expect(screen.getByLabelText("playerProfile.renewalWage")).toBeEnabled();
     expect(screen.getByLabelText("playerProfile.renewalLength")).toBeEnabled();
   });
+
+  /**
+   * Given a renewal still open
+   * When the dialog shows
+   * Then the length runs from one year to five, the longest contract the backend takes.
+   */
+  it("offers one to five years", () => {
+    renderModal(false);
+
+    const length = screen.getByRole("spinbutton", { name: "playerProfile.renewalLength" });
+    expect(length).toHaveAttribute("min", "1");
+    expect(length).toHaveAttribute("max", "5");
+  });
 });

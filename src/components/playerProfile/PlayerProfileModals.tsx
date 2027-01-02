@@ -51,6 +51,7 @@ export default function PlayerProfileModals({
           teams={teams}
           wage={freeAgent.contractWage}
           onWageChange={freeAgent.setContractWage}
+          expectedWage={freeAgent.contractExpectedWage}
           contractLength={freeAgent.contractLength}
           onContractLengthChange={freeAgent.setContractLength}
           projection={freeAgent.contractProjection}

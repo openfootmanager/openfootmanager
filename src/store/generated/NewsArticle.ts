@@ -2,7 +2,15 @@
 import type { NewsCategory } from "./NewsCategory";
 import type { NewsMatchScore } from "./NewsMatchScore";
 
-export type NewsArticle = { id: string, headline: string, body: string, source: string, date: string, category: NewsCategory, 
+/**
+ * A news article as a reader receives it: everything the game holds, and the season whose awards
+ * it presents.
+ */
+export type NewsArticle = { 
+/**
+ * The season whose awards it presents, which opens them as a ceremony; none for any other.
+ */
+awards_season: number | null, id: string, headline: string, body: string, source: string, date: string, category: NewsCategory, 
 /**
  * IDs of teams referenced in the article
  */

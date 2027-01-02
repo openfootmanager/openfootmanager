@@ -1,4 +1,5 @@
-use chrono::{DateTime, Duration, Utc};
+use domain::competition_calendar::{CalendarDate, SeasonPhase};
+use domain::date::{Day, Moment};
 use domain::league::{
     CompetitionFormat, CompetitionRules, CompetitionScope, CompetitionType, Fixture,
     FixtureCompetition, FixtureStatus, KnockoutRoundState, League, StandingEntry,
@@ -6,18 +7,15 @@ use domain::league::{
 #[cfg(test)]
 use uuid::Uuid;
 
+use crate::knockout_stage::KnockoutStage;
+
 /// The ordinary-table cadence shared by default and authored construction.
 pub(crate) const LEAGUE_MATCHDAY_GAP_DAYS: u32 = 7;
 
 /// Generate a full double round-robin schedule (home & away) for the given teams.
 /// Matchdays are spaced 7 days apart starting from `start_date`.
 /// Uses a rotation-based algorithm for balanced scheduling.
-pub fn generate_league(
-    name: &str,
-    season: u32,
-    team_ids: &[String],
-    start_date: DateTime<Utc>,
-) -> League {
+pub fn generate_league(name: &str, season: u32, team_ids: &[String], start_date: Moment) -> League {
     let n = team_ids.len();
     assert!(n >= 2);
 
@@ -26,7 +24,7 @@ pub fn generate_league(
     id_parts.extend(team_ids.iter().map(String::as_str));
     let league_id = crate::seed::derived_id(&id_parts);
     let mut league = League::new(league_id, name.to_string(), season, team_ids);
-    append_round_robin_fixtures(&mut league, team_ids, start_date);
+    append_round_robin_fixtures(&mut league, team_ids, start_date.day());
     league
 }
 
@@ -45,11 +43,7 @@ pub fn league_table_legs(league: &League) -> u8 {
 
 /// Append a full double round-robin (home & away) for `team_ids` to `league`,
 /// spacing matchdays 7 days apart from `start_date`.
-fn append_round_robin_fixtures(
-    league: &mut League,
-    team_ids: &[String],
-    start_date: DateTime<Utc>,
-) {
+fn append_round_robin_fixtures(league: &mut League, team_ids: &[String], start_date: Day) {
     let fixtures =
         build_round_robin_fixtures(&league.id, team_ids, start_date, FixtureCompetition::League);
     league.fixtures.extend(fixtures);
@@ -60,7 +54,7 @@ fn append_round_robin_fixtures(
 pub fn build_round_robin_fixtures(
     competition_id: &str,
     team_ids: &[String],
-    start_date: DateTime<Utc>,
+    start_date: Day,
     fixture_competition: FixtureCompetition,
 ) -> Vec<Fixture> {
     build_round_robin_fixtures_with(
@@ -91,10 +85,96 @@ pub fn round_robin_matchdays(n: usize, legs: usize) -> usize {
 pub fn build_round_robin_fixtures_with(
     competition_id: &str,
     team_ids: &[String],
-    start_date: DateTime<Utc>,
+    start_date: Day,
     fixture_competition: FixtureCompetition,
     legs: u8,
     matchday_gap_days: i64,
+) -> Vec<Fixture> {
+    round_robin(
+        competition_id,
+        team_ids,
+        start_date,
+        fixture_competition,
+        legs,
+        matchday_gap_days,
+        SeasonPhase::Annual,
+    )
+}
+
+/// The calendar is attached before the first draw so a renewal uses the same rules.
+pub(crate) fn schedule_table(league: &mut League, start: Day, competition: FixtureCompetition) {
+    let legs = league_table_legs(league);
+    let mut phase = SeasonPhase::Annual;
+    let mut gap = LEAGUE_MATCHDAY_GAP_DAYS;
+    if legs == 1
+        && league
+            .country_id
+            .as_deref()
+            .is_some_and(crate::nations::is_split_season_country)
+        && let Some(calendar) = &mut league.calendar
+    {
+        phase = calendar
+            .season
+            .division
+            .as_ref()
+            .map_or(SeasonPhase::Annual, |d| d.phase);
+        if phase == SeasonPhase::Opening {
+            if let Some(end) = calendar.season.window_end
+                && (start.month(), start.day()) == (2, 1)
+            {
+                gap = opening_gap(start, end, league.participant_ids.len());
+            }
+            calendar.matchday_gap_days = Some(gap);
+        }
+    }
+    league.fixtures = round_robin(
+        &league.id,
+        &league.participant_ids,
+        start,
+        competition,
+        legs,
+        gap.into(),
+        phase,
+    );
+}
+
+// The finals can close June before the last weekly round. Plan around them before
+// catch-up, since the calendar sweep can only move matches forward.
+fn opening_gap(start: Day, end: CalendarDate, clubs: usize) -> u32 {
+    let intervals = round_robin_matchdays(clubs, 1).saturating_sub(1);
+    if intervals == 0 {
+        return LEAGUE_MATCHDAY_GAP_DAYS;
+    }
+    let Some(mut last) = Day::from_ymd(start.year(), end.month.into(), end.day.into()) else {
+        return LEAGUE_MATCHDAY_GAP_DAYS;
+    };
+    if last <= start {
+        return LEAGUE_MATCHDAY_GAP_DAYS;
+    }
+    if crate::world_cup::is_world_cup_summer(start.year())
+        && let Ok(kickoff) = crate::world::start_date_for_year(start.year())
+    {
+        last = last.min(
+            kickoff
+                .day()
+                .add_days(-crate::calendar_booking::MIN_GAP_DAYS),
+        );
+    }
+    let available = last.days_since(start) / intervals as i64;
+    available.clamp(
+        crate::calendar_booking::MIN_GAP_DAYS,
+        LEAGUE_MATCHDAY_GAP_DAYS.into(),
+    ) as u32
+}
+
+fn round_robin(
+    competition_id: &str,
+    team_ids: &[String],
+    start_date: Day,
+    fixture_competition: FixtureCompetition,
+    legs: u8,
+    matchday_gap_days: i64,
+    phase: SeasonPhase,
 ) -> Vec<Fixture> {
     let n = team_ids.len();
     if n < 2 || legs == 0 {
@@ -106,16 +186,15 @@ pub fn build_round_robin_fixtures_with(
     let mut fixtures = Vec::new();
     let mut matchday: u32 = 1;
 
-    // Even-numbered legs reverse home and away.
     for leg in 0..legs {
         let mut indices: Vec<usize> = (0..slots).collect();
         for _round in 0..rounds {
-            let date_str = (start_date + Duration::days((matchday as i64 - 1) * matchday_gap_days))
-                .format("%Y-%m-%d")
-                .to_string();
+            let date_str = start_date
+                .add_days((matchday as i64 - 1) * matchday_gap_days)
+                .to_iso();
             for i in 0..half {
                 let (mut home, mut away) = (indices[i], indices[slots - 1 - i]);
-                if leg % 2 == 1 {
+                if reverse_venue(phase, home, away, leg) {
                     std::mem::swap(&mut home, &mut away);
                 }
                 if home >= n || away >= n {
@@ -149,6 +228,19 @@ pub fn build_round_robin_fixtures_with(
     fixtures
 }
 
+fn reverse_venue(phase: SeasonPhase, home: usize, away: usize, leg: u8) -> bool {
+    // The fixed club in the circle would otherwise host every match in both halves.
+    // Alternating by distance balances even and odd fields, including the club with a bye.
+    match phase {
+        SeasonPhase::Annual => leg % 2 == 1,
+        SeasonPhase::Opening | SeasonPhase::Closing => {
+            let lower_hosts = home.abs_diff(away) % 2 == 1;
+            let swap = (home < away) != lower_hosts;
+            swap != (phase == SeasonPhase::Closing)
+        }
+    }
+}
+
 /// Redistribute fixture dates so that at most `max_per_day` fixtures fall on any
 /// single calendar day, spreading each matchday's fixtures across consecutive
 /// days. Matchdays are kept in order and separated by a one-day buffer so that
@@ -157,11 +249,7 @@ pub fn build_round_robin_fixtures_with(
 ///
 /// Fixtures are sorted by `(matchday, id)` before reassignment so the result is
 /// deterministic regardless of insertion order.
-pub fn spread_fixture_dates(
-    fixtures: &mut [Fixture],
-    start_date: DateTime<Utc>,
-    max_per_day: usize,
-) {
+pub fn spread_fixture_dates(fixtures: &mut [Fixture], start_date: Day, max_per_day: usize) {
     if fixtures.is_empty() || max_per_day == 0 {
         return;
     }
@@ -178,9 +266,9 @@ pub fn spread_fixture_dates(
         }
         let count = j - i;
         for (slot, fixture) in fixtures[i..j].iter_mut().enumerate() {
-            fixture.date = (start_date + Duration::days(cursor_day + (slot / max_per_day) as i64))
-                .format("%Y-%m-%d")
-                .to_string();
+            fixture.date = start_date
+                .add_days(cursor_day + (slot / max_per_day) as i64)
+                .to_iso();
         }
         let days_used = count.div_ceil(max_per_day) as i64;
         cursor_day += days_used + 1;
@@ -188,46 +276,35 @@ pub fn spread_fixture_dates(
     }
 }
 
+/// Lists the clubs of a league from before a competition kept its own list: those of its table.
+pub fn recover_participants(league: &mut League) {
+    if league.participant_ids.is_empty() {
+        league.participant_ids = league.standings.iter().map(|s| s.team_id.clone()).collect();
+    }
+}
+
 /// Reset a league for a new season in place, preserving its identity, name, and
 /// participants but clearing results and regenerating standings and fixtures.
 /// Participants are taken from `participant_ids`, falling back to the previous
 /// standings for legacy leagues that never recorded a participant list.
-pub fn regenerate_league_for_season(league: &mut League, season: u32, start_date: DateTime<Utc>) {
-    let team_ids: Vec<String> = if !league.participant_ids.is_empty() {
-        league.participant_ids.clone()
-    } else {
-        league.standings.iter().map(|s| s.team_id.clone()).collect()
-    };
-
-    let legs = league_table_legs(league);
-    league.participant_ids = team_ids.clone();
+pub fn regenerate_league_for_season(league: &mut League, season: u32, start_date: Day) {
+    recover_participants(league);
     league.season = season;
     crate::calendar_identity::record_regenerated_calendar(league, start_date);
-    league.fixtures.clear();
-    league.standings = team_ids
+    league.standings = league
+        .participant_ids
         .iter()
         .map(|id| StandingEntry::new(id.clone()))
         .collect();
 
-    if team_ids.len() >= 2 {
-        // The legs it was authored with: a single round robin stays one (#1177).
-        let fixtures = build_round_robin_fixtures_with(
-            &league.id,
-            &team_ids,
-            start_date,
-            FixtureCompetition::League,
-            legs,
-            LEAGUE_MATCHDAY_GAP_DAYS.into(),
-        );
-        league.fixtures.extend(fixtures);
-    }
+    schedule_table(league, start_date, FixtureCompetition::League);
 }
 
 /// Reset a knockout competition for a new season in place, preserving identity
 /// and participants but clearing previous fixtures, standings, and rounds.
-pub fn regenerate_knockout_for_season(cup: &mut League, season: u32, start_date: DateTime<Utc>) {
+pub fn regenerate_knockout_for_season(cup: &mut League, season: u32, start_date: Moment) {
     cup.season = season;
-    crate::calendar_identity::record_regenerated_calendar(cup, start_date);
+    crate::calendar_identity::record_regenerated_calendar(cup, start_date.day());
     cup.fixtures.clear();
     cup.standings.clear();
     cup.knockout_rounds.clear();
@@ -250,12 +327,12 @@ pub fn generate_knockout_cup(
     name: &str,
     season: u32,
     team_ids: &[String],
-    start_date: DateTime<Utc>,
+    start_date: Moment,
     kind: CompetitionType,
     scope: CompetitionScope,
 ) -> League {
     let season_key = season.to_string();
-    let start_key = start_date.to_rfc3339();
+    let start_key = start_date.to_rfc3339_offset();
     let mut id_parts = vec!["knockout", name, &season_key, &start_key];
     id_parts.extend(team_ids.iter().map(String::as_str));
     let competition_id = crate::seed::derived_id(&id_parts);
@@ -307,16 +384,10 @@ pub(crate) fn knockout_round_shape(
 pub fn seed_knockout_round(
     cup: &mut League,
     team_ids: &[String],
-    start_date: DateTime<Utc>,
+    start_date: Moment,
     fixture_competition: FixtureCompetition,
 ) {
     let round_index = cup.knockout_rounds.len() as u32 + 1;
-    let round_name = match team_ids.len() {
-        2 => "Final".to_string(),
-        4 => "Semifinal".to_string(),
-        8 => "Quarterfinal".to_string(),
-        size => format!("Round of {size}"),
-    };
 
     // When the entrant count is not a power of two, the strongest seeds (which
     // the caller passes first) receive a bye into the next round so the bracket
@@ -343,7 +414,7 @@ pub fn seed_knockout_round(
             &cup.id,
             // The season too: a renewed cup keeps its id and often its pairings.
             &cup.season.to_string(),
-            &start_date.to_rfc3339(),
+            &start_date.to_rfc3339_offset(),
             &round_index.to_string(),
             &pair[0],
             &pair[1],
@@ -354,9 +425,10 @@ pub fn seed_knockout_round(
             id: fixture_id,
             competition_id: cup.id.clone(),
             matchday: round_index,
-            date: (start_date + Duration::days((pair_index / mpd) as i64))
-                .format("%Y-%m-%d")
-                .to_string(),
+            date: start_date
+                .day()
+                .add_days((pair_index / mpd) as i64)
+                .to_iso(),
             home_team_id: pair[0].clone(),
             away_team_id: pair[1].clone(),
             competition: fixture_competition.clone(),
@@ -366,7 +438,7 @@ pub fn seed_knockout_round(
     }
     cup.knockout_rounds.push(KnockoutRoundState {
         id: format!("{}-round-{}", cup.id, round_index),
-        name: round_name,
+        name: KnockoutStage::of_entrants(team_ids.len()).to_string(),
         fixture_ids: round_fixture_ids,
         bye_team_ids: bye_teams.to_vec(),
         completed: false,
@@ -380,6 +452,14 @@ pub fn advance_knockout_competition_round(cup: &mut League) {
         advancing.extend(byes.iter().cloned());
         (advancing.len() >= 2).then_some(advancing)
     });
+}
+
+/// Whether `cup` has drawn its last round: one tie with no bye beside it, whose winner is the
+/// champion ([`advance_knockout_competition_round`] draws another round for two or more).
+pub(crate) fn has_drawn_its_final(cup: &League) -> bool {
+    cup.knockout_rounds
+        .last()
+        .is_some_and(|round| round.fixture_ids.len() == 1 && round.bye_team_ids.is_empty())
 }
 
 /// Shared knockout-round completion core: once the first incomplete round is
@@ -430,13 +510,8 @@ pub fn advance_knockout_round_with(
     let byes = next_round.bye_team_ids.clone();
 
     if let Some(advancing) = next_round_order(&winners, &byes) {
-        let last_round_date = round_fixtures
-            .iter()
-            .map(|fixture| fixture.date.as_str())
-            .max()
-            .unwrap_or("2026-01-01");
-        let round_start = date_str_to_utc(last_round_date).unwrap_or_else(Utc::now)
-            + Duration::days(cup.rules.knockout_round_gap_days as i64);
+        let played_on = round_fixtures.iter().map(|fixture| fixture.date.as_str());
+        let round_start = next_round_start(played_on, cup.rules.knockout_round_gap_days);
         let fixture_competition = cup
             .fixtures
             .iter()
@@ -447,17 +522,29 @@ pub fn advance_knockout_round_with(
     }
 }
 
-/// Parse a stored `%Y-%m-%d` fixture date into a UTC midnight timestamp.
-pub fn date_str_to_utc(date: &str) -> Option<DateTime<Utc>> {
-    chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d")
-        .ok()
-        .and_then(|date| date.and_hms_opt(0, 0, 0))
-        .map(|naive| DateTime::<Utc>::from_naive_utc_and_offset(naive, Utc))
+/// The start of the round after the one played on `dates`: `gap_days` after the last of them. They
+/// are compared as days and not as text, because an old save may hold `2030-12-2`.
+pub(crate) fn next_round_start<'a>(
+    dates: impl IntoIterator<Item = &'a str>,
+    gap_days: u32,
+) -> Moment {
+    let last_date = dates
+        .into_iter()
+        .max_by_key(|date| Day::parse_lenient(date))
+        .unwrap_or("2026-01-01");
+    fixture_start_or_now(last_date).add_days(i64::from(gap_days))
+}
+
+// Old draws with an unreadable date used the computer's time, including it in the tie id.
+pub(crate) fn fixture_start_or_now(date: &str) -> Moment {
+    Day::parse_lenient(date)
+        .map(Day::midnight)
+        .unwrap_or_else(|| std::time::SystemTime::now().into())
 }
 
 pub fn generate_preseason_friendlies(
     team_ids: &[String],
-    season_start: DateTime<Utc>,
+    season_start: Day,
     max_friendlies: usize,
 ) -> Vec<Fixture> {
     if team_ids.len() < 2 || max_friendlies == 0 {
@@ -480,9 +567,7 @@ pub fn generate_preseason_friendlies(
 
     for round in 0..rounds_to_schedule {
         let weeks_before_start = (rounds_to_schedule.saturating_sub(round)) as i64;
-        let date = (season_start - Duration::days(weeks_before_start * 7))
-            .format("%Y-%m-%d")
-            .to_string();
+        let date = season_start.add_days(-7 * weeks_before_start).to_iso();
 
         for i in 0..half {
             let Some(left_idx) = rotation[i] else {
@@ -528,34 +613,48 @@ pub fn generate_preseason_friendlies(
 /// rounds in South America and four elsewhere. Past dates are never created.
 /// A friendly that clashes with anything else is not handled here: the calendar
 /// sweep drops it, because a friendly always yields.
-pub fn append_preseason_friendlies(competitions: &mut [League], current_date: DateTime<Utc>) {
-    let today = current_date.date_naive();
-    let competitive_dates: Vec<(String, chrono::NaiveDate)> = competitions
+///
+/// Only competitions still to begin say when the season opens: a cup already played, or a
+/// continental one under way, belongs to the season before. The break between the halves of a split
+/// season is no preseason, so clubs whose league has begun get none.
+///
+/// On the day a career opens, no match from before it has been played yet, so a match dated before
+/// `today` shows that a competition has begun.
+pub fn append_preseason_friendlies(competitions: &mut [League], today: Day) {
+    let clubs_in_season: std::collections::HashSet<String> = competitions
         .iter()
+        .filter(|competition| is_domestic_league(competition) && has_begun(competition, today))
+        .flat_map(|league| league.participant_ids.iter().cloned())
+        .collect();
+    let competitive_dates: Vec<(String, Day)> = competitions
+        .iter()
+        .filter(|competition| !has_begun(competition, today))
         .flat_map(|competition| competition.fixtures.iter())
         .filter(|fixture| fixture.competition != FixtureCompetition::Friendly)
         .filter_map(|fixture| {
-            chrono::NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d")
-                .ok()
-                .map(|date| {
-                    [
-                        (fixture.home_team_id.clone(), date),
-                        (fixture.away_team_id.clone(), date),
-                    ]
-                })
+            Day::parse_lenient(&fixture.date).map(|date| {
+                [
+                    (fixture.home_team_id.clone(), date),
+                    (fixture.away_team_id.clone(), date),
+                ]
+            })
         })
         .flatten()
         .collect();
 
-    for competition in competitions.iter_mut().filter(|competition| {
-        competition.kind == CompetitionType::League
-            && competition.scope == CompetitionScope::Domestic
-    }) {
-        if competition
+    for competition in competitions
+        .iter_mut()
+        .filter(|competition| is_domestic_league(competition))
+    {
+        let has_friendlies = competition
             .fixtures
             .iter()
-            .any(|fixture| fixture.competition == FixtureCompetition::Friendly)
-        {
+            .any(|fixture| fixture.competition == FixtureCompetition::Friendly);
+        let is_in_season = competition
+            .participant_ids
+            .iter()
+            .any(|club| clubs_in_season.contains(club));
+        if has_friendlies || is_in_season {
             continue;
         }
         let Some(first_date) = competitive_dates
@@ -563,14 +662,12 @@ pub fn append_preseason_friendlies(competitions: &mut [League], current_date: Da
             .filter(|(team_id, _)| competition.participant_ids.contains(team_id))
             .map(|(_, date)| *date)
             .min()
-            .and_then(|date| date.and_hms_opt(0, 0, 0))
-            .map(|date| DateTime::<Utc>::from_naive_utc_and_offset(date, Utc))
         else {
             continue;
         };
         // Rollover retains foreign-hemisphere divisions that are mid-season.
         // Their old opener is not a new preseason to schedule against.
-        if first_date.date_naive() <= today {
+        if first_date <= today {
             continue;
         }
         let friendly_count = if competition.region_id.as_deref() == Some("south-america") {
@@ -584,11 +681,23 @@ pub fn append_preseason_friendlies(competitions: &mut [League], current_date: Da
                 .filter(|fixture| {
                     // A career may open partway through preseason. Keep today's
                     // games (fixtures run by calendar day), but never create past ones.
-                    date_str_to_utc(&fixture.date).is_some_and(|date| date.date_naive() >= today)
+                    Day::parse_lenient(&fixture.date).is_some_and(|date| date >= today)
                 })
                 .collect::<Vec<_>>();
         append_fixtures(competition, friendlies);
     }
+}
+
+fn is_domestic_league(competition: &League) -> bool {
+    competition.kind == CompetitionType::League && competition.scope == CompetitionScope::Domestic
+}
+
+fn has_begun(competition: &League, today: Day) -> bool {
+    competition.fixtures.iter().any(|fixture| {
+        fixture.competition != FixtureCompetition::Friendly
+            && (fixture.status == FixtureStatus::Completed
+                || Day::parse_lenient(&fixture.date).is_some_and(|date| date < today))
+    })
 }
 
 pub fn append_fixtures(league: &mut League, mut additional_fixtures: Vec<Fixture>) {
@@ -603,6 +712,52 @@ pub fn append_fixtures(league: &mut League, mut additional_fixtures: Vec<Fixture
 
 #[cfg(test)]
 mod tests {
+    /// Given an unpadded feeder date, when the next round crosses leap day, then it starts at UTC midnight.
+    #[test]
+    fn the_next_round_counts_leap_day_from_an_unpadded_date() {
+        assert_eq!(
+            next_round_start(["2024-2-28"], 2).to_rfc3339_offset(),
+            "2024-03-01T00:00:00+00:00"
+        );
+    }
+
+    /// Given a round played on `2030-12-10` and on `2030-12-2`, which sorts after it as text, and one
+    ///       whose other date can't be read
+    /// When the next round is dated a week later
+    /// Then it is the 17th both times
+    #[test]
+    fn the_next_round_counts_from_the_latest_day_however_it_is_written() {
+        for other in ["2030-12-2", "someday"] {
+            assert_eq!(
+                next_round_start([other, "2030-12-10"], 7).to_rfc3339_offset(),
+                "2030-12-17T00:00:00+00:00",
+                "{other}"
+            );
+        }
+    }
+
+    /// Given an afternoon draw, when a tie is seeded, then its id keeps the time and its date does not.
+    #[test]
+    fn a_tie_keeps_the_draw_time_in_its_id() {
+        let start = "2026-07-01T15:30:00.123Z".parse().unwrap();
+        let cup = generate_knockout_cup(
+            "Cup",
+            2026,
+            &["a".into(), "b".into()],
+            start,
+            CompetitionType::Cup,
+            CompetitionScope::Domestic,
+        );
+        let key = "2026-07-01T15:30:00.123+00:00";
+        let id = crate::seed::derived_id(&["knockout", "Cup", "2026", key, "a", "b"]);
+        assert_eq!(cup.id, id);
+        assert_eq!(
+            cup.fixtures[0].id,
+            crate::seed::derived_id(&["tie", &id, "2026", key, "1", "a", "b"])
+        );
+        assert_eq!(cup.fixtures[0].date, "2026-07-01");
+    }
+
     /// Given distinct entrant lists whose comma-joined text is identical,
     /// When leagues are generated for the same name, season and date,
     /// Then their competition ids and fixture ids remain distinct.
@@ -610,7 +765,7 @@ mod tests {
     fn leagues_preserve_entrant_boundaries_inside_ids() {
         let first = ["a,b", "c", "d", "e"].map(String::from);
         let second = ["a", "b,c", "d", "e"].map(String::from);
-        let start = Utc.with_ymd_and_hms(2026, 8, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 8, 1).unwrap().midnight();
         let first = generate_league("Test League", 2026, &first, start);
         let second = generate_league("Test League", 2026, &second, start);
 
@@ -630,7 +785,7 @@ mod tests {
     fn knockout_cups_preserve_entrant_boundaries_inside_ids() {
         let first = ["a,b", "c", "d", "e"].map(String::from);
         let second = ["a", "b,c", "d", "e"].map(String::from);
-        let start = Utc.with_ymd_and_hms(2026, 8, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 8, 1).unwrap().midnight();
         let cup = |teams: &[String]| {
             generate_knockout_cup(
                 "Test Cup",
@@ -663,7 +818,7 @@ mod tests {
     #[test]
     fn a_renewed_cups_ties_do_not_reuse_last_seasons_ids() {
         let teams: Vec<String> = (1..=8).map(|n| format!("team_{n}")).collect();
-        let start = chrono::Utc.with_ymd_and_hms(2026, 8, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 8, 1).unwrap().midnight();
         let mut cup = generate_knockout_cup(
             "Test Cup",
             2026,
@@ -679,7 +834,7 @@ mod tests {
         regenerate_knockout_for_season(
             &mut cup,
             2027,
-            chrono::Utc.with_ymd_and_hms(2027, 8, 1, 0, 0, 0).unwrap(),
+            Day::from_ymd(2027, 8, 1).unwrap().midnight(),
         );
 
         assert!(cup.fixtures.iter().all(|f| !last_season.contains(&f.id)));
@@ -692,7 +847,7 @@ mod tests {
     #[test]
     fn the_same_schedule_has_the_same_ids() {
         let teams: Vec<String> = (1..=6).map(|n| format!("team_{n}")).collect();
-        let start = chrono::Utc.with_ymd_and_hms(2026, 8, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 8, 1).unwrap().midnight();
         let ids = |league: &League| -> Vec<String> {
             std::iter::once(league.id.clone())
                 .chain(league.fixtures.iter().map(|fixture| fixture.id.clone()))
@@ -729,21 +884,20 @@ mod tests {
     }
 
     use super::*;
-    use chrono::TimeZone;
 
     #[test]
     fn preseason_opening_partway_keeps_today_and_future_dates() {
-        let start = Utc.with_ymd_and_hms(2035, 2, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2035, 2, 1).unwrap().midnight();
         let teams: Vec<String> = (0..4).map(|i| format!("team-{i}")).collect();
         for region in ["south-america", "europe"] {
             for (day, expected) in [(11, 6), (12, 4)] {
-                let now = Utc.with_ymd_and_hms(2035, 1, day, 12, 0, 0).unwrap();
+                let now = Day::from_ymd(2035, 1, day).unwrap().noon();
                 let mut division = generate_league(region, 2035, &teams, start);
                 division.region_id = Some(region.into());
                 division.scope = CompetitionScope::Domestic;
                 let mut competitions = vec![division];
 
-                append_preseason_friendlies(&mut competitions, now);
+                append_preseason_friendlies(&mut competitions, now.day());
 
                 let friendlies: Vec<_> = competitions[0]
                     .fixtures
@@ -751,10 +905,10 @@ mod tests {
                     .filter(|f| f.competition == FixtureCompetition::Friendly)
                     .collect();
                 assert!(
-                    friendlies.iter().all(|f| {
-                        date_str_to_utc(&f.date).unwrap().date_naive() >= now.date_naive()
-                    }),
-                    "{region} must not create friendlies before {now}"
+                    friendlies
+                        .iter()
+                        .all(|f| { Day::parse_lenient(&f.date).unwrap() >= now.day() }),
+                    "{region} must not create friendlies before {now:?}"
                 );
                 assert_eq!(
                     friendlies.len(),
@@ -765,10 +919,91 @@ mod tests {
         }
     }
 
+    /// Given a split season whose opening half has been played and whose closing half has not begun,
+    /// when friendlies are added in the break, then the closing half gets none.
+    #[test]
+    fn the_break_between_two_halves_brings_no_friendlies() {
+        let teams: Vec<String> = (0..4).map(|i| format!("team-{i}")).collect();
+        let mut halves = [("Opening", 2), ("Closing", 7)].map(|(name, month)| {
+            let start = Day::from_ymd(2035, month, 1).unwrap().midnight();
+            let mut half = generate_league(name, 2035, &teams, start);
+            half.scope = CompetitionScope::Domestic;
+            half
+        });
+        for fixture in &mut halves[0].fixtures {
+            fixture.status = FixtureStatus::Completed;
+        }
+
+        append_preseason_friendlies(&mut halves, Day::from_ymd(2035, 6, 1).unwrap());
+
+        assert!(
+            halves
+                .iter()
+                .flat_map(|half| &half.fixtures)
+                .all(|fixture| fixture.competition != FixtureCompetition::Friendly)
+        );
+    }
+
+    /// Given clubs whose league begins on 1 February, and whose continental cup began in October with
+    ///       none of its matches played yet, as on the day a career opens
+    /// When friendlies are added on 2 January
+    /// Then the league gets its three weekly rounds, because the cup is of the season before
+    #[test]
+    fn a_continental_cup_under_way_takes_no_preseason_away() {
+        let friendly_days = friendly_days_with_a_cup_under_way(
+            Day::from_ymd(2033, 2, 1).unwrap(),
+            Day::from_ymd(2033, 1, 2).unwrap(),
+        );
+
+        let weekly_rounds = ["2033-01-11", "2033-01-18", "2033-01-25"];
+        assert_eq!(friendly_days, weekly_rounds.map(str::to_string).into());
+    }
+
+    /// Given the same clubs in a league that begins on 28 January, as Brazil's does
+    /// When friendlies are added on 15 December, the day a Brazilian career opens
+    /// Then the league gets its three weekly rounds too
+    #[test]
+    fn a_brazilian_career_has_a_preseason_with_a_cup_under_way() {
+        let friendly_days = friendly_days_with_a_cup_under_way(
+            Day::from_ymd(2033, 1, 28).unwrap(),
+            Day::from_ymd(2032, 12, 15).unwrap(),
+        );
+
+        let weekly_rounds = ["2033-01-07", "2033-01-14", "2033-01-21"];
+        assert_eq!(friendly_days, weekly_rounds.map(str::to_string).into());
+    }
+
+    fn friendly_days_with_a_cup_under_way(
+        league_opens: Day,
+        today: Day,
+    ) -> std::collections::BTreeSet<String> {
+        let teams: Vec<String> = (0..4).map(|i| format!("team-{i}")).collect();
+        let mut league = generate_league("League", 2033, &teams, league_opens.midnight());
+        league.region_id = Some("south-america".into());
+        let cup = generate_knockout_cup(
+            "Continental Cup",
+            2032,
+            &teams,
+            Day::from_ymd(2032, 10, 1).unwrap().midnight(),
+            CompetitionType::ContinentalClub,
+            CompetitionScope::Continental,
+        );
+        let mut competitions = [league, cup];
+
+        append_preseason_friendlies(&mut competitions, today);
+
+        competitions[0]
+            .fixtures
+            .iter()
+            .filter(|fixture| fixture.competition == FixtureCompetition::Friendly)
+            .map(|fixture| fixture.date.clone())
+            .collect()
+    }
+
     #[test]
     fn preseason_reserved_dates_are_never_booked() {
-        let now = Utc.with_ymd_and_hms(2035, 7, 1, 12, 0, 0).unwrap();
-        let start = Utc.with_ymd_and_hms(2035, 8, 1, 0, 0, 0).unwrap();
+        let now = Day::from_ymd(2035, 7, 1).unwrap().noon();
+        let start = Day::from_ymd(2035, 8, 1).unwrap().midnight();
         let mut competitions: Vec<_> = ["south-america", "europe"]
             .into_iter()
             .map(|region| {
@@ -781,13 +1016,11 @@ mod tests {
             .collect();
         let reserved = ["2035-07-18".to_string()];
 
-        append_preseason_friendlies(&mut competitions, now);
+        append_preseason_friendlies(&mut competitions, now.day());
         crate::calendar_reconcile::settle_generated_calendar(
             &mut competitions,
-            &std::collections::BTreeSet::from([
-                chrono::NaiveDate::from_ymd_opt(2035, 7, 18).unwrap()
-            ]),
-            now.date_naive(),
+            &std::collections::BTreeSet::from([Day::from_ymd(2035, 7, 18).unwrap()]),
+            now.day(),
         );
 
         let mut occupied = std::collections::HashSet::new();
@@ -815,20 +1048,13 @@ mod tests {
     #[test]
     fn a_league_round_on_a_window_is_placed_off_it_at_generation() {
         let teams: Vec<String> = (0..2).map(|i| format!("team_{i}")).collect();
-        let start = Utc.with_ymd_and_hms(2026, 8, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 8, 1).unwrap().midnight();
         let mut league = generate_league("Test League", 2026, &teams, start);
         league.fixtures[0].date = "2026-09-09".to_string();
-        let blackout = std::collections::BTreeSet::from([chrono::NaiveDate::from_ymd_opt(
-            2026, 9, 9,
-        )
-        .unwrap()]);
+        let blackout = std::collections::BTreeSet::from([Day::from_ymd(2026, 9, 9).unwrap()]);
         let mut world = vec![league];
 
-        crate::calendar_reconcile::settle_generated_calendar(
-            &mut world,
-            &blackout,
-            start.date_naive(),
-        );
+        crate::calendar_reconcile::settle_generated_calendar(&mut world, &blackout, start.day());
 
         assert_eq!(world[0].fixtures[0].date, "2026-09-10");
         assert!(world[0].fixtures.iter().all(|f| f.postponement.is_none()));
@@ -838,14 +1064,14 @@ mod tests {
     #[test]
     fn a_world_without_clashes_is_unchanged_byte_for_byte() {
         let teams: Vec<String> = (0..6).map(|i| format!("team_{i}")).collect();
-        let start = Utc.with_ymd_and_hms(2026, 8, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 8, 1).unwrap().midnight();
         let mut world = vec![generate_league("Test League", 2026, &teams, start)];
         let before = serde_json::to_string(&world).unwrap();
 
         crate::calendar_reconcile::settle_generated_calendar(
             &mut world,
             &Default::default(),
-            start.date_naive(),
+            start.day(),
         );
 
         assert_eq!(serde_json::to_string(&world).unwrap(), before);
@@ -858,30 +1084,24 @@ mod tests {
     #[test]
     fn two_rounds_in_one_blackout_land_on_different_days() {
         let teams: Vec<String> = (0..2).map(|i| format!("team_{i}")).collect();
-        let start = Utc.with_ymd_and_hms(2026, 8, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 8, 1).unwrap().midnight();
         let mut league = generate_league("Test League", 2026, &teams, start);
         league.fixtures[0].date = "2026-09-09".to_string();
         league.fixtures[1].date = "2026-09-10".to_string();
         let blackout = std::collections::BTreeSet::from([
-            chrono::NaiveDate::from_ymd_opt(2026, 9, 9).unwrap(),
-            chrono::NaiveDate::from_ymd_opt(2026, 9, 10).unwrap(),
+            Day::from_ymd(2026, 9, 9).unwrap(),
+            Day::from_ymd(2026, 9, 10).unwrap(),
         ]);
         let mut world = vec![league];
 
-        crate::calendar_reconcile::settle_generated_calendar(
-            &mut world,
-            &blackout,
-            start.date_naive(),
-        );
+        crate::calendar_reconcile::settle_generated_calendar(&mut world, &blackout, start.day());
 
-        let first =
-            chrono::NaiveDate::parse_from_str(&world[0].fixtures[0].date, "%Y-%m-%d").unwrap();
-        let second =
-            chrono::NaiveDate::parse_from_str(&world[0].fixtures[1].date, "%Y-%m-%d").unwrap();
+        let first = Day::parse_lenient(&world[0].fixtures[0].date).unwrap();
+        let second = Day::parse_lenient(&world[0].fixtures[1].date).unwrap();
         assert!(!blackout.contains(&first) && !blackout.contains(&second));
         assert!(
-            (second - first).num_days().abs() >= crate::calendar_booking::MIN_GAP_DAYS,
-            "{first} and {second} are closer than the minimum rest"
+            second.days_since(first).abs() >= crate::calendar_booking::MIN_GAP_DAYS,
+            "{first:?} and {second:?} are closer than the minimum rest"
         );
     }
 
@@ -898,6 +1118,7 @@ mod tests {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 });
             }
         }
@@ -906,7 +1127,7 @@ mod tests {
     #[test]
     fn knockout_cup_seeds_byes_for_non_power_of_two_entrants() {
         let teams: Vec<String> = (0..6).map(|i| format!("team_{i}")).collect();
-        let start = Utc.with_ymd_and_hms(2026, 9, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 9, 1).unwrap().midnight();
         let cup = generate_knockout_cup(
             "Cup",
             2026,
@@ -927,10 +1148,35 @@ mod tests {
         );
     }
 
+    /// Given brackets of every size a cup draws, those with byes included
+    /// When a round is drawn
+    /// Then it is stored under the English name saves have always held
+    #[test]
+    fn a_drawn_round_is_stored_under_the_name_of_its_field() {
+        let start = Day::from_ymd(2026, 9, 1).unwrap().midnight();
+        for (entrants, name) in [
+            (2, "Final"),
+            (3, "Round of 3"),
+            (4, "Semifinal"),
+            (6, "Round of 6"),
+            (8, "Quarterfinal"),
+            (16, "Round of 16"),
+            (20, "Round of 20"),
+            (32, "Round of 32"),
+        ] {
+            let teams: Vec<String> = (0..entrants).map(|i| format!("team_{i}")).collect();
+            let mut cup = League::new("cup".into(), "Cup".into(), 2026, &teams);
+
+            seed_knockout_round(&mut cup, &teams, start, FixtureCompetition::Cup);
+
+            assert_eq!(cup.knockout_rounds[0].name, name);
+        }
+    }
+
     #[test]
     fn knockout_cup_with_byes_progresses_to_a_single_champion() {
         let teams: Vec<String> = (0..6).map(|i| format!("team_{i}")).collect();
-        let start = Utc.with_ymd_and_hms(2026, 9, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 9, 1).unwrap().midnight();
         let mut cup = generate_knockout_cup(
             "Cup",
             2026,
@@ -964,13 +1210,13 @@ mod tests {
     #[test]
     fn regenerate_league_for_season_rebuilds_fresh_fixtures_and_standings() {
         let teams: Vec<String> = (0..4).map(|i| format!("team_{i}")).collect();
-        let start = Utc.with_ymd_and_hms(2026, 8, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 8, 1).unwrap().midnight();
         let mut league = generate_league("Top Flight", 2026, &teams, start);
         league.fixtures[0].status = FixtureStatus::Completed;
         league.standings[0].points = 9;
 
-        let next_start = Utc.with_ymd_and_hms(2027, 8, 1, 0, 0, 0).unwrap();
-        regenerate_league_for_season(&mut league, 2027, next_start);
+        let next_start = Day::from_ymd(2027, 8, 1).unwrap().midnight();
+        regenerate_league_for_season(&mut league, 2027, next_start.day());
 
         assert_eq!(league.season, 2027);
         assert_eq!(league.fixtures.len(), 12); // 4 teams, double round robin
@@ -992,7 +1238,7 @@ mod tests {
 
     #[test]
     fn regenerate_league_for_season_falls_back_to_standings_without_participants() {
-        let start = Utc.with_ymd_and_hms(2026, 8, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 8, 1).unwrap().midnight();
         let mut league = League::new("l1".to_string(), "Legacy".to_string(), 2026, &[]);
         league.participant_ids.clear();
         league.standings = vec![
@@ -1000,7 +1246,7 @@ mod tests {
             StandingEntry::new("b".to_string()),
         ];
 
-        regenerate_league_for_season(&mut league, 2027, start);
+        regenerate_league_for_season(&mut league, 2027, start.day());
 
         assert_eq!(
             league.participant_ids,
@@ -1012,7 +1258,7 @@ mod tests {
     #[test]
     fn regenerate_knockout_for_season_reseeds_first_round() {
         let teams: Vec<String> = (0..4).map(|i| format!("team_{i}")).collect();
-        let start = Utc.with_ymd_and_hms(2026, 9, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 9, 1).unwrap().midnight();
         let mut cup = generate_knockout_cup(
             "Cup",
             2026,
@@ -1023,7 +1269,7 @@ mod tests {
         );
         cup.fixtures[0].status = FixtureStatus::Completed;
 
-        let next_start = Utc.with_ymd_and_hms(2027, 9, 1, 0, 0, 0).unwrap();
+        let next_start = Day::from_ymd(2027, 9, 1).unwrap().midnight();
         regenerate_knockout_for_season(&mut cup, 2027, next_start);
 
         assert_eq!(cup.season, 2027);
@@ -1039,7 +1285,7 @@ mod tests {
     #[test]
     fn generate_league_with_odd_team_count_gives_everyone_a_full_schedule() {
         let teams: Vec<String> = (0..5).map(|i| format!("team_{i}")).collect();
-        let start = Utc.with_ymd_and_hms(2026, 8, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 8, 1).unwrap().midnight();
         let league = generate_league("Odd League", 2026, &teams, start);
 
         // 5 teams, double round robin: 5 * 4 = 20 fixtures over 10 rounds
@@ -1085,7 +1331,7 @@ mod tests {
     #[test]
     fn test_generate_league_8_teams() {
         let teams: Vec<String> = (0..8).map(|i| format!("team_{}", i)).collect();
-        let start = Utc.with_ymd_and_hms(2026, 8, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 8, 1).unwrap().midnight();
         let league = generate_league("Test League", 2026, &teams, start);
 
         // 8 teams: 7 rounds * 4 matches * 2 legs = 56 fixtures
@@ -1112,7 +1358,7 @@ mod tests {
     #[test]
     fn test_generate_league_16_teams() {
         let teams: Vec<String> = (0..16).map(|i| format!("team_{}", i)).collect();
-        let start = Utc.with_ymd_and_hms(2026, 8, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 8, 1).unwrap().midnight();
         let league = generate_league("Premier Division", 2026, &teams, start);
 
         // 16 teams: 15 rounds * 8 matches * 2 legs = 240 fixtures
@@ -1143,7 +1389,7 @@ mod tests {
 
     #[test]
     fn generate_preseason_friendlies_marks_fixtures_as_friendlies() {
-        let start = Utc.with_ymd_and_hms(2026, 8, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 8, 1).unwrap().midnight();
         let friendlies = generate_preseason_friendlies(
             &[
                 "team_1".to_string(),
@@ -1151,7 +1397,7 @@ mod tests {
                 "team_3".to_string(),
                 "team_4".to_string(),
             ],
-            start,
+            start.day(),
             3,
         );
 
@@ -1168,9 +1414,9 @@ mod tests {
 
     #[test]
     fn generate_preseason_friendlies_gives_each_team_a_fixture_each_week() {
-        let start = Utc.with_ymd_and_hms(2026, 8, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 8, 1).unwrap().midnight();
         let teams: Vec<String> = (1..=8).map(|n| format!("team_{}", n)).collect();
-        let friendlies = generate_preseason_friendlies(&teams, start, 4);
+        let friendlies = generate_preseason_friendlies(&teams, start.day(), 4);
 
         assert_eq!(friendlies.len(), 16);
 
@@ -1188,9 +1434,9 @@ mod tests {
 
     #[test]
     fn generate_preseason_friendlies_does_not_double_book_teams_on_same_day() {
-        let start = Utc.with_ymd_and_hms(2026, 8, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 8, 1).unwrap().midnight();
         let teams: Vec<String> = (1..=16).map(|n| format!("team_{}", n)).collect();
-        let friendlies = generate_preseason_friendlies(&teams, start, 4);
+        let friendlies = generate_preseason_friendlies(&teams, start.day(), 4);
 
         let unique_dates: std::collections::HashSet<_> = friendlies
             .iter()
@@ -1214,7 +1460,7 @@ mod tests {
 
     #[test]
     fn regional_preseason_uses_away_team_competitive_opener() {
-        let league_start = Utc.with_ymd_and_hms(2026, 1, 28, 0, 0, 0).unwrap();
+        let league_start = Day::from_ymd(2026, 1, 28).unwrap().midnight();
         let teams: Vec<String> = (1..=4).map(|n| format!("team_{n}")).collect();
         let mut league = generate_league("Brazil League", 2026, &teams, league_start);
         league.region_id = Some("south-america".to_string());
@@ -1239,12 +1485,12 @@ mod tests {
         });
 
         let mut competitions = vec![league, cup];
-        let now = Utc.with_ymd_and_hms(2025, 12, 15, 0, 0, 0).unwrap();
-        append_preseason_friendlies(&mut competitions, now);
+        let now = Day::from_ymd(2025, 12, 15).unwrap().midnight();
+        append_preseason_friendlies(&mut competitions, now.day());
         crate::calendar_reconcile::settle_generated_calendar(
             &mut competitions,
             &Default::default(),
-            now.date_naive(),
+            now.day(),
         );
 
         let friendly_dates: std::collections::HashSet<&str> = competitions[0]
@@ -1266,7 +1512,7 @@ mod tests {
         // 12 groups × 4 teams → 24 fixtures per matchday when using 1 leg.
         // With max_per_day=4 each matchday must spread across 6 days.
         let competition_id = "wc";
-        let start = Utc.with_ymd_and_hms(2026, 6, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 6, 1).unwrap().midnight();
         let max_per_day = 4;
 
         let mut fixtures: Vec<Fixture> = Vec::new();
@@ -1275,14 +1521,14 @@ mod tests {
             fixtures.extend(build_round_robin_fixtures_with(
                 competition_id,
                 &team_ids,
-                start,
+                start.day(),
                 FixtureCompetition::InternationalNation,
                 1,
                 2,
             ));
         }
 
-        spread_fixture_dates(&mut fixtures, start, max_per_day);
+        spread_fixture_dates(&mut fixtures, start.day(), max_per_day);
 
         // No date should exceed max_per_day fixtures.
         let mut per_day: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
@@ -1299,12 +1545,18 @@ mod tests {
 
     #[test]
     fn spread_fixture_dates_keeps_matchday_order_without_overlap() {
-        let start = Utc.with_ymd_and_hms(2026, 6, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 6, 1).unwrap().midnight();
         let teams: Vec<String> = (0..4).map(|i| format!("t{i}")).collect();
-        let mut fixtures =
-            build_round_robin_fixtures_with("c", &teams, start, FixtureCompetition::Cup, 1, 2);
+        let mut fixtures = build_round_robin_fixtures_with(
+            "c",
+            &teams,
+            start.day(),
+            FixtureCompetition::Cup,
+            1,
+            2,
+        );
 
-        spread_fixture_dates(&mut fixtures, start, 1);
+        spread_fixture_dates(&mut fixtures, start.day(), 1);
 
         // All matchday-1 dates must be strictly earlier than all matchday-2 dates.
         let max_md1 = fixtures
@@ -1331,12 +1583,18 @@ mod tests {
     ///      7–8 June, so no side plays on consecutive days
     #[test]
     fn spread_fixture_dates_leaves_a_rest_day_between_matchdays() {
-        let start = Utc.with_ymd_and_hms(2026, 6, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 6, 1).unwrap().midnight();
         let teams: Vec<String> = (0..4).map(|i| format!("t{i}")).collect();
-        let mut fixtures =
-            build_round_robin_fixtures_with("c", &teams, start, FixtureCompetition::Cup, 1, 2);
+        let mut fixtures = build_round_robin_fixtures_with(
+            "c",
+            &teams,
+            start.day(),
+            FixtureCompetition::Cup,
+            1,
+            2,
+        );
 
-        spread_fixture_dates(&mut fixtures, start, 1);
+        spread_fixture_dates(&mut fixtures, start.day(), 1);
 
         let dates_of = |matchday: u32| -> Vec<String> {
             let mut dates: Vec<String> = fixtures
@@ -1362,7 +1620,7 @@ mod tests {
     #[test]
     fn an_empty_knockout_field_is_skipped() {
         let mut cup = League::new("empty".into(), "Empty".into(), 2034, &[]);
-        let start = Utc.with_ymd_and_hms(2034, 7, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2034, 7, 1).unwrap().midnight();
         seed_knockout_round(&mut cup, &[], start, FixtureCompetition::Cup);
         assert!(cup.fixtures.is_empty());
         assert!(cup.knockout_rounds.is_empty());
@@ -1372,7 +1630,7 @@ mod tests {
     fn seed_knockout_round_groups_matches_per_day() {
         // Round of 32 (16 matches) with mpd=4 should span exactly 4 days.
         let teams: Vec<String> = (0..32).map(|i| format!("t{i}")).collect();
-        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
         let mut cup = generate_knockout_cup(
             "Cup",
             2026,

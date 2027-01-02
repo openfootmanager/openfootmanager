@@ -15,7 +15,9 @@ use rand::SeedableRng;
 use rand::rngs::StdRng;
 
 mod common;
+mod play;
 use common::equal_side;
+use play::play_minute;
 
 const SEEDS: u64 = 2000;
 
@@ -66,7 +68,7 @@ fn play_equal_sides() -> Cards {
         );
         let mut rng = StdRng::seed_from_u64(seed);
         loop {
-            let minute = state.step_minute(&mut rng);
+            let minute = play_minute(&mut state, &mut rng);
             minute.events.iter().for_each(|event| cards.count(event));
             if minute.is_finished {
                 break;

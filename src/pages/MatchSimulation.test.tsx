@@ -218,6 +218,8 @@ describe("MatchSimulation", (): void => {
         notable_upset: null,
         top_scorer_delta: [],
       },
+      cup_round_summaries: [],
+      fired: false,
     });
 
     render(<MatchSimulation />);
@@ -307,6 +309,8 @@ describe("MatchSimulation", (): void => {
     mockedInvoke.mockResolvedValueOnce(makeSnapshot()).mockResolvedValueOnce({
       game: finishedGame,
       round_summary: roundSummary,
+      cup_round_summaries: [],
+      fired: false,
     });
 
     render(<MatchSimulation />);
@@ -410,6 +414,29 @@ describe("MatchSimulation", (): void => {
     await waitFor((): void => {
       expect(screen.getByTestId("digest-fixture")).toHaveTextContent("cup-tie");
     });
+  });
+
+  /**
+   * Given a managed match the backend says the club lost, whatever the goals on the snapshot say
+   * When the player goes from the post-match screen to the digest and on to the press conference
+   * Then each of the three is given that same answer
+   */
+  it("hands the backend's result to the post-match, digest and press screens", async (): Promise<void> => {
+    locationState = { mode: "live", snapshot: makeSnapshot() };
+    mockedInvoke.mockResolvedValueOnce(makeSnapshot()).mockResolvedValueOnce({
+      game: makeGameState(),
+      round_summary: null,
+      user_result: "loss",
+    });
+    render(<MatchSimulation />);
+    fireEvent.click(await screen.findByTestId("prematch-start"));
+    fireEvent.click(await screen.findByTestId("match-live"));
+
+    expect(await screen.findByTestId("postmatch-result")).toHaveTextContent("loss");
+    fireEvent.click(screen.getByTestId("postmatch-continue"));
+    expect(await screen.findByTestId("digest-result")).toHaveTextContent("loss");
+    fireEvent.click(screen.getByTestId("digest-press"));
+    expect(await screen.findByTestId("press")).toHaveTextContent("loss");
   });
 
   it("preserves user-selected match speed from first half into second half", async (): Promise<void> => {

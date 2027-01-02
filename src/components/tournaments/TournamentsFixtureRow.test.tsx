@@ -99,14 +99,14 @@ describe("TournamentsFixtureRow", () => {
   it("picks out a fixture the managed club is playing in", () => {
     const { container } = renderRow();
 
-    expect(screen.getByTestId("row").className).toContain("bg-primary-50/50");
+    expect(screen.getByTestId("row").className).toContain("bg-selected-tint");
     expect(container).toBeTruthy();
   });
 
   it("leaves a fixture between other clubs unhighlighted", () => {
     renderRow({ teams: teamLookup({ userTeamId: "someone-else" }) });
 
-    expect(screen.getByTestId("row").className).not.toContain("bg-primary-50/50");
+    expect(screen.getByTestId("row").className).not.toContain("bg-selected-tint");
   });
 
   // The names used to be clickable spans, which keyboard users could not reach.
@@ -125,4 +125,24 @@ describe("TournamentsFixtureRow", () => {
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByText("Name of home")).toBeInTheDocument();
   });
+});
+
+/** Given long club names, when their row is shortened, then both controls keep the full name. */
+it("keeps long club names on the score and in its menu", () => {
+  const home = "Borough".repeat(19);
+  const away = "Athletic".repeat(15);
+  renderRow({
+    fixture: fixture({
+      status: "Completed",
+      result: { home_goals: 2, away_goals: 1, home_scorers: [], away_scorers: [] },
+    }),
+    teams: teamLookup({ resolveTeamName: (id) => (id === "home" ? home : away) }),
+  });
+
+  const score = screen.getByRole("button", { name: `match.matchDetails: ${home} 2 - 1 ${away}` });
+  expect(score).toHaveTextContent("2 - 1");
+  expect(screen.getByRole("button", { name: home })).toHaveAttribute("title", home);
+  fireEvent.contextMenu(score);
+  const label = `common.viewTeam: ${away}`;
+  expect(screen.getByRole("menuitem", { name: label })).toHaveAttribute("title", label);
 });

@@ -3,7 +3,7 @@ mod commercial;
 #[path = "finances_tests/levers.rs"]
 mod levers;
 
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::league::{
     Fixture, FixtureCompetition, FixtureStatus, League, MatchResult, StandingEntry,
 };
@@ -18,6 +18,7 @@ use domain::team::{
 use ofm_core::clock::GameClock;
 use ofm_core::finances;
 use ofm_core::game::Game;
+use ofm_core::transfers::available_transfer_budget;
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -98,7 +99,7 @@ fn make_staff(id: &str, team_id: &str, wage: u32) -> Staff {
 /// Create a game set on a Monday (weekday 0) so process_weekly_finances runs.
 fn make_monday_game() -> Game {
     // 2025-06-16 is a Monday
-    let date = Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2025, 6, 16).unwrap().noon();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -435,6 +436,104 @@ fn request_board_support_recovers_cash_crisis_and_applies_board_costs() {
     assert!(game.teams[0].finance > 0);
 }
 
+fn post_transfer_fee(game: &mut Game, amount: i64, kind: finances::CashKind) {
+    let date = game.clock.today();
+    finances::post(game, "team1", amount, kind, date).expect("fee posts");
+}
+
+fn agreed_purchase() -> TransferOffer {
+    TransferOffer {
+        id: "offer-1".to_string(),
+        from_team_id: "team1".to_string(),
+        fee: 300_000,
+        wage_offered: 0,
+        last_manager_fee: None,
+        negotiation_round: 1,
+        suggested_counter_fee: None,
+        status: TransferOfferStatus::PendingRegistration,
+        date: "2025-06-16".to_string(),
+        registration_date: None,
+        closed_on: None,
+        registration_failure_reason: None,
+        club_mood: None,
+    }
+}
+
+/// Given all unspent room is reserved, when the board supports a club in debt,
+/// then neither preview nor execution cuts the limit backing the agreed fee.
+#[test]
+fn emergency_support_protects_every_euro_of_an_agreed_purchase() {
+    let mut game = make_monday_game();
+    game.teams[0].finance = 75_000;
+    game.teams[0].transfer_budget = 400_000;
+    post_transfer_fee(&mut game, -100_000, finances::CashKind::TransferFeeOut);
+    let mut target = make_player("target", "team2", 500);
+    target.transfer_offers.push(agreed_purchase());
+    game.players.push(target);
+    assert_eq!(available_transfer_budget(&game, &game.teams[0]), 0);
+
+    let preview = finances::preview_board_support(&game, "team1").unwrap();
+    let result = finances::request_board_support(&mut game, "team1").unwrap();
+
+    assert!(result.support_amount > 0);
+    assert_eq!(preview.transfer_budget_reduction, 0);
+    assert_eq!(result.transfer_budget_reduction, 0);
+    assert_eq!(game.teams[0].transfer_budget, 400_000);
+    assert_eq!(available_transfer_budget(&game, &game.teams[0]), 0);
+}
+
+/// Given a €300,000 season limit already spent and cash of −€25,000
+/// When the board grants emergency support
+/// Then the transfer cut is 0: unspent permission is gone, so the cut cannot take the spent room
+#[test]
+fn board_support_does_not_cut_a_limit_that_is_already_spent() {
+    let mut game = make_monday_game();
+    game.teams[0].finance = 275_000;
+    game.teams[0].transfer_budget = 300_000;
+    post_transfer_fee(&mut game, -300_000, finances::CashKind::TransferFeeOut);
+    assert_eq!(game.teams[0].finance, -25_000);
+
+    let result = finances::request_board_support(&mut game, "team1").expect("support");
+
+    assert_eq!(result.transfer_budget_reduction, 0);
+    assert_eq!(game.teams[0].transfer_budget, 300_000);
+    assert_eq!(
+        available_transfer_budget(&game, &game.teams[0]),
+        0,
+        "spent room must stay spent after the grant"
+    );
+}
+
+/// Given a zero season limit, €200,000 of sale proceeds, and cash of −€25,000
+/// When the board grants emergency support
+/// Then the cut is half the grant, taken from the unspent proceeds, not skipped because the limit is 0
+#[test]
+fn board_support_cuts_sale_proceeds_when_the_stored_limit_is_zero() {
+    let mut game = make_monday_game();
+    game.teams[0].finance = -225_000;
+    game.teams[0].transfer_budget = 0;
+    post_transfer_fee(&mut game, 200_000, finances::CashKind::TransferFeeIn);
+    assert_eq!(game.teams[0].finance, -25_000);
+
+    let preview = finances::preview_board_support(&game, "team1").expect("preview");
+    let result = finances::request_board_support(&mut game, "team1").expect("support");
+
+    assert!(result.support_amount >= 150_000);
+    assert_eq!(result.transfer_budget_reduction, result.support_amount / 2);
+    assert_eq!(
+        result.transfer_budget_reduction,
+        preview.transfer_budget_reduction
+    );
+    assert_eq!(
+        game.teams[0].transfer_budget,
+        -result.transfer_budget_reduction
+    );
+    assert_eq!(
+        available_transfer_budget(&game, &game.teams[0]),
+        200_000 - result.transfer_budget_reduction
+    );
+}
+
 /// Given a manager whose board is already unhappy, at 30, in a cash crisis, on an open stint whose
 ///       record already holds a fall of 4 from results
 /// When the manager asks the board for support
@@ -560,21 +659,7 @@ fn envelope_previews_refuse_a_wage_raise_that_would_breach_reservations() {
     let mut game = make_monday_game();
     game.teams[0].transfer_budget = 300_000;
     game.teams[0].wage_budget = 200_000;
-    game.players[0].transfer_offers.push(TransferOffer {
-        id: "offer-1".to_string(),
-        from_team_id: "team1".to_string(),
-        fee: 300_000,
-        wage_offered: 0,
-        last_manager_fee: None,
-        negotiation_round: 1,
-        suggested_counter_fee: None,
-        status: TransferOfferStatus::PendingRegistration,
-        date: "2025-06-16".to_string(),
-        registration_date: None,
-        closed_on: None,
-        registration_failure_reason: None,
-        club_mood: None,
-    });
+    game.players[0].transfer_offers.push(agreed_purchase());
 
     let previews = finances::finance_action_previews(&game, "team1").expect("previews");
 
@@ -618,6 +703,7 @@ fn snapshot_at(overall_status: finances::FinanceHealthLevel) -> finances::TeamFi
         available_transfer_budget: 0,
         annual_wage_bill: 520_000,
         weekly_wage_spend: 10_000,
+        weekly_player_wages: Some(10_000),
         weekly_wage_budget: 20_000,
         weekly_recurring_income: 15_000,
         weekly_sponsor_income: 5_000,
@@ -977,7 +1063,7 @@ fn wages_deducted_on_monday() {
 
 #[test]
 fn stored_weekly_wage_is_posted_in_full_on_monday() {
-    let date = Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2025, 6, 16).unwrap().noon();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -1012,7 +1098,7 @@ fn stored_weekly_wage_is_posted_in_full_on_monday() {
 
 #[test]
 fn monday_payday_splits_loan_wages_between_parent_and_loanee() {
-    let date = Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2025, 6, 16).unwrap().noon();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -1089,7 +1175,7 @@ fn season_expenses_tracked() {
 #[test]
 fn weekly_wages_are_charged_to_each_member_own_team() {
     // Given: two teams on a Monday, each with its own players and staff
-    let date = Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2025, 6, 16).unwrap().noon();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -1137,7 +1223,7 @@ fn weekly_wages_are_charged_to_each_member_own_team() {
 fn no_processing_on_non_monday() {
     let mut game = make_monday_game();
     // Change to Tuesday
-    game.clock.current_date = Utc.with_ymd_and_hms(2025, 6, 17, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2025, 6, 17).unwrap().noon();
     let initial_finance = game.teams[0].finance;
 
     finances::process_weekly_finances(&mut game);
@@ -1258,9 +1344,9 @@ fn repeated_critical_finance_weeks_continue_to_reduce_satisfaction() {
     game.manager.satisfaction = 80;
 
     finances::process_weekly_finances(&mut game);
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
 
     assert_eq!(game.manager.satisfaction, 68);
@@ -1305,7 +1391,7 @@ fn after_the_grace_a_seasons_finance_pressure_stops_at_the_cap() {
 
     for _ in 0..5 {
         finances::process_weekly_finances(&mut game);
-        game.clock.current_date += chrono::Duration::days(7);
+        game.clock.advance_days(7);
     }
 
     assert_eq!(
@@ -1776,7 +1862,7 @@ fn the_lever_message_is_sent_once_per_season_per_open_set_even_after_deletion() 
     finances::process_weekly_finances(&mut game);
     game.messages
         .retain(|m| !m.id.starts_with("finance_levers_"));
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
 
     assert!(lever_messages(&game).is_empty());
@@ -1801,10 +1887,10 @@ fn levers_that_close_and_reopen_in_a_season_are_not_announced_again() {
         remaining_weeks: 8,
         bonus_criteria: vec![],
     });
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
     game.teams[0].sponsorship = None;
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
 
     assert_eq!(lever_messages(&game).len(), 1);
@@ -1832,7 +1918,7 @@ fn a_lever_that_opens_for_the_first_time_in_a_season_is_announced() {
     );
 
     game.teams[0].sponsorship = None;
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
 
     let messages = lever_messages(&game);
@@ -1853,7 +1939,7 @@ fn the_lever_message_is_sent_again_in_a_new_season() {
     game.teams[0].finance = -100_000;
     finances::process_weekly_finances(&mut game);
     // 52 weeks later is a Monday again, in the next calendar season.
-    game.clock.current_date += chrono::Duration::days(364);
+    game.clock.advance_days(364);
 
     finances::process_weekly_finances(&mut game);
 
@@ -1879,7 +1965,7 @@ fn the_lever_message_is_sent_again_when_the_league_season_rolls_over() {
     assert_eq!(lever_messages(&game).len(), 1);
 
     game.league.as_mut().expect("league").season = 2;
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
 
     assert_eq!(lever_messages(&game).len(), 2);
@@ -1903,7 +1989,7 @@ fn a_manager_who_changes_club_mid_season_hears_about_the_new_clubs_levers() {
     assert_eq!(lever_messages(&game).len(), 1);
 
     game.manager.team_id = Some("team2".to_string());
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
 
     assert_eq!(lever_messages(&game).len(), 2);
@@ -1981,6 +2067,7 @@ fn home_match_generates_income() {
                 home_penalties: None,
                 away_penalties: None,
                 expected_points: None,
+                unplayed: None,
             }),
             ..Default::default()
         }],
@@ -2035,6 +2122,7 @@ fn away_match_no_income() {
                 home_penalties: None,
                 away_penalties: None,
                 expected_points: None,
+                unplayed: None,
             }),
             ..Default::default()
         }],
@@ -2115,6 +2203,7 @@ fn finance_after_a_home_week(seed: u64) -> i64 {
                 home_penalties: None,
                 away_penalties: None,
                 expected_points: None,
+                unplayed: None,
             }),
             ..Default::default()
         }],

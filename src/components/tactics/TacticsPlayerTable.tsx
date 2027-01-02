@@ -17,18 +17,20 @@ import {
   translatePositionLabel,
 } from "../squad/SquadTab.helpers";
 import {
+  MoraleValue,
+  MoraleBar,
   ConditionMeter,
   DataTable,
   type DataTableColumn,
   InjuryBadge,
   PlayerAvatar,
   PositionBadges,
-  ProgressBar,
   RatingChip,
   Select,
 } from "../ui";
 import { buildTacticsPlayerContextMenuItems } from "./TacticsContextMenu.helpers";
 import { buildTableRows, type TableGroup, type TableRow } from "./TacticsPlayerTable.helpers";
+import { INSET_FOCUS_RING } from "../ui/focusRing";
 
 /** The screens' badge words for the backend's familiarity. */
 const BADGE_FIT = { natural: "natural", can_play: "adapted", out_of_position: "out" } as const;
@@ -56,6 +58,13 @@ interface TacticsPlayerTableProps {
   onPromoteBench: (playerId: string) => void;
   onDemoteStarter: (playerId: string) => void;
   onClearSelection: () => void;
+}
+
+function isPicked(
+  playerId: string,
+  { selectedPlayerId, comparePlayerId }: TacticsPlayerTableProps,
+) {
+  return playerId === selectedPlayerId || playerId === comparePlayerId;
 }
 
 /**
@@ -96,11 +105,7 @@ export default function TacticsPlayerTable(props: TacticsPlayerTableProps): JSX.
       rowTestId={(row) =>
         row.group === "xi" ? `xi-row-${row.player.id}` : `bench-player-${row.player.id}`
       }
-      rowAccent={(row) =>
-        row.player.id === props.selectedPlayerId || row.player.id === props.comparePlayerId
-          ? "selected"
-          : null
-      }
+      rowAccent={(row) => (isPicked(row.player.id, props) ? "selected" : null)}
       onRowContextMenu={(row, event) => {
         const point = contextMenuPoint(event, event.currentTarget);
         menuRefs.current.get(row.player.id)?.open(point.x, point.y);
@@ -146,7 +151,7 @@ export default function TacticsPlayerTable(props: TacticsPlayerTableProps): JSX.
               aria-label={t("common.playerActions", { name: row.player.match_name })}
               aria-haspopup="menu"
               aria-expanded={openMenuPlayerId === row.player.id}
-              className="rounded-md p-1.5 text-fg-subtle hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+              className={`rounded-md p-1.5 text-fg-subtle hover:text-fg ${INSET_FOCUS_RING}`}
             >
               <MoreVertical aria-hidden="true" className="h-4 w-4" />
             </button>
@@ -281,12 +286,12 @@ function tableColumns(
       header: t("common.morale"),
       numeric: true,
       cell: (row) => (
-        <span className="inline-flex w-16 items-center gap-2">
-          <span className="w-6 tabular-nums">{row.player.morale}</span>
-          <span className="flex-1">
-            <ProgressBar value={row.player.morale} variant="muted" size="sm" />
-          </span>
-        </span>
+        <div className="inline-flex w-16 items-center gap-2">
+          <MoraleValue value={row.player.morale} hasVisibleLabel />
+          <div className="flex-1">
+            <MoraleBar value={row.player.morale} />
+          </div>
+        </div>
       ),
     },
     {
@@ -324,9 +329,9 @@ function PlayerName({
       data-testid={
         section === "xi" ? `xi-player-${row.player.id}` : `pitch-bench-player-${row.player.id}`
       }
-      aria-pressed={row.player.id === props.selectedPlayerId}
+      aria-pressed={isPicked(row.player.id, props)}
       onClick={() => props.onTacticalSelect(row.player.id, section)}
-      className="inline-flex min-w-0 items-center gap-2 rounded text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+      className={`inline-flex min-w-0 items-center gap-2 rounded text-left ${INSET_FOCUS_RING}`}
     >
       <PlayerAvatar player={row.player} />
       <span className="truncate font-semibold">

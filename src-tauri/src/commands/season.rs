@@ -2,16 +2,10 @@ use log::info;
 use std::sync::Arc;
 use tauri::State;
 
+use crate::application::dismissal::JobAtStart;
+use domain::league::League;
 use domain::world_history::HistoricalSeasonAwardsRecord;
 use ofm_core::state::{Career, StateManager};
-
-#[tauri::command]
-pub fn check_season_complete(state: State<'_, Arc<StateManager>>) -> Result<bool, String> {
-    log::debug!("[cmd] check_season_complete");
-    state
-        .get_game(ofm_core::end_of_season::is_season_complete)
-        .ok_or_else(|| "be.error.noActiveGameSession".to_string())
-}
 
 #[tauri::command]
 pub fn advance_to_next_season(
@@ -29,12 +23,10 @@ pub fn advance_to_next_season_internal(
     info!("[cmd] advance_to_next_season");
     state
         .update_game_for(career, |game| {
-            // "fired" is a dismissal this rollover made, as advance_one_day reads it: a manager
-            // already out of work must not be shown the sacking letter again (#1208).
-            let was_employed = game.manager.team_id.is_some();
+            let job = JobAtStart::of(game);
             let summary = ofm_core::end_of_season::advance_to_next_season(game)?;
 
-            if was_employed && game.manager.team_id.is_none() {
+            if job.was_lost(game) {
                 Ok(serde_json::json!({
                     "action": "fired",
                     "game": game,
@@ -93,18 +85,20 @@ pub(crate) fn get_league_season_awards_internal(
 pub fn get_followed_division(
     state: State<'_, Arc<StateManager>>,
     career_token: u64,
-) -> Result<Option<domain::league::League>, String> {
+) -> Result<Option<League>, String> {
     get_followed_division_internal(&state, Career::Token(career_token))
 }
 
 fn get_followed_division_internal(
     state: &StateManager,
     career: Career,
-) -> Result<Option<domain::league::League>, String> {
+) -> Result<Option<League>, String> {
     state
         .get_game(|game| {
             career.check(game)?;
-            Ok(ofm_core::end_of_season::user_division(game).cloned())
+            Ok(ofm_core::end_of_season::user_division(game)
+                .cloned()
+                .map(League::with_tables_in_order))
         })
         .unwrap_or_else(|| Err("be.error.noActiveGameSession".to_string()))
 }
@@ -115,7 +109,7 @@ pub(crate) mod tests {
         advance_to_next_season_internal, get_followed_division_internal,
         get_league_season_awards_internal,
     };
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{
         Fixture, FixtureCompetition, FixtureStatus, League, MatchResult, StandingEntry,
     };
@@ -207,6 +201,7 @@ pub(crate) mod tests {
             result: Some(MatchResult {
                 home_goals,
                 away_goals,
+                report: Some(Default::default()),
                 ..Default::default()
             }),
             ..Default::default()
@@ -234,7 +229,7 @@ pub(crate) mod tests {
             ..Default::default()
         };
         let mut game = Game::new(
-            GameClock::new(Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap()),
+            GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon()),
             manager,
             teams,
             players,
@@ -291,6 +286,28 @@ pub(crate) mod tests {
                 .id,
             "former"
         );
+    }
+
+    /// Given a division stored with its champion last, when reading the review division, then the
+    /// champion comes first and the game keeps its own order.
+    #[test]
+    fn review_division_comes_in_table_order() {
+        let mut game = completed_checkpoint();
+        let row = |team: &str, points| StandingEntry {
+            points,
+            ..StandingEntry::new(team.into())
+        };
+        game.competitions[0].standings = vec![row("away", 0), row("home", 6)];
+        let state = StateManager::new();
+        state.set_game(game);
+
+        let division = get_followed_division_internal(&state, Career::Active)
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(division.standings[0].team_id, "home");
+        let stored = state.get_game(|game| game.competitions[0].standings[0].team_id.clone());
+        assert_eq!(stored.as_deref(), Some("away"));
     }
 
     /// Given a league whose season has been rolled over, when its awards for that season are read,

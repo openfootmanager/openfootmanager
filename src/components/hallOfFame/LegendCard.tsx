@@ -6,6 +6,7 @@ import type { HallOfFameLegendData } from "../../store/types";
 import { translatePositionLabel } from "../squad/SquadTab.helpers";
 import { Badge, Card, CardBody, CardHeader, CountryFlag } from "../ui";
 import StatTile from "./StatTile";
+import { PANEL_FOCUS_RING } from "../ui/focusRing";
 
 /** One retired legend as a card. */
 export default function LegendCard({
@@ -28,7 +29,7 @@ export default function LegendCard({
         <button
           type="button"
           onClick={() => onSelectPlayer?.(legend.player_id)}
-          className="text-left transition-colors hover:text-primary-500"
+          className={`text-left transition-colors hover:text-selected rounded-sm ${PANEL_FOCUS_RING}`}
         >
           {legend.full_name}
         </button>
@@ -48,7 +49,7 @@ export default function LegendCard({
               {translatePositionLabel(t, legend.position)}
             </p>
             {legend.last_club_name ? (
-              <p className="mt-1 text-sm text-primary-500">
+              <p className="mt-1 text-sm text-fg-muted">
                 {`${t("hallOfFameWorld.lastClub")}: ${legend.last_club_name}`}
               </p>
             ) : null}

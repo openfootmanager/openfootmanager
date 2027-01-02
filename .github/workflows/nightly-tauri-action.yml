@@ -73,7 +73,7 @@ jobs:
           set -euo pipefail
 
           nightly_date="$(date -u +%F)"
-          compact_date="$(date -u +%Y%m%d)"
+          compact_date="${nightly_date//-/}"
           short_sha="${GITHUB_SHA::7}"
 
           # One release per build, not one release forever. The previous fixed `nightly` tag
@@ -177,9 +177,11 @@ jobs:
       matrix:
         include:
           - platform: "macos-latest"
-            args: "--target aarch64-apple-darwin"
-          - platform: "macos-latest"
-            args: "--target x86_64-apple-darwin"
+            target: aarch64-apple-darwin
+          # macos-latest would put both builds in the same Arm queue.
+          # Intel macOS 15 is deprecated in August 2027 and retires on 29 November 2027 (actions/runner-images#15456).
+          - platform: "macos-15-intel"
+            target: x86_64-apple-darwin
           - platform: "ubuntu-22.04"
             args: ""
           - platform: "ubuntu-22.04-arm"
@@ -213,7 +215,7 @@ jobs:
       - name: install Rust 1.95.0
         uses: dtolnay/rust-toolchain@1.95.0
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ matrix.target }}
 
       - name: Rust cache
         uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
@@ -275,7 +277,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node .github/scripts/nightly-releases.mjs assert-draft "${{ needs.create-nightly-draft.outputs.release_id }}"
 
-      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1.0.0
+      - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Bakes the channel into the bundled frontend so the in-app version
@@ -315,7 +317,7 @@ jobs:
           # The path is relative to the repository root, where tauri-action runs `tauri build`.
           # The second overlay, written by "Plan the updater signing", comes last so it wins: this
           # run's version and, when signed, the updater files (#583).
-          args: ${{ matrix.args }} --config src-tauri/tauri.nightly.conf.json --config src-tauri/tauri.release.conf.json
+          args: ${{ matrix.target && format('--target {0}', matrix.target) || matrix.args }} --config src-tauri/tauri.nightly.conf.json --config src-tauri/tauri.release.conf.json
           # Each leg would download latest.json, merge its platform in and upload it again, and
           # legs finishing together drop each other's (v1.0.0 src/upload-version-json.ts).
           # finalize-nightly builds the feed once, from the signatures every leg uploaded.
@@ -432,7 +434,9 @@ jobs:
         run: printf '%s\n' "$NEEDS"
 
       - name: Delete this run's draft release
-        if: ${{ needs.create-nightly-draft.result == 'success' && (needs.publish-tauri-nightly.result == 'failure' || needs.publish-tauri-nightly.result == 'cancelled' || needs.finalize-nightly.result == 'failure' || needs.finalize-nightly.result == 'cancelled') }}
+        # Anything short of a published nightly. A list of bad results missed "abandoned", which
+        # GitHub gives a leg that never got a runner.
+        if: ${{ needs.create-nightly-draft.result == 'success' && needs.finalize-nightly.result != 'success' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node .github/scripts/nightly-releases.mjs discard "${{ needs.create-nightly-draft.outputs.release_id }}"

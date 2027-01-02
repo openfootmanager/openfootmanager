@@ -3,9 +3,8 @@ import { type JSX, useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { BlockerModal } from "../../hooks/useAdvanceTime.helpers";
-import type { BlockerData } from "../../services/advanceTimeService";
-import { resolveBackendText } from "../../utils/backendI18n";
-import { getBlockerTabLabel } from "../../utils/blockerUtils";
+import type { BlockerSeverity } from "../../store/generated/BlockerSeverity";
+import { getBlockerTabLabel, getBlockerText } from "../../utils/blockerUtils";
 import { Dialog } from "../ui";
 
 interface DashboardBlockerModalProps {
@@ -15,7 +14,7 @@ interface DashboardBlockerModalProps {
   onNavigate: (tab: string) => void;
 }
 
-function getBlockerButtonClassName(severity: string): string {
+function getBlockerButtonClassName(severity: BlockerSeverity): string {
   const baseClassName = "w-full rounded-xl border p-3 text-left transition-all hover:shadow-sm";
 
   if (severity === "warn") {
@@ -25,16 +24,12 @@ function getBlockerButtonClassName(severity: string): string {
   return `${baseClassName} border-blue-500/30 bg-blue-500/5 hover:bg-blue-500/10`;
 }
 
-function getBlockerTextClassName(severity: string): string {
+function getBlockerTextClassName(severity: BlockerSeverity): string {
   if (severity === "warn") {
     return "text-sm font-medium text-amber-600 dark:text-amber-400";
   }
 
   return "text-sm font-medium text-blue-600 dark:text-blue-400";
-}
-
-function getBlockerText(blocker: BlockerData): string {
-  return resolveBackendText(blocker.text_key, blocker.text, blocker.text_params);
 }
 
 export default function DashboardBlockerModal({

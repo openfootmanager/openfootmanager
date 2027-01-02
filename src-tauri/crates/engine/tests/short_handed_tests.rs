@@ -14,6 +14,9 @@ use engine::{
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 
+mod play;
+use play::play_minute;
+
 const SEEDS: u64 = 2000;
 const RED_AT: u8 = 30;
 
@@ -123,7 +126,7 @@ fn watch_after_minute_30(
                     })
                     .expect("a change of shape is always accepted");
             }
-            let minute = state.step_minute(&mut rng);
+            let minute = play_minute(&mut state, &mut rng);
             if past_the_red {
                 minute.events.iter().for_each(&mut watch);
             }

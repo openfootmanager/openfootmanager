@@ -58,7 +58,7 @@ pub(crate) fn format_position(pos: &domain::player::Position) -> &'static str {
 
 /// Calculate age from date of birth relative to the game clock.
 pub(crate) fn age_from_dob(dob: &str, game: &ofm_core::game::Game) -> String {
-    domain::age::age_on(game.clock.current_date.date_naive(), dob)
+    domain::age::age_on(game.clock.today(), dob)
         .map_or_else(|| "?".to_string(), |age| age.to_string())
 }
 

@@ -1,5 +1,6 @@
+import { choiceContrast } from "../ui/contrast";
 import { CheckCheck, Trash2 } from "lucide-react";
-import type { JSX } from "react";
+import { useRef, type JSX } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Badge, Button, Checkbox, Select } from "../ui";
@@ -9,6 +10,7 @@ import {
   type MessageSortOrder,
   UNREAD_FILTER,
 } from "./inboxHelpers";
+import { PAGE_FOCUS_RING } from "../ui/focusRing";
 
 interface InboxToolbarProps {
   allMessagesCount: number;
@@ -27,10 +29,10 @@ interface InboxToolbarProps {
   onMarkAllRead: () => void;
   onShowAll: () => void;
   onToggleSelectAll: () => void;
-  onShowUnread: () => void;
   onSortOrderChange: (sortOrder: MessageSortOrder) => void;
   onToggleBulkSelectionMode: () => void;
-  onToggleCategory: (category: string) => void;
+  /** Turns a category or the unread filter on, or off when it is on. */
+  onToggleFilter: (filter: string) => void;
 }
 
 export default function InboxToolbar({
@@ -50,27 +52,37 @@ export default function InboxToolbar({
   onMarkAllRead,
   onShowAll,
   onToggleSelectAll,
-  onShowUnread,
   onSortOrderChange,
   onToggleBulkSelectionMode,
-  onToggleCategory,
+  onToggleFilter,
 }: InboxToolbarProps): JSX.Element {
   const { t } = useTranslation();
+  const allButtonRef = useRef<HTMLButtonElement>(null);
+  const isUnreadFilterOn = categoryFilter === UNREAD_FILTER;
+
+  function handleToggleUnread(): void {
+    // With nothing unread, this button goes away once the filter is off; the focus must not go too.
+    if (isUnreadFilterOn && unreadCount === 0) allButtonRef.current?.focus();
+    onToggleFilter(UNREAD_FILTER);
+  }
 
   return (
     <div className="flex gap-2 mb-4 flex-wrap shrink-0">
       <button
         type="button"
+        ref={allButtonRef}
+        aria-pressed={!categoryFilter}
         onClick={onShowAll}
         className={getFilterButtonClassName(!categoryFilter)}
       >
         {t("common.all")} ({allMessagesCount})
       </button>
-      {unreadCount > 0 ? (
+      {unreadCount > 0 || isUnreadFilterOn ? (
         <button
           type="button"
-          onClick={onShowUnread}
-          className={getFilterButtonClassName(categoryFilter === UNREAD_FILTER)}
+          aria-pressed={isUnreadFilterOn}
+          onClick={handleToggleUnread}
+          className={getFilterButtonClassName(isUnreadFilterOn)}
         >
           {t("inbox.unread", { count: unreadCount })}
         </button>
@@ -83,7 +95,8 @@ export default function InboxToolbar({
           <button
             type="button"
             key={category}
-            onClick={() => onToggleCategory(category)}
+            aria-pressed={categoryFilter === category}
+            onClick={() => onToggleFilter(category)}
             className={getFilterButtonClassName(
               categoryFilter === category,
               "flex items-center gap-1.5",
@@ -116,6 +129,8 @@ export default function InboxToolbar({
         </div>
         <Button
           type="button"
+          aria-pressed={bulkSelectionEnabled}
+          className={choiceContrast(bulkSelectionEnabled)}
           variant={bulkSelectionEnabled ? "primary" : "outline"}
           size="sm"
           onClick={onToggleBulkSelectionMode}
@@ -163,7 +178,7 @@ export default function InboxToolbar({
           <button
             type="button"
             onClick={onMarkAllRead}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider bg-white dark:bg-navy-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-navy-600 hover:text-primary-500 hover:border-primary-300 transition-all"
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider bg-white dark:bg-navy-800 text-fg-muted border border-gray-200 dark:border-navy-600 hover:text-selected hover:border-primary-300 transition-all ${PAGE_FOCUS_RING}`}
           >
             <CheckCheck className="w-3.5 h-3.5" />
             {t("inbox.markAllRead")}

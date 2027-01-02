@@ -174,7 +174,12 @@ describe("on a match already under way", (): void => {
         return "Home";
       }
       if (command === "finish_live_match") {
-        return { game: makeGameState(), round_summary: null };
+        return {
+          game: makeGameState(),
+          round_summary: null,
+          cup_round_summaries: [],
+          fired: false,
+        };
       }
       throw new Error(`unexpected command ${command}`);
     });

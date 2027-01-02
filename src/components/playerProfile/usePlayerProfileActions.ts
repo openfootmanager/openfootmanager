@@ -40,7 +40,7 @@ export function usePlayerProfileActions({
   const scout = useScoutPlayerFlow({ player, gameState, onGameUpdate });
   const freeAgent = useFreeAgentContractFlow({ gameState, onGameUpdate });
   const bid = useTransferBidFlow({ gameState, onGameUpdate });
-  const renewal = useContractRenewalFlow({ player, gameState, hasAssistantManager, onGameUpdate });
+  const renewal = useContractRenewalFlow({ player, hasAssistantManager, onGameUpdate });
   const contract = useContractActionsFlow({ player, onGameUpdate });
 
   // Both modals can be asked for on arrival, when the player reaches this

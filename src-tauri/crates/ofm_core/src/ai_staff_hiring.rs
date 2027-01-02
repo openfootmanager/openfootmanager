@@ -15,7 +15,11 @@
 //!
 //! No chance is rolled: of the candidates a club may sign and afford, the best rated is hired, so
 //! the same world fills the same vacancies. Clubs go in order of reputation, the best first, as the
-//! tier cap already ranks them; a candidate is hired once.
+//! tier cap already ranks them, and clubs of equal reputation in an order drawn for the day; a
+//! candidate is hired once.
+
+use std::cmp::Reverse;
+use std::collections::HashMap;
 
 use domain::staff::{Staff, StaffRole};
 
@@ -39,6 +43,7 @@ const AI_HIRES_EXEMPT_FROM_THE_WAGE_CAP: bool = true;
 /// Run every AI club's staff review that falls on this weekday.
 pub(crate) fn apply_ai_staff_hiring(game: &mut Game, weekday_num: u32) {
     let clubs = crate::ai_tactics::ai_clubs_reviewing_on(game, weekday_num);
+    let clubs = best_known_first(game, clubs, "staff/weekly-hiring-order");
     fill_empty_roles(game, &clubs, !AI_HIRES_EXEMPT_FROM_THE_WAGE_CAP);
 }
 
@@ -46,27 +51,28 @@ pub(crate) fn apply_ai_staff_hiring(game: &mut Game, weekday_num: u32) {
 /// end, when retirements have just emptied roles and a week is too long to go without a coach.
 pub(crate) fn hire_for_every_ai_club(game: &mut Game) {
     let clubs = crate::ai_tactics::ai_clubs(game);
+    let clubs = best_known_first(game, clubs, "staff/season-end-hiring-order");
     fill_empty_roles(game, &clubs, !AI_HIRES_EXEMPT_FROM_THE_WAGE_CAP);
 }
 
-/// The clubs among `club_ids`, the highest reputation first (stored order between equals).
-fn by_reputation(game: &Game, club_ids: &[String]) -> Vec<String> {
-    let mut ranked: Vec<(u32, usize, &String)> = club_ids
+/// `clubs` with the highest reputation first. Between equals today's draw decides, so the club
+/// stored first does not always have first pick.
+fn best_known_first(game: &Game, clubs: Vec<String>, stream: &str) -> Vec<String> {
+    let reputations: HashMap<&str, u32> = game
+        .teams
         .iter()
-        .enumerate()
-        .filter_map(|(order, id)| {
-            let team = game.teams.iter().find(|team| &team.id == id)?;
-            Some((team.reputation, order, id))
-        })
+        .map(|team| (team.id.as_str(), team.reputation))
         .collect();
-    ranked.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    ranked.into_iter().map(|(_, _, id)| id.clone()).collect()
+    let mut clubs = crate::ai_tactics::in_turn(game, clubs, stream);
+    // A stable sort: it keeps the draw between equals.
+    clubs.sort_by_key(|club| Reverse(reputations.get(club.as_str()).copied()));
+    clubs
 }
 
-/// Fills each of `club_ids`' empty roles; `wage_cap_applies` holds each hire to the board's wage
-/// cap, as the player's own hire is.
+/// Fills each of `club_ids`' empty roles, club by club in that order; `wage_cap_applies` holds each
+/// hire to the board's wage cap, as the player's own hire is.
 fn fill_empty_roles(game: &mut Game, club_ids: &[String], wage_cap_applies: bool) {
-    for club in by_reputation(game, club_ids) {
+    for club in club_ids {
         for role in &StaffRole::ALL {
             let has_one = game.staff.iter().any(|member| {
                 member.team_id.as_deref() == Some(club.as_str()) && &member.role == role
@@ -74,7 +80,7 @@ fn fill_empty_roles(game: &mut Game, club_ids: &[String], wage_cap_applies: bool
             if has_one {
                 continue;
             }
-            if let Some(position) = best_candidate(game, &club, role, wage_cap_applies) {
+            if let Some(position) = best_candidate(game, club, role, wage_cap_applies) {
                 game.staff[position].team_id = Some(club.clone());
             }
         }
@@ -123,8 +129,10 @@ fn may_sign(game: &Game, club: &str, candidate: &Staff) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ai_tactics::review_weekday;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use crate::squad_planning::test_fixtures::{DAILY, WEEKLY};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::staff::{Staff, StaffAttributes, StaffRole};
     use domain::team::Team;
@@ -186,7 +194,7 @@ mod tests {
     /// "low" (100). Of three clubs one is in the top tenth (it can sign S) and two in the top two
     /// in five (A), so "low" can sign tier B and below only.
     fn game_of(staff: Vec<Staff>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2030, 10, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2030, 10, 1).unwrap().noon());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Una".to_string(),
@@ -309,6 +317,121 @@ mod tests {
                 .iter()
                 .any(|staff| staff.role == StaffRole::Coach
                     && staff.team_id.as_deref() == Some("low"))
+        );
+    }
+
+    /// The review of the clubs whose day it is, as the daily loop runs it.
+    fn weekly_review(game: &mut Game) {
+        let weekday = game.clock.today().weekday_from_monday();
+        apply_ai_staff_hiring(game, weekday);
+    }
+
+    /// A club whose weekly review falls on the same day as that of "top".
+    fn rival() -> String {
+        (0..)
+            .map(|number| format!("rival{number}"))
+            .find(|id| review_weekday(id) == review_weekday("top"))
+            .expect("one of them shares the day")
+    }
+
+    /// The club that hires the only coach on the market if `review` runs today and on nineteen
+    /// later days, each time from the same world: "top" and its rival, equally well known, are both
+    /// without a coach, and today is their review day.
+    fn hirers_on_20_days(
+        stored_in_reverse: bool,
+        days_apart: i64,
+        review: fn(&mut Game),
+    ) -> Vec<String> {
+        let rival = rival();
+        let mut staff = full_staff("user");
+        for club_id in ["top", rival.as_str()] {
+            staff.extend(
+                full_staff(club_id)
+                    .into_iter()
+                    .filter(|member| member.role != StaffRole::Coach),
+            );
+        }
+        staff.push(member("only", StaffRole::Coach, 60, 100, None));
+        let mut game = game_of(staff);
+        game.teams[2].id = rival;
+        for team in &mut game.teams {
+            team.reputation = 500;
+        }
+        if stored_in_reverse {
+            game.teams.reverse();
+        }
+        while game.clock.today().weekday_from_monday() != review_weekday("top") {
+            game.clock.advance_days(1);
+        }
+        (0..20)
+            .map(|turn| {
+                let mut day = game.clone();
+                day.clock.advance_days(turn * days_apart);
+                review(&mut day);
+                holder_of(&day, "only")
+                    .expect("a club hires him")
+                    .to_string()
+            })
+            .collect()
+    }
+
+    fn assert_each_club_hires_him_some_day(hirers: &[String]) {
+        for club in ["top".to_string(), rival()] {
+            assert!(hirers.contains(&club), "{club} never");
+        }
+    }
+
+    /// Given two equally well known clubs without a coach and one coach, stored one way and the
+    ///       other
+    /// When every AI club reviews its staff on each of twenty days
+    /// Then the same club hires him
+    #[test]
+    fn moving_a_club_in_the_list_changes_no_hire() {
+        assert_eq!(
+            hirers_on_20_days(false, DAILY, hire_for_every_ai_club),
+            hirers_on_20_days(true, DAILY, hire_for_every_ai_club)
+        );
+    }
+
+    /// Given two equally well known clubs without a coach and one coach
+    /// When every AI club reviews its staff on each of twenty days
+    /// Then each club comes first, and hires him, at least once
+    #[test]
+    fn equally_known_clubs_each_get_the_first_turn_some_day() {
+        assert_each_club_hires_him_some_day(&hirers_on_20_days(
+            false,
+            DAILY,
+            hire_for_every_ai_club,
+        ));
+    }
+
+    /// Given the same two clubs, which share their review day, stored one way and the other
+    /// When the weekly review runs on each of twenty weeks
+    /// Then the same club hires him
+    #[test]
+    fn moving_a_club_in_the_list_changes_no_weekly_hire() {
+        assert_eq!(
+            hirers_on_20_days(false, WEEKLY, weekly_review),
+            hirers_on_20_days(true, WEEKLY, weekly_review)
+        );
+    }
+
+    /// Given the same two clubs, which share their review day
+    /// When the weekly review runs on each of twenty weeks
+    /// Then each club comes first, and hires him, at least once
+    #[test]
+    fn equally_known_clubs_each_get_the_first_turn_some_week() {
+        assert_each_club_hires_him_some_day(&hirers_on_20_days(false, WEEKLY, weekly_review));
+    }
+
+    /// Given the same two clubs on the same twenty review days
+    /// When the weekly review runs, and when every AI club reviews its staff at a season's end
+    /// Then the two do not share their draws
+    #[test]
+    fn the_weekly_review_and_the_seasons_end_draw_their_own_turns() {
+        assert_ne!(
+            hirers_on_20_days(false, WEEKLY, weekly_review),
+            hirers_on_20_days(false, WEEKLY, hire_for_every_ai_club)
         );
     }
 
@@ -515,12 +638,11 @@ mod tests {
         let mut game = game_of(staff);
         let own_day = crate::ai_tactics::review_weekday("low");
         for _ in 0..7 {
-            let weekday =
-                chrono::Datelike::weekday(&game.clock.current_date).num_days_from_monday();
+            let weekday = game.clock.today().weekday_from_monday();
             if weekday == own_day {
                 break;
             }
-            game.clock.current_date += chrono::Duration::days(1);
+            game.clock.advance_days(1);
         }
 
         crate::turn::process_day(&mut game);

@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { useTranslation } from "react-i18next";
 import { Briefcase, Star, MapPin, RefreshCw } from "lucide-react";
 import { Card, CardHeader, CardBody, Spinner } from "../ui";
 import { getAvailableJobs, applyForJob, type JobOpportunity } from "../../services/jobService";
 import { getTeamName } from "../../lib/helpers";
+import { resolveCommandError } from "../../utils/backendI18n";
 import type { GameStateData } from "../../store/gameStore";
 import SwitchClubConfirmModal from "../SwitchClubConfirmModal";
 
@@ -34,48 +35,62 @@ export default function JobOpportunitiesCard({
   } | null>(null);
 
   const currentDate = gameState.clock.current_date;
-  const currentClubName = getTeamName(gameState.teams, gameState.manager?.team_id ?? null);
+  const teamId = gameState.manager?.team_id ?? null;
+  const currentClubName = getTeamName(gameState.teams, teamId, t);
+  const hireFromCard = useRef<string | null>(null);
+  const latestRequest = useRef(0);
+
+  // A slow answer to an earlier request must not bring back a list from before a hire.
+  const loadJobs = useCallback(async () => {
+    latestRequest.current += 1;
+    const request = latestRequest.current;
+    try {
+      const result = await getAvailableJobs();
+      if (request === latestRequest.current) setJobs(result);
+    } finally {
+      if (request === latestRequest.current) setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let cancelled = false;
+    // A hire from this card already refreshes the list in submitApplication.
+    if (teamId && teamId === hireFromCard.current) {
+      hireFromCard.current = null;
+      setLoading(false);
+      return;
+    }
+    setFeedback(null);
     setLoading(true);
-    getAvailableJobs()
-      .then((result) => {
-        if (!cancelled) setJobs(result);
-      })
-      .catch((err) => console.error("Failed to fetch jobs:", err))
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [currentDate]);
+    loadJobs().catch((err) => console.error("Failed to fetch jobs:", err));
+  }, [currentDate, teamId, loadJobs]);
 
   const submitApplication = async (job: JobOpportunity) => {
     setApplyingTo(job.team_id);
     setFeedback(null);
+    let refreshing = false;
+    // Set before the reply: the store can show the new club first. Kept later than that, it
+    // would skip the next day's list.
+    hireFromCard.current = job.team_id;
     try {
       const response = await applyForJob(job.team_id);
+      if (response.result !== "hired") hireFromCard.current = null;
       onGameUpdate(response.game);
-      if (response.result === "hired") {
-        // Set success feedback first: a refresh failure below must not
-        // swallow the "hired" message via the surrounding catch.
-        setFeedback({ type: "success", message: t("jobs.hired") });
-        // After a club switch the prior list reflects opportunities relative
-        // to the old club — refetch so we don't keep showing offers that
-        // would now fail the "step up" check.
-        const updated = await getAvailableJobs();
-        setJobs(updated);
-      } else if (response.result === "rejected") {
-        setFeedback({ type: "error", message: t("jobs.rejected") });
-        const updated = await getAvailableJobs();
-        setJobs(updated);
+      if (response.result === "hired" || response.result === "rejected") {
+        setFeedback(
+          response.result === "hired"
+            ? { type: "success", message: t("jobs.hired") }
+            : { type: "error", message: t("jobs.rejected") },
+        );
+        // A switch changes which clubs count as a step up.
+        refreshing = true;
+        await loadJobs();
       } else if (response.result === "same_team") {
         setFeedback({
           type: "error",
           message: t("jobs.sameTeam"),
         });
+        refreshing = true;
+        await loadJobs();
       } else if (response.result === "not_better_club") {
         setFeedback({
           type: "error",
@@ -83,7 +98,10 @@ export default function JobOpportunitiesCard({
         });
       }
     } catch (err) {
-      console.error("Failed to apply:", err);
+      if (refreshing) console.error("Failed to refresh jobs:", err);
+      else hireFromCard.current = null;
+      // A failed refresh must leave the club's answer on screen.
+      setFeedback((answer) => answer ?? { type: "error", message: resolveCommandError(err) });
     } finally {
       setApplyingTo(null);
     }
@@ -110,12 +128,9 @@ export default function JobOpportunitiesCard({
   const handleRefresh = async () => {
     setLoading(true);
     try {
-      const result = await getAvailableJobs();
-      setJobs(result);
+      await loadJobs();
     } catch (err) {
       console.error("Failed to refresh jobs:", err);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -150,9 +165,10 @@ export default function JobOpportunitiesCard({
       <CardBody>
         {feedback && (
           <div
+            role={feedback.type === "error" ? "alert" : "status"}
             className={`mb-3 rounded-lg px-3 py-2 text-sm font-medium ${
               feedback.type === "success"
-                ? "bg-green-50 text-green-700 dark:bg-green-950/30 dark:text-green-400"
+                ? "bg-positive-tint text-positive"
                 : "bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-400"
             }`}
           >
@@ -210,7 +226,7 @@ export default function JobOpportunitiesCard({
                     type="button"
                     onClick={() => handleApply(job)}
                     disabled={applyingTo !== null}
-                    className="ml-3 shrink-0 rounded-lg bg-primary-500 px-4 py-1.5 text-xs font-heading font-bold uppercase tracking-wider text-white transition-all hover:bg-primary-600 disabled:opacity-50"
+                    className="ml-3 shrink-0 rounded-lg bg-primary-700 px-4 py-1.5 text-xs font-heading font-bold uppercase tracking-wider text-on-brand transition-all hover:bg-primary-800 disabled:opacity-50"
                   >
                     {applyingTo === job.team_id ? t("jobs.applicationSent") : t("jobs.applyButton")}
                   </button>

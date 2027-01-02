@@ -3,7 +3,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 
 import { i18nReady } from "../../i18n";
-import type { GameStateData, PlayerData, PlayerMovementEntry } from "../../store/gameStore";
+import type { GamePlayerData, GameStateData, PlayerMovementEntry } from "../../store/gameStore";
 import { createPlayer, createSeasonContext, createTeam } from "../../test-utils/factories";
 import PlayerProfile from "./PlayerProfile";
 
@@ -59,7 +59,7 @@ const LEDGER = [
   },
 ] as PlayerMovementEntry[];
 
-function gameWith(player: PlayerData): GameStateData {
+function gameWith(player: GamePlayerData): GameStateData {
   return {
     season_context: createSeasonContext(),
     clock: { current_date: "2031-08-01T00:00:00Z", start_date: "2031-07-01T00:00:00Z" },
@@ -95,7 +95,7 @@ function gameWith(player: PlayerData): GameStateData {
   } as unknown as GameStateData;
 }
 
-function openContract(player: PlayerData, isOwnClub: boolean) {
+function openContract(player: GamePlayerData, isOwnClub: boolean) {
   render(
     <PlayerProfile
       player={player}
@@ -150,12 +150,14 @@ describe("the Contract tab's timeline", () => {
   it("is on the Contract tab for a rival's player, without wages", () => {
     mocks.knowledge = { kind: "known" };
     mocks.wage = { kind: "hidden" };
-    const player = createPlayer({
-      id: "player-2",
-      team_id: "team-2",
-      wage: 12000,
-      movement_history: LEDGER,
-    });
+    const player = {
+      ...createPlayer({ id: "player-2", team_id: "team-2" }),
+      wage: null,
+      movement_history: LEDGER.map(({ contract, ...entry }) => ({
+        ...entry,
+        contract: contract && { start: contract.start, end: contract.end, source: contract.source },
+      })),
+    };
 
     const panel = within(openContract(player, false));
 

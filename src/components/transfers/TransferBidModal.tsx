@@ -2,7 +2,12 @@ import { useTranslation } from "react-i18next";
 import { AlertTriangle } from "lucide-react";
 
 import type { GamePlayerData, TeamData, TransferOfferData } from "../../store/gameStore";
-import { formatDateFull, formatExactMoney, getTeamName } from "../../lib/helpers";
+import {
+  formatDateFull,
+  formatExactMoney,
+  formatMarketValue,
+  getTeamName,
+} from "../../lib/helpers";
 import type {
   TransferBidProjectionData,
   TransferNegotiationResponseData,
@@ -93,9 +98,13 @@ export function TransferBidForm({
               {bidTarget.full_name}
             </p>
             <p className="text-xs text-gray-400">
-              {getTeamName(teams, bidTarget.team_id)} •{" "}
+              {getTeamName(teams, bidTarget.team_id, t)} •{" "}
               {t("transfers.playerValue", {
-                value: formatExactMoney(bidTarget.market_value),
+                value: formatMarketValue(
+                  bidTarget.market_value,
+                  bidTarget.market_value_to,
+                  formatExactMoney,
+                ),
               })}
             </p>
           </div>
@@ -153,7 +162,7 @@ export function TransferBidForm({
               onBidAmountChange(stepMillionsInput(bidAmount, event.key === "ArrowUp" ? 1 : -1));
             }}
             aria-describedby={bidFee !== null && bidFee > 0 ? "bid-amount-exact" : undefined}
-            className="w-full px-3 py-2 rounded-lg bg-sunken border border-line text-body text-fg mb-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+            className="w-full px-3 py-2 rounded-lg bg-sunken border border-line text-body text-fg mb-1 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
           />
           {bidFee !== null && bidFee > 0 && typedBidFee !== null ? (
             <p id="bid-amount-exact" className="text-caption text-fg-muted mb-3">
@@ -178,7 +187,7 @@ export function TransferBidForm({
       <TransferNegotiationHistory offer={activeBidOffer} mode="outgoing" />
       {bidResult ? (
         <div
-          className={`text-xs font-heading font-bold uppercase tracking-wider mb-3 ${bidResult === "accepted" ? "text-green-500" : bidResult === "rejected" ? "text-red-600 dark:text-red-300" : "text-amber-500"}`}
+          className={`text-xs font-heading font-bold uppercase tracking-wider mb-3 ${bidResult === "accepted" ? "text-positive" : bidResult === "rejected" ? "text-red-600 dark:text-red-300" : "text-amber-500"}`}
         >
           {bidResult === "accepted"
             ? t("transfers.bidAccepted")

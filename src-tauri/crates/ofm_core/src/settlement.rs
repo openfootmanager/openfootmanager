@@ -1,10 +1,8 @@
 //! The one writer of a played fixture's result (design §2 of epic #1526).
 //!
-//! Every route a club fixture is settled by goes through [`settle_fixture`]: the match engine's
-//! (a watched, an unwatched or a swept match) and the scoreline's (the dormant tier, a fixture
-//! stranded in the past, the catch-up of a season a career joins under way, and a side the
-//! kick-off could not field). So the fixture, its result, the table, any bracket and both boards
-//! are written by one rule, once.
+//! Both routes a club fixture is settled by go through [`settle_fixture`]: the match engine's,
+//! watched or not, and a forfeit's (a side with too few to field). So the fixture, its result, the
+//! table, any bracket and both boards are written by one rule, once.
 
 use crate::board_judgement::BoardSteps;
 use domain::league::{FixtureStatus, League, MatchResult};

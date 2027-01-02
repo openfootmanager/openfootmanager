@@ -50,6 +50,7 @@ pub struct PackageProjectData {
 // ---------------------------------------------------------------------------
 
 fn scaffold_project_dir(pkg_dir: &Path, meta: &WorldMetaDef) -> Result<(), String> {
+    super::world::validate_package_id(&meta.id)?;
     // The skeleton lives in `ofm_core` so `ofm-cli new` and this produce the
     // same package. When they were separate the CLI's manifest silently missed
     // fields the editor wrote (`fallbackLeague`, `logo`), and its `names.json`
@@ -82,15 +83,40 @@ pub fn create_world_project(
     slug: String,
     meta: WorldMetaDef,
 ) -> Result<String, String> {
-    sanitize_entity_id(&slug)?;
     let base_dir = app_handle
         .path()
         .app_data_dir()
         .map_err(|e| e.to_string())?;
-    let project_dir = base_dir.join("world-editor").join(&slug);
+    create_world_project_internal(
+        &base_dir,
+        &slug,
+        meta,
+        ofm_core::generator::scaffold::current_package_year(),
+    )
+}
+
+fn create_world_project_internal(
+    base_dir: &Path,
+    slug: &str,
+    input: WorldMetaDef,
+    year: i32,
+) -> Result<String, String> {
+    let project_dir = super::package_names::world_project_dir(base_dir, slug)?;
     if project_dir.exists() && dir_is_nonempty(&project_dir) {
         return Err("be.error.package.projectAlreadyExists".to_string());
     }
+    let meta = WorldMetaDef {
+        id: input.id,
+        description: input.description,
+        default_followed_competitions: input.default_followed_competitions,
+        ..ofm_core::generator::new_package_meta(
+            &input.name,
+            &input.author,
+            "1.0.0",
+            "database",
+            year,
+        )
+    };
     scaffold_project_dir(&project_dir, &meta)?;
     project_dir
         .to_str()
@@ -1222,6 +1248,109 @@ mod tests {
         keys
     }
 
+    /// Given clubs, players and staff outside the editor's suggested ranges,
+    /// when validating the project, then every advisory is a backend warning
+    /// on the source field and none prevents loading the package.
+    #[test]
+    fn the_editor_reports_each_advisory_on_its_source_field() {
+        let workspace = tempfile::tempdir().unwrap();
+        let dir = workspace.path();
+        for (name, body) in [
+            (
+                "clubs.json",
+                r##"{"schema":"team","id":"fc","name":" ","city":"","country":"","colors":{"primary":"#abc","secondary":"#ABCDEG"},"reputationRange":[0,1000]}"##,
+            ),
+            (
+                "players.json",
+                r#"{"schema":"player","items":[{"id":"p","overall":100},{"id":"q","attributes":{"pace":0,"stamina":1,"strength":99,"passing":50,"shooting":50,"tackling":50,"dribbling":50,"defending":50,"positioning":50,"vision":50,"decisions":50}}]}"#,
+            ),
+            (
+                "staff.json",
+                r#"{"schema":"staff","id":"s","attributes":{"coaching":1,"judgingAbility":255,"judgingPotential":99,"physiotherapy":50}}"#,
+            ),
+        ] {
+            std::fs::write(dir.join(name), body).unwrap();
+        }
+        let validated = validate_package_project(dir.to_string_lossy().into_owned()).unwrap();
+        let (pkg, errors) = load_world_package(dir);
+        assert!(errors.is_empty(), "{errors:?}");
+        assert!(validated.issues.is_empty());
+        let warnings = ofm_core::generator::package_warnings(&pkg);
+        assert_eq!(validated.warnings.len(), warnings.len());
+        assert_eq!(warnings.len(), 8, "{warnings:?}");
+        for (file, field, code) in [
+            ("clubs.json", "name", "blankTeamField"),
+            ("clubs.json", "city", "blankTeamField"),
+            ("clubs.json", "country", "blankTeamField"),
+            ("clubs.json", "colors.primary", "nonStandardTeamColor"),
+            ("clubs.json", "colors.secondary", "nonStandardTeamColor"),
+            ("players.json", "overall", "ratingOutsideRange"),
+            ("players.json", "attributes.pace", "ratingOutsideRange"),
+            (
+                "staff.json",
+                "attributes.judgingAbility",
+                "ratingOutsideRange",
+            ),
+        ] {
+            let key = format!("be.warning.package.{code}");
+            assert!(
+                validated.warnings.iter().any(|w| w.code == key
+                    && w.file == file
+                    && w.params.get("field").map(String::as_str) == Some(field)),
+                "{file}: {field}"
+            );
+            assert!(warnings.iter().any(|w| w.code == key
+                && w.file == file
+                && w.params.contains(&("field".into(), field.into()))));
+        }
+        workspace.close().unwrap();
+    }
+
+    /// Given a package breaking existing hard limits, when validating it,
+    /// then the editor, command line and game still agree on the error keys.
+    #[test]
+    fn invalid_wire_values_and_team_ranges_still_fail_validation() {
+        let workspace = tempfile::tempdir().unwrap();
+        let dir = workspace.path();
+        for (name, body) in [
+            (
+                "clubs.json",
+                r##"{"schema":"team","items":[{"id":"fc","name":"FC","city":"City","country":"ENG","colors":{"primary":"#abcdef","secondary":"#000000"},"reputationRange":[1001,1]},{"id":"missing","name":"No city"}]}"##,
+            ),
+            (
+                "players.json",
+                r#"{"schema":"player","items":[{"id":"p","potential":0},{"id":"q","overall":256},{"id":"r","age":4294967296},{"id":"s","value":9007199254740992}]}"#,
+            ),
+        ] {
+            std::fs::write(dir.join(name), body).unwrap();
+        }
+        let [editor, cli, game] = editor_cli_and_game_findings(dir);
+        assert_eq!(editor, cli);
+        assert_eq!(editor, game);
+        for key in [
+            "outOfRange",
+            "reversedRange",
+            "potentialOutOfRange",
+            "playerFieldOutOfRange",
+        ] {
+            assert!(
+                editor
+                    .iter()
+                    .any(|finding| finding.starts_with(&format!("be.error.package.{key}|"))),
+                "{editor:?}"
+            );
+        }
+        assert_eq!(
+            editor
+                .iter()
+                .filter(|finding| finding.starts_with("be.error.package.invalidEntity|"))
+                .count(),
+            3,
+            "{editor:?}"
+        );
+        workspace.close().unwrap();
+    }
+
     /// The same package, asked of its three entry points: the package editor's Validate, the one
     /// loader `ofm-cli validate` calls (`load_world_package`), and the game's validation on import
     /// and career start.
@@ -1256,6 +1385,91 @@ mod tests {
                 )
             })),
         ]
+    }
+
+    fn shared_club_project(south_target: &str) -> tempfile::TempDir {
+        let workspace = tempfile::tempdir().unwrap();
+        let dir = workspace.path();
+        let teams = ["p", "q", "x", "a", "b", "c", "d"].map(|id| {
+            serde_json::json!({
+                "id":id, "name":id, "city":"City", "country":"ENG",
+                "colors":{"primary":"#000000","secondary":"#ffffff"}
+            })
+        });
+        std::fs::write(
+            dir.join("teams.json"),
+            serde_json::json!({
+                "schema":"team","items":teams
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let mut leagues = vec![
+            ("top", ["p", "q"], None),
+            ("north", ["x", "a"], Some("top")),
+            ("south", ["b", "x"], Some(south_target)),
+        ];
+        if south_target != "top" {
+            leagues.push((south_target, ["c", "d"], None));
+        }
+        for (id, clubs, target) in leagues {
+            let priority = u32::from(id == "south" && south_target != "top");
+            let mut league = serde_json::json!({
+                "schema":"competition","id":id,"name":id,"type":"League","scope":"Domestic",
+                "priority":priority,
+                "countryId":"ENG","format":{"kind":"LeagueTable"},"participants":{"explicit":clubs}
+            });
+            if let Some(target) = target {
+                league["berths"] = serde_json::json!([{
+                    "target":target,"rule":{"kind":"positionRange","from":1,"to":1}
+                }]);
+            }
+            std::fs::write(dir.join(format!("{id}.json")), league.to_string()).unwrap();
+        }
+        workspace
+    }
+
+    /// Given two feeder lists sharing one club, when the editor, CLI and career load the package,
+    /// then all three locate the conflict and name the club and both feeders.
+    #[test]
+    fn every_package_reader_names_the_club_and_both_overlapping_feeders() {
+        let workspace = shared_club_project("top");
+        let dir = workspace.path();
+        let [editor, cli, game] = editor_cli_and_game_findings(dir);
+        assert_eq!(editor, cli);
+        assert_eq!(editor, game);
+        assert_eq!(editor.len(), 1, "{editor:?}");
+        assert!(
+            editor[0].starts_with("be.error.competitionDef.overlappingFeeders|south.json|"),
+            "{editor:?}"
+        );
+        for value in ["north", "south", "x"] {
+            assert!(editor[0].contains(&format!("\"{value}\"")), "{editor:?}");
+        }
+    }
+
+    /// Given a shared club with two destinations, when the editor checks the package,
+    /// then it names the club and both feeders and the game still accepts the package.
+    #[test]
+    fn the_editor_warns_about_a_double_registration_without_blocking_the_career() {
+        let workspace = shared_club_project("other");
+        let dir = workspace.path();
+        let path = dir.to_string_lossy().into_owned();
+        let editor = validate_package_project(path.clone()).unwrap();
+        assert!(editor.issues.is_empty());
+        assert!(crate::commands::game::validate_world_package(path)
+            .unwrap()
+            .is_empty());
+        let warnings: Vec<_> = editor
+            .warnings
+            .iter()
+            .filter(|issue| issue.code == "be.warning.package.sharedClub")
+            .collect();
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0].file, "south.json");
+        assert_eq!(warnings[0].params["team"], "x");
+        assert_eq!(warnings[0].params["competition"], "south");
+        assert_eq!(warnings[0].params["other"], "north");
     }
 
     /// Given a patch package naming a club only its base can define, opened and validated alone
@@ -1590,12 +1804,46 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// Given a new world with a manual id and sample selection, when created
+    /// in a fixed year, then its manifest combines them with the shared defaults.
+    #[test]
+    fn the_editor_writes_the_shared_package_defaults() {
+        let root = tempfile::tempdir().unwrap();
+        let input: WorldMetaDef = serde_json::from_value(serde_json::json!({
+            "id": "tokyo", "name": "東京", "author": "Sam", "description": "Season",
+            "defaultFollowedCompetitions": ["cup"]
+        }))
+        .unwrap();
+        let dir = create_world_project_internal(root.path(), "tokyo", input, 2037).unwrap();
+        let mut expected =
+            ofm_core::generator::new_package_meta("東京", "Sam", "1.0.0", "database", 2037);
+        expected.id = "tokyo".into();
+        expected.description = "Season".into();
+        expected.default_followed_competitions = vec!["cup".into()];
+        let manifest = std::fs::read(Path::new(&dir).join("package.json")).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<WorldMetaDef>(&manifest).unwrap(),
+            expected
+        );
+    }
+
     fn test_meta() -> WorldMetaDef {
         WorldMetaDef {
             id: "round-trip-test".to_string(),
             name: "Round Trip".to_string(),
             ..Default::default()
         }
+    }
+
+    /// Given an unsafe package id, when creating in a chosen folder, then nothing is written.
+    #[test]
+    fn the_editor_refuses_an_uninstallable_package_id() {
+        let dir = temp_project("invalid-new-id", &[]);
+        let mut meta = test_meta();
+        meta.id = "assets".into();
+        let error = create_package_project(dir.to_string_lossy().into_owned(), meta).unwrap_err();
+        assert_eq!(error, "be.error.package.invalidPackageId?id=assets");
+        assert!(!dir.exists());
     }
 
     #[test]
@@ -1611,7 +1859,8 @@ mod tests {
         // available from this crate: `cmd_new` lives in the CLI binary. Calling
         // `scaffold_package` twice and diffing would compare a function with
         // itself and could never fail.
-        let meta = ofm_core::generator::new_package_meta("Parity", "Author", "1.0.0", "database");
+        let meta =
+            ofm_core::generator::new_package_meta("Parity", "Author", "1.0.0", "database", 2037);
 
         let via_command = std::env::temp_dir().join("ofm-editor-parity-command");
         std::fs::remove_dir_all(&via_command).ok();
@@ -1984,6 +2233,49 @@ mod tests {
         assert_eq!(request.competitions.as_ref().map(Vec::len), Some(0));
     }
 
+    /// Given a project whose manifest says what to follow under the names it had before the rename
+    /// When the editor opens it and saves the details it was given, both as JSON, as the app does
+    /// Then what to follow is still in the manifest, under the current names
+    #[test]
+    fn opening_and_saving_an_old_project_keeps_what_it_follows() {
+        let dir = temp_project(
+            "old-followed-names",
+            &[
+                (
+                    "package.json",
+                    r#"{"schema":"world","id":"old","name":"Old","version":"1.0.0","license":"CC0-1.0",
+                        "defaultActiveRegions":["asia"],"defaultActiveCompetitions":["jpn-1"]}"#,
+                ),
+                // Without an entity the editor would refuse to open it, as it would any empty project
+                // with an error: the competition is not in it.
+                (
+                    "countries/jpn.json",
+                    r#"{"schema":"country","id":"JPN","name":"Japan","confederation":"asia"}"#,
+                ),
+            ],
+        );
+        let path = dir.to_string_lossy().to_string();
+
+        let opened = serde_json::to_value(read_package_project(path.clone()).expect("opens"))
+            .expect("reaches the editor");
+        let request = serde_json::json!({ "dir": path, "meta": opened["meta"] });
+        save_package_project(serde_json::from_value(request).expect("is understood"))
+            .expect("saves");
+        let text = std::fs::read_to_string(dir.join("package.json")).expect("the manifest");
+        std::fs::remove_dir_all(&dir).ok();
+
+        let manifest: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        assert_eq!(
+            manifest["defaultFollowedRegions"],
+            serde_json::json!(["asia"])
+        );
+        assert_eq!(
+            manifest["defaultFollowedCompetitions"],
+            serde_json::json!(["jpn-1"])
+        );
+        assert!(!text.contains("defaultActive"), "{text}");
+    }
+
     /// Given an open project with clubs and players on disk
     /// When the editor saves a request holding only the clubs
     /// Then the receipt names the clubs alone and the players' file is byte for byte as before
@@ -2184,16 +2476,6 @@ pub fn extract_ofm_for_editing(
 pub fn build_ofm(dir: String, output: String) -> Result<(), String> {
     let dir_path = Path::new(&dir);
     let out_path = Path::new(&output);
-
-    // Prevent the output archive from being written inside the source directory,
-    // which would cause it to zip itself into the archive.
-    let out_parent = out_path.parent().unwrap_or(out_path);
-    if let (Ok(abs_dir), Ok(abs_out_parent)) = (dir_path.canonicalize(), out_parent.canonicalize())
-    {
-        if abs_out_parent == abs_dir || abs_out_parent.starts_with(&abs_dir) {
-            return Err("be.error.package.outputInsideSource".to_string());
-        }
-    }
 
     let (_pkg, errors) = load_world_package(dir_path);
     if !errors.is_empty() {

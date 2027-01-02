@@ -1,4 +1,3 @@
-use chrono::Utc;
 use domain::stats::StatsState;
 use log::info;
 use std::collections::HashMap;
@@ -11,14 +10,16 @@ use ofm_core::game::Game;
 use ofm_core::generator;
 use ofm_core::player_identity;
 use ofm_core::player_rating::{
-    effective_rating_for_assignment, formation_row_lengths, reconcile_wonderkid_trait,
-    refresh_player_derived, team_slots,
+    effective_rating_for_assignment, formation_row_lengths, reconcile_wonderkid_trait, team_slots,
 };
+use ofm_core::turn::missed_days::Progress;
 
-use crate::game_database::GameDatabase;
+use crate::game_database::{GameDatabase, has_older_tables};
 use crate::game_persistence::{GamePersistenceReader, GamePersistenceWriter};
 use crate::repositories::{league_repo, meta_repo};
-use crate::save_index::{SaveEntry, compute_checksum, save_entry_metadata_from_game};
+use crate::save_index::{
+    NamedFile, SaveEntry, compute_checksum, named_file, save_entry_metadata_from_game,
+};
 use crate::save_index_manager::SaveIndexManager;
 use crate::save_load_error::SaveLoadError;
 
@@ -26,6 +27,11 @@ use crate::save_load_error::SaveLoadError;
 pub struct SaveManager {
     saves_dir: PathBuf,
     save_index: SaveIndexManager,
+    /// The entry each career was opened with here, by its id. Two files can hold one career, and
+    /// a listing during play can put the other in the index: play still goes back to the file it
+    /// came from (#1709).
+    opened: HashMap<String, SaveEntry>,
+    accepting_saves: bool,
 }
 
 /// The key the UI shows when the save-manager mutex is poisoned, or the saves
@@ -63,7 +69,7 @@ fn snapshot_db_before_write(db_path: &Path) -> Result<(), String> {
     if !db_path.exists() {
         return Ok(());
     }
-    let stamp = Utc::now().format("%Y%m%d-%H%M%S%.3f").to_string();
+    let stamp = domain::date::Moment::from(std::time::SystemTime::now()).file_stamp_snapshot();
     let file_name = db_path
         .file_name()
         .and_then(|name| name.to_str())
@@ -124,13 +130,16 @@ fn prune_old_snapshots(db_path: &Path, keep: usize) {
 /// The ordered upgrade and repair stages a loaded save runs before it is returned.
 ///
 /// The order is load-bearing; each stage carries its own comment, and the ordering constraints
-/// that span stages are stated where the later stage depends on the earlier one.
+/// that span stages are stated where the later stage depends on the earlier one. The statistics of
+/// the matches a repair plays are added to `played`; the game does not hold them.
 fn apply_load_upgrades(
     db: &GameDatabase,
     game: &mut Game,
     save_id: &str,
     meta: Option<&meta_repo::GameMeta>,
     save_format_version: u32,
+    played: &mut StatsState,
+    on_progress: &mut impl FnMut(Progress),
 ) -> Result<bool, String> {
     let mut needs_resave =
         crate::repositories::competition_repo::needs_calendar_backfill(db.conn())?;
@@ -139,7 +148,13 @@ fn apply_load_upgrades(
     needs_resave |= repair_legacy_roster_and_managers(game);
     needs_resave |= upgrade_identities_and_finances(db, game, save_format_version)?;
     needs_resave |= backfill_derived_player_facts(game, save_id);
-    needs_resave |= repair_academies_and_calendar(game, save_id);
+    needs_resave |=
+        repair_academies_and_calendar(game, save_id, save_format_version, played, on_progress);
+    if save_format_version < 12 {
+        // apply_save_format_upgrades flags the write that saves them with the new format, so a save
+        // is updated here once; from then on the season's end, 1 January and 1 July do it.
+        update_values_of_an_old_save(game);
+    }
     announce_set_aside_cells(db, game);
     if league_repo::needs_cleanup(
         db.conn(),
@@ -148,6 +163,14 @@ fn apply_load_upgrades(
         needs_resave = true;
     }
     Ok(needs_resave)
+}
+
+/// Values the players of a save from before values followed the player, keeping a price only an
+/// author can have given. After [`backfill_derived_player_facts`]: the ratings are what the values
+/// are worked from.
+pub(crate) fn update_values_of_an_old_save(game: &mut Game) {
+    ofm_core::contracts::remember_authored_values(game);
+    ofm_core::contracts::refresh_market_values(game);
 }
 
 /// Seed what a save written under an older format needs, and flag the resave that restamps it.
@@ -238,6 +261,8 @@ fn repair_legacy_roster_and_managers(game: &mut Game) -> bool {
     if ofm_core::retirees::archive_legacy_retirees(game) > 0 {
         needs_resave = true;
     }
+    // Before the squads are repaired, which signs free agents.
+    needs_resave |= ofm_core::without_a_club::note_who_is_free(game);
     // Before any path below that appoints a manager, so the managers already in post are
     // adopted with their real start dates and not the day of this load.
     if ofm_core::board_state::adopt(game) {
@@ -308,19 +333,14 @@ fn upgrade_identities_and_finances(
 }
 
 /// Backfill OVR/potential and re-judge the wonderkid tag on the game clock's date.
-fn backfill_derived_player_facts(game: &mut Game, save_id: &str) -> bool {
+pub(crate) fn backfill_derived_player_facts(game: &mut Game, save_id: &str) -> bool {
     let mut needs_resave = false;
 
     // Backfill OVR/potential for players from older saves that don't have them yet.
     // Ages are reckoned on the game clock's date.
-    let today = game.clock.current_date.date_naive();
-    let backfill_count = game.players.iter().filter(|p| p.ovr == 0).count();
+    let today = game.clock.today();
+    let backfill_count = player_identity::rate_unrated_players(game);
     if backfill_count > 0 {
-        for player in game.players.iter_mut() {
-            if player.ovr == 0 {
-                refresh_player_derived(player, today);
-            }
-        }
         info!(
             "[save_manager] backfilled OVR/potential for {} players in save {}",
             backfill_count, save_id
@@ -348,7 +368,13 @@ fn backfill_derived_player_facts(game: &mut Game, save_id: &str) -> bool {
 }
 
 /// Repair the academies, rollover day and squads, then the fixtures that repair leaves stranded.
-fn repair_academies_and_calendar(game: &mut Game, save_id: &str) -> bool {
+fn repair_academies_and_calendar(
+    game: &mut Game,
+    save_id: &str,
+    save_format_version: u32,
+    played: &mut StatsState,
+    on_progress: &mut impl FnMut(Progress),
+) -> bool {
     let mut needs_resave = false;
 
     if generator::repair_opening_youth_academies(game) {
@@ -367,28 +393,52 @@ fn repair_academies_and_calendar(game: &mut Game, save_id: &str) -> bool {
         needs_resave = true;
     }
 
+    // Through format 10 the stored figure was remaining room. Only this season's
+    // fees belong in the limit, so the rollover day must already be known.
+    // apply_save_format_upgrades flags the same write that saves the new format.
+    if save_format_version < 11 {
+        // Freeze the old date boundary before lifting. A later hire can backfill
+        // a missing day, and new fees can arrive on the rollover day itself.
+        let prefix = game
+            .last_season_rollover_on
+            .as_deref()
+            .and_then(|day| {
+                game.cash_journal
+                    .iter()
+                    .rposition(|post| post.date.as_str() <= day)
+            })
+            .map_or(0, |last| last + 1);
+        game.last_season_rollover_journal_len = Some(u32::try_from(prefix).unwrap_or(u32::MAX));
+        ofm_core::transfers::lift_transfer_budgets_by_settled_spend(game);
+    }
+
+    // After the rollover day, which it starts from. Worked out alike at every load until the
+    // career is saved again, so it asks for no write of its own.
+    ofm_core::end_of_season::backfill_world_year(game);
+
     // A save written before the squad floor was enforced can open with
     // clubs already short of it. Before the stranded-fixture repair below:
-    // that one scores fixtures from the squads, so it reads them repaired.
+    // that one plays matches with the squads, and may not sign anybody itself.
     if ofm_core::squad_floor::repair_squads_on_load(game) {
         info!("[save_manager] brought short squads up to the floor in save {save_id}");
         needs_resave = true;
     }
 
-    // LAST of the data backfills, and that ordering is load-bearing. The repair resolves a
-    // stranded fixture from club strength, which is the average stored \`ovr\` of the best XI — so
-    // running it before the OVR backfill above scores a pre-OVR save's clubs at zero, and the
-    // resave makes those results permanent. Every rating the scoreline reads must already be
-    // there, the youth academies included.
+    // LAST of the data backfills, and that ordering is load-bearing. The repair plays each
+    // stranded match with the clubs' squads, and the resave makes the results permanent. So
+    // whatever a side is picked from, positions and academy players included, must already be
+    // there.
     //
     // Unconditional, not gated on the save format: "no fixture stays Scheduled in the past" is
     // an invariant, not a one-time migration, so this also heals a future regression of the
     // class #608 was. Idempotent, so a load that finds nothing does not resave.
-    let repaired_fixtures = ofm_core::catchup::repair_stranded_fixtures(game);
-    if repaired_fixtures > 0 {
+    let repaired_fixtures =
+        ofm_core::catchup::repair_stranded_fixtures_with_progress(game, on_progress);
+    played.append(repaired_fixtures.stats);
+    if repaired_fixtures.count > 0 {
         info!(
             "[save_manager] repaired {} fixture(s) left scheduled in the past for save {}",
-            repaired_fixtures, save_id
+            repaired_fixtures.count, save_id
         );
         needs_resave = true;
     }
@@ -408,6 +458,27 @@ fn repair_academies_and_calendar(game: &mut Game, save_id: &str) -> bool {
     needs_resave
 }
 
+/// Writes a repaired career. The statistics of the matches its repair `played` go in with it, after
+/// the ones the file holds: a result in the table with nobody's statistics behind it is never saved.
+/// Returns the career's statistics when that took reading them, so that the load need not read them
+/// again.
+fn write_repaired(
+    db: &GameDatabase,
+    game: &Game,
+    played: StatsState,
+    save_id: &str,
+    save_name: &str,
+) -> Result<Option<StatsState>, String> {
+    if played.team_matches().next().is_none() {
+        GamePersistenceWriter::write_game(db, game, save_id, save_name)?;
+        return Ok(None);
+    }
+    let mut stats = GamePersistenceReader::read_stats_state(db)?;
+    stats.append(played);
+    GamePersistenceWriter::write_game_and_stats(db, game, &stats, save_id, save_name)?;
+    Ok(Some(stats))
+}
+
 /// Tell the player once about data the loader had to set aside, after every repair has run.
 fn announce_set_aside_cells(db: &GameDatabase, game: &mut Game) {
     // After the rebuild of a lost sent-ledger above, the version seeding and every repair, so
@@ -423,6 +494,34 @@ fn announce_set_aside_cells(db: &GameDatabase, game: &mut Game) {
     ofm_core::save_notice::announce_set_aside_data(game, kept_cells.len());
 }
 
+/// `error`, for a career that opened and then did not read: once it had to be upgraded first, the
+/// player is told of the copy that was kept.
+fn not_read(error: String, upgraded_now: bool, entry: &SaveEntry) -> String {
+    if !upgraded_now {
+        return error;
+    }
+    // A full disk fails a read too: SQLite sorts in temporary files.
+    log::error!(
+        "[save_manager] {} was to be upgraded and did not load: {error}",
+        entry.db_filename
+    );
+    crate::save_load_error::SaveLoadError::NotLoadedAfterUpgrade.i18n_key()
+}
+
+fn remove_orphaned_sidecars(database: &Path) {
+    for suffix in crate::save_copy::SQLITE_SIDECARS {
+        let path = crate::save_copy::sidecar(database, suffix);
+        // A full save in another window can bring the database back between
+        // removals. Check the database last, just before each removal.
+        if matches!(crate::save_copy::regular_file_present(&path), Ok(true))
+            && crate::save_copy::is_absent(database)
+            && let Err(error) = fs::remove_file(&path)
+        {
+            log::warn!("[save_manager] could not remove {path:?}: {error}");
+        }
+    }
+}
+
 impl SaveManager {
     /// Initialize the SaveManager without blocking startup on a missing save index.
     pub fn init(saves_dir: &Path) -> Result<Self, String> {
@@ -432,19 +531,74 @@ impl SaveManager {
         Ok(Self {
             saves_dir: saves_dir.to_path_buf(),
             save_index,
+            opened: HashMap::new(),
+            accepting_saves: true,
         })
     }
 
+    /// A request to exit can return before the process stops. Keep queued saves
+    /// from starting in that gap, even after the caller releases the manager lock.
+    pub fn stop_accepting_saves(&mut self) {
+        self.accepting_saves = false;
+    }
+
+    fn ensure_open(&self) -> Result<(), String> {
+        if !self.accepting_saves {
+            return Err(SAVE_MANAGER_UNAVAILABLE_ERROR.to_string());
+        }
+        Ok(())
+    }
+
     fn ensure_save_index_ready(&mut self) -> Result<(), String> {
+        self.ensure_open()?;
         self.save_index.ensure_loaded()
     }
 
     /// The saves this build's index lists on disk now, with nothing written: with no index, the
-    /// files are listed as a rebuild would list them, and no missing names are filled in. For
-    /// reading outside the import lock, where writing this window's copy of the index could drop
-    /// what another window wrote since, or a rebuild could be written over it (#583).
+    /// files are listed as a rebuild would list them, and no missing names are filled in.
     pub fn saves_on_disk(&self) -> Result<Vec<SaveEntry>, String> {
         Ok(self.save_index.read_on_disk()?.saves)
+    }
+
+    /// Keep retries from inspecting a copy in progress (#1640).
+    pub fn guard_index_writes_with(&mut self, lock_path: PathBuf) {
+        self.save_index.guard_writes_with(lock_path);
+    }
+
+    /// The save files that could not be read when the saves were last listed, by file name: the
+    /// menu names them rather than leaving them out without a word (#1640).
+    pub fn unread_save_files(&self) -> Vec<String> {
+        self.save_index.unread_files().to_vec()
+    }
+
+    pub fn uncompared_save_files(&self) -> Vec<String> {
+        self.save_index.uncompared_files()
+    }
+
+    /// How many bytes are kept of a career from before it was upgraded (#1704), or `None` when
+    /// nothing is: deleting the career deletes that too, and says so first. Looked up in the index
+    /// on disk: another window can have copied the career here. An error when nobody can tell, and
+    /// when that index no longer names the file this window lists, which is the one it would delete.
+    pub fn bytes_kept_from_before_upgrades(&self, save_id: &str) -> Result<Option<u64>, String> {
+        let saves = self.saves_on_disk()?;
+        let on_disk = saves.iter().find(|entry| entry.id == save_id);
+        if let Some(listed) = self.save_index.find(save_id)
+            && on_disk.is_none_or(|entry| entry.db_filename != listed.db_filename)
+        {
+            log::warn!(
+                "[save_manager] {save_id} is no longer listed as {}",
+                listed.db_filename
+            );
+            return Err(crate::save_load_error::SaveLoadError::Unknown.i18n_key());
+        }
+        // An entry that names no save of the folder has no copies either.
+        let Some(Ok(file)) = on_disk.map(|entry| self.file_to_write(entry)) else {
+            return Ok(None);
+        };
+        crate::before_upgrade::bytes_kept(&file).map_err(|error| {
+            log::warn!("[save_manager] the copies of {file:?} could not be listed: {error}");
+            crate::save_load_error::SaveLoadError::Unknown.i18n_key()
+        })
     }
 
     /// List all save entries.
@@ -454,15 +608,47 @@ impl SaveManager {
 
     /// Where a save's database file lives, or `None` if no such save is indexed.
     ///
-    /// Exists so the bug-report bundler can attach the active save without rebuilding
-    /// `saves_dir.join(entry.db_filename)` for itself. That join appears eight times in this file
-    /// and nowhere outside it, which is the property worth keeping.
+    /// Exists so the bug-report bundler can attach the active save without working out for itself
+    /// which file that is.
     pub fn save_db_path(&self, save_id: &str) -> Option<PathBuf> {
-        self.save_index
-            .list_saves()
-            .iter()
-            .find(|entry| entry.id == save_id)
-            .map(|entry| self.saves_dir.join(&entry.db_filename))
+        self.file_of(&self.career_opened(save_id).ok()?).ok()
+    }
+
+    /// [`Self::career_opened`], or the file a career in play was opened from when the list no longer
+    /// names it: another window deleted the career, and a full save brings it back.
+    fn career_to_save(&self, save_id: &str) -> Result<SaveEntry, String> {
+        self.career_opened(save_id)
+            .or_else(|not_listed| self.opened.get(save_id).cloned().ok_or(not_listed))
+    }
+
+    /// The entry of the career `save_id` as it is played here: the listed one, unless the career
+    /// was opened from another file.
+    fn career_opened(&self, save_id: &str) -> Result<SaveEntry, String> {
+        let listed = self
+            .save_index
+            .find(save_id)
+            .ok_or_else(|| save_not_found_error(save_id))?;
+        Ok(match self.opened.get(save_id) {
+            Some(opened) if opened.db_filename != listed.db_filename => opened.clone(),
+            _ => listed.clone(),
+        })
+    }
+
+    /// Where `entry`'s file is. Not found when there is none, or when the entry names something that
+    /// is not the game's to open or delete, which only an edited index does (#1709).
+    fn file_of(&self, entry: &SaveEntry) -> Result<PathBuf, String> {
+        match named_file(&self.saves_dir, &entry.db_filename) {
+            NamedFile::Save(path) => Ok(path),
+            NamedFile::Free(_) | NamedFile::NotASave => Err(save_not_found_error(&entry.id)),
+        }
+    }
+
+    /// Where a full save of `entry` goes: its file, there or not.
+    fn file_to_write(&self, entry: &SaveEntry) -> Result<PathBuf, String> {
+        match named_file(&self.saves_dir, &entry.db_filename) {
+            NamedFile::Save(path) | NamedFile::Free(path) => Ok(path),
+            NamedFile::NotASave => Err(save_not_found_error(&entry.id)),
+        }
     }
 
     /// The folder this manager keeps its save files in.
@@ -471,14 +657,11 @@ impl SaveManager {
     }
 
     /// Read the index from disk now. Another window of this build (or an MCP agent) may have
-    /// written it since this one loaded it. Called before files are added to the folder from
-    /// elsewhere, because writing back a stale copy would drop what that window wrote, and a
-    /// rebuild that ran after the files landed would list them beside the entries they duplicate.
-    /// Called, under the import lock, before deleting a career for being behind the other build,
-    /// so the delete writes the index from what is on disk (#583).
-    /// With no index on disk it rebuilds one and writes it, so call it only where this build's
-    /// index writes are held off (the import lock); to read elsewhere, use [`Self::saves_on_disk`].
+    /// written it since this one loaded it. Import decisions need the current files before a
+    /// copy lands or a delete selects its file. For a read that must never publish a rebuild,
+    /// use [`Self::saves_on_disk`].
     pub fn reread_index(&mut self) -> Result<(), String> {
+        self.ensure_open()?;
         self.save_index.reload()
     }
 
@@ -519,42 +702,42 @@ impl SaveManager {
         // build's while its format is newer; and a career that reads back, which an index rebuild
         // does not need but a copy that promises a playable save does.
         check_loadable(db_path)?;
-        if let Some(listed) = self.save_index.find(&entry.id) {
-            return Ok(listed.db_filename == entry.db_filename);
-        }
-        self.save_index.record_new_save(entry)?;
-        Ok(true)
+        // The importer only adopts an existing file if it was unlisted. A listed
+        // destination here was absent and has just been published without replacing anything.
+        let destination_was_listed = self.lists_save_file(&entry.db_filename);
+        self.save_index
+            .record_if_absent(entry, destination_was_listed)
     }
 
     pub fn load_saves(&mut self) -> Result<Vec<SaveEntry>, String> {
-        self.ensure_save_index_ready()?;
-        let mut saves = self.save_index.list_saves().to_vec();
-        for save in saves.iter_mut() {
-            if !save.team_name.is_empty() {
-                continue;
-            }
-
-            let db_path = self.saves_dir.join(&save.db_filename);
-            let Ok(db) = GameDatabase::open(&db_path) else {
+        // The listing is where a save named as not read just now is tried again (#1640).
+        self.ensure_open()?;
+        self.save_index.retry_unread()?;
+        let missing: Vec<_> = self
+            .save_index
+            .list_saves()
+            .iter()
+            .filter(|save| save.team_name.is_empty())
+            .cloned()
+            .collect();
+        for save in missing {
+            // From a copy, as a rebuild reads it: opening the save itself migrates it, and the
+            // entries with no team name include every save this build refuses (#1640).
+            let Some((manager_name, team_name)) =
+                crate::save_index::names_read_without_writing(&self.saves_dir, &save.db_filename)
+            else {
                 continue;
             };
-            let Ok(game) = GamePersistenceReader::read_game(&db) else {
-                continue;
-            };
-
-            let (manager_name, team_name) = save_entry_metadata_from_game(&game);
             let can_backfill_team = !team_name.is_empty();
             let can_backfill_manager = save.manager_name.is_empty() && !manager_name.is_empty();
             if !can_backfill_team && !can_backfill_manager {
                 continue;
             }
 
-            save.team_name = team_name;
-            if save.manager_name.is_empty() {
-                save.manager_name = manager_name;
-            }
-
-            if let Err(error) = self.save_index.update_save(save.clone()) {
+            if let Err(error) = self
+                .save_index
+                .backfill_names(&save, manager_name, team_name)
+            {
                 log::warn!(
                     "[save_manager] failed to persist metadata backfill for save {}: {}",
                     save.id,
@@ -563,7 +746,7 @@ impl SaveManager {
             }
         }
 
-        Ok(saves)
+        Ok(self.save_index.list_saves().to_vec())
     }
 
     /// Create a new save from the current in-memory Game state.
@@ -583,7 +766,7 @@ impl SaveManager {
         drop(db);
 
         let checksum = compute_checksum(&db_path)?;
-        let now = Utc::now().to_rfc3339();
+        let now = crate::metadata_time_now();
         let (manager_name, team_name) = save_entry_metadata_from_game(game);
 
         let entry = SaveEntry {
@@ -598,10 +781,11 @@ impl SaveManager {
             copied_from_played_at: String::new(),
         };
 
-        if let Err(error) = self.save_index.record_new_save(entry) {
+        if let Err(error) = self.save_index.record_new_save(entry.clone()) {
             let _ = fs::remove_file(&db_path);
             return Err(error);
         }
+        self.opened.insert(save_id.clone(), entry);
 
         Ok(save_id)
     }
@@ -643,7 +827,7 @@ impl SaveManager {
         let checksum = compute_checksum(&db_path)?;
         let checksum_ms = checksum_timer.elapsed().as_millis();
 
-        let now = Utc::now().to_rfc3339();
+        let now = crate::metadata_time_now();
         let (manager_name, team_name) = save_entry_metadata_from_game(game);
 
         let index_timer = Instant::now();
@@ -658,10 +842,11 @@ impl SaveManager {
             last_played_at: now,
             copied_from_played_at: String::new(),
         };
-        if let Err(error) = self.save_index.record_new_save(entry) {
+        if let Err(error) = self.save_index.record_new_save(entry.clone()) {
             let _ = fs::remove_file(&db_path);
             return Err(error);
         }
+        self.opened.insert(save_id.clone(), entry);
         let index_ms = index_timer.elapsed().as_millis();
 
         info!(
@@ -682,12 +867,8 @@ impl SaveManager {
     pub fn save_game(&mut self, game: &Game, save_id: &str) -> Result<(), String> {
         self.ensure_save_index_ready()?;
 
-        let entry = self
-            .save_index
-            .find(save_id)
-            .ok_or_else(|| save_not_found_error(save_id))?;
-
-        let db_path = self.saves_dir.join(&entry.db_filename);
+        let entry = self.career_to_save(save_id)?;
+        let db_path = self.file_to_write(&entry)?;
         let save_name = entry.name.clone();
         let mut persisted_game = game.clone();
 
@@ -699,10 +880,10 @@ impl SaveManager {
         drop(db);
 
         let checksum = compute_checksum(&db_path)?;
-        let now = Utc::now().to_rfc3339();
+        let now = crate::metadata_time_now();
         let (manager_name, team_name) = save_entry_metadata_from_game(game);
 
-        self.save_index.update_save(SaveEntry {
+        self.save_index.record_saved_game(SaveEntry {
             id: save_id.to_string(),
             name: save_name,
             manager_name,
@@ -711,7 +892,7 @@ impl SaveManager {
             checksum,
             created_at: entry.created_at.clone(),
             last_played_at: now,
-            copied_from_played_at: String::new(),
+            copied_from_played_at: entry.copied_from_played_at,
         })?;
         Ok(())
     }
@@ -719,20 +900,15 @@ impl SaveManager {
     pub fn save_stats_state(&mut self, stats: &StatsState, save_id: &str) -> Result<(), String> {
         self.ensure_save_index_ready()?;
 
-        let entry = self
-            .save_index
-            .find(save_id)
-            .ok_or_else(|| save_not_found_error(save_id))?
-            .clone();
-
-        let db_path = self.saves_dir.join(&entry.db_filename);
+        let entry = self.career_opened(save_id)?;
+        let db_path = self.file_of(&entry)?;
         snapshot_db_before_write(&db_path)?;
         let db = GameDatabase::open(&db_path)?;
         GamePersistenceWriter::write_stats_state(&db, stats)?;
         drop(db);
 
         let checksum = compute_checksum(&db_path)?;
-        let now = Utc::now().to_rfc3339();
+        let now = crate::metadata_time_now();
         self.save_index.update_save(SaveEntry {
             id: save_id.to_string(),
             name: entry.name,
@@ -742,7 +918,7 @@ impl SaveManager {
             checksum,
             created_at: entry.created_at,
             last_played_at: now,
-            copied_from_played_at: String::new(),
+            copied_from_played_at: entry.copied_from_played_at,
         })?;
 
         Ok(())
@@ -756,13 +932,8 @@ impl SaveManager {
     ) -> Result<(), String> {
         self.ensure_save_index_ready()?;
 
-        let entry = self
-            .save_index
-            .find(save_id)
-            .ok_or_else(|| save_not_found_error(save_id))?
-            .clone();
-
-        let db_path = self.saves_dir.join(&entry.db_filename);
+        let entry = self.career_to_save(save_id)?;
+        let db_path = self.file_to_write(&entry)?;
         let total_timer = Instant::now();
 
         let clone_timer = Instant::now();
@@ -791,11 +962,11 @@ impl SaveManager {
         let checksum = compute_checksum(&db_path)?;
         let checksum_ms = checksum_timer.elapsed().as_millis();
 
-        let now = Utc::now().to_rfc3339();
+        let now = crate::metadata_time_now();
         let (manager_name, team_name) = save_entry_metadata_from_game(game);
 
         let index_timer = Instant::now();
-        self.save_index.update_save(SaveEntry {
+        self.save_index.record_saved_game(SaveEntry {
             id: save_id.to_string(),
             name: entry.name,
             manager_name,
@@ -804,7 +975,7 @@ impl SaveManager {
             checksum,
             created_at: entry.created_at,
             last_played_at: now,
-            copied_from_played_at: String::new(),
+            copied_from_played_at: entry.copied_from_played_at,
         })?;
         let index_ms = index_timer.elapsed().as_millis();
 
@@ -825,19 +996,52 @@ impl SaveManager {
     pub fn load_stats_state(&mut self, save_id: &str) -> Result<StatsState, String> {
         self.ensure_save_index_ready()?;
 
-        let entry = self
-            .save_index
-            .find(save_id)
-            .ok_or_else(|| save_not_found_error(save_id))?
-            .clone();
+        let entry = self.career_opened(save_id)?;
+        self.stats_in(&entry)
+    }
 
-        let db_path = self.saves_dir.join(&entry.db_filename);
-        let db = GameDatabase::open(&db_path)?;
+    fn stats_in(&self, entry: &SaveEntry) -> Result<StatsState, String> {
+        let db = GameDatabase::open(&self.file_of(entry)?)?;
         GamePersistenceReader::read_stats_state(&db)
     }
 
-    /// Load a Game from a save database.
+    /// Load a career: its game and its statistics, from the one file listed for it. That file is
+    /// the one it is saved to from here on, but only once both are read: until then the career in
+    /// play is still the one from before.
+    pub fn load_career(&mut self, save_id: &str) -> Result<(Game, StatsState), String> {
+        self.load_career_with_progress(save_id, &mut |_| {})
+    }
+
+    /// [`Self::load_career`], telling `on_progress` of each day whose missed matches are played. It is
+    /// never told anything when the career missed none.
+    pub fn load_career_with_progress(
+        &mut self,
+        save_id: &str,
+        on_progress: &mut impl FnMut(Progress),
+    ) -> Result<(Game, StatsState), String> {
+        let (game, stats, entry, upgraded_now) = self.read_career(save_id, on_progress)?;
+        let stats = match stats {
+            Some(stats) => stats,
+            None => self
+                .stats_in(&entry)
+                .map_err(|error| not_read(error, upgraded_now, &entry))?,
+        };
+        self.opened.insert(save_id.to_string(), entry);
+        Ok((game, stats))
+    }
+
+    /// [`Self::load_career`], for a caller with no use for the statistics.
     pub fn load_game(&mut self, save_id: &str) -> Result<Game, String> {
+        self.load_career(save_id).map(|(game, _)| game)
+    }
+
+    /// The listed career `save_id`, upgraded and repaired, with its statistics if the repair had to
+    /// read them, the entry it was read from and whether this upgraded it.
+    fn read_career(
+        &mut self,
+        save_id: &str,
+        on_progress: &mut impl FnMut(Progress),
+    ) -> Result<(Game, Option<StatsState>, SaveEntry, bool), String> {
         self.ensure_save_index_ready()?;
 
         let entry = self
@@ -846,12 +1050,36 @@ impl SaveManager {
             .ok_or_else(|| save_not_found_error(save_id))?
             .clone();
 
-        let db_path = self.saves_dir.join(&entry.db_filename);
-        let save_name = entry.name.clone();
+        let db_path = self.file_of(&entry)?;
 
         // Classify load failures (corrupted vs incompatible version) so the UI
         // can explain why, rather than showing a single generic error.
+        let to_migrate = has_older_tables(&db_path);
         let db = GameDatabase::open_save(&db_path).map_err(|error| error.i18n_key())?;
+        // The save format is restamped only once the whole load is done, so an older one says that
+        // this load upgrades the career, or that one before it began to.
+        let upgraded_now = to_migrate
+            || matches!(
+                meta_repo::load_meta(db.conn()),
+                Ok(Some(meta)) if meta.save_format_version < meta_repo::CURRENT_SAVE_FORMAT_VERSION
+            );
+        let (game, stats) = self
+            .read_opened(db, &entry, &db_path, on_progress)
+            .map_err(|error| not_read(error, upgraded_now, &entry))?;
+        Ok((game, stats, entry, upgraded_now))
+    }
+
+    /// The career in `db`, opened from `db_path`: read, repaired, and saved again when that changed it,
+    /// with its statistics if the repair had to read them.
+    fn read_opened(
+        &mut self,
+        db: GameDatabase,
+        entry: &SaveEntry,
+        db_path: &Path,
+        on_progress: &mut impl FnMut(Progress),
+    ) -> Result<(Game, Option<StatsState>), String> {
+        let (save_id, save_name) = (entry.id.as_str(), entry.name.clone());
+        db.reclaim_free_space();
         let mut game = GamePersistenceReader::read_game(&db)
             .map_err(|_| crate::save_load_error::SaveLoadError::MissingData.i18n_key())?;
 
@@ -860,23 +1088,32 @@ impl SaveManager {
         // are restamped at the current format on resave.
         let meta = meta_repo::load_meta(db.conn())?;
         let save_format_version = readable_save_format(meta.as_ref())?;
-        let needs_resave =
-            apply_load_upgrades(&db, &mut game, save_id, meta.as_ref(), save_format_version)?;
+        let mut played = StatsState::default();
+        let needs_resave = apply_load_upgrades(
+            &db,
+            &mut game,
+            save_id,
+            meta.as_ref(),
+            save_format_version,
+            &mut played,
+            on_progress,
+        )?;
 
         drop(db);
 
+        let mut stats = None;
         if needs_resave {
-            snapshot_db_before_write(&db_path)?;
-            let db = GameDatabase::open(&db_path)?;
-            GamePersistenceWriter::write_game(&db, &game, save_id, &save_name)?;
+            snapshot_db_before_write(db_path)?;
+            let db = GameDatabase::open(db_path)?;
+            stats = write_repaired(&db, &game, played, save_id, &save_name)?;
             game.cash_journal_dirty_ids.clear();
             drop(db);
 
-            let checksum = compute_checksum(&db_path)?;
-            let now = Utc::now().to_rfc3339();
+            let checksum = compute_checksum(db_path)?;
+            let now = crate::metadata_time_now();
             let (manager_name, team_name) = save_entry_metadata_from_game(&game);
 
-            self.save_index.update_save(SaveEntry {
+            self.save_index.record_saved_game(SaveEntry {
                 id: save_id.to_string(),
                 name: save_name,
                 manager_name,
@@ -889,10 +1126,12 @@ impl SaveManager {
             })?;
         }
 
-        Ok(game)
+        Ok((game, stats))
     }
 
     /// Delete a save (removes DB file and index entry).
+    /// The copies kept of it from before an upgrade go too, which the player is told first
+    /// ([`Self::bytes_kept_from_before_upgrades`]).
     pub fn delete_save(&mut self, save_id: &str) -> Result<bool, String> {
         self.ensure_save_index_ready()?;
 
@@ -901,12 +1140,31 @@ impl SaveManager {
             None => return Ok(false),
         };
 
-        let db_path = self.saves_dir.join(&entry.db_filename);
-        if db_path.exists() {
-            fs::remove_file(&db_path).map_err(|_| SAVE_DELETE_ERROR.to_string())?;
+        // An entry that names no save of the folder is only forgotten.
+        let file = self.file_of(&entry).ok();
+        if let Some(path) = &file {
+            fs::remove_file(path).map_err(|_| SAVE_DELETE_ERROR.to_string())?;
         }
 
-        self.save_index.remove_save(save_id)?;
+        self.finish_deletion(&entry, file.as_deref())
+    }
+
+    fn finish_deletion(
+        &mut self,
+        entry: &SaveEntry,
+        removed: Option<&Path>,
+    ) -> Result<bool, String> {
+        if let Some(path) = removed {
+            remove_orphaned_sidecars(path);
+        }
+        let update = self.save_index.remove_save(&entry.id);
+        // The index write can fail or wait behind a full save in another window.
+        // Only a career still gone at that point loses its kept copies.
+        if let NamedFile::Free(path) = named_file(&self.saves_dir, &entry.db_filename) {
+            crate::before_upgrade::delete_copies(&path);
+        }
+        update?;
+        self.opened.remove(&entry.id);
         Ok(true)
     }
 
@@ -917,7 +1175,7 @@ impl SaveManager {
     /// The custom tactics library is kept (maintainer ruling on #883): it is the manager's own
     /// toolkit, not something the old career was told.
     pub fn new_game_from_save(&mut self, source_save_id: &str) -> Result<Game, String> {
-        let mut game = self.load_game(source_save_id)?;
+        let (mut game, ..) = self.read_career(source_save_id, &mut |_| {})?;
 
         // Strip session-specific data
         game.messages.clear();
@@ -1075,10 +1333,53 @@ fn is_mirrored_side_pair(left_position: &Position, right_position: &Position) ->
 /// wherever a save is chosen to be listed: a copy brought in from another build (#583), and the
 /// copy listed when two files hold one save (#1492).
 pub(crate) fn check_loadable(db_path: &Path) -> Result<(), String> {
-    let db = GameDatabase::open_save(db_path).map_err(|error| error.i18n_key())?;
-    readable_save_format(meta_repo::load_meta(db.conn())?.as_ref())?;
-    GamePersistenceReader::read_game(&db).map_err(|_| SaveLoadError::MissingData.i18n_key())?;
-    Ok(())
+    match loadability(db_path, GameDatabase::open_save) {
+        Loadability::Loads => Ok(()),
+        Loadability::Refused(key) | Loadability::NotRead(key) => Err(key),
+    }
+}
+
+/// What [`check_loadable`] finds, as an index rebuild needs it: whether a save that does not
+/// load was refused for what the file holds, or could not be read just now. `check_loadable`
+/// answers "missing data" for both, since the player is told the same either way; a rebuild
+/// lists the first and names the second for another try (#1640).
+pub(crate) enum Loadability {
+    Loads,
+    /// A newer format, tables that contradict the save's version, or a career not in the file
+    /// (no meta row, no manager, a date that is not one). Carries `check_loadable`'s key.
+    Refused(String),
+    /// Anything else: an open or a migration that failed, or a read of the game that failed.
+    /// Carries `check_loadable`'s key.
+    NotRead(String),
+}
+
+/// `open` is `GameDatabase::open_save`, or its like for a throwaway copy.
+pub(crate) fn loadability(
+    db_path: &Path,
+    open: fn(&Path) -> Result<GameDatabase, SaveLoadError>,
+) -> Loadability {
+    let db = match open(db_path) {
+        Ok(db) => db,
+        Err(
+            error @ (SaveLoadError::IncompatibleVersion { .. }
+            | SaveLoadError::IncompatibleLayout { .. }),
+        ) => return Loadability::Refused(error.i18n_key()),
+        Err(error) => return Loadability::NotRead(error.i18n_key()),
+    };
+    let meta = match meta_repo::load_meta(db.conn()) {
+        Ok(meta) => meta,
+        Err(key) => return Loadability::NotRead(key),
+    };
+    if let Err(key) = readable_save_format(meta.as_ref()) {
+        return Loadability::Refused(key);
+    }
+    match GamePersistenceReader::read_game(&db) {
+        Ok(_) => Loadability::Loads,
+        Err(key) if crate::game_persistence::names_absent_data(&key) => {
+            Loadability::Refused(SaveLoadError::MissingData.i18n_key())
+        }
+        Err(_) => Loadability::NotRead(SaveLoadError::MissingData.i18n_key()),
+    }
 }
 
 /// The save's format version, or the "made by a newer version" error when this build cannot
@@ -1101,7 +1402,7 @@ fn readable_save_format(meta: Option<&meta_repo::GameMeta>) -> Result<u32, Strin
 mod tests {
     use super::*;
     use crate::repositories::{competition_repo, staff_repo, team_repo};
-    use chrono::TimeZone;
+    use domain::date::Day;
     use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry};
     use domain::player::{Footedness, Player, PlayerAttributes, Position, SquadRole};
     use domain::staff::{StaffAttributes, StaffRole};
@@ -1160,9 +1461,9 @@ mod tests {
     }
 
     fn sample_game() -> Game {
-        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
         let mut clock = GameClock::new(start);
-        clock.current_date = Utc.with_ymd_and_hms(2026, 8, 15, 0, 0, 0).unwrap();
+        clock.current_date = Day::from_ymd(2026, 8, 15).unwrap().midnight();
 
         let mut manager = domain::manager::Manager::new(
             "mgr-user".to_string(),
@@ -1238,7 +1539,7 @@ mod tests {
     }
 
     fn sample_game_with_league() -> Game {
-        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
         let clock = GameClock::new(start);
         let mut manager = domain::manager::Manager::new(
             "mgr-user".to_string(),
@@ -1304,6 +1605,73 @@ mod tests {
         game
     }
 
+    /// Given an old Apertura with a result and the return match still to play,
+    /// When a fresh save manager loads the career,
+    /// Then both fixtures and the table survive and the next edition still has two meetings.
+    #[test]
+    fn loading_an_old_apertura_keeps_its_matches_table_and_return_leg() {
+        assert_an_old_apertura_survives_loading(true);
+    }
+
+    /// Given the same Apertura in a save from before calendars were stored,
+    /// When a fresh save manager loads the career,
+    /// Then its two meetings are read from the fixtures, and it survives the same way.
+    #[test]
+    fn loading_an_old_apertura_without_a_calendar_keeps_its_two_meetings() {
+        assert_an_old_apertura_survives_loading(false);
+    }
+
+    fn assert_an_old_apertura_survives_loading(stored_calendar: bool) {
+        let mut game = sample_game_with_league();
+        let start = Day::from_ymd(2033, 2, 1).unwrap().midnight();
+        game.clock = GameClock::new(start);
+        game.clock.advance_days(1);
+        let id = "ar-d1-apertura";
+        let definition = serde_json::from_value(serde_json::json!({
+            "id": id, "name": "Apertura", "type": "League", "scope": "Domestic",
+            "countryId": "AR", "format": {"kind": "LeagueTable"},
+            "seasonStartMonth": 2, "seasonStartDay": 1,
+            "participants": {"explicit": ["team-001", "team-002"]},
+            "calendar": {"division": {"familyId": "ar-league", "tier": 1, "phase": "opening"},
+                         "windowEnd": {"month": 6, "day": 30}}
+        }))
+        .unwrap();
+        let mut table = generator::build_explicit_competition(&definition, 2033, start).unwrap();
+        if !stored_calendar {
+            table.calendar = None;
+        }
+        table.fixtures[0].status = FixtureStatus::Completed;
+        table.fixtures[0].result = Some(domain::league::MatchResult {
+            home_goals: 2,
+            ..Default::default()
+        });
+        table.standings[0].record_result(2, 0);
+        table.standings[1].record_result(0, 2);
+        assert_eq!(table.fixtures.len(), 2);
+        assert_eq!(table.fixtures[1].status, FixtureStatus::Scheduled);
+        let matches = serde_json::to_value(&table.fixtures).unwrap();
+        let standings = serde_json::to_value(&table.standings).unwrap();
+        game.competitions = vec![table];
+        game.sync_legacy_league();
+        let dir = tempfile::tempdir().unwrap();
+        let save_id = SaveManager::init(dir.path())
+            .unwrap()
+            .create_save(&game, "Career")
+            .unwrap();
+
+        let mut loaded = SaveManager::init(dir.path())
+            .unwrap()
+            .load_game(&save_id)
+            .unwrap();
+        let half = loaded.competition_by_id_mut(id).unwrap();
+        assert_eq!(serde_json::to_value(&half.fixtures).unwrap(), matches);
+        assert_eq!(serde_json::to_value(&half.standings).unwrap(), standings);
+        assert_eq!(ofm_core::schedule::league_table_legs(half), 2);
+        let next = Day::from_ymd(2034, 2, 1).unwrap();
+        ofm_core::schedule::regenerate_league_for_season(half, 2034, next);
+        assert_eq!(half.fixtures.len(), 2);
+    }
+
     fn sample_game_with_ai_loan_candidates() -> Game {
         let mut game = sample_game();
         game.players[0].team_id = Some("team-001".to_string());
@@ -1333,8 +1701,8 @@ mod tests {
     }
 
     fn sample_stats_state() -> StatsState {
-        StatsState {
-            player_matches: vec![PlayerMatchStatsRecord {
+        StatsState::from_records(
+            vec![PlayerMatchStatsRecord {
                 fixture_id: "fix-current".to_string(),
                 season: 2027,
                 matchday: 1,
@@ -1361,7 +1729,7 @@ mod tests {
                 red_cards: 0,
                 rating: 7.8,
             }],
-            team_matches: vec![TeamMatchStatsRecord {
+            vec![TeamMatchStatsRecord {
                 fixture_id: "fix-current".to_string(),
                 season: 2027,
                 matchday: 1,
@@ -1384,7 +1752,7 @@ mod tests {
                 yellow_cards: 2,
                 red_cards: 0,
             }],
-        }
+        )
     }
 
     fn make_lineup_player(id: &str, position: Position, footedness: Footedness) -> Player {
@@ -1425,7 +1793,7 @@ mod tests {
     }
 
     fn sample_game_with_side_specific_starting_xi(mirrored: bool) -> Game {
-        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
         let clock = GameClock::new(start);
         let mut manager = domain::manager::Manager::new(
             "mgr-user".to_string(),
@@ -1512,7 +1880,7 @@ mod tests {
     }
 
     fn sample_opening_save_without_youth_academy() -> Game {
-        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
         let clock = GameClock::new(start);
         let mut manager = domain::manager::Manager::new(
             "mgr-user".to_string(),
@@ -1585,7 +1953,10 @@ mod tests {
         GameDatabase::open_save(&db_path)
             .unwrap()
             .conn()
-            .execute("UPDATE game_meta SET last_season_rollover_on = NULL", [])
+            .execute(
+                "UPDATE game_meta SET last_season_rollover_on = NULL, world_year_json = '{}'",
+                [],
+            )
             .unwrap();
 
         let loaded = sm.load_game(&save_id).unwrap();
@@ -1610,7 +1981,6 @@ mod tests {
     /// Then the rule is applied on load: the first gets the tag and the second loses it.
     #[test]
     fn loading_a_save_applies_the_wonderkid_rule() {
-        use chrono::Datelike;
         use domain::player::PlayerTrait;
 
         let dir = tempfile::tempdir().unwrap();
@@ -1619,7 +1989,7 @@ mod tests {
         let mut second = game.players[0].clone();
         second.id = "p-002".to_string();
         game.players.push(second);
-        let today = game.clock.current_date.date_naive();
+        let today = game.clock.today();
         let born = format!("{}-01-01", today.year() - 19);
         let ids: Vec<String> = game.players.iter().take(2).map(|p| p.id.clone()).collect();
         for (n, player) in game.players.iter_mut().take(2).enumerate() {
@@ -1677,12 +2047,11 @@ mod tests {
 
         let day_one = sample_stats_state();
         for day in 0..3 {
-            let mut player = day_one.player_matches[0].clone();
+            let mut player = day_one.player_matches().next().unwrap().into_owned();
             player.fixture_id = format!("fix-{day}");
-            let mut team = day_one.team_matches[0].clone();
+            let mut team = day_one.team_matches().next().unwrap().into_owned();
             team.fixture_id = format!("fix-{day}");
-            stats.player_matches.push(player);
-            stats.team_matches.push(team);
+            stats.append(StatsState::from_records(vec![player], vec![team]));
 
             if let Some(previous) = game.news.last_mut() {
                 previous.read = true;
@@ -1703,13 +2072,12 @@ mod tests {
         let loaded = fresh.load_game(&save_id).unwrap();
 
         let mut fixtures: Vec<_> = loaded_stats
-            .player_matches
-            .iter()
-            .map(|r| r.fixture_id.clone())
+            .player_matches()
+            .map(|r| r.fixture_id)
             .collect();
         fixtures.sort();
         assert_eq!(fixtures, ["fix-0", "fix-1", "fix-2"]);
-        assert_eq!(loaded_stats.team_matches.len(), 3);
+        assert_eq!(loaded_stats.team_matches().len(), 3);
 
         let mut articles: Vec<_> = loaded.news.iter().map(|a| (a.id.clone(), a.read)).collect();
         articles.sort();
@@ -1737,12 +2105,19 @@ mod tests {
 
         let mut stats = StatsState::default();
         for fixture in ["fix-0", "fix-1"] {
-            let mut player = sample_stats_state().player_matches[0].clone();
+            let mut player = sample_stats_state()
+                .player_matches()
+                .next()
+                .unwrap()
+                .into_owned();
             player.fixture_id = fixture.to_string();
-            let mut team = sample_stats_state().team_matches[0].clone();
+            let mut team = sample_stats_state()
+                .team_matches()
+                .next()
+                .unwrap()
+                .into_owned();
             team.fixture_id = fixture.to_string();
-            stats.player_matches.push(player);
-            stats.team_matches.push(team);
+            stats.append(StatsState::from_records(vec![player], vec![team]));
             sm.save_stats_state(&stats, &save_id).unwrap();
         }
 
@@ -1751,14 +2126,10 @@ mod tests {
             .load_stats_state(&save_id)
             .unwrap();
 
-        let mut fixtures: Vec<_> = loaded
-            .player_matches
-            .iter()
-            .map(|r| r.fixture_id.clone())
-            .collect();
+        let mut fixtures: Vec<_> = loaded.player_matches().map(|r| r.fixture_id).collect();
         fixtures.sort();
         assert_eq!(fixtures, ["fix-0", "fix-1"]);
-        assert_eq!(loaded.team_matches.len(), 2);
+        assert_eq!(loaded.team_matches().len(), 2);
     }
 
     /// Removing someone from `game.staff` has to survive the save.
@@ -1862,7 +2233,7 @@ mod tests {
 
         let save_id = {
             let mut sm = SaveManager::init(&saves_dir).unwrap();
-            let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+            let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
             let clock = GameClock::new(start);
             let manager = domain::manager::Manager::new(
                 "mgr-user".to_string(),
@@ -1899,89 +2270,275 @@ mod tests {
         assert_eq!(saves[0].team_name, "");
     }
 
-    #[test]
-    fn loading_a_save_repairs_fixtures_stranded_in_the_past_and_persists_them() {
-        // The aftermath of #608: on any day the player watched their own match, every other
-        // competition's fixtures due that day were skipped. Nothing picks them up again, because
-        // every "due today" check matches on `date == today`. Existing saves therefore carry
-        // fixtures that can never be played, so the repair runs on load.
-        //
-        // Asserted at the persistence boundary and then re-read from the file, because a repair
-        // that fixes the in-memory `Game` and never reaches the database would pass a test that
-        // only inspects what `load_game` returned, and would re-run on every load for ever.
-        let dir = tempfile::tempdir().unwrap();
-        let saves_dir = dir.path().join("saves");
-        let mut sm = SaveManager::init(&saves_dir).unwrap();
-
+    /// A career of two clubs, the user's and "team-002", with fifteen players each, and one league
+    /// match between them, "stranded-1", still to be played a week ago. The managers a load would
+    /// appoint are in post already, so the match is the one thing it has to repair.
+    fn career_with_a_stranded_match() -> Game {
         let mut game = sample_game_with_league();
-        let stranded_date = {
-            let day_before = game.clock.current_date - chrono::Duration::days(7);
-            day_before.format("%Y-%m-%d").to_string()
-        };
-        // `sample_game_with_league` builds the legacy shape (mirror only), so promote it to the
-        // modern one first — this test is about a save written *after* competitions existed.
-        if game.competitions.is_empty() {
-            game.competitions = game.league.clone().into_iter().collect();
+        game.competitions = game.league.clone().into_iter().collect();
+        for team_id in ["team-001", "team-002"] {
+            for ((group, _), count) in ofm_core::squad_floor::MIN_PLAYERS_PER_GROUP
+                .into_iter()
+                .zip([2, 5, 5, 3])
+            {
+                for index in 0..count {
+                    let mut player = make_opening_repair_player(
+                        &format!("{team_id}-{group:?}-{index}"),
+                        group.clone(),
+                        "1998-01-01",
+                    );
+                    player.team_id = Some(team_id.to_string());
+                    player.stage_contract_end(Some("2030-06-30".to_string()));
+                    game.players.push(player);
+                }
+            }
         }
-        let competition = game
-            .competitions
-            .first_mut()
-            .expect("the league is now a competition");
-        competition.fixtures.push(Fixture {
-            postponement: None,
+        ofm_core::ai_hiring::seed_ai_managers(&mut game);
+        ofm_core::football_identity::upgrade_game_football_identities(&mut game);
+        let a_week_ago = game.clock.today().add_days(-7).to_iso();
+        let league = game.competitions.first_mut().expect("a league");
+        league.fixtures.push(Fixture {
             id: "stranded-1".to_string(),
-            competition_id: competition.id.clone(),
+            competition_id: league.id.clone(),
             matchday: 1,
-            date: stranded_date,
+            date: a_week_ago,
             home_team_id: "team-001".to_string(),
             away_team_id: "team-002".to_string(),
-            competition: FixtureCompetition::League,
-            status: FixtureStatus::Scheduled,
-            result: None,
+            ..Default::default()
         });
-        let save_id = sm.create_save(&game, "Stranded Career").unwrap();
+        game
+    }
+
+    /// The result of "stranded-1", which a load has settled.
+    fn stranded_result(game: &Game) -> domain::league::MatchResult {
+        game.competitions
+            .iter()
+            .flat_map(|competition| &competition.fixtures)
+            .find(|fixture| fixture.id == "stranded-1")
+            .and_then(|fixture| fixture.result.clone())
+            .expect("the stranded match has a result")
+    }
+
+    /// How many players and clubs have statistics of the match `fixture_id` in the save's file.
+    fn statistics_in_the_file(db: &GameDatabase, fixture_id: &str) -> (i64, i64) {
+        let rows_in = |table: &str| -> i64 {
+            db.conn()
+                .query_row(
+                    &format!(
+                        "SELECT COUNT(*) FROM {table} AS record
+                         JOIN match_stat_matches AS played ON played.id = record.match_id
+                         WHERE played.fixture_id = ?1"
+                    ),
+                    [fixture_id],
+                    |row| row.get(0),
+                )
+                .unwrap()
+        };
+        (rows_in("match_stat_players"), rows_in("match_stat_teams"))
+    }
+
+    /// Given a save with the statistics of one match, and another match left `Scheduled` a week ago
+    ///       (#608)
+    /// When it is loaded
+    /// Then the match was played: its report and the statistics of both sides are in the career
+    ///      returned and in the save's own file, after the statistics that were there, and the two
+    ///      hold the same statistics
+    #[test]
+    fn loading_a_save_plays_a_stranded_match_and_writes_it_with_its_statistics() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let save_id = sm
+            .create_save_with_stats(
+                &career_with_a_stranded_match(),
+                &sample_stats_state(),
+                "Stranded Career",
+            )
+            .unwrap();
+
+        let (loaded, stats) = sm.load_career(&save_id).unwrap();
+
+        assert!(stranded_result(&loaded).report.is_some());
+        let matches: Vec<&str> = stats.team_matches().map(|row| row.fixture_id).collect();
+        assert_eq!(matches, ["fix-current", "stranded-1", "stranded-1"]);
+
+        // The file itself: a second load would play the match again and prove nothing.
+        let db = GameDatabase::open_save(&dir.path().join(format!("{save_id}.db"))).unwrap();
+        let from_disk = GamePersistenceReader::read_game(&db).unwrap();
+        assert!(stranded_result(&from_disk).report.is_some());
+        let (players, clubs) = statistics_in_the_file(&db, "stranded-1");
+        assert!(players >= 22, "{players} players");
+        assert_eq!(clubs, 2);
+        assert_eq!(statistics_in_the_file(&db, "fix-current"), (1, 1));
+        assert_eq!(
+            serde_json::to_value(&stats).unwrap(),
+            serde_json::to_value(GamePersistenceReader::read_stats_state(&db).unwrap()).unwrap()
+        );
+    }
+
+    /// Given a save with the statistics of one match and another match stranded, whose file refuses new
+    ///       statistics of a club
+    /// When it is loaded, and loaded again once the file takes them
+    /// Then the first load fails and keeps nothing of the repair, the match still to be played and the
+    ///      old statistics alone, and the second plays it and writes its statistics once
+    #[test]
+    fn a_repair_whose_statistics_are_not_written_is_not_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let save_id = sm
+            .create_save_with_stats(
+                &career_with_a_stranded_match(),
+                &sample_stats_state(),
+                "Stranded Career",
+            )
+            .unwrap();
+        let path = dir.path().join(format!("{save_id}.db"));
+        let run_in_the_file = |sql: &str| {
+            let db = GameDatabase::open(&path).unwrap();
+            db.conn().execute_batch(sql).unwrap();
+        };
+        run_in_the_file(
+            "CREATE TRIGGER refused BEFORE INSERT ON match_stat_teams
+             BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+        );
+
+        assert_eq!(
+            sm.load_career(&save_id).err().as_deref(),
+            Some("be.error.gamePersistence.writeFailed")
+        );
+
+        {
+            let db = GameDatabase::open_save(&path).unwrap();
+            let from_disk = GamePersistenceReader::read_game(&db).unwrap();
+            let stranded = from_disk
+                .competitions
+                .iter()
+                .flat_map(|competition| &competition.fixtures)
+                .find(|fixture| fixture.id == "stranded-1")
+                .expect("the stranded match");
+            assert_eq!(stranded.status, FixtureStatus::Scheduled);
+            assert!(stranded.result.is_none());
+            assert_eq!(statistics_in_the_file(&db, "stranded-1"), (0, 0));
+            assert_eq!(statistics_in_the_file(&db, "fix-current"), (1, 1));
+        }
+
+        run_in_the_file("DROP TRIGGER refused;");
+        let (loaded, _) = sm.load_career(&save_id).unwrap();
+
+        assert!(stranded_result(&loaded).report.is_some());
+        let db = GameDatabase::open_save(&path).unwrap();
+        let (players, clubs) = statistics_in_the_file(&db, "stranded-1");
+        assert!(players >= 22, "{players} players");
+        assert_eq!(clubs, 2);
+        assert_eq!(statistics_in_the_file(&db, "fix-current"), (1, 1));
+    }
+
+    /// Given a save whose stranded match a load has played
+    /// When it is loaded again
+    /// Then the match ends as it did, its statistics are in the file once, and the save was not
+    ///      written again
+    #[test]
+    fn a_second_load_plays_nothing_and_writes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let save_id = sm
+            .create_save(&career_with_a_stranded_match(), "Stranded Career")
+            .unwrap();
+        let first = sm.load_game(&save_id).unwrap();
+        let listed = sm.load_saves().unwrap();
+
+        let second = sm.load_game(&save_id).unwrap();
+
+        let score_and_report = |game: &Game| {
+            let result = stranded_result(game);
+            let report = serde_json::to_value(&result.report).unwrap();
+            (result.home_goals, result.away_goals, report)
+        };
+        assert_eq!(score_and_report(&second), score_and_report(&first));
+        assert_eq!(sm.load_saves().unwrap(), listed);
+        let db = GameDatabase::open_save(&dir.path().join(format!("{save_id}.db"))).unwrap();
+        assert_eq!(statistics_in_the_file(&db, "stranded-1").1, 2);
+    }
+
+    /// Given a save from before competitions had a table of their own, whose match of a week ago ended
+    ///       7-0, is in the table, and has a status no version writes any more
+    /// When it is loaded
+    /// Then its file holds that score and that table still, the match as completed, and no statistics
+    ///      of it, and the league the home screen reads shows it as completed too
+    #[test]
+    fn a_match_with_a_score_and_an_unknown_status_is_not_played_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let mut game = career_with_a_stranded_match();
+        let league = game.competitions.first_mut().expect("a league");
+        let played = league
+            .fixtures
+            .iter_mut()
+            .find(|fixture| fixture.id == "stranded-1")
+            .expect("the match");
+        played.result = Some(domain::league::MatchResult {
+            home_goals: 7,
+            ..Default::default()
+        });
+        league.standings[0].record_result(7, 0);
+        league.standings[1].record_result(0, 7);
+        game.league = Some(league.clone());
+        let save_id = sm
+            .create_save_with_stats(&game, &sample_stats_state(), "Legacy Career")
+            .unwrap();
+        let path = dir.path().join(format!("{save_id}.db"));
+        GameDatabase::open(&path)
+            .unwrap()
+            .conn()
+            .execute_batch(
+                "DELETE FROM competitions;
+                 UPDATE fixtures SET status = 'Finished' WHERE id = 'stranded-1';",
+            )
+            .unwrap();
 
         let loaded = sm.load_game(&save_id).unwrap();
 
-        let fixture = loaded
-            .competitions
-            .iter()
-            .flat_map(|competition| competition.fixtures.iter())
-            .find(|fixture| fixture.id == "stranded-1")
-            .expect("the stranded fixture survives the load");
-        assert_eq!(
-            fixture.status,
-            FixtureStatus::Completed,
-            "a fixture whose date has passed cannot become due again, so the load resolves it"
-        );
-        assert!(fixture.result.is_some(), "and it gets a scoreline");
-
-        // Read the database directly rather than calling `load_game` again. A second load would
-        // run the repair a second time and report the same answer whether or not the first one was
-        // ever written back — proving idempotence, not persistence.
-        //
-        // This test does not pin `needs_resave` on its own — other backfills in `load_game` set the
-        // flag for a freshly created save, so the resave happens with or without the repair's
-        // branch. That is isolated in
-        // `only_the_repairs_own_resave_flag_writes_a_late_stranded_fixture_back` below.
-        let db_path = saves_dir.join(format!("{save_id}.db"));
-        let db = GameDatabase::open_save(&db_path).unwrap();
+        assert!(loaded.league.is_some_and(|league| {
+            league.fixtures.iter().any(|fixture| {
+                fixture.id == "stranded-1" && fixture.status == FixtureStatus::Completed
+            })
+        }));
+        let db = GameDatabase::open_save(&path).unwrap();
         let from_disk = GamePersistenceReader::read_game(&db).unwrap();
-        let persisted = from_disk
-            .competitions
+        let league = from_disk.competitions.first().expect("the league");
+        let kept = league
+            .fixtures
             .iter()
-            .flat_map(|competition| competition.fixtures.iter())
             .find(|fixture| fixture.id == "stranded-1")
-            .expect("the fixture is in the saved file");
-        assert_eq!(
-            persisted.status,
-            FixtureStatus::Completed,
-            "the repair was written back to the save, not recomputed on every load"
-        );
-        assert!(
-            persisted.result.is_some(),
-            "and the scoreline it chose is the one on disk"
-        );
+            .expect("the match");
+        assert_eq!(kept.status, FixtureStatus::Completed);
+        let result = stranded_result(&from_disk);
+        assert_eq!((result.home_goals, result.away_goals), (7, 0));
+        let played: u32 = league.standings.iter().map(|entry| entry.played).sum();
+        let goals: u32 = league.standings.iter().map(|entry| entry.goals_for).sum();
+        assert_eq!((played, goals), (2, 7), "one match in the table");
+        assert_eq!(statistics_in_the_file(&db, "stranded-1"), (0, 0));
+        assert_eq!(statistics_in_the_file(&db, "fix-current"), (1, 1));
+    }
+
+    /// Given a save whose AI club has nobody left, with a stranded match and enough free agents
+    /// When it is loaded
+    /// Then the club has its squad before the match is played: it was not forfeited
+    #[test]
+    fn a_short_ai_club_is_filled_before_its_stranded_match_is_played() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let mut game = career_with_a_stranded_match();
+        for player in &mut game.players {
+            if player.team_id.as_deref() == Some("team-002") {
+                player.team_id = None;
+                player.stage_contract_end(None);
+            }
+        }
+        let save_id = sm.create_save(&game, "Short Career").unwrap();
+
+        let loaded = sm.load_game(&save_id).unwrap();
+
+        assert!(stranded_result(&loaded).report.is_some());
     }
 
     /// Given a save whose unplayed matches clash (one club, two matches on consecutive days),
@@ -1996,11 +2553,7 @@ mod tests {
         if game.competitions.is_empty() {
             game.competitions = game.league.clone().into_iter().collect();
         }
-        let day = |offset: i64| {
-            (game.clock.current_date + chrono::Duration::days(offset))
-                .format("%Y-%m-%d")
-                .to_string()
-        };
+        let day = |offset: i64| game.clock.today().add_days(offset).to_iso();
         let (first_day, second_day) = (day(30), day(31));
         let competition = game.competitions.first_mut().expect("a league");
         for (id, date) in [("clash-1", first_day), ("clash-2", second_day)] {
@@ -2037,8 +2590,8 @@ mod tests {
         };
         let in_memory = dates(&loaded);
         let gap = |rows: &[(String, String, bool)]| {
-            let parse = |date: &str| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").unwrap();
-            (parse(&rows[1].1) - parse(&rows[0].1)).num_days().abs()
+            let parse = |date: &str| Day::parse_lenient(date).unwrap();
+            parse(&rows[1].1).days_since(parse(&rows[0].1)).abs()
         };
         assert!(gap(&in_memory) >= 3, "{in_memory:?}");
         assert_eq!(
@@ -2051,176 +2604,6 @@ mod tests {
         let db = GameDatabase::open_save(&saves_dir.join(format!("{save_id}.db"))).unwrap();
         let from_disk = GamePersistenceReader::read_game(&db).unwrap();
         assert_eq!(dates(&from_disk), in_memory);
-    }
-
-    /// Every attribute at `value`. `ofm_core` has the same helper for its own unit tests, but a
-    /// `#[cfg(test)]` module is not visible across a crate boundary, so it cannot be shared from
-    /// there. Reported under #589 with the thirteen in-crate copies (refactor slice 23.1); the fix
-    /// is a real constructor on `PlayerAttributes`, not a fourteenth private copy.
-    fn uniform_player_attributes(value: u8) -> PlayerAttributes {
-        PlayerAttributes {
-            pace: value,
-            stamina: value,
-            strength: value,
-            agility: value,
-            passing: value,
-            shooting: value,
-            tackling: value,
-            dribbling: value,
-            defending: value,
-            positioning: value,
-            vision: value,
-            decisions: value,
-            composure: value,
-            aggression: value,
-            teamwork: value,
-            leadership: value,
-            handling: value,
-            reflexes: value,
-            aerial: value,
-        }
-    }
-
-    /// **Given** a save written before OVR was stored — every player's `ovr` is 0, and the two clubs
-    /// are far apart on attributes — with fixtures stranded in the past,
-    /// **when** the save is loaded,
-    /// **then** those fixtures are resolved from the *backfilled* ratings, so the strong club
-    /// outscores the weak one decisively.
-    ///
-    /// The repair scores a fixture from club strength, which is the average stored `ovr` of the best
-    /// XI. Run it before the OVR backfill and every club in such a save is worth 0.0, the results are
-    /// rolled from that, and the resave makes them permanent.
-    ///
-    /// Why the assertion is a goal ratio over many fixtures rather than one scoreline:
-    /// `simulate_scoreline` reads only the *difference* between the two strengths, so all-zero is
-    /// indistinguishable from all-equal — the bug is invisible unless the clubs are genuinely
-    /// mismatched. With the ratings in place the gap clamps the weak side's expected goals to the 0.2
-    /// floor against roughly 2.5 for the strong side; at zero ratings both sit near 1.3 and 1.1. Over
-    /// twenty fixtures those two worlds are dozens of goals apart, so a 3x ratio separates them by
-    /// far more than the sampling noise.
-    #[test]
-    fn stranded_fixtures_are_scored_from_backfilled_ratings_not_from_zero() {
-        const FIXTURES: usize = 20;
-
-        let dir = tempfile::tempdir().unwrap();
-        let saves_dir = dir.path().join("saves");
-        let mut sm = SaveManager::init(&saves_dir).unwrap();
-
-        let mut game = sample_game_with_league();
-        if game.competitions.is_empty() {
-            game.competitions = game.league.clone().into_iter().collect();
-        }
-
-        // Squads whose *attributes* differ sharply, with `ovr` left at 0 exactly as a pre-OVR save
-        // stored it. `Player::new` leaves it at 0, so this is the real shape, not an imitation.
-        game.players.clear();
-        for (team_id, prefix, attribute) in [("team-001", "str", 95u8), ("team-002", "wk", 25u8)] {
-            for index in 0..11 {
-                let position = if index == 0 {
-                    Position::Goalkeeper
-                } else if index < 5 {
-                    Position::Defender
-                } else if index < 9 {
-                    Position::Midfielder
-                } else {
-                    Position::Forward
-                };
-                let mut player = Player::new(
-                    format!("{prefix}-{index}"),
-                    format!("{prefix}{index}"),
-                    format!("Player {prefix}{index}"),
-                    "1998-01-01".to_string(),
-                    "GB".to_string(),
-                    position,
-                    uniform_player_attributes(attribute),
-                );
-                player.team_id = Some(team_id.to_string());
-                assert_eq!(
-                    player.ovr, 0,
-                    "the premise: a pre-OVR save stores no rating"
-                );
-                game.players.push(player);
-            }
-        }
-
-        let competition = game.competitions.first_mut().unwrap();
-        competition.participant_ids = vec!["team-001".to_string(), "team-002".to_string()];
-        competition.fixtures.clear();
-        competition.standings = vec![
-            StandingEntry::new("team-001".to_string()),
-            StandingEntry::new("team-002".to_string()),
-        ];
-        for index in 0..FIXTURES {
-            let date = game.clock.current_date - chrono::Duration::days(60 - index as i64);
-            competition.fixtures.push(Fixture {
-                postponement: None,
-                id: format!("stranded-{index}"),
-                competition_id: competition.id.clone(),
-                matchday: index as u32 + 1,
-                date: date.format("%Y-%m-%d").to_string(),
-                home_team_id: "team-001".to_string(),
-                away_team_id: "team-002".to_string(),
-                competition: FixtureCompetition::League,
-                status: FixtureStatus::Scheduled,
-                result: None,
-            });
-        }
-
-        let save_id = sm.create_save(&game, "Pre-OVR Career").unwrap();
-        let loaded = sm.load_game(&save_id).unwrap();
-
-        // The premise as an assertion: the backfill really did open a gap between the two clubs. If
-        // it did not, the goal comparison below would prove nothing either way.
-        let rating_of = |team: &str| -> f64 {
-            let ratings: Vec<u32> = loaded
-                .players
-                .iter()
-                .filter(|player| player.team_id.as_deref() == Some(team))
-                .map(|player| u32::from(player.ovr))
-                .collect();
-            f64::from(ratings.iter().sum::<u32>()) / ratings.len() as f64
-        };
-        let strong = rating_of("team-001");
-        let weak = rating_of("team-002");
-        assert!(
-            strong > weak + 20.0,
-            "the backfill should leave the clubs far apart, else this test proves nothing: \
-             strong={strong}, weak={weak}"
-        );
-
-        let played: Vec<&Fixture> = loaded
-            .competitions
-            .iter()
-            .flat_map(|competition| competition.fixtures.iter())
-            .filter(|fixture| fixture.id.starts_with("stranded-"))
-            .collect();
-        assert_eq!(
-            played.len(),
-            FIXTURES,
-            "every stranded fixture is still there"
-        );
-        assert!(
-            played
-                .iter()
-                .all(|fixture| fixture.status == FixtureStatus::Completed),
-            "and every one was repaired"
-        );
-
-        let (home_goals, away_goals) = played.iter().fold((0u32, 0u32), |(home, away), fixture| {
-            let result = fixture
-                .result
-                .as_ref()
-                .expect("a repaired fixture has a result");
-            (
-                home + u32::from(result.home_goals),
-                away + u32::from(result.away_goals),
-            )
-        });
-        assert!(
-            home_goals >= 3 * away_goals,
-            "the strong club should dominate; level scoring means both were rated 0 when the \
-             repair ran, i.e. it ran before the OVR backfill. home={home_goals}, away={away_goals}"
-        );
     }
 
     #[test]
@@ -2248,9 +2631,7 @@ mod tests {
         sm.load_game(&save_id).unwrap();
 
         // Injected after settling, so no other backfill has a reason to fire on the next load.
-        let stranded_date = (game.clock.current_date - chrono::Duration::days(7))
-            .format("%Y-%m-%d")
-            .to_string();
+        let stranded_date = game.clock.today().add_days(-7).to_iso();
         {
             let db = GameDatabase::open_save(&db_path).unwrap();
             let mut competitions = competition_repo::load_competitions(db.conn()).unwrap();
@@ -2304,7 +2685,7 @@ mod tests {
         );
         assert!(
             persisted.result.is_some(),
-            "and the scoreline reached the file with it"
+            "and the result reached the file with it"
         );
     }
 
@@ -2323,11 +2704,7 @@ mod tests {
         let db_path = saves_dir.join(format!("{save_id}.db"));
         sm.load_game(&save_id).unwrap();
 
-        let day = |offset: i64| {
-            (game.clock.current_date + chrono::Duration::days(offset))
-                .format("%Y-%m-%d")
-                .to_string()
-        };
+        let day = |offset: i64| game.clock.today().add_days(offset).to_iso();
         {
             let db = GameDatabase::open_save(&db_path).unwrap();
             let mut competitions = competition_repo::load_competitions(db.conn()).unwrap();
@@ -3157,7 +3534,7 @@ mod tests {
     /// them in (by name) is not the order they were made in.
     fn game_with_a_window_today() -> Game {
         let mut game = sample_game();
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 9, 9, 0, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 9, 9).unwrap().midnight();
         let today = "2026-09-09".to_string();
         let names = [
             "Zulu", "Alpha", "Yankee", "Bravo", "Xray", "Charlie", "Whiskey", "Delta", "Victor",
@@ -3284,15 +3661,44 @@ mod tests {
         );
     }
 
-    /// Twelve dormant leagues, each with one fixture today, held in an order that is not the
-    /// order the .db hands them back in (priority, season descending, then name).
-    fn game_with_dormant_leagues_today() -> Game {
+    /// Eighteen players for `team_id`, enough that neither a load nor the day adds any.
+    fn full_squad(team_id: &str) -> Vec<Player> {
+        let template = sample_game().players.remove(0);
+        [
+            (Position::Goalkeeper, 2),
+            (Position::Defender, 6),
+            (Position::Midfielder, 6),
+            (Position::Forward, 4),
+        ]
+        .into_iter()
+        .flat_map(|(position, count)| (0..count).map(move |n| (position.clone(), n)))
+        .map(|(position, n)| {
+            let id = format!("{team_id}-{position:?}-{n}");
+            let mut player = Player::new(
+                id.clone(),
+                id.clone(),
+                id,
+                "2000-01-01".to_string(),
+                "GB".to_string(),
+                position,
+                template.attributes.clone(),
+            );
+            player.team_id = Some(team_id.to_string());
+            player.stage_contract_end(Some("2029-06-30".to_string()));
+            player
+        })
+        .collect()
+    }
+
+    /// Twelve leagues the player does not follow, each with one fixture today between two clubs of
+    /// full squads and the return two weeks later. A league whose last match is today would be
+    /// renewed at the end of the day, and its scores with it.
+    fn game_with_unfollowed_leagues_today() -> Game {
         let mut game = sample_game();
         // Not an international-window date (9 September is one): a loaded save moves a match off
         // a window, and this test is about the reload not changing what is played.
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 9, 16, 0, 0, 0).unwrap();
-        // No players: a free agent in the save would be signed by a short squad on load, and the
-        // reloaded game's clubs would no longer be the ones it is compared with.
+        game.clock.current_date = Day::from_ymd(2026, 9, 16).unwrap().midnight();
+        // No free agent for a load to sign.
         game.players.clear();
         let names = [
             "Zulu", "Alpha", "Yankee", "Bravo", "Xray", "Charlie", "Whiskey", "Delta", "Victor",
@@ -3300,7 +3706,7 @@ mod tests {
         ];
         game.competitions.clear();
         for (n, name) in names.iter().enumerate() {
-            let (home, away) = (format!("dh-{n}"), format!("da-{n}"));
+            let (home, away) = (format!("uh-{n}"), format!("ua-{n}"));
             for id in [&home, &away] {
                 game.teams.push(Team::new(
                     id.clone(),
@@ -3311,72 +3717,63 @@ mod tests {
                     "Ground".to_string(),
                     20_000,
                 ));
+                game.players.extend(full_squad(id));
             }
             let mut league = domain::league::League::new(
-                format!("dormant-{n}"),
+                format!("unfollowed-{n}"),
                 (*name).to_string(),
                 2026,
                 &[home.clone(), away.clone()],
             );
-            league.fixtures.push(domain::league::Fixture {
-                postponement: None,
-                id: format!("df-{n}"),
-                competition_id: format!("dormant-{n}"),
-                matchday: 1,
-                date: "2026-09-16".to_string(),
-                home_team_id: home,
-                away_team_id: away,
-                competition: domain::league::FixtureCompetition::League,
-                status: domain::league::FixtureStatus::Scheduled,
-                result: None,
-            });
+            let fixture = |id: String, matchday: u32, date: &str, home: &str, away: &str| Fixture {
+                id,
+                competition_id: format!("unfollowed-{n}"),
+                matchday,
+                date: date.to_string(),
+                home_team_id: home.to_string(),
+                away_team_id: away.to_string(),
+                competition: FixtureCompetition::League,
+                status: FixtureStatus::Scheduled,
+                ..Default::default()
+            };
+            league.fixtures = vec![
+                fixture(format!("uf-{n}"), 1, "2026-09-16", &home, &away),
+                fixture(format!("ur-{n}"), 2, "2026-09-30", &away, &home),
+            ];
             game.competitions.push(league);
         }
-        // With no scope set every competition is simulated in full. One active competition with
-        // nothing to play today puts the twelve above outside it, which is what makes them dormant.
-        game.competitions.insert(
-            0,
-            domain::league::League::new(
-                "the-active-one".to_string(),
-                "Mike".to_string(),
-                2026,
-                &["team-001".to_string()],
-            ),
-        );
-        game.active_competition_ids = vec!["the-active-one".to_string()];
-        // The legacy mirror a save keeps of the user's league: a reload rebuilds it from the
-        // competitions, so the game it is compared with must start with the same one.
-        game.sync_legacy_league();
+        game.followed_competition_ids = vec!["another-league".to_string()];
         game
     }
 
-    fn dormant_scores(game: &Game) -> std::collections::BTreeMap<String, (u8, u8)> {
+    /// The scores of the unfollowed leagues' matches, each played by the match engine.
+    fn unfollowed_scores(game: &Game) -> std::collections::BTreeMap<String, (u8, u8)> {
         game.competitions
             .iter()
-            .filter(|competition| competition.id.starts_with("dormant-"))
             .flat_map(|competition| competition.fixtures.iter())
             .filter_map(|fixture| {
                 let result = fixture.result.as_ref()?;
-                Some((
-                    format!("{}-{}", fixture.home_team_id, fixture.away_team_id),
-                    (result.home_goals, result.away_goals),
-                ))
+                assert!(result.report.is_some(), "{} has no report", fixture.id);
+                Some((fixture.id.clone(), (result.home_goals, result.away_goals)))
             })
             .collect()
     }
 
-    /// Given dormant leagues with a fixture each today,
-    /// When the game is saved and reloaded before the day is played — the .db hands competitions
-    ///      back ordered by priority, season and name, not as they were made —
-    /// Then the day plays out as it would have without the reload: each fixture has a stream of
-    ///      its own, so none depends on how many were settled before it.
+    /// Given leagues the player does not follow with a match each today,
+    /// When the game is saved and reloaded before the day is played, and the .db hands the
+    ///      competitions back in another order (by priority, season and name),
+    /// Then every match is played and ends as it would have without the reload.
     #[test]
-    fn a_reload_before_a_dormant_matchday_does_not_change_its_results() {
+    fn a_reload_before_an_unfollowed_matchday_does_not_change_its_results() {
         let dir = tempfile::tempdir().unwrap();
         let mut sm = SaveManager::init(&dir.path().join("saves")).unwrap();
-        let mut game = game_with_dormant_leagues_today();
-        game.seed = 11;
-        let save_id = sm.create_save(&game, "Dormant").unwrap();
+        let mut made = game_with_unfollowed_leagues_today();
+        made.seed = 11;
+        let made_id = sm.create_save(&made, "Made").unwrap();
+        // What a load does to a hand-made game (positions, contracts) is done to both sides.
+        let mut game = sm.load_game(&made_id).unwrap();
+        game.competitions.reverse();
+        let save_id = sm.create_save(&game, "Reordered").unwrap();
         let mut reloaded = sm.load_game(&save_id).unwrap();
         let order = |g: &Game| {
             g.competitions
@@ -3390,24 +3787,14 @@ mod tests {
             "the reload must reorder the competitions or this proves nothing"
         );
 
-        game.league = None;
-        reloaded.league = None;
         ofm_core::turn::process_day(&mut game);
         ofm_core::turn::process_day(&mut reloaded);
 
-        let scores = dormant_scores(&game);
-        assert_eq!(scores.len(), 12, "every dormant fixture was settled");
-        // The positive control: the twelve fixtures were not all settled by one stream, so
-        // equal results after a reload mean something.
-        assert!(
-            scores
-                .values()
-                .collect::<std::collections::BTreeSet<_>>()
-                .len()
-                > 1,
-            "all twelve fixtures ended alike"
-        );
-        assert_eq!(scores, dormant_scores(&reloaded));
+        let scores = unfollowed_scores(&game);
+        assert_eq!(scores.len(), 12, "every match was played");
+        let distinct: std::collections::BTreeSet<_> = scores.values().collect();
+        assert!(distinct.len() > 1, "all twelve matches ended alike");
+        assert_eq!(scores, unfollowed_scores(&reloaded));
     }
 
     /// Given a career begun from an old save (a new game from a save),
@@ -4015,6 +4402,251 @@ mod tests {
         assert_eq!(loaded.board, game.board);
     }
 
+    /// Takes a save's file back to the version before `migration`, wherever that sits now: a later
+    /// one must not make a test claim a layout its file does not have. Every table and column added
+    /// since is dropped, and every table removed since is put back empty.
+    fn take_back_to_before(save: &rusqlite::Connection, migration: &str) {
+        let version = crate::migrations::MIGRATIONS
+            .iter()
+            .position(|(name, _)| *name == migration)
+            .expect("the migration is registered");
+        let before = crate::migrations::expected_layout(version).unwrap();
+        let latest =
+            crate::migrations::expected_layout(crate::migrations::MIGRATION_COUNT).unwrap();
+        for (table, columns) in &latest {
+            let Some(kept) = before.get(table) else {
+                save.execute(&format!(r#"DROP TABLE "{table}""#), [])
+                    .unwrap();
+                continue;
+            };
+            for column in columns {
+                if !kept.contains(column) {
+                    save.execute(
+                        &format!(r#"ALTER TABLE "{table}" DROP COLUMN "{column}""#),
+                        [],
+                    )
+                    .unwrap();
+                }
+            }
+        }
+        let mut reference = rusqlite::Connection::open_in_memory().unwrap();
+        crate::migrations::all_migrations()
+            .to_version(&mut reference, version)
+            .unwrap();
+        for table in before.keys().filter(|table| !latest.contains_key(*table)) {
+            let sql: String = reference
+                .query_row(
+                    "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?1",
+                    [table],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            save.execute(&sql, []).unwrap();
+        }
+        assert_eq!(crate::migrations::layout_of(save).unwrap(), before);
+        save.pragma_update(None, "user_version", version as i64)
+            .unwrap();
+    }
+
+    /// A pre-SQLite `saves.db` in `folder` holding `game`, as a legacy save held one.
+    fn write_pre_sqlite_save(folder: &std::path::Path, game: &Game) {
+        let conn = rusqlite::Connection::open(folder.join("saves.db")).unwrap();
+        conn.execute_batch(
+            "CREATE TABLE saves (
+                id              TEXT PRIMARY KEY,
+                name            TEXT NOT NULL,
+                manager_name    TEXT NOT NULL,
+                game_data       TEXT NOT NULL,
+                created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+                last_played_at  TEXT NOT NULL DEFAULT (datetime('now'))
+            );",
+        )
+        .unwrap();
+        let json = ofm_core::wire::truthful_value(game).unwrap().to_string();
+        conn.execute(
+            "INSERT INTO saves (id, name, manager_name, game_data) VALUES ('old', 'Old', 'M', ?1)",
+            [json],
+        )
+        .unwrap();
+    }
+
+    /// Given a v074 save and a save from before SQLite, their players unmarked, one without a club
+    /// When each is loaded, and the academies then take in recruits
+    /// Then every player of the save is marked, the free agent waits from the day of loading, and
+    ///      no recruit is marked
+    #[test]
+    fn everyone_in_an_older_save_is_marked() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves = dir.path().join("saves");
+        let mut game = sample_game_with_side_specific_starting_xi(false);
+        let mut agent = make_lineup_player("free", Position::Striker, Footedness::Right);
+        agent.team_id = None;
+        game.players.push(agent);
+        let from_v074 = SaveManager::init(&saves)
+            .unwrap()
+            .create_save(&game, "Before the marks")
+            .unwrap();
+        {
+            let old = rusqlite::Connection::open(saves.join(format!("{from_v074}.db"))).unwrap();
+            take_back_to_before(&old, "v075_player_leaving.sql");
+        }
+        write_pre_sqlite_save(dir.path(), &game);
+        let mut manager = SaveManager::init(&saves).unwrap();
+        let migrated =
+            crate::legacy_migration::migrate_legacy_saves(dir.path(), &mut manager).unwrap();
+        let [
+            crate::legacy_migration::LegacyMigrationResult::Success {
+                new_id: pre_sqlite, ..
+            },
+        ] = migrated.as_slice()
+        else {
+            panic!("the save from before SQLite was not migrated: {migrated:?}");
+        };
+
+        for id in [&from_v074, pre_sqlite] {
+            let mut loaded = manager.load_game(id).unwrap();
+            let known: Vec<String> = loaded.players.iter().map(|p| p.id.clone()).collect();
+            assert_eq!(known.len(), game.players.len());
+            assert!(loaded.players.iter().all(|p| p.protected_from_leaving));
+            let free = loaded.players.iter().find(|p| p.id == "free").unwrap();
+            assert_eq!(free.without_a_club_since(), Some("2026-07-01"));
+
+            let today = loaded.clock.today();
+            ofm_core::youth_intake::apply_youth_intake(&mut loaded, today, 2026);
+
+            let recruits: Vec<_> = loaded
+                .players
+                .iter()
+                .filter(|p| !known.contains(&p.id))
+                .collect();
+            assert!(!recruits.is_empty());
+            assert!(recruits.iter().all(|p| !p.protected_from_leaving));
+        }
+    }
+
+    /// Given a v074 save whose computer club has no keeper, and two free keepers nobody marked
+    /// When it is loaded, which signs them both for that club
+    /// Then the two it signed are marked, and are so in the file the repair wrote
+    #[test]
+    fn a_player_signed_while_an_older_save_loads_is_marked() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(dir.path()).unwrap();
+        let mut game = two_sound_clubs();
+        release_the_keepers(&mut game);
+        assert!(game.players.iter().all(|p| !p.protected_from_leaving));
+        let id = manager.create_save(&game, "Before the marks").unwrap();
+        let file = dir.path().join(format!("{id}.db"));
+        {
+            let old = rusqlite::Connection::open(&file).unwrap();
+            take_back_to_before(&old, "v075_player_leaving.sql");
+        }
+
+        let loaded = SaveManager::init(dir.path())
+            .unwrap()
+            .load_game(&id)
+            .unwrap();
+
+        let db = GameDatabase::open(&file).unwrap();
+        let written = GamePersistenceReader::read_game(&db).unwrap();
+        for game in [&loaded, &written] {
+            let keepers: Vec<_> = game
+                .players
+                .iter()
+                .filter(|p| p.id.starts_with("team-002-Goalkeeper"))
+                .map(|p| (p.team_id.as_deref(), p.protected_from_leaving))
+                .collect();
+            assert_eq!(keepers, [(Some("team-002"), true); 2]);
+        }
+    }
+
+    /// Given a player made to fill a national squad, 100 days ago
+    /// When the career is saved and loaded
+    /// Then he has still been without a club for 100 days
+    #[test]
+    fn waiting_time_survives_a_save() {
+        use ofm_core::without_a_club::days_without_a_club;
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(&dir.path().join("saves")).unwrap();
+        let mut game = sample_game();
+        let mut rng = ofm_core::seed::rng_for_seed(597, "test", "-");
+        let mut agent = ofm_core::generator::generate_national_team_player("GB", 5, 2026, &mut rng);
+        agent.note_without_a_club(&game.clock.today().to_iso());
+        let id = agent.id.clone();
+        game.players.push(agent);
+        game.clock.advance_days(100);
+        let save = manager.create_save(&game, "Waiting").unwrap();
+
+        let loaded = manager.load_game(&save).unwrap();
+
+        let agent = loaded.players.iter().find(|p| p.id == id).unwrap();
+        assert_eq!(days_without_a_club(agent, loaded.clock.today()), 100);
+    }
+
+    /// Given a save from before 0.4.0, with one match given a score when the career began and one
+    ///       when a load found it missed, and a forecast made for a league settled that way
+    /// When it is loaded
+    /// Then the words those builds wrote for all three are still read, and both scores stand
+    #[test]
+    fn a_save_with_matches_an_older_build_only_scored_still_loads() {
+        use domain::league::{MatchResult, UnplayedReason};
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let mut game = sample_game_with_league();
+        let mut league = game.league.clone().expect("a league");
+        for (id, date, unplayed) in [
+            ("before", "2026-06-20", UnplayedReason::BeforeTheCareer),
+            ("missed", "2026-06-27", UnplayedReason::MissedDay),
+        ] {
+            league.fixtures.push(Fixture {
+                id: id.to_string(),
+                date: date.to_string(),
+                status: FixtureStatus::Completed,
+                result: Some(MatchResult {
+                    home_goals: 4,
+                    unplayed: Some(unplayed),
+                    ..Default::default()
+                }),
+                ..league.fixtures[0].clone()
+            });
+        }
+        game.competitions = vec![league];
+        game.board = a_board_nothing_like_the_default();
+        let id = sm.create_save(&game, "Older Career").unwrap();
+        let (fixtures, board): (String, String) = {
+            let db = GameDatabase::open_save(&dir.path().join(format!("{id}.db"))).unwrap();
+            db.conn()
+                .query_row(
+                    "SELECT fixtures_json, board_json FROM competitions, game_meta",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .unwrap()
+        };
+        assert!(
+            fixtures.contains(r#""unplayed":"BeforeTheCareer""#),
+            "{fixtures}"
+        );
+        assert!(fixtures.contains(r#""unplayed":"MissedDay""#), "{fixtures}");
+        assert!(board.contains(r#""settlement":"Scoreline""#), "{board}");
+
+        let loaded = sm.load_game(&id).unwrap();
+
+        let scored: Vec<_> = loaded.competitions[0]
+            .fixtures
+            .iter()
+            .filter_map(|fixture| fixture.result.as_ref())
+            .map(|result| (result.home_goals, result.unplayed))
+            .collect();
+        assert_eq!(
+            scored,
+            [
+                (4, Some(UnplayedReason::BeforeTheCareer)),
+                (4, Some(UnplayedReason::MissedDay))
+            ]
+        );
+        assert_eq!(loaded.board.forecasts, game.board.forecasts);
+    }
+
     /// Given a save written by the build before the board existed: its game_meta has no
     /// board_json column and the database is at the previous migration, and its user is in
     /// charge of a club since 1 July 2026
@@ -4045,31 +4677,7 @@ mod tests {
         SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
         {
             let old = rusqlite::Connection::open(saves.join(format!("{id}.db"))).unwrap();
-            // The version before the board migration, wherever it sits now: a migration added
-            // after it (the competition logo) must not make this fixture claim a layout it does
-            // not have. Every column such a migration adds is dropped, so the file's tables match
-            // the version it is given; a later migration that adds a table needs its own handling.
-            let version_before_the_board = crate::migrations::MIGRATIONS
-                .iter()
-                .position(|(name, _)| *name == "v069_board_state.sql")
-                .expect("the board migration is registered");
-            let before = crate::migrations::expected_layout(version_before_the_board).unwrap();
-            let latest =
-                crate::migrations::expected_layout(crate::migrations::MIGRATION_COUNT).unwrap();
-            for (table, columns) in &latest {
-                let kept = before.get(table);
-                for column in columns {
-                    if !kept.is_some_and(|names| names.contains(column)) {
-                        old.execute(
-                            &format!(r#"ALTER TABLE "{table}" DROP COLUMN "{column}""#),
-                            [],
-                        )
-                        .unwrap();
-                    }
-                }
-            }
-            old.pragma_update(None, "user_version", version_before_the_board as i64)
-                .unwrap();
+            take_back_to_before(&old, "v069_board_state.sql");
         }
 
         let loaded = SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
@@ -4170,6 +4778,34 @@ mod tests {
         assert_eq!(loaded.days_since_last_job_offer, Some(17));
     }
 
+    /// Given a career whose season ended with 7 journal posts
+    /// When it is saved and loaded by a fresh manager
+    /// Then the journal cursor survives
+    #[test]
+    fn rollover_journal_len_survives_save_and_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves = dir.path().join("saves");
+        let mut game = sample_game();
+        game.last_season_rollover_on = Some("2027-05-25".to_string());
+        game.last_season_rollover_journal_len = Some(7);
+        let id = SaveManager::init(&saves)
+            .unwrap()
+            .create_save(&game, "Rollover")
+            .unwrap();
+
+        let reader = rusqlite::Connection::open(saves.join(format!("{id}.db"))).unwrap();
+        let stored: Option<u32> = reader
+            .query_row(
+                "SELECT last_season_rollover_journal_len FROM game_meta",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(stored, Some(7));
+        let loaded = SaveManager::init(&saves).unwrap().load_game(&id).unwrap();
+        assert_eq!(loaded.last_season_rollover_journal_len, Some(7));
+    }
+
     /// Given a saved career with a job-offer cooldown
     /// When a new career is started from that save
     /// Then the new career has no cooldown from the previous career.
@@ -4216,12 +4852,110 @@ mod tests {
 
         let loaded_stats = sm.load_stats_state(&save_id).unwrap();
 
-        assert_eq!(loaded_stats.player_matches.len(), 1);
-        assert_eq!(loaded_stats.team_matches.len(), 1);
-        assert_eq!(loaded_stats.player_matches[0].player_id, "p-001");
-        assert_eq!(loaded_stats.player_matches[0].shots, 4);
-        assert_eq!(loaded_stats.team_matches[0].team_id, "team-001");
-        assert_eq!(loaded_stats.team_matches[0].shots_on_target, 6);
+        assert_eq!(loaded_stats.player_matches().len(), 1);
+        assert_eq!(loaded_stats.team_matches().len(), 1);
+        assert_eq!(
+            loaded_stats.player_matches().next().unwrap().player_id,
+            "p-001"
+        );
+        assert_eq!(loaded_stats.player_matches().next().unwrap().shots, 4);
+        assert_eq!(
+            loaded_stats.team_matches().next().unwrap().team_id,
+            "team-001"
+        );
+        assert_eq!(
+            loaded_stats.team_matches().next().unwrap().shots_on_target,
+            6
+        );
+    }
+
+    /// Given a saved career, when another write reaches the manager after shutdown begins,
+    /// then the last completed game and match history are still on disk.
+    #[test]
+    fn shutdown_keeps_the_last_completed_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let mut game = sample_game_with_league();
+        game.manager.reputation = 777;
+        let id = saves
+            .create_save_with_stats(&game, &sample_stats_state(), "Career")
+            .unwrap();
+
+        saves.stop_accepting_saves();
+        game.manager.reputation = 123;
+        let empty = StatsState::default();
+        assert_eq!(
+            saves.save_game_with_stats(&game, &empty, &id).unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+        assert_eq!(
+            saves.save_game(&game, &id).unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+        assert_eq!(
+            saves.save_stats_state(&empty, &id).unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+
+        let mut reader = SaveManager::init(dir.path()).unwrap();
+        let (saved, stats) = reader.load_career(&id).unwrap();
+        assert_eq!(saved.manager.reputation, 777);
+        assert_eq!(stats.player_matches().len(), 1);
+    }
+
+    /// Given an existing career, when shutdown begins, then a load that could rewrite
+    /// the career cannot start either.
+    #[test]
+    fn shutdown_refuses_to_open_a_career_for_repair() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let id = saves.create_save(&sample_game(), "Career").unwrap();
+        saves.stop_accepting_saves();
+
+        assert_eq!(
+            saves.load_game(&id).unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+    }
+
+    /// Given a manager shutting down, when a listing could rebuild the index,
+    /// then no new index work starts.
+    #[test]
+    fn shutdown_refuses_to_refresh_the_save_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        saves.stop_accepting_saves();
+
+        assert_eq!(
+            saves.reread_index().unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+        assert_eq!(
+            saves.load_saves().unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+    }
+
+    /// Given a manager shutting down, when a new career tries to save,
+    /// then no database is created.
+    #[test]
+    fn shutdown_refuses_to_create_a_new_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let game = sample_game();
+        saves.stop_accepting_saves();
+
+        assert_eq!(
+            saves
+                .create_save_with_stats(&game, &StatsState::default(), "Career")
+                .unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+        assert_eq!(
+            saves.create_save(&game, "Career").unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+        assert_eq!(db_file_count(dir.path()), 0);
     }
 
     #[test]
@@ -4248,10 +4982,49 @@ mod tests {
         assert_eq!(loaded.manager.reputation, 777);
 
         let loaded_stats = sm.load_stats_state(&save_id).unwrap();
-        assert_eq!(loaded_stats.player_matches.len(), 1);
-        assert_eq!(loaded_stats.team_matches.len(), 1);
-        assert_eq!(loaded_stats.player_matches[0].player_id, "p-001");
-        assert_eq!(loaded_stats.team_matches[0].team_id, "team-001");
+        assert_eq!(loaded_stats.player_matches().len(), 1);
+        assert_eq!(loaded_stats.team_matches().len(), 1);
+        assert_eq!(
+            loaded_stats.player_matches().next().unwrap().player_id,
+            "p-001"
+        );
+        assert_eq!(
+            loaded_stats.team_matches().next().unwrap().team_id,
+            "team-001"
+        );
+    }
+
+    /// Given a career whose file is mostly free space
+    /// When its statistics are read, it is saved, and its statistics are saved
+    /// Then none of them shrinks the file: on a disk with no room to shrink it, each would try and
+    ///      fail again. Loading the career does.
+    #[test]
+    fn only_loading_a_career_shrinks_its_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut sm = SaveManager::init(&saves_dir).unwrap();
+        let (game, stats) = (sample_game_with_league(), sample_stats_state());
+        let save_id = sm.create_save_with_stats(&game, &stats, "Career").unwrap();
+        let db_path = saves_dir.join(format!("{save_id}.db"));
+        rusqlite::Connection::open(&db_path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE ballast (bytes BLOB);
+                 INSERT INTO ballast VALUES (zeroblob(16000000));
+                 DROP TABLE ballast;",
+            )
+            .unwrap();
+        let size = || std::fs::metadata(&db_path).unwrap().len();
+        assert!(size() > 16_000_000);
+
+        sm.load_stats_state(&save_id).unwrap();
+        sm.save_game_with_stats(&game, &stats, &save_id).unwrap();
+        sm.save_game(&game, &save_id).unwrap();
+        sm.save_stats_state(&stats, &save_id).unwrap();
+        assert!(size() > 16_000_000);
+
+        sm.load_game(&save_id).unwrap();
+        assert!(size() < 4_000_000);
     }
 
     #[test]
@@ -4265,8 +5038,8 @@ mod tests {
 
         let loaded_stats = sm.load_stats_state(&save_id).unwrap();
 
-        assert!(loaded_stats.player_matches.is_empty());
-        assert!(loaded_stats.team_matches.is_empty());
+        assert!(loaded_stats.player_matches().next().is_none());
+        assert!(loaded_stats.team_matches().next().is_none());
     }
 
     #[test]
@@ -4381,19 +5154,8 @@ mod tests {
         assert_eq!(starting_xi_ids, team.starting_xi_ids);
     }
 
-    /// Given a save whose every other repair has already been written back,
-    /// and an AI club that has since lost both its keepers to free agency,
-    /// when the save is loaded, then the club signs two keepers back and the
-    /// signings are in the `.db` — read from the file, because a reload would
-    /// simply repair the world again. The first load settles every other
-    /// load-time repair, so nothing but the squad floor can be what rewrote the
-    /// file the second time.
-    #[test]
-    fn test_load_game_brings_a_short_ai_club_up_to_the_squad_floor_and_saves_it() {
-        let dir = tempfile::tempdir().unwrap();
-        let saves_dir = dir.path().join("saves");
-        let mut sm = SaveManager::init(&saves_dir).unwrap();
-
+    /// The user's club and "team-002", each with the fifteen seniors a sound club has.
+    fn two_sound_clubs() -> Game {
         let mut game = sample_opening_save_without_youth_academy();
         game.teams.push(Team::new(
             "team-002".to_string(),
@@ -4428,10 +5190,12 @@ mod tests {
         // floor repair asked for the write.
         ofm_core::ai_hiring::seed_ai_managers(&mut game);
         ofm_core::football_identity::upgrade_game_football_identities(&mut game);
-        let save_id = sm.create_save(&game, "Floor Career").unwrap();
-        let mut settled = sm.load_game(&save_id).unwrap();
+        game
+    }
 
-        for player in settled.players.iter_mut() {
+    /// Releases both keepers of "team-002".
+    fn release_the_keepers(game: &mut Game) {
+        for player in game.players.iter_mut() {
             if player.id.starts_with("team-002-Goalkeeper") {
                 // Released: his contract ends, which is a movement, not an edit.
                 player
@@ -4443,6 +5207,26 @@ mod tests {
                 player.team_id = None;
             }
         }
+    }
+
+    /// Given a save whose every other repair has already been written back,
+    /// and an AI club that has since lost both its keepers to free agency,
+    /// when the save is loaded, then the club signs two keepers back and the
+    /// signings are in the `.db` — read from the file, because a reload would
+    /// simply repair the world again. The first load settles every other
+    /// load-time repair, so nothing but the squad floor can be what rewrote the
+    /// file the second time.
+    #[test]
+    fn test_load_game_brings_a_short_ai_club_up_to_the_squad_floor_and_saves_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let saves_dir = dir.path().join("saves");
+        let mut sm = SaveManager::init(&saves_dir).unwrap();
+
+        let game = two_sound_clubs();
+        let save_id = sm.create_save(&game, "Floor Career").unwrap();
+        let mut settled = sm.load_game(&save_id).unwrap();
+
+        release_the_keepers(&mut settled);
         sm.save_game(&settled, &save_id).unwrap();
         let db_path = saves_dir.join(format!("{}.db", save_id));
         let db = GameDatabase::open(&db_path).unwrap();
@@ -4543,6 +5327,105 @@ mod tests {
         // File should be gone
         let db_path = saves_dir.join(format!("{}.db", save_id));
         assert!(!db_path.exists());
+    }
+
+    fn sqlite_files(file: &Path) -> [PathBuf; 3] {
+        ["-journal", "-wal", "-shm"].map(|suffix| {
+            let path = crate::save_copy::sidecar(file, suffix);
+            fs::write(&path, b"rollback data").unwrap();
+            path
+        })
+    }
+
+    /// Given a save with SQLite files beside it, when deletion succeeds,
+    /// then neither rollback nor write-ahead data can affect a future copy.
+    #[test]
+    fn deleting_a_save_removes_its_sqlite_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let id = saves.create_save(&sample_game(), "Cup").unwrap();
+        let file = saves.save_db_path(&id).unwrap();
+        let siblings = sqlite_files(&file);
+
+        assert!(saves.delete_save(&id).unwrap());
+
+        assert!(!file.exists());
+        assert!(siblings.iter().all(|path| !path.exists()));
+    }
+
+    /// Given a stale entry with no database, when the stale entry is cleared,
+    /// then the file sharing its journal name is left alone.
+    #[test]
+    fn forgetting_a_missing_save_does_not_delete_an_unidentified_journal() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let id = saves.create_save(&sample_game(), "Cup").unwrap();
+        let file = saves.save_db_path(&id).unwrap();
+        fs::remove_file(&file).unwrap();
+        let journal = crate::save_copy::sidecar(&file, "-journal");
+        fs::write(&journal, b"unknown").unwrap();
+
+        assert!(saves.delete_save(&id).unwrap());
+
+        assert_eq!(fs::read(journal).unwrap(), b"unknown");
+        assert!(
+            SaveManager::init(dir.path())
+                .unwrap()
+                .list_saves()
+                .is_empty()
+        );
+    }
+
+    /// Given a blocked save, when removing the database fails,
+    /// then the rollback files stay intact.
+    #[test]
+    fn a_failed_delete_keeps_the_sqlite_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let id = saves.create_save(&sample_game(), "Cup").unwrap();
+        let file = saves.save_db_path(&id).unwrap();
+        fs::remove_file(&file).unwrap();
+        fs::create_dir(&file).unwrap();
+        let siblings = sqlite_files(&file);
+
+        assert_eq!(saves.delete_save(&id).unwrap_err(), SAVE_DELETE_ERROR);
+
+        for path in siblings {
+            assert_eq!(fs::read(path).unwrap(), b"rollback data");
+        }
+    }
+
+    /// Given a database just removed, when another window saves it again
+    /// before cleanup, then its copies, SQLite files and new entry all stay.
+    #[test]
+    fn a_career_saved_again_before_cleanup_keeps_its_copies_and_sqlite_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut playing = SaveManager::init(dir.path()).unwrap();
+        let mut game = sample_game();
+        let id = playing.create_save(&game, "Cup").unwrap();
+        let file = playing.save_db_path(&id).unwrap();
+        crate::before_upgrade::plant_copy(&file, "v26.1", "2025-02-01T00:00:00Z");
+        let copy = dir
+            .path()
+            .join("before-upgrade/v26.1")
+            .join(format!("{id}.db"));
+        let kept = fs::read(&copy).unwrap();
+        let mut deleting = SaveManager::init(dir.path()).unwrap();
+        let entry = deleting.list_saves()[0].clone();
+        fs::remove_file(&file).unwrap();
+        game.manager.first_name = "Bea".into();
+        playing.save_game(&game, &id).unwrap();
+        let siblings = sqlite_files(&file);
+
+        deleting.finish_deletion(&entry, Some(&file)).unwrap();
+
+        assert_eq!(fs::read(copy).unwrap(), kept);
+        for path in siblings {
+            assert_eq!(fs::read(path).unwrap(), b"rollback data");
+        }
+        let reader = SaveManager::init(dir.path()).unwrap();
+        assert_eq!(reader.save_db_path(&id), Some(file));
+        assert!(reader.list_saves()[0].manager_name.contains("Bea"));
     }
 
     #[test]
@@ -5128,6 +6011,105 @@ mod tests {
         assert_eq!(loaded.edition_archive.len(), 1);
     }
 
+    fn load_after_intake(game: &Game, joined: &str, expected: SquadRole) -> (Game, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(dir.path()).unwrap();
+        let keeper = game
+            .players
+            .iter()
+            .find(|p| {
+                p.team_id.as_deref() == Some("team-002")
+                    && p.position.to_group_position() == Position::Goalkeeper
+            })
+            .unwrap();
+        assert_eq!(keeper.squad_role, SquadRole::Youth);
+        assert_eq!(keeper.joined_current_club_on(), Some(joined));
+        let keeper_id = keeper.id.clone();
+        let id = manager.create_save(game, "Intake").unwrap();
+
+        let loaded = manager.load_game(&id).unwrap();
+
+        let reader = rusqlite::Connection::open(manager.save_db_path(&id).unwrap()).unwrap();
+        let role: String = reader
+            .query_row(
+                "SELECT squad_role FROM players WHERE id = ?1",
+                [&keeper_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let stored = match expected {
+            SquadRole::Youth => "Youth",
+            SquadRole::Senior => "Senior",
+        };
+        assert_eq!(role, stored);
+        assert_eq!(keeper_role(&loaded, &keeper_id), expected);
+        (loaded, keeper_id)
+    }
+
+    fn keeper_role(game: &Game, id: &str) -> SquadRole {
+        game.players.iter().find(|p| p.id == id).unwrap().squad_role
+    }
+
+    fn anniversary_abroad() -> Game {
+        let mut game = sample_game_with_league();
+        game.world_year.known = true;
+        game.world_year.decided_by = Some("BRA".into());
+        game.clock.current_date = Day::from_ymd(2027, 7, 1).unwrap().midnight();
+        game
+    }
+
+    /// Given a manager abroad whose anniversary intake follows the daily squad check,
+    /// when the first save on the next morning is loaded, then its keeper stays in the academy.
+    #[test]
+    fn loading_the_morning_after_the_anniversary_keeps_the_recruit_in_the_academy() {
+        let mut game = anniversary_abroad();
+        ofm_core::turn::process_day(&mut game);
+        assert_eq!(game.clock.today().to_iso(), "2027-07-02");
+        assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-07-01"));
+        assert_eq!(ofm_core::end_of_season::last_rollover_on(&game), None);
+
+        let (mut loaded, keeper_id) = load_after_intake(&game, "2027-07-01", SquadRole::Youth);
+
+        ofm_core::turn::process_day(&mut loaded);
+        assert_eq!(keeper_role(&loaded, &keeper_id), SquadRole::Senior);
+    }
+
+    /// Given an anniversary intake followed by a full day with both senior keepers,
+    /// when a later save opens without them, then repair can promote the intake keeper.
+    #[test]
+    fn a_later_shortage_on_load_can_promote_the_anniversary_keeper() {
+        let mut game = anniversary_abroad();
+        game.players.extend(full_squad("team-002"));
+        ofm_core::turn::process_day(&mut game);
+        ofm_core::turn::process_day(&mut game);
+        assert_eq!(game.clock.today().to_iso(), "2027-07-03");
+        game.players
+            .retain(|p| !p.id.starts_with("team-002-Goalkeeper"));
+
+        load_after_intake(&game, "2027-07-01", SquadRole::Senior);
+    }
+
+    /// Given a club with no keeper until today's intake, when the save is loaded,
+    /// then the recruit stays in the academy on disk and can fill the gap tomorrow.
+    #[test]
+    fn loading_on_intake_day_leaves_the_new_keeper_in_the_academy() {
+        let mut game = sample_game_with_league();
+        game.clock.current_date = Day::from_ymd(2027, 5, 30).unwrap().midnight();
+        let today = game.clock.today();
+        ofm_core::end_of_season::run_the_worlds_year(
+            &mut game,
+            today,
+            2027,
+            ofm_core::end_of_season::RunAt::SeasonEnd,
+        );
+
+        let (mut loaded, keeper_id) = load_after_intake(&game, "2027-05-30", SquadRole::Youth);
+
+        loaded.clock.advance_days(1);
+        assert!(ofm_core::squad_floor::repair_squads_on_load(&mut loaded));
+        assert_eq!(keeper_role(&loaded, &keeper_id), SquadRole::Senior);
+    }
+
     fn archived_veteran(id: &str, full_name: &str) -> domain::retired_player::RetiredPlayer {
         let mut player = sample_game().players[0].clone();
         player.id = id.to_string();
@@ -5188,6 +6170,138 @@ mod tests {
             ),
             1,
             "an active player is not touched"
+        );
+    }
+
+    /// Given a long career saved under another name, when nobody else retires,
+    /// then the new file already holds everyone and the archive needs no write access.
+    #[test]
+    fn a_second_save_needs_no_writes_to_an_unchanged_archive() {
+        use crate::repositories::retired_player_repo;
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(dir.path()).unwrap();
+        let mut game = sample_game();
+        let veteran = archived_veteran("old", "Ada Old");
+        game.retired_players = (0..2_000)
+            .map(|n| {
+                let mut player = veteran.clone();
+                player.id = format!("old-{n:04}");
+                player
+            })
+            .collect();
+        let original = manager.create_save(&game, "Original").unwrap();
+        let loaded = manager.load_game(&original).unwrap();
+        let copy = manager.create_save(&loaded, "Copy").unwrap();
+
+        let reader = rusqlite::Connection::open(manager.save_db_path(&copy).unwrap()).unwrap();
+        assert_eq!(
+            retired_player_repo::load_retired_players(&reader).unwrap(),
+            game.retired_players
+        );
+        // Even an ignored insert or a delete matching no rows requires write access.
+        reader.pragma_update(None, "query_only", true).unwrap();
+        retired_player_repo::archive_retired_players(&reader, &loaded.retired_players).unwrap();
+    }
+
+    /// Given an old roster still listing someone already archived,
+    /// when load repairs it, then his roster row goes without another attempt to archive him.
+    #[test]
+    fn a_stale_roster_copy_is_removed_without_archiving_him_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(dir.path()).unwrap();
+        let (game, player_id) = game_with_a_retiree_on_the_roster();
+        let id = manager.create_save(&game, "Old career").unwrap();
+        let path = manager.save_db_path(&id).unwrap();
+        let original = archived_veteran(&player_id, "Original");
+        let writer = rusqlite::Connection::open(&path).unwrap();
+        writer
+            .execute(
+                "INSERT INTO retired_players (player_id, record_json) VALUES (?1, ?2)",
+                params![player_id, serde_json::to_string(&original).unwrap()],
+            )
+            .unwrap();
+        writer
+            .execute_batch(
+                "CREATE TRIGGER existing_record BEFORE INSERT ON retired_players
+             BEGIN SELECT RAISE(ABORT, 'already archived'); END;",
+            )
+            .unwrap();
+        drop(writer);
+
+        manager.load_game(&id).unwrap();
+
+        let reader = rusqlite::Connection::open(path).unwrap();
+        assert_eq!(
+            rows(
+                &reader,
+                "SELECT COUNT(*) FROM players WHERE id = ?1",
+                &player_id
+            ),
+            0
+        );
+        assert_eq!(
+            crate::repositories::retired_player_repo::load_retired_players(&reader).unwrap(),
+            vec![original]
+        );
+    }
+
+    /// Given a saved retiree and one new departure, when the career is saved again,
+    /// then only the new record is attempted and the departing player's shirt is freed.
+    #[test]
+    fn only_the_new_retiree_is_sent_to_the_archive() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(dir.path()).unwrap();
+        let mut game = sample_game();
+        game.retired_players
+            .push(archived_veteran("old", "Ada Old"));
+        let id = manager.create_save(&game, "Archive").unwrap();
+        let path = manager.save_db_path(&id).unwrap();
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE attempts (id TEXT);
+             CREATE TRIGGER count_attempts BEFORE INSERT ON retired_players
+             BEGIN INSERT INTO attempts VALUES (NEW.player_id); END;",
+            )
+            .unwrap();
+        let leaving = game.players.remove(0);
+        game.retired_players
+            .insert(0, archived_veteran(&leaving.id, "Bo New"));
+
+        manager.save_game(&game, &id).unwrap();
+
+        let reader = rusqlite::Connection::open(path).unwrap();
+        assert_eq!(
+            rows(
+                &reader,
+                "SELECT COUNT(*) FROM attempts WHERE id = ?1",
+                "old"
+            ),
+            0
+        );
+        assert_eq!(
+            rows(
+                &reader,
+                "SELECT COUNT(*) FROM attempts WHERE id = ?1",
+                &leaving.id
+            ),
+            1
+        );
+        assert_eq!(
+            rows(
+                &reader,
+                "SELECT COUNT(*) FROM players WHERE id = ?1",
+                &leaving.id
+            ),
+            0
+        );
+        assert_eq!(
+            rows(
+                &reader,
+                "SELECT COUNT(*) FROM retired_players WHERE player_id = ?1",
+                &leaving.id
+            ),
+            1
         );
     }
 
@@ -5547,7 +6661,7 @@ mod tests {
             m.read = read;
             m
         };
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         game.messages = vec![
             mail("old-read", "1990-01-01", true),
             mail("old-unread", "1990-01-02", false),
@@ -5677,6 +6791,94 @@ mod tests {
         connection
             .execute("UPDATE game_meta SET save_format_version = ?1", [version])
             .unwrap();
+    }
+
+    /// `sample_game`'s player, stored at `value` in a save of `format`, as the save's file holds him
+    /// after the save is loaded.
+    fn player_on_disk_after_a_load(value: u64, format: u32) -> domain::player::Player {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(&dir.path().join("saves")).unwrap();
+        let mut game = sample_game();
+        game.players[0].ovr = 70;
+        game.players[0].market_value = value;
+        let id = manager.create_save(&game, "Career").unwrap();
+        stamp_format(&manager, &id, format);
+
+        manager.load_game(&id).unwrap();
+
+        let db = GameDatabase::open(&manager.save_db_path(&id).unwrap()).unwrap();
+        crate::repositories::player_repo::load_all_players(db.conn())
+            .unwrap()
+            .into_iter()
+            .find(|player| player.id == "p-001")
+            .unwrap()
+    }
+
+    /// What `sample_game`'s player, 26 in it, is worth at the rating he has.
+    fn worth_at_26(player: &domain::player::Player) -> u64 {
+        ofm_core::contracts::player_worth(u32::from(player.ovr), 26)
+    }
+
+    /// Given a format-11 save whose player is still valued at the 1,000,000 he was generated with
+    /// When it is loaded
+    /// Then the save's own file holds what he is worth now
+    #[test]
+    fn a_save_from_before_values_followed_the_player_has_them_updated_on_load() {
+        let player = player_on_disk_after_a_load(1_000_000, 11);
+
+        assert_eq!(player.market_value, worth_at_26(&player));
+    }
+
+    /// Given a save of this format whose player is valued at 1,000,000, not yet what he is worth
+    /// When it is loaded
+    /// Then he keeps it until the next update day: loading a save is not one
+    #[test]
+    fn loading_a_current_save_updates_no_value() {
+        let player = player_on_disk_after_a_load(1_000_000, meta_repo::CURRENT_SAVE_FORMAT_VERSION);
+
+        assert_eq!(player.market_value, 1_000_000);
+    }
+
+    /// Given a format-11 save whose player is valued at 9,000,000, which the formula cannot give
+    /// When it is loaded
+    /// Then that is kept as his author's price, measured from what he is worth now
+    #[test]
+    fn an_old_saves_authored_price_is_kept_on_load() {
+        let player = player_on_disk_after_a_load(9_000_000, 11);
+
+        assert_eq!(player.market_value, 9_000_000);
+        assert_eq!(
+            player.authored_value,
+            Some(domain::player::AuthoredValue {
+                value: 9_000_000,
+                worth_at_start: worth_at_26(&player),
+            })
+        );
+    }
+
+    /// Given a format-11 save whose player is valued at 7,500,000, just above the 7,350,750 that is
+    ///       the most the formula gives
+    /// When it is loaded
+    /// Then that is kept as his author's price
+    #[test]
+    fn an_old_saves_price_just_above_the_formulas_highest_is_kept_on_load() {
+        let player = player_on_disk_after_a_load(7_500_000, 11);
+
+        assert_eq!(player.market_value, 7_500_000);
+        assert_eq!(
+            player.authored_value.map(|authored| authored.value),
+            Some(7_500_000)
+        );
+    }
+
+    /// Given a format-11 save whose player has no value
+    /// When it is loaded
+    /// Then he is valued at what he is worth, not kept at nothing as if an author had said so
+    #[test]
+    fn an_old_saves_player_with_no_value_gets_one_on_load() {
+        let player = player_on_disk_after_a_load(0, 11);
+
+        assert_eq!(player.market_value, worth_at_26(&player));
     }
 
     /// Given a save written before the archive (format 8) whose roster still holds a retiree,
@@ -5960,7 +7162,7 @@ mod tests {
 
     fn world_cup_game() -> Game {
         let mut game = sample_game_with_league();
-        let kickoff = Utc.with_ymd_and_hms(2030, 6, 10, 0, 0, 0).unwrap();
+        let kickoff = Day::from_ymd(2030, 6, 10).unwrap().midnight();
         ofm_core::world_cup::schedule_world_cup(
             &mut game,
             kickoff,

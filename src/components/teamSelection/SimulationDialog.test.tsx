@@ -46,6 +46,7 @@ const SE1 = comp({
   scope: "Domestic",
   kind: "League",
   region_id: "scandinavia",
+  needed_region_ids: ["scandinavia"],
   country_id: "SE",
 });
 const SE3 = comp({
@@ -54,6 +55,7 @@ const SE3 = comp({
   scope: "Domestic",
   kind: "League",
   region_id: "scandinavia",
+  needed_region_ids: ["scandinavia"],
   country_id: "SE",
 });
 const DE1 = comp({
@@ -62,6 +64,7 @@ const DE1 = comp({
   scope: "Domestic",
   kind: "League",
   region_id: "western",
+  needed_region_ids: ["western"],
   country_id: "DE",
 });
 const CUP = comp({
@@ -69,7 +72,7 @@ const CUP = comp({
   name: "Continental Cup",
   scope: "Continental",
   kind: "Cup",
-  required_region_ids: ["scandinavia", "western"],
+  needed_region_ids: ["scandinavia", "western"],
 });
 const COMPETITIONS = [SE1, SE3, DE1, CUP];
 const TEAMS: TeamData[] = [
@@ -106,7 +109,7 @@ const ASIA_CUP = comp({
   name: "Asia Cup",
   scope: "Continental",
   kind: "Cup",
-  required_region_ids: ["asia"],
+  needed_region_ids: ["asia"],
 });
 
 describe("SimulationDialog", () => {
@@ -166,6 +169,26 @@ describe("SimulationDialog", () => {
     expect(
       screen.getByRole("checkbox", { name: "teamSelect.scope.simulate:Asia Cup" }),
     ).toBeDisabled();
+  });
+
+  /**
+   * Given a league in the home region, which is on only because it is home
+   * When the league is switched on and the settings are applied
+   * Then its region is part of the choice, so the league stays when the player moves home
+   */
+  it("keeps the region of a league that is switched on", () => {
+    const { onApply } = renderDialog({ initial: { ...INITIAL, competitions: { de1: true } } });
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "teamSelect.scope.simulate:Swedish Third Division" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "teamSelect.scope.apply" }));
+
+    expect(onApply).toHaveBeenCalledWith({
+      ...INITIAL,
+      regions: { scandinavia: true },
+      competitions: { de1: true, se3: true },
+    });
   });
 
   /**
@@ -317,5 +340,19 @@ describe("SimulationDialog", () => {
     expect(screen.getByRole("heading", { name: "Domestic" })).toBeInTheDocument();
     const domestic = screen.getByRole("region", { name: "Domestic" });
     expect(within(domestic).getByText("teamSelect.scope.groupCount:2/3")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a Finnish club in the Swedish league, in a world with no Finnish competition
+   * When the footer is read with the league's region simulated
+   * Then the club is counted with its league, beside the region's other two.
+   */
+  it("counts a club from another country with the league it plays in", () => {
+    renderDialog({
+      competitions: [{ ...SE1, participant_ids: ["a", "helsinki"] }],
+      teams: [...TEAMS, createTeam({ id: "helsinki", country: "FI" })],
+    });
+
+    expect(screen.getByText("teamSelect.scope.clubs:3")).toBeInTheDocument();
   });
 });

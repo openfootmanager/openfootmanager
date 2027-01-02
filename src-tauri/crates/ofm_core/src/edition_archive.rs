@@ -1,4 +1,5 @@
 use crate::competition_completion::{CompletionFailure, verify_completed_edition};
+use crate::schedule::league_table_legs;
 use domain::edition_archive::CompletedEdition;
 use domain::league::League;
 
@@ -18,11 +19,7 @@ pub fn archive_completed_edition(
     {
         return Ok(ArchiveOutcome::AlreadyArchived);
     }
-    let legs = competition
-        .calendar
-        .as_ref()
-        .and_then(|calendar| calendar.league_legs);
-    let proof = verify_completed_edition(competition, legs)?;
+    let proof = verify_completed_edition(competition, Some(league_table_legs(competition)))?;
     let standings = competition.sorted_standings();
     let champion_id = proof
         .champion_id
@@ -31,7 +28,7 @@ pub fn archive_completed_edition(
     archive.push(CompletedEdition {
         competition_id: competition.id.clone(),
         season: competition.season,
-        completed_on: proof.completed_on.format("%Y-%m-%d").to_string(),
+        completed_on: proof.completed_on.to_iso(),
         champion_id,
         participant_ids: competition.participant_ids.clone(),
         standings,
@@ -42,20 +39,43 @@ pub fn archive_completed_edition(
     Ok(ArchiveOutcome::Archived)
 }
 
+/// The last archived edition of `competition_id`.
+pub(crate) fn latest_edition<'a>(
+    archive: &'a [CompletedEdition],
+    competition_id: &str,
+) -> Option<&'a CompletedEdition> {
+    archive
+        .iter()
+        .filter(|edition| edition.competition_id == competition_id)
+        .max_by_key(|edition| edition.season)
+}
+
+/// The last archived edition of `competition_id` earlier than `season`.
+pub(crate) fn latest_edition_before<'a>(
+    archive: &'a [CompletedEdition],
+    competition_id: &str,
+    season: u32,
+) -> Option<&'a CompletedEdition> {
+    archive
+        .iter()
+        .filter(|edition| edition.competition_id == competition_id && edition.season < season)
+        .max_by_key(|edition| edition.season)
+}
+
 /// The champion of the most recent archived edition of `competition_id` earlier than `season`.
 pub(crate) fn champion_of_latest_edition_before<'a>(
     archive: &'a [CompletedEdition],
     competition_id: &str,
     season: u32,
 ) -> Option<&'a str> {
-    archive
-        .iter()
-        .filter(|edition| edition.competition_id == competition_id && edition.season < season)
-        .max_by_key(|edition| edition.season)
+    latest_edition_before(archive, competition_id, season)
         .map(|edition| edition.champion_id.as_str())
 }
 
-pub fn archive_finished_editions(archive: &mut Vec<CompletedEdition>, competitions: &[League]) {
+pub fn archive_finished_editions<'a>(
+    archive: &mut Vec<CompletedEdition>,
+    competitions: impl IntoIterator<Item = &'a League>,
+) {
     for competition in competitions {
         if let Err(failure) = archive_completed_edition(archive, competition) {
             log::debug!(
@@ -130,14 +150,32 @@ mod tests {
         assert!(archive.is_empty());
     }
 
-    /// Given a table whose legs were never authored, when archived, then it is blocked, not guessed.
+    /// Given a finished league of an older save, which does not say how often its clubs meet, and
+    ///       whose clubs met home and away
+    /// When it is archived
+    /// Then its final table is kept, as the next continental draw needs it.
     #[test]
-    fn league_without_authored_legs_is_not_archived() {
+    fn a_double_round_robin_without_stored_legs_is_archived() {
         let competition = table(4, 2);
-        let mut archive = Vec::new();
+
+        let archive = archived(&competition);
+
         assert_eq!(
-            archive_completed_edition(&mut archive, &competition),
-            Err(CompletionFailure::MissingTableSpecification)
+            json(&archive[0].standings),
+            json(&competition.sorted_standings())
+        );
+    }
+
+    /// Given a finished league that does not say how often its clubs meet, and whose clubs met once
+    /// When it is archived
+    /// Then nothing is recorded: its fixtures are not those of a double round robin.
+    #[test]
+    fn a_table_without_stored_legs_that_is_no_double_round_robin_is_not_archived() {
+        let mut archive = Vec::new();
+
+        assert_eq!(
+            archive_completed_edition(&mut archive, &table(4, 1)),
+            Err(CompletionFailure::InvalidTableShape)
         );
         assert!(archive.is_empty());
     }

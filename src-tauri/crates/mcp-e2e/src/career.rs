@@ -22,7 +22,8 @@ pub struct Career {
     pub save_id: String,
 }
 
-/// Creates a generated world from `seed`, leaves the manager clubless, and returns the game.
+/// Creates a generated world from `seed`, leaves the manager clubless, and returns the game. The world
+/// has no past: three seasons played before each scenario would take most of the suite's time.
 pub fn create_world(app: &App, seed: u64, start_phase: &str) -> Result<Value, CallError> {
     app.client().call_value(
         "game_new",
@@ -33,6 +34,7 @@ pub fn create_world(app: &App, seed: u64, start_phase: &str) -> Result<Value, Ca
             "seed": seed,
             "start_year": 2026,
             "start_phase": start_phase,
+            "history_depth_years": 0,
         }),
     )?;
     game_state(app)

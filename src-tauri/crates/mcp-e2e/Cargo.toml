@@ -17,10 +17,10 @@ rustls = { version = "0.23", default-features = false, features = ["ring"] }
 
 [dev-dependencies]
 db = { path = "../db" }
+domain = { path = "../domain" }
 # The save-fidelity check writes the loaded save in the truthful form (`ofm_core::wire`), the form
 # `dev_full_game_state` reports, so a lost potential column still fails it.
 ofm_core = { path = "../ofm_core" }
-chrono = { version = "0.4", default-features = false }
 
 [lints]
 workspace = true

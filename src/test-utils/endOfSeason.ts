@@ -1,5 +1,5 @@
 import type { GameStateData, SeasonAwardsData } from "../store/gameStore";
-import { createSeasonContext } from "./factories";
+import { createSeasonContext, defaultTeamTraining } from "./factories";
 
 /** A finished season for a two-club league: Alpha FC (the user's) are champions. */
 export function createAwards(): SeasonAwardsData {
@@ -87,9 +87,7 @@ export function createEndOfSeasonGame(): GameStateData {
         season_expenses: 0,
         formation: "4-3-3",
         play_style: "Balanced",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1900,
         colors: { primary: "#000000", secondary: "#ffffff" },
         starting_xi_ids: [],
@@ -113,9 +111,7 @@ export function createEndOfSeasonGame(): GameStateData {
         season_expenses: 0,
         formation: "4-3-3",
         play_style: "Balanced",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1902,
         colors: { primary: "#111111", secondary: "#eeeeee" },
         starting_xi_ids: [],

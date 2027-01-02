@@ -19,17 +19,21 @@ export interface DashboardProfileNavigationState {
   navHistory: DashboardProfileHistoryEntry[];
 }
 
-/** `selectedPlayerId` opens that player's profile at once: the dev page harness starts on one. */
+/**
+ * `selectedPlayerId` opens that player's profile at once, and `initialMessageId` that message of the
+ * inbox: the dev page harness starts on one.
+ */
 export function createDashboardProfileNavigationState(
   activeTab: string,
   selectedPlayerId: string | null = null,
+  initialMessageId: string | null = null,
 ): DashboardProfileNavigationState {
   return {
     activeTab,
     selectedPlayerId,
     selectedPlayerOptions: null,
     selectedTeamId: null,
-    initialMessageId: null,
+    initialMessageId,
     navHistory: [],
   };
 }
@@ -196,4 +200,41 @@ export function openProfileTitle(
     return retiree?.id === state.selectedPlayerId ? retiree.match_name : null;
   }
   return null;
+}
+
+const TAB_TRANSLATION_KEYS: Record<string, string> = {
+  Home: "dashboard.home",
+  Inbox: "dashboard.inbox",
+  Manager: "dashboard.manager",
+  Squad: "dashboard.squad",
+  Tactics: "dashboard.tactics",
+  Training: "dashboard.training",
+  Staff: "dashboard.staff",
+  Finances: "dashboard.finances",
+  Transfers: "dashboard.transfers",
+  TransferCentre: "transfers.centre",
+  Players: "dashboard.players",
+  Managers: "dashboard.managers",
+  HallOfFame: "dashboard.hallOfFame",
+  Teams: "dashboard.teams",
+  Tournaments: "dashboard.tournaments",
+  Schedule: "dashboard.schedule",
+  News: "dashboard.news",
+  Scouting: "dashboard.scouting",
+  Youth: "dashboard.youthAcademy",
+};
+
+export function dashboardTitle(
+  profileNavigation: DashboardProfileNavigationState,
+  gameState: ProfileSubjects,
+  retiredPlayer: { id: string; match_name: string } | null,
+  t: (key: string) => string,
+): string {
+  const activeTabLabel = TAB_TRANSLATION_KEYS[profileNavigation.activeTab]
+    ? t(TAB_TRANSLATION_KEYS[profileNavigation.activeTab])
+    : profileNavigation.activeTab;
+  return (
+    openProfileTitle(profileNavigation, gameState, retiredPlayer) ??
+    (profileNavigation.selectedPlayerId !== null ? t("common.player") : activeTabLabel)
+  );
 }

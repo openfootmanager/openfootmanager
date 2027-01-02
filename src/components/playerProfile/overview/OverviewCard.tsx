@@ -24,7 +24,7 @@ export function OverviewCard({ title, link, children, className = "" }: Overview
           <button
             type="button"
             onClick={link.onPress}
-            className="rounded-sm text-caption font-semibold text-selected underline underline-offset-2 hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+            className="rounded-sm text-caption font-semibold text-selected underline underline-offset-2 hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
           >
             {link.label}
           </button>

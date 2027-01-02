@@ -10,6 +10,6 @@
   "gameMinVersion": "0.3.0",
   "formatVersion": 1,
   "baseYear": 2026,
-  "defaultActiveRegions": [],
-  "defaultActiveCompetitions": ["northshire-premier"]
+  "defaultFollowedRegions": [],
+  "defaultFollowedCompetitions": ["northshire-premier"]
 }

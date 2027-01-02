@@ -23,7 +23,8 @@ const NEAR_MISS_PLACES: u32 = 2;
 /// yet reviewed it for. Run in the day's tail, after the day's matches and before the board
 /// decides on its managers, so the review is what that decision reads.
 pub(crate) fn review_completed_editions(game: &mut Game) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
+    let relegation = crate::board_expectations::RelegationPlaces::new(&game.competitions);
     let due: Vec<(u64, EditionReview)> = league_editions(game)
         .filter(|league| crate::end_of_season::is_league_complete(league))
         .flat_map(|league| {
@@ -31,7 +32,7 @@ pub(crate) fn review_completed_editions(game: &mut Game) {
                 .stints
                 .iter()
                 .filter(|stint| stint.ended_on.is_none() && !reviewed(stint, league))
-                .filter_map(|stint| review_of(game, league, stint, &today))
+                .filter_map(|stint| review_of(game, league, stint, &today, &relegation))
                 .collect::<Vec<_>>()
         })
         .collect();
@@ -86,6 +87,7 @@ fn review_of(
     league: &League,
     stint: &Stint,
     today: &str,
+    relegation: &crate::board_expectations::RelegationPlaces<'_>,
 ) -> Option<(u64, EditionReview)> {
     if !Game::club_takes_part_in(league, &stint.club_id) {
         return None;
@@ -106,7 +108,7 @@ fn review_of(
     };
     let last_safe_place = crate::board_expectations::last_safe_place(
         crate::board_expectations::division_size(league) as u32,
-        crate::board_expectations::relegation_places(game, league),
+        relegation.of(league),
     );
     let (verdict, points_short) = verdict(mandate, finish, points, last_safe_place);
     let share = season_share(league, mandate);
@@ -177,7 +179,7 @@ fn season_share(league: &League, mandate: &SeasonMandate) -> f64 {
 mod tests {
     use super::*;
     use crate::test_support::{club_in_442, game_with_user_at_user};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{FixtureStatus, MatchResult, StandingEntry};
     use domain::manager::Manager;
 
@@ -323,7 +325,7 @@ mod tests {
                 _ => team.manager_id.clone(),
             };
         }
-        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 9, 12).unwrap().noon();
         let mut league = crate::schedule::generate_league(
             "Test League",
             2026,

@@ -1,8 +1,9 @@
 use std::fs;
+use std::io::Write;
 use std::net::TcpListener;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use tempfile::TempDir;
@@ -385,33 +386,56 @@ impl App {
     /// Stops the app: an interrupt first, a kill after a bounded wait, then reaps the process.
     /// Returns whether the process was reaped.
     fn stop(&mut self) -> bool {
-        let Some(mut child) = self.child.take() else {
+        let Some(child) = self.child.take() else {
             return true;
         };
         let _ = Command::new("kill")
             .args(["-INT", &child.id().to_string()])
             .stderr(Stdio::null())
             .status();
-        let started = Instant::now();
-        while started.elapsed() < GRACEFUL_STOP_WITHIN {
-            if matches!(child.try_wait(), Ok(Some(_))) {
-                // The WebKit helpers belong to the app's process group and can outlive it long
-                // enough to recreate directories under the scratch path.
-                signal_group(child.id(), "-KILL");
-                return true;
+        let pid = child.id();
+        let status = wait_or_kill(child, self.port, GRACEFUL_STOP_WITHIN, |warning| {
+            // The test runner hides eprintln! output for passing scenarios.
+            if writeln!(std::io::stderr(), "{warning}").is_err() {
+                self.record_artifact(&format!("shutdown-{pid}.txt"), warning);
             }
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        let _ = child.kill();
-        let reaped = child.wait().is_ok();
-        signal_group(child.id(), "-KILL");
-        reaped
+        });
+        // WebKit helpers can outlive the app and recreate its scratch directory.
+        signal_group(pid, "-KILL");
+        status.is_ok()
     }
 
     /// True when nothing listens on the app's port any more.
     pub fn port_is_free(&self) -> bool {
         TcpListener::bind(("127.0.0.1", self.port)).is_ok()
     }
+}
+
+fn wait_or_kill(
+    mut child: Child,
+    port: u16,
+    within: Duration,
+    warn: impl FnOnce(&str),
+) -> std::io::Result<ExitStatus> {
+    let started = Instant::now();
+    loop {
+        if let Ok(Some(status)) = child.try_wait() {
+            return Ok(status);
+        }
+        if started.elapsed() >= within {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let action = match child.kill() {
+        Ok(()) => "sent SIGKILL".to_string(),
+        Err(error) => format!("could not send SIGKILL ({error})"),
+    };
+    warn(&format!(
+        "warning: MCP app pid {} on port {port} did not exit within {within:?} of SIGINT, {action}",
+        child.id()
+    ));
+    child.wait()
 }
 
 /// Sends `signal` to the whole process group the app started, which has the app's pid as its id.
@@ -819,11 +843,45 @@ mod tests {
 
     use super::{
         app_command, authority_is_only_for, check_revision, check_virtual_display, display_number,
-        probe_build_version, probe_command, refuse_stale_binary, App, AppConfig, LaunchError,
+        probe_build_version, probe_command, refuse_stale_binary, wait_or_kill, App, AppConfig,
+        LaunchError,
     };
     use std::os::unix::fs::PermissionsExt;
     use std::path::{Path, PathBuf};
+    use std::process::Command;
     use std::time::Duration;
+
+    /// Given a child still running at the deadline, when teardown kills it,
+    /// then the warning names the process and port and the child is reaped.
+    #[test]
+    fn a_forced_kill_warns_which_instance_missed_the_deadline() {
+        use std::os::unix::process::ExitStatusExt;
+
+        let child = Command::new("sleep").arg("30").spawn().unwrap();
+        let pid = child.id();
+        let mut warning = String::new();
+        let status =
+            wait_or_kill(child, 4321, Duration::ZERO, |text| warning.push_str(text)).unwrap();
+
+        assert_eq!(status.signal(), Some(9));
+        assert!(warning.contains(&format!("pid {pid}")), "{warning}");
+        assert!(warning.contains("port 4321"), "{warning}");
+        assert!(warning.contains("SIGKILL"), "{warning}");
+    }
+
+    /// Given an app that already exited, when the wait ends at the deadline,
+    /// then cleanup needs no warning or forced kill.
+    #[test]
+    fn an_app_that_exited_before_the_last_poll_gets_no_warning() {
+        let mut child = Command::new("true").spawn().unwrap();
+        assert!(child.wait().unwrap().success());
+
+        assert!(
+            wait_or_kill(child, 4321, Duration::ZERO, |text| panic!("{text}"))
+                .unwrap()
+                .success()
+        );
+    }
 
     /// A stand-in for the app binary: a script that runs `body` when started.
     fn fake_binary(dir: &Path, body: &str) -> PathBuf {

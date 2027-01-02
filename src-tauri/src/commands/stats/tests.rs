@@ -1,5 +1,5 @@
-use chrono::{TimeZone, Utc};
 use domain::competition_calendar::{CalendarMetadata, DivisionIdentity, SeasonCalendar};
+use domain::date::Day;
 use domain::league::{FixtureCompetition, League, StandingEntry};
 use domain::manager::Manager;
 use domain::player::{Player, PlayerAttributes, PlayerSeasonStats, Position};
@@ -53,7 +53,7 @@ fn make_player(id: &str, team_id: &str, natural_position: Position) -> Player {
 }
 
 fn make_game(players: Vec<Player>) -> Game {
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 7, 1, 0, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2025, 7, 1).unwrap().midnight());
     let mut manager = Manager::new(
         "mgr-1".to_string(),
         "Alex".to_string(),
@@ -110,8 +110,8 @@ fn league(id: &str, team_ids: &[&str]) -> League {
 }
 
 fn sample_stats_state() -> StatsState {
-    StatsState {
-        player_matches: vec![
+    StatsState::from_records(
+        vec![
             PlayerMatchStatsRecord {
                 fixture_id: "fixture-older".to_string(),
                 season: 2025,
@@ -194,14 +194,14 @@ fn sample_stats_state() -> StatsState {
                 rating: 7.0,
             },
         ],
-        team_matches: vec![],
-    }
+        vec![],
+    )
 }
 
 fn sample_team_stats_state() -> StatsState {
-    StatsState {
-        player_matches: vec![],
-        team_matches: vec![
+    StatsState::from_records(
+        vec![],
+        vec![
             TeamMatchStatsRecord {
                 fixture_id: "fixture-1".to_string(),
                 season: 2025,
@@ -249,7 +249,7 @@ fn sample_team_stats_state() -> StatsState {
                 red_cards: 0,
             },
         ],
-    }
+    )
 }
 
 #[test]
@@ -272,6 +272,7 @@ fn get_player_stats_overview_aggregates_history_and_uses_exact_position_cohorts(
         tackles_won: 1,
         interceptions: 0,
         fouls_committed: 1,
+        last_club_id: None,
     };
     let peer_a = make_player("player-2", "team-1", Position::Striker);
     let peer_b = make_player("player-3", "team-1", Position::Striker);
@@ -279,8 +280,8 @@ fn get_player_stats_overview_aggregates_history_and_uses_exact_position_cohorts(
 
     let state = StateManager::new();
     state.set_game(make_game(vec![player, peer_a, peer_b, broad_bucket_peer]));
-    state.set_stats_state(StatsState {
-        player_matches: vec![
+    state.set_stats_state(StatsState::from_records(
+        vec![
             PlayerMatchStatsRecord {
                 fixture_id: "fixture-a".to_string(),
                 season: 2025,
@@ -498,8 +499,8 @@ fn get_player_stats_overview_aggregates_history_and_uses_exact_position_cohorts(
                 rating: 7.4,
             },
         ],
-        team_matches: vec![],
-    });
+        vec![],
+    ));
 
     let overview = get_player_stats_overview_internal(&state, "player-1").unwrap();
 
@@ -533,6 +534,7 @@ fn get_player_stats_overview_falls_back_to_current_season_totals_for_legacy_save
         tackles_won: 9,
         interceptions: 6,
         fouls_committed: 5,
+        last_club_id: None,
     };
     let mut peer_a = make_player("player-2", "team-1", Position::Striker);
     peer_a.stats = PlayerSeasonStats {
@@ -552,6 +554,7 @@ fn get_player_stats_overview_falls_back_to_current_season_totals_for_legacy_save
         tackles_won: 6,
         interceptions: 4,
         fouls_committed: 3,
+        last_club_id: None,
     };
     let mut peer_b = make_player("player-3", "team-1", Position::Striker);
     peer_b.stats = PlayerSeasonStats {
@@ -571,6 +574,7 @@ fn get_player_stats_overview_falls_back_to_current_season_totals_for_legacy_save
         tackles_won: 7,
         interceptions: 5,
         fouls_committed: 4,
+        last_club_id: None,
     };
 
     let state = StateManager::new();
@@ -604,19 +608,18 @@ fn get_player_match_history_returns_latest_matches_first_with_limit() {
 #[test]
 fn match_history_flags_which_ratings_exist() {
     let state = StateManager::new();
-    let mut stats = sample_stats_state();
-    for record in stats
-        .player_matches
-        .iter_mut()
-        .filter(|r| r.player_id == "player-1")
-    {
+    let mut players = sample_stats_state()
+        .player_matches()
+        .map(|r| r.into_owned())
+        .collect::<Vec<_>>();
+    for record in players.iter_mut().filter(|r| r.player_id == "player-1") {
         record.rating = if record.fixture_id == "fixture-latest" {
             0.0
         } else {
             7.2
         };
     }
-    state.set_stats_state(stats);
+    state.set_stats_state(StatsState::from_records(players, vec![]));
 
     let history = get_player_match_history_internal(&state, "player-1", Some(10)).unwrap();
 
@@ -1037,10 +1040,7 @@ fn a_friendly_is_not_part_of_the_advanced_totals() {
     let mut league = history_record("league", FixtureCompetition::League, 10);
     league.passes_completed = 40;
     league.passes_attempted = 50;
-    state.set_stats_state(StatsState {
-        player_matches: vec![friendly, league],
-        team_matches: vec![],
-    });
+    state.set_stats_state(StatsState::from_records(vec![friendly, league], vec![]));
 
     let overview = get_player_stats_overview_internal(&state, "player-1").unwrap();
 

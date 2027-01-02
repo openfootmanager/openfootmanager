@@ -5,9 +5,9 @@
 //!
 //! `cargo test --release -p season-harness --test measure_every_match -- --ignored --nocapture`
 //!
-//! The shipped world is 440 clubs. A season is measured twice, once as a new career plays it
-//! (only the player's competitions go through the engine; the rest are settled by scoreline) and
-//! once with every competition active, so the difference is the price of making every match real.
+//! The shipped world is 440 clubs. A season is measured twice, once following what a new career
+//! follows and once following everything. Every match is played in both (#806), so the difference is
+//! the price of the extra news. Before #806 it was the price of making every match real.
 
 use std::time::{Duration, Instant};
 
@@ -117,11 +117,9 @@ struct SeasonTimer {
     last: Option<Instant>,
     club_fixtures: usize,
     with_report: usize,
-    /// Settled by scoreline during the career, which is what a dormant competition does today.
-    without_report_during_career: usize,
-    /// Dated before the career began: the world builder's catch-up, which the same way settles
-    /// by scoreline.
-    without_report_before_career: usize,
+    /// Settled without a match: none is, since every match is played, those from before the career
+    /// too (#806, #807).
+    without_report: usize,
     national_fixtures: usize,
 }
 
@@ -137,9 +135,7 @@ impl SeasonObserver for SeasonTimer {
         let before = self.last.unwrap_or(now);
         self.started.get_or_insert(before);
         // The driver has already moved the clock on, so the day just played is yesterday.
-        let today = (game.clock.current_date - chrono::Duration::days(1))
-            .format("%Y-%m-%d")
-            .to_string();
+        let today = game.clock.today().add_days(-1).to_iso();
         let matches_played = game
             .competitions
             .iter()
@@ -155,7 +151,6 @@ impl SeasonObserver for SeasonTimer {
     }
 
     fn on_before_rollover(&mut self, game: &Game, _season: u32) {
-        let began = game.clock.start_date.format("%Y-%m-%d").to_string();
         for competition in &game.competitions {
             let completed = competition
                 .fixtures
@@ -171,10 +166,10 @@ impl SeasonObserver for SeasonTimer {
                     .result
                     .as_ref()
                     .is_some_and(|result| result.report.is_some());
-                match (has_report, fixture.date.as_str() < began.as_str()) {
-                    (true, _) => self.with_report += 1,
-                    (false, true) => self.without_report_before_career += 1,
-                    (false, false) => self.without_report_during_career += 1,
+                if has_report {
+                    self.with_report += 1;
+                } else {
+                    self.without_report += 1;
                 }
             }
         }
@@ -206,12 +201,11 @@ fn report(label: &str, timer: &SeasonTimer, total: Duration) {
         .max_by_key(|day| day.took)
         .expect("a season has days");
     eprintln!(
-        "P1 {label}: season in {total:.1?} over {} days; club fixtures {} ({} with a match report, {} settled by scoreline during the career, {} before it by the world builder's catch-up); national-team fixtures {}",
+        "P1 {label}: season in {total:.1?} over {} days; club fixtures {} ({} with a match report, {} without one); national-team fixtures {}",
         timer.days.len(),
         timer.club_fixtures,
         timer.with_report,
-        timer.without_report_during_career,
-        timer.without_report_before_career,
+        timer.without_report,
         timer.national_fixtures
     );
     eprintln!(
@@ -226,7 +220,7 @@ fn report(label: &str, timer: &SeasonTimer, total: Duration) {
 }
 
 /// Given the shipped world,
-/// When a season is played as a new career plays it, and again with every competition active,
+/// When a season is played as a new career plays it, and again with every competition followed,
 /// Then the fixtures per season, the season's time, the busiest matchday's time, and what playing
 ///      N pre-career history seasons at world build would cost are reported.
 #[test]

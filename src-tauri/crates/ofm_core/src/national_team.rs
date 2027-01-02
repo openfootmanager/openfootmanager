@@ -11,10 +11,12 @@ pub(crate) use calendar::{
     published_tournament_fixtures, settle_drawn_tournaments, settle_for_replay, settle_friendlies,
     settle_retained_calendar, settle_tournaments,
 };
+mod strength;
+pub(crate) use strength::{called_up, nation_strength};
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Datelike, Utc};
+use domain::date::Day;
 use domain::league::{FixtureStatus, GoalEvent, MatchResult};
 use domain::national_team::NationalTeam;
 use domain::player::Player;
@@ -25,15 +27,11 @@ use crate::game::Game;
 /// Synthetic competition id used to tag national-team friendly fixtures.
 pub const INTERNATIONAL_FRIENDLY_COMPETITION_ID: &str = "international-friendlies";
 
-/// Shape a national XI is picked against. National teams carry no tactics of their own,
-/// so they line up in the same default a new club does (`Team::new`).
-const NATIONAL_TEAM_FORMATION: &str = "4-4-2";
-
 /// International break dates for a season. FIFA-style: autumn windows in
 /// September, October and November, then spring windows in March and June of
 /// the following calendar year. `season_start` is the club season's start
 /// (around August), so all five windows fall within the season.
-pub fn international_window_dates(season_start: DateTime<Utc>) -> Vec<String> {
+pub fn international_window_dates(season_start: Day) -> Vec<String> {
     let start_year = season_start.year();
     let windows = [
         (start_year, 9, 9),
@@ -44,10 +42,7 @@ pub fn international_window_dates(season_start: DateTime<Utc>) -> Vec<String> {
     ];
     windows
         .iter()
-        .filter_map(|(year, month, day)| {
-            chrono::NaiveDate::from_ymd_opt(*year, *month, *day)
-                .map(|date| date.format("%Y-%m-%d").to_string())
-        })
+        .filter_map(|(year, month, day)| Day::from_ymd(*year, *month, *day).map(Day::to_iso))
         .collect()
 }
 
@@ -64,12 +59,10 @@ pub const INTERNATIONAL_WINDOW_SPAN_DAYS: i64 = 5;
 pub fn international_window_span_dates(window_dates: &[String]) -> Vec<String> {
     window_dates
         .iter()
-        .filter_map(|date| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok())
+        .filter_map(|date| Day::parse_lenient(date))
         .flat_map(|date| {
-            (0..INTERNATIONAL_WINDOW_SPAN_DAYS).filter_map(move |offset| {
-                date.checked_add_signed(chrono::Duration::days(offset))
-                    .map(|day| day.format("%Y-%m-%d").to_string())
-            })
+            (0..INTERNATIONAL_WINDOW_SPAN_DAYS)
+                .filter_map(move |offset| date.checked_add_days(offset).map(Day::to_iso))
         })
         .collect()
 }
@@ -79,9 +72,9 @@ pub fn international_window_span_dates(window_dates: &[String]) -> Vec<String> {
 /// is (or is about to be) played on them. The one definition, shared by world creation and the
 /// season rollover.
 pub fn international_blackout_dates(
-    season_start: DateTime<Utc>,
+    season_start: Day,
     qualifying_in_progress: bool,
-) -> std::collections::BTreeSet<chrono::NaiveDate> {
+) -> std::collections::BTreeSet<Day> {
     let window_dates = international_window_dates(season_start);
     let blocks = qualifying_in_progress
         || crate::world_cup::season_leads_into_world_cup(season_start)
@@ -93,18 +86,19 @@ pub fn international_blackout_dates(
     };
     dates
         .iter()
-        .filter_map(|date| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok())
+        .filter_map(|date| Day::parse_lenient(date))
         .collect()
+}
+
+fn finals_days(first: Day, last: Day) -> impl Iterator<Item = Day> {
+    (0..=last.days_since(first)).map(move |offset| first.add_days(offset))
 }
 
 /// Dates club football keeps clear of from the season before `today` to the season of the last
 /// fixture any competition holds: a calendar already generated for next season, or the one after,
 /// has its windows kept clear as much as this season's. National-team qualifying widens each
 /// window to its whole block.
-pub fn international_blackout_around(
-    game: &Game,
-    today: chrono::NaiveDate,
-) -> std::collections::BTreeSet<chrono::NaiveDate> {
+pub fn international_blackout_around(game: &Game, today: Day) -> std::collections::BTreeSet<Day> {
     let competitions = &game.competitions;
     let qualifying = competitions
         .iter()
@@ -117,29 +111,17 @@ pub fn international_blackout_around(
         .unwrap_or(today.year())
         .max(today.year());
     let mut blackout: std::collections::BTreeSet<_> = (today.year() - 1..=last_fixture_year)
-        .filter_map(|year| chrono::NaiveDate::from_ymd_opt(year, 7, 1))
-        .filter_map(|start| start.and_hms_opt(0, 0, 0))
-        .flat_map(|start| {
-            international_blackout_dates(
-                DateTime::from_naive_utc_and_offset(start, Utc),
-                qualifying,
-            )
-        })
+        .filter_map(|year| Day::from_ymd(year, 7, 1))
+        .flat_map(|start| international_blackout_dates(start, qualifying))
         .collect();
     for (first, last) in competitions
         .iter()
         .filter_map(crate::world_cup::finals_period)
     {
-        for offset in 0..=(last - first).num_days() {
-            if let Some(date) = first.checked_add_signed(chrono::Duration::days(offset)) {
-                blackout.insert(date);
-            }
-        }
+        blackout.extend(finals_days(first, last));
     }
-    let rest = crate::calendar_booking::MIN_GAP_DAYS - 1;
-    let horizon = today
-        .checked_sub_days(chrono::Days::new(rest as u64))
-        .unwrap_or(today);
+    let rest = crate::calendar_booking::CONFLICT_RADIUS_DAYS;
+    let horizon = crate::calendar_booking::first_conflicting_day(today);
     for fixture in game
         .national_teams
         .iter()
@@ -151,11 +133,11 @@ pub fn international_blackout_around(
                 .flat_map(|c| &c.fixtures),
         )
     {
-        if let Ok(date) = chrono::NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d")
+        if let Some(date) = Day::parse_lenient(&fixture.date)
             && date >= horizon
         {
             for offset in -rest..=rest {
-                if let Some(day) = date.checked_add_signed(chrono::Duration::days(offset)) {
+                if let Some(day) = date.checked_add_days(offset) {
                     blackout.insert(day);
                 }
             }
@@ -180,7 +162,7 @@ pub fn schedule_national_team_friendlies(
 /// Simulate every national-team fixture due on `today`, applying full carry-back
 /// to the called-up club players. Returns the number of fixtures simulated.
 pub fn process_national_team_fixtures_due(game: &mut Game, today: &str) -> usize {
-    if let Ok(day) = chrono::NaiveDate::parse_from_str(today, "%Y-%m-%d") {
+    if let Some(day) = Day::parse_lenient(today) {
         settle_for_replay(game, day);
     }
     let due: Vec<(usize, usize)> = game
@@ -223,6 +205,7 @@ pub fn process_national_team_fixtures_due(game: &mut Game, today: &str) -> usize
             home_penalties: None,
             away_penalties: None,
             expected_points: None,
+            unplayed: None,
         });
         game.world_history.apply_national_result(
             &crate::world_cup::nation_code_of_national_team(&home_id),
@@ -249,8 +232,8 @@ pub fn play_national_match(
         squad_positions_of(game, home_national_team_id, away_national_team_id);
     let home_xi = match_day_xi(&game.players, &home_squad);
     let away_xi = match_day_xi(&game.players, &away_squad);
-    let home_strength = squad_strength(&game.players, &home_xi);
-    let away_strength = squad_strength(&game.players, &away_xi);
+    let home_strength = xi_strength(&game.players, &home_xi);
+    let away_strength = xi_strength(&game.players, &away_xi);
     let (home_goals, away_goals) = simulate_scoreline(home_strength, away_strength, rng);
 
     let home_scorers = simulate_goal_scorers(&game.players, &home_squad, home_goals, rng);
@@ -295,36 +278,27 @@ fn squad_positions_of(
     )
 }
 
-/// The best XI of a squad, one per formation slot, as positions in `players`: a flat `ovr`
-/// ranking could field three goalkeepers and no defender. Picked the way club first-choice XIs are.
+/// The XI a squad fields ([`strength::fielded_eleven`]), as positions in `players`.
 fn match_day_xi(players: &[Player], squad_positions: &[usize]) -> Vec<usize> {
     let squad: Vec<&Player> = squad_positions.iter().map(|&p| &players[p]).collect();
     let position_of: HashMap<&str, usize> = squad_positions
         .iter()
         .map(|&p| (players[p].id.as_str(), p))
         .collect();
-    crate::turn::squad::first_choice_eleven(&squad, NATIONAL_TEAM_FORMATION)
+    strength::fielded_eleven(&squad)
         .into_iter()
         .filter_map(|player| position_of.get(player.id.as_str()).copied())
         .collect()
 }
 
-/// Average OVR of a squad's best XI (positions in `players`); used as match strength.
-fn squad_strength(players: &[Player], xi: &[usize]) -> f64 {
-    if xi.is_empty() {
-        return 50.0;
-    }
-    let total: u32 = xi.iter().map(|&p| players[p].ovr as u32).sum();
-    total as f64 / xi.len() as f64
+/// The strength a match is played at by an XI given as positions in `players`.
+fn xi_strength(players: &[Player], xi: &[usize]) -> f64 {
+    let eleven: Vec<&Player> = xi.iter().map(|&p| &players[p]).collect();
+    strength::eleven_strength(&eleven)
 }
 
-/// Derive a scoreline from the two sides' strengths. Shared with the tiered
-/// (dormant-league) simulation, which resolves matches by scoreline only.
-pub(crate) fn simulate_scoreline(
-    home_strength: f64,
-    away_strength: f64,
-    rng: &mut impl Rng,
-) -> (u8, u8) {
+/// Derive a scoreline from the two sides' strengths.
+fn simulate_scoreline(home_strength: f64, away_strength: f64, rng: &mut impl Rng) -> (u8, u8) {
     let edge = (home_strength - away_strength) / 10.0;
     let home_xg = (1.3 + 0.25 * edge).clamp(0.2, 4.0);
     let away_xg = (1.1 - 0.25 * edge).clamp(0.2, 4.0);
@@ -348,11 +322,7 @@ pub(crate) fn simulate_extra_time(
 /// A penalty shootout decided from squad strength: five kicks each, then sudden
 /// death until one side leads after equal kicks. Returns `(home, away)` — never
 /// a tie.
-pub(crate) fn simulate_shootout(
-    home_strength: f64,
-    away_strength: f64,
-    rng: &mut impl Rng,
-) -> (u8, u8) {
+fn simulate_shootout(home_strength: f64, away_strength: f64, rng: &mut impl Rng) -> (u8, u8) {
     // Conversion rates nudged a little by the strength edge around a ~0.75 base.
     let edge = (home_strength - away_strength) / 100.0;
     let home_rate = (0.75 + edge).clamp(0.55, 0.92);
@@ -399,8 +369,8 @@ pub fn play_national_knockout_match(
         squad_positions_of(game, home_national_team_id, away_national_team_id);
     let home_xi = match_day_xi(&game.players, &home_squad);
     let away_xi = match_day_xi(&game.players, &away_squad);
-    let home_strength = squad_strength(&game.players, &home_xi);
-    let away_strength = squad_strength(&game.players, &away_xi);
+    let home_strength = xi_strength(&game.players, &home_xi);
+    let away_strength = xi_strength(&game.players, &away_xi);
 
     let (mut home_goals, mut away_goals) = simulate_scoreline(home_strength, away_strength, rng);
     if home_goals == away_goals {
@@ -522,7 +492,8 @@ fn shuffle(items: &mut [usize], rng: &mut impl Rng) {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::TimeZone;
+    use crate::test_support::{natural_eleven, rated_player};
+
     use domain::league::{Fixture, FixtureCompetition};
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position};
@@ -534,7 +505,7 @@ mod tests {
     #[test]
     fn an_active_world_cup_reserves_its_tournament_dates() {
         let mut game = empty_game();
-        let kickoff = Utc.with_ymd_and_hms(2026, 6, 20, 0, 0, 0).unwrap();
+        let kickoff = Day::from_ymd(2026, 6, 20).unwrap().midnight();
         crate::world_cup::schedule_world_cup(&mut game, kickoff, &crate::world_cup::FORMAT_48);
         let cup = game
             .competitions
@@ -544,21 +515,21 @@ mod tests {
         let mut dates: Vec<_> = cup
             .fixtures
             .iter()
-            .map(|f| chrono::NaiveDate::parse_from_str(&f.date, "%Y-%m-%d").unwrap())
+            .map(|f| Day::parse_lenient(&f.date).unwrap())
             .collect();
         dates.sort();
         let first = *dates.first().expect("the finals have fixtures");
         let last = *dates.last().unwrap();
         assert!(last > first);
-        let blackout = international_blackout_around(&game, kickoff.date_naive());
+        let blackout = international_blackout_around(&game, kickoff.day());
         // A 48-team finals has five knockout rounds; with the configured gaps and
         // four ties per day, the final lands 19 days after the last group game.
-        let final_day = last + chrono::Duration::days(19);
-        for day in 0..=(final_day - first).num_days() {
-            let date = first + chrono::Duration::days(day);
+        let final_day = last.add_days(19);
+        for day in 0..=final_day.days_since(first) {
+            let date = first.add_days(day);
             assert!(
                 blackout.contains(&date),
-                "World Cup date {date} is not reserved"
+                "World Cup date {date:?} is not reserved"
             );
         }
     }
@@ -624,7 +595,7 @@ mod tests {
     }
 
     fn empty_game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 9, 9, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 9, 9).unwrap().noon());
         let manager = Manager::new(
             "mgr".to_string(),
             "Alex".to_string(),
@@ -681,6 +652,90 @@ mod tests {
         assert_eq!(keepers_in_xi, vec!["gk-best"]);
     }
 
+    /// Eleven strikers rated `rating`, named `{prefix}0..10`.
+    fn eleven_strikers(prefix: &str, rating: u8) -> Vec<Player> {
+        (0..11)
+            .map(|n| rated_player(&format!("{prefix}{n}"), "none", Position::Forward, rating))
+            .collect()
+    }
+
+    /// The strength of the side a nation with `players` fields.
+    fn fielded_strength(players: &[Player]) -> f64 {
+        let squad: Vec<usize> = (0..players.len()).collect();
+        xi_strength(players, &match_day_xi(players, &squad))
+    }
+
+    /// Given a natural eleven and eleven strikers, all rated 80
+    /// When each side's match strength is worked out
+    /// Then the strikers are weaker: each player is rated in the slot he plays
+    #[test]
+    fn a_side_out_of_position_is_weaker_than_one_in_position() {
+        let in_position = fielded_strength(&natural_eleven("xi", "none", 80));
+        let out_of_position = fielded_strength(&eleven_strikers("st", 80));
+
+        assert!(
+            out_of_position < in_position,
+            "{out_of_position} against {in_position}"
+        );
+    }
+
+    /// Given a squad picked from a nation's players
+    /// When its match strength and the nation's strength at the World Cup draw are worked out
+    /// Then they are the same number
+    #[test]
+    fn a_nation_plays_at_the_strength_it_is_seeded_at() {
+        let mut players = natural_eleven("xi", "none", 75);
+        players.extend(eleven_strikers("st", 82));
+        let pool: Vec<&Player> = players.iter().collect();
+
+        assert_eq!(fielded_strength(&players), nation_strength(&pool));
+    }
+
+    /// The goals a nation with a natural eleven rated `rating` scores and concedes at home to a
+    /// nation with nobody, over `matches` matches. Nobody is named as a scorer for the empty side.
+    fn goals_against_a_nation_with_nobody(rating: u8, matches: u32) -> (u32, u32) {
+        let mut game = empty_game();
+        game.players = natural_eleven("home", "none", rating);
+        let squad: Vec<String> = game.players.iter().map(|p| p.id.clone()).collect();
+        let squad: Vec<&str> = squad.iter().map(String::as_str).collect();
+        game.national_teams = vec![
+            make_national_team("nt-home", "ENG", &squad),
+            make_national_team("nt-nobody", "FR", &[]),
+        ];
+        let mut rng = StdRng::seed_from_u64(11);
+        let (mut scored, mut conceded) = (0, 0);
+        for _ in 0..matches {
+            let (home, away, _, away_scorers) =
+                play_national_match(&mut game, "nt-home", "nt-nobody", &mut rng);
+            assert!(away_scorers.is_empty());
+            scored += u32::from(home);
+            conceded += u32::from(away);
+        }
+        (scored, conceded)
+    }
+
+    /// Given a side rated 90 at home to a nation with nobody
+    /// When they meet 400 times
+    /// Then it wins by an ordinary score: between two and four goals a match, and under half a goal
+    ///      against
+    #[test]
+    fn a_strong_side_beats_a_nation_with_nobody_by_an_ordinary_score() {
+        let (scored, conceded) = goals_against_a_nation_with_nobody(90, 400);
+
+        assert!((800..=1600).contains(&scored), "{scored} scored in 400");
+        assert!(conceded < 200, "{conceded} conceded in 400");
+    }
+
+    /// Given a side rated 30 at home to a nation with nobody
+    /// When they meet 400 times
+    /// Then it scores more than it concedes: an empty nation is weaker than any side with players
+    #[test]
+    fn the_weakest_side_outscores_a_nation_with_nobody() {
+        let (scored, conceded) = goals_against_a_nation_with_nobody(30, 400);
+
+        assert!(scored > conceded, "{scored} scored, {conceded} conceded");
+    }
+
     /// Given two nations whose squads list players out of world order and name one player who is
     /// not in the world, When their positions are resolved, Then each squad keeps its own order
     /// and the unknown id is skipped.
@@ -702,9 +757,19 @@ mod tests {
         assert_eq!(away, vec![2, 1]);
     }
 
+    /// Given a window at the calendar limit, when expanded, then only representable days remain.
+    #[test]
+    fn an_international_window_stops_at_the_last_day() {
+        let last = Day::MAX.to_iso();
+        assert_eq!(
+            international_window_span_dates(std::slice::from_ref(&last)),
+            vec![last]
+        );
+    }
+
     #[test]
     fn international_window_dates_are_five_in_season_order() {
-        let season_start = Utc.with_ymd_and_hms(2026, 8, 1, 0, 0, 0).unwrap();
+        let season_start = Day::from_ymd(2026, 8, 1).unwrap();
         let dates = international_window_dates(season_start);
 
         assert_eq!(dates.len(), 5);
@@ -728,7 +793,7 @@ mod tests {
     #[test]
     fn national_blackouts_skip_history_before_the_rest_horizon() {
         let mut game = empty_game();
-        game.clock.current_date = Utc.with_ymd_and_hms(2031, 6, 11, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2031, 6, 11).unwrap().noon();
         let mut team = make_national_team("nt-eng", "ENG", &["p1"]);
         for (id, date) in [
             ("old", "2020-01-01"),
@@ -748,14 +813,14 @@ mod tests {
             });
         }
         game.national_teams.push(team);
-        let blackout = international_blackout_around(&game, game.clock.current_date.date_naive());
-        assert!(blackout.contains(&chrono::NaiveDate::from_ymd_opt(2031, 6, 11).unwrap()));
+        let blackout = international_blackout_around(&game, game.clock.today());
+        assert!(blackout.contains(&Day::from_ymd(2031, 6, 11).unwrap()));
         assert!(
-            !blackout.contains(&chrono::NaiveDate::from_ymd_opt(2020, 1, 1).unwrap()),
+            !blackout.contains(&Day::from_ymd(2020, 1, 1).unwrap()),
             "old history must not enlarge the blackout"
         );
         assert!(
-            !blackout.contains(&chrono::NaiveDate::from_ymd_opt(2031, 6, 6).unwrap()),
+            !blackout.contains(&Day::from_ymd(2031, 6, 6).unwrap()),
             "a fixture before the cutoff contributes no blackout dates"
         );
         assert_eq!(game.national_teams[0].fixtures.len(), 3);

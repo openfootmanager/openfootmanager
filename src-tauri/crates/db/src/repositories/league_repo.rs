@@ -87,7 +87,8 @@ pub fn upsert_league(conn: &Connection, league: &League) -> Result<(), String> {
                     transfer.from_team_id,
                     transfer.to_team_id,
                     transfer.player_id,
-                    transfer.fee,
+                    i64::try_from(transfer.fee)
+                        .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?,
                 ],
             )
             .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
@@ -246,7 +247,11 @@ pub fn load_league(conn: &Connection) -> Result<Option<League>, String> {
                 from_team_id: row.get(1)?,
                 to_team_id: row.get(2)?,
                 player_id: row.get(3)?,
-                fee: row.get(4)?,
+                fee: {
+                    let fee: i64 = row.get(4)?;
+                    u64::try_from(fee)
+                        .map_err(|_| rusqlite::Error::IntegralValueOutOfRange(4, fee))?
+                },
             })
         })
         .map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())?;
@@ -434,6 +439,7 @@ mod tests {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -595,6 +601,56 @@ mod tests {
         assert_eq!(loaded.transfer_log[0].from_team_id, "team-001");
         assert_eq!(loaded.transfer_log[0].to_team_id, "team-002");
         assert_eq!(loaded.transfer_log[0].fee, 1_250_000);
+    }
+
+    /// Given a transfer at the highest fee SQLite's signed integer holds,
+    /// when the league is saved and loaded, then the fee is the same.
+    #[test]
+    fn the_highest_fee_a_save_can_hold_comes_back_whole() {
+        let db = test_db();
+        let mut league = sample_league();
+        league.transfer_log[0].fee = i64::MAX as u64;
+
+        upsert_league(db.conn(), &league).unwrap();
+
+        let loaded = load_league(db.conn()).unwrap().unwrap();
+        assert_eq!(loaded.transfer_log[0].fee, i64::MAX as u64);
+    }
+
+    /// Given a saved league and a fee one above what SQLite's signed integer holds,
+    /// when the league is saved again, then the save fails and the saved league stays as it was.
+    #[test]
+    fn a_fee_too_high_for_a_save_leaves_the_saved_league_alone() {
+        let db = test_db();
+        let mut league = sample_league();
+        upsert_league(db.conn(), &league).unwrap();
+        league.season = 2027;
+        league.transfer_log[0].fee = i64::MAX as u64 + 1;
+
+        assert_eq!(
+            upsert_league(db.conn(), &league),
+            Err(GAME_PERSISTENCE_WRITE_ERROR.to_string())
+        );
+
+        let loaded = load_league(db.conn()).unwrap().unwrap();
+        assert_eq!(loaded.season, 2026);
+        assert_eq!(loaded.transfer_log[0].fee, 1_250_000);
+    }
+
+    /// Given a save whose stored fee is negative,
+    /// when the league is loaded, then the load fails instead of reading a huge fee.
+    #[test]
+    fn a_negative_fee_in_a_save_is_not_read_as_a_huge_one() {
+        let db = test_db();
+        upsert_league(db.conn(), &sample_league()).unwrap();
+        db.conn()
+            .execute("UPDATE transfer_log SET fee = -1", [])
+            .unwrap();
+
+        assert_eq!(
+            load_league(db.conn()).unwrap_err(),
+            GAME_PERSISTENCE_LOAD_ERROR
+        );
     }
 
     #[test]

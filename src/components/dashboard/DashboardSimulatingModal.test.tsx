@@ -4,12 +4,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { i18nReady } from "../../i18n";
 import { formatDateShort } from "../../lib/dateFormatting";
 import type { GameStateData, MessageData } from "../../store/gameStore";
-import {
-  type AdvanceRecap,
-  buildAdvanceRecap,
-  type DigestEntry,
-  type RecapMatch,
-} from "./advanceRecap";
+import type { AdvanceMatchResult } from "../../store/generated/AdvanceMatchResult";
+import { type AdvanceRecap, buildAdvanceRecap, type DigestEntry } from "./advanceRecap";
 import DashboardSimulatingModal from "./DashboardSimulatingModal";
 
 // jsdom has no scrollIntoView; the modal auto-scrolls the feed on new entries.
@@ -25,6 +21,7 @@ vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, params?: Record<string, string | number>) => {
       if (key === "match.shootout.shootoutScore") return `Penalties: ${params?.h} - ${params?.a}`;
+      if (key === "dashboard.digestNoMatch") return `Days without a match: ${params?.days}`;
       return key;
     },
     i18n: { language: game.language },
@@ -45,7 +42,7 @@ function recapWith(overrides: Partial<AdvanceRecap> = {}): AdvanceRecap {
   };
 }
 
-function match(overrides: Partial<RecapMatch> = {}): RecapMatch {
+function match(overrides: Partial<AdvanceMatchResult> = {}): AdvanceMatchResult {
   return {
     date: "2026-07-10",
     competition: "World Cup 2026",
@@ -54,12 +51,15 @@ function match(overrides: Partial<RecapMatch> = {}): RecapMatch {
     away_team: "France",
     home_goals: 1,
     away_goals: 1,
+    home_penalties: null,
+    away_penalties: null,
     involves_user: false,
+    user_result: null,
     ...overrides,
   };
 }
 
-function entryWith(matches: RecapMatch[]): DigestEntry {
+function entryWith(matches: AdvanceMatchResult[]): DigestEntry {
   return { date: "2026-07-10", recap: recapWith({ matches }) };
 }
 
@@ -169,10 +169,10 @@ describe("DashboardSimulatingModal result badge", () => {
     ["win", "common.formResult.W", "match.victory", "text-positive"],
     ["draw", "common.formResult.D", "match.draw", "text-fg-muted"],
     ["loss", "common.formResult.L", "match.defeat", "text-danger"],
-  ] as const)("badges a %s with the form letter and word", (userResult, letter, word, tone) => {
+  ] as const)("badges a %s with the form letter and word", (user_result, letter, word, tone) => {
     render(
       <DashboardSimulatingModal
-        digestEntries={[entryWith([match({ involves_user: true, userResult })])]}
+        digestEntries={[entryWith([match({ involves_user: true, user_result })])]}
       />,
     );
 
@@ -180,6 +180,34 @@ describe("DashboardSimulatingModal result badge", () => {
     expect(badge).toHaveTextContent(word);
     expect(badge?.className).toContain(tone);
     expect(badge?.className).not.toMatch(/(?:bg|text)-(?:red|gray|primary)-\d/);
+  });
+
+  /**
+   * Given a cup tie of the club, drawn 1-1 and won 5-4 on penalties, as the advance sends it
+   * When the recap of the advance is built and drawn
+   * Then the tie is badged as won, beside its shootout score, and not as drawn
+   */
+  it("badges a tie won on penalties as a win", () => {
+    const club = { team_id: "team-1" } as GameStateData["manager"];
+    const tie = match({
+      home_team: "User FC",
+      home_penalties: 5,
+      away_penalties: 4,
+      involves_user: true,
+      user_result: "win",
+    });
+    const career = {
+      clock: { current_date: "2026-07-11T00:00:00Z" },
+      manager: club,
+      teams: [{ id: "team-1", name: "User FC" }],
+      league: null,
+    } as unknown as GameStateData;
+    const recap = buildAdvanceRecap(career, "2026-07-10", [tie]);
+
+    render(<DashboardSimulatingModal digestEntries={[{ date: "2026-07-10", recap }]} />);
+
+    expect(screen.getByText("match.victory")).toBeInTheDocument();
+    expect(screen.queryByText("match.draw")).not.toBeInTheDocument();
   });
 });
 
@@ -230,6 +258,36 @@ describe("DashboardSimulatingModal attention-event stop", () => {
     expect(onResume).toHaveBeenCalledOnce();
 
     fireEvent.click(screen.getByText("dashboard.digestClose"));
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+});
+
+describe("DashboardSimulatingModal skip without a match", () => {
+  /**
+   * Given a skip that ended after some days without a match
+   * When its digest is drawn
+   * Then it says how many days it was told, not that it is match day, and he can skip on or close
+   */
+  it("says how many days passed and offers to skip on", () => {
+    const onSkipOn = vi.fn();
+    const onDismiss = vi.fn();
+    render(
+      <DashboardSimulatingModal
+        digestEntries={[entryWith([])]}
+        stopReason={{ kind: "no_match", days: 47 }}
+        onSkipOn={onSkipOn}
+        onDismiss={onDismiss}
+      />,
+    );
+
+    expect(screen.getByText("Days without a match: 47")).toBeInTheDocument();
+    expect(screen.queryByText("dashboard.digestMatchDay")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "continueMenu.skipToMatchDay" }));
+    expect(onSkipOn).toHaveBeenCalledOnce();
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "dashboard.digestClose" }));
     expect(onDismiss).toHaveBeenCalledOnce();
   });
 });

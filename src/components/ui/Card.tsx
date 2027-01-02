@@ -34,16 +34,24 @@ interface CardHeaderProps {
   children: ReactNode;
   action?: ReactNode;
   className?: string;
+  /** The title's level: one below the heading the card sits under. */
+  headingLevel?: 3 | 4;
 }
 
-export function CardHeader({ children, action, className = "" }: CardHeaderProps) {
+export function CardHeader({
+  children,
+  action,
+  className = "",
+  headingLevel = 3,
+}: CardHeaderProps) {
+  const Heading = `h${headingLevel}` as const;
   return (
     <div
       className={`px-6 py-4 border-b border-line flex items-center justify-between ${className}`}
     >
-      <h3 className="text-heading font-bold font-heading uppercase tracking-label text-fg">
+      <Heading className="text-heading font-bold font-heading uppercase tracking-label text-fg">
         {children}
-      </h3>
+      </Heading>
       {action}
     </div>
   );

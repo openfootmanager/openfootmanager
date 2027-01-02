@@ -2,17 +2,16 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
+import { save } from "@tauri-apps/plugin-dialog";
 
+import type { PackageDiagnostics } from "../services/packageEditorService";
 import WorldEditor from "./WorldEditor";
 import { i18nReady } from "../i18n";
 import { ThemeContext } from "../context/ThemeContext";
 import { emptyMeta, emptyNamesDefinition } from "../components/menu/PackageEditor/helpers";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/plugin-dialog", () => ({
-  open: vi.fn(),
-  save: vi.fn(async () => "/tmp/out.ofm"),
-}));
+vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
 vi.mock("react-i18next", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-i18next")>()),
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
@@ -24,13 +23,26 @@ const diagnostic = { code: "test.finding", file: "world.json", params: {} };
 
 afterEach(() => {
   localStorage.clear();
+  vi.clearAllMocks();
   vi.restoreAllMocks();
 });
 
-function recentProject(validationError?: string) {
+function recentProject({
+  id = "",
+  validationError,
+  validationResult,
+  saved = [],
+}: {
+  id?: string;
+  validationError?: string;
+  validationResult?: PackageDiagnostics;
+  saved?: string[];
+} = {}) {
   localStorage.setItem(recentKey, JSON.stringify([{ path, name: "Old world", openedAt: "old" }]));
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === "list_installed_packages") return [];
+    if (command === "suggest_package_id") return "northshire-mini-league";
+    if (command === "create_world_project") return "/projects/northshire-mini-league";
     // The home lists the recent project from the backend's reading of its folder.
     if (command === "get_worlds_library") {
       return {
@@ -50,7 +62,7 @@ function recentProject(validationError?: string) {
     }
     if (command === "read_package_project") {
       return {
-        meta: { ...emptyMeta(), name: "Old world" },
+        meta: { ...emptyMeta(), id, name: "Old world" },
         confederations: [],
         countries: [],
         teams: [],
@@ -62,11 +74,15 @@ function recentProject(validationError?: string) {
         warnings: [],
       };
     }
-    if (command === "save_package_project") return { saved: [], filesWritten: 0 };
+    if (command === "default_archive_name") return "package.ofm";
+    if (command === "export_teams_csv" || command === "export_players_csv") return;
+    if (command === "save_package_project") return { saved, filesWritten: saved.length };
     if (command === "validate_package_project") {
       if (validationError) throw validationError;
+      if (validationResult) return validationResult;
       return { issues: [diagnostic, diagnostic], warnings: [diagnostic] };
     }
+    if (command === "build_ofm") return undefined;
     throw new Error(`Unexpected command: ${command}`);
   });
 
@@ -79,12 +95,70 @@ function recentProject(validationError?: string) {
   );
 }
 
+/** Given a sample world, when its collections are saved, then the sample
+ * selection reaches creation and the scaffolded manifest stays untouched. */
+it("keeps the new manifest when copying a sample", async () => {
+  const page = recentProject();
+  render(page());
+  fireEvent.click(await screen.findByRole("button", { name: /Northshire Mini League/ }));
+  await screen.findByDisplayValue("northshire-mini-league");
+  fireEvent.click(screen.getByRole("button", { name: "worldEditor.createWorld" }));
+  await screen.findByRole("button", { name: "worldEditor.build" });
+  expect(invoke).toHaveBeenCalledWith("create_world_project", {
+    slug: "northshire-mini-league",
+    meta: expect.objectContaining({ defaultFollowedCompetitions: ["northshire-premier"] }),
+  });
+  const saveCall = vi.mocked(invoke).mock.calls.find(([name]) => name === "save_package_project");
+  expect(saveCall?.[1]).toMatchObject({ request: { teams: expect.any(Array) } });
+  expect(saveCall?.[1]).not.toHaveProperty("request.meta");
+});
+
+/** Given an invalid draft id, when building, then the save dialog receives the backend default. */
+it("uses the checked archive name in the build dialog", async () => {
+  const page = recentProject({ id: "../escape" });
+  vi.mocked(save).mockResolvedValueOnce(null);
+  render(page());
+  fireEvent.click(await screen.findByRole("button", { name: /worldEditor.home.openNamed/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "worldEditor.build" }));
+  await waitFor(() => {
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: "package.ofm" }));
+  });
+  expect(invoke).toHaveBeenCalledWith("default_archive_name", { id: "../escape" });
+});
+
+/** Given an unsafe draft id, when exporting either collection, then the
+ * dialog uses the checked archive stem with the collection suffix. */
+it.each([
+  { section: /worldEditor.sectionTeams/, collection: "teams" },
+  { section: /worldEditor.sectionPlayers/, collection: "players" },
+])("uses the checked archive stem for $collection", async ({ section, collection }) => {
+  const page = recentProject({ id: "../escape" });
+  vi.mocked(save).mockResolvedValueOnce("/chosen.csv");
+  render(page());
+  fireEvent.click(await screen.findByRole("button", { name: /worldEditor.home.openNamed/ }));
+  fireEvent.click(await screen.findByRole("button", { name: section }));
+  fireEvent.click(await screen.findByRole("button", { name: "worldEditor.exportCsv" }));
+  await waitFor(() => {
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultPath: `package-${collection}.csv` }),
+    );
+  });
+  expect(invoke).toHaveBeenCalledWith("default_archive_name", { id: "../escape" });
+  await waitFor(() => {
+    expect(invoke).toHaveBeenCalledWith(`export_${collection}_csv`, {
+      [collection]: [],
+      output: "/chosen.csv",
+    });
+  });
+});
+
 /** Given a project that became unreadable, when validation fails, then the translated hint accompanies the error. */
 it("shows the spelling hint when validation refuses a project", async () => {
   await i18nReady;
-  const page = recentProject(
-    "be.error.package.invalidEntity?schema=country&detail=missing%20field%20name&file=z.json&field=nmae&suggestion=name&entities=1",
-  );
+  const page = recentProject({
+    validationError:
+      "be.error.package.invalidEntity?schema=country&detail=missing%20field%20name&file=z.json&field=nmae&suggestion=name&entities=1",
+  });
   render(page());
   fireEvent.click(await screen.findByRole("button", { name: /worldEditor.home.openNamed/ }));
   fireEvent.click(await screen.findByRole("button", { name: /worldEditor.validate/ }));
@@ -137,75 +211,40 @@ it("remembers validation findings when an old recent project is reopened", async
  */
 it("refreshes diagnostics during Build without blocking the export", async () => {
   localStorage.setItem("worldEditor.autoSave", "false");
-  const order: string[] = [];
-  vi.mocked(invoke).mockImplementation(async (command) => {
-    order.push(command);
-    if (command === "list_installed_packages") return [];
-    if (command === "get_worlds_library") {
-      return {
-        projects: [
-          {
-            path,
-            name: "Old world",
-            version: null,
-            clubs: 1,
-            players: 1,
-            countries: 1,
-            error: null,
-          },
-        ],
-        installed: [],
-      };
-    }
-    if (command === "read_package_project") {
-      return {
-        meta: { ...emptyMeta(), name: "Old world" },
-        confederations: [],
-        countries: [],
-        teams: [],
-        players: [],
-        staff: [],
-        names: emptyNamesDefinition(),
-        competitions: [],
-        issues: [],
-        warnings: [],
-      };
-    }
-    if (command === "save_package_project") return { saved: ["meta"], filesWritten: 1 };
-    if (command === "validate_package_project") {
-      return {
-        issues: [],
-        warnings: [{ ...diagnostic, code: "be.warning.package.unusedAsset" }],
-      };
-    }
-    if (command === "build_ofm") return undefined;
-    throw new Error(`Unexpected command: ${command}`);
+  const page = recentProject({
+    saved: ["meta"],
+    validationResult: {
+      issues: [],
+      warnings: [
+        {
+          code: "be.warning.package.unusedAsset",
+          file: "assets/old.png",
+          params: { asset: "assets/old.png" },
+        },
+      ],
+    },
   });
-
-  render(
-    <ThemeContext.Provider value={{ theme: "light", isDark: false, toggleTheme: () => {} }}>
-      <MemoryRouter>
-        <WorldEditor />
-      </MemoryRouter>
-    </ThemeContext.Provider>,
-  );
+  vi.mocked(save).mockResolvedValueOnce("/tmp/out.ofm");
+  render(page());
   fireEvent.click(await screen.findByRole("button", { name: /worldEditor.home.openNamed/ }));
   await screen.findByRole("button", { name: /worldEditor.validate/ });
-  fireEvent.change(screen.getByLabelText("worldEditor.packageName"), {
+  fireEvent.change(screen.getByRole("textbox", { name: "worldEditor.packageName" }), {
     target: { value: "Renamed world" },
   });
 
-  order.length = 0;
+  vi.mocked(invoke).mockClear();
   fireEvent.click(await screen.findByRole("button", { name: "worldEditor.build" }));
 
-  await waitFor(() => expect(order).toContain("build_ofm"));
+  await waitFor(() => {
+    expect(invoke).toHaveBeenCalledWith("build_ofm", { dir: path, output: "/tmp/out.ofm" });
+  });
+  const order = vi.mocked(invoke).mock.calls.map(([command]) => command);
   expect(order.indexOf("save_package_project")).toBeGreaterThan(-1);
   expect(order.indexOf("validate_package_project")).toBeGreaterThan(
     order.indexOf("save_package_project"),
   );
   expect(order.indexOf("validate_package_project")).toBeLessThan(order.indexOf("build_ofm"));
-  // The refreshed warning is surfaced, not just fetched: the sidebar gains its warnings badge.
-  await waitFor(() => expect(screen.getByText("worldEditor.warningsBadge")).toBeInTheDocument());
+  await screen.findByRole("button", { name: "worldEditor.warningsBadge", current: "page" });
 });
 
 /**
@@ -214,59 +253,19 @@ it("refreshes diagnostics during Build without blocking the export", async () =>
  * Then the export still runs and Build is available again afterwards (#1281)
  */
 it("still builds when the diagnostics refresh fails", async () => {
-  const order: string[] = [];
-  vi.mocked(invoke).mockImplementation(async (command) => {
-    order.push(command);
-    if (command === "list_installed_packages") return [];
-    if (command === "get_worlds_library") {
-      return {
-        projects: [
-          {
-            path,
-            name: "Old world",
-            version: null,
-            clubs: 1,
-            players: 1,
-            countries: 1,
-            error: null,
-          },
-        ],
-        installed: [],
-      };
-    }
-    if (command === "read_package_project") {
-      return {
-        meta: { ...emptyMeta(), name: "Old world" },
-        confederations: [],
-        countries: [],
-        teams: [],
-        players: [],
-        staff: [],
-        names: emptyNamesDefinition(),
-        competitions: [],
-        issues: [],
-        warnings: [],
-      };
-    }
-    if (command === "save_package_project") return { saved: [], filesWritten: 0 };
-    if (command === "validate_package_project") throw new Error("diagnostics unavailable");
-    if (command === "build_ofm") return undefined;
-    throw new Error(`Unexpected command: ${command}`);
-  });
-
-  render(
-    <ThemeContext.Provider value={{ theme: "light", isDark: false, toggleTheme: () => {} }}>
-      <MemoryRouter>
-        <WorldEditor />
-      </MemoryRouter>
-    </ThemeContext.Provider>,
-  );
+  const page = recentProject({ validationError: "diagnostics unavailable" });
+  vi.mocked(save).mockResolvedValueOnce("/tmp/out.ofm");
+  render(page());
   fireEvent.click(await screen.findByRole("button", { name: /worldEditor.home.openNamed/ }));
   await screen.findByRole("button", { name: /worldEditor.validate/ });
 
   fireEvent.click(screen.getByRole("button", { name: "worldEditor.build" }));
 
-  await waitFor(() => expect(order).toContain("build_ofm"));
+  await waitFor(() => {
+    expect(invoke).toHaveBeenCalledWith("build_ofm", { dir: path, output: "/tmp/out.ofm" });
+  });
+  const order = vi.mocked(invoke).mock.calls.map(([command]) => command);
+  expect(order).toContain("validate_package_project");
   await waitFor(() =>
     expect(screen.getByRole("button", { name: "worldEditor.build" })).toBeEnabled(),
   );

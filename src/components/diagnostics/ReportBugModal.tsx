@@ -32,6 +32,8 @@ type Step = "describe" | "preview" | "done" | "sent";
 
 interface ReportBugModalProps {
   onClose: () => void;
+  /** What the form opens with: empty, or prefilled after a crash (#569). */
+  initialDraft?: ReportDraft;
   /** Called when a report is accepted, even if the dialog was closed while it was being sent. */
   onUploaded?: () => void;
 }
@@ -98,10 +100,14 @@ function useReportEnvironment(onlineFeatures: boolean) {
  * fallback whenever an upload fails.
  */
 
-export function ReportBugModal({ onClose, onUploaded }: ReportBugModalProps) {
+export function ReportBugModal({
+  onClose,
+  onUploaded,
+  initialDraft = EMPTY_DRAFT,
+}: ReportBugModalProps) {
   const { t } = useTranslation();
   const [step, setStep] = useState<Step>("describe");
-  const [draft, setDraft] = useState<ReportDraft>(EMPTY_DRAFT);
+  const [draft, setDraft] = useState<ReportDraft>(initialDraft);
   const [showErrors, setShowErrors] = useState(false);
   const [includeSave, setIncludeSave] = useState(false);
   const [consent, setConsent] = useState(false);

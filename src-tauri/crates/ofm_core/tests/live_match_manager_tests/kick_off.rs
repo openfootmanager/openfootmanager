@@ -28,6 +28,39 @@ fn a_side_with_nobody_available_is_refused_even_when_the_other_can_play() {
     );
 }
 
+/// Creates the match with only the first `away_players` of the away side still on its books.
+fn creating_with(away_players: usize) -> Result<(), String> {
+    let mut game = make_game_with_fixture();
+    let mut kept = 0;
+    game.players.retain(|player| {
+        if player.team_id.as_deref() != Some("team2") {
+            return true;
+        }
+        kept += 1;
+        kept <= away_players
+    });
+    live_match_manager::create_live_match(&game, 0, MatchMode::Live, false).map(|_| ())
+}
+
+/// Given an away side with six players on its books
+/// When the match is created
+/// Then it is refused, as it would be abandoned at once
+#[test]
+fn a_side_with_six_players_may_not_kick_off() {
+    assert_eq!(
+        creating_with(6).err().as_deref(),
+        Some("be.error.liveMatch.emptySquad")
+    );
+}
+
+/// Given an away side with seven players on its books
+/// When the match is created
+/// Then it may be played
+#[test]
+fn a_side_with_seven_players_may_kick_off() {
+    assert_eq!(creating_with(7), Ok(()));
+}
+
 /// Given an away side with a full squad and a home side with nobody on its books
 /// When the match is created
 /// Then it is refused in the same way

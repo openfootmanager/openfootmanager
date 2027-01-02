@@ -20,7 +20,7 @@ use crate::training::{ConditionStatus, condition_status};
 pub struct LivePlayerStatus {
     /// His condition now: the band, the word for it and the tone to paint it in.
     pub condition: ConditionStatus,
-    /// His morale, 0 to 100. The number only: its band waits for the ruling on morale bands.
+    /// His morale, 0 to 100, for lookup in the shared morale table.
     pub morale: u8,
 }
 

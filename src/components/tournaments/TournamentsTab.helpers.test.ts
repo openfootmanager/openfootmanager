@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import type { TFunction } from "i18next";
 
 import type { FixtureData, LeagueData } from "../../store/gameStore";
+import type { KnockoutStage } from "../../store/generated/KnockoutStage";
 import type { PlayerNameEntry } from "../../services/competitionsService";
 import {
-  buildTopScorers,
   isKnockoutCompetition,
   localizedRoundName,
+  nameTopScorers,
   summarizeCompetitionProgress,
 } from "./TournamentsTab.helpers";
 
@@ -81,22 +82,32 @@ describe("isKnockoutCompetition", () => {
 });
 
 describe("localizedRoundName", () => {
-  const t = ((key: string, options?: { size?: string }) =>
+  const t = ((key: string, options?: { size?: number }) =>
     options?.size ? `${key}:${options.size}` : key) as unknown as TFunction;
 
-  it("maps the named rounds to translation keys", () => {
-    expect(localizedRoundName(t, "Final")).toBe("tournaments.rounds.final");
-    expect(localizedRoundName(t, "Semifinal")).toBe("tournaments.rounds.semifinal");
-    expect(localizedRoundName(t, "Quarterfinal")).toBe("tournaments.rounds.quarterfinal");
+  /**
+   * Given a round whose stage the backend read from its stored name
+   * When it is shown
+   * Then the player reads it in their language, with the number of teams where it has one
+   */
+  it.each<[string, KnockoutStage, string]>([
+    ["Final", { kind: "final" }, "tournaments.rounds.final"],
+    ["Semifinal", { kind: "semifinal" }, "tournaments.rounds.semifinal"],
+    ["Quarterfinal", { kind: "quarterfinal" }, "tournaments.rounds.quarterfinal"],
+    ["Round of 6", { kind: "round_of", size: 6 }, "tournaments.rounds.roundOf:6"],
+    ["Round of 16", { kind: "round_of", size: 16 }, "tournaments.rounds.roundOf:16"],
+    ["Round of 32", { kind: "round_of", size: 32 }, "tournaments.rounds.roundOf:32"],
+  ])("translates %s", (name, stage, text) => {
+    expect(localizedRoundName(t, { name, stage })).toBe(text);
   });
 
-  it("passes the bracket size through for 'Round of N'", () => {
-    expect(localizedRoundName(t, "Round of 16")).toBe("tournaments.rounds.roundOf:16");
-  });
-
-  it("returns anything it does not recognise unchanged", () => {
-    expect(localizedRoundName(t, "Group Stage")).toBe("Group Stage");
-    expect(localizedRoundName(t, "Round of sixteen")).toBe("Round of sixteen");
+  /**
+   * Given a round the backend gives no stage, whatever its name looks like
+   * When it is shown
+   * Then the player reads the name as it is stored
+   */
+  it.each(["Preliminary round", "Round of 16"])("shows %s as it is without a stage", (name) => {
+    expect(localizedRoundName(t, { name, stage: null })).toBe(name);
   });
 });
 
@@ -154,46 +165,27 @@ describe("summarizeCompetitionProgress", () => {
   });
 });
 
-describe("buildTopScorers", () => {
-  const names = {
-    p1: name({ match_name: "One" }),
-    p2: name({ match_name: "Two" }),
-    p3: name({ match_name: "Three" }),
-  };
+describe("nameTopScorers", () => {
+  /**
+   * Given three scorers in the backend's order, two of them level on goals, and no name for the third
+   * When they are named for the page
+   * Then the two stay in the order they came in, and the third is not shown as a blank row
+   */
+  it("keeps the order the backend gives and drops a scorer it has no name for", () => {
+    const names = { p1: name({ match_name: "One" }), p2: name({ match_name: "Two" }) };
 
-  it("tallies goals from both sides and sorts best first", () => {
-    const scorers = buildTopScorers(
-      [played(1, ["p1", "p2"], ["p1"]), played(2, ["p3"], ["p1"])],
+    const scorers = nameTopScorers(
+      [
+        { player_id: "p2", goals: 3 },
+        { player_id: "p1", goals: 3 },
+        { player_id: "unknown", goals: 1 },
+      ],
       names,
     );
 
-    expect(scorers.map((entry) => [entry.playerId, entry.goals])).toEqual([
-      ["p1", 3],
-      ["p2", 1],
-      ["p3", 1],
+    expect(scorers).toEqual([
+      { playerId: "p2", playerName: names.p2, goals: 3 },
+      { playerId: "p1", playerName: names.p1, goals: 3 },
     ]);
-  });
-
-  it("drops scorers with no known name rather than showing a blank row", () => {
-    const scorers = buildTopScorers([played(1, ["p1", "unknown", "unknown"], [])], names);
-
-    expect(scorers).toHaveLength(1);
-    expect(scorers[0].playerId).toBe("p1");
-  });
-
-  it("ignores fixtures that have not been played", () => {
-    expect(buildTopScorers([fixture()], names)).toEqual([]);
-  });
-
-  it("caps the table at the requested limit", () => {
-    const many = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`q${i}`, name()]));
-    const goals = played(
-      1,
-      Array.from({ length: 12 }, (_, i) => `q${i}`),
-      [],
-    );
-
-    expect(buildTopScorers([goals], many)).toHaveLength(10);
-    expect(buildTopScorers([goals], many, 3)).toHaveLength(3);
   });
 });

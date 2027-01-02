@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   applyTacticPreset,
   getSquad,
+  getMoraleBands,
   getTacticsBlueprintStatus,
   setPlayerSquadRole,
   setSlotPosition,
@@ -18,6 +19,22 @@ const mockedInvoke = vi.mocked(invoke);
 describe("squadService", () => {
   beforeEach(() => {
     mockedInvoke.mockReset();
+  });
+
+  /** Given a table, when the service reads it, then the indexed entries pass through unchanged. */
+  it("requests the morale table without a career", async () => {
+    const entries = [
+      { label_key: "tactics.moraleLevels.poor", tone: "low", low: true, high: false },
+    ];
+    mockedInvoke.mockResolvedValue(entries);
+    expect(await getMoraleBands()).toBe(entries);
+    expect(mockedInvoke).toHaveBeenCalledWith("get_morale_bands");
+  });
+
+  /** Given a failed request, when the service reads morale levels, then the loader sees the failure. */
+  it("propagates a failed morale request", async () => {
+    mockedInvoke.mockRejectedValue(new Error("offline"));
+    await expect(getMoraleBands()).rejects.toThrow("offline");
   });
 
   /**

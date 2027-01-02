@@ -44,7 +44,8 @@ function renderHeader(overrides: Partial<LeagueData> = {}) {
   return render(
     <TournamentsLeagueHeader
       league={league(overrides)}
-      activeCompetitions={[]}
+      selectedCompetitionId="eng-cup"
+      selectableCompetitions={[]}
       onSelectCompetition={() => undefined}
       participantCount={2}
       progress={progress}

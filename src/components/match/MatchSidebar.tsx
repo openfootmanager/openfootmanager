@@ -1,11 +1,15 @@
+import { choiceContrast } from "../ui/contrast";
 import { Crosshair, Flag, RefreshCw, Shield, Target, Zap } from "lucide-react";
+import type { RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
 import MatchEventSideBadge from "./MatchEventSideBadge";
 import { type MatchPace, MatchSpeedControl } from "./MatchSpeedControl";
 import { ShapeFailure } from "./ShapeFailure";
-import { getEventDisplay, getPlayerName } from "./helpers";
+import { MATCH_ABANDONED } from "./abandonment";
+import { getEventDisplay, keyEventText } from "./helpers";
 import { FORMATIONS, type MatchEvent, type MatchSnapshot } from "./types";
+import { INSET_FOCUS_RING } from "../ui/focusRing";
 
 interface MatchTeam {
   name: string;
@@ -25,8 +29,10 @@ interface MatchSidebarProps {
   isRunning: boolean;
   transitioning: boolean;
   isFinished: boolean;
-  showSubPanel: boolean;
+  /** A dialog over the match holds it: nothing here may play it on. */
+  held: boolean;
   subsClosed: boolean;
+  pauseRef: RefObject<HTMLButtonElement | null>;
   onTogglePause: () => void;
   onSelectPace: (pace: MatchPace) => void;
   onStep: () => void;
@@ -49,8 +55,9 @@ export function MatchSidebar({
   isRunning,
   transitioning,
   isFinished,
-  showSubPanel,
+  held,
   subsClosed,
+  pauseRef,
   onTogglePause,
   onSelectPace,
   onStep,
@@ -60,6 +67,8 @@ export function MatchSidebar({
   shapeFailure,
 }: MatchSidebarProps) {
   const { t } = useTranslation();
+  // While the match goes on without them; once it is over the reason is plain.
+  const subsClosedEarly = subsClosed && !isFinished;
   const keyEvents = importantEvents
     .filter((e) =>
       [
@@ -71,6 +80,7 @@ export function MatchSidebar({
         "Substitution",
         "PenaltyMiss",
         "Injury",
+        MATCH_ABANDONED,
       ].includes(e.event_type),
     )
     .slice(-12)
@@ -87,7 +97,8 @@ export function MatchSidebar({
           onSelectPace={onSelectPace}
           onStep={onStep}
           // No Space while the screen hands over or a dialog is open over the match.
-          enabled={!transitioning && !isFinished && !showSubPanel}
+          enabled={!transitioning && !isFinished && !held}
+          pauseRef={pauseRef}
         />
       </div>
 
@@ -101,15 +112,15 @@ export function MatchSidebar({
             type="button"
             onClick={onToggleSubPanel}
             disabled={subsClosed}
-            aria-describedby={subsClosed ? "subs-closed-reason" : undefined}
-            className="flex items-center gap-2 px-3 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-navy-700 dark:hover:bg-navy-600 rounded-lg text-sm font-heading uppercase tracking-wider text-gray-700 dark:text-gray-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50"
+            aria-describedby={subsClosedEarly ? "subs-closed-reason" : undefined}
+            className="flex items-center gap-2 px-3 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-navy-700 dark:hover:bg-navy-600 rounded-lg text-sm font-heading uppercase tracking-wider text-gray-700 dark:text-gray-300 transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RefreshCw className="w-4 h-4" />
             {t("match.subs")} (
             {userSide === "Home" ? snapshot.home_subs_made : snapshot.away_subs_made}/
             {snapshot.max_subs})
           </button>
-          {subsClosed && (
+          {subsClosedEarly && (
             <p id="subs-closed-reason" className="text-caption text-fg-muted">
               {t("match.subsClosed")}
             </p>
@@ -126,8 +137,10 @@ export function MatchSidebar({
                   <button
                     type="button"
                     key={f}
+                    aria-pressed={cur === f}
                     onClick={() => onFormationChange(f)}
-                    className={`px-2 py-1 rounded text-xs font-heading transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${cur === f ? "bg-primary-500/20 text-primary-500 dark:text-primary-400 ring-1 ring-primary-500/50" : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"}`}
+                    disabled={isFinished}
+                    className={`${choiceContrast(cur === f)} px-2 py-1 rounded text-xs font-heading transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50 ${cur === f ? "bg-primary-500/20 text-selected ring-1 ring-primary-500/50" : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"}`}
                   >
                     {f}
                   </button>
@@ -156,8 +169,10 @@ export function MatchSidebar({
                   <button
                     type="button"
                     key={s.id}
+                    aria-pressed={cur === s.id}
                     onClick={() => onPlayStyleChange(s.id)}
-                    className={`flex items-center gap-1 px-2 py-1 rounded text-xs font-heading transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${cur === s.id ? "bg-primary-500/20 text-primary-500 dark:text-primary-400 ring-1 ring-primary-500/50" : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"}`}
+                    disabled={isFinished}
+                    className={`${choiceContrast(cur === s.id)} flex items-center gap-1 px-2 py-1 rounded text-xs font-heading transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-50 ${cur === s.id ? "bg-primary-500/20 text-selected ring-1 ring-primary-500/50" : "bg-gray-100 text-gray-600 hover:text-gray-900 dark:bg-navy-700 dark:text-gray-400 dark:hover:text-gray-300"}`}
                   >
                     {s.icon}
                     {t(`common.playStyles.${s.id}`, s.id)}
@@ -179,7 +194,7 @@ export function MatchSidebar({
           aria-label={t("match.keyEvents")}
           // biome-ignore lint/a11y/noNoninteractiveTabindex: the scrollable key events need a tab stop for keyboard scrolling in WebKit
           tabIndex={0}
-          className="min-h-0 flex-1 overflow-auto overscroll-contain focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+          className={`min-h-0 flex-1 overflow-auto overscroll-contain ${INSET_FOCUS_RING}`}
         >
           <div className="flex flex-col gap-1.5">
             {keyEvents.map((evt, i) => {
@@ -191,7 +206,7 @@ export function MatchSidebar({
                   </span>
                   <span>{display.icon}</span>
                   <span className={`${display.color} font-medium truncate`}>
-                    {getPlayerName(snapshot, evt.player_id)}
+                    {keyEventText(snapshot, evt, t)}
                   </span>
                   <MatchEventSideBadge side={evt.side} homeTeam={homeTeam} awayTeam={awayTeam} />
                 </div>

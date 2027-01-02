@@ -4,6 +4,7 @@
 //! package unit tests.
 
 use season_harness::driver::{RunOptions, run_seasons};
+use season_harness::economy::EconomyLog;
 use season_harness::fingerprint::{fingerprint, first_difference};
 use season_harness::invariants::Invariants;
 use season_harness::worlds::WorldSpec;
@@ -57,7 +58,7 @@ fn a_package_world_holds_every_invariant_across_two_seasons() {
 
 /// Given one seed,
 /// When the package world is built and played twice,
-/// Then both runs end in the same world; another seed ends in another.
+/// Then both runs have the same club rows and final world. Another seed ends in another world.
 #[test]
 fn a_package_world_replays_from_its_seed() {
     let play = |seed: u64| {
@@ -65,14 +66,27 @@ fn a_package_world_replays_from_its_seed() {
             .build()
             .expect("the package builds");
         let mut invariants = Invariants::new(&game);
-        run_seasons(&mut game, RunOptions::seasons(1), &mut invariants).expect("the season plays");
-        fingerprint(&game)
+        let mut log = EconomyLog::default();
+        run_seasons(
+            &mut game,
+            RunOptions::seasons(1),
+            &mut (&mut invariants, &mut log),
+        )
+        .expect("the season plays");
+        assert_eq!(log.after_each_season.len(), 1);
+        assert_eq!(log.after_each_season[0].len(), 40);
+        (fingerprint(&game), log.after_each_season)
     };
 
     let (first, second) = (play(5), play(5));
 
-    assert!(first == second, "{}", first_difference(&first, &second));
-    assert_ne!(first, play(6), "another seed must be another world");
+    assert!(
+        first.0 == second.0,
+        "{}",
+        first_difference(&first.0, &second.0)
+    );
+    assert_eq!(first.1, second.1);
+    assert_ne!(first.0, play(6).0, "another seed must be another world");
 }
 
 /// Given the package, which declares no staff,
