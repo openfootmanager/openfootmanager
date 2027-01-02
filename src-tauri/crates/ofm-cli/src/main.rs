@@ -707,13 +707,17 @@ fn cmd_validate(path: &Path, bases: &[PathBuf]) -> i32 {
         }
         1
     };
+    print_warnings(&warnings);
+    code
+}
+
+fn print_warnings(warnings: &[ofm_core::generator::PackageError]) {
     if !warnings.is_empty() {
         println!("{} {} warning(s):", "!".yellow().bold(), warnings.len());
-        for warning in &warnings {
+        for warning in warnings {
             println!("  {} {}", warning.file.yellow(), issue_text(warning));
         }
     }
-    code
 }
 
 /// A package issue as the CLI prints it: its translation key and, in parentheses, its parameters.
@@ -836,12 +840,7 @@ fn cmd_pack(dir: &Path, output: Option<&Path>) -> i32 {
     // chiefly files under `assets/` that nothing references and pack would ship anyway (#1281).
     let mut warnings = ofm_core::generator::package_warnings(&pkg);
     warnings.extend(ofm_core::generator::orphaned_asset_warnings(&pkg, dir));
-    if !warnings.is_empty() {
-        println!("{} {} warning(s):", "!".yellow().bold(), warnings.len());
-        for warning in &warnings {
-            println!("  {} {}", warning.file.yellow(), issue_text(warning));
-        }
-    }
+    print_warnings(&warnings);
 
     let out_path = output
         .map(PathBuf::from)

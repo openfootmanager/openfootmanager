@@ -829,25 +829,24 @@ fn an_unreadable_base_leaves_the_unchecked_warning_in_place() {
     );
 }
 
+const UNUSED_ASSET_LINE: &str =
+    "assets/images/old.png be.warning.package.unusedAsset (asset=assets/images/old.png)";
+
 /// Given a package directory with a file under `assets/` that nothing references
 /// When `validate` runs on it
 /// Then it reports the unused asset by key, path and parameter, and still exits 0: a warning
 ///      never fails validation (#1281)
 #[test]
 fn validate_reports_an_unused_asset_without_failing() {
-    let dir = base_database("unused-asset-validate");
+    let temp = PackWorkspace::new();
+    let dir = temp.project();
     write(&dir, "assets/images/old.png", "unused");
 
     let output = validate(&dir, &[]);
 
     assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
     let printed = stdout(&output);
-    assert!(
-        printed.contains("be.warning.package.unusedAsset"),
-        "{printed}"
-    );
-    assert!(printed.contains("assets/images/old.png"), "{printed}");
-    assert!(printed.contains("asset=assets/images/old.png"), "{printed}");
+    assert!(printed.contains(UNUSED_ASSET_LINE), "{printed}");
 }
 
 /// Given a package directory with a file under `assets/` that nothing references
@@ -856,22 +855,20 @@ fn validate_reports_an_unused_asset_without_failing() {
 ///      the warning does not block or prune the pack (#1281)
 #[test]
 fn pack_reports_an_unused_asset_and_still_ships_it() {
-    let dir = base_database("unused-asset-pack");
+    let temp = PackWorkspace::new();
+    let dir = temp.project();
     write(&dir, "assets/images/old.png", "unused");
 
     let output = pack(&dir);
 
     assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
     let printed = stdout(&output);
-    assert!(
-        printed.contains("be.warning.package.unusedAsset"),
-        "{printed}"
-    );
-    assert!(printed.contains("asset=assets/images/old.png"), "{printed}");
-    let archive = std::fs::read(dir.with_extension("ofm")).expect("archive written");
-    assert!(
-        String::from_utf8_lossy(&archive).contains("assets/images/old.png"),
-        "the archive ships the unused asset it warned about"
+    assert!(printed.contains(UNUSED_ASSET_LINE), "{printed}");
+    let extracted = dir.with_file_name("extracted");
+    ofm_core::generator::extract_ofm_to_dir(&dir.with_extension("ofm"), &extracted).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(extracted.join("assets/images/old.png")).unwrap(),
+        "unused"
     );
 }
 
