@@ -84,10 +84,11 @@ fn issue_mandates(game: &mut Game, editions: Editions) {
     let mut issued: Vec<SeasonMandate> = Vec::new();
     let relegation = RelegationPlaces::new(&game.competitions);
     for league in &game.competitions {
+        if editions == Editions::NotStarted && season_has_started(league) {
+            continue;
+        }
         let forecasts = open_forecasts_of(game, league);
-        let too_late = editions == Editions::NotStarted && season_has_started(league);
-        if forecasts.is_empty() || too_late || has_edition_mandates(game, &league.id, league.season)
-        {
+        if forecasts.is_empty() || has_edition_mandates(game, &league.id, league.season) {
             continue;
         }
         issued.extend(edition_mandates(
@@ -145,7 +146,7 @@ pub(crate) fn club_edition_mandate<'a>(
     club_id: &str,
     stint: Option<&Stint>,
 ) -> Option<(&'a SeasonMandate, &'a League)> {
-    let editions: Vec<(&SeasonMandate, &League)> = game
+    let mut editions = game
         .board
         .mandates
         .iter()
@@ -154,26 +155,26 @@ pub(crate) fn club_edition_mandate<'a>(
             edition_in_play(game, &mandate.competition_id, mandate.season)
                 .map(|league| (mandate, league))
         })
-        .collect();
+        .peekable();
+    let first = editions.next()?;
+    // With one edition, both the stint rule and its fallback pick that edition.
+    if editions.peek().is_none() {
+        return Some(first);
+    }
+    let mut editions = std::iter::once(first).chain(editions);
     let answered = stint.and_then(|stint| {
         editions
-            .iter()
+            .clone()
             .filter(|(_, league)| {
                 club_fixture_dates(league, club_id).any(|date| answers_for(stint, date))
             })
-            // Owned, so the key does not borrow from the closure's argument.
-            .min_by_key(|(_, league)| club_fixture_dates(league, club_id).min().map(str::to_owned))
-            .copied()
+            .min_by_key(|&(_, league)| first_match(league, club_id))
     });
     // A split season's two phases are both in play until the rollover: the one still being
     // played is the one that binds, and the finished one only when nothing else is left.
-    answered.or_else(|| {
-        editions
-            .iter()
-            .find(|(_, league)| !is_league_complete(league))
-            .or_else(|| editions.first())
-            .copied()
-    })
+    answered
+        .or_else(|| editions.find(|(_, league)| !is_league_complete(league)))
+        .or(Some(first))
 }
 
 /// The dates of `club_id`'s league matches in `league`.
@@ -279,7 +280,7 @@ pub(crate) fn stint_current_edition<'a>(game: &'a Game, stint: &Stint) -> Option
     }
     binding_mandates(game, stint, |_| true)
         .into_iter()
-        .max_by_key(|(_, league)| first_match(league, &stint.club_id))
+        .max_by_key(|&(_, league)| first_match(league, &stint.club_id))
         .map(|(_, league)| league)
 }
 
@@ -292,12 +293,11 @@ fn first_binding_mandate<'a>(
 ) -> Option<(&'a SeasonMandate, &'a League)> {
     binding_mandates(game, stint, admits)
         .into_iter()
-        .min_by_key(|(_, league)| first_match(league, &stint.club_id))
+        .min_by_key(|&(_, league)| first_match(league, &stint.club_id))
 }
 
-/// The day of `club_id`'s first league match in `league`, owned so a sort key can hold it.
-fn first_match(league: &League, club_id: &str) -> Option<String> {
-    club_fixture_dates(league, club_id).min().map(str::to_owned)
+fn first_match<'a>(league: &'a League, club_id: &'a str) -> Option<&'a str> {
+    club_fixture_dates(league, club_id).min()
 }
 
 /// The league editions of the club of `stint` that `admits` and whose mandate binds the stint,

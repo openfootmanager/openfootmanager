@@ -111,7 +111,7 @@ impl LiveMatchState {
 
     pub(super) fn effective_midfield(&self, side: Side) -> f64 {
         let base = self.team_ref(side).midfield_rating_on_the_pitch(
-            &|id| !self.is_on_the_pitch(side, id),
+            &|id| self.off_the_pitch.contains(id),
             self.midfield_slots(side),
         );
         let modifier = play_style_modifier(
@@ -127,13 +127,14 @@ impl LiveMatchState {
         let base = team.line_strength(
             Position::Midfielder,
             |p| ((p.stamina as u16 + p.tackling as u16 + p.pace as u16) / 3) as u8,
-            &|id| !self.is_on_the_pitch(pressing_side, id),
+            &|id| self.off_the_pitch.contains(id),
             self.midfield_slots(pressing_side),
         );
         let modifier = play_style_modifier(team.play_style, PlayStylePhase::Press, true);
-        let forwards = team.players.iter().filter(|p| {
-            p.position == Position::Forward && self.is_on_the_pitch(pressing_side, &p.id)
-        });
+        let forwards = team
+            .players
+            .iter()
+            .filter(|p| p.position == Position::Forward && !self.off_the_pitch.contains(&p.id));
         base * modifier
             * forward_press_factor(forwards)
             * self.short_handed_cover(pressing_side)
@@ -156,7 +157,7 @@ impl LiveMatchState {
             .team_ref(side)
             .players
             .iter()
-            .filter(|p| !self.is_on_the_pitch(side, &p.id))
+            .filter(|p| self.off_the_pitch.contains(&p.id))
             .count();
         1.0 / (1.0 + SHORT_HANDED_COST * missing as f64)
     }
@@ -202,10 +203,8 @@ impl LiveMatchState {
         }
     }
 
-    /// Whether `player_id` is on `side`'s pitch: in the side's players, not sent off and not gone
-    /// off injured. A substituted-off player is no longer in the side's players. The one test for
-    /// being on the pitch: a player who has left it leaves an empty slot in their line and their
-    /// side short-handed, so any other way of leaving it belongs here.
+    /// Anyone who leaves the pitch but stays in the side's player list must be in
+    /// `off_the_pitch` because both this check and the ratings read it.
     pub(super) fn is_on_the_pitch(&self, side: Side, player_id: &str) -> bool {
         !self.off_the_pitch.contains(player_id)
             && self
