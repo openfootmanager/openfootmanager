@@ -137,6 +137,11 @@ const renderCentre = (onSelectPlayer = vi.fn()) =>
     />,
   );
 
+/**
+ * Given the market as a table
+ * When a player's name, reachable with Tab, is activated
+ * Then that player's profile opens once
+ */
 it("opens a player once from the market table's focusable name button", async () => {
   setListView("table");
   const onSelectPlayer = vi.fn();

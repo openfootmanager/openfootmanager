@@ -898,6 +898,11 @@ describe("YouthAcademyTab", () => {
       render(<YouthAcademyTab gameState={state} onSelectPlayer={onSelectPlayer} />);
     }
 
+    /**
+     * Given the prospects as a table
+     * When a prospect's name, reachable with Tab, is activated
+     * Then that prospect's profile opens once
+     */
     it("opens a prospect once from the table's focusable name button", async () => {
       const onSelectPlayer = vi.fn();
       open("table", onSelectPlayer);

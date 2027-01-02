@@ -535,6 +535,11 @@ describe("TeamProfile", () => {
     expect(rating).toHaveTextContent("–");
   });
 
+  /**
+   * Given a club's squad table
+   * When a player's name takes the focus and is activated
+   * Then that player's profile opens once
+   */
   it("opens the roster player's profile once from a focusable name button", async () => {
     const team = createTeam();
     const onSelectPlayer = vi.fn();
