@@ -216,30 +216,31 @@ fn draw_available<'a, R: Rng>(
     excluded: Option<&str>,
     rng: &mut R,
 ) -> Option<&'a PlayerData> {
-    let available: Vec<&PlayerData> = players
-        .iter()
-        .filter(|player| {
-            !off_the_pitch.contains(&player.id) && excluded != Some(player.id.as_str())
-        })
-        .collect();
-    let in_line: Vec<&PlayerData> = available
+    let available = |player: &&PlayerData| {
+        !off_the_pitch.contains(&player.id) && excluded != Some(player.id.as_str())
+    };
+    let in_line = players
         .iter()
         .filter(|player| player.position == preferred)
-        .copied()
-        .collect();
-    // Even a pool of one consumes a draw. Keep it so the next roll in a seeded
-    // match stays the same for shots and penalties in both engines.
-    let pool = if !in_line.is_empty() {
-        in_line
-    } else if preferred == Position::Goalkeeper {
-        vec![goalkeeper_in_goal(players, off_the_pitch)?]
-    } else {
-        available
-    };
-    if pool.is_empty() {
+        .filter(available);
+    if let Some(player) = draw_uniform(in_line, rng) {
+        return Some(player);
+    }
+    if preferred == Position::Goalkeeper {
+        let keeper = goalkeeper_in_goal(players, off_the_pitch)?;
+        return draw_uniform(std::iter::once(keeper), rng);
+    }
+    draw_uniform(players.iter().filter(available), rng)
+}
+
+// Even a pool of one consumes a draw. Counting first keeps the same range and
+// the same teamsheet order without storing the eligible players.
+fn draw_uniform<T, R: Rng>(mut pool: impl Iterator<Item = T> + Clone, rng: &mut R) -> Option<T> {
+    let count = pool.clone().count();
+    if count == 0 {
         return None;
     }
-    Some(pool[rng.random_range(0..pool.len())])
+    pool.nth(rng.random_range(0..count))
 }
 
 /// Who stands in goal: the goalkeeper, or with none left on the pitch the first player who is.
@@ -326,15 +327,12 @@ pub(crate) fn pick_shooter<R: Rng>(
     rng: &mut R,
 ) -> Option<PlayerSnap> {
     let in_goal = goalkeeper_in_goal(players, off_the_pitch).map(|player| player.id.as_str());
-    let shooters: Vec<&PlayerData> = players
-        .iter()
-        .filter(|player| {
-            !off_the_pitch.contains(&player.id)
-                && in_goal != Some(player.id.as_str())
-                && shot_weight(player.position) > 0.0
-        })
-        .collect();
-    match draw_by_weight(&shooters, |player| shot_weight(player.position), rng) {
+    let shooters = players.iter().filter(|player| {
+        !off_the_pitch.contains(&player.id)
+            && in_goal != Some(player.id.as_str())
+            && shot_weight(player.position) > 0.0
+    });
+    match draw_by_weight(shooters, |player| shot_weight(player.position), rng) {
         Some(picked) => Some(PlayerSnap::playing_in(picked, picked.position)),
         None => snap_from_squad(players, off_the_pitch, Position::Forward, rng),
     }
@@ -342,21 +340,26 @@ pub(crate) fn pick_shooter<R: Rng>(
 
 /// One of `pool`, each as likely as his `weight`, which must be above zero. `None` from an empty
 /// pool, without a draw.
-fn draw_by_weight<'a, T, R: Rng>(
-    pool: &'a [T],
+fn draw_by_weight<T, R: Rng>(
+    pool: impl Iterator<Item = T> + Clone,
     weight: impl Fn(&T) -> f64,
     rng: &mut R,
-) -> Option<&'a T> {
-    let last = pool.last()?;
-    let total: f64 = pool.iter().map(&weight).sum();
+) -> Option<T> {
+    let total: f64 = pool.clone().map(|item| weight(&item)).sum();
+    if total == 0.0 {
+        return None;
+    }
     let mut left = rng.random_range(0.0..total);
-    pool.iter()
-        .find(|&item| {
-            left -= weight(item);
-            left < 0.0
-        })
-        // Rounding can leave a sliver of `left` after the last weight.
-        .or(Some(last))
+    let mut last = None;
+    for item in pool {
+        left -= weight(&item);
+        if left < 0.0 {
+            return Some(item);
+        }
+        last = Some(item);
+    }
+    // Rounding can leave a sliver of `left` after the last weight.
+    last
 }
 
 /// The chance that a player of the defending side fouls before a shot is taken. The outfield foul
@@ -414,17 +417,16 @@ pub(crate) fn hurt_in_a_foul<R: Rng>(
     let (side, id, risk) = if rng.random_range(0.0..1.0f64) < FOULED_PLAYER_INJURY_SHARE {
         (fouled_side, fouled.id.as_str(), fouled.injury_risk)
     } else {
-        let on_the_pitch: Vec<(Side, &PlayerData)> = [(Side::Home, home), (Side::Away, away)]
+        let on_the_pitch = [(Side::Home, home), (Side::Away, away)]
             .into_iter()
             .flat_map(|(side, players)| players.iter().map(move |player| (side, player)))
-            .filter(|(_, player)| !off_the_pitch.contains(&player.id))
-            .collect();
+            .filter(|(_, player)| !off_the_pitch.contains(&player.id));
         let (side, player) = draw_by_weight(
-            &on_the_pitch,
+            on_the_pitch,
             |(_, player)| injury_weight(player.position),
             rng,
         )?;
-        (*side, player.id.as_str(), player.injury_risk)
+        (side, player.id.as_str(), player.injury_risk)
     };
     (rng.random_range(0.0..1.0f64) < probability * risk).then(|| (side, id.to_string()))
 }
@@ -1490,6 +1492,42 @@ mod hurt_in_a_foul_tests {
 
     fn on_the_first_midfielder(_: usize) -> String {
         "h_mid0".to_string()
+    }
+
+    /// Given one keeper on each side, when a foul causes an injury,
+    /// then the home keeper comes first in the draw and the next roll stays in step.
+    #[test]
+    fn the_injury_draw_visits_home_before_away() {
+        use rand::{Rng, RngExt};
+
+        let home = full_side("h");
+        let away = full_side("a");
+        let fouled = snap(&home.players, "h_gk");
+        let mut rng = StdRng::seed_from_u64(1843);
+        let mut rolls = StdRng::seed_from_u64(1843);
+        let mut saw_away = false;
+        for _ in 0..32 {
+            let expected = if rolls.random_range(0.0..1.0f64) < 0.21
+                || rolls.random_range(0.0..2.0f64) < 1.0
+            {
+                (Side::Home, "h_gk".to_string())
+            } else {
+                saw_away = true;
+                (Side::Away, "a_gk".to_string())
+            };
+            let _ = rolls.random_range(0.0..1.0f64);
+            let hurt = hurt_in_a_foul(
+                1.0,
+                (Side::Home, &fouled),
+                &home.players[..1],
+                &away.players[..1],
+                &HashSet::new(),
+                &mut rng,
+            );
+            assert_eq!(hurt, Some(expected));
+        }
+        assert!(saw_away);
+        assert_eq!(rng.next_u64(), rolls.next_u64());
     }
 
     /// Given fouls shared as the match shares them, 56% on midfielders and 44% on forwards,
