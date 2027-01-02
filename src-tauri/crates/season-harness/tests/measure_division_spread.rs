@@ -96,8 +96,19 @@ fn was_played_since(league: Edition<'_>, rated_on: &str) -> bool {
             .all(|fixture| fixture.date.as_str() >= rated_on)
 }
 
-fn tables_since<'a>(game: &'a Game, rated_on: &'a str) -> impl Iterator<Item = Edition<'a>> {
-    editions(game).filter(move |league| was_played_since(*league, rated_on))
+fn tables_since<'a>(
+    game: &'a Game,
+    rated_on: &'a str,
+) -> impl Iterator<Item = (Edition<'a>, String, u32)> {
+    let divisions = divisions(game);
+    editions(game)
+        .filter(move |league| was_played_since(*league, rated_on))
+        .filter_map(move |league| {
+            let division = divisions
+                .iter()
+                .find(|division| division.league.id == league.id)?;
+            Some((league, division.nation.clone(), division.tier))
+        })
 }
 
 /// One world's rows, `season` being the one about to start.
@@ -161,14 +172,7 @@ impl SpreadRows {
     }
 
     fn print_tables(&self, game: &Game, season: u32) {
-        let divisions = divisions(game);
-        for league in tables_since(game, &self.rated_on) {
-            let Some(division) = divisions
-                .iter()
-                .find(|division| division.league.id == league.id)
-            else {
-                continue;
-            };
+        for (league, nation, tier) in tables_since(game, &self.rated_on) {
             for (index, entry) in standings_in_order(league.standings).into_iter().enumerate() {
                 let ovr = self
                     .opened_with
@@ -178,8 +182,8 @@ impl SpreadRows {
                     "DIVISION_SEASON world={} seed={} season={season} nation={} tier={} club={} ovr={ovr} points={} games={} position={}",
                     self.world,
                     self.seed,
-                    division.nation,
-                    division.tier,
+                    nation,
+                    tier,
                     entry.team_id,
                     entry.points,
                     entry.played,
@@ -307,17 +311,34 @@ mod support;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use domain::team::Team;
 
     /// Given a league archived before the user's rollover
     /// When the opening ratings are renewed after the final match
     /// Then the finished table belongs to the first set of ratings alone.
     #[test]
     fn an_archived_table_counts_only_for_the_ratings_it_opened_with() {
-        let game = support::renewed_league();
+        let mut game = support::renewed_league();
+        game.competitions[0].country_id = Some("PT".into());
+        game.teams = ["alpha", "beta"]
+            .map(|club| {
+                Team::new(
+                    club.into(),
+                    club.into(),
+                    club.into(),
+                    "PT".into(),
+                    "Town".into(),
+                    "Ground".into(),
+                    1000,
+                )
+            })
+            .into();
         let seasons: Vec<_> = tables_since(&game, "2026-09-01")
-            .map(|edition| edition.season)
+            .map(|(edition, nation, tier)| {
+                (edition.season, nation, tier, edition.standings[0].points)
+            })
             .collect();
-        assert_eq!(seasons, [2026]);
+        assert_eq!(seasons, [(2026, "PT".to_string(), 1, 4)]);
         assert_eq!(tables_since(&game, "2026-09-03").count(), 0);
     }
 }
