@@ -844,6 +844,10 @@
     "sendToBench": "Mandar para o banco"
   },
   "tactics": {
+    "injuredStarters": {
+      "notice": "Ainda na escalação salva, mas fora por lesão: {{injured}}. Em substituição: {{replacements}}.",
+      "keepLineup": "Manter esta escalação"
+    },
     "formationStyle": "Formação & Estilo",
     "formation": "Formação",
     "playStyle": "Estilo de jogo",

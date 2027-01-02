@@ -863,6 +863,10 @@
     "sendToBench": "Manda in panchina"
   },
   "tactics": {
+    "injuredStarters": {
+      "notice": "Ancora nella formazione salvata, ma fuori per infortunio: {{injured}}. In sostituzione: {{replacements}}.",
+      "keepLineup": "Conferma formazione"
+    },
     "formationStyle": "Formazione e stile",
     "formation": "Formazione",
     "playStyle": "Stile di gioco",

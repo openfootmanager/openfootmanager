@@ -844,6 +844,10 @@
     "sendToBench": "Mandar para o banco"
   },
   "tactics": {
+    "injuredStarters": {
+      "notice": "Ainda no onze guardado, mas de fora por lesão: {{injured}}. Em substituição: {{replacements}}.",
+      "keepLineup": "Manter este onze"
+    },
     "formationStyle": "Formação & Estilo",
     "formation": "Formação",
     "playStyle": "Estilo de jogo",

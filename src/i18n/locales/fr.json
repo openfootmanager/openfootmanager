@@ -844,6 +844,10 @@
     "sendToBench": "Envoyer sur le banc"
   },
   "tactics": {
+    "injuredStarters": {
+      "notice": "Toujours dans votre composition enregistrée malgré une blessure : {{injured}}. En remplacement : {{replacements}}.",
+      "keepLineup": "Garder cette composition"
+    },
     "formationStyle": "Formation & style",
     "formation": "Formation",
     "playStyle": "Style de jeu",

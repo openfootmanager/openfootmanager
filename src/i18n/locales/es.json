@@ -844,6 +844,10 @@
     "sendToBench": "Enviar al banquillo"
   },
   "tactics": {
+    "injuredStarters": {
+      "notice": "Aún en tu alineación guardada, pero de baja por lesión: {{injured}}. En su lugar: {{replacements}}.",
+      "keepLineup": "Mantener esta alineación"
+    },
     "formationStyle": "Formación y Estilo",
     "formation": "Formación",
     "playStyle": "Estilo de juego",

@@ -844,6 +844,10 @@
     "sendToBench": "Отправить в запас"
   },
   "tactics": {
+    "injuredStarters": {
+      "notice": "Всё ещё в сохранённом составе, несмотря на травму: {{injured}}. Замена: {{replacements}}.",
+      "keepLineup": "Оставить этот состав"
+    },
     "formationStyle": "Схема и стиль",
     "formation": "Схема",
     "playStyle": "Стиль игры",
