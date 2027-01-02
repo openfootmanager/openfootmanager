@@ -657,6 +657,24 @@ mod tests {
         );
     }
 
+    /// Given a club in debt whose budget has no room for what a recruit asks, though 110% of it has
+    /// When he joins
+    /// Then he joins on the minimum
+    #[test]
+    fn a_recruit_of_a_club_in_debt_gets_what_he_asks_only_within_its_budget() {
+        let mut game = world_on_a_budget(10_000, 7_500);
+        let recruit = a_recruit_of("rival");
+        assert_eq!(agreed_wage(&game, rival(&game), &recruit, 3_000), 3_000);
+
+        for team in &mut game.teams {
+            team.finance = -1;
+        }
+        assert_eq!(
+            agreed_wage(&game, rival(&game), &recruit, 3_000),
+            YOUTH_MINIMUM_WAGE
+        );
+    }
+
     /// Given a club so far over its wage limit that the board would refuse even the
     /// youth minimum, a recruit joins on the minimum all the same.
     #[test]

@@ -5,7 +5,9 @@ use std::cell::OnceCell;
 use domain::date::Day;
 use domain::player::Player;
 
+use crate::ai_tactics::last_review_by;
 use crate::club_books::ClubBooks;
+use crate::contracts::keeping::last_day_before_the_next_review;
 use crate::game::Game;
 use crate::leaving_the_game::{academy_season_ends_on, has_outgrown_the_academy};
 
@@ -17,6 +19,9 @@ pub(crate) struct PlanningBooks {
     protect_matchday_squads: bool,
     academy_leavers: OnceCell<AcademyLeavers>,
     leave_recruits_from: Vec<String>,
+    /// The last day whose weekly contract reviews are over, where clubs plan on another day than
+    /// their own.
+    reviews_ran_by: Option<Day>,
 }
 
 /// The youngsters who are too old for an academy on the day the world is next expected to turn a year
@@ -36,6 +41,15 @@ impl PlanningBooks {
             protect_matchday_squads: false,
             academy_leavers: OnceCell::new(),
             leave_recruits_from: Vec::new(),
+            reviews_ran_by: None,
+        }
+    }
+
+    /// For clubs that plan together, whatever their review days.
+    pub(super) fn between_reviews(game: &Game, reviews_ran_by: Day) -> Self {
+        Self {
+            reviews_ran_by: Some(reviews_ran_by),
+            ..Self::of(game)
         }
     }
 
@@ -77,6 +91,16 @@ impl PlanningBooks {
                 && self.leave_recruits_from.contains(&entry.date)
                 && entry.to_team_id == player.team_id
         })
+    }
+
+    /// The last day a contract with `team_id` can end that has had its last review. A club that plans
+    /// on its own day has just held it.
+    pub(super) fn reviewed_until(&self, game: &Game, team_id: &str) -> Day {
+        let last_review = match self.reviews_ran_by {
+            Some(day) => last_review_by(team_id, day),
+            None => game.clock.today(),
+        };
+        last_day_before_the_next_review(last_review)
     }
 
     pub(crate) fn clubs(&self) -> &ClubBooks {

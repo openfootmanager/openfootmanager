@@ -1,6 +1,6 @@
 use crate::contract_wage_policy::{
-    BuyerWageFacts, loan_borrower_wage_policy_error_message, purchase_wage_policy_verdict,
-    renewal_wage_policy_error_message, wage_policy_allows_projection,
+    BuyerWageFacts, WageLimit, loan_borrower_wage_policy_error_message,
+    purchase_wage_policy_verdict, renewal_wage_policy_error_message,
 };
 use crate::contracts::{
     ERR_UNABLE_TO_CALCULATE_CONTRACT_END_DATE, contract_days_remaining, contract_entry,

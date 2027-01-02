@@ -739,16 +739,15 @@ pub fn process_pending_transfer_registrations(game: &mut Game) {
         }
     }
 }
-pub fn process_pending_loan_registrations(game: &mut Game) {
-    if !transfer_window_is_open(game) {
-        return;
-    }
 
-    let current_date = game.clock.today();
-    let today = current_date.to_iso();
-    type DueLoanRegistration = (String, String, String, String, String, u8, Option<u64>);
+/// When an agreed loan starts, then the player, the offer, the lender, the borrower, the last day, the
+/// borrower's share of the wage and the fee of the option to buy.
+type DueLoanRegistration = (Day, String, String, String, String, String, u8, Option<u64>);
 
-    let due_registrations: Vec<DueLoanRegistration> = game
+/// The agreed loans that have started, the earliest first and those of one day by the player's id:
+/// where a borrower can pay only one of two, the order decides which it gets.
+fn due_loan_registrations(game: &Game, current_date: Day) -> Vec<DueLoanRegistration> {
+    let mut due: Vec<DueLoanRegistration> = game
         .players
         .iter()
         .flat_map(|player| {
@@ -763,6 +762,7 @@ pub fn process_pending_loan_registrations(game: &mut Game) {
                 }
 
                 Some((
+                    start_date,
                     player.id.clone(),
                     offer.id.clone(),
                     offer.parent_team_id.clone(),
@@ -774,8 +774,20 @@ pub fn process_pending_loan_registrations(game: &mut Game) {
             })
         })
         .collect();
+    due.sort_unstable();
+    due
+}
+
+pub fn process_pending_loan_registrations(game: &mut Game) {
+    if !transfer_window_is_open(game) {
+        return;
+    }
+
+    let current_date = game.clock.today();
+    let today = current_date.to_iso();
 
     for (
+        _,
         player_id,
         offer_id,
         parent_team_id,
@@ -783,7 +795,7 @@ pub fn process_pending_loan_registrations(game: &mut Game) {
         end_date,
         wage_contribution_pct,
         buy_option_fee,
-    ) in due_registrations
+    ) in due_loan_registrations(game, current_date)
     {
         let agreement_is_valid = game
             .players
@@ -1291,6 +1303,61 @@ mod tests {
             letters[0].context.player_id.as_deref(),
             Some("player-award")
         );
+    }
+
+    /// The players who join a borrower in debt with room for one of two agreed loans, "another" and
+    /// "player-award", each due since his day in `starts`, with the players listed one way and the other.
+    fn who_joins_when_one_loan_fits(starts: [&str; 2]) -> [Vec<String>; 2] {
+        let mut game = crate::transfers::tests::acceptance_game("team1", false);
+        let mut paid = game.players[1].clone();
+        paid.id = "paid".into();
+        paid.team_id = Some("team2".into());
+        paid.stage_wage(90_000);
+        game.players[0].stage_wage(10_000);
+        let mut another = game.players[0].clone();
+        another.id = "another".into();
+        game.players.extend([paid, another]);
+        for (id, start) in ["another", "player-award"].into_iter().zip(starts) {
+            let player = game.players.iter_mut().find(|player| player.id == id);
+            player.unwrap().loan_offers.push(
+                serde_json::from_value(serde_json::json!({
+                    "id": format!("loan-{id}"), "from_team_id": "team2", "parent_team_id": "team1",
+                    "start_date": start, "end_date": "2026-06-30", "wage_contribution_pct": 100,
+                    "status": "PendingRegistration", "date": "2026-01-05"
+                }))
+                .unwrap(),
+            );
+        }
+        game.teams[1].finance = -1;
+        game.teams[1].wage_budget = 100_000;
+        let mut reversed = game.clone();
+        reversed.players.reverse();
+        [game, reversed].map(|mut game| {
+            process_pending_loan_registrations(&mut game);
+            let borrowed = game
+                .players
+                .iter()
+                .filter(|player| player.active_loan.is_some());
+            borrowed.map(|player| player.id.clone()).collect()
+        })
+    }
+
+    /// Given a borrower with room for one of two loans that start on one day,
+    /// when they are registered, then the lower id joins, however the players are listed.
+    #[test]
+    fn of_two_loans_due_on_one_day_the_lower_id_is_registered_first() {
+        let joined = who_joins_when_one_loan_fits(["2026-01-12", "2026-01-12"]);
+
+        assert_eq!(joined, [["another"], ["another"]]);
+    }
+
+    /// Given a borrower with room for one of two loans, the one of the higher id agreed to start earlier,
+    /// when both are registered, then that one joins, however the players are listed.
+    #[test]
+    fn the_loan_that_was_due_first_is_registered_first() {
+        let joined = who_joins_when_one_loan_fits(["2026-01-12", "2026-01-10"]);
+
+        assert_eq!(joined, [["player-award"], ["player-award"]]);
     }
 
     /// Given the user's player loaned out to an AI club whose wage bill can no longer take him;

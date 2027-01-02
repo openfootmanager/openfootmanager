@@ -1,6 +1,8 @@
 //! What a club earns and spends over the seasons, by where it plays (#669, #670): the AI clubs in the
 //! player's own league (the one the gate reads), the AI clubs in every other league, and the
-//! player's own club, each season. CLUB rows also give each club's six metrics (#524).
+//! player's own club, each season. CLUB rows also give each club's six metrics (#524). The DEBT row
+//! counts the computer clubs below zero and what the world around them looks like, and a FALLEN row
+//! follows each club that ever ended a season there (#1535, `season_harness::debt`).
 //!
 //! OFM_CLUB_BOUNDS optionally maps field names to inclusive `[minimum, maximum]` pairs in JSON.
 //! Leave it unset until this seed's distribution has been measured. Never pool seeds.
@@ -12,6 +14,7 @@ use std::time::Instant;
 use domain::finance::CashKind;
 use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::game::Game;
+use season_harness::debt::DebtLog;
 use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
 use season_harness::economy::{ClubGroup, ClubSeason, EconomyLog, INCOME_KINDS};
 use season_harness::invariants::{Invariants, Violation};
@@ -187,7 +190,30 @@ fn print_season(season: usize, rows: &[ClubSeason]) {
 struct Printing {
     world: &'static str,
     log: EconomyLog,
+    debt: DebtLog,
     started: Instant,
+}
+
+impl Printing {
+    fn new(world: &'static str, bounds: std::collections::BTreeMap<String, [i64; 2]>) -> Self {
+        Self {
+            world,
+            log: EconomyLog::with_bounds(bounds),
+            debt: DebtLog::default(),
+            started: Instant::now(),
+        }
+    }
+
+    fn print_debt(&self, seed: u64, season: u32) {
+        let Some(debt) = self.debt.after_each_season.last() else {
+            return;
+        };
+        let world = self.world;
+        eprintln!("DEBT world={world} seed={seed} season={season} {debt}");
+        for club in &debt.fallen {
+            eprintln!("{}", club.line(world, seed, season));
+        }
+    }
 }
 
 impl SeasonObserver for Printing {
@@ -197,10 +223,12 @@ impl SeasonObserver for Printing {
 
     fn on_before_rollover(&mut self, game: &Game, season: u32) {
         self.log.on_before_rollover(game, season);
+        self.debt.on_before_rollover(game, season);
     }
 
     fn on_season_end(&mut self, game: &Game, summary: &EndOfSeasonSummary, season: u32) {
         self.log.on_season_end(game, summary, season);
+        self.debt.on_season_end(game, summary, season);
         let elapsed = self.started.elapsed();
         if let Some(rows) = self.log.after_each_season.last() {
             assert_eq!(rows.len(), game.teams.len(), "season {season}");
@@ -215,6 +243,7 @@ impl SeasonObserver for Printing {
                 eprintln!("{}", row.line(self.world, game.seed, season));
             }
             print_season(season as usize, rows);
+            self.print_debt(game.seed, season);
         }
         self.started = Instant::now();
     }
@@ -225,14 +254,10 @@ impl SeasonObserver for Printing {
 #[test]
 fn printing_the_report_preserves_the_bound_failure() {
     let game = WorldSpec::gate(1).build().expect("the world builds");
-    let mut printing = Printing {
-        world: "gate",
-        log: EconomyLog::with_bounds(std::collections::BTreeMap::from([(
-            "contracts_expiring".into(),
-            [i64::MIN, -1],
-        )])),
-        started: Instant::now(),
-    };
+    let mut printing = Printing::new(
+        "gate",
+        std::collections::BTreeMap::from([("contracts_expiring".into(), [i64::MIN, -1])]),
+    );
     printing.on_before_rollover(&game, 1);
     printing.on_season_end(&game, &EndOfSeasonSummary::default(), 1);
 
@@ -247,7 +272,8 @@ fn printing_the_report_preserves_the_bound_failure() {
 /// Then, each season, the AI clubs in the player's league, the AI clubs elsewhere and the player's
 ///      club are printed with their median income by kind, wages, upkeep, operating result, wage
 ///      over revenue (median and 90th percentile), the share with no gate or no sponsor income, the
-///      share whose football lost money, the share with cash below zero and their median cash.
+///      share whose football lost money, the share with cash below zero and their median cash. The
+///      computer clubs that have ever ended a season below zero are printed one by one.
 #[test]
 #[ignore = "measurement, run by hand in release mode"]
 fn what_clubs_earn_over_the_seasons() {
@@ -269,11 +295,7 @@ fn what_clubs_earn_over_the_seasons() {
     });
     let mut game = spec.build().expect("the world builds");
     let mut invariants = Invariants::new(&game);
-    let mut printing = Printing {
-        world,
-        log: EconomyLog::with_bounds(bounds),
-        started: Instant::now(),
-    };
+    let mut printing = Printing::new(world, bounds);
     run_seasons(
         &mut game,
         RunOptions::seasons(seasons),

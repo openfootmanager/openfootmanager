@@ -605,7 +605,7 @@ Club cash is an append-only journal (`post` / `post_all`). `Team.finance` is a c
 | Field | Description |
 |-------|-------------|
 | `finance` | Cached cash balance (can be negative). Cash moves only through the journal. |
-| `wage_budget` | Cap on committed weekly wages (player + staff, loan-split): a club's bill may reach 110% of it and no further, and a club already past that may keep or lower the bill it has but not raise it, the same for the player's club and every AI club, except that a deal the club needs to keep its squad at the floor in a position group may take the bill past the cap (the squad-floor waiver: `contract_wage_policy::verdict_for_bills` allows it after the cap check fails, and it is the only way past the cap). An AI club's budget is set again at each season's end, after the squad turnover, by the rule world generation used (its bill over 93-95% usage by reputation) from what its active players are worth at their ratings and ages and its staff's wages (`ai_wage_budget`; a loaned player is split between borrower and parent as the bill splits him). The player's club's budget is not restamped from its squad: the finance lever sets it. At every season's end every club's budget also follows what the club earns (`wage_budget_income`): it is the lower of its ceiling (an AI club's squad figure above; the player's own budget, so income never raises it) and the higher of 85% of the club's weekly income over the last 52 weeks and 90% of the budget it had, so income trims a budget by at most a tenth a season (an AI club whose squad is worth less than that falls to the squad figure). When the player's budget falls, the board sends one message with the old budget, the new one and what income supports. |
+| `wage_budget` | Cap on committed weekly wages (player + staff, loan-split): a club's bill may reach 110% of it and no further, and a club already past that may keep or lower the bill it has but not raise it, the same for the player's club and every AI club, except that a deal the club needs to keep its squad at the floor in a position group may take the bill past the cap (the squad-floor waiver: `contract_wage_policy::verdict_for_bills` allows it after the cap check fails, and it is the only way past the cap for a club that is not in debt). An AI club with a balance below zero is held to 100% of the budget, with exceptions of its own ([Clubs in debt](#clubs-in-debt)). An AI club's budget is set again at each season's end, after the squad turnover, by the rule world generation used (its bill over 93-95% usage by reputation) from what its active players are worth at their ratings and ages and its staff's wages (`ai_wage_budget`; a loaned player is split between borrower and parent as the bill splits him). The player's club's budget is not restamped from its squad: the finance lever sets it. At every season's end every club's budget also follows what the club earns (`wage_budget_income`): it is the lower of its ceiling (an AI club's squad figure above; the player's own budget, so income never raises it) and the higher of 85% of the club's weekly income over the last 52 weeks and 90% of the budget it had, so income trims a budget by at most a tenth a season (an AI club whose squad is worth less than that falls to the squad figure). When the player's budget falls, the board sends one message with the old budget, the new one and what income supports. |
 | `transfer_budget` | Board season limit for transfer fees. Settlement does not change this scalar. Available room is the limit minus reserved pending-registration fees minus net settled `TransferFeeOut`/`TransferFeeIn` this season (from journal index `last_season_rollover_journal_len`, falling back to dates after the last season's end, `end_of_season::last_rollover_on`, without a cursor). Sale proceeds raise available room through negative net spend. End of season sets a new limit at 15% of cash for clubs in finished leagues. Wage permission is not refilled at season end. Clubs whose league is still playing keep their available room by folding settled spend into the stored limit before the season cutoff advances. A fee posted on the rollover calendar day after that cutoff still counts toward the new season. |
 | `season_income` / `season_expenses` | Gross in/out caches maintained from journal posts |
 
@@ -769,6 +769,52 @@ none, unless his value alone proves him A tier: the discount would give a hidden
 settles at the club's last review before his contract ends (`contracts::keeping`): for the most that
 keeps the bill within 110% of the wage budget, or, at a club past that, for a wage no higher than he has
 now. If neither works he leaves. The player's own renewals are talks as before.
+
+### Clubs in debt
+
+Two rules hold for a computer club while its balance is below zero. The player's club is never under
+them, nor are its delegated renewals.
+
+- **The budget is the limit** (`contract_wage_policy::WageLimit`). After a renewal, a signing, a
+  purchase or a loan the wage bill has to fit 100% of the wage budget instead of 110%, and a wage no
+  higher than today's does not pass by itself. Three deals go past that limit besides the squad
+  floor's: a player already at the club may stay for 500 a week, since anyone else would cost as much; a
+  free agent who joins for 500 may fill any open place in the squad
+  (`ClubWageFacts::may_fill_a_place`), whether or not somebody is about to leave it; and a player nobody
+  replaces at his last review may stay for no more than he has now.
+- **Somebody cheaper takes his place** (`contracts::keeping::settle_the_last_reviews`). This is decided
+  at the last weekly review before a player's contract ends, and not earlier. Until then a player whose
+  ask does not fit gets no offer, and the club's squad planning counts him as there, so nobody is signed
+  for his place. That holds for the planning all clubs do at a season's end too, whatever day their own
+  review falls on.
+  - At the last review a player who fits the budget renews as at any club, for his ask or for the most
+    that fits. Besides the players it would want anyway, the club looks at everyone whose place would be
+    open without him, because several contracts can end in the same week.
+  - A player the club wants and can't pay is set aside. When every club has reviewed its contracts, the
+    clubs with somebody set aside take turns in an order drawn for the day, since they compete for the
+    same free agents. Each decides about one player at a time and counts afresh who stays. A borrowed
+    player counts until the week his loan ends.
+  - If his place is filled without him and the squad floor does not need him, he goes. A place is open
+    while the club has fewer seniors than its squad planning aims for, in his position group or in all.
+  - Otherwise, if a free agent of his group joins for 500, the club signs him, and the lowest rated of
+    those set aside in the group goes, academy players included. So the better of two players stays only
+    if there is still a place for him: where the new man takes the last one, both go.
+  - If nobody comes, he stays: for what he asks, over the budget, when the club would be below the squad
+    floor without him, and otherwise for no more than he has now, which can also be over the budget.
+  - A signing can fill the place of a borrowed player who goes back that week. If the club would then be
+    below the squad floor without the player who was to go, he stays.
+
+The new man signs in the last week of the old contract, so the club pays both for at most six days.
+Another club can sign the free agent first, and then the club keeps its own player.
+
+While a club in debt is sure of the squad floor until its next review, its planning pays no free agent
+more than fits the budget, except the 500 above.
+
+The nightly `settled_distribution` fails when more than sixteen of the 439 computer clubs are below zero
+after twenty seasons. `season_harness::debt` and `tests/measure_economy.rs` measure how clubs get into
+debt and out of it.
+
+Staff hires, youth recruits on 500 and the squad floor's emergency are as at any other club.
 
 ## The season's end
 
