@@ -346,6 +346,20 @@ pub async fn answer_channel_save_copy_offer(
     answer_channel_save_copy_offer_internal(&folders, &mut own_saves, copy)
 }
 
+// Listing a save from an old index would fill in its names and write the index.
+#[cfg(test)]
+pub(super) fn index_without_names(saves_dir: &std::path::Path) {
+    let index_path = saves_dir.join("save_index.json");
+    let mut index: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&index_path).unwrap()).unwrap();
+    for entry in index["saves"].as_array_mut().unwrap() {
+        entry["manager_name"] = "".into();
+        entry["team_name"] = "".into();
+        entry.as_object_mut().unwrap().remove("names_known");
+    }
+    std::fs::write(&index_path, index.to_string()).unwrap();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -421,21 +435,6 @@ mod tests {
             .unwrap()
             .create_save(&career(), name)
             .unwrap()
-    }
-
-    /// Make a save claim one migration more than this build has: `user_version` is the
-    /// big-endian integer at byte 60 of the SQLite header.
-    /// Blank every entry's manager and club names in `saves_dir`'s index, as an index written
-    /// before they were recorded has them: listing the saves fills them in and writes the index.
-    fn index_without_names(saves_dir: &Path) {
-        let index_path = saves_dir.join("save_index.json");
-        let mut index: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&index_path).unwrap()).unwrap();
-        for entry in index["saves"].as_array_mut().unwrap() {
-            entry["manager_name"] = "".into();
-            entry["team_name"] = "".into();
-        }
-        std::fs::write(&index_path, index.to_string()).unwrap();
     }
 
     /// The names of the careers `saves_dir`'s index lists on disk, sorted.
@@ -515,6 +514,8 @@ mod tests {
         assert_eq!(indexed_names(&own_dir), vec!["Legacy", "Treble"]);
     }
 
+    /// Make a save claim one migration more than this build has: `user_version` is the
+    /// big-endian integer at byte 60 of the SQLite header.
     fn mark_newer(saves_dir: &Path, save_id: &str) {
         use std::io::{Seek, SeekFrom, Write};
         let path = saves_dir.join(format!("{save_id}.db"));

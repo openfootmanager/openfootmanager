@@ -439,6 +439,7 @@ is skipped on the IPC payload because it only grows.
       "name": "John's Career",
       "manager_name": "John Smith",
       "team_name": "London FC",
+      "names_known": true,
       "db_filename": "uuid-1.db",
       "checksum": "sha256hex...",
       "created_at": "2026-03-05T18:00:00Z",
@@ -467,6 +468,10 @@ is skipped on the IPC payload because it only grows.
   list the file it just wrote again. A metadata or stats update cannot recreate a missing entry.
   A failed creation leaves the list and unread names as they were because the caller may remove
   the file. An unreadable index raises an error and is never replaced from the window's cache.
+- **Club names.** With `names_known` set to true, an empty `team_name` means the manager
+  has no club. Older builds ignore the flag and may drop it when writing the list.
+  If both the flag and club name are missing, read the names from a copy once. Keep
+  the result even when the manager has no club. Retry failed reads on the next visit.
 - **On listing**, compare the names directly in `saves/` with the listed
   filenames. A complete list costs one directory read, with no extra lock or file checks.
   A name read from a copy is written back only if the entry still matches the one that needed it.

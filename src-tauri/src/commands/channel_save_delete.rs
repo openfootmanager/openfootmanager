@@ -127,7 +127,7 @@ pub async fn delete_career_played_on_there(
 mod tests {
     use super::*;
     use crate::commands::channel_save_copy::{
-        channel_save_copy_plan_internal, copy_other_channel_saves_internal,
+        channel_save_copy_plan_internal, copy_other_channel_saves_internal, index_without_names,
     };
     use crate::commands::settings::clear_all_saves_internal;
     use crate::release_channel::{NIGHTLY_IDENTIFIER, STABLE_IDENTIFIER};
@@ -561,19 +561,6 @@ mod tests {
             .saves_dir(ReleaseChannel::Stable)
             .join(format!("{id}.db"))
             .exists());
-    }
-
-    /// Blank every entry's manager and club names in `saves_dir`'s index, as an index written
-    /// before they were recorded has them: `load_saves` fills them in and writes the index.
-    fn index_without_names(saves_dir: &Path) {
-        let index_path = saves_dir.join("save_index.json");
-        let mut index: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&index_path).unwrap()).unwrap();
-        for entry in index["saves"].as_array_mut().unwrap() {
-            entry["manager_name"] = "".into();
-            entry["team_name"] = "".into();
-        }
-        std::fs::write(&index_path, index.to_string()).unwrap();
     }
 
     /// The ids `saves_dir`'s index lists on disk, sorted.

@@ -325,6 +325,7 @@ impl SaveIndexManager {
                     entry.name.clone_from(&listed.name);
                     entry.manager_name.clone_from(&listed.manager_name);
                     entry.team_name.clone_from(&listed.team_name);
+                    entry.names_known = listed.names_known;
                 }
                 if disk.was_rebuilt() {
                     disk.index.replace(&entry);
@@ -340,14 +341,17 @@ impl SaveIndexManager {
         self.publish(disk)
     }
 
-    pub(crate) fn backfill_names(
-        &mut self,
-        before: &SaveEntry,
-        manager_name: String,
-        team_name: String,
-    ) -> Result<(), String> {
+    pub(crate) fn backfill_names(&mut self, before: &SaveEntry) -> Result<(), String> {
+        let Some((manager_name, team_name)) = crate::save_index::names_read_without_writing(
+            &self.saves_dir,
+            &before.db_filename,
+            self.scratch,
+        ) else {
+            return Ok(());
+        };
         let mut named = before.clone();
         named.team_name = team_name;
+        named.names_known = true;
         if named.manager_name.is_empty() {
             named.manager_name = manager_name;
         }
@@ -408,6 +412,7 @@ mod tests {
             name: "Career".to_string(),
             manager_name: "John Smith".to_string(),
             team_name: "London FC".to_string(),
+            names_known: true,
             db_filename: "save-1.db".to_string(),
             checksum: "checksum".to_string(),
             created_at: "2026-01-01T00:00:00Z".to_string(),
@@ -635,12 +640,22 @@ mod tests {
         tempfile::tempdir()
     }
 
+    impl SaveIndexManager {
+        pub(crate) fn start_counting_checks(&mut self) {
+            self.scratch = counted_scratch;
+            CHECKS.set(0);
+        }
+
+        pub(crate) fn checks() -> usize {
+            CHECKS.get()
+        }
+    }
+
     fn checks_on_listing(folder: &Path) -> usize {
         let mut manager = SaveIndexManager::init(folder).unwrap();
-        manager.scratch = counted_scratch;
-        CHECKS.set(0);
+        manager.start_counting_checks();
         manager.retry_unread().unwrap();
-        CHECKS.get()
+        SaveIndexManager::checks()
     }
 
     fn career_with_backup() -> (tempfile::TempDir, PathBuf) {
@@ -1469,6 +1484,7 @@ mod tests {
         let (mut first, _, id) = two_windows(dir.path());
         let mut index = index_on_disk(dir.path());
         index.saves[0].team_name.clear();
+        index.saves[0].names_known = false;
         write_index(&dir.path().join("save_index.json"), &index).unwrap();
         let mut second = SaveManager::init(dir.path()).unwrap();
         let mut game = crate::save_copy::tests::career();
