@@ -627,6 +627,25 @@ A career started from a world file (a world exported from a career or written in
 
 ---
 
+### What the board holds against a manager
+
+Every manager, the player's included, is judged by the same rule (`board_judgement/`,
+`board_expectations/`):
+
+- **Results.** A league match moves the board by the points taken against the points the two clubs'
+  ratings made likely.
+- **The season.** The board asks for a place in the table or a number of points, and either one
+  meets it. It never asks for a place in the drop zone, nor for last place where nobody goes down.
+- **Money.** After a manager's first 13 weeks at the club, the board takes points off each week that
+  the club's cash is running out. It also does while the wage bill is over 110% of the wage budget,
+  if the club neither earns what it spends nor has cash for 13 full weeks. Money costs a manager at
+  most 15 points a season at one club. A bill of up to 110% costs nothing, since the board lets the
+  manager commit to it.
+
+Between seasons the board's satisfaction moves 30% of the way back to 50.
+
+---
+
 ## Transfers
 
 The transfer system provides a market for buying, selling, and loaning players.
