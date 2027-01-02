@@ -865,6 +865,23 @@ mod tests {
         assert_eq!(found(&game, "keeper").team_id.as_deref(), Some("ai"));
     }
 
+    /// Given a club in debt with one keeper who stays, two borrowed for two more months, and one of its own
+    ///       at his last review whom nobody would replace for 500,
+    /// when it reviews its contracts, then he stays: without him it would be short once the loans end.
+    #[test]
+    fn keepers_borrowed_for_two_more_months_do_not_let_a_needed_one_go() {
+        let mut game = club_in_debt_short_without_him(6, 364);
+        let keeper = game.players.iter_mut().find(|p| p.id == "keeper");
+        keeper.unwrap().ovr = 70;
+        for id in ["first", "second"] {
+            let mut loan = player(id, "user", Position::Goalkeeper, 60, 26, 1_000);
+            lend(&mut loan, "ai", today().add_days(60));
+            game.players.push(loan);
+        }
+
+        assert!(wage_after_the_review(&mut game).is_some());
+    }
+
     /// Given two loans ending this week and a free keeper,
     /// when the club plans, then only the club in debt looks past those loans.
     #[test]
