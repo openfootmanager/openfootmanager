@@ -1442,6 +1442,8 @@ fn accepting_pending_offer_for_active_loan_player_does_not_mutate_offer() {
         end_date: "2027-01-01".to_string(),
         wage_contribution_pct: 75,
         buy_option_fee: None,
+        previous_seasons_minutes: 0,
+        previous_seasons_appearances: 0,
         loan_start_minutes: 0,
         loan_start_appearances: 0,
         development_reported_minutes: 0,

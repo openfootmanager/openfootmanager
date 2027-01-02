@@ -300,6 +300,8 @@ describe("TeamProfile.viewModel", () => {
             end_date: "2027-01-28",
             wage_contribution_pct: 60,
             buy_option_fee: null,
+            previous_seasons_minutes: 0,
+            previous_seasons_appearances: 0,
           },
         }),
         createPlayer({
@@ -313,6 +315,8 @@ describe("TeamProfile.viewModel", () => {
             end_date: "2027-01-28",
             wage_contribution_pct: 50,
             buy_option_fee: null,
+            previous_seasons_minutes: 0,
+            previous_seasons_appearances: 0,
           },
         }),
       ],

@@ -156,6 +156,8 @@ describe("TransfersTab", (): void => {
           end_date: "2027-06-30",
           wage_contribution_pct: 75,
           buy_option_fee: 1250000,
+          previous_seasons_minutes: 0,
+          previous_seasons_appearances: 0,
         },
       }),
     ]);
@@ -474,6 +476,8 @@ describe("TransfersTab", (): void => {
           end_date: "2027-01-01",
           wage_contribution_pct: 75,
           buy_option_fee: 1250000,
+          previous_seasons_minutes: 0,
+          previous_seasons_appearances: 0,
         },
         loan_offers: [
           {

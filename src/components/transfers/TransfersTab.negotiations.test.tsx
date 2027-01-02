@@ -419,6 +419,8 @@ describe("TransfersTab", (): void => {
           start_date: "2026-08-01",
           end_date: "2027-01-01",
           wage_contribution_pct: 75,
+          previous_seasons_minutes: 0,
+          previous_seasons_appearances: 0,
         },
       }),
     ]);

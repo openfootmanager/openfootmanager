@@ -78,6 +78,8 @@ describe("a club the game cannot name on the player's profile", () => {
             start_date: "2026-08-01",
             end_date: "2027-06-30",
             wage_contribution_pct: 50,
+            previous_seasons_minutes: 0,
+            previous_seasons_appearances: 0,
           } as ActiveLoanData
         }
         teams={[createTeam()]}

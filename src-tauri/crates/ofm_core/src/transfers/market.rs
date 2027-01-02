@@ -861,6 +861,8 @@ mod tests {
             end_date: "2026-01-01".into(),
             wage_contribution_pct: 60,
             buy_option_fee: Some(1_200_000),
+            previous_seasons_minutes: 0,
+            previous_seasons_appearances: 0,
             loan_start_minutes: 0,
             loan_start_appearances: 0,
             development_reported_minutes: 0,
