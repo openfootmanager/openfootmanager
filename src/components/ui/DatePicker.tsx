@@ -269,6 +269,7 @@ export function DatePicker({ value, onChange, error, errorId, labelledBy }: Date
       <div className="flex-[2] relative" ref={monthRef}>
         <button
           type="button"
+          aria-invalid={error ? true : undefined}
           aria-describedby={error ? errorId : undefined}
           onClick={() => setMonthOpen(!monthOpen)}
           className={`w-full flex items-center justify-between bg-sunken border text-left rounded-lg p-3 focus:outline-hidden transition-all focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page ${

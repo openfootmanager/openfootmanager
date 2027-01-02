@@ -104,9 +104,8 @@ describe("CreateManagerForm", () => {
     const month = date.getByRole("button", { name: "date.month" });
     for (const control of [day, month, year]) {
       expect(control).toHaveAccessibleDescription("Enter a birth date");
+      expect(control).toHaveAttribute("aria-invalid", "true");
     }
-    expect(day).toBeInvalid();
-    expect(year).toBeInvalid();
 
     rerender(managerForm());
     for (const control of [day, month, year]) {
