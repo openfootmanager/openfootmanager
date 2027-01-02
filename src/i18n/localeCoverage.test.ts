@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  collectBlankKeys,
   collectMissingKeys,
   collectOrphanKeys,
   collectUntranslatedKeys,
@@ -41,6 +42,11 @@ describe("locale coverage", () => {
     const moods = (locale.common as Record<string, Record<string, string>>).moods;
     for (const key of ["excellent", "good", "mixed", "poor"])
       expect(moods[key].trim()).not.toBe("");
+  });
+
+  /** Given each language, English included, when its texts are read, then none is empty or only spaces. */
+  it.each(Object.entries(LOCALE_FILES))("has no blank text in %s", (_code, locale) => {
+    expect(collectBlankKeys(locale)).toEqual([]);
   });
 
   it("keeps every supported locale aligned with English translation keys", () => {
