@@ -1,11 +1,12 @@
 import { foldForPickerSearch } from "../../lib/searchText";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertCircle, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import type { CountryFlag } from "../ui/CountryFlag";
 import { PANEL_FOCUS_RING } from "../ui/focusRing";
 import { Spinner } from "../ui/Spinner";
 import type { CreateManagerFormData } from "./CreateManagerForm";
+import { ManagerFieldError } from "./ManagerFieldError";
 import { NationalityListbox, type NationalityOption } from "./NationalityListbox";
 
 const FIELD_ID = "create-manager-field-nationality";
@@ -188,6 +189,7 @@ export default function CreateManagerNationalityField({
           ref={triggerRef}
           // The label and the chosen country: "Country of origin, Spain".
           aria-labelledby={`${LABEL_ID} ${VALUE_ID}`}
+          aria-invalid={error ? true : undefined}
           aria-describedby={error ? ERROR_ID : undefined}
           aria-haspopup="listbox"
           aria-expanded={isOpen}
@@ -267,12 +269,7 @@ export default function CreateManagerNationalityField({
         ) : null}
       </div>
 
-      {error ? (
-        <p id={ERROR_ID} className="mt-1 flex items-center gap-1 text-xs text-red-500">
-          <AlertCircle className="h-3 w-3" />
-          {error}
-        </p>
-      ) : null}
+      <ManagerFieldError id={ERROR_ID} message={error} />
     </div>
   );
 }
