@@ -135,6 +135,31 @@ impl<'a> PlayerSnap<'a> {
         self.traits.iter().any(|t| t == name)
     }
 
+    /// His strength with the ball in a midfield duel ([`duel_strength`]).
+    pub(crate) fn midfield_duel_on_the_ball(&self) -> f64 {
+        duel_strength([self.dribbling, self.passing, self.vision, self.teamwork])
+    }
+
+    /// His strength against the man with the ball in a midfield duel.
+    pub(crate) fn midfield_duel_off_the_ball(&self) -> f64 {
+        duel_strength([
+            self.tackling,
+            self.positioning,
+            self.decisions,
+            self.teamwork,
+        ])
+    }
+
+    /// His strength with the ball in a duel in the attacking third.
+    pub(crate) fn final_third_duel_on_the_ball(&self) -> f64 {
+        duel_strength([self.dribbling, self.pace, self.agility, self.composure])
+    }
+
+    /// His strength against the man with the ball in a duel in the attacking third.
+    pub(crate) fn final_third_duel_off_the_ball(&self) -> f64 {
+        duel_strength([self.defending, self.tackling, self.positioning, self.aerial])
+    }
+
     pub(crate) fn penalty_skill(&self) -> f64 {
         (f64::from(self.shooting) + f64::from(self.composure)) / 2.0
     }
@@ -143,6 +168,18 @@ impl<'a> PlayerSnap<'a> {
         let keeper_skill = (f64::from(keeper.positioning) + f64::from(keeper.decisions)) / 2.0;
         (0.75 + (self.penalty_skill() - keeper_skill) / 300.0).clamp(0.55, 0.92)
     }
+}
+
+/// What a player's four skills for a duel are worth in it: their mean to the fourth power.
+///
+/// A duel is won with chance `a / (a + d)`, so only the ratio of the two strengths counts. With the
+/// plain mean an 80 beat a 70 in 53% of duels, and a strong club took too few points from a weak one
+/// (#1525). With the fourth power he wins 63%. Condition, familiarity, mood, traits, tactics and the
+/// home ground multiply this strength afterwards, so they weigh what they always did.
+fn duel_strength(skills: [u8; 4]) -> f64 {
+    let mean = skills.map(f64::from).iter().sum::<f64>() / 4.0;
+    let squared = mean * mean;
+    squared * squared
 }
 
 /// Only a stand-in needs naming on a save. Keeping the usual event unchanged
@@ -946,6 +983,67 @@ pub(crate) fn home_mod(side: Side, config: &MatchConfig) -> f64 {
 /// real yellow-card rate would send off about twice the real number of players on a second
 /// yellow, since fouls fall on the few players in each duel.
 pub(crate) const BOOKED_CARD_FACTOR: f64 = 0.2;
+
+#[cfg(test)]
+mod duel_strength_tests {
+    use super::PlayerSnap;
+
+    type Skill = (&'static str, for<'a> fn(&mut PlayerSnap<'a>));
+    const SKILLS: [Skill; 13] = [
+        ("pace", |one| one.pace = 40),
+        ("agility", |one| one.agility = 40),
+        ("passing", |one| one.passing = 40),
+        ("tackling", |one| one.tackling = 40),
+        ("dribbling", |one| one.dribbling = 40),
+        ("defending", |one| one.defending = 40),
+        ("positioning", |one| one.positioning = 40),
+        ("vision", |one| one.vision = 40),
+        ("decisions", |one| one.decisions = 40),
+        ("composure", |one| one.composure = 40),
+        ("teamwork", |one| one.teamwork = 40),
+        ("aerial", |one| one.aerial = 40),
+        ("stamina", |one| one.stamina = 40),
+    ];
+
+    /// The skills that count, each found by giving it to a player who has nothing else.
+    fn read_by(strength: for<'a> fn(&PlayerSnap<'a>) -> f64) -> Vec<&'static str> {
+        let mut read = Vec::new();
+        for (name, learn) in SKILLS {
+            let mut player = PlayerSnap::nobody();
+            learn(&mut player);
+            let worth = strength(&player);
+            if worth != 0.0 {
+                // A quarter of 40, to the fourth power: each skill weighs the same.
+                assert_eq!(worth, 10_000.0, "{name}");
+                read.push(name);
+            }
+        }
+        read
+    }
+
+    /// Given a player with a single skill,
+    /// When his strength in each duel is read,
+    /// Then only that duel's own four skills count, and each as much as the others.
+    #[test]
+    fn each_duel_reads_its_own_four_skills() {
+        assert_eq!(
+            read_by(|one| one.midfield_duel_on_the_ball()),
+            ["passing", "dribbling", "vision", "teamwork"]
+        );
+        assert_eq!(
+            read_by(|one| one.midfield_duel_off_the_ball()),
+            ["tackling", "positioning", "decisions", "teamwork"]
+        );
+        assert_eq!(
+            read_by(|one| one.final_third_duel_on_the_ball()),
+            ["pace", "agility", "dribbling", "composure"]
+        );
+        assert_eq!(
+            read_by(|one| one.final_third_duel_off_the_ball()),
+            ["tackling", "defending", "positioning", "aerial"]
+        );
+    }
+}
 
 #[cfg(test)]
 mod phase_modifier_tests {
