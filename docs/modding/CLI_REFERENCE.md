@@ -120,11 +120,14 @@ ofm-cli add player "Luis Figo" --dir my-league --format yaml
 |------|---------|-------------|
 | `--dir <path>` | `.` (current directory) | Package directory |
 | `--append-to <file>` | _(create new file)_ | Append the entry to an existing file in the entity subdirectory instead of creating a new file |
-| `--format <fmt>` | `json` | Output format: `json` or `yaml` |
+| `--format <fmt>` | `json` | Format for new files, either `json` or `yaml` |
 
 **Notes:**
 - Without `--append-to`, a new file is created in the entity's subdirectory named after the slug (e.g. `teams/fc-lisbon.json`)
-- With `--append-to`, the entry is appended to `<entity-dir>/<file>` (the file name is relative to the entity subdirectory)
+- Use a filename such as `--append-to squad.yaml` for a file in the entity's subdirectory. If the file's `schema` is missing or names a different kind, the command leaves the file unchanged.
+- The command keeps the file's JSON or YAML format and key order. It rewrites spacing and drops YAML comments.
+- If the file holds one entity, its fields move into the first entry of `items` and the new entry comes second. The file keeps `schema` at the top. If `items` already exists, the new entry goes at the end.
+- A `names` file keeps its own `pools` at the top. The loader reads those pools after the entries in `items`, so the top-level pool wins if both give names for the same country.
 - `world` is not a valid entity type for `add` — use `new` to create or edit `package.json` directly
 - All fields default to documented placeholder values; edit the file afterward
 
