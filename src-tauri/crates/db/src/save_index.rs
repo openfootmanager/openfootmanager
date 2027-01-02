@@ -1233,7 +1233,7 @@ fn last_saved(entry: &SaveEntry, path: &Path) -> (Option<Moment>, Option<std::ti
 }
 
 pub fn save_entry_metadata_from_game(game: &Game) -> (String, String) {
-    let manager_name = format!("{} {}", game.manager.first_name, game.manager.last_name);
+    let manager_name = game.manager.display_name.clone();
     let team_name = game
         .manager
         .team_id
@@ -1315,6 +1315,31 @@ pub(crate) fn load_or_rebuild_index_using(
 mod tests {
     use super::*;
     use crate::repositories::meta_repo::{GameMeta, upsert_meta};
+
+    /// Given a career whose manager, Grace Hopper, is known as Amazing Grace
+    /// When the save list asks what to show for it
+    /// Then it names her as the game does, and a manager with no such name by first and last name
+    #[test]
+    fn the_save_list_uses_the_name_the_manager_is_known_by() {
+        let mut manager = domain::manager::Manager::new(
+            "mgr_user".to_string(),
+            "Grace".to_string(),
+            "Hopper".to_string(),
+            "1980-12-09".to_string(),
+            "England".to_string(),
+        );
+        let listed = |manager: &domain::manager::Manager| {
+            let clock = ofm_core::clock::GameClock::new(
+                domain::date::Day::from_ymd(2026, 7, 1).unwrap().midnight(),
+            );
+            let game = Game::new(clock, manager.clone(), vec![], vec![], vec![], vec![]);
+            save_entry_metadata_from_game(&game).0
+        };
+
+        assert_eq!(listed(&manager), "Grace Hopper");
+        manager.set_known_as(Some("Amazing Grace".to_string()));
+        assert_eq!(listed(&manager), "Amazing Grace");
+    }
 
     /// Given a save file's path that could not be examined (permission refused), one that is not
     ///      there, and one where a folder stands

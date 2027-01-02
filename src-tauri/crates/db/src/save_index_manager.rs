@@ -1349,6 +1349,7 @@ mod tests {
         let mut game = crate::save_copy::tests::career();
         first.create_save(&game, "Bravo").unwrap();
         game.manager.first_name = "Bea".into();
+        game.manager.refresh_display_name();
 
         second.save_game(&game, &id).unwrap();
 
@@ -1466,6 +1467,7 @@ mod tests {
         std::fs::remove_file(dir.path().join(format!("{id}.db"))).unwrap();
         let mut game = crate::save_copy::tests::career();
         game.manager.first_name = "Bea".into();
+        game.manager.refresh_display_name();
         second.save_game(&game, &id).unwrap();
 
         deleting.remove_save(&id).unwrap();
@@ -1489,6 +1491,7 @@ mod tests {
         let mut second = SaveManager::init(dir.path()).unwrap();
         let mut game = crate::save_copy::tests::career();
         game.manager.first_name = "Bea".into();
+        game.manager.refresh_display_name();
         first.save_game(&game, &id).unwrap();
         let saved = index_on_disk(dir.path());
 
@@ -1557,6 +1560,7 @@ mod tests {
         let mut game = crate::save_copy::tests::career();
         first.create_save(&game, "Bravo").unwrap();
         game.manager.first_name = "Bea".into();
+        game.manager.refresh_display_name();
 
         second
             .save_game_with_stats(&game, &domain::stats::StatsState::default(), &id)
@@ -1585,6 +1589,7 @@ mod tests {
         assert!(second.save_stats_state(&stats, &id).is_err());
         assert!(!dir.path().join(format!("{id}.db")).exists());
         game.manager.first_name = "Bea".into();
+        game.manager.refresh_display_name();
         second.save_game_with_stats(&game, &stats, &id).unwrap();
 
         let mut fresh = SaveManager::init(dir.path()).unwrap();

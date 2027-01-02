@@ -159,6 +159,8 @@ fn migrate_single_save(
         .map_err(|_| LEGACY_MIGRATION_FAILED_ERROR.to_string())?;
     let mut game: Game =
         serde_json::from_value(json).map_err(|_| LEGACY_MIGRATION_FAILED_ERROR.to_string())?;
+    // These files are older than the display name, which the save list shows.
+    game.manager.refresh_display_name();
 
     canonicalize_game_starting_xi_ids(&mut game);
     player_identity::upgrade_loaded_player_identities(&mut game);
@@ -867,6 +869,27 @@ mod tests {
         assert_eq!(player.transfer_offers[0].fee, 900_000);
         assert_eq!(format!("{:?}", player.transfer_offers[0].status), "Pending");
         assert_eq!(player.transfer_offers[0].date, "");
+    }
+
+    /// Given a career in the old saves file, from before managers had a display name
+    /// When it becomes a save of its own
+    /// Then the save list still shows its manager's name
+    #[test]
+    fn a_converted_career_is_listed_with_its_managers_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut json: serde_json::Value = serde_json::from_str(&minimal_game_json()).unwrap();
+        let manager = json["manager"].as_object_mut().unwrap();
+        manager.remove("display_name");
+        manager.remove("known_as");
+        create_legacy_db(
+            &dir.path().join("saves.db"),
+            &[("old-save", "Career", "Test Manager", &json.to_string())],
+        );
+
+        let mut saves = SaveManager::init(&dir.path().join("saves")).unwrap();
+        migrate_legacy_saves(dir.path(), &mut saves).unwrap();
+
+        assert_eq!(saves.list_saves()[0].manager_name, "Test Manager");
     }
 
     #[test]
