@@ -966,6 +966,36 @@ fn validation_warns_about_unusual_values_without_blocking_the_archive() {
     }
 }
 
+/// Given a package whose club has a misspelt play style
+/// When it is validated and packed
+/// Then both succeed, and `validate` prints the file, the club, the value and the accepted ones.
+#[test]
+fn a_misspelt_play_style_is_a_warning_and_the_package_still_packs() {
+    let package = base_database("unknown-value");
+    write(
+        &package,
+        "teams/second.json",
+        r##"{"schema":"team","id":"alpha-fc","name":"Alpha FC","city":"Alpha","country":"ENG","playStyle":"balanced","colors":{"primary":"#000000","secondary":"#ffffff"}}"##,
+    );
+
+    let validated = validate(&package, &[]);
+    let packed = pack(&package);
+
+    let printed = stdout(&validated);
+    assert_eq!(validated.status.code(), Some(0), "{printed}");
+    assert_eq!(packed.status.code(), Some(0), "{}", stdout(&packed));
+    for expected in [
+        "teams/second.json",
+        "be.warning.package.unknownValue (",
+        "id=alpha-fc",
+        "value=balanced",
+        "accepted=Balanced, Attacking, Defensive, Possession, Counter, HighPress",
+    ] {
+        assert!(printed.contains(expected), "{expected}: {printed}");
+    }
+    std::fs::remove_dir_all(package).ok();
+}
+
 /// Given a misplaced club field, when validated, then the warning explains where it belongs.
 #[test]
 fn a_misplaced_club_field_gets_a_move_hint() {
