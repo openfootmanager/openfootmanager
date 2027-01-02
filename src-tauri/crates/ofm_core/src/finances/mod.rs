@@ -160,8 +160,9 @@ pub struct MarketingCampaignResult {
     pub cooldown_days: u32,
 }
 
-/// A wage bill more than this share of the budget puts a club's wages at Critical.
-const WAGE_CRITICAL_PERCENT: u32 = 110;
+/// A wage bill more than this share of the budget, past what the board's own policy allows, puts a
+/// club's wages at Critical.
+const WAGE_CRITICAL_PERCENT: u32 = crate::contract_wage_policy::WAGE_SOFT_CAP_PCT;
 
 /// A wage bill of at least this share of the budget puts a club's wages at Warning.
 ///
@@ -220,6 +221,9 @@ fn wage_budget_status(wage_bill: i64, wage_budget: i64, usage_percent: u32) -> F
     FinanceHealthLevel::Stable
 }
 
+/// A club whose cash lasts this many weeks or fewer is watched.
+const RUNWAY_WATCH_WEEKS: i64 = 12;
+
 fn runway_status(balance: i64, runway_weeks: Option<i64>) -> FinanceHealthLevel {
     if balance < 0 {
         return FinanceHealthLevel::Critical;
@@ -237,7 +241,7 @@ fn runway_status(balance: i64, runway_weeks: Option<i64>) -> FinanceHealthLevel 
         return FinanceHealthLevel::Warning;
     }
 
-    if runway_weeks <= 12 {
+    if runway_weeks <= RUNWAY_WATCH_WEEKS {
         return FinanceHealthLevel::Watch;
     }
 
@@ -447,6 +451,28 @@ struct FinanceHealth {
 impl FinanceHealth {
     fn overall(&self) -> FinanceHealthLevel {
         most_severe_level(self.wage_budget_status, self.runway_status)
+    }
+
+    /// The level the board holds against the manager: his club's cash, and a wage bill past what
+    /// its policy allows that the club cannot carry. A bill within the policy is one the board let
+    /// him commit to (`contract_wage_policy`), and one the club's income or savings cover costs it
+    /// nothing, so neither counts. The finance screen and the letters still name both.
+    fn held_against_the_manager(&self) -> FinanceHealthLevel {
+        let past_the_policy = matches!(self.wage_budget_status, FinanceHealthLevel::Critical);
+        if past_the_policy && !self.carries_its_wages() {
+            most_severe_level(self.wage_budget_status, self.runway_status)
+        } else {
+            self.runway_status
+        }
+    }
+
+    /// Whether the club earns at least what it spends each week, or has the cash to go on for
+    /// more full weeks than [`RUNWAY_WATCH_WEEKS`].
+    fn carries_its_wages(&self) -> bool {
+        self.projected_weekly_net >= 0
+            || self
+                .cash_runway_weeks
+                .is_some_and(|weeks| weeks > RUNWAY_WATCH_WEEKS)
     }
 }
 
@@ -1305,7 +1331,9 @@ pub fn process_weekly_finances(game: &mut Game) {
         game,
         &posted_clubs,
         post_date,
-        |game: &Game, club_id: &str| health_of(game, club_id).map(|health| health.overall()),
+        |game: &Game, club_id: &str| {
+            health_of(game, club_id).map(|health| health.held_against_the_manager())
+        },
     );
     // The charge moved the board's satisfaction, which no club's health reads.
     let users_health = game
@@ -1856,6 +1884,50 @@ mod tests {
             !bills.contains_key("volunteer-club"),
             "a club paying nobody is absent, as documented"
         );
+    }
+}
+
+#[cfg(test)]
+mod board_concern_tests {
+    use super::FinanceHealthLevel::{Critical, Stable, Warning, Watch};
+    use super::{FinanceHealthLevel, finance_health};
+
+    /// What the board holds against the manager of a club with a wage budget of 100,000 a week.
+    fn held_against(wages: i64, balance: i64, weekly_income: i64) -> FinanceHealthLevel {
+        let mut club = crate::test_support::club_in_442("club");
+        club.sponsorship = None;
+        club.wage_budget = 100_000;
+        club.finance = balance;
+        finance_health(&club, wages, weekly_income, 0, None).held_against_the_manager()
+    }
+
+    /// Given a club that loses money and has cash for ten weeks, which alone is only watched
+    /// When its wage bill is 110% of the budget, the most the board's policy allows, or a euro more
+    /// Then the first costs the manager nothing and the second counts against the manager
+    #[test]
+    fn wages_count_only_past_what_the_policy_allows() {
+        assert_eq!(held_against(110_000, 1_100_000, 0), Watch);
+        assert_eq!(held_against(110_001, 1_100_010, 0), Critical);
+    }
+
+    /// Given a wage bill of 120% of the budget
+    /// When the club earns what it spends, has cash for 13 weeks, or has cash for 12
+    /// Then only the last, which cannot carry it, counts against the manager
+    #[test]
+    fn wages_past_the_policy_count_only_when_the_club_cannot_carry_them() {
+        assert_eq!(held_against(120_000, 1_000, 120_000), Stable);
+        assert_eq!(held_against(120_000, 1_560_000, 0), Stable);
+        assert_eq!(held_against(120_000, 1_559_999, 0), Critical);
+    }
+
+    /// Given wages within the budget
+    /// When the club's cash runs short, or its balance is below zero
+    /// Then the board holds that against the manager
+    #[test]
+    fn running_out_of_cash_counts_whatever_the_wages() {
+        assert_eq!(held_against(90_000, 700_000, 0), Warning);
+        assert_eq!(held_against(90_000, 300_000, 0), Critical);
+        assert_eq!(held_against(90_000, -1, 200_000), Critical);
     }
 }
 

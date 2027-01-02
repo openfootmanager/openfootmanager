@@ -21,7 +21,7 @@ use super::outcomes::{MODEL_VERSION, Settlement};
 /// How widely a club's league points spread around its forecast over a 38-game season, fitted on
 /// the season harness's seeds 21 to 32 (see `forecast.rs`). A shorter season spreads less, by the
 /// square root of its length.
-const SEASON_POINTS_SPREAD: f64 = 12.05;
+const SEASON_POINTS_SPREAD: f64 = 13.118;
 const FULL_SEASON_GAMES: f64 = 38.0;
 /// How far under its request a club's points floor sits, in season spreads: the board accepts a
 /// season that falls a little short of its hopes. A starting value, tuned by the final calibration.
@@ -492,7 +492,7 @@ fn edition_mandates(
         return Vec::new();
     }
     let field = division_size(league);
-    let last_safe_place = last_safe_place(field as u32, relegation_places);
+    let lowest_asked = lowest_place_asked(field as u32, relegation_places);
     let targets: Vec<Option<u32>> = if forecasts.len() < 2 && field > 1 {
         // A lone rated club among clubs that cannot field a side has no one to be ranked against:
         // the board asks it for points only.
@@ -503,7 +503,7 @@ fn edition_mandates(
         };
         places
             .into_iter()
-            .map(|place| capped_target(place, last_safe_place))
+            .map(|place| capped_target(place, lowest_asked))
             .collect()
     };
     forecasts
@@ -757,17 +757,23 @@ fn clear_favourite(
     (clear_leader(finishes_before_ambition) == Some(favourite)).then_some(favourite)
 }
 
-/// `place` held clear of the drop zone, whose first place is below `last_safe_place`. The clear
-/// favourite's title demand stands. When only first place stays up, every other club is asked for
-/// its points alone: the cap would otherwise ask it for the title it was not set.
-fn capped_target(place: u32, last_safe_place: u32) -> Option<u32> {
+/// `place`, or `lowest_asked` when that is higher up the table. The clear favourite's title demand
+/// stands. When only first place stays up, every other club is asked for its points alone: the cap
+/// would otherwise ask it for the title it was not set.
+fn capped_target(place: u32, lowest_asked: u32) -> Option<u32> {
     if place == 1 {
         Some(1)
-    } else if last_safe_place < 2 {
+    } else if lowest_asked < 2 {
         None
     } else {
-        Some(place.min(last_safe_place))
+        Some(place.min(lowest_asked))
     }
+}
+
+/// The lowest place the board of any club of a `field`-club table asks for: clear of the drop
+/// zone, and never last place where nobody goes down, which no season could miss.
+fn lowest_place_asked(field: u32, relegation_places: u32) -> u32 {
+    last_safe_place(field, relegation_places.max(1))
 }
 
 /// The lowest place of a `field`-club table that keeps a club up when its bottom
@@ -1485,7 +1491,7 @@ mod tests {
 
     /// Given a twenty-club league that relegates four, one that relegates none, and a one-club
     ///       table
-    /// When the lowest place the board may ask for is read, and targets are held clear of it
+    /// When the last place clear of the drop is read, and targets are held to it
     /// Then it is 16th, the last place clear of the drop; 20th; and 1st; and a 19th becomes 16th
     ///      while a 3rd stays 3rd
     #[test]
@@ -1495,6 +1501,36 @@ mod tests {
         assert_eq!(last_safe_place(20, 4), 16);
         assert_eq!(last_safe_place(20, 0), 20);
         assert_eq!(last_safe_place(1, 1), 1);
+    }
+
+    /// Given tables where none, one or four clubs go down
+    /// When the lowest place the board asks for is read
+    /// Then it is the last one clear of the drop, and last but one where nobody goes down
+    #[test]
+    fn no_board_asks_for_last_place() {
+        assert_eq!(lowest_place_asked(20, 0), 19);
+        assert_eq!(lowest_place_asked(20, 1), 19);
+        assert_eq!(lowest_place_asked(20, 4), 16);
+    }
+
+    /// Given six clubs in a league from which nobody goes down
+    /// When the season's mandates are issued
+    /// Then the weakest club is asked for fifth, not for the last place it is ranked in
+    #[test]
+    fn the_weakest_club_of_a_league_without_relegation_is_asked_to_finish_off_the_bottom() {
+        let mut game = game_with_league(&six_clubs());
+        assert_eq!(
+            RelegationPlaces::new(&game.competitions).of(&game.competitions[0]),
+            0
+        );
+
+        issue_missing_mandates(&mut game);
+
+        let weakest = mandates_of(&game, MandateKind::FullEdition)
+            .into_iter()
+            .find(|mandate| mandate.club_id == "f")
+            .and_then(|mandate| mandate.position_target);
+        assert_eq!(weakest, Some(5));
     }
 
     fn an_even_league() -> Vec<f64> {
@@ -1579,7 +1615,7 @@ mod tests {
         assert_eq!(targets, by_rank);
     }
 
-    /// Given a leader eight points clear of the second, expected about 2.3rd and more than a
+    /// Given a leader eight points clear of the second, expected about 2.5th and more than a
     ///       place ahead of it
     /// When the board sets its targets
     /// Then the leader is asked for the title
@@ -1638,8 +1674,8 @@ mod tests {
     /// Given the ninth strongest of twenty evenly spread clubs (#1510: a 650-799 club ranked ninth
     /// was asked for the top quarter)
     /// When the board sets its targets
-    /// Then it is asked for a top-half or mid-table finish, and the weakest club only to stay off
-    /// the bottom
+    /// Then it is asked for a top-half finish, and the weakest club for the place it is ranked in,
+    /// before the lowest place a board asks for is applied
     #[test]
     fn the_ninth_of_twenty_is_asked_for_the_top_half() {
         let targets = position_targets(&an_even_league(), &an_even_league(), SEASON).unwrap();

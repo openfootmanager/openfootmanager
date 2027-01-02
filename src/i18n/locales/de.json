@@ -3578,8 +3578,8 @@
       },
       "financeBoardPressure": {
         "subject": "Vorstandssitzung — Finanzdruck",
-        "bodyWarning": "Der Vorstand bleibt wegen der finanziellen Lage des Clubs besorgt. Das Vertrauen in Ihre Arbeit ist diese Woche um {{penalty}} Punkte gesunken.\n\nSie müssen die Gehaltslage und den kurzfristigen Kassenbestand verbessern, bevor die Geduld weiter schwindet.",
-        "bodyCritical": "Der Vorstand hat die sich verschlechternde Finanzlage des Clubs geprüft, und das Vertrauen in Ihre Arbeit ist diese Woche um {{penalty}} Punkte gesunken.\n\nLiquidität und Gehaltsverpflichtungen befinden sich nun in einem kritischen Zustand. Sofortiges Gegensteuern wird erwartet."
+        "bodyWarning": "Der Vorstand bleibt wegen der finanziellen Lage des Clubs besorgt. Das Vertrauen in Ihre Arbeit ist diese Woche um {{penalty}} Punkte gesunken.\n\nSie müssen den kurzfristigen Kassenbestand verbessern, bevor die Geduld weiter schwindet.",
+        "bodyCritical": "Der Vorstand hat die sich verschlechternde Finanzlage des Clubs geprüft, und das Vertrauen in Ihre Arbeit ist diese Woche um {{penalty}} Punkte gesunken.\n\nDie Finanzen befinden sich nun in einem kritischen Zustand. Sofortiges Gegensteuern wird erwartet."
       },
       "wageBudgetTrimmed": {
         "subject": "Vorstandssitzung — Gehaltsbudget angepasst",
