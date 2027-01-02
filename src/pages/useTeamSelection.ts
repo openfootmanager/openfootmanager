@@ -1,3 +1,4 @@
+import { foldForSearch } from "../lib/searchText";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -204,13 +205,13 @@ export function useTeamSelection({
   const activeLeagueId = activeLeagueGroup?.id ?? null;
 
   // The clubs the table lists: the league's, narrowed by the search (name or city).
-  const clubSearchQuery = clubSearch.trim().toLowerCase();
+  const clubSearchQuery = foldForSearch(clubSearch.trim());
   const leagueClubs = activeLeagueGroup?.teams ?? [];
   const visibleClubs = clubSearchQuery
     ? leagueClubs.filter(
         (team) =>
-          team.name.toLowerCase().includes(clubSearchQuery) ||
-          team.city.toLowerCase().includes(clubSearchQuery),
+          foldForSearch(team.name).includes(clubSearchQuery) ||
+          foldForSearch(team.city).includes(clubSearchQuery),
       )
     : leagueClubs;
 

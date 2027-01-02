@@ -672,7 +672,7 @@ describe("StaffTab", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /Available 1/i }));
 
-    for (const query of ["cafu", "evangelista"]) {
+    for (const query of ["cafu", "evangelista", "evangelısta"]) {
       fireEvent.change(screen.getByPlaceholderText("Search staff"), { target: { value: query } });
       expect(screen.getByText("Cafu")).toBeInTheDocument();
     }

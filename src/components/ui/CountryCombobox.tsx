@@ -1,3 +1,4 @@
+import { foldForPickerSearch as normaliseSearch } from "../../lib/searchText";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, ChevronDown } from "lucide-react";
@@ -28,10 +29,6 @@ function loadCountryResources(): Promise<CountryResources> {
     CountryFlag: flagModule.CountryFlag,
   }));
   return cachedResources;
-}
-
-function normaliseSearch(value: string): string {
-  return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
 interface CountryComboboxProps {

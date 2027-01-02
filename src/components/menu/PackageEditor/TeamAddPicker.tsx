@@ -1,3 +1,4 @@
+import { foldForSearch } from "../../../lib/searchText";
 import { listboxOptionContrast } from "../../ui/contrast";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -31,11 +32,10 @@ export function TeamAddPicker({ teams, taken, onAdd }: TeamAddPickerProps) {
   const [search, setSearch] = useState("");
 
   const available = useMemo(() => {
-    const query = search.toLowerCase();
+    const query = foldForSearch(search);
     return teams.filter(
       (team) =>
-        !taken.includes(team.id) &&
-        (!query || (team.name || team.id).toLowerCase().includes(query)),
+        !taken.includes(team.id) && (!query || foldForSearch(team.name || team.id).includes(query)),
     );
   }, [teams, taken, search]);
 

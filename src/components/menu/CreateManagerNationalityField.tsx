@@ -1,3 +1,4 @@
+import { foldForPickerSearch } from "../../lib/searchText";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AlertCircle, ChevronDown } from "lucide-react";
@@ -32,13 +33,6 @@ let countryResourcesPromise: Promise<CountryResources> | null = null;
 
 export function resetCountryResourcesCache(): void {
   countryResourcesPromise = null;
-}
-
-function normaliseSearchText(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
 }
 
 async function loadCountryResources(): Promise<CountryResources> {
@@ -126,7 +120,7 @@ export default function CreateManagerNationalityField({
     }
   };
 
-  const normalisedSearchValue = normaliseSearchText(searchValue);
+  const normalisedSearchValue = foldForPickerSearch(searchValue);
   const nationalities = useMemo(
     () => (resources ? resources.allNationalities(locale) : []),
     [locale, resources],
@@ -134,8 +128,8 @@ export default function CreateManagerNationalityField({
   const filteredNationalities = useMemo(
     () =>
       nationalities.filter((entry) => {
-        const normalisedName = normaliseSearchText(entry.name);
-        const normalisedCode = normaliseSearchText(entry.code);
+        const normalisedName = foldForPickerSearch(entry.name);
+        const normalisedCode = foldForPickerSearch(entry.code);
 
         return (
           normalisedName.includes(normalisedSearchValue) ||

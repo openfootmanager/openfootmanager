@@ -126,6 +126,12 @@ describe("fallbackWorldRows", () => {
 describe("filterWorldRows", () => {
   const rows = buildWorldRows(LIBRARY, RECENT);
 
+  it("folds sharp s in a world name while keeping accents distinct", () => {
+    const world = { ...rows[0], name: "Groß Grün", path: "/w/example" };
+    expect(filterWorldRows([world], "all", "gross grün")).toEqual([world]);
+    expect(filterWorldRows([world], "all", "gross grun")).toEqual([]);
+  });
+
   it("keeps the kind the filter names", () => {
     expect(filterWorldRows(rows, "projects", "").map((world) => world.kind)).toEqual([
       "project",

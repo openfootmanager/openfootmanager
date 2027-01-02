@@ -9,6 +9,7 @@ import { formatVal } from "../../lib/helpers";
 import { competitionDisplayName } from "../../lib/competitionName";
 import { getAllCompetitions, getClubFixtures, getFixtureCompetitionName } from "../../lib/fixtures";
 import type { TeamFinanceSnapshotData } from "../../services/financeService";
+import { foldForSearch } from "../../lib/searchText";
 import type { TimeBlocker } from "../../store/generated/TimeBlocker";
 import type { UnreadMail } from "../../store/generated/UnreadMail";
 import { getBlockerText } from "../../utils/blockerUtils";
@@ -85,9 +86,10 @@ export function getDashboardSearchResults(
   gameState: Pick<GameStateData, "players" | "teams">,
   query: string,
 ): DashboardSearchResults {
-  const normalizedQuery = query.trim().toLowerCase();
+  const trimmedQuery = query.trim();
+  const normalizedQuery = foldForSearch(trimmedQuery);
 
-  if (normalizedQuery.length < 2) {
+  if (trimmedQuery.length < 2) {
     return {
       matchedPlayers: [],
       matchedTeams: [],
@@ -98,16 +100,16 @@ export function getDashboardSearchResults(
     matchedPlayers: gameState.players
       .filter((player) => {
         return (
-          player.full_name.toLowerCase().includes(normalizedQuery) ||
-          player.match_name.toLowerCase().includes(normalizedQuery)
+          foldForSearch(player.full_name).includes(normalizedQuery) ||
+          foldForSearch(player.match_name).includes(normalizedQuery)
         );
       })
       .slice(0, 5),
     matchedTeams: gameState.teams
       .filter((team) => {
         return (
-          team.name.toLowerCase().includes(normalizedQuery) ||
-          team.short_name.toLowerCase().includes(normalizedQuery)
+          foldForSearch(team.name).includes(normalizedQuery) ||
+          foldForSearch(team.short_name).includes(normalizedQuery)
         );
       })
       .slice(0, 4),

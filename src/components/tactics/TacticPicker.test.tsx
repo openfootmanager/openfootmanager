@@ -61,6 +61,12 @@ function openPicker() {
 }
 
 describe("TacticPicker", () => {
+  it("matches a dotless i in the search against a saved tactic", () => {
+    render(<Harness />);
+    fireEvent.change(openPicker(), { target: { value: "tactıc" } });
+    expect(screen.getByRole("option", { name: /My Tactic/ })).toBeInTheDocument();
+  });
+
   /**
    * Given the picker closed
    * When it is opened

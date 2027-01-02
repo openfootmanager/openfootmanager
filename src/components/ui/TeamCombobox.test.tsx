@@ -37,6 +37,13 @@ function activeOption() {
 }
 
 describe("TeamCombobox", () => {
+  it("finds a club by its unaccented name with ss in place of ß", () => {
+    renderCombobox([{ id: "t1", label: "Groß Grün" }]);
+    openIt();
+    fireEvent.change(search(), { target: { value: "gross grun" } });
+    expect(screen.getByRole("option", { name: "Groß Grün" })).toBeInTheDocument();
+  });
+
   /** Given the first club is selected, when arrows move on, then the tick stays and the fill moves. */
   it("moves the contrast highlight independently of the current club tick", () => {
     renderCombobox(teamOptions(3), "t0");
