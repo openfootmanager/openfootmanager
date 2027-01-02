@@ -159,7 +159,7 @@ pub(super) const CATALOG: &[CatalogEntry] = &[
     ),
     (
         "squad_set_player_role",
-        "Set player squad role (starter/substitute/reserve)",
+        "Set player squad role (Senior or Youth)",
         "Squad",
     ),
 ];
