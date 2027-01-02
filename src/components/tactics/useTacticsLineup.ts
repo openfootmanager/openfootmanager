@@ -147,9 +147,11 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
       ? injuredStartersCover(team?.starting_xi_ids ?? [], startingXI, playersById)
       : null;
 
-  /** Saves the eleven on the screen, so the saved one no longer names the injured. */
-  async function handleKeepLineup(): Promise<void> {
-    if (await writes.persistStartingXI(startingXiIds)) selection.clearLineupSelection();
+  /** Saves the eleven on the screen, so the saved one no longer names the injured; false if refused. */
+  async function handleKeepLineup(): Promise<boolean> {
+    const saved = await writes.persistStartingXI(startingXiIds);
+    if (saved) selection.clearLineupSelection();
+    return saved;
   }
 
   async function handleAssignBestFit(playerId: string): Promise<void> {

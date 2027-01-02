@@ -82,7 +82,14 @@ describe("TacticsTab with an injured starter", () => {
     const opening = structuredClone(game);
     function Parent() {
       const [current, setCurrent] = useState<GameStateData>(opening);
-      return <TacticsTab gameState={current} onSelectPlayer={vi.fn()} onGameUpdate={setCurrent} />;
+      return (
+        <>
+          <h2 data-page-title tabIndex={-1}>
+            Tactics
+          </h2>
+          <TacticsTab gameState={current} onSelectPlayer={vi.fn()} onGameUpdate={setCurrent} />
+        </>
+      );
     }
     render(<Parent />);
     return { fielded };
@@ -121,6 +128,52 @@ describe("TacticsTab with an injured starter", () => {
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(screen.getByRole("button", KEEP)).toBeInTheDocument();
+  });
+
+  /**
+   * Given the page before the side the match fields has arrived
+   * When it arrives with a substitute for an injured starter
+   * Then the words go into a region that was already there, which is what makes them announced.
+   */
+  it("announces the notice in a region that was there before it", async () => {
+    renderClub({ injured: ["d2"], cover: { d2: "d5" } });
+    const before = screen.getAllByRole("status");
+
+    const notice = await screen.findByText(/still in your saved lineup/);
+
+    expect(before).toContain(notice);
+  });
+
+  /**
+   * Given a manager on the keyboard, with the focus on the notice's button
+   * When the lineup shown is saved and the button goes away
+   * Then it says so, and the focus is on the page's heading rather than lost.
+   */
+  it("says it is saved and moves the focus to the page's heading", async () => {
+    renderClub({ injured: ["d2"], cover: { d2: "d5" } });
+    (await screen.findByRole("button", KEEP)).focus();
+
+    await userEvent.keyboard("{Enter}");
+
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Tactics" })).toHaveFocus());
+    expect(screen.queryByRole("button", KEEP)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("status").map((region) => region.textContent)).toContain("Saved");
+  });
+
+  /**
+   * Given the same manager, and a backend that refuses the save
+   * When the button comes back
+   * Then it has the focus again, to try once more.
+   */
+  it("gives the focus back to the button when the save is refused", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    renderClub({ injured: ["d2"], cover: { d2: "d5" }, refuse: true });
+    (await screen.findByRole("button", KEEP)).focus();
+
+    await userEvent.keyboard("{Enter}");
+
+    await screen.findByRole("alert");
+    await waitFor(() => expect(screen.getByRole("button", KEEP)).toHaveFocus());
   });
 
   /**

@@ -241,7 +241,7 @@ describe("TacticsTab", () => {
       const { unmount } = render(
         <TacticsTab gameState={makeGameState()} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />,
       );
-      expect(screen.getByRole("status")).toHaveTextContent("common.lineupLoading");
+      expect(screen.getByText("common.lineupLoading")).toHaveAttribute("role", "status");
       unmount();
     } finally {
       positionTableState.arrived = true;
@@ -282,7 +282,7 @@ describe("TacticsTab", () => {
       render(
         <TacticsTab gameState={makeGameState()} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />,
       );
-      expect(screen.getByRole("status")).toHaveTextContent("common.lineupLoading");
+      expect(screen.getByText("common.lineupLoading")).toHaveAttribute("role", "status");
 
       swapBenchDefenderIn();
       await act(async () => {});
@@ -306,7 +306,7 @@ describe("TacticsTab", () => {
     mockedInvoke.mockReturnValue(new Promise((resolve) => (answer = resolve)));
 
     render(<TacticsTab gameState={state} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
-    expect(screen.getByRole("status")).toHaveTextContent("common.lineupLoading");
+    expect(screen.getByText("common.lineupLoading")).toHaveAttribute("role", "status");
 
     await act(async () =>
       answer(knownPlayers(state.players.filter((player) => player.team_id === "team1"))),
@@ -364,7 +364,7 @@ describe("TacticsTab", () => {
     await act(async () => {});
 
     expect(mockedInvoke).not.toHaveBeenCalledWith("set_starting_xi", expect.anything());
-    expect(screen.getByRole("status")).toHaveTextContent("common.lineupLoading");
+    expect(screen.getByText("common.lineupLoading")).toHaveAttribute("role", "status");
   });
 
   it("sends the correct starting xi order when a bench defender is swapped in for a centre back through the table", async () => {
