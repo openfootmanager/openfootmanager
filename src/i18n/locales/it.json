@@ -4981,7 +4981,10 @@
     "copyCodeFor": "Copia il codice {{code}}",
     "codeCopied": "Copiato",
     "onlineOff": "Le funzioni online sono disattivate, quindi il gioco non può inviare questa segnalazione da solo. Salvala in un file o aprila su GitHub, oppure attiva le funzioni online per inviarla da qui.",
-    "turnOnline": "Attiva le funzioni online per inviare questa segnalazione"
+    "turnOnline": "Attiva le funzioni online per inviare questa segnalazione",
+    "serverUnavailable": "Il gioco non può inviare questa segnalazione in questo momento: il server delle segnalazioni non è raggiungibile o non accetta segnalazioni. Puoi salvarla in un file e aprire GitHub, oppure riprovare.",
+    "serverChecking": "Controllo del server delle segnalazioni…",
+    "serverStillUnavailable": "Non è ancora possibile inviare la segnalazione."
   },
   "crashPrompt": {
     "title": "Il gioco si è chiuso inaspettatamente",

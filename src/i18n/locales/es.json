@@ -4981,7 +4981,10 @@
     "copyCodeFor": "Copiar el código {{code}}",
     "codeCopied": "Copiado",
     "onlineOff": "Las funciones en línea están desactivadas, así que el juego no puede enviar este informe por sí mismo. Guárdalo en un archivo o ábrelo en GitHub, o activa las funciones en línea para enviarlo desde aquí.",
-    "turnOnline": "Activar las funciones en línea para enviar este informe"
+    "turnOnline": "Activar las funciones en línea para enviar este informe",
+    "serverUnavailable": "El juego no puede enviar este informe ahora mismo: no se puede contactar con el servidor de informes o no está aceptando informes. Puedes guardarlo en un archivo y abrir GitHub, o intentarlo de nuevo.",
+    "serverChecking": "Comprobando el servidor de informes…",
+    "serverStillUnavailable": "El informe sigue sin poder enviarse."
   },
   "crashPrompt": {
     "title": "El juego se cerró inesperadamente",

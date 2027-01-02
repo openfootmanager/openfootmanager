@@ -11,6 +11,7 @@ import { Button } from "../ui";
 import { CheckboxRow } from "./CheckboxRow";
 import { PreviewRow } from "./PreviewRow";
 import { describeBuild, describeMachine, formatBytes } from "./ReportBugModal.helpers";
+import { ReportServerUnavailable, type UploadRecheck } from "./ReportServerUnavailable";
 
 interface ReportPreviewStepProps {
   diagnostics: DiagnosticsReport | null;
@@ -28,7 +29,11 @@ interface ReportPreviewStepProps {
   /** Online features are off: the report can be saved or opened on GitHub, not sent from here. */
   onlineOff?: boolean;
   onTurnOnlineOn?: () => void;
-  /** The player just turned online features on here: the consent box takes the focus when it appears. */
+  /** The report server answered that it can't take the report, or could not be reached. */
+  serverUnavailable?: boolean;
+  uploadRecheck?: UploadRecheck;
+  onRecheckUpload?: () => void;
+  /** The player just asked to send from here: the consent box takes the focus when it appears. */
   focusConsentOnArrival?: boolean;
   consent: boolean;
   canConsent: boolean;
@@ -87,6 +92,9 @@ export function ReportPreviewStep({
   canUpload,
   onlineOff = false,
   onTurnOnlineOn,
+  serverUnavailable = false,
+  uploadRecheck = "none",
+  onRecheckUpload = () => {},
   focusConsentOnArrival = false,
   consent,
   canConsent,
@@ -205,6 +213,10 @@ export function ReportPreviewStep({
             {t("reportBug.turnOnline")}
           </Button>
         </div>
+      )}
+
+      {serverUnavailable && (
+        <ReportServerUnavailable recheck={uploadRecheck} busy={busy} onTryAgain={onRecheckUpload} />
       )}
 
       {canUpload && (

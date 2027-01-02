@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { logError } from "../../lib/logger";
@@ -25,6 +25,7 @@ import { ReportDialogHeader } from "./ReportDialogHeader";
 import { ReportDoneStep } from "./ReportDoneStep";
 import { ReportPreviewStep } from "./ReportPreviewStep";
 import { ReportSentStep } from "./ReportSentStep";
+import type { UploadRecheck } from "./ReportServerUnavailable";
 import { usePackedReportBytes } from "./usePackedReportBytes";
 import { useReportSubmission } from "./useReportSubmission";
 
@@ -41,35 +42,48 @@ interface ReportBugModalProps {
 /**
  * Whether OFMHub takes reports, and what this machine is; both fail closed. With online features
  * off the hub is not asked at all (#583): that question is a network call like any other.
+ * `server.available` is null until that question has an answer, and keeps its last answer while
+ * `server.askAgain` asks again.
  *
  * The diagnostics are the preview the backend holds for the export and the upload to send, so
  * without them nothing can leave: a failure says so, and `retryDiagnostics` asks again.
  */
 function useReportEnvironment(onlineFeatures: boolean) {
   const [uploadAvailable, setUploadAvailable] = useState<boolean | null>(null);
+  const [uploadRecheck, setUploadRecheck] = useState<UploadRecheck>("none");
+  const [uploadAttempt, setUploadAttempt] = useState(0);
+  const recheckUpload = useCallback(() => {
+    setUploadRecheck("checking");
+    setUploadAttempt((previous) => previous + 1);
+  }, []);
   const [diagnostics, setDiagnostics] = useState<DiagnosticsReport | null>(null);
   const [diagnosticsFailed, setDiagnosticsFailed] = useState(false);
   const [diagnosticsAttempt, setDiagnosticsAttempt] = useState(0);
   const retryDiagnostics = useCallback(() => setDiagnosticsAttempt((previous) => previous + 1), []);
 
+  // `uploadAttempt` is in the dependencies only to ask again.
   useEffect(() => {
     if (!onlineFeatures) {
-      setUploadAvailable(false);
+      setUploadAvailable(null);
+      setUploadRecheck("none");
       return;
     }
     let cancelled = false;
+    const answer = (available: boolean) => {
+      if (cancelled) return;
+      setUploadAvailable(available);
+      setUploadRecheck((previous) => (previous === "checking" ? "answered" : previous));
+    };
     void reportUploadAvailable()
-      .then((available) => {
-        if (!cancelled) setUploadAvailable(available);
-      })
+      .then(answer)
       .catch((error: unknown) => {
         logError(`[report] could not tell whether uploads are available: ${String(error)}`);
-        if (!cancelled) setUploadAvailable(false);
+        answer(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [onlineFeatures]);
+  }, [onlineFeatures, uploadAttempt]);
 
   // `diagnosticsAttempt` is in the dependencies only to ask again on a retry.
   useEffect(() => {
@@ -88,7 +102,28 @@ function useReportEnvironment(onlineFeatures: boolean) {
     };
   }, [diagnosticsAttempt]);
 
-  return { uploadAvailable, diagnostics, diagnosticsFailed, retryDiagnostics };
+  const server = { available: uploadAvailable, recheck: uploadRecheck, askAgain: recheckUpload };
+  return { server, diagnostics, diagnosticsFailed, retryDiagnostics };
+}
+
+/**
+ * Both buttons that lead to the consent box go away or turn off when pressed, so the focus would
+ * fall out of the dialog: it goes to the heading, then to the consent box once the hub says it
+ * takes reports. The dialog does not scroll up to the heading, so the player still sees what the
+ * button they pressed did.
+ */
+function useConsentFocus(headingRef: RefObject<HTMLHeadingElement | null>) {
+  const [consentTakesFocus, setConsentTakesFocus] = useState(false);
+  const leadToConsent = (ask: () => void) => {
+    setConsentTakesFocus(true);
+    headingRef.current?.focus({ preventScroll: true });
+    ask();
+  };
+  return {
+    consentTakesFocus,
+    leadToConsent,
+    leaveFocusAlone: () => setConsentTakesFocus(false),
+  };
 }
 
 /**
@@ -114,8 +149,9 @@ export function ReportBugModal({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const onlineFeatures = useSettingsStore((state) => state.settings.online_features);
   const updateSettings = useSettingsStore((state) => state.updateSettings);
-  const { uploadAvailable, diagnostics, diagnosticsFailed, retryDiagnostics } =
+  const { server, diagnostics, diagnosticsFailed, retryDiagnostics } =
     useReportEnvironment(onlineFeatures);
+  const { consentTakesFocus, leadToConsent, leaveFocusAlone } = useConsentFocus(headingRef);
 
   // Where the player was when it broke. The backend deliberately does not duplicate this: the
   // career lives here, and a second copy across the IPC boundary can disagree.
@@ -174,17 +210,10 @@ export function ReportBugModal({
   );
   const { working } = submission;
   const busy = working !== null;
-  const canUpload = onlineFeatures && uploadAvailable === true;
+  const canUpload = onlineFeatures && server.available === true;
   // The one-tap opt-in the maintainer allowed (#583): the player turns online features on for good,
   // from the place where they find out they need them.
-  // The button unmounts as the setting turns on, so the focus would fall out of the dialog: it goes
-  // to the heading, then to the consent box once the hub says it takes reports.
-  const [optedInHere, setOptedInHere] = useState(false);
-  const turnOnlineOn = useCallback(() => {
-    setOptedInHere(true);
-    headingRef.current?.focus();
-    void updateSettings({ online_features: true });
-  }, [updateSettings]);
+  const turnOnlineOn = () => leadToConsent(() => void updateSettings({ online_features: true }));
   // Consent is to the files and the sizes on screen, so it cannot be given before every one of
   // them has been read and shown: the list, and the size of what the player wrote (#1664).
   const canConsent = diagnostics !== null && reportBytes !== null && !busy;
@@ -231,7 +260,7 @@ export function ReportBugModal({
 
   const handleBack = () => {
     setConsent(false);
-    setOptedInHere(false);
+    leaveFocusAlone();
     submission.clearFailure();
     setStep("describe");
   };
@@ -275,7 +304,10 @@ export function ReportBugModal({
           canUpload={canUpload}
           onlineOff={!onlineFeatures}
           onTurnOnlineOn={turnOnlineOn}
-          focusConsentOnArrival={optedInHere}
+          serverUnavailable={onlineFeatures && server.available === false}
+          uploadRecheck={server.recheck}
+          onRecheckUpload={() => leadToConsent(server.askAgain)}
+          focusConsentOnArrival={consentTakesFocus}
           consent={consent}
           canConsent={canConsent}
           onConsentChange={setConsent}

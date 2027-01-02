@@ -4981,7 +4981,10 @@
     "copyCodeFor": "Salin kode {{code}}",
     "codeCopied": "Disalin",
     "onlineOff": "Fitur online mati, jadi game tidak bisa mengirim laporan ini sendiri. Simpan ke berkas atau buka di GitHub, atau nyalakan fitur online untuk mengirimnya dari sini.",
-    "turnOnline": "Nyalakan fitur online untuk mengirim laporan ini"
+    "turnOnline": "Nyalakan fitur online untuk mengirim laporan ini",
+    "serverUnavailable": "Game tidak bisa mengirim laporan ini sekarang: server laporan tidak bisa dihubungi atau sedang tidak menerima laporan. Kamu bisa menyimpannya ke berkas dan membuka GitHub, atau coba lagi.",
+    "serverChecking": "Memeriksa server laporan…",
+    "serverStillUnavailable": "Laporan masih belum bisa dikirim."
   },
   "crashPrompt": {
     "title": "Game tertutup secara tiba-tiba",

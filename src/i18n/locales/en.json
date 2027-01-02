@@ -4981,7 +4981,10 @@
     "copyCodeFor": "Copy code {{code}}",
     "codeCopied": "Copied",
     "onlineOff": "Online features are off, so the game can't send this report itself. Save it to a file or open it on GitHub, or turn online features on to send it from here.",
-    "turnOnline": "Turn on online features to send this report"
+    "turnOnline": "Turn on online features to send this report",
+    "serverUnavailable": "The game can't send this report right now: the report server can't be reached or isn't taking reports. You can save it to a file and open GitHub, or try again.",
+    "serverChecking": "Checking the report server…",
+    "serverStillUnavailable": "The report still can't be sent."
   },
   "crashPrompt": {
     "title": "The game closed unexpectedly",

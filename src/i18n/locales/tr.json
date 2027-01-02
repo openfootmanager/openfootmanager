@@ -4981,7 +4981,10 @@
     "copyCodeFor": "{{code}} kodunu kopyala",
     "codeCopied": "Kopyalandı",
     "onlineOff": "Çevrimiçi özellikler kapalı, bu yüzden oyun bu raporu kendisi gönderemez. Raporu bir dosyaya kaydet veya GitHub'da aç ya da buradan göndermek için çevrimiçi özellikleri aç.",
-    "turnOnline": "Bu raporu göndermek için çevrimiçi özellikleri aç"
+    "turnOnline": "Bu raporu göndermek için çevrimiçi özellikleri aç",
+    "serverUnavailable": "Oyun şu anda bu raporu gönderemiyor: rapor sunucusuna ulaşılamıyor veya sunucu rapor kabul etmiyor. Raporu bir dosyaya kaydedip GitHub'ı açabilir ya da tekrar deneyebilirsin.",
+    "serverChecking": "Rapor sunucusu kontrol ediliyor…",
+    "serverStillUnavailable": "Rapor hâlâ gönderilemiyor."
   },
   "crashPrompt": {
     "title": "Oyun beklenmedik şekilde kapandı",
