@@ -187,9 +187,9 @@ A player's overall rating (OVR) is the mean of the 11 core outfield attributes (
 
 ### Effective Rating
 
-A duel in midfield or in the attacking third reads four skills of each player (`PlayerSnap` in `shared.rs`). What they are worth is their mean to the fourth power, and the player with the ball wins with chance `a / (a + d)`. So a difference in skill counts for more than it says: with everything else equal, an 80 beats a 70 in 63% of duels and a 75 beats a 70 in 57%. Both engines share the rule (`shared::duel_strength`).
+A duel for the ball in midfield or in the attacking third reads four skills of each player (`PlayerSnap` in `shared.rs`). What they are worth is their mean to the fourth power, and the player with the ball wins with chance `a / (a + d)`. So a difference in skill counts for more than it says: with everything else equal, an 80 beats a 70 in 63% of duels and a 75 beats a 70 in 57%. Both engines share the rule (`shared::duel_strength`). A header after a cross is not such a duel: it compares the two players' `aerial` as it is.
 
-MEASURED_HERE
+We compared this with the plain mean in eight generated worlds, ten seasons each (#1525). In 14 top leagues, last season's champion finishes 20 points above the league's average over 38 matches, up from 16. In the big five European leagues it is about 31. League matches won by five goals or more are 3.1% of all, up from 2.4%. In the big five it is 2.2%.
 
 In the live engine a player brings his attributes to a duel scaled by his **condition** (0–100, `shared::condition_factor`), his familiarity with his line and his morale (`shared::rating_factor`):
 
@@ -324,7 +324,7 @@ After simulation, a `MatchReport` is generated from the raw event list:
 - **TeamStats**: goals, shots (on/off/blocked), passes (completed/intercepted), tackles, interceptions, fouls, corners, free kicks, penalties, cards, possession ticks
 - **PlayerMatchStats**: minutes played, goals, assists, shots, passes, tackles, interceptions, fouls, cards, match rating (1.0 to 10.0, or 0 for a player with fewer than `MIN_RATED_MINUTES` minutes, who is not rated)
 - **GoalDetails**: minute, side, scorer, assister, and whether it came from open play, a corner, a free kick or a penalty
-- **Possession %**: computed from possession ticks: `home_ticks / (home_ticks + away_ticks)`
+- **Possession %**: computed from possession ticks: `home_ticks / (home_ticks + away_ticks) × 100`
 
 ---
 
@@ -390,7 +390,7 @@ Users (and AI) can inject commands between minutes:
 
 ### Stamina Depletion
 
-In live mode, player condition depletes each minute based on `fatigue_per_minute`, the player's stamina and match fitness, his side's pressing and, for a Pressing Forward, his role. A `condition_adjusted_skill()` function scales all attribute checks by the player's current condition, so fatigued players perform worse. This makes substitutions tactically meaningful.
+In live mode, player condition depletes each minute based on `fatigue_per_minute`, the player's stamina and match fitness, his side's pressing and, for a Pressing Forward, his role. A `condition_adjusted_skill()` function scales a player's passes, duels, shots and saves by his current condition, so fatigued players perform worse. Headers after a cross and fouls don't read it. This makes substitutions tactically meaningful.
 
 ### In-match penalties
 
@@ -464,8 +464,8 @@ starter crosses the line.
    rather than into the vacated slot. With no bench keeper or no substitution left, an outfielder
    goes in goal if nobody is there.
 2. A player off injured: the best player on the bench for his line comes on, at once.
-3. Any starter below the fatigue threshold (55 − experience×10 from 75', 45 − experience×8 from
-   60', otherwise 35) — replaced in kind.
+3. Any starter below the fatigue threshold (55 − 0.1 × experience from 75', 45 − 0.08 × experience
+   from 60', otherwise 35) — replaced in kind.
 4. Chasing — two goals down at any checkpoint, one goal down from 60'. A forward comes on for the
    most spent defender or midfielder, never breaking up a back four below three.
 5. Protecting a lead from 80' — a defender comes on for the most spent forward, always leaving one
