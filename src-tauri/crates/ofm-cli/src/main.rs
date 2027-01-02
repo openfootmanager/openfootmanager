@@ -1,3 +1,5 @@
+mod append;
+
 use clap::{Parser, Subcommand, ValueEnum};
 use colored::Colorize;
 use comfy_table::{presets::UTF8_FULL, Table};
@@ -483,177 +485,77 @@ fn cmd_add(
     append_to: Option<&str>,
     format: &str,
 ) -> i32 {
-    if matches!(entity, EntityKind::World) {
+    let kind = CoreEntityKind::from(entity);
+    let Some(sub) = kind.dir() else {
         eprintln!(
             "{} Use 'ofm-cli new' to create a world manifest, not 'add'.",
             "error:".red().bold()
         );
         return 1;
+    };
+    let pkg_dir = dir.unwrap_or_else(|| Path::new("."));
+    if let Some(filename) = append_to {
+        return append::append_to_file(pkg_dir, sub, filename, kind, name);
     }
-
-    let pkg_dir = dir.map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    let kind = CoreEntityKind::from(entity);
-    // `World` is rejected above, so every kind reaching here has a directory.
-    let sub = kind
-        .dir()
-        .expect("non-world entities live in a subdirectory");
     let schema = kind.schema_name();
     let template = entity_template(kind, name);
-
-    if let Some(target_file) = append_to {
-        // --append-to names a file inside the entity subdirectory; reject path
-        // separators / traversal so it can't escape into the wider filesystem.
-        if target_file.is_empty()
-            || target_file.contains('/')
-            || target_file.contains('\\')
-            || target_file.contains("..")
-        {
-            eprintln!(
-                "{} --append-to must be a plain filename inside {}/",
-                "error:".red().bold(),
-                sub
-            );
-            return 1;
-        }
-        let target = pkg_dir.join(sub).join(target_file);
-        if !target.exists() {
-            eprintln!(
-                "{} File not found: {}",
-                "error:".red().bold(),
-                target.display()
-            );
-            return 1;
-        }
-        let raw = match std::fs::read_to_string(&target) {
-            Ok(s) => s,
-            Err(e) => {
-                eprintln!(
-                    "{} Failed to read {}: {}",
-                    "error:".red().bold(),
-                    target.display(),
-                    e
-                );
-                return 1;
-            }
-        };
-        let ext = target
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or("json");
-        let mut value: Value = if ext == "yaml" || ext == "yml" {
-            match serde_yaml::from_str(&raw) {
-                Ok(v) => v,
-                Err(e) => {
-                    eprintln!("{} Failed to parse YAML: {}", "error:".red().bold(), e);
-                    return 1;
-                }
-            }
-        } else {
-            match serde_json::from_str(&raw) {
-                Ok(v) => v,
-                Err(e) => {
-                    eprintln!("{} Failed to parse JSON: {}", "error:".red().bold(), e);
-                    return 1;
-                }
-            }
-        };
-
-        if value.get("items").is_none() {
-            value["items"] = json!([]);
-        }
-        match value["items"].as_array_mut() {
-            Some(arr) => arr.push(template),
-            None => {
-                eprintln!(
-                    "{} 'items' is not an array in {}",
-                    "error:".red().bold(),
-                    target.display()
-                );
-                return 1;
-            }
-        }
-
-        let result = if ext == "yaml" || ext == "yml" {
-            serde_yaml::to_string(&value)
-                .map_err(|e| e.to_string())
-                .and_then(|s| std::fs::write(&target, s).map_err(|e| e.to_string()))
-        } else {
-            write_json(&target, &value)
-        };
-        if let Err(e) = result {
-            eprintln!(
-                "{} Failed to write {}: {}",
-                "error:".red().bold(),
-                target.display(),
-                e
-            );
-            return 1;
-        }
-        println!(
-            "{} Appended {} to {}",
-            "✓".green().bold(),
-            schema,
-            target.display()
-        );
+    let slug = name
+        .map(slugify)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| format!("new-{}", schema));
+    let filename = if format == "yaml" {
+        format!("{}.yaml", slug)
     } else {
-        let slug = name
-            .map(slugify)
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| format!("new-{}", schema));
-        let filename = if format == "yaml" {
-            format!("{}.yaml", slug)
-        } else {
-            format!("{}.json", slug)
-        };
-        let entity_subdir = pkg_dir.join(sub);
-        let target = entity_subdir.join(&filename);
+        format!("{}.json", slug)
+    };
+    let entity_subdir = pkg_dir.join(sub);
+    let target = entity_subdir.join(&filename);
 
-        if target.exists() {
+    if target.exists() {
+        eprintln!(
+            "{} File already exists: {}\n  Use {} to append to it instead.",
+            "error:".red().bold(),
+            target.display(),
+            format!("--append-to {}", filename).cyan()
+        );
+        return 1;
+    }
+
+    if !entity_subdir.exists() {
+        if let Err(e) = std::fs::create_dir_all(&entity_subdir) {
             eprintln!(
-                "{} File already exists: {}\n  Use {} to append to it instead.",
+                "{} Failed to create directory: {}",
                 "error:".red().bold(),
-                target.display(),
-                format!("--append-to {}", filename).cyan()
-            );
-            return 1;
-        }
-
-        if !entity_subdir.exists() {
-            if let Err(e) = std::fs::create_dir_all(&entity_subdir) {
-                eprintln!(
-                    "{} Failed to create directory: {}",
-                    "error:".red().bold(),
-                    e
-                );
-                return 1;
-            }
-        }
-
-        let container = json!({ "schema": schema, "items": [template] });
-
-        let result = if format == "yaml" {
-            serde_yaml::to_string(&container)
-                .map_err(|e| e.to_string())
-                .and_then(|s| std::fs::write(&target, s).map_err(|e| e.to_string()))
-        } else {
-            write_json(&target, &container)
-        };
-        if let Err(e) = result {
-            eprintln!(
-                "{} Failed to write {}: {}",
-                "error:".red().bold(),
-                target.display(),
                 e
             );
             return 1;
         }
-        println!(
-            "{} Created {} at {}",
-            "✓".green().bold(),
-            schema,
-            target.display()
-        );
     }
+
+    let container = json!({ "schema": schema, "items": [template] });
+
+    let result = if format == "yaml" {
+        serde_yaml::to_string(&container)
+            .map_err(|e| e.to_string())
+            .and_then(|s| std::fs::write(&target, s).map_err(|e| e.to_string()))
+    } else {
+        write_json(&target, &container)
+    };
+    if let Err(e) = result {
+        eprintln!(
+            "{} Failed to write {}: {}",
+            "error:".red().bold(),
+            target.display(),
+            e
+        );
+        return 1;
+    }
+    println!(
+        "{} Created {} at {}",
+        "✓".green().bold(),
+        schema,
+        target.display()
+    );
     0
 }
 
@@ -1381,7 +1283,7 @@ mod tests {
     ];
 
     /// A package directory under the OS temp dir, named after the calling test.
-    fn scratch_dir(name: &str) -> PathBuf {
+    pub(super) fn scratch_dir(name: &str) -> PathBuf {
         // Per-process and per-call: two test binaries running this suite at once must not
         // delete each other's fixtures.
         let nanos = std::time::SystemTime::now()

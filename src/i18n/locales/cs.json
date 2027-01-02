@@ -473,6 +473,10 @@
     }
   },
   "youthAcademy": {
+    "shortlistTitle": "Užší výběr mládeže",
+    "shortlistHint": "Mladíci zůstávají v užším výběru, dokud s nimi nepodepíšete smlouvu nebo je neodmítnete.",
+    "shortlistNone": "V užším výběru není žádný mladík.",
+    "shortlistReport": "Zpráva",
     "title": "Mládežnická akademie",
     "playersUnder21": "Hráči v akademii: {{count}}",
     "recoveryTitle": "Vybudujte svou akademii",

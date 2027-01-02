@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde::Serialize;
 use serde::de::{self, DeserializeOwned, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value};
+use serde_yaml::{Mapping, Value as YamlValue};
 
 use super::competition_def::CompetitionDefinition;
 use super::definitions::{NamePool, NamesDefinition, TeamDef};
@@ -15,7 +16,7 @@ use super::file_format::parse_definition_str;
 use super::package::{
     ConfederationDef, CountryDef, PlayerDef, StaffDef, WorldMetaDef, collect_data_files,
 };
-use super::scaffold::{EntityKind, manifest_json, names_json};
+use super::scaffold::{EntityKind, entity_template, manifest_json, names_json};
 
 /// What the package editor saves. A collection that is `None` was not sent: its files are left
 /// exactly as they are on disk. `Some(vec![])` is a collection the author emptied, and is written
@@ -119,8 +120,58 @@ pub fn save_package_files(dir: &Path, edited: &EditedPackage) -> Result<SaveOutc
         plan.add("names", names_files(dir, names, &layout)?);
     }
     let outcome = plan.outcome();
-    write_all(plan.pending)?;
+    write_all(plan.pending, FileFormat::Json)?;
     Ok(outcome)
+}
+
+/// Append a starter entry without passing the author's fields through a typed
+/// definition. Both formats use an ordered mapping so an append keeps key order.
+pub fn append_package_entity(
+    path: &Path,
+    kind: EntityKind,
+    name: Option<&str>,
+) -> Result<(), String> {
+    let target = path.display();
+    let text = std::fs::read_to_string(path)
+        .map_err(|error| format!("Failed to read {target}: {error}"))?;
+    let extension = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or_default();
+    let (mut file, format) = match extension.to_ascii_lowercase().as_str() {
+        "yaml" | "yml" => (
+            serde_yaml::from_str::<Mapping>(&text)
+                .map_err(|error| format!("Failed to parse YAML in {target}: {error}"))?,
+            FileFormat::Yaml,
+        ),
+        _ => (
+            serde_json::from_str::<Mapping>(&text)
+                .map_err(|error| format!("Failed to parse JSON in {target}: {error}"))?,
+            FileFormat::Json,
+        ),
+    };
+    let expected = kind.schema_name();
+    let schema = file
+        .get("schema")
+        .and_then(YamlValue::as_str)
+        .ok_or_else(|| format!("Missing or invalid 'schema' in {target}"))?;
+    if schema != expected {
+        return Err(format!(
+            "Cannot append '{expected}' to {target}: its schema is '{schema}'"
+        ));
+    }
+    if !matches!(file.get("items"), None | Some(YamlValue::Sequence(_))) {
+        return Err(format!("'items' is not an array in {target}"));
+    }
+    let mut items = take_entity_items(&mut file);
+    let entry = serde_yaml::to_value(entity_template(kind, name)).map_err(|e| e.to_string())?;
+    items.push(entry);
+    file.insert("items".into(), YamlValue::Sequence(items));
+    let pending = Pending {
+        path: path.to_path_buf(),
+        contents: file,
+    };
+    write_all(vec![pending], format).map_err(|error| format!("Failed to write {target}: {error}"))
 }
 
 /// The files a save will write, and the collections they belong to.
@@ -145,9 +196,9 @@ impl SavePlan {
 }
 
 /// A file the save will write: where, and what.
-struct Pending {
+struct Pending<T = Value> {
     path: PathBuf,
-    contents: Value,
+    contents: T,
 }
 
 impl Pending {
@@ -168,6 +219,12 @@ fn staging_path(target: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
+#[derive(Clone, Copy)]
+enum FileFormat {
+    Json,
+    Yaml,
+}
+
 /// Write `pending` as a set: stage every file, then rename each into place. If staging fails, the
 /// files staged so far are removed and no target has changed. (A rename that fails after that,
 /// which only the filesystem can cause, leaves the files before it renamed.)
@@ -176,11 +233,11 @@ fn staging_path(target: &Path) -> PathBuf {
 /// next file is staged and never waits for the renames. (Every file's value already exists by then:
 /// the plan is built whole before staging starts, so this does not lower the peak, only how long
 /// each tree is held after its own file is on disk.)
-fn write_all(pending: Vec<Pending>) -> Result<(), String> {
+fn write_all<T: Serialize>(pending: Vec<Pending<T>>, format: FileFormat) -> Result<(), String> {
     let mut targets: Vec<PathBuf> = Vec::new();
     for file in pending {
         let target = file.path.clone();
-        if let Err(failure) = stage(file) {
+        if let Err(failure) = stage(file, format) {
             // The half-written file of this one included, but only if this save created it: a
             // `.tmp` that was already there and could not be overwritten is somebody else's. The
             // error returned is the write's, not a cleanup's.
@@ -221,7 +278,7 @@ fn discard_staged(target: &Path) {
 
 /// Write one file's contents beside its target, straight to disk rather than through a string the
 /// size of the file, and drop the value.
-fn stage(file: Pending) -> Result<(), StageFailure> {
+fn stage<T: Serialize>(file: Pending<T>, format: FileFormat) -> Result<(), StageFailure> {
     let not_created = |error: String| StageFailure {
         error,
         created: false,
@@ -233,12 +290,29 @@ fn stage(file: Pending) -> Result<(), StageFailure> {
     if let Some(parent) = file.path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| not_created(e.to_string()))?;
     }
-    // Created over whatever is there, as before: a stale `.tmp` left by a crash is replaced, not
-    // a reason to refuse every later save.
-    let out =
-        std::fs::File::create(staging_path(&file.path)).map_err(|e| not_created(e.to_string()))?;
+    let staged = staging_path(&file.path);
+    let blocked = |error: std::io::Error| not_created(format!("{}: {error}", staged.display()));
+    // A stale `.tmp` left by a crash is replaced, not a reason to refuse every later save. Anything
+    // else there is refused: a package from elsewhere could hold a link to a file outside it.
+    if std::fs::symlink_metadata(&staged).is_ok_and(|there| there.is_file()) {
+        std::fs::remove_file(&staged).map_err(blocked)?;
+    }
+    let out = std::fs::File::create_new(&staged).map_err(blocked)?;
+    // The staging file replaces the target, so it takes over who may read and write it. Elsewhere
+    // the only such setting is read-only, and a read-only staging file could not be cleaned up.
+    #[cfg(unix)]
+    if let Ok(target) = std::fs::metadata(&file.path) {
+        out.set_permissions(target.permissions())
+            .map_err(|e| created(e.to_string()))?;
+    }
     let mut out = std::io::BufWriter::new(out);
-    serde_json::to_writer_pretty(&mut out, &file.contents).map_err(|e| created(e.to_string()))?;
+    match format {
+        FileFormat::Yaml => {
+            serde_yaml::to_writer(&mut out, &file.contents).map_err(|e| created(e.to_string()))?
+        }
+        FileFormat::Json => serde_json::to_writer_pretty(&mut out, &file.contents)
+            .map_err(|e| created(e.to_string()))?,
+    }
     std::io::Write::flush(&mut out).map_err(|e| created(e.to_string()))
 }
 
@@ -569,6 +643,23 @@ impl Collection<'_> {
     }
 }
 
+/// The schema belongs to the file. All other fields of a single entity belong
+/// to its first item, including fields this version does not know.
+fn take_entity_items(file: &mut Mapping) -> Vec<YamlValue> {
+    if let Some(YamlValue::Sequence(items)) = file.get_mut("items") {
+        return std::mem::take(items);
+    }
+    // The loader reads the file's own pools last, so they win for a repeated country.
+    if file.get("schema").and_then(YamlValue::as_str) == Some(EntityKind::Names.schema_name()) {
+        return Vec::new();
+    }
+    let mut first = std::mem::take(file);
+    if let Some(schema) = first.shift_remove("schema") {
+        file.insert("schema".into(), schema);
+    }
+    vec![YamlValue::Mapping(first)]
+}
+
 /// The items of the file at `path` that do not read as a `T`, as written. The loader skipped them
 /// (and reported each), so the editor never held them, and rewriting their file from what it held
 /// would delete them.
@@ -597,16 +688,13 @@ fn unreadable_items<T: DeserializeOwned>(
     if candidates.is_empty() {
         return Ok(Vec::new());
     }
-    let Some(document) = std::fs::read_to_string(path)
+    let Some(mut document) = std::fs::read_to_string(path)
         .ok()
-        .and_then(|text| parse_definition_str::<serde_yaml::Value>(&text).ok())
+        .and_then(|text| parse_definition_str::<Mapping>(&text).ok())
     else {
         return Ok(Vec::new());
     };
-    let items: Vec<serde_yaml::Value> = match document.get("items") {
-        Some(serde_yaml::Value::Sequence(items)) => items.clone(),
-        _ => vec![document],
-    };
+    let items = take_entity_items(&mut document);
     candidates
         .into_iter()
         .filter_map(|index| items.get(index))
@@ -849,6 +937,30 @@ mod tests {
         );
     }
 
+    /// Given a single player the editor cannot read, when it saves the players,
+    /// then the file keeps its schema and the item keeps only the player's fields.
+    #[test]
+    fn a_single_unreadable_player_keeps_the_schema_outside_the_item() {
+        let dir = package_dir(&[
+            ("package.json", MANIFEST),
+            (
+                "players/a.json",
+                r#"{"schema":"player","id":"a","name":5,"extra":7}"#,
+            ),
+        ]);
+        let package = edited(&dir, |_| {});
+        assert!(package.players.as_ref().unwrap().is_empty());
+
+        save_package_files(&dir, &package).unwrap();
+        let saved = std::fs::read_to_string(dir.join("players/a.json")).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+
+        assert_eq!(
+            serde_json::from_str::<Value>(&saved).unwrap(),
+            json!({"schema":"player","items":[{"id":"a","name":5,"extra":7}]})
+        );
+    }
+
     /// Given a teams file holding one valid club and one the loader cannot read
     /// When the editor saves the package, holding only the club it could read
     /// Then the unreadable club is still in its file: the editor never saw it, so a save must not
@@ -1064,40 +1176,103 @@ mod tests {
         assert!(!staged_manifest, "the staged manifest is removed");
     }
 
-    /// Given a package whose staging file for the clubs is a device that accepts the create but
-    ///       fails every write, as a full disk does (so the file exists when the write fails)
-    /// When the package is saved
-    /// Then the save fails, the half-created staging file is removed, no staged manifest is left, and
-    ///      the clubs file and the manifest are unchanged
-    #[cfg(unix)]
+    /// What a file holds when its write fails halfway, as on a full disk, or goes through.
+    struct Written {
+        whole: bool,
+    }
+
+    impl Serialize for Written {
+        fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            use serde::ser::{Error, SerializeMap};
+            let mut map = serializer.serialize_map(None)?;
+            map.serialize_entry("schema", "team")?;
+            if !self.whole {
+                return Err(S::Error::custom("the disk is full"));
+            }
+            map.end()
+        }
+    }
+
+    /// Given two files to write, the second of which fails once its staging file exists
+    /// When they are written as a set, in either format
+    /// Then the write fails, no staging file is left, and both files are unchanged
     #[test]
     fn a_staging_file_that_fails_mid_write_is_removed() {
-        if !Path::new("/dev/full").exists() {
-            return;
+        for format in [FileFormat::Json, FileFormat::Yaml] {
+            let dir = package_dir(&[("a.json", "a"), ("b.json", "b")]);
+            let pending =
+                Vec::from(
+                    [("a.json", true), ("b.json", false)].map(|(file, whole)| Pending {
+                        path: dir.join(file),
+                        contents: Written { whole },
+                    }),
+                );
+
+            let result = write_all(pending, format);
+            let left: Vec<_> = ["a.json.tmp", "b.json.tmp"]
+                .into_iter()
+                .filter(|file| dir.join(file).exists())
+                .collect();
+            let files = ["a.json", "b.json"].map(|file| std::fs::read_to_string(dir.join(file)));
+            std::fs::remove_dir_all(&dir).ok();
+
+            assert!(result.unwrap_err().contains("the disk is full"));
+            assert_eq!(left, Vec::<&str>::new());
+            assert_eq!(files.map(Result::unwrap), ["a", "b"]);
         }
+    }
+
+    /// Given a clubs file the author shares with a group
+    /// When the package is saved with a club renamed
+    /// Then the file changes and the group may still write it.
+    #[cfg(unix)]
+    #[test]
+    fn a_save_keeps_who_may_write_a_file() {
+        use std::os::unix::fs::PermissionsExt;
         let dir = package_dir(&[
             ("package.json", MANIFEST),
             ("teams/teams.json", &team_file(&["fc-a"])),
         ]);
-        let staging = dir.join("teams").join("teams.json.tmp");
-        std::os::unix::fs::symlink("/dev/full", &staging).expect("a full disk stood in");
-        let teams_before = std::fs::read(dir.join("teams").join("teams.json")).expect("readable");
+        let teams = dir.join("teams/teams.json");
+        std::fs::set_permissions(&teams, std::fs::Permissions::from_mode(0o664)).unwrap();
+        let package = edited(&dir, |package| {
+            package.teams.as_mut().expect("teams sent")[0].name = "Renamed".to_string();
+        });
+
+        let result = save_package_files(&dir, &package);
+        let saved = std::fs::read_to_string(&teams);
+        let mode = std::fs::metadata(&teams).map(|file| file.permissions().mode() & 0o777);
+        std::fs::remove_dir_all(&dir).ok();
+
+        assert!(result.is_ok(), "the save succeeds");
+        assert!(saved.unwrap().contains("Renamed"));
+        assert_eq!(mode.unwrap(), 0o664);
+    }
+
+    /// Given a package holding a link to a file outside it, where the clubs file is staged
+    /// When the package is saved
+    /// Then the save fails, and the file outside is as it was
+    #[cfg(unix)]
+    #[test]
+    fn a_save_never_writes_through_a_link() {
+        let outside = package_dir(&[("notes.txt", "mine")]);
+        let dir = package_dir(&[
+            ("package.json", MANIFEST),
+            ("teams/teams.json", &team_file(&["fc-a"])),
+        ]);
+        let notes = outside.join("notes.txt");
+        std::os::unix::fs::symlink(&notes, dir.join("teams/teams.json.tmp")).expect("linked");
         let package = edited(&dir, |package| {
             package.meta.as_mut().expect("meta sent").name = "Renamed".to_string()
         });
 
         let result = save_package_files(&dir, &package);
-        let staging_left = std::fs::symlink_metadata(&staging).is_ok();
-        let staged_manifest = dir.join("package.json.tmp").exists();
-        let manifest = std::fs::read_to_string(dir.join("package.json")).expect("readable");
-        let teams_after = std::fs::read(dir.join("teams").join("teams.json")).expect("readable");
+        let notes = std::fs::read_to_string(notes);
         std::fs::remove_dir_all(&dir).ok();
+        std::fs::remove_dir_all(&outside).ok();
 
-        assert!(result.is_err(), "the save reports the failed write");
-        assert!(!staging_left, "the half-written staging file is removed");
-        assert!(!staged_manifest, "the staged manifest is removed");
-        assert_eq!(manifest, MANIFEST);
-        assert_eq!(teams_after, teams_before);
+        assert!(result.is_err(), "the save reports the link");
+        assert_eq!(notes.unwrap(), "mine");
     }
 
     /// Given a staging path that already holds something this save did not make and cannot

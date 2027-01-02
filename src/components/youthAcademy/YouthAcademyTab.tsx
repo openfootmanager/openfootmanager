@@ -22,6 +22,7 @@ import type { PlayerSquadRole } from "../../store/types";
 import { calculateAvailableScouts } from "../scouting/ScoutingTab.helpers";
 import ScoutingYouthRecruitmentCard from "../scouting/ScoutingYouthRecruitmentCard";
 import { naturalPositionOf } from "../../lib/positions";
+import YouthShortlist from "./YouthShortlist";
 import YouthProspects from "./YouthProspects";
 import { SUNKEN_FOCUS_RING } from "../ui/focusRing";
 
@@ -325,6 +326,16 @@ export default function YouthAcademyTab({
           }}
           onReassignSearch={(assignmentId, scoutId) => {
             void handleReassignYouthScouting(assignmentId, scoutId);
+          }}
+        />
+      ) : null}
+
+      {gameState && onGameUpdate ? (
+        <YouthShortlist
+          gameState={gameState}
+          onGameUpdate={(updated) => {
+            onGameUpdate(updated);
+            setFetchedSquad(knownPlayers(updated.players.filter((p) => p.team_id === teamId)));
           }}
         />
       ) : null}

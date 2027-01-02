@@ -14,7 +14,7 @@ interface PlayerProfilePotentialOpinionProps {
 }
 
 /** What the band's middle says about where he could go: the backend's tier, in words. */
-function bandWords(band: PlayerTier, t: TranslateFn): string {
+export function bandWords(band: PlayerTier, t: TranslateFn): string {
   switch (band) {
     case "S":
       return t("playerProfile.potentialOpinion.bandS");
