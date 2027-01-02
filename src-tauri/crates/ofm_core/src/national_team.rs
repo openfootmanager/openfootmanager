@@ -238,8 +238,9 @@ pub fn play_national_match(
     )
 }
 
-/// Matches change fitness and morale but leave players in place. Keep only their
-/// positions for this pass so each match still picks its XI from the live players.
+/// Each match picks its XI from live player data, but squad changes during the
+/// pass would go unseen. Keep squads fixed and leave players in place until the
+/// pass ends so these positions still identify the same players.
 pub(crate) struct NationalSquads(HashMap<String, Vec<usize>>);
 
 impl NationalSquads {
