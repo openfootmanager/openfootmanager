@@ -435,6 +435,7 @@ mod tests {
 
         let mut game = career();
         game.manager.first_name = "Grace".to_string();
+        game.manager.refresh_display_name();
         other.save_game(&game, &id).unwrap();
 
         let fresh = machine.saves(ReleaseChannel::Stable);

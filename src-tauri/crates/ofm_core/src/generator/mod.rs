@@ -812,41 +812,75 @@ fn build_club(
     names_def: &NamesDefinition,
     rng: &mut impl rand::Rng,
 ) -> (domain::team::Team, Vec<Player>, Vec<Staff>) {
+    let input = PackageClubInput {
+        def: tdef,
+        authored: &[],
+        anonymous: None,
+    };
     let (mut team, players, staff) = build_club_with_identity(
-        tdef,
+        &input,
         standards,
         country_codes,
         opening_year,
         names_def,
-        None,
         rng,
     );
     restamp_opening_wage_envelopes(&mut team, &players, &staff);
     (team, players, staff)
 }
 
+/// The club with a full generated squad. The players authored for it are not in it yet, but nobody
+/// generated has the surname of one of them.
 fn build_club_with_identity(
-    tdef: &TeamDef,
+    input: &PackageClubInput<'_>,
     standards: &ClubStandards<'_>,
     country_codes: &[String],
     opening_year: u32,
     names_def: &NamesDefinition,
-    anonymous: Option<&AnonymousClub>,
     rng: &mut impl rand::Rng,
 ) -> (domain::team::Team, Vec<Player>, Vec<Staff>) {
-    let mut team = build_team_with_identity(tdef, anonymous, rng);
-    let team_id = team.id.clone();
+    let mut team = build_team_with_identity(input.def, input.anonymous.as_ref(), rng);
+    let roll = PlayerRoll::for_club(team.reputation, standards);
+    let (mut players, staff) = draw_squad_and_staff(
+        &team,
+        country_codes,
+        opening_year,
+        names_def,
+        roll,
+        generation::names::authored_surnames(input.authored),
+        rng,
+    );
+    let slot = senior_slot_for(&Position::Goalkeeper);
+    if let Some(keeper) = players.get_mut(slot) {
+        generation::put_keeper_in_his_prime(keeper, slot, opening_year, roll, names_def);
+    }
+    normalize_generated_team(
+        &mut team,
+        &mut players,
+        opening_year as i32,
+        &HashSet::new(),
+    );
+    (team, players, staff)
+}
 
+fn draw_squad_and_staff(
+    team: &Team,
+    country_codes: &[String],
+    opening_year: u32,
+    names_def: &NamesDefinition,
+    roll: PlayerRoll,
+    mut surnames: HashSet<String>,
+    rng: &mut impl rand::Rng,
+) -> (Vec<Player>, Vec<Staff>) {
     let mut team_players = Vec::with_capacity(GENERATED_CLUB_PLAYERS);
-    let mut surnames = HashSet::new();
     for slot in 0..SQUAD_SLOTS {
-        let nationality = pick_nationality_from_def(&tdef.country, country_codes, rng);
+        let nationality = pick_nationality_from_def(&team.country, country_codes, rng);
         let mut player = generate_random_player_from_def(
-            &team_id,
+            &team.id,
             slot,
             &nationality,
             opening_year,
-            PlayerRoll::for_club(team.reputation, standards),
+            roll,
             names_def,
             rng,
         );
@@ -861,9 +895,9 @@ fn build_club_with_identity(
 
     let mut team_staff = Vec::with_capacity(4);
     for role in StaffRole::ALL {
-        let nationality = pick_nationality_from_def(&tdef.country, country_codes, rng);
+        let nationality = pick_nationality_from_def(&team.country, country_codes, rng);
         team_staff.push(generate_random_staff_from_def(
-            &team_id,
+            &team.id,
             role,
             &nationality,
             opening_year,
@@ -878,14 +912,14 @@ fn build_club_with_identity(
     // below the squad floor — so without this one a club's academy could never
     // replace a keeper. Added before the club's money is stamped, so its
     // wage budget is set with him in the squad.
-    let nationality = pick_nationality_from_def(&tdef.country, country_codes, rng);
+    let nationality = pick_nationality_from_def(&team.country, country_codes, rng);
     let youth_keeper_slot = youth_slots_for_target(Some(Position::Goalkeeper))[0];
     let mut academy_keeper = generate_random_player_from_def(
-        &team_id,
+        &team.id,
         youth_keeper_slot,
         &nationality,
         opening_year,
-        PlayerRoll::for_club(team.reputation, standards),
+        roll,
         names_def,
         rng,
     );
@@ -899,14 +933,7 @@ fn build_club_with_identity(
     );
     team_players.push(academy_keeper);
 
-    // A generated club has no authored players; `build_package_club` names them.
-    normalize_generated_team(
-        &mut team,
-        &mut team_players,
-        opening_year as i32,
-        &HashSet::new(),
-    );
-    (team, team_players, team_staff)
+    (team_players, team_staff)
 }
 
 /// The free agents a generated world opens with: [`OPENING_FREE_AGENTS_PER_CLUB`]
@@ -1033,15 +1060,13 @@ fn build_package_club(
     names_def: &NamesDefinition,
     rng: &mut impl rand::Rng,
 ) -> (domain::team::Team, Vec<Player>, Vec<Staff>) {
-    let tdef = input.def;
     let authored = input.authored;
     let (mut team, mut players, staff) = build_club_with_identity(
-        tdef,
+        input,
         standards,
         country_codes,
         opening_year,
         names_def,
-        input.anonymous.as_ref(),
         rng,
     );
     if authored.is_empty() {
@@ -1911,6 +1936,166 @@ mod tests {
         build_test_package_club_in_year(authored, TEST_OPENING_YEAR)
     }
 
+    fn opening_club(rng: &mut StdRng) -> (Vec<Player>, Vec<Staff>) {
+        let def = test_team_def();
+        let (_, players, staff) = build_club(
+            &def,
+            &ClubStandards::undivided(&reputation_scale_of(std::slice::from_ref(&def))),
+            generation::names::nationality_distribution(),
+            TEST_OPENING_YEAR,
+            default_names_definition(),
+            rng,
+        );
+        (players, staff)
+    }
+
+    fn ordinary_club(rng: &mut StdRng) -> (Vec<Player>, Vec<Staff>) {
+        let def = test_team_def();
+        let scale = reputation_scale_of(std::slice::from_ref(&def));
+        let mut team = build_team(&def, rng);
+        let (mut players, staff) = draw_squad_and_staff(
+            &team,
+            generation::names::nationality_distribution(),
+            TEST_OPENING_YEAR,
+            default_names_definition(),
+            PlayerRoll::for_club(team.reputation, &ClubStandards::undivided(&scale)),
+            HashSet::new(),
+            rng,
+        );
+        normalize_generated_team(
+            &mut team,
+            &mut players,
+            TEST_OPENING_YEAR as i32,
+            &HashSet::new(),
+        );
+        (players, staff)
+    }
+
+    fn age_in_opening_year(player: &Player) -> u32 {
+        TEST_OPENING_YEAR - player.date_of_birth[..4].parse::<u32>().unwrap()
+    }
+
+    /// Given clubs of different strengths, When their squads are drawn,
+    /// Then their first keepers turn 26 to 30 that year and their reserves turn 17 to 21.
+    #[test]
+    fn a_club_opens_with_a_keeper_in_his_prime_and_a_young_reserve() {
+        for seed in 0..40 {
+            let (players, _) = opening_club(&mut StdRng::seed_from_u64(seed));
+            for (keeper, ages) in [(&players[0], 26..=30), (&players[1], 17..=21)] {
+                assert_eq!(keeper.position, Position::Goalkeeper);
+                assert_eq!(keeper.squad_role, SquadRole::Senior);
+                let age = age_in_opening_year(keeper);
+                assert!(ages.contains(&age), "seed {seed}, age {age}");
+            }
+        }
+    }
+
+    /// Given many clubs, When both senior keepers are rated,
+    /// Then the first keeper is better on average.
+    #[test]
+    fn the_first_keeper_is_better_than_his_reserve_on_average() {
+        let (mut first, mut reserve) = (0, 0);
+        for seed in 0..100 {
+            let (players, _) = opening_club(&mut StdRng::seed_from_u64(seed));
+            first += u32::from(players[0].ovr);
+            reserve += u32::from(players[1].ovr);
+        }
+        assert!(first > reserve, "{first} against {reserve}");
+    }
+
+    /// Given the same clubs and seeds, When the first keeper is drawn in his prime,
+    /// Then he rates higher on average than a keeper drawn like any other senior.
+    #[test]
+    fn the_first_keeper_improves_on_an_ordinary_senior_draw() {
+        let (mut first, mut ordinary) = (0, 0);
+        for seed in 0..100 {
+            let (players, _) = opening_club(&mut StdRng::seed_from_u64(seed));
+            let (drawn, _) = ordinary_club(&mut StdRng::seed_from_u64(seed));
+            first += u32::from(players[0].ovr);
+            ordinary += u32::from(drawn[0].ovr);
+        }
+        assert!(first > ordinary, "{first} against {ordinary}");
+    }
+
+    /// Given a club's ordinary draws, When the first keeper is put in his prime,
+    /// Then his identity, everyone else's draws, the staff and the next world draw stay the same.
+    #[test]
+    fn the_first_keeper_changes_no_other_draw_in_the_world() {
+        use rand::Rng;
+
+        for seed in 0..20 {
+            let mut rng = StdRng::seed_from_u64(seed);
+            let mut baseline = StdRng::seed_from_u64(seed);
+            let (drawn, staff) = ordinary_club(&mut baseline);
+            let (players, actual_staff) = opening_club(&mut rng);
+
+            assert_eq!(rng.next_u64(), baseline.next_u64(), "seed {seed}");
+            assert_eq!(
+                serde_json::to_value(actual_staff).unwrap(),
+                serde_json::to_value(staff).unwrap()
+            );
+            let (keeper, original) = (&players[0], &drawn[0]);
+            assert_eq!(keeper.id, original.id);
+            assert_eq!(keeper.match_name, original.match_name);
+            assert_eq!(keeper.full_name, original.full_name);
+            assert_eq!(keeper.nationality, original.nationality);
+            assert_eq!(keeper.jersey_number, original.jersey_number);
+            assert_eq!(keeper.condition, original.condition);
+            assert_eq!(keeper.morale, original.morale);
+            assert_eq!(keeper.transfer_listed, original.transfer_listed);
+            assert_eq!(keeper.loan_listed, original.loan_listed);
+            assert_eq!(
+                serde_json::to_value(&players[1..]).unwrap(),
+                serde_json::to_value(&drawn[1..]).unwrap(),
+                "seed {seed}"
+            );
+        }
+    }
+
+    /// Given a package club without players, When its squad is filled,
+    /// Then its first keeper is the same as a generated club's on the same seed.
+    #[test]
+    fn a_package_club_without_players_gets_the_same_first_keeper() {
+        let players = build_test_package_club(&[]);
+        let (generated, _) = opening_club(&mut StdRng::seed_from_u64(42));
+
+        assert!((26..=30).contains(&age_in_opening_year(&players[0])));
+        assert_eq!(
+            serde_json::to_value(&players[0]).unwrap(),
+            serde_json::to_value(&generated[0]).unwrap()
+        );
+    }
+
+    /// Given a package with one young goalkeeper, When the rest of the squad is filled and trimmed,
+    /// Then he keeps the first shirt and his own ability, with the same young reserve behind him.
+    #[test]
+    fn an_authored_keeper_takes_the_first_shirt_without_being_replaced_or_improved() {
+        let mut authored = authored_player_born(0, Position::Goalkeeper, 2006);
+        authored.overall = Some(45);
+        authored.potential = Some(81);
+        let players = build_test_package_club(std::slice::from_ref(&authored));
+        let mut rng = StdRng::seed_from_u64(42);
+        let (generated, _) = opening_club(&mut rng);
+        let mut expected = generate_player_from_def(
+            &authored,
+            &authored.club,
+            TEST_OPENING_YEAR,
+            default_names_definition(),
+            &mut rng,
+        );
+        expected.jersey_number = Some(1);
+
+        assert_eq!(players.len(), SQUAD_SLOTS);
+        assert_eq!(
+            serde_json::to_value(&players[0]).unwrap(),
+            serde_json::to_value(expected).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_value(&players[1]).unwrap(),
+            serde_json::to_value(&generated[1]).unwrap()
+        );
+    }
+
     /// An authored player born in `birth_year`, for era-sensitive assertions.
     fn authored_player_born(
         index: usize,
@@ -2021,6 +2206,49 @@ mod tests {
             &mut rng,
         );
         players
+    }
+
+    /// Given an author's goalkeeper called ROSSI, and a pool where one surname in four is Rossi,
+    /// when his club's squad is filled, ten times over,
+    /// then he keeps his name and nobody generated has it, whatever its capitals.
+    #[test]
+    fn a_generated_player_steps_aside_for_an_authored_surname() {
+        let mut last_names = vec!["Rossi".to_string(); 20];
+        last_names.extend((0..60).map(|index| format!("Bianchi{index}")));
+        let pool = definitions::NamePool {
+            first_names: vec!["Marco".to_string()],
+            last_names,
+        };
+        let names = NamesDefinition {
+            version: 1,
+            description: String::new(),
+            pools: [("IT".to_string(), pool)].into(),
+        };
+        let mut keeper = authored_player(0, Position::Goalkeeper);
+        keeper.last_name = "ROSSI".to_string();
+        let tdef = test_team_def();
+
+        for seed in 0..10 {
+            let (_, players, _) = build_package_club(
+                &PackageClubInput {
+                    def: &tdef,
+                    authored: &[&keeper],
+                    anonymous: None,
+                },
+                &ClubStandards::undivided(&reputation_scale_of(std::slice::from_ref(&tdef))),
+                generation::names::nationality_distribution(),
+                TEST_OPENING_YEAR,
+                &names,
+                &mut StdRng::seed_from_u64(seed),
+            );
+
+            let rossis: Vec<_> = players
+                .iter()
+                .filter(|player| player.match_name.to_lowercase() == "rossi")
+                .map(|player| &*player.full_name)
+                .collect();
+            assert_eq!(rossis, ["Test ROSSI"], "seed {seed}");
+        }
     }
 
     /// The package club of `authored`, of reputation 700, in a division of standing `division`.
@@ -2954,7 +3182,10 @@ mod tests {
 
         for _ in 0..64 {
             let (first, _) = pick_name_from_def("UY", &names_def, &mut rng);
-            assert_ne!(first, "Erik", "Uruguay should borrow from South America");
+            assert!(
+                ["Ezequiel", "Joao"].contains(&&*first),
+                "Uruguay should borrow from South America, drew {first}"
+            );
         }
     }
 

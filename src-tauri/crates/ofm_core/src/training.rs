@@ -193,8 +193,7 @@ fn downgrade_intensity(intensity: &TrainingIntensity) -> TrainingIntensity {
 /// Every competition counts, whether or not the player follows it: one calendar rule for every club
 /// (#869). The taper before a match ([`tapering_teams`]) reads every competition the same way.
 pub(crate) fn teams_playing_on(game: &Game, date: &str) -> std::collections::HashSet<String> {
-    game.competitions_in_play()
-        .iter()
+    game.matchday_competitions()
         .flat_map(|competition| competition.fixtures.iter())
         .filter(|fixture| fixture.date == date)
         .flat_map(|fixture| [fixture.home_team_id.clone(), fixture.away_team_id.clone()])

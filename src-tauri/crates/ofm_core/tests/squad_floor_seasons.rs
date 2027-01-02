@@ -71,6 +71,7 @@ fn seeded_world(seed: u64) -> Game {
         &team_ids,
         start,
     ));
+    ofm_core::without_a_club::note_who_is_free(&mut game);
     ofm_core::season_context::refresh_game_context(&mut game);
     game
 }
@@ -240,6 +241,29 @@ fn a_generated_world_opens_with_a_free_agent_pool_keepers_included() {
             assert_eq!(agent.wage(), 0);
         }
     }
+}
+
+/// Given the generated free agents, when the twelve-season career opens,
+/// then each starts waiting on the first day and has waited a week seven days later.
+#[test]
+fn opening_free_agents_wait_from_the_first_day() {
+    let mut game = seeded_world(SEEDS[0]);
+    game.clock.advance_days(7);
+    let free: Vec<_> = game
+        .players
+        .iter()
+        .filter(|p| p.team_id.is_none())
+        .collect();
+
+    assert!(!free.is_empty());
+    assert!(
+        free.iter()
+            .all(|p| p.without_a_club_since() == Some("2026-07-01"))
+    );
+    assert!(
+        free.iter()
+            .all(|p| ofm_core::without_a_club::days_without_a_club(p, game.clock.today()) == 7)
+    );
 }
 
 /// Given the same seed twice, the free-agent pools match in position, age and

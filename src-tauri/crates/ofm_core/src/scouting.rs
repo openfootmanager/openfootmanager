@@ -535,12 +535,7 @@ fn complete_youth_scouting_assignment(
     if prospects.is_empty() {
         return;
     }
-    crate::generator::tell_apart_from_team_mates(
-        prospects.iter_mut(),
-        &team.id,
-        &game.players,
-        &mut rng,
-    );
+    crate::generator::tell_apart_from_team_mates(prospects.iter_mut(), &team.id, game, &mut rng);
 
     let scout_name = format!("{} {}", scout.first_name, scout.last_name);
     let mut report = build_youth_recruitment_report(

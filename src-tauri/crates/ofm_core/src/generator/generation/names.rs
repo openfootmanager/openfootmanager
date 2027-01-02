@@ -1,7 +1,10 @@
 use std::collections::HashSet;
 
+use crate::game::Game;
 use crate::generator::definitions::{NamePool, NamesDefinition, default_names_definition};
+use crate::generator::package::PlayerDef;
 use crate::nations;
+use domain::message::InboxMessage;
 use domain::player::Player;
 use rand::{Rng, RngExt};
 
@@ -91,8 +94,28 @@ pub(in crate::generator) fn pick_name_from_def(
 /// Korea one in five is called Kim, and a small pool may have nothing else to give.
 const RENAMES: usize = 12;
 
-/// Gives a generated player another name while somebody in `surnames` has his, then adds his to them.
-/// Never to be called on a player an author has named.
+/// A surname as two men are told apart by it: the pitch and the line-ups write it in capitals, where
+/// "da Silva" and "Da Silva" are one.
+fn as_told_apart(surname: &str) -> String {
+    surname.to_lowercase()
+}
+
+/// The surnames `authored` players were given by their author, for [`tell_apart`]: theirs stay, and
+/// the generated ones step aside. One the author left without a name has none yet.
+pub(in crate::generator) fn authored_surnames(authored: &[&PlayerDef]) -> HashSet<String> {
+    authored
+        .iter()
+        .filter_map(|def| {
+            let (first, last) = written_name(def)?;
+            let full = format!("{first} {last}");
+            let called = authored_match_name(&def.name, &first, &last, full.trim());
+            Some(as_told_apart(&called))
+        })
+        .collect()
+}
+
+/// Gives a generated player another name while somebody in `surnames` has his, then adds his to them
+/// (each [`as_told_apart`]). Never to be called on a player an author has named.
 pub(in crate::generator) fn tell_apart(
     player: &mut Player,
     surnames: &mut HashSet<String>,
@@ -100,31 +123,54 @@ pub(in crate::generator) fn tell_apart(
     rng: &mut impl Rng,
 ) {
     for _ in 0..RENAMES {
-        if !surnames.contains(&player.match_name) {
+        if !surnames.contains(&as_told_apart(&player.match_name)) {
             break;
         }
         let (first, last) = pick_name_from_def(&player.nationality, names_def, rng);
         player.full_name = format!("{first} {last}");
         player.match_name = last;
     }
-    surnames.insert(player.match_name.clone());
+    surnames.insert(as_told_apart(&player.match_name));
 }
 
-/// [`tell_apart`] for youngsters a career brings to a club: from its players, and from each other.
+/// [`tell_apart`] for youngsters a career brings to a club: from its players, those out on loan
+/// included, from the youngsters its manager has still to decide about, and from each other.
 pub(crate) fn tell_apart_from_team_mates<'a>(
     youngsters: impl Iterator<Item = &'a mut Player>,
     team_id: &str,
-    players: &[Player],
+    game: &Game,
     rng: &mut impl Rng,
 ) {
-    let mut surnames = players
+    let is_his = |player: &&Player| {
+        let parent = player
+            .active_loan
+            .as_ref()
+            .map(|loan| &*loan.parent_team_id);
+        player.team_id.as_deref() == Some(team_id) || parent == Some(team_id)
+    };
+    let managed = game.manager.team_id.as_deref() == Some(team_id);
+    let open_reports = game.messages.iter().filter(|_| managed);
+    let mut surnames = game
+        .players
         .iter()
-        .filter(|player| player.team_id.as_deref() == Some(team_id))
-        .map(|player| player.match_name.clone())
+        .filter(is_his)
+        .chain(open_reports.flat_map(undecided_prospects))
+        .map(|player| as_told_apart(&player.match_name))
         .collect();
     for youngster in youngsters {
         tell_apart(youngster, &mut surnames, default_names_definition(), rng);
     }
+}
+
+/// The youngsters in a youth report whom the manager has neither signed nor turned down.
+fn undecided_prospects(message: &InboxMessage) -> impl Iterator<Item = &Player> {
+    let undecided = |prospect: &&Player| {
+        let his = format!("prospect:{}", prospect.id);
+        let mut actions = message.actions.iter();
+        actions.any(|action| action.id == his && !action.resolved)
+    };
+    let prospects = message.context.youth_prospects.iter().flatten();
+    prospects.filter(undecided)
 }
 
 /// A random first/last pair from `pool`. Callers must have checked it is usable.
@@ -398,20 +444,25 @@ fn region_weight(region_id: &str) -> usize {
 }
 
 pub(super) fn resolve_def_name(
-    def: &crate::generator::package::PlayerDef,
+    def: &PlayerDef,
     nationality: &str,
     names_def: &NamesDefinition,
     rng: &mut impl Rng,
 ) -> (String, String) {
+    written_name(def).unwrap_or_else(|| pick_name_from_def(nationality, names_def, rng))
+}
+
+/// The first and last name the author wrote, if he wrote any.
+fn written_name(def: &PlayerDef) -> Option<(String, String)> {
     if !def.first_name.is_empty() || !def.last_name.is_empty() {
-        (def.first_name.clone(), def.last_name.clone())
+        Some((def.first_name.clone(), def.last_name.clone()))
     } else if !def.name.is_empty() {
         let mut parts = def.name.splitn(2, ' ');
         let first = parts.next().unwrap_or("").to_string();
         let last = parts.next().unwrap_or("").to_string();
-        (first, last)
+        Some((first, last))
     } else {
-        pick_name_from_def(nationality, names_def, rng)
+        None
     }
 }
 
@@ -835,30 +886,141 @@ mod tests {
         assert!(times("Maldini") > 0);
     }
 
+    /// A man of `team` called `surname`.
+    fn man(team: &str, surname: &str) -> Player {
+        let mut rng = rng_from_u64(11);
+        let mut player = crate::generator::generate_national_team_player("IT", 5, 2026, &mut rng);
+        player.id = format!("{team}-{surname}");
+        player.team_id = Some(team.into());
+        player.match_name = surname.into();
+        player
+    }
+
+    /// The surnames three youngsters called `surname` end up with when they join Bari, the user's
+    /// club in `game`.
+    fn three_join_bari(game: &mut Game, surname: &str) -> HashSet<String> {
+        game.manager.team_id = Some("bari".into());
+        let mut youngsters = [(); 3].map(|_| man("bari", surname));
+        tell_apart_from_team_mates(youngsters.iter_mut(), "bari", game, &mut rng_from_u64(1));
+        youngsters.into_iter().map(|one| one.match_name).collect()
+    }
+
     /// Given a club with a Ricci among its players, and another club with a Rossi
     /// When three youngsters called Ricci join the first
     /// Then every one of them is given a surname nobody in the club has.
     #[test]
     fn youngsters_do_not_share_a_surname_with_their_team_mates() {
-        let mut rng = rng_from_u64(11);
-        let mut man = |team: &str, surname: &str| {
-            let mut player =
-                crate::generator::generate_national_team_player("IT", 5, 2026, &mut rng);
-            player.team_id = Some(team.into());
-            player.match_name = surname.into();
-            player
-        };
-        let players = [man("bari", "Ricci"), man("parma", "Rossi")];
-        let mut youngsters = [(); 3].map(|_| man("bari", "Ricci"));
-        tell_apart_from_team_mates(
-            youngsters.iter_mut(),
-            "bari",
-            &players,
-            &mut rng_from_u64(1),
+        let mut game = crate::test_support::game_with_user_at_user(
+            Vec::new(),
+            vec![man("bari", "Ricci"), man("parma", "Rossi")],
         );
-        let mut surnames: HashSet<&str> = youngsters.iter().map(|one| &*one.match_name).collect();
+
+        let surnames = three_join_bari(&mut game, "Ricci");
+
         assert_eq!(surnames.len(), 3);
-        assert!(surnames.insert("Ricci"));
+        assert!(!surnames.contains("Ricci"));
+    }
+
+    /// Given a club whose only Ricci is out on loan
+    /// When three youngsters called Ricci join it
+    /// Then none of them keeps the surname of the man who will come back.
+    #[test]
+    fn youngsters_do_not_share_a_surname_with_a_man_out_on_loan() {
+        let mut lent = man("parma", "Ricci");
+        lent.active_loan = Some(domain::player::ActiveLoan {
+            parent_team_id: "bari".into(),
+            loan_team_id: "parma".into(),
+            start_date: "2026-07-01".into(),
+            end_date: "2027-06-30".into(),
+            wage_contribution_pct: 100,
+            buy_option_fee: None,
+            loan_start_minutes: 0,
+            loan_start_appearances: 0,
+            development_reported_minutes: 0,
+            development_reported_appearances: 0,
+        });
+        let mut game = crate::test_support::game_with_user_at_user(Vec::new(), vec![lent]);
+
+        assert!(!three_join_bari(&mut game, "Ricci").contains("Ricci"));
+    }
+
+    /// Given a scout's report whose Ricci the manager has still to answer for, and whose Rossi he
+    ///       has turned down
+    /// When three youngsters join his club
+    /// Then none of them is called Ricci, who may yet sign, and one may be called Rossi.
+    #[test]
+    fn youngsters_do_not_share_a_surname_with_one_still_to_be_decided_about() {
+        use domain::message::{ActionType, MessageAction, MessageContext};
+        let prospects = vec![man("none", "Ricci"), man("none", "Rossi")];
+        let mut report = InboxMessage::new(
+            "youth-scout-1".into(),
+            String::new(),
+            String::new(),
+            "Ann Scout".into(),
+            "2026-09-01".into(),
+        );
+        report.actions = prospects
+            .iter()
+            .map(|prospect| MessageAction {
+                id: format!("prospect:{}", prospect.id),
+                label: String::new(),
+                action_type: ActionType::Acknowledge,
+                resolved: prospect.match_name == "Rossi",
+                label_key: None,
+            })
+            .collect();
+        report.context = MessageContext {
+            youth_prospects: Some(prospects),
+            ..MessageContext::default()
+        };
+        let mut game = crate::test_support::game_with_user_at_user(Vec::new(), Vec::new());
+        game.messages = vec![report];
+
+        assert!(!three_join_bari(&mut game, "Ricci").contains("Ricci"));
+        assert!(three_join_bari(&mut game, "Rossi").contains("Rossi"));
+    }
+
+    /// Given a man called Da Silva, and a pool that writes it da Silva
+    /// When another is told apart from him
+    /// Then he is called something else, because the pitch writes both in capitals.
+    #[test]
+    fn two_surnames_that_differ_only_in_capitals_are_one() {
+        let pool = NamePool {
+            first_names: vec!["Marco".into()],
+            last_names: vec!["da Silva".into(), "Costa".into()],
+        };
+        let names = NamesDefinition {
+            version: 1,
+            description: String::new(),
+            pools: [("IT".to_string(), pool)].into(),
+        };
+        let mut surnames = HashSet::new();
+        let mut rng = rng_from_u64(3);
+        tell_apart(
+            &mut man("bari", "Da Silva"),
+            &mut surnames,
+            &names,
+            &mut rng,
+        );
+        let mut second = man("bari", "da Silva");
+
+        tell_apart(&mut second, &mut surnames, &names, &mut rng);
+
+        assert_eq!(second.match_name, "Costa");
+    }
+
+    /// Given the names the game ships
+    /// When their spellings are compared
+    /// Then no pool writes one name in two ways that differ only in capitals.
+    #[test]
+    fn a_shipped_pool_writes_each_name_in_one_way() {
+        for (code, pool) in &default_names_definition().pools {
+            for list in [&pool.first_names, &pool.last_names] {
+                let spellings: HashSet<&String> = list.iter().collect();
+                let names: HashSet<String> = list.iter().map(|one| one.to_lowercase()).collect();
+                assert_eq!(spellings.len(), names.len(), "{code}");
+            }
+        }
     }
 
     /// Given a new world

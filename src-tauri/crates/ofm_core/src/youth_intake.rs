@@ -193,7 +193,7 @@ fn draw_recruits(game: &Game, team_index: usize, plan: &IntakePlan, date: Day) -
     crate::generator::tell_apart_from_team_mates(
         drawn.iter_mut().map(|one| &mut one.recruit),
         &team.id,
-        &game.players,
+        game,
         &mut rng,
     );
     drawn

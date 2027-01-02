@@ -572,6 +572,8 @@ generate_world(sources)
 
 ### Player Generation
 
+A generated first goalkeeper turns 26 to 30 in the opening year and comes from a pool centred three rating points above his club’s usual level. The second keeper is still a youngster, and a package that names a keeper keeps him in the first slot.
+
 - **Nationalities**: 60% weighted toward team country, 40% from any pool
 - **Names**: Picked from nationality-specific pools (first + last names)
 - **Attributes**: Randomized by position with different ranges:
@@ -921,6 +923,9 @@ days so that a manager's move to another country costs nobody a season. One who 
 waiting. A free agent of 33 or more has the review of his age first, like everyone, and that one
 heeds neither his waiting time nor his nation. If it leaves him in the game he still goes once he has
 waited too long.
+
+No free agent retires for waiting while there are four or fewer free agents for each club in the world.
+When there are more, the longest waiting go until four for each club are left.
 
 Nobody of either kind goes who would leave his nation with fewer than 18 players. The longest waiting
 free agents go first, then the oldest youngsters, until it has 18. Whoever stays is judged again the next

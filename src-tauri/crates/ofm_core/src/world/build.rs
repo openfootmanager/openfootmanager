@@ -97,15 +97,38 @@ pub fn build_game_from_world_data_with_progress(
     reputation_basis: ReputationBasis<'_>,
     on_progress: &mut (dyn FnMut(Progress) + Send),
 ) -> (Game, StatsState) {
-    // Resolve any authored competition definitions while we still hold the
-    // world (validation already passed at load). These replace the auto-built
-    // foundation competitions.
-    let game_start = clock.start_date;
-    // The game's seed: the world's own when it was generated from one, a fresh draw for a world
-    // nothing seeded (an import, a package).
-    let seed = world
-        .generation_seed
-        .unwrap_or_else(crate::seed::fresh_seed);
+    let starts_a_season = world.metadata.kind == WorldDataKind::RosterBaseline;
+    let (mut game, stats) = assemble_world(clock, manager, world, reputation_basis);
+    // Squad repair needs to know which clubs play today.
+    crate::squad_floor::repair_squads_on_load(&mut game);
+    if starts_a_season {
+        // Whatever past the world is given, so that the game that follows does not depend on it.
+        crate::world::seating::seat_managers(&mut game);
+        // Last: the past is played by the leagues, squads and managers that are there.
+        crate::history::give_the_world_a_past(
+            &mut game,
+            history.start_year,
+            history.depth_years,
+            on_progress,
+        );
+    }
+    // An export can carry stint ids that this board will issue again, so the managers already in
+    // post get fresh ones. The reconcile comes after, so that the stints opened here are held to
+    // "never after today" too.
+    crate::board_state::forget_career_stint_ids(&mut game);
+    crate::board_state::open_missing_stints(&mut game);
+    crate::board_state::reconcile_open_stints(&mut game);
+    crate::board_expectations::issue_missing_forecasts(&mut game);
+    crate::board_expectations::issue_opening_mandates(&mut game);
+    (game, stats)
+}
+
+fn assemble_world(
+    clock: GameClock,
+    manager: Manager,
+    world: WorldData,
+    reputation_basis: ReputationBasis<'_>,
+) -> (Game, StatsState) {
     let defined_competitions: Vec<League> = world
         .competition_definitions
         .as_ref()
@@ -115,42 +138,30 @@ pub fn build_game_from_world_data_with_progress(
                 &world,
                 reputation_basis,
                 crate::world::preseason_league_year(&clock),
-                game_start.day(),
+                clock.start_date.day(),
             )
         })
         .unwrap_or_default();
 
-    let WorldData {
-        teams,
-        players,
-        staff,
-        managers,
-        retired_managers,
-        retired_players,
-        competitions,
-        national_teams,
-        default_followed_regions,
-        default_followed_competitions,
-        league,
-        news,
-        stats,
-        world_history,
-        metadata,
-        extra_translations,
-        ..
-    } = world;
-
-    let mut game = Game::new(clock, manager, teams, players, staff, vec![]);
+    let mut game = Game::new(
+        clock,
+        manager,
+        world.teams,
+        world.players,
+        world.staff,
+        vec![],
+    );
     // A career begun by this build owns no browser library of tactics; unmarked, it would copy in
     // the library of another career begun the same year (same manager id and start date).
     game.legacy_tactics_imported = true;
-    // Stored on the game, which is the one place the day's dice come from.
-    game.seed = seed;
-    // In place before a roster-baseline world's managers are seated below: a new one must not take
+    game.seed = world
+        .generation_seed
+        .unwrap_or_else(crate::seed::fresh_seed);
+    // In place before the caller seats a roster-baseline world's managers: a new one must not take
     // the id of someone in the archive. An exported world is seeded later, in bootstrap, which also
     // asks the archive whether a club has had a manager.
-    game.retired_managers = retired_managers;
-    game.retired_players = retired_players;
+    game.retired_managers = world.retired_managers;
+    game.retired_players = world.retired_players;
     // A world exported before retirees had an archive still carries them among its players. Every
     // route from a world to a game goes through here, so this is where they leave the roster:
     // after the world's own archive is in (one it already holds is not archived twice), and before
@@ -167,76 +178,48 @@ pub fn build_game_from_world_data_with_progress(
 
     // Authored definitions take precedence over both the snapshot's stored
     // competitions and the auto-built foundations.
-    let competitions = if defined_competitions.is_empty() {
-        competitions
+    game.competitions = if defined_competitions.is_empty() {
+        world.competitions
     } else {
         defined_competitions
     };
 
     // Managers, rivalries and awards an author wrote, or the ones an exported world lived.
     game.managers.extend(
-        managers
+        world
+            .managers
             .into_iter()
             .filter(|existing_manager| existing_manager.id != game.manager.id),
     );
-    game.world_history = world_history;
-    let starts_a_season = metadata.kind == WorldDataKind::RosterBaseline;
-
-    let (mut game, stats) = match metadata.kind {
+    game.world_history = world.world_history;
+    game.extra_translations = world.extra_translations;
+    match world.metadata.kind {
         WorldDataKind::HistoricalSnapshot => {
-            game.competitions = competitions;
-            game.national_teams = national_teams;
-            game.followed_region_ids = default_followed_regions;
-            game.followed_competition_ids = default_followed_competitions;
-            game.league = league;
+            game.national_teams = world.national_teams;
+            game.followed_region_ids = world.default_followed_regions;
+            game.followed_competition_ids = world.default_followed_competitions;
+            game.league = world.league;
             game.promote_legacy_league();
-            game.news = news;
-            game.extra_translations = extra_translations;
+            game.news = world.news;
             crate::world::foundations::ensure_snapshot_foundations(&mut game);
             crate::season_context::refresh_game_context(&mut game);
-            (game, stats)
+            (game, world.stats)
         }
         WorldDataKind::RosterBaseline => {
-            // Authored definitions, if any, become the world's competitions;
-            // otherwise ensure_multi_competition_foundations auto-builds them.
-            game.competitions = competitions;
-            game.extra_translations = extra_translations;
-            crate::world::ensure_multi_competition_foundations(&mut game);
+            super::foundations::ensure_roster_foundations(
+                &mut game,
+                &world.default_followed_regions,
+                &world.default_followed_competitions,
+            );
             (game, StatsState::default())
         }
-    };
-    // Once the competitions are in place, so "does the player's club play
-    // today" has an answer. A package can leave a club thin.
-    crate::squad_floor::repair_squads_on_load(&mut game);
-    if starts_a_season {
-        // Whatever past the world is given, so that the game that follows does not depend on it.
-        crate::world::seating::seat_managers(&mut game);
-        // Once the leagues exist, whose seasons the past is made of, and every club has its squad
-        // and its manager.
-        crate::history::give_the_world_a_past(
-            &mut game,
-            history.start_year,
-            history.depth_years,
-            on_progress,
-        );
     }
-    // A world can arrive with its managers already in post (a snapshot, a package): the board
-    // adopts them here, so the first season's forecasts and stints are not missing anything.
-    // A world exported from a career keeps that career's stint ids in its records; this board
-    // hands the same ids out again, so they are forgotten and the stints already open (a seeded
-    // manager's) are named afresh.
-    // The reconcile runs last, so the stints opened here are held to "never after today" too.
-    crate::board_state::forget_career_stint_ids(&mut game);
-    crate::board_state::open_missing_stints(&mut game);
-    crate::board_state::reconcile_open_stints(&mut game);
-    crate::board_expectations::issue_missing_forecasts(&mut game);
-    crate::board_expectations::issue_opening_mandates(&mut game);
-    (game, stats)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::career::{CareerScope, begin_career};
     use crate::generator::{DefinitionSources, WorldGenConfig, generate_world_data_seeded_with};
     use crate::world::start_date_for_year;
     use domain::date::Day;
@@ -254,6 +237,309 @@ mod tests {
     fn competition<'a>(game: &'a Game, id: &str) -> &'a League {
         game.competition_by_id(id)
             .unwrap_or_else(|| panic!("missing {id}"))
+    }
+
+    fn package_game(year: i32, regions: &[&str], competitions: &[&str]) -> Game {
+        use crate::generator::{
+            WorldPackage, authored_reputations, build_world_from_package_seeded,
+        };
+        use serde_json::json;
+
+        let mut package = WorldPackage::default();
+        package.meta = Some(
+            serde_json::from_value(json!({
+                "id": "package-a", "name": "Package A", "version": "1.0.0", "license": "CC0-1.0",
+                "defaultFollowedRegions": regions,
+                "defaultFollowedCompetitions": competitions
+            }))
+            .unwrap(),
+        );
+        for (id, country, region) in [
+            ("home", "ENG", "europe"),
+            ("east", "JP", "asia"),
+            ("west", "KR", "asia"),
+            ("south", "NG", "africa"),
+        ] {
+            let clubs = [format!("{id}-a"), format!("{id}-b")];
+            for club in &clubs {
+                package.teams.push(
+                    serde_json::from_value(json!({
+                        "id": club, "name": club, "country": country, "city": club,
+                        "colors": {"primary": "#112233", "secondary": "#ffffff"}
+                    }))
+                    .unwrap(),
+                );
+            }
+            package.competitions.push(
+                serde_json::from_value(json!({
+                    "id": id, "name": id, "type": "League", "scope": "Domestic",
+                    "countryId": country, "regionId": region, "format": {"kind": "LeagueTable"},
+                    "participants": {"explicit": clubs}
+                }))
+                .unwrap(),
+            );
+        }
+        package.competitions.push(
+            serde_json::from_value(json!({
+                "id": "cup", "name": "Cup A", "type": "Cup", "scope": "Domestic",
+                "countryId": "ENG", "regionId": "europe", "format": {"kind": "Knockout"},
+                "participants": {"explicit": ["home-a", "home-b"]}
+            }))
+            .unwrap(),
+        );
+        package.competitions.push(
+            serde_json::from_value(json!({
+                "id": "absent", "name": "Cup B", "type": "Cup", "scope": "Domestic",
+                "countryId": "BR", "regionId": "south-america", "format": {"kind": "Knockout"},
+                "participants": {"selector": {"kind": "allInCountry", "country": "BR"}}
+            }))
+            .unwrap(),
+        );
+        let errors = crate::generator::validate_package(&package);
+        assert!(errors.is_empty(), "{errors:?}");
+        let world = build_world_from_package_seeded(
+            7,
+            &package,
+            Some(u32::try_from(year).unwrap()),
+            &DefinitionSources::embedded_only(),
+        )
+        .unwrap();
+        build_game_from_imported_world(
+            GameClock::new(start_date_for_year(year).unwrap()),
+            manager(),
+            PastHistory {
+                start_year: year,
+                depth_years: 0,
+            },
+            world,
+            ReputationBasis::Authored(&authored_reputations(&package)),
+        )
+        .0
+    }
+
+    fn choose_home(mut game: Game, scope: CareerScope) -> Game {
+        begin_career(&mut game, "home-a", scope, StatsState::default()).unwrap();
+        game
+    }
+
+    fn assert_following(game: &Game, regions: &[&str], competitions: &[&str]) {
+        assert_eq!(game.followed_region_ids, regions);
+        let mut ids = game.followed_competition_ids.clone();
+        ids.sort();
+        assert_eq!(ids, competitions);
+        for league in &game.competitions {
+            assert_eq!(
+                game.follows_competition(league),
+                competitions.contains(&league.id.as_str()),
+                "{}",
+                league.id
+            );
+        }
+    }
+
+    /// Given one suggested league, when a club elsewhere is chosen, then only that league,
+    /// the club's league and cup and their regions are followed.
+    #[test]
+    fn a_suggested_league_joins_the_clubs_own_competitions() {
+        let game = package_game(2031, &[], &["east"]);
+        assert_following(&game, &["asia"], &["east"]);
+        let game = choose_home(game, CareerScope::default());
+        assert_following(&game, &["asia", "europe"], &["cup", "east", "home"]);
+    }
+
+    /// Given no suggestions, when a club is chosen, then every competition stays followed.
+    #[test]
+    fn a_package_without_suggestions_follows_everything() {
+        let game = package_game(2031, &[], &[]);
+        let regions = ["africa", "asia", "europe"];
+        let competitions = ["cup", "east", "home", "south", "west"];
+        assert_following(&game, &regions, &competitions);
+        assert_following(
+            &choose_home(game, CareerScope::default()),
+            &regions,
+            &competitions,
+        );
+    }
+
+    /// Given only a region, when a club is chosen, then both leagues there join the club's own.
+    #[test]
+    fn a_suggested_region_includes_its_leagues() {
+        let game = package_game(2031, &["asia"], &[]);
+        assert_following(&game, &["asia"], &["east", "west"]);
+        let game = choose_home(game, CareerScope::default());
+        assert_following(&game, &["asia", "europe"], &["cup", "east", "home", "west"]);
+    }
+
+    /// Given a region and a league elsewhere, when a club is chosen, then the league brings
+    /// its region without adding either region's other leagues.
+    #[test]
+    fn an_explicit_league_list_limits_which_leagues_are_followed() {
+        let game = package_game(2031, &["africa", "south-america"], &["east", "absent"]);
+        assert_following(&game, &["africa", "asia"], &["east"]);
+        let game = choose_home(game, CareerScope::default());
+        assert_following(
+            &game,
+            &["africa", "asia", "europe"],
+            &["cup", "east", "home"],
+        );
+    }
+
+    /// Given only the ids of a skipped cup and its region, when a club is chosen, then both lists count as empty.
+    #[test]
+    fn unknown_suggestions_leave_everything_followed() {
+        let game = package_game(2031, &["south-america"], &["absent"]);
+        let game = choose_home(game, CareerScope::default());
+        assert_following(
+            &game,
+            &["africa", "asia", "europe"],
+            &["cup", "east", "home", "south", "west"],
+        );
+    }
+
+    /// Given a cup with no entrants, when a club is chosen, then the valid region still applies.
+    #[test]
+    fn an_unknown_league_does_not_cancel_a_region_suggestion() {
+        let game = package_game(2031, &["asia"], &["absent"]);
+        let game = choose_home(game, CareerScope::default());
+        assert_following(&game, &["asia", "europe"], &["cup", "east", "home", "west"]);
+    }
+
+    /// Given a region with no competitions, when a club is chosen, then the named league remains visible.
+    #[test]
+    fn an_unknown_region_does_not_hide_a_suggested_league() {
+        let game = package_game(2031, &["south-america"], &["east"]);
+        let game = choose_home(game, CareerScope::default());
+        assert_following(&game, &["asia", "europe"], &["cup", "east", "home"]);
+    }
+
+    /// Given a suggested league, when the player picks another, then their choice replaces it.
+    #[test]
+    fn the_players_picks_replace_the_suggestions() {
+        let game = package_game(2031, &["asia"], &["east"]);
+        let game = choose_home(
+            game,
+            CareerScope {
+                regions: Some(vec!["africa".into()]),
+                competitions: Some(vec!["south".into()]),
+            },
+        );
+        assert_following(&game, &["africa", "europe"], &["cup", "home", "south"]);
+    }
+
+    /// Given a world that places the club in its own region, when the club is chosen,
+    /// then the career follows that region without adding the usual one for its country.
+    #[test]
+    fn the_clubs_region_comes_from_the_world() {
+        let mut game = package_game(2031, &[], &["east"]);
+        for id in ["home", "cup"] {
+            game.competition_by_id_mut(id).unwrap().region_id = Some("north".into());
+        }
+        let game = choose_home(game, CareerScope::default());
+        assert_following(&game, &["asia", "north"], &["cup", "east", "home"]);
+    }
+
+    /// Given a continental cup with a separate required region, when it is chosen,
+    /// then both regions are followed even with the home region already on.
+    #[test]
+    fn a_continental_cup_needs_its_own_region_as_well_as_its_feeders() {
+        let mut game = package_game(2031, &[], &["east"]);
+        let cup = game.competition_by_id_mut("cup").unwrap();
+        cup.scope = domain::league::CompetitionScope::Continental;
+        cup.country_id = None;
+        cup.region_id = Some("africa".into());
+        cup.required_region_ids = vec!["asia".into()];
+        let game = choose_home(
+            game,
+            CareerScope {
+                regions: Some(vec!["europe".into()]),
+                competitions: Some(vec![]),
+            },
+        );
+        assert_following(&game, &["africa", "asia", "europe"], &["cup", "home"]);
+    }
+
+    /// Given a suggestion, when the player clears both lists, then only the club's own remain.
+    #[test]
+    fn clearing_the_boxes_does_not_restore_suggestions() {
+        let game = package_game(2031, &["asia"], &["east"]);
+        let game = choose_home(
+            game,
+            CareerScope {
+                regions: Some(vec![]),
+                competitions: Some(vec![]),
+            },
+        );
+        assert_following(&game, &["europe"], &["cup", "home"]);
+    }
+
+    /// Given a World Cup summer, when a club is chosen, then the published cup stays followed.
+    #[test]
+    fn the_world_cup_joins_a_packages_suggestions() {
+        let game = choose_home(package_game(2030, &[], &["east"]), CareerScope::default());
+        let cup = game
+            .competitions
+            .iter()
+            .find(|c| crate::world_cup::is_world_cup_competition(c))
+            .unwrap();
+        assert!(game.follows_competition(cup));
+        assert!(game.follows_competition(competition(&game, "east")));
+        assert!(!game.follows_competition(competition(&game, "west")));
+    }
+
+    /// Given a career following one other league, when the club joins a later continental cup,
+    /// then that cup and its region join the existing choices.
+    #[test]
+    fn a_later_cup_still_follows_the_club() {
+        let mut game = choose_home(package_game(2031, &[], &["east"]), CareerScope::default());
+        let mut cup = competition(&game, "cup").clone();
+        cup.id = "later".into();
+        cup.scope = domain::league::CompetitionScope::Continental;
+        cup.country_id = None;
+        cup.region_id = Some("africa".into());
+        game.competitions.push(cup);
+        crate::end_of_season::refresh_user_competition_scope(&mut game);
+        assert_following(
+            &game,
+            &["asia", "europe", "africa"],
+            &["cup", "east", "home", "later"],
+        );
+    }
+
+    /// Given the same world with matches due, when one manager follows more leagues,
+    /// then all dates, results and tables agree, including a league only one follows.
+    #[test]
+    fn following_more_leagues_changes_no_match_table_or_date() {
+        let mut world = package_game(2031, &[], &["east"]);
+        world.clock.advance_days(60);
+        let limited = choose_home(world.clone(), CareerScope::default());
+        let all = choose_home(
+            world,
+            CareerScope {
+                regions: Some(vec![]),
+                competitions: Some(
+                    ["home", "cup", "east", "west", "south"]
+                        .map(String::from)
+                        .to_vec(),
+                ),
+            },
+        );
+        let west = competition(&limited, "west");
+        assert!(!limited.follows_competition(west));
+        assert!(all.follows_competition(competition(&all, "west")));
+        assert!(west.standings.iter().any(|row| row.played > 0));
+        assert_eq!(limited.clock.now(), all.clock.now());
+        assert_eq!(limited.competitions.len(), all.competitions.len());
+        for league in &limited.competitions {
+            let other = competition(&all, &league.id);
+            assert_eq!(
+                serde_json::to_value(&league.fixtures).unwrap(),
+                serde_json::to_value(&other.fixtures).unwrap()
+            );
+            assert_eq!(
+                serde_json::to_value(&league.standings).unwrap(),
+                serde_json::to_value(&other.standings).unwrap()
+            );
+        }
     }
 
     /// Given a package that asks for three meetings in an Argentine or Colombian Apertura,

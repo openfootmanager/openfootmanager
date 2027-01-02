@@ -4711,6 +4711,7 @@
     "poolKey": "Země",
     "poolFirstNames": "Křestní jména",
     "poolLastNames": "Příjmení",
+    "poolNameCounts": "Křestní: {{first}} · Příjmení: {{last}}",
     "poolAddName": "Přidat jméno",
     "poolNamePlaceholder": "Napište jméno…",
     "savePool": "Uložit databázi jmen",

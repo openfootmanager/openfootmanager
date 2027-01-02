@@ -4711,6 +4711,7 @@
     "poolKey": "Paese",
     "poolFirstNames": "Nomi",
     "poolLastNames": "Cognomi",
+    "poolNameCounts": "Nomi: {{first}} · Cognomi: {{last}}",
     "poolAddName": "Aggiungi nome",
     "poolNamePlaceholder": "Inserisci un nome…",
     "savePool": "Salva gruppo",

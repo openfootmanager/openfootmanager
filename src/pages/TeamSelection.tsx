@@ -39,7 +39,6 @@ export default function TeamSelection() {
     setSelectedTeamId,
     isConfirming,
     showMissedDays,
-    competitions,
     worldCompetitions,
     choosableTeams,
     regions,
@@ -187,8 +186,7 @@ export default function TeamSelection() {
       {scopeOpen ? (
         <SimulationDialog
           regions={regions}
-          competitions={competitions}
-          worldCompetitions={worldCompetitions}
+          competitions={worldCompetitions}
           teams={choosableTeams}
           yourCompetitions={selectedTeamCompetitions}
           initial={scopeDraft}
