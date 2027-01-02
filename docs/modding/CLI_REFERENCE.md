@@ -152,7 +152,17 @@ package, `be.warning.package.unusedAsset` names each unreferenced file under
 `assets/` in its `asset` parameter. The scan skips package data files
 (`.json`, `.yaml`, `.yml`). If part of the folder cannot be read,
 `be.warning.package.assetScanIncomplete` appears alongside any findings.
-The scan skips archives and merged stacks, where each package has its own files.
+The scan skips `.ofm` archives and merged stacks. If a base cannot be read and
+the merge never runs, the scan still checks the directory you asked to validate.
+
+Club logos, player photos, competition logos and the package logo count as
+references. Rooted paths and paths containing `..` components or backslashes
+do not count. The scan strips the package ID prefix and ignores repeated
+slashes and `.` components. An exact spelling wins. A different case counts
+only if the disk finds the reference and the scan found no exact match.
+For example, if both `assets/logo.png` and `assets/Logo.png` ship and only
+the first is named, the second gets a warning. A link also ships under its
+own name, so using its target alone leaves the link unused.
 
 The game ignores unrecognized fields. They produce warnings and the package still loads, validates and packs. Each warning names the file, the field, how many entries carry it and, for a likely typo, the suggested spelling. A dot separates nested fields. A literal dot in a key appears as `\.`.
 
