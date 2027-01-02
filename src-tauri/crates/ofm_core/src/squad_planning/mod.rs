@@ -12,13 +12,21 @@ mod weekly_search;
 
 use std::collections::HashSet;
 
+use domain::date::Day;
+use domain::player::Position;
 use domain::team::Team;
 
+use crate::club_books::ClubBooks;
+use crate::contract_wage_policy::is_a_computer_club_in_debt;
 use crate::contracts::RENEWAL_HORIZON_DAYS;
+use crate::contracts::keeping::last_day_before_the_next_review;
+use crate::end_of_season::RunAt;
 use crate::game::Game;
-use crate::squad_floor::{MIN_PLAYERS_PER_GROUP, groups_thinnest_first};
+use crate::squad_floor::{MIN_PLAYERS_PER_GROUP, group_floor, groups_thinnest_first};
 
-pub(crate) use filling_a_place::{BroughtIn, bring_in_one, has_someone_to_bring_in};
+pub(crate) use filling_a_place::{
+    BroughtIn, bring_in_one, has_someone_to_bring_in, sign_for_the_minimum,
+};
 pub(crate) use planning_books::PlanningBooks;
 pub(crate) use weekly_search::look_for_free_agents;
 
@@ -42,31 +50,35 @@ pub(crate) const PLANNING_TARGET_SENIORS: usize = 18;
 /// club actually has.
 pub(crate) fn apply_ai_squad_planning(game: &mut Game, weekday_num: u32) {
     let clubs = crate::ai_tactics::ai_clubs_reviewing_on(game, weekday_num);
-    plan_squads(game, clubs, "squads/weekly-planning-order");
+    let books = PlanningBooks::of(game);
+    plan_squads(game, clubs, "squads/weekly-planning-order", books);
 }
 
 /// Every AI club plans its squad at once, whatever its review day: what clubs
 /// do at a season's end, when retirements can take several players from one
 /// club overnight and a week is too long to wait.
-pub(crate) fn plan_every_ai_squad(game: &mut Game) {
+pub(crate) fn plan_every_ai_squad(game: &mut Game, at: RunAt) {
     let clubs = crate::ai_tactics::ai_clubs(game);
-    plan_squads(game, clubs, "squads/season-end-planning-order");
+    let books = PlanningBooks::between_reviews(game, at.last_day_played(game.clock.today()));
+    plan_squads(game, clubs, "squads/season-end-planning-order", books);
 }
 
 /// The AI clubs among `clubs` plan their squads at once: what a club does the day retirements put off
 /// until its league ended take players from it.
-pub(crate) fn plan_squads_after_departures(game: &mut Game, clubs: &HashSet<String>) {
+pub(crate) fn plan_squads_after_departures(game: &mut Game, clubs: &HashSet<String>, at: RunAt) {
     let mut ai_clubs = crate::ai_tactics::ai_clubs(game);
     ai_clubs.retain(|club| clubs.contains(club));
-    plan_squads(game, ai_clubs, "squads/departures-planning-order");
+    let books = PlanningBooks::between_reviews(game, at.last_day_played(game.clock.today()));
+    plan_squads(game, ai_clubs, "squads/departures-planning-order", books);
 }
 
 /// The plannings can fall on one date, so each has its own `stream`: from one stream the club that
 /// came first in one would come first in the other too.
-fn plan_squads(game: &mut Game, clubs: Vec<String>, stream: &str) {
+///
+/// `books` are found once for every club planning today. A signing moves a player, and finds him
+/// again.
+fn plan_squads(game: &mut Game, clubs: Vec<String>, stream: &str, mut books: PlanningBooks) {
     let clubs = crate::ai_tactics::in_turn(game, clubs, stream);
-    // Found once for every club planning today. A signing moves a player, and finds him again.
-    let mut books = PlanningBooks::of(game);
     for team_id in &clubs {
         let Some(team) = game.teams.iter().find(|team| &team.id == team_id).cloned() else {
             continue;
@@ -101,16 +113,20 @@ fn is_a_lower_club(game: &Game, team: &Team) -> bool {
 /// the club has had its chance to renew him, and if he is still on the old
 /// contract he may walk. Generated contracts share an end date, so several can
 /// leave a group on the same day — planning replaces them before they go, not
-/// after.
+/// after. A club in debt replaces its own at their last review instead
+/// (`contracts::keeping`), so it counts them until then.
 fn plan_squad_depth(game: &mut Game, team: &Team, books: &mut PlanningBooks) {
+    let reviewed_until = books.reviewed_until(game, &team.id);
     for (group, floor) in MIN_PLAYERS_PER_GROUP {
-        while seniors_in(game, &team.id, books, Some(&group)) < floor + PLANNING_MARGIN_PER_GROUP {
+        while seniors_in(game, team, books.clubs(), Some(&group), reviewed_until)
+            < floor + PLANNING_MARGIN_PER_GROUP
+        {
             if bring_in_one(game, team, &group, books).is_none() {
                 break;
             }
         }
     }
-    while seniors_in(game, &team.id, books, None) < PLANNING_TARGET_SENIORS {
+    while seniors_in(game, team, books.clubs(), None, reviewed_until) < PLANNING_TARGET_SENIORS {
         let brought = groups_thinnest_first(game, &team.id, books.clubs().club(&team.id))
             .iter()
             .find_map(|group| bring_in_one(game, team, group, books));
@@ -120,22 +136,41 @@ fn plan_squad_depth(game: &mut Game, team: &Team, books: &mut PlanningBooks) {
     }
 }
 
-/// Seniors registered to the club who will still be under contract past the renewal horizon, in one
-/// group or in all.
+/// Whether `team`, which reviews its contracts today, has fewer seniors than its planning aims for, in
+/// `group` or in all, as [`plan_squad_depth`] counts.
+pub(crate) fn has_an_open_place(
+    game: &Game,
+    team: &Team,
+    group: &Position,
+    books: &ClubBooks,
+) -> bool {
+    let reviewed_until = last_day_before_the_next_review(game.clock.today());
+    let seniors = |group| seniors_in(game, team, books, group, reviewed_until);
+    seniors(Some(group)) < group_floor(group) + PLANNING_MARGIN_PER_GROUP
+        || seniors(None) < PLANNING_TARGET_SENIORS
+}
+
+/// Seniors registered to the club, in one group or in all, who will still be under contract past the
+/// renewal horizon or, at a club in debt, past `reviewed_until`: the last reviews of contracts that end
+/// later are still to come, and it may keep those players.
 fn seniors_in(
     game: &Game,
-    team_id: &str,
-    books: &PlanningBooks,
-    group: Option<&domain::player::Position>,
+    team: &Team,
+    books: &ClubBooks,
+    group: Option<&Position>,
+    reviewed_until: Day,
 ) -> usize {
     let current_date = game.clock.today();
+    let in_debt = is_a_computer_club_in_debt(game, team);
     books
-        .clubs()
-        .registered(&game.players, team_id)
+        .registered(&game.players, &team.id)
         .map(|(_, player)| player)
         .filter(|player| player.squad_role == domain::player::SquadRole::Senior)
         // No end date is a contract the expiry sweep never ends: he stays.
         .filter(|player| {
+            if in_debt {
+                return crate::squad_floor::stays_past(player, reviewed_until);
+            }
             crate::contracts::contract_days_remaining(player.contract_end(), current_date)
                 .is_none_or(|days| days > RENEWAL_HORIZON_DAYS)
         })
@@ -153,8 +188,7 @@ mod tests {
     use super::*;
     use crate::clock::GameClock;
     use crate::contracts::RenewalDecision;
-    use domain::date::Day;
-    use domain::player::{Player, Position};
+    use domain::player::Player;
 
     fn academy(id: &str, team_id: &str, position: Position, age: i32) -> Player {
         super::test_fixtures::academy(id, team_id, position, (55, 55), age)
@@ -325,7 +359,13 @@ mod tests {
         assert_one_veteran_signed(&game, "2026-06-30");
         let books = PlanningBooks::of(&game);
         assert_eq!(
-            seniors_in(&game, "ai", &books, Some(&Position::Goalkeeper)),
+            seniors_in(
+                &game,
+                &game.teams[1],
+                books.clubs(),
+                Some(&Position::Goalkeeper),
+                books.reviewed_until(&game, "ai"),
+            ),
             3
         );
 
@@ -550,6 +590,10 @@ mod tests {
         );
     }
 
+    fn plan_at_the_seasons_end(game: &mut Game) {
+        plan_every_ai_squad(game, RunAt::SeasonEnd);
+    }
+
     /// Plans for the clubs whose review day the game's date is, as the daily loop does.
     fn plan_todays_clubs(game: &mut Game) {
         let weekday = game.clock.today().weekday_from_monday();
@@ -574,7 +618,7 @@ mod tests {
 
         assert_ne!(
             signings_on_20_days(&game, WEEKLY, plan_todays_clubs),
-            signings_on_20_days(&game, WEEKLY, plan_every_ai_squad)
+            signings_on_20_days(&game, WEEKLY, plan_at_the_seasons_end)
         );
     }
 
@@ -622,7 +666,7 @@ mod tests {
         assert_list_order_changes_no_signing(
             &two_clubs_with_keepers(2),
             DAILY,
-            plan_every_ai_squad,
+            plan_at_the_seasons_end,
         );
     }
 
@@ -634,7 +678,7 @@ mod tests {
         assert_replaying_repeats_the_signings(
             &two_clubs_with_keepers(2),
             DAILY,
-            plan_every_ai_squad,
+            plan_at_the_seasons_end,
         );
     }
 
@@ -643,7 +687,11 @@ mod tests {
     /// Then each club comes first, and gets him, at least once
     #[test]
     fn each_club_gets_the_first_turn_some_day_at_the_seasons_end() {
-        assert_each_club_signs_him_some_day(&two_clubs_with_keepers(2), DAILY, plan_every_ai_squad);
+        assert_each_club_signs_him_some_day(
+            &two_clubs_with_keepers(2),
+            DAILY,
+            plan_at_the_seasons_end,
+        );
     }
 
     /// Given an AI club with no gap and academy players of 21 and 22
