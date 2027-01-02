@@ -665,7 +665,8 @@ impl SaveManager {
     /// save is not indexed, its file is gone, or its meta row is unreadable: a
     /// save that cannot be read for progress still lists, just without dates.
     pub fn save_progress(&self, save_id: &str) -> Option<SaveProgress> {
-        let db_path = self.save_db_path(save_id)?;
+        // The listed file, which Load Game opens. A career in play can have come from another one.
+        let db_path = self.file_of(self.save_index.find(save_id)?).ok()?;
         // Read-only: listing saves must never migrate or write a save file.
         let conn = Connection::open_with_flags(&db_path, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
         // Only the two date columns: a save written before a later game_meta migration
@@ -1558,6 +1559,33 @@ mod tests {
 
         assert_eq!(progress.game_date, "2026-08-15T00:00:00+00:00");
         assert_eq!(progress.days_elapsed, 45);
+    }
+
+    /// Given a career in play, and a list that has since come to name a later copy of it
+    /// When its progress is read
+    /// Then it is the copy's: that is the file the row stands for, and the one it would load.
+    #[test]
+    fn save_progress_is_read_from_the_file_the_list_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let save_id = sm.create_save(&sample_game(), "Career").unwrap();
+        let copy = dir.path().join("copy.db");
+        fs::copy(sm.save_db_path(&save_id).unwrap(), &copy).unwrap();
+        Connection::open(&copy)
+            .unwrap()
+            .execute_batch(
+                "UPDATE game_meta SET game_date = '2026-09-01T00:00:00+00:00',
+                                      last_played_at = '2099-03-01T18:00:00+00:00';",
+            )
+            .unwrap();
+        fs::remove_file(dir.path().join("save_index.json")).unwrap();
+        sm.reread_index().unwrap();
+        assert_eq!(sm.list_saves()[0].db_filename, "copy.db");
+
+        let progress = sm.save_progress(&save_id).expect("the copy's progress");
+
+        assert_eq!(progress.game_date, "2026-09-01T00:00:00+00:00");
+        assert_eq!(progress.days_elapsed, 62);
     }
 
     fn sample_game() -> Game {
