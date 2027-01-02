@@ -276,7 +276,7 @@ ofm-cli info my-league.ofm
 | `unknownCountry` | Team or player references a country that does not exist | `entity`, `country` |
 | `unknownTeam` | A player or staff member references a team `id` that does not exist | `entity`, `team` |
 | `unknownRegion` | `defaultFollowedRegions` lists a region id that does not exist | `id`, `field` |
-| `tooManyLeagueLegs` | A `LeagueTable` competition needs more than the 53 weekly rounds that fit in a year, counting the clubs its selector finds | `name`, `clubs`, `legs`, `maxLegs`, `competition` |
+| `tooManyLeagueLegs` | A `LeagueTable` competition cannot finish within a year with this many legs, counting the clubs its selector finds | `name`, `clubs`, `legs`, `maxLegs`, `competition` |
 | `tooManyLeagueClubs` | A `LeagueTable` competition has too many clubs to finish even one leg in a year | `name`, `clubs`, `maxClubs`, `competition` |
 | `zipSlip` | Archive contains a path traversal attack | _(entry name)_ |
 | `symlinkDetected` | Archive contains a symlink | _(entry name)_ |

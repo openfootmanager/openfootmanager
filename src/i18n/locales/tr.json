@@ -3213,7 +3213,7 @@
         "unknownCompetition": "\"{{field}}\", bilinmeyen \"{{id}}\" turnuvasına atıfta bulunuyor.",
         "unknownRegion": "\"{{field}}\", bilinmeyen \"{{id}}\" bölgesine atıfta bulunuyor.",
         "tooManyLeagueLegs": "\"{{name}}\" ligi bir yıl içinde bitemez: {{clubs}} kulüp, haftada bir maç günü, devre sayısı {{legs}}. En fazla {{maxLegs}} devre olabilir.",
-        "tooManyLeagueClubs": "\"{{name}}\" ligi {{clubs}} kulüple, haftada bir maç günüyle tek devreli oynansa bile bir yıl içinde bitemez. En fazla {{maxClubs}} kulüp olabilir.",
+        "tooManyLeagueClubs": "\"{{name}}\" ligi {{clubs}} kulüple, tek devreli oynansa bile bir yıl içinde bitemez. En fazla {{maxClubs}} kulüp olabilir.",
         "reversedRange": "\"{{team}}\" takımının {{field}} aralığı ters (min > maks).",
         "outOfRange": "\"{{team}}\" takımının {{field}} değerleri aralık dışında (itibar 0–1000, finans ≥ 0).",
         "potentialOutOfRange": "\"{{entity}}\" oyuncusunun potansiyeli {{potential}}. Potansiyel 1 ile 99 arasında olmalıdır.",

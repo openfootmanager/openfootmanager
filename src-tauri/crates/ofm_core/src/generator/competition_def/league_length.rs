@@ -2,15 +2,32 @@
 
 use domain::league::CompetitionFormat;
 
-use super::{CompetitionDefinition, DefinitionError};
+use super::{CompetitionDefinition, DefinitionError, clamped_season_day};
 use crate::generator::FALLBACK_LEAGUE_ID;
-use crate::schedule::{LEAGUE_MATCHDAY_GAP_DAYS, round_robin_matchdays};
+use crate::schedule::{matchday_gap, round_robin_matchdays};
 
 const TOO_MANY_LEGS: &str = "be.error.package.tooManyLeagueLegs";
 const TOO_MANY_CLUBS: &str = "be.error.package.tooManyLeagueClubs";
 
-/// The most rounds that end before the league's start date comes round again.
-const MAX_ROUNDS: usize = 364 / LEAGUE_MATCHDAY_GAP_DAYS as usize + 1;
+/// The last day a league can play on, counted from its first: the one before a year has passed.
+const LAST_DAY: u32 = 364;
+
+/// Any year: a World Cup summer changes the days between rounds, never whether they fit. A window
+/// that leaves room for more than the shortest gap ends within the year whatever gap it gets.
+const SAMPLE_YEAR: i32 = 2033;
+
+/// The most rounds of `legs` legs that end before the league's start date comes round again, at the
+/// days between rounds its schedule is drawn with.
+fn max_rounds(competition: &CompetitionDefinition, clubs: usize, legs: u8) -> usize {
+    let start = clamped_season_day(
+        SAMPLE_YEAR,
+        competition.season_start_month.unwrap_or(8),
+        competition.season_start_day.unwrap_or(1),
+    );
+    let country = competition.country_id.as_deref();
+    let season = competition.calendar.clone().unwrap_or_default();
+    (LAST_DAY / matchday_gap(country, legs, &season, clubs, start)) as usize + 1
+}
 
 /// `clubs` is the number that really play: an explicit list's length, or what a selector resolves to.
 pub(super) fn validate(
@@ -25,9 +42,10 @@ pub(super) fn validate(
     {
         return;
     }
-    let legs = usize::from(competition.format.league_table_legs());
+    let legs = competition.format.league_table_legs();
     let rounds_per_leg = round_robin_matchdays(clubs, 1);
-    if rounds_per_leg * legs <= MAX_ROUNDS {
+    let rounds = max_rounds(competition, clubs, legs);
+    if rounds_per_leg * usize::from(legs) <= rounds {
         return;
     }
     let error = |code| {
@@ -35,14 +53,16 @@ pub(super) fn validate(
             .with("name", competition.name.as_str())
             .with("clubs", clubs.to_string())
     };
-    let max_legs = MAX_ROUNDS / rounds_per_leg;
-    errors.push(if max_legs == 0 {
-        // An even field of n clubs plays n - 1 rounds a leg.
-        error(TOO_MANY_CLUBS).with("maxClubs", (MAX_ROUNDS + 1).to_string())
+    // One leg can have less time between its rounds than several do.
+    let rounds_of_one_leg = max_rounds(competition, clubs, 1);
+    errors.push(if rounds_per_leg > rounds_of_one_leg {
+        // An even field of n clubs plays n - 1 rounds a leg, and an odd one n.
+        let max_clubs = rounds_of_one_leg.div_ceil(2) * 2;
+        error(TOO_MANY_CLUBS).with("maxClubs", max_clubs.to_string())
     } else {
         error(TOO_MANY_LEGS)
             .with("legs", legs.to_string())
-            .with("maxLegs", max_legs.to_string())
+            .with("maxLegs", (rounds / rounds_per_leg).max(1).to_string())
     });
 }
 
@@ -50,10 +70,10 @@ pub(super) fn validate(
 mod tests {
     use super::*;
     use crate::generator::{
-        DefinitionSources, PackageError, TeamDef, WorldPackage, build_world_from_package,
-        validate_package,
+        DefinitionSources, PackageError, TeamDef, WorldPackage, build_explicit_competition,
+        build_world_from_package, validate_package,
     };
-    use crate::schedule::build_round_robin_fixtures_with;
+    use crate::schedule::{LEAGUE_MATCHDAY_GAP_DAYS, build_round_robin_fixtures_with};
     use domain::date::Day;
     use domain::league::FixtureCompetition;
     use serde_json::json;
@@ -94,6 +114,27 @@ mod tests {
 
     fn listed(clubs: usize, format: serde_json::Value) -> Vec<PackageError> {
         problems(clubs, format, json!({"explicit": club_ids(clubs)}))
+    }
+
+    /// The opening half of a split season in Argentina, over `legs` legs.
+    fn opening_half(clubs: usize, legs: u8) -> CompetitionDefinition {
+        serde_json::from_value(json!({
+            "id": "league-a", "name": "League A", "type": "League", "scope": "Domestic",
+            "countryId": "AR", "format": {"kind": "LeagueTable", "legs": legs},
+            "participants": {"explicit": club_ids(clubs)},
+            "seasonStartMonth": 2, "seasonStartDay": 1,
+            "calendar": {
+                "division": {"familyId": "league", "tier": 1, "phase": "opening"},
+                "windowEnd": {"month": 7, "day": 31}
+            }
+        }))
+        .expect("a competition")
+    }
+
+    fn opening_half_problems(clubs: usize, legs: u8) -> Vec<PackageError> {
+        let mut package = package_of(clubs);
+        package.competitions.push(opening_half(clubs, legs));
+        validate_package(&package)
     }
 
     fn param<'a>(error: &'a PackageError, key: &str) -> Option<&'a str> {
@@ -178,6 +219,50 @@ mod tests {
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].code, TOO_MANY_CLUBS);
         assert_eq!(param(&found[0], "maxClubs"), Some("54"));
+    }
+
+    /// Given an opening half of fifty-six clubs, in a year with a World Cup and in one without
+    /// When the game draws its fixtures
+    /// Then they end before the next season in both years, and the package is accepted.
+    #[test]
+    fn an_opening_half_is_judged_by_the_days_between_its_rounds() {
+        for year in [2033, 2034] {
+            let start = Day::from_ymd(year, 2, 1).expect("a date").midnight();
+            let half = build_explicit_competition(&opening_half(56, 1), year as u32, start)
+                .expect("a league");
+            let last = half.fixtures.iter().map(|fixture| &fixture.date).max();
+            let next_season = Day::from_ymd(year + 1, 2, 1).expect("a date").to_iso();
+            assert!(last.expect("fixtures") < &next_season, "{year}");
+        }
+
+        let found = opening_half_problems(56, 1);
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    /// Given an opening half of fifty-six clubs who play each other twice
+    /// When the package is checked
+    /// Then it is told one leg fits, though a half of two legs plays only once a week.
+    #[test]
+    fn an_opening_half_of_two_legs_is_told_that_one_would_fit() {
+        let found = opening_half_problems(56, 2);
+
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].code, TOO_MANY_LEGS);
+        assert_eq!(param(&found[0], "maxLegs"), Some("1"));
+    }
+
+    /// Given the largest opening half that ends within a year, and one of a club more
+    /// When each package is checked
+    /// Then only the larger is refused, with the number of clubs that fits.
+    #[test]
+    fn an_opening_half_has_its_own_limit_of_clubs() {
+        let found = opening_half_problems(122, 1);
+        assert!(found.is_empty(), "{found:?}");
+
+        let found = opening_half_problems(123, 1);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].code, TOO_MANY_CLUBS);
+        assert_eq!(param(&found[0], "maxClubs"), Some("122"));
     }
 
     /// Given twenty clubs in a knockout with three legs written

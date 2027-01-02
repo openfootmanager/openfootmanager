@@ -3178,7 +3178,7 @@
         "unknownCompetition": "\"{{field}}\" hace referencia a una competición desconocida \"{{id}}\".",
         "unknownRegion": "\"{{field}}\" hace referencia a una región desconocida \"{{id}}\".",
         "tooManyLeagueLegs": "La liga «{{name}}» no puede terminar en un año: {{clubs}} clubes, una jornada por semana, vueltas: {{legs}}. El máximo de vueltas posible es {{maxLegs}}.",
-        "tooManyLeagueClubs": "La liga «{{name}}» no puede terminar en un año con {{clubs}} clubes, ni siquiera a una vuelta con una jornada por semana. El máximo de clubes posible es {{maxClubs}}.",
+        "tooManyLeagueClubs": "La liga «{{name}}» no puede terminar en un año con {{clubs}} clubes, ni siquiera a una vuelta. El máximo de clubes posible es {{maxClubs}}.",
         "reversedRange": "El equipo \"{{team}}\" tiene un {{field}} invertido (mín > máx).",
         "outOfRange": "El equipo \"{{team}}\" tiene valores de {{field}} fuera de rango (reputación 0–1000, finanzas ≥ 0).",
         "potentialOutOfRange": "\"{{entity}}\" tiene un potencial de {{potential}}. El potencial debe estar entre 1 y 99.",

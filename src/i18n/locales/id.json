@@ -3213,7 +3213,7 @@
         "unknownCompetition": "\"{{field}}\" merujuk kompetisi \"{{id}}\" yang tidak dikenal.",
         "unknownRegion": "\"{{field}}\" merujuk wilayah \"{{id}}\" yang tidak dikenal.",
         "tooManyLeagueLegs": "Liga \"{{name}}\" tidak dapat selesai dalam setahun: {{clubs}} klub, satu pekan pertandingan per minggu, leg: {{legs}}. Jumlah leg paling banyak adalah {{maxLegs}}.",
-        "tooManyLeagueClubs": "Liga \"{{name}}\" tidak dapat selesai dalam setahun dengan {{clubs}} klub, bahkan dengan satu leg dan satu pekan pertandingan per minggu. Jumlah klub paling banyak adalah {{maxClubs}}.",
+        "tooManyLeagueClubs": "Liga \"{{name}}\" tidak dapat selesai dalam setahun dengan {{clubs}} klub, bahkan dengan satu leg. Jumlah klub paling banyak adalah {{maxClubs}}.",
         "reversedRange": "Tim \"{{team}}\" memiliki {{field}} yang terbalik (min > maks).",
         "outOfRange": "Tim \"{{team}}\" memiliki nilai {{field}} di luar jangkauan (reputasi 0–1000, keuangan ≥ 0).",
         "potentialOutOfRange": "\"{{entity}}\" memiliki potensi {{potential}}. Potensi harus berada di antara 1 dan 99.",
