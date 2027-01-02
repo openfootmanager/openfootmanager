@@ -140,15 +140,19 @@ describe("CountriesTab", () => {
   /**
    * Given three countries, the second of them open
    * When the list is shown
-   * Then its list item announces it as current, once: the row inside does not repeat it
+   * Then its list item announces it as current, once: the row inside does not repeat it,
+   * and is the only one highlighted
    */
   it("announces the open country once", () => {
     render(tab(threeCountries(), { selectedIndex: 1 }));
 
     const list = screen.getByRole("list", { name: "worldEditor.sectionCountries" });
     const current = within(list).getByRole("listitem", { current: true });
-    expect(within(current).getByRole("group", { name: "Beta Land" })).not.toHaveAttribute(
-      "aria-current",
-    );
+    const openRow = within(current).getByRole("group", { name: "Beta Land" });
+    expect(openRow).not.toHaveAttribute("aria-current");
+    const highlighted = within(list)
+      .getAllByRole("group")
+      .filter((row) => row.classList.contains("forced-colors:border-l-4"));
+    expect(highlighted).toEqual([openRow]);
   });
 });

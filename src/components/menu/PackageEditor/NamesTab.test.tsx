@@ -96,16 +96,20 @@ describe("NamesTab", () => {
   /**
    * Given three name pools, the second of them open
    * When the list is shown
-   * Then its list item announces it as current, once: the row inside does not repeat it
+   * Then its list item announces it as current, once: the row inside does not repeat it,
+   * and is the only one highlighted
    */
   it("announces the open pool once", () => {
     render(tab(namesWith("alpha", "beta", "gamma"), { selectedKey: "beta" }));
 
     const list = screen.getByRole("list", { name: "worldEditor.sectionNames" });
     const current = within(list).getByRole("listitem", { current: true });
-    expect(within(current).getByRole("group", { name: "beta" })).not.toHaveAttribute(
-      "aria-current",
-    );
+    const openRow = within(current).getByRole("group", { name: "beta" });
+    expect(openRow).not.toHaveAttribute("aria-current");
+    const highlighted = within(list)
+      .getAllByRole("group")
+      .filter((row) => row.classList.contains("forced-colors:border-l-4"));
+    expect(highlighted).toEqual([openRow]);
   });
 
   /**
