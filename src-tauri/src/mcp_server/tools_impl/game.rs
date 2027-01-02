@@ -12,21 +12,25 @@ use tauri::Manager as TauriManager;
 
 // ─── game_list_saves ────────────────────────────────────────────────────────
 
-pub fn game_list_saves(ctx: Arc<McpContext>) -> Result<SaveList, String> {
+pub fn game_list_saves<R: tauri::Runtime>(ctx: Arc<McpContext<R>>) -> Result<SaveList, String> {
     let mut sm = ctx
         .save_manager_state
         .0
         .lock()
         .map_err(|_| crate::SAVE_MANAGER_UNAVAILABLE_ERROR.to_string())?;
-    let saves = sm.load_saves()?;
+    // Shares the Tauri command's `_internal` so the agent sees the same in-game
+    // progress the Load Game list shows, from one code path.
+    let saves = crate::commands::game::get_saves_internal(&mut sm)?;
 
     Ok(SaveList {
         saves: saves
             .into_iter()
-            .map(|save| SaveSummary {
-                id: save.id,
-                manager_name: save.manager_name,
-                last_played_at: save.last_played_at,
+            .map(|view| SaveSummary {
+                id: view.entry.id,
+                manager_name: view.entry.manager_name,
+                last_played_at: view.entry.last_played_at,
+                game_date: view.game_date,
+                days_elapsed: view.days_elapsed,
             })
             .collect(),
     })
@@ -353,6 +357,38 @@ mod tests {
         save_manager
             .create_save(&game, "Test save")
             .expect("create test save")
+    }
+
+    /// Given a career that began on 1 July and is saved on 15 August, and another whose file is gone
+    /// When an agent lists the saves
+    /// Then the first has that day and the 45 days since it began, and the second has neither
+    #[test]
+    fn an_agent_sees_how_far_each_readable_save_has_got() {
+        let directory = tempfile::tempdir().expect("temporary save directory");
+        let mut save_manager = save_manager_in(directory.path());
+        let mut game = make_bootstrap_test_game();
+        game.clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().midnight());
+        game.clock.advance_days(45);
+        let played = save_manager
+            .create_save(&game, "Played on")
+            .expect("the career is saved");
+        let gone = create_save(&mut save_manager);
+        std::fs::remove_file(save_manager.save_db_path(&gone).expect("its file")).unwrap();
+        let app = tauri::test::mock_app();
+
+        let listed = game_list_saves(context(&app, StateManager::new(), save_manager))
+            .expect("the saves are listed")
+            .saves;
+
+        let progress_of = |id: &str| {
+            let save = listed.iter().find(|save| save.id == id).expect("listed");
+            (save.game_date.clone(), save.days_elapsed)
+        };
+        assert_eq!(
+            progress_of(&played),
+            (Some("2026-08-15T00:00:00+00:00".to_string()), Some(45))
+        );
+        assert_eq!(progress_of(&gone), (None, None));
     }
 
     /// Given a save manager without `missing`, when MCP deletion is requested, then it refuses and emits no change event.

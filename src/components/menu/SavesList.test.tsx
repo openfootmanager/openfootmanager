@@ -3,6 +3,7 @@ import { createRef, type Ref } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n, { i18nReady } from "../../i18n";
+import type { SaveEntryView } from "../../store/generated/SaveEntryView";
 import type { ShowMissedDays } from "../MissedDaysBar";
 import SavesList from "./SavesList";
 
@@ -20,7 +21,7 @@ beforeAll(async () => {
   await i18n.changeLanguage("en");
 });
 
-function save(overrides: Partial<{ id: string; name: string }> = {}) {
+function save(overrides: Partial<SaveEntryView> = {}): SaveEntryView {
   return {
     id: "save-1",
     name: "Old Save",
@@ -30,12 +31,14 @@ function save(overrides: Partial<{ id: string; name: string }> = {}) {
     checksum: "abc",
     created_at: "2026-08-01T00:00:00Z",
     last_played_at: "2026-08-02T00:00:00Z",
+    game_date: "2026-08-15T00:00:00+00:00",
+    days_elapsed: 45,
     ...overrides,
   };
 }
 
 function renderList(
-  saves: ReturnType<typeof save>[],
+  saves: SaveEntryView[],
   confirmDeleteId: string | null = null,
   options: {
     isLoading?: boolean;
@@ -315,6 +318,61 @@ describe("SavesList", () => {
 
     expect(screen.getAllByRole("status")[0]).toBe(status);
     expect(status).toHaveTextContent("Loading...");
+  });
+
+  /**
+   * Given a save whose career started on 1 July and has reached 15 August
+   * When the Load Game list renders it in English
+   * Then it shows that day, day first, and the 45 days that have passed
+   */
+  it("shows a save's in-game date and days elapsed", () => {
+    renderList([save({ game_date: "2026-08-15T00:00:00+00:00", days_elapsed: 45 })]);
+
+    expect(screen.getByText("15 August 2026")).toBeInTheDocument();
+    expect(screen.getByText("Day 45")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a career saved on its opening day, so no day has passed
+   * When the Load Game list renders it
+   * Then it says so, and does not hide the row for a zero
+   */
+  it("shows a career on its opening day as day 0", () => {
+    renderList([save({ game_date: "2026-07-01T00:00:00+00:00", days_elapsed: 0 })]);
+
+    expect(screen.getByText("1 July 2026")).toBeInTheDocument();
+    expect(screen.getByText("Day 0")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a career on its opening day, and a language whose short form for a day is an ordinal
+   * When the Load Game list renders it in that language
+   * Then it counts the days that have passed: there is no "zeroth day" of a career
+   */
+  it.each([
+    ["cs", "Uplynulo dní: 0"],
+    ["tr", "0 gün geçti"],
+    ["id", "0 hari berlalu"],
+    ["zh-CN", "已过0天"],
+  ])("counts the days that have passed in %s", async (language, text) => {
+    await i18n.changeLanguage(language);
+
+    renderList([save({ game_date: "2026-07-01T00:00:00+00:00", days_elapsed: 0 })]);
+
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  /**
+   * Given a save whose database could not be read, so it has no in-game date
+   * When the Load Game list renders it
+   * Then the in-game time row is hidden rather than showing a blank or a zero.
+   */
+  it("hides the in-game time row when a save has no game date", () => {
+    renderList([save({ game_date: null, days_elapsed: null })]);
+
+    // Any day label: a row that fell back to zero would read "Day 0".
+    expect(screen.queryByText(/Day \d/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/15 August 2026/)).not.toBeInTheDocument();
   });
 
   /**

@@ -22,7 +22,7 @@ pub use commands::channel_save_copy::ChannelSaveCopyOffer;
 pub use commands::channel_save_delete::{CareersPlayedOnThere, DeleteHereOutcome};
 pub use commands::contracts::FreeAgentOpeningOfferCommandResponse;
 pub use commands::finances::EnvelopeReallocationCommandResponse;
-pub use commands::game::MANAGER_NAME_MAX_LENGTH;
+pub use commands::game::{SaveEntryView, MANAGER_NAME_MAX_LENGTH};
 pub use commands::jobs::JobApplicationResponse;
 pub use commands::package_editor::PackageProjectData;
 pub use commands::settings::{ClearSavesReport, KeptCareer};

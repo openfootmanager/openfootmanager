@@ -1,9 +1,11 @@
+use domain::date::Moment;
 use domain::stats::StatsState;
 use log::info;
+use rusqlite::{Connection, OpenFlags};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use domain::player::{Player, Position};
 use ofm_core::game::Game;
@@ -22,6 +24,14 @@ use crate::save_index::{
 };
 use crate::save_index_manager::SaveIndexManager;
 use crate::save_load_error::SaveLoadError;
+
+/// A save's in-game time progress, read from that save's database: the date
+/// the game has reached and the whole days since the career started.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SaveProgress {
+    pub game_date: String,
+    pub days_elapsed: u32,
+}
 
 /// Manages save sessions: creating, loading, saving, deleting, and listing.
 pub struct SaveManager {
@@ -649,6 +659,40 @@ impl SaveManager {
             NamedFile::Save(path) | NamedFile::Free(path) => Ok(path),
             NamedFile::NotASave => Err(save_not_found_error(&entry.id)),
         }
+    }
+
+    /// A save's in-game time progress, read from its database. `None` when the
+    /// save is not indexed, its file is gone, or its meta row is unreadable: a
+    /// save that cannot be read for progress still lists, just without dates.
+    pub fn save_progress(&self, save_id: &str) -> Option<SaveProgress> {
+        // The listed file, which Load Game opens. A career in play can have come from another one.
+        let db_path = self.file_of(self.save_index.find(save_id)?).ok()?;
+        // SQLite puts files beside a save with a write-ahead log even to read it. The game never
+        // makes such a save; another program can.
+        if crate::save_copy::uses_write_ahead_log(&db_path) {
+            return None;
+        }
+        // Read-only: listing saves must never migrate or write a save file.
+        let conn = Connection::open_with_flags(&db_path, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+        // A save another window is writing is listed without its dates this once: the wait, five
+        // seconds unless told otherwise, would be for each such save with the saves locked.
+        conn.busy_timeout(Duration::ZERO).ok()?;
+        // Only the two date columns: a save written before a later game_meta migration
+        // (such as board_json) still lists its progress, and no future migration can hide it.
+        let (start_raw, game_date) = conn
+            .query_row(
+                "SELECT start_date, game_date FROM game_meta WHERE id = 'singleton'",
+                [],
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+            )
+            .ok()?;
+        let start = Moment::parse_rfc3339(&start_raw)?;
+        let current = Moment::parse_rfc3339(&game_date)?;
+        let days_elapsed = u32::try_from(current.whole_days_since(start)).unwrap_or(0);
+        Some(SaveProgress {
+            game_date,
+            days_elapsed,
+        })
     }
 
     /// The folder this manager keeps its save files in.
@@ -1458,6 +1502,195 @@ mod tests {
             sm.save_db_path(&first).unwrap(),
             sm.save_db_path(&second).unwrap()
         );
+    }
+
+    /// Given a save whose career started 2026-07-01 and has played until 2026-08-15
+    /// When its progress is read
+    /// Then the in-game date and the 45 days between start and now come back.
+    #[test]
+    fn save_progress_reports_the_in_game_date_and_days_for_a_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let save_id = sm.create_save(&sample_game(), "Career").unwrap();
+
+        let progress = sm
+            .save_progress(&save_id)
+            .expect("progress for a readable save");
+
+        // Dates are stored as `to_rfc3339()` output, which uses a `+00:00` offset, not `Z`.
+        assert_eq!(progress.game_date, "2026-08-15T00:00:00+00:00");
+        assert_eq!(progress.days_elapsed, 45);
+    }
+
+    /// Given an id that is not in the index
+    /// When its progress is read
+    /// Then nothing comes back rather than another save's dates.
+    #[test]
+    fn save_progress_is_none_for_an_id_that_is_not_indexed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        sm.create_save(&sample_game(), "Career").unwrap();
+
+        assert!(sm.save_progress("not-a-real-save-id").is_none());
+    }
+
+    /// Given a save whose database file has been removed
+    /// When its progress is read
+    /// Then nothing comes back rather than a failure.
+    #[test]
+    fn save_progress_is_none_when_the_save_database_file_is_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let save_id = sm.create_save(&sample_game(), "Career").unwrap();
+        fs::remove_file(sm.save_db_path(&save_id).unwrap()).unwrap();
+
+        assert!(sm.save_progress(&save_id).is_none());
+    }
+
+    /// Given a save written by a build whose game_meta has no board_json column
+    /// When its progress is read
+    /// Then the in-game date and days still come back, rather than the row silently disappearing.
+    #[test]
+    fn save_progress_survives_a_save_without_the_board_json_column() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let save_id = sm.create_save(&sample_game(), "Career").unwrap();
+        // Drop the column a later migration added, the way an older build's save lacks it.
+        rusqlite::Connection::open(sm.save_db_path(&save_id).unwrap())
+            .unwrap()
+            .execute("ALTER TABLE game_meta DROP COLUMN board_json", [])
+            .unwrap();
+
+        let progress = sm
+            .save_progress(&save_id)
+            .expect("progress for a save that predates board_json");
+
+        assert_eq!(progress.game_date, "2026-08-15T00:00:00+00:00");
+        assert_eq!(progress.days_elapsed, 45);
+    }
+
+    /// Given a career in play, and a list that has since come to name a later copy of it
+    /// When its progress is read
+    /// Then it is the copy's: that is the file the row stands for, and the one it would load.
+    #[test]
+    fn save_progress_is_read_from_the_file_the_list_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let save_id = sm.create_save(&sample_game(), "Career").unwrap();
+        let copy = dir.path().join("copy.db");
+        fs::copy(sm.save_db_path(&save_id).unwrap(), &copy).unwrap();
+        Connection::open(&copy)
+            .unwrap()
+            .execute_batch(
+                "UPDATE game_meta SET game_date = '2026-09-01T00:00:00+00:00',
+                                      last_played_at = '2099-03-01T18:00:00+00:00';",
+            )
+            .unwrap();
+        fs::remove_file(dir.path().join("save_index.json")).unwrap();
+        sm.reread_index().unwrap();
+        assert_eq!(sm.list_saves()[0].db_filename, "copy.db");
+
+        let progress = sm.save_progress(&save_id).expect("the copy's progress");
+
+        assert_eq!(progress.game_date, "2026-09-01T00:00:00+00:00");
+        assert_eq!(progress.days_elapsed, 62);
+    }
+
+    fn file_names_in(folder: &Path) -> std::collections::BTreeSet<std::ffi::OsString> {
+        fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect()
+    }
+
+    /// Given a save another program left with a write-ahead log, which even a read-only connection
+    ///       adds files to
+    /// When its progress is read
+    /// Then there is none, and nothing was put beside the save.
+    #[test]
+    fn save_progress_leaves_no_file_beside_a_save_with_a_write_ahead_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let save_id = sm.create_save(&sample_game(), "Career").unwrap();
+        let conn = Connection::open(sm.save_db_path(&save_id).unwrap()).unwrap();
+        conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+        drop(conn);
+        let before = file_names_in(dir.path());
+
+        let progress = sm.save_progress(&save_id);
+
+        assert_eq!(file_names_in(dir.path()), before);
+        assert_eq!(progress, None);
+    }
+
+    /// Given a save another window is writing
+    /// When its progress is read
+    /// Then there is none for now, at once: the whole list waits behind this read.
+    #[test]
+    fn save_progress_does_not_wait_for_a_save_being_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let save_id = sm.create_save(&sample_game(), "Career").unwrap();
+        let other_window = Connection::open(sm.save_db_path(&save_id).unwrap()).unwrap();
+        other_window.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        let asked = Instant::now();
+
+        let progress = sm.save_progress(&save_id);
+
+        assert_eq!(progress, None);
+        assert!(
+            asked.elapsed() < Duration::from_secs(4),
+            "it waited for the other window: {:?}",
+            asked.elapsed()
+        );
+        other_window.execute_batch("ROLLBACK").unwrap();
+        assert!(sm.save_progress(&save_id).is_some());
+    }
+
+    /// Given a career v0.2.0 saved a month after it began, with none of the columns added since
+    /// When the saves are listed and its progress is read
+    /// Then it is at 1 August, 31 days in, and the file is byte for byte what v0.2.0 wrote, with
+    ///      nothing new beside it.
+    #[test]
+    fn save_progress_reads_a_v020_save_and_leaves_it_as_it_was() {
+        let (saves, career) = crate::v020_saves::v020_saves();
+        let written_by_v020 = fs::read(&career).unwrap();
+        let mut sm = SaveManager::init(saves.path()).unwrap();
+        sm.load_saves().unwrap();
+        let before = file_names_in(saves.path());
+
+        let progress = sm
+            .save_progress(crate::v020_saves::SAVE_ID)
+            .expect("progress for a v0.2.0 save");
+
+        assert_eq!(progress.game_date, "2026-08-01T00:00:00+00:00");
+        assert_eq!(progress.days_elapsed, 31);
+        assert!(
+            fs::read(&career).unwrap() == written_by_v020,
+            "reading its progress changed the save"
+        );
+        assert_eq!(file_names_in(saves.path()), before);
+    }
+
+    /// Given a career saved on 15 August, 45 days in
+    /// When it plays a week on, is saved again, and the saves folder is opened afresh
+    /// Then its progress is at 22 August, 52 days in.
+    #[test]
+    fn save_progress_moves_on_when_the_career_is_saved_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let mut game = sample_game();
+        let save_id = sm.create_save(&game, "Career").unwrap();
+        assert_eq!(sm.save_progress(&save_id).unwrap().days_elapsed, 45);
+
+        game.clock.advance_days(7);
+        sm.save_game(&game, &save_id).unwrap();
+
+        let mut reopened = SaveManager::init(dir.path()).unwrap();
+        reopened.load_saves().unwrap();
+        let progress = reopened.save_progress(&save_id).expect("its progress");
+        assert_eq!(progress.game_date, "2026-08-22T00:00:00+00:00");
+        assert_eq!(progress.days_elapsed, 52);
     }
 
     fn sample_game() -> Game {
