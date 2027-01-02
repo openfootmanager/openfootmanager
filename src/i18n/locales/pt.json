@@ -3575,8 +3575,8 @@
       },
       "financeBoardPressure": {
         "subject": "Direção — Pressão financeira",
-        "bodyWarning": "A direção continua preocupada com a situação financeira do clube. A confiança na sua gestão caiu {{penalty}} pontos esta semana.\n\nPrecisa de melhorar a posição salarial e a tesouraria de curto prazo antes que a paciência diminua ainda mais.",
-        "bodyCritical": "A direção reviu o agravamento da situação financeira do clube e a confiança na sua gestão caiu {{penalty}} pontos esta semana.\n\nA tesouraria e os compromissos salariais estão agora num estado crítico. Esperam-se medidas imediatas."
+        "bodyWarning": "A direção continua preocupada com a situação financeira do clube. A confiança na sua gestão caiu {{penalty}} pontos esta semana.\n\nPrecisa de melhorar a tesouraria de curto prazo antes que a paciência diminua ainda mais.",
+        "bodyCritical": "A direção reviu o agravamento da situação financeira do clube e a confiança na sua gestão caiu {{penalty}} pontos esta semana.\n\nAs finanças estão agora num estado crítico. Esperam-se medidas imediatas."
       },
       "wageBudgetTrimmed": {
         "subject": "Direção — Orçamento salarial revisto",

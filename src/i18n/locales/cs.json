@@ -3575,8 +3575,8 @@
       },
       "financeBoardPressure": {
         "subject": "Hodnocení představenstva — Finanční tlak",
-        "bodyWarning": "Představenstvo má i nadále obavy o finance klubu. Důvěra ve vaše vedení tento týden klesla o {{penalty}} bodů.\n\nMusíte zlepšit situaci ohledně mezd a krátkodobého cash flow, než představenstvu dojde trpělivost.",
-        "bodyCritical": "Představenstvo zhodnotilo zhoršující se finanční situaci klubu a důvěra ve vaše vedení tento týden klesla o {{penalty}} bodů.\n\nFinanční rezervy a mzdové závazky jsou nyní v kritickém stavu. Očekávají se okamžitá nápravná opatření."
+        "bodyWarning": "Představenstvo má i nadále obavy o finance klubu. Důvěra ve vaše vedení tento týden klesla o {{penalty}} bodů.\n\nMusíte zlepšit krátkodobé cash flow, než představenstvu dojde trpělivost.",
+        "bodyCritical": "Představenstvo zhodnotilo zhoršující se finanční situaci klubu a důvěra ve vaše vedení tento týden klesla o {{penalty}} bodů.\n\nFinance jsou nyní v kritickém stavu. Očekávají se okamžitá nápravná opatření."
       },
       "wageBudgetTrimmed": {
         "subject": "Hodnocení představenstva — Upravený mzdový rozpočet",

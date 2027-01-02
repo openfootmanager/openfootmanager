@@ -3575,8 +3575,8 @@
       },
       "financeBoardPressure": {
         "subject": "Revisión de la directiva — Presión financiera",
-        "bodyWarning": "La directiva sigue preocupada por las finanzas del club. La confianza en tu gestión ha caído {{penalty}} puntos esta semana.\n\nNecesitas mejorar la situación salarial y la caja a corto plazo antes de que la paciencia se agote aún más.",
-        "bodyCritical": "La directiva ha revisado el deterioro financiero del club y la confianza en tu gestión ha caído {{penalty}} puntos esta semana.\n\nLa caja y los compromisos salariales están ya en una situación crítica. Se esperan medidas inmediatas."
+        "bodyWarning": "La directiva sigue preocupada por las finanzas del club. La confianza en tu gestión ha caído {{penalty}} puntos esta semana.\n\nNecesitas mejorar la caja a corto plazo antes de que la paciencia se agote aún más.",
+        "bodyCritical": "La directiva ha revisado el deterioro financiero del club y la confianza en tu gestión ha caído {{penalty}} puntos esta semana.\n\nLas finanzas están ya en una situación crítica. Se esperan medidas inmediatas."
       },
       "wageBudgetTrimmed": {
         "subject": "Revisión de la directiva — Presupuesto salarial revisado",

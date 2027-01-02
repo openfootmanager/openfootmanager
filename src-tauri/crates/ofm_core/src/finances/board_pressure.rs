@@ -2,7 +2,9 @@
 //!
 //! One rule for the user and every AI manager:
 //! - no weekly charge in a stint's first 13 weeks;
-//! - after that, −2 a week at Warning and −4 at Critical;
+//! - after that, −2 a week at Warning and −4 at Critical, of what the board holds against him
+//!   ([`FinanceHealth::held_against_the_manager`](super::FinanceHealth)): cash running short, and
+//!   wages past the board's policy that the club cannot carry;
 //! - all finance charges of one stint in one season, board support's included, stop at 15.
 //!
 //! Every manager's satisfaction is cumulative, moved match by match (#1509), so the charge comes

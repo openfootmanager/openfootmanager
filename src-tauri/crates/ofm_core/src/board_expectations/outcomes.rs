@@ -11,17 +11,21 @@
 //!
 //! The constants were fitted by maximum likelihood on the season harness's seeds 21 to 32
 //! (`season-harness/tests/measure_board_fit.rs`, `scripts/board_fit.py`) on each league match's
-//! kick-off Club OVR gap: 95,000 match engine matches and 41,800 scorelines. One set does
-//! not fit both: a scoreline follows the rating gap at under half the engine's rate
-//! (#1548), so each settlement has its own, chosen by the maintainer on 7 Dec 2026 after the
-//! held-out check on seeds 33 to 40. Known limits from that check, all in England's second
-//! division (mean points - xP per side, by the side's Club OVR gap to its opponent):
-//! - match engine: +0.119 below a gap of -4, -0.071 from +1.5 to +4, -0.161 above +4;
-//! - scoreline: +0.063 from -4 to -1.5, -0.067 from +1.5 to +4.
+//! kick-off Club OVR gap. The match engine's were refitted on 68,400 matches when its duels began
+//! to count a difference in skill for more (#1525). A scoreline follows the rating gap at under
+//! half the engine's rate (#1548), so it has its own, from 41,800 scorelines; no league match is
+//! settled that way any more, so there was nothing to refit them on.
+//!
+//! Checked on seeds 33 to 40, the engine's set is within 0.05 points a match of the real results
+//! in every band of Club OVR gap, over the three divisions together. By division these bands are
+//! further off (mean points - xP per side, by the side's gap to its opponent):
+//! - England's second: +0.051 below -4, +0.091 from -4 to -1.5, -0.091 from +1.5 to +4, -0.058
+//!   above +4. Its results follow the gap less closely than the others';
+//! - Portugal's first: +0.058 above +4.
 
 /// The version stamped on every forecast the constants below produced, so a forecast can say
 /// which model it came from once the constants are refitted.
-pub(super) const MODEL_VERSION: u32 = 2;
+pub(super) const MODEL_VERSION: u32 = 3;
 
 pub(super) use domain::board::Settlement;
 
@@ -45,9 +49,9 @@ struct Model {
 }
 
 const MATCH_ENGINE: Model = Model {
-    slope_per_ovr_point: 0.0827,
-    home_edge: 0.104,
-    draw_weight: 0.641,
+    slope_per_ovr_point: 0.0971,
+    home_edge: 0.1038,
+    draw_weight: 0.5681,
 };
 
 const SCORELINE: Model = Model {
@@ -103,9 +107,9 @@ mod tests {
     #[test]
     fn the_fitted_models_expected_points_at_level_and_five_point_gaps() {
         let table = [
-            (Settlement::MatchEngine, 0.0, (1.4970, 1.2613)),
-            (Settlement::MatchEngine, 5.0, (1.9468, 0.8333)),
-            (Settlement::MatchEngine, -5.0, (1.0383, 1.7275)),
+            (Settlement::MatchEngine, 0.0, (1.5108, 1.2689)),
+            (Settlement::MatchEngine, 5.0, (2.0428, 0.7630)),
+            (Settlement::MatchEngine, -5.0, (0.9634, 1.8274)),
             (Settlement::Scoreline, 0.0, (1.5134, 1.2141)),
             (Settlement::Scoreline, 5.0, (1.6918, 1.0428)),
             (Settlement::Scoreline, -5.0, (1.3330, 1.3928)),

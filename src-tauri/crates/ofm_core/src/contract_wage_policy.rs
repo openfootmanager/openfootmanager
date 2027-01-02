@@ -7,7 +7,8 @@ use crate::finances::{
 use crate::game::Game;
 use domain::team::Team;
 
-const WAGE_SOFT_CAP_PCT: i64 = 110;
+/// The share of its wage budget a club's board lets its wage bill reach.
+pub(crate) const WAGE_SOFT_CAP_PCT: u32 = 110;
 const ERR_PLAYER_HAS_NO_TEAM: &str = "be.error.contracts.playerHasNoTeam";
 
 fn backend_error_with_param(key: &str, param_name: &str, param_value: i64) -> String {
@@ -76,7 +77,7 @@ pub fn project_contract_offer_financial_impact(
 
 /// The wage bill a club within its budget may reach with a signing: 110% of the budget.
 fn wage_soft_cap(wage_budget: i64) -> i64 {
-    (wage_budget * WAGE_SOFT_CAP_PCT) / 100
+    (wage_budget * i64::from(WAGE_SOFT_CAP_PCT)) / 100
 }
 
 /// Whether the board lets a club hire staff at `projected_bill`.

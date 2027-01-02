@@ -15,11 +15,11 @@ use super::outcomes::{MODEL_VERSION, Settlement, match_odds};
 
 /// How much of what a club did beyond its rating last season is carried into this one, as a share
 /// of last season's per-game gap: the slope of this season's gap on last season's, fitted on the
-/// season harness's seeds 21 to 32 (4,992 consecutive club-editions; 0.38 to 0.50 by division),
+/// season harness's seeds 21 to 32 (2,496 consecutive club-editions),
 /// against the forecast of each league's own settlement set. The rest of a season over- or
-/// under-performed is luck. On the same seeds a season's points spread 12.05 around the forecast,
-/// scaled to 38 games; the edition mandate will read that.
-const RESIDUAL_CARRY: f64 = 0.445;
+/// under-performed is luck. On the same seeds a season's points spread 13.1 around the forecast,
+/// scaled to 38 games (`SEASON_POINTS_SPREAD` in `mandate.rs`).
+const RESIDUAL_CARRY: f64 = 0.4918;
 
 /// A club's side of one edition's fixtures: the points and the wins its Club OVR expects from
 /// them.
@@ -917,7 +917,7 @@ mod tests {
     /// Given a club whose forecast for the same league last season was closed with 70 points
     ///       against the 60 its rating gave it, over 38 games
     /// When this season's forecast is issued
-    /// Then its residual is the club's games times the fitted share (0.445) of that gap per game
+    /// Then its residual is the club's games times the fitted share (0.4918) of that gap per game
     #[test]
     fn the_residual_is_the_fitted_share_of_last_seasons_gap_per_game_over_this_seasons_games() {
         let mut game = game_with_league(&[("a", Some(70)), ("b", Some(65))]);
@@ -928,7 +928,7 @@ mod tests {
         issue_missing_forecasts(&mut game);
 
         let a = forecast_of(&game, "a");
-        let expected = f64::from(a.games) * 0.445 * ((70.0 - 60.0) / 38.0);
+        let expected = f64::from(a.games) * 0.4918 * ((70.0 - 60.0) / 38.0);
         assert!(a.residual_points > 0.0);
         assert!(
             (a.residual_points - expected).abs() < 1e-9,

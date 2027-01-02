@@ -1282,11 +1282,36 @@ fn a_wage_bill_half_a_percent_over_budget_draws_no_board_penalty() {
     );
 }
 
+/// Given a wage bill of 106% of the budget, within the 110% the board's own policy allows
+/// When the weekly finances run
+/// Then the board holds nothing against the manager, and the finance director still warns him
+#[test]
+fn wages_the_policy_allows_draw_a_warning_but_no_board_penalty() {
+    let mut game = make_monday_game();
+    game.teams[0].wage_budget = 1_600;
+    game.manager.satisfaction = 60;
+
+    finances::process_weekly_finances(&mut game);
+
+    assert_eq!(
+        (game.manager.satisfaction, finance_pressure_messages(&game)),
+        (60, 0)
+    );
+    assert!(
+        game.messages
+            .iter()
+            .any(|message| message.id.starts_with("wage_over_budget_"))
+    );
+}
+
+/// Given a club whose cash lasts six more weeks once this week's wages are paid
+/// When the weekly finances run
+/// Then the board takes two points off the manager and writes to him about it
 #[test]
 fn warning_finances_reduce_board_satisfaction_midseason() {
     let mut game = make_monday_game();
-    // 1,700 on 1,600 is 106%: over budget, short of Critical's 110%.
-    game.teams[0].wage_budget = 1_600;
+    spend_the_standing_income(&mut game, "team1");
+    game.teams[0].finance = 7 * 1_700;
     game.manager.satisfaction = 60;
 
     finances::process_weekly_finances(&mut game);
