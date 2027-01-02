@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use rand::{Rng, RngExt};
 
 use crate::event::{EventDetail, EventType, MatchEvent};
@@ -8,10 +10,10 @@ use crate::shared::{
     tactics_foul_modifier, tactics_shape_modifier, tactics_tempo_progression,
     tactics_width_versus_shape, trait_bonus,
 };
-use crate::types::{Position, Side, Zone};
+use crate::types::{MatchConfig, Position, Side, Zone};
 
 use super::LiveMatchState;
-use super::helpers::{danger_band, foul_severity, save_quality};
+use super::helpers::{Teams, danger_band, foul_severity, save_quality};
 
 // ---------------------------------------------------------------------------
 // Action resolution
@@ -41,8 +43,9 @@ impl LiveMatchState {
         def_side: Side,
         rng: &mut R,
     ) -> Vec<MatchEvent> {
+        let teams = Teams::new(&self.home, &self.away);
         let mut events = Vec::new();
-        let passer = self.snap_player(att_side, Position::Defender, rng);
+        let passer = teams.snap_player(att_side, Position::Defender, &self.off_the_pitch, rng);
         let pass_skill = self.condition_adjusted_skill(
             &passer,
             (passer.passing as f64
@@ -59,16 +62,17 @@ impl LiveMatchState {
             (pass_skill * 1.3 * buildup_mod) / (pass_skill * 1.3 * buildup_mod + press);
         if rng.random_range(0.0..1.0f64) < success_chance {
             let evt = MatchEvent::new(minute, EventType::PassCompleted, att_side, ball_zone)
-                .with_player(&passer.id);
+                .with_player(passer.id);
             self.events.push(evt.clone());
             events.push(evt);
             self.ball_zone = Zone::Midfield;
         } else {
-            let interceptor = self.snap_player(def_side, Position::Midfielder, rng);
+            let interceptor =
+                teams.snap_player(def_side, Position::Midfielder, &self.off_the_pitch, rng);
             let evt1 = MatchEvent::new(minute, EventType::PassIntercepted, att_side, ball_zone)
-                .with_player(&passer.id);
+                .with_player(passer.id);
             let evt2 = MatchEvent::new(minute, EventType::Interception, def_side, ball_zone)
-                .with_player(&interceptor.id);
+                .with_player(interceptor.id);
             self.events.push(evt1.clone());
             self.events.push(evt2.clone());
             events.push(evt1);
@@ -85,9 +89,10 @@ impl LiveMatchState {
         def_side: Side,
         rng: &mut R,
     ) -> Vec<MatchEvent> {
+        let teams = Teams::new(&self.home, &self.away);
         let mut events = Vec::new();
-        let attacker = self.snap_player(att_side, Position::Midfielder, rng);
-        let defender = self.snap_player(def_side, Position::Midfielder, rng);
+        let attacker = teams.snap_player(att_side, Position::Midfielder, &self.off_the_pitch, rng);
+        let defender = teams.snap_player(def_side, Position::Midfielder, &self.off_the_pitch, rng);
 
         let att_raw = (attacker.dribbling as f64
             + attacker.passing as f64
@@ -129,25 +134,30 @@ impl LiveMatchState {
 
         if rng.random_range(0.0..1.0f64) < success {
             let evt = MatchEvent::new(minute, EventType::PassCompleted, att_side, Zone::Midfield)
-                .with_player(&attacker.id);
+                .with_player(attacker.id);
             self.events.push(evt.clone());
             events.push(evt);
             self.ball_zone = Zone::attacking_third(att_side);
         } else {
             if rng.random_range(0.0..1.0f64) < 0.6 {
                 let evt = MatchEvent::new(minute, EventType::Tackle, def_side, Zone::Midfield)
-                    .with_player(&defender.id);
+                    .with_player(defender.id);
                 self.events.push(evt.clone());
                 events.push(evt);
-                let foul_mod = tactics_foul_modifier(&self.team_ref(def_side).tactics);
-                let foul_events = self.maybe_foul(
+                let foul_events = Discipline {
+                    teams,
+                    config: &self.config,
+                    events: &mut self.events,
+                    yellows: &mut self.yellows,
+                    off_the_pitch: &mut self.off_the_pitch,
+                }
+                .maybe_foul(
                     minute,
                     def_side,
                     &attacker,
                     &defender,
                     Zone::Midfield,
                     rng,
-                    foul_mod,
                 );
                 let fouled = foul_events.iter().any(|e| e.event_type == EventType::Foul);
                 events.extend(foul_events);
@@ -160,7 +170,7 @@ impl LiveMatchState {
             } else {
                 let evt =
                     MatchEvent::new(minute, EventType::Interception, def_side, Zone::Midfield)
-                        .with_player(&defender.id);
+                        .with_player(defender.id);
                 self.events.push(evt.clone());
                 events.push(evt);
             }
@@ -177,9 +187,10 @@ impl LiveMatchState {
         def_side: Side,
         rng: &mut R,
     ) -> Vec<MatchEvent> {
+        let teams = Teams::new(&self.home, &self.away);
         let mut events = Vec::new();
-        let attacker = self.snap_player(att_side, Position::Forward, rng);
-        let defender = self.snap_player(def_side, Position::Defender, rng);
+        let attacker = teams.snap_player(att_side, Position::Forward, &self.off_the_pitch, rng);
+        let defender = teams.snap_player(def_side, Position::Defender, &self.off_the_pitch, rng);
 
         let att_raw = (attacker.dribbling as f64
             + attacker.pace as f64
@@ -222,17 +233,18 @@ impl LiveMatchState {
 
         if rng.random_range(0.0..1.0f64) < success {
             let evt = MatchEvent::new(minute, EventType::Dribble, att_side, zone)
-                .with_player(&attacker.id);
+                .with_player(attacker.id);
             self.events.push(evt.clone());
             events.push(evt);
             if rng.random_range(0.0..1.0f64) < cross_prob {
-                let winger_id = attacker.id.clone();
                 let cross_evt = MatchEvent::new(minute, EventType::Cross, att_side, zone)
-                    .with_player(&winger_id);
+                    .with_player(attacker.id);
                 self.events.push(cross_evt.clone());
                 events.push(cross_evt);
-                let header = self.snap_player(att_side, Position::Forward, rng);
-                let def_header = self.snap_player(def_side, Position::Defender, rng);
+                let header =
+                    teams.snap_player(att_side, Position::Forward, &self.off_the_pitch, rng);
+                let def_header =
+                    teams.snap_player(def_side, Position::Defender, &self.off_the_pitch, rng);
                 let aerial_att = header.aerial as f64;
                 let aerial_def = def_header.aerial as f64;
                 let aerial_win = aerial_att / (aerial_att + aerial_def);
@@ -242,7 +254,7 @@ impl LiveMatchState {
                     events.extend(shot_events);
                 } else {
                     let clear_evt = MatchEvent::new(minute, EventType::Clearance, def_side, zone)
-                        .with_player(&def_header.id);
+                        .with_player(def_header.id);
                     self.events.push(clear_evt.clone());
                     events.push(clear_evt);
                     self.possession = def_side;
@@ -255,23 +267,28 @@ impl LiveMatchState {
             let is_tackle = rng.random_range(0.0..1.0f64) < 0.5;
             let fouled = if is_tackle {
                 let evt1 = MatchEvent::new(minute, EventType::DribbleTackled, att_side, zone)
-                    .with_player(&attacker.id)
-                    .with_secondary(&defender.id);
+                    .with_player(attacker.id)
+                    .with_secondary(defender.id);
                 let evt2 = MatchEvent::new(minute, EventType::Tackle, def_side, zone)
-                    .with_player(&defender.id);
+                    .with_player(defender.id);
                 self.events.push(evt1.clone());
                 self.events.push(evt2.clone());
                 events.push(evt1);
                 events.push(evt2);
-                let foul_mod = tactics_foul_modifier(&self.team_ref(def_side).tactics);
-                let foul_events =
-                    self.maybe_foul(minute, def_side, &attacker, &defender, zone, rng, foul_mod);
+                let foul_events = Discipline {
+                    teams,
+                    config: &self.config,
+                    events: &mut self.events,
+                    yellows: &mut self.yellows,
+                    off_the_pitch: &mut self.off_the_pitch,
+                }
+                .maybe_foul(minute, def_side, &attacker, &defender, zone, rng);
                 let was_fouled = foul_events.iter().any(|e| e.event_type == EventType::Foul);
                 events.extend(foul_events);
                 was_fouled
             } else {
                 let evt = MatchEvent::new(minute, EventType::Clearance, def_side, zone)
-                    .with_player(&defender.id);
+                    .with_player(defender.id);
                 self.events.push(evt.clone());
                 events.push(evt);
                 false
@@ -304,15 +321,17 @@ impl LiveMatchState {
         events: &mut Vec<MatchEvent>,
         rng: &mut R,
     ) -> bool {
+        let teams = Teams::new(&self.home, &self.away);
         let def_side = att_side.opposite();
         let zone = Zone::attacking_box(att_side);
 
         if rng.random_range(0.0..1.0f64) < BOX_FOUL_PROBABILITY {
-            let fouler = self.snap_player(def_side, box_fouler_line(rng), rng);
-            let fouled = self.snap_player(att_side, Position::Forward, rng);
+            let fouler =
+                teams.snap_player(def_side, box_fouler_line(rng), &self.off_the_pitch, rng);
+            let fouled = teams.snap_player(att_side, Position::Forward, &self.off_the_pitch, rng);
             let foul_evt = MatchEvent::new(minute, EventType::Foul, def_side, zone)
-                .with_player(&fouler.id)
-                .with_secondary(&fouled.id)
+                .with_player(fouler.id)
+                .with_secondary(fouled.id)
                 .with_detail(EventDetail::Foul {
                     severity: foul_severity(fouler.aggression),
                 });
@@ -326,7 +345,14 @@ impl LiveMatchState {
                 events.push(pen_evt);
             }
             // The card comes before the kick: whoever it sends off is not there for it.
-            let card_events = self.maybe_card(minute, def_side, &fouler.id, zone, rng);
+            let card_events = Discipline {
+                teams,
+                config: &self.config,
+                events: &mut self.events,
+                yellows: &mut self.yellows,
+                off_the_pitch: &mut self.off_the_pitch,
+            }
+            .maybe_card(minute, def_side, fouler.id, zone, rng);
             events.extend(card_events);
             if self.a_side_is_short() {
                 // The card ended the match: there is no kick, and no shot if there was none.
@@ -361,7 +387,7 @@ impl LiveMatchState {
         let squad = &self.team_ref(att_side).players;
         let shooter =
             pick_shooter(squad, &self.off_the_pitch, rng).unwrap_or_else(PlayerSnap::nobody);
-        let assister = pick_assister(squad, &self.off_the_pitch, &shooter.id, rng);
+        let assister = pick_assister(squad, &self.off_the_pitch, shooter.id, rng);
         let goalkeeper = self.goalkeeper_facing(def_side, rng);
 
         let shoot_raw =
@@ -384,7 +410,7 @@ impl LiveMatchState {
             };
             if rng.random_range(0.0..1.0f64) < 0.4 {
                 let evt = MatchEvent::new(minute, EventType::ShotBlocked, att_side, zone)
-                    .with_player(&shooter.id)
+                    .with_player(shooter.id)
                     .with_detail(detail);
                 self.events.push(evt.clone());
                 events.push(evt);
@@ -392,7 +418,7 @@ impl LiveMatchState {
                 self.possession = def_side;
             } else {
                 let evt = MatchEvent::new(minute, EventType::ShotOffTarget, att_side, zone)
-                    .with_player(&shooter.id)
+                    .with_player(shooter.id)
                     .with_detail(detail);
                 self.events.push(evt.clone());
                 events.push(evt);
@@ -414,7 +440,7 @@ impl LiveMatchState {
         if rng.random_range(0.0..1.0f64) < conversion {
             let context = self.goal_context(att_side);
             let mut evt = MatchEvent::new(minute, EventType::Goal, att_side, zone)
-                .with_player(&shooter.id)
+                .with_player(shooter.id)
                 .with_detail(EventDetail::Goal { context });
             if let Some(assister) = &assister {
                 evt = evt.with_secondary(assister);
@@ -450,25 +476,27 @@ impl LiveMatchState {
 
         events
     }
+}
 
-    // -----------------------------------------------------------------------
-    // Foul / card / penalty
-    // -----------------------------------------------------------------------
+struct Discipline<'a> {
+    teams: Teams<'a>,
+    config: &'a MatchConfig,
+    events: &'a mut Vec<MatchEvent>,
+    yellows: &'a mut HashMap<String, u8>,
+    off_the_pitch: &'a mut HashSet<String>,
+}
 
-    // A foul in midfield or the attacking third; `box_foul_stops_shot` has those in the box.
-    // Mirrors `engine::fouls::maybe_foul` — foul resolution needs the full context
-    // (who, whom, where, when, tactics, RNG), so the argument count is inherent.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn maybe_foul<R: Rng>(
+impl Discipline<'_> {
+    fn maybe_foul<R: Rng>(
         &mut self,
         minute: u8,
         fouling_side: Side,
-        fouled: &PlayerSnap,
-        fouler: &PlayerSnap,
+        fouled: &PlayerSnap<'_>,
+        fouler: &PlayerSnap<'_>,
         zone: Zone,
         rng: &mut R,
-        tactics_mod: f64,
     ) -> Vec<MatchEvent> {
+        let tactics_mod = tactics_foul_modifier(&self.teams.team(fouling_side).tactics);
         let mut events = Vec::new();
 
         let aggression_mod = fouler.aggression as f64 / 100.0;
@@ -481,8 +509,8 @@ impl LiveMatchState {
         }
 
         let evt = MatchEvent::new(minute, EventType::Foul, fouling_side, zone)
-            .with_player(&fouler.id)
-            .with_secondary(&fouled.id)
+            .with_player(fouler.id)
+            .with_secondary(fouled.id)
             .with_detail(EventDetail::Foul {
                 severity: foul_severity(fouler.aggression),
             });
@@ -495,15 +523,15 @@ impl LiveMatchState {
         self.events.push(evt.clone());
         events.push(evt);
 
-        let card_events = self.maybe_card(minute, fouling_side, &fouler.id, zone, rng);
+        let card_events = self.maybe_card(minute, fouling_side, fouler.id, zone, rng);
         events.extend(card_events);
 
         let hurt = hurt_in_a_foul(
             self.config.injury_probability,
             (att_side, fouled),
-            &self.home.players,
-            &self.away.players,
-            &self.off_the_pitch,
+            &self.teams.home.players,
+            &self.teams.away.players,
+            self.off_the_pitch,
             rng,
         );
         if let Some((side, player_id)) = hurt {
@@ -516,7 +544,7 @@ impl LiveMatchState {
         events
     }
 
-    pub(super) fn maybe_card<R: Rng>(
+    fn maybe_card<R: Rng>(
         &mut self,
         minute: u8,
         side: Side,
@@ -527,7 +555,8 @@ impl LiveMatchState {
         let mut events = Vec::new();
 
         let aggression_factor = self
-            .team_ref(side)
+            .teams
+            .team(side)
             .players
             .iter()
             .find(|p| p.id == fouler_id)

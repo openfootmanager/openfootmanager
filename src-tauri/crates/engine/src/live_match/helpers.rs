@@ -12,6 +12,37 @@ const SHORT_HANDED_COST: f64 = 0.7;
 
 use super::{LiveMatchState, SetPieceTakers};
 
+/// Only the teams stay borrowed after a draw. A card can then take a player
+/// off the pitch while the injury draw still needs the player who was fouled.
+pub(super) struct Teams<'a> {
+    pub(super) home: &'a TeamData,
+    pub(super) away: &'a TeamData,
+}
+
+impl<'a> Teams<'a> {
+    pub(super) fn new(home: &'a TeamData, away: &'a TeamData) -> Self {
+        Self { home, away }
+    }
+
+    pub(super) fn team(&self, side: Side) -> &'a TeamData {
+        match side {
+            Side::Home => self.home,
+            Side::Away => self.away,
+        }
+    }
+
+    pub(super) fn snap_player<R: Rng>(
+        &self,
+        side: Side,
+        preferred: Position,
+        off_the_pitch: &std::collections::HashSet<String>,
+        rng: &mut R,
+    ) -> PlayerSnap<'a> {
+        crate::shared::snap_from_squad(&self.team(side).players, off_the_pitch, preferred, rng)
+            .unwrap_or_else(PlayerSnap::nobody)
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Stamina system
 // ---------------------------------------------------------------------------
@@ -48,10 +79,10 @@ impl LiveMatchState {
     }
 
     /// Adjust a skill value based on the player's current in-match condition.
-    pub(super) fn condition_adjusted_skill(&self, player: &PlayerSnap, base_skill: f64) -> f64 {
+    pub(super) fn condition_adjusted_skill(&self, player: &PlayerSnap<'_>, base_skill: f64) -> f64 {
         let condition = self
             .player_conditions
-            .get(&player.id)
+            .get(player.id)
             .copied()
             .unwrap_or(50.0);
         // Out of position, he plays like a weaker player (`PlayerData::line_familiarity`), and a
@@ -65,18 +96,7 @@ impl LiveMatchState {
     // Player selection helpers
     // -----------------------------------------------------------------------
 
-    pub(super) fn snap_player<R: Rng>(
-        &self,
-        side: Side,
-        preferred: Position,
-        rng: &mut R,
-    ) -> PlayerSnap {
-        let team = self.team_ref(side);
-        crate::shared::snap_from_squad(&team.players, &self.off_the_pitch, preferred, rng)
-            .unwrap_or_else(PlayerSnap::nobody)
-    }
-
-    pub(super) fn snap_player_by_id(&self, player_id: &str, side: Side) -> PlayerSnap {
+    pub(super) fn snap_player_by_id(&self, player_id: &str, side: Side) -> PlayerSnap<'_> {
         let team = self.team_ref(side);
         team.players
             .iter()
@@ -87,14 +107,14 @@ impl LiveMatchState {
     }
 
     /// The goalkeeper a shot or a penalty against `side` meets.
-    pub(super) fn goalkeeper_facing<R: Rng>(&self, side: Side, rng: &mut R) -> PlayerSnap {
+    pub(super) fn goalkeeper_facing<R: Rng>(&self, side: Side, rng: &mut R) -> PlayerSnap<'_> {
         // There is one goalkeeper to choose from. The draw is kept because every later draw of a
         // seeded match follows it.
         let _ = rng.random_range(0..1usize);
         self.pick_goalkeeper(side)
     }
 
-    pub(super) fn pick_goalkeeper(&self, side: Side) -> PlayerSnap {
+    pub(super) fn pick_goalkeeper(&self, side: Side) -> PlayerSnap<'_> {
         match self.keeper_on_the_pitch(side) {
             Some(keeper) if self.is_a_stand_in(&keeper.id) => PlayerSnap::standing_in(keeper),
             Some(keeper) => PlayerSnap::from(keeper),
@@ -111,7 +131,7 @@ impl LiveMatchState {
 
     pub(super) fn effective_midfield(&self, side: Side) -> f64 {
         let base = self.team_ref(side).midfield_rating_on_the_pitch(
-            &|id| !self.is_on_the_pitch(side, id),
+            &|id| self.off_the_pitch.contains(id),
             self.midfield_slots(side),
         );
         let modifier = play_style_modifier(
@@ -127,13 +147,14 @@ impl LiveMatchState {
         let base = team.line_strength(
             Position::Midfielder,
             |p| ((p.stamina as u16 + p.tackling as u16 + p.pace as u16) / 3) as u8,
-            &|id| !self.is_on_the_pitch(pressing_side, id),
+            &|id| self.off_the_pitch.contains(id),
             self.midfield_slots(pressing_side),
         );
         let modifier = play_style_modifier(team.play_style, PlayStylePhase::Press, true);
-        let forwards = team.players.iter().filter(|p| {
-            p.position == Position::Forward && self.is_on_the_pitch(pressing_side, &p.id)
-        });
+        let forwards = team
+            .players
+            .iter()
+            .filter(|p| p.position == Position::Forward && !self.off_the_pitch.contains(&p.id));
         base * modifier
             * forward_press_factor(forwards)
             * self.short_handed_cover(pressing_side)
@@ -156,7 +177,7 @@ impl LiveMatchState {
             .team_ref(side)
             .players
             .iter()
-            .filter(|p| !self.is_on_the_pitch(side, &p.id))
+            .filter(|p| self.off_the_pitch.contains(&p.id))
             .count();
         1.0 / (1.0 + SHORT_HANDED_COST * missing as f64)
     }
@@ -166,10 +187,7 @@ impl LiveMatchState {
     // -----------------------------------------------------------------------
 
     pub(super) fn team_ref(&self, side: Side) -> &TeamData {
-        match side {
-            Side::Home => &self.home,
-            Side::Away => &self.away,
-        }
+        Teams::new(&self.home, &self.away).team(side)
     }
 
     pub(super) fn team_mut(&mut self, side: Side) -> &mut TeamData {
@@ -202,10 +220,8 @@ impl LiveMatchState {
         }
     }
 
-    /// Whether `player_id` is on `side`'s pitch: in the side's players, not sent off and not gone
-    /// off injured. A substituted-off player is no longer in the side's players. The one test for
-    /// being on the pitch: a player who has left it leaves an empty slot in their line and their
-    /// side short-handed, so any other way of leaving it belongs here.
+    /// Anyone who leaves the pitch but stays in the side's player list must be in
+    /// `off_the_pitch` because both this check and the ratings read it.
     pub(super) fn is_on_the_pitch(&self, side: Side, player_id: &str) -> bool {
         !self.off_the_pitch.contains(player_id)
             && self
@@ -682,7 +698,6 @@ mod short_handed_line_tests {
         let mut home = side("h");
         home.players[1].condition = 50;
         home.players[1].line_familiarity[1] = 0.9;
-        let defender = crate::shared::PlayerSnap::from(&home.players[1]);
         let state = LiveMatchState::new(
             home,
             side("a"),
@@ -691,6 +706,7 @@ mod short_handed_line_tests {
             vec![],
             false,
         );
+        let defender = crate::shared::PlayerSnap::from(&state.home.players[1]);
         let skill = state.condition_adjusted_skill(&defender, 70.0);
         assert!((skill - 70.0 * 0.8 * 0.9).abs() < 1e-9, "{skill}");
     }

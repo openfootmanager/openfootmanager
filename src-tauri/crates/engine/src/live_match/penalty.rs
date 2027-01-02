@@ -46,7 +46,7 @@ impl LiveMatchState {
         // Fatigue affects penalty accuracy in shootout
         let taker_condition = self
             .player_conditions
-            .get(&taker.id)
+            .get(taker.id)
             .copied()
             .unwrap_or(50.0);
         let fatigue_factor = (taker_condition / 100.0).clamp(0.7, 1.0);
@@ -60,7 +60,7 @@ impl LiveMatchState {
         let scored = rng.random_range(0.0..1.0f64) < conversion;
         if scored {
             let evt = MatchEvent::new(minute, EventType::ShootoutGoal, kicking_side, zone)
-                .with_player(&taker.id);
+                .with_player(taker.id);
             self.events.push(evt.clone());
             events.push(evt);
             match kicking_side {
@@ -69,7 +69,7 @@ impl LiveMatchState {
             }
         } else {
             let evt = MatchEvent::new(minute, EventType::ShootoutMiss, kicking_side, zone)
-                .with_player(&taker.id);
+                .with_player(taker.id);
             self.events.push(evt.clone());
             events.push(evt);
         }
@@ -207,7 +207,7 @@ impl LiveMatchState {
     }
 
     /// The next kicker in `side`'s order, starting again from the top once everyone has kicked.
-    fn next_shootout_kicker(&self, side: Side) -> PlayerSnap {
+    fn next_shootout_kicker(&self, side: Side) -> PlayerSnap<'_> {
         let (order, taken) = match side {
             Side::Home => (
                 &self.penalty_state.home_order,
@@ -288,13 +288,13 @@ impl LiveMatchState {
             // opener/equaliser/... sub-variants. Brace/hat-trick is still detected on
             // the frontend via goal tally, which counts PenaltyGoal events.
             let evt = MatchEvent::new(minute, EventType::PenaltyGoal, att_side, zone)
-                .with_player(&taker.id);
+                .with_player(taker.id);
             self.events.push(evt.clone());
             events.push(evt);
             self.add_goal(att_side);
         } else {
             let evt = MatchEvent::new(minute, EventType::PenaltyMiss, att_side, zone)
-                .with_player(&taker.id);
+                .with_player(taker.id);
             self.events.push(evt.clone());
             events.push(evt);
         }
