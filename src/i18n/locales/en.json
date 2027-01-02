@@ -3575,8 +3575,8 @@
       },
       "financeBoardPressure": {
         "subject": "Board Review — Financial Pressure",
-        "bodyWarning": "The board remains concerned about the club's finances. Confidence in your management has fallen by {{penalty}} points this week.\n\nYou need to improve the wage position and short-term cash outlook before patience wears thinner.",
-        "bodyCritical": "The board has reviewed the club's worsening financial position and confidence in your management has fallen by {{penalty}} points this week.\n\nCash reserves and wage commitments are now in a critical state. Immediate corrective action is expected."
+        "bodyWarning": "The board remains concerned about the club's finances. Confidence in your management has fallen by {{penalty}} points this week.\n\nYou need to improve the club's short-term cash outlook before patience wears thinner.",
+        "bodyCritical": "The board has reviewed the club's worsening financial position and confidence in your management has fallen by {{penalty}} points this week.\n\nThe finances are now in a critical state. Immediate corrective action is expected."
       },
       "wageBudgetTrimmed": {
         "subject": "Board Review — Wage Budget Revised",

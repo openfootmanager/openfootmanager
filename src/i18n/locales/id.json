@@ -3575,8 +3575,8 @@
       },
       "financeBoardPressure": {
         "subject": "Tinjauan Manajemen — Tekanan Keuangan",
-        "bodyWarning": "Manajemen tetap khawatir dengan keuangan klub. Kepercayaan terhadap kepemimpinan kamu turun {{penalty}} poin pekan ini.\n\nKamu perlu memperbaiki posisi gaji dan prospek kas jangka pendek sebelum kesabaran mereka menipis.",
-        "bodyCritical": "Manajemen telah meninjau kondisi keuangan klub yang memburuk dan kepercayaan terhadap kepemimpinan kamu turun {{penalty}} poin pekan ini.\n\nCadangan kas dan komitmen gaji kini berada dalam kondisi kritis. Tindakan korektif segera sangat diharapkan."
+        "bodyWarning": "Manajemen tetap khawatir dengan keuangan klub. Kepercayaan terhadap kepemimpinan kamu turun {{penalty}} poin pekan ini.\n\nKamu perlu memperbaiki prospek kas jangka pendek sebelum kesabaran mereka menipis.",
+        "bodyCritical": "Manajemen telah meninjau kondisi keuangan klub yang memburuk dan kepercayaan terhadap kepemimpinan kamu turun {{penalty}} poin pekan ini.\n\nKeuangan klub kini berada dalam kondisi kritis. Tindakan korektif segera sangat diharapkan."
       },
       "wageBudgetTrimmed": {
         "subject": "Tinjauan Manajemen — Anggaran Gaji Direvisi",
