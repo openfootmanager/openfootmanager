@@ -533,14 +533,16 @@ describe("useTeamSelection clubs a region or a followed league does not cover", 
     const externals = { setGameState: vi.fn(), setGameActive: vi.fn(), navigate: vi.fn() };
     const { result } = renderHook(() => useTeamSelection({ gameState, ...externals }));
     await waitFor(() => expect(result.current.getClubFacts("london")).toBeDefined());
-    expect(result.current.competitions.map((competition) => competition.id)).toEqual(["esp-1"]);
+    expect(result.current.worldCompetitions.map((league) => league.id)).toEqual([
+      "eng-1",
+      "eng-1-closing",
+      "esp-1",
+    ]);
+    expect(result.current.enabledCompetitionIds).toEqual(["esp-1"]);
 
     act(() => result.current.handleSelectCountry("ENG"));
     act(() => result.current.setSelectedTeamId("london"));
-    expect(result.current.competitions.map((competition) => competition.id)).toEqual([
-      "eng-1",
-      "esp-1",
-    ]);
+    expect(result.current.enabledCompetitionIds).toEqual(["eng-1", "esp-1"]);
     act(() =>
       result.current.applyScope({
         ...result.current.scopeDraft,

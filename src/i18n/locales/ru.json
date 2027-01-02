@@ -4715,6 +4715,7 @@
     "poolKey": "Страна",
     "poolFirstNames": "Имена",
     "poolLastNames": "Фамилии",
+    "poolNameCounts": "Имена: {{first}} · Фамилии: {{last}}",
     "poolAddName": "Добавить имя",
     "poolNamePlaceholder": "Введите имя…",
     "savePool": "Сохранить пул",

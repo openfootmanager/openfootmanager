@@ -1,6 +1,6 @@
 # Backend guidance — `src-tauri/`
 
-Rust: four library crates, a CLI, a benchmark harness, and the Tauri command layer.
+Rust: five library crates, a CLI, the benchmark and test crates, and the Tauri command layer.
 Read [`../CLAUDE.md`](../CLAUDE.md) first for the project-wide rules, and
 [`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) for the full picture.
 
@@ -34,12 +34,9 @@ Read [`../CLAUDE.md`](../CLAUDE.md) first for the project-wide rules, and
 - **`db`** — SQLite persistence. Depends on `domain` **and `ofm_core`** — this is the approved
   dependency direction to protect, not an edge to remove in a cleanup.
 
-> This section used to say `ofm_core` depends on `db`, and drew `engine` sitting on `domain`. Both
-> were wrong, and survived because the only thing checking the crate graph was a reviewer reading
-> this file. `src-tauri/tests/architecture.rs` now asserts the three leaf boundaries mechanically:
-> `engine`, `domain` and `mcp-results` declare no workspace dependency of any kind, so the edge that
-> matters most can no longer be added quietly. That is the whole of what the test defends — every other edge
-> above is still prose, and an edit that misstates `db → ofm_core` will fail nothing.
+> `src-tauri/tests/architecture.rs` asserts the three leaf boundaries: `engine`, `domain` and
+> `mcp-results` declare no workspace dependency of any kind. It checks nothing else. Every other
+> edge above is prose, so compare it with the `Cargo.toml` files when you rely on it.
 
 Adding `domain = { path = "../domain" }` to `crates/engine/Cargo.toml` "to avoid duplication"
 looks like a cleanup and is actually the single most damaging change you can make to this

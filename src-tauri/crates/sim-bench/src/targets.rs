@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::stats::BenchStats;
 
+pub(crate) const GOALS_PER_GAME: &str = "Goals/game";
 const SCORELINE_ARTIFACT: &str = include_str!("../data/big5-scorelines.json");
 
 /// The scoreline bands describe a spread across real league-seasons; the bench replays one
@@ -244,7 +245,7 @@ pub fn all() -> Result<Vec<Target>, String> {
     Ok(vec![
         measured.target(
             "goals_per_game",
-            "Goals/game",
+            GOALS_PER_GAME,
             Unit::PerGame,
             BenchStats::gpg,
         )?,

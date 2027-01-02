@@ -8,7 +8,8 @@ use super::slots::is_youth_reserved_slot;
 /// The age of [`OPENING_AGE_WEIGHTS`]' first entry.
 const YOUNGEST: u32 = 17;
 
-/// How often a player in a senior slot is each age from 17 to 35, out of the table's sum.
+/// How often a player in a senior slot is each age from 17 to 35, out of the table's sum. A club's
+/// first goalkeeper has ages of his own (`put_keeper_in_his_prime`).
 ///
 /// The targets are the maintainer's for a new world (#869), youth slots counted in: 25 to 28% of
 /// all players aged 20 or under, 5 to 7% aged 33 or over, and 20 to 30% of the world's best 100

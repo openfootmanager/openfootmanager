@@ -4715,6 +4715,7 @@
     "poolKey": "Land",
     "poolFirstNames": "Vornamen",
     "poolLastNames": "Nachnamen",
+    "poolNameCounts": "Vor-/Nachnamen: {{first}} / {{last}}",
     "poolAddName": "Name hinzufügen",
     "poolNamePlaceholder": "Namen eingeben…",
     "savePool": "Pool speichern",

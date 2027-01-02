@@ -31,6 +31,7 @@ pub struct SaveManager {
     /// a listing during play can put the other in the index: play still goes back to the file it
     /// came from (#1709).
     opened: HashMap<String, SaveEntry>,
+    accepting_saves: bool,
 }
 
 /// The key the UI shows when the save-manager mutex is poisoned, or the saves
@@ -531,10 +532,25 @@ impl SaveManager {
             saves_dir: saves_dir.to_path_buf(),
             save_index,
             opened: HashMap::new(),
+            accepting_saves: true,
         })
     }
 
+    /// A request to exit can return before the process stops. Keep queued saves
+    /// from starting in that gap, even after the caller releases the manager lock.
+    pub fn stop_accepting_saves(&mut self) {
+        self.accepting_saves = false;
+    }
+
+    fn ensure_open(&self) -> Result<(), String> {
+        if !self.accepting_saves {
+            return Err(SAVE_MANAGER_UNAVAILABLE_ERROR.to_string());
+        }
+        Ok(())
+    }
+
     fn ensure_save_index_ready(&mut self) -> Result<(), String> {
+        self.ensure_open()?;
         self.save_index.ensure_loaded()
     }
 
@@ -645,6 +661,7 @@ impl SaveManager {
     /// copy lands or a delete selects its file. For a read that must never publish a rebuild,
     /// use [`Self::saves_on_disk`].
     pub fn reread_index(&mut self) -> Result<(), String> {
+        self.ensure_open()?;
         self.save_index.reload()
     }
 
@@ -694,6 +711,7 @@ impl SaveManager {
 
     pub fn load_saves(&mut self) -> Result<Vec<SaveEntry>, String> {
         // The listing is where a save named as not read just now is tried again (#1640).
+        self.ensure_open()?;
         self.save_index.retry_unread()?;
         let missing: Vec<_> = self
             .save_index
@@ -4851,6 +4869,95 @@ mod tests {
         );
     }
 
+    /// Given a saved career, when another write reaches the manager after shutdown begins,
+    /// then the last completed game and match history are still on disk.
+    #[test]
+    fn shutdown_keeps_the_last_completed_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let mut game = sample_game_with_league();
+        game.manager.reputation = 777;
+        let id = saves
+            .create_save_with_stats(&game, &sample_stats_state(), "Career")
+            .unwrap();
+
+        saves.stop_accepting_saves();
+        game.manager.reputation = 123;
+        let empty = StatsState::default();
+        assert_eq!(
+            saves.save_game_with_stats(&game, &empty, &id).unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+        assert_eq!(
+            saves.save_game(&game, &id).unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+        assert_eq!(
+            saves.save_stats_state(&empty, &id).unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+
+        let mut reader = SaveManager::init(dir.path()).unwrap();
+        let (saved, stats) = reader.load_career(&id).unwrap();
+        assert_eq!(saved.manager.reputation, 777);
+        assert_eq!(stats.player_matches().len(), 1);
+    }
+
+    /// Given an existing career, when shutdown begins, then a load that could rewrite
+    /// the career cannot start either.
+    #[test]
+    fn shutdown_refuses_to_open_a_career_for_repair() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let id = saves.create_save(&sample_game(), "Career").unwrap();
+        saves.stop_accepting_saves();
+
+        assert_eq!(
+            saves.load_game(&id).unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+    }
+
+    /// Given a manager shutting down, when a listing could rebuild the index,
+    /// then no new index work starts.
+    #[test]
+    fn shutdown_refuses_to_refresh_the_save_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        saves.stop_accepting_saves();
+
+        assert_eq!(
+            saves.reread_index().unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+        assert_eq!(
+            saves.load_saves().unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+    }
+
+    /// Given a manager shutting down, when a new career tries to save,
+    /// then no database is created.
+    #[test]
+    fn shutdown_refuses_to_create_a_new_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let game = sample_game();
+        saves.stop_accepting_saves();
+
+        assert_eq!(
+            saves
+                .create_save_with_stats(&game, &StatsState::default(), "Career")
+                .unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+        assert_eq!(
+            saves.create_save(&game, "Career").unwrap_err(),
+            SAVE_MANAGER_UNAVAILABLE_ERROR
+        );
+        assert_eq!(db_file_count(dir.path()), 0);
+    }
+
     #[test]
     fn test_save_game_with_stats_updates_existing_and_roundtrips_stats() {
         let dir = tempfile::tempdir().unwrap();
@@ -5307,6 +5414,7 @@ mod tests {
         let entry = deleting.list_saves()[0].clone();
         fs::remove_file(&file).unwrap();
         game.manager.first_name = "Bea".into();
+        game.manager.refresh_display_name();
         playing.save_game(&game, &id).unwrap();
         let siblings = sqlite_files(&file);
 
@@ -5904,6 +6012,105 @@ mod tests {
         assert_eq!(loaded.edition_archive.len(), 1);
     }
 
+    fn load_after_intake(game: &Game, joined: &str, expected: SquadRole) -> (Game, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(dir.path()).unwrap();
+        let keeper = game
+            .players
+            .iter()
+            .find(|p| {
+                p.team_id.as_deref() == Some("team-002")
+                    && p.position.to_group_position() == Position::Goalkeeper
+            })
+            .unwrap();
+        assert_eq!(keeper.squad_role, SquadRole::Youth);
+        assert_eq!(keeper.joined_current_club_on(), Some(joined));
+        let keeper_id = keeper.id.clone();
+        let id = manager.create_save(game, "Intake").unwrap();
+
+        let loaded = manager.load_game(&id).unwrap();
+
+        let reader = rusqlite::Connection::open(manager.save_db_path(&id).unwrap()).unwrap();
+        let role: String = reader
+            .query_row(
+                "SELECT squad_role FROM players WHERE id = ?1",
+                [&keeper_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let stored = match expected {
+            SquadRole::Youth => "Youth",
+            SquadRole::Senior => "Senior",
+        };
+        assert_eq!(role, stored);
+        assert_eq!(keeper_role(&loaded, &keeper_id), expected);
+        (loaded, keeper_id)
+    }
+
+    fn keeper_role(game: &Game, id: &str) -> SquadRole {
+        game.players.iter().find(|p| p.id == id).unwrap().squad_role
+    }
+
+    fn anniversary_abroad() -> Game {
+        let mut game = sample_game_with_league();
+        game.world_year.known = true;
+        game.world_year.decided_by = Some("BRA".into());
+        game.clock.current_date = Day::from_ymd(2027, 7, 1).unwrap().midnight();
+        game
+    }
+
+    /// Given a manager abroad whose anniversary intake follows the daily squad check,
+    /// when the first save on the next morning is loaded, then its keeper stays in the academy.
+    #[test]
+    fn loading_the_morning_after_the_anniversary_keeps_the_recruit_in_the_academy() {
+        let mut game = anniversary_abroad();
+        ofm_core::turn::process_day(&mut game);
+        assert_eq!(game.clock.today().to_iso(), "2027-07-02");
+        assert_eq!(game.last_season_rollover_on.as_deref(), Some("2027-07-01"));
+        assert_eq!(ofm_core::end_of_season::last_rollover_on(&game), None);
+
+        let (mut loaded, keeper_id) = load_after_intake(&game, "2027-07-01", SquadRole::Youth);
+
+        ofm_core::turn::process_day(&mut loaded);
+        assert_eq!(keeper_role(&loaded, &keeper_id), SquadRole::Senior);
+    }
+
+    /// Given an anniversary intake followed by a full day with both senior keepers,
+    /// when a later save opens without them, then repair can promote the intake keeper.
+    #[test]
+    fn a_later_shortage_on_load_can_promote_the_anniversary_keeper() {
+        let mut game = anniversary_abroad();
+        game.players.extend(full_squad("team-002"));
+        ofm_core::turn::process_day(&mut game);
+        ofm_core::turn::process_day(&mut game);
+        assert_eq!(game.clock.today().to_iso(), "2027-07-03");
+        game.players
+            .retain(|p| !p.id.starts_with("team-002-Goalkeeper"));
+
+        load_after_intake(&game, "2027-07-01", SquadRole::Senior);
+    }
+
+    /// Given a club with no keeper until today's intake, when the save is loaded,
+    /// then the recruit stays in the academy on disk and can fill the gap tomorrow.
+    #[test]
+    fn loading_on_intake_day_leaves_the_new_keeper_in_the_academy() {
+        let mut game = sample_game_with_league();
+        game.clock.current_date = Day::from_ymd(2027, 5, 30).unwrap().midnight();
+        let today = game.clock.today();
+        ofm_core::end_of_season::run_the_worlds_year(
+            &mut game,
+            today,
+            2027,
+            ofm_core::end_of_season::RunAt::SeasonEnd,
+        );
+
+        let (mut loaded, keeper_id) = load_after_intake(&game, "2027-05-30", SquadRole::Youth);
+
+        loaded.clock.advance_days(1);
+        assert!(ofm_core::squad_floor::repair_squads_on_load(&mut loaded));
+        assert_eq!(keeper_role(&loaded, &keeper_id), SquadRole::Senior);
+    }
+
     fn archived_veteran(id: &str, full_name: &str) -> domain::retired_player::RetiredPlayer {
         let mut player = sample_game().players[0].clone();
         player.id = id.to_string();
@@ -5964,6 +6171,138 @@ mod tests {
             ),
             1,
             "an active player is not touched"
+        );
+    }
+
+    /// Given a long career saved under another name, when nobody else retires,
+    /// then the new file already holds everyone and the archive needs no write access.
+    #[test]
+    fn a_second_save_needs_no_writes_to_an_unchanged_archive() {
+        use crate::repositories::retired_player_repo;
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(dir.path()).unwrap();
+        let mut game = sample_game();
+        let veteran = archived_veteran("old", "Ada Old");
+        game.retired_players = (0..2_000)
+            .map(|n| {
+                let mut player = veteran.clone();
+                player.id = format!("old-{n:04}");
+                player
+            })
+            .collect();
+        let original = manager.create_save(&game, "Original").unwrap();
+        let loaded = manager.load_game(&original).unwrap();
+        let copy = manager.create_save(&loaded, "Copy").unwrap();
+
+        let reader = rusqlite::Connection::open(manager.save_db_path(&copy).unwrap()).unwrap();
+        assert_eq!(
+            retired_player_repo::load_retired_players(&reader).unwrap(),
+            game.retired_players
+        );
+        // Even an ignored insert or a delete matching no rows requires write access.
+        reader.pragma_update(None, "query_only", true).unwrap();
+        retired_player_repo::archive_retired_players(&reader, &loaded.retired_players).unwrap();
+    }
+
+    /// Given an old roster still listing someone already archived,
+    /// when load repairs it, then his roster row goes without another attempt to archive him.
+    #[test]
+    fn a_stale_roster_copy_is_removed_without_archiving_him_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(dir.path()).unwrap();
+        let (game, player_id) = game_with_a_retiree_on_the_roster();
+        let id = manager.create_save(&game, "Old career").unwrap();
+        let path = manager.save_db_path(&id).unwrap();
+        let original = archived_veteran(&player_id, "Original");
+        let writer = rusqlite::Connection::open(&path).unwrap();
+        writer
+            .execute(
+                "INSERT INTO retired_players (player_id, record_json) VALUES (?1, ?2)",
+                params![player_id, serde_json::to_string(&original).unwrap()],
+            )
+            .unwrap();
+        writer
+            .execute_batch(
+                "CREATE TRIGGER existing_record BEFORE INSERT ON retired_players
+             BEGIN SELECT RAISE(ABORT, 'already archived'); END;",
+            )
+            .unwrap();
+        drop(writer);
+
+        manager.load_game(&id).unwrap();
+
+        let reader = rusqlite::Connection::open(path).unwrap();
+        assert_eq!(
+            rows(
+                &reader,
+                "SELECT COUNT(*) FROM players WHERE id = ?1",
+                &player_id
+            ),
+            0
+        );
+        assert_eq!(
+            crate::repositories::retired_player_repo::load_retired_players(&reader).unwrap(),
+            vec![original]
+        );
+    }
+
+    /// Given a saved retiree and one new departure, when the career is saved again,
+    /// then only the new record is attempted and the departing player's shirt is freed.
+    #[test]
+    fn only_the_new_retiree_is_sent_to_the_archive() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut manager = SaveManager::init(dir.path()).unwrap();
+        let mut game = sample_game();
+        game.retired_players
+            .push(archived_veteran("old", "Ada Old"));
+        let id = manager.create_save(&game, "Archive").unwrap();
+        let path = manager.save_db_path(&id).unwrap();
+        rusqlite::Connection::open(&path)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE attempts (id TEXT);
+             CREATE TRIGGER count_attempts BEFORE INSERT ON retired_players
+             BEGIN INSERT INTO attempts VALUES (NEW.player_id); END;",
+            )
+            .unwrap();
+        let leaving = game.players.remove(0);
+        game.retired_players
+            .insert(0, archived_veteran(&leaving.id, "Bo New"));
+
+        manager.save_game(&game, &id).unwrap();
+
+        let reader = rusqlite::Connection::open(path).unwrap();
+        assert_eq!(
+            rows(
+                &reader,
+                "SELECT COUNT(*) FROM attempts WHERE id = ?1",
+                "old"
+            ),
+            0
+        );
+        assert_eq!(
+            rows(
+                &reader,
+                "SELECT COUNT(*) FROM attempts WHERE id = ?1",
+                &leaving.id
+            ),
+            1
+        );
+        assert_eq!(
+            rows(
+                &reader,
+                "SELECT COUNT(*) FROM players WHERE id = ?1",
+                &leaving.id
+            ),
+            0
+        );
+        assert_eq!(
+            rows(
+                &reader,
+                "SELECT COUNT(*) FROM retired_players WHERE player_id = ?1",
+                &leaving.id
+            ),
+            1
         );
     }
 

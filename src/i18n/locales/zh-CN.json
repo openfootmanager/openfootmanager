@@ -4715,6 +4715,7 @@
     "poolKey": "国家",
     "poolFirstNames": "名字",
     "poolLastNames": "姓氏",
+    "poolNameCounts": "名字：{{first}} · 姓氏：{{last}}",
     "poolAddName": "添加姓名",
     "poolNamePlaceholder": "输入姓名…",
     "savePool": "保存名字池",

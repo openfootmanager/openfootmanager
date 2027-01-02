@@ -1,6 +1,6 @@
 //! Who has stopped playing: moving them into the archive, and looking them up there.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use domain::league::League;
 use domain::player::{Player, PlayerMovementKind, PlayerSeasonStats};
@@ -149,31 +149,37 @@ fn archive_retirees_dated_by(
     game.players = active;
     let moved = retired.len();
 
-    for player in retired {
-        release_loan_references(game, &player);
-        let already_archived = game
-            .retired_players
-            .iter()
-            .any(|record| record.id == player.id);
-        if !already_archived {
-            let (retired_on, retired_season) = dated_by(&player);
-            game.retired_players.push(RetiredPlayer::from_player(
-                &player,
+    if moved == 0 {
+        return 0;
+    }
+    let mut archived: HashSet<_> = game
+        .retired_players
+        .iter()
+        .map(|record| record.id.as_str())
+        .collect();
+    let mut additions = Vec::with_capacity(moved);
+    for player in &retired {
+        release_loan_references(&mut game.teams, player);
+        if archived.insert(player.id.as_str()) {
+            let (retired_on, retired_season) = dated_by(player);
+            additions.push(RetiredPlayer::from_player(
+                player,
                 &retired_on,
                 retired_season,
             ));
         }
     }
+    game.retired_players.extend(additions);
     moved
 }
 
 /// A player who retires while out on loan is still named by both clubs.
-fn release_loan_references(game: &mut Game, player: &Player) {
+fn release_loan_references(teams: &mut [domain::team::Team], player: &Player) {
     let Some(loan) = &player.active_loan else {
         return;
     };
     for team_id in [&loan.parent_team_id, &loan.loan_team_id] {
-        if let Some(team) = game.teams.iter_mut().find(|team| &team.id == team_id) {
+        if let Some(team) = teams.iter_mut().find(|team| &team.id == team_id) {
             team.remove_player_references(&player.id);
         }
     }

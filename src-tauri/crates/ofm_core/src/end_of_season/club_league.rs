@@ -4,10 +4,10 @@ use domain::league::League;
 
 /// Every domestic league table a club contests: one, or the two halves of a split season.
 pub(crate) fn club_league_tables<'a>(
-    competitions: &'a [League],
+    competitions: impl IntoIterator<Item = &'a League>,
     club_id: &str,
 ) -> impl Iterator<Item = &'a League> {
-    competitions.iter().filter(move |competition| {
+    competitions.into_iter().filter(move |competition| {
         crate::world::ladder::is_ladder_table(competition)
             && Game::club_takes_part_in(competition, club_id)
     })
