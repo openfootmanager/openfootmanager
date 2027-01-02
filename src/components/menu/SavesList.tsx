@@ -136,7 +136,7 @@ export default function SavesList({
                       </div>
                     </div>
                     {save.game_date && save.days_elapsed !== null ? (
-                      <div className="flex items-center gap-1 w-full text-sm text-fg-muted">
+                      <div className="flex items-center gap-1 w-full text-body text-fg-muted">
                         <CalendarDays className="w-3 h-3" aria-hidden="true" />
                         <span>{formatDate(save.game_date, i18n.language)}</span>
                         <span aria-hidden="true">·</span>
