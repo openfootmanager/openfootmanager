@@ -1,7 +1,8 @@
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { EntityListShell, EntityRow } from "./shared";
 import type { ConfederationDef } from "./types";
-import { entityRowKey } from "./helpers";
+import { entityRowKey, repeatedIds } from "./helpers";
 
 interface ConfederationsTabProps {
   confederations: ConfederationDef[];
@@ -23,6 +24,7 @@ export function ConfederationsTab({
   onSelect,
 }: ConfederationsTabProps) {
   const { t } = useTranslation();
+  const repeated = useMemo(() => repeatedIds(confederations), [confederations]);
   return (
     <EntityListShell
       addLabel={t("worldEditor.addConfederation")}
@@ -32,7 +34,7 @@ export function ConfederationsTab({
     >
       {confederations.map((conf, i) => (
         <EntityRow
-          key={entityRowKey(conf)}
+          key={entityRowKey(conf, repeated)}
           title={conf.name || conf.id}
           subtitle={conf.name ? conf.id : undefined}
           onEdit={() => onEdit(i)}

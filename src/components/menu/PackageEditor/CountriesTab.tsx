@@ -1,7 +1,8 @@
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { EntityListShell, EntityRow } from "./shared";
 import type { CountryDef } from "./types";
-import { entityRowKey } from "./helpers";
+import { entityRowKey, repeatedIds } from "./helpers";
 
 interface CountriesTabProps {
   countries: CountryDef[];
@@ -23,6 +24,7 @@ export function CountriesTab({
   onSelect,
 }: CountriesTabProps) {
   const { t } = useTranslation();
+  const repeated = useMemo(() => repeatedIds(countries), [countries]);
   return (
     <EntityListShell
       addLabel={t("worldEditor.addCountry")}
@@ -32,7 +34,7 @@ export function CountriesTab({
     >
       {countries.map((country, i) => (
         <EntityRow
-          key={entityRowKey(country)}
+          key={entityRowKey(country, repeated)}
           title={country.name || country.id}
           subtitle={[country.name ? country.id : undefined, country.confederation]
             .filter(Boolean)
