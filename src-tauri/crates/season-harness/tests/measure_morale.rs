@@ -10,11 +10,11 @@
 //!
 //! `cargo test --release -p season-harness --test measure_morale -- --ignored --nocapture`
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use domain::league::CompetitionType;
 use ofm_core::game::Game;
 use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
+use season_harness::played::editions;
 use season_harness::worlds::{Scope, WorldSpec};
 
 const SEEDS: [u64; 3] = [1, 2, 3];
@@ -104,24 +104,29 @@ fn report(label: &str, seed: u64, game: &Game) {
 /// track the table, once results have fed it?
 #[derive(Default)]
 struct TableAgainstMorale {
+    seen: HashSet<(String, u32)>,
     pairs: Vec<(f64, f64)>,
 }
 
-impl SeasonObserver for TableAgainstMorale {
-    fn on_before_rollover(&mut self, game: &Game, _season: u32) {
-        let by_club = morale_by_club(game);
-        for competition in game
-            .competitions
-            .iter()
-            .filter(|competition| competition.kind == CompetitionType::League)
-        {
+impl TableAgainstMorale {
+    fn read_finishes(&mut self, game: &Game) {
+        let mut morale = None;
+        for competition in editions(game) {
+            if !competition.is_finished_league()
+                || !self
+                    .seen
+                    .insert((competition.id.to_owned(), competition.season))
+            {
+                continue;
+            }
+            let by_club = morale.get_or_insert_with(|| morale_by_club(game));
             let points: Vec<f64> = competition
                 .standings
                 .iter()
                 .map(|entry| f64::from(entry.points))
                 .collect();
             let (league_mean, _) = mean_and_spread(&points);
-            for entry in &competition.standings {
+            for entry in competition.standings {
                 if let Some(morales) = by_club.get(&entry.team_id) {
                     self.pairs.push((
                         mean_and_spread(morales).0,
@@ -130,6 +135,16 @@ impl SeasonObserver for TableAgainstMorale {
                 }
             }
         }
+    }
+}
+
+impl SeasonObserver for TableAgainstMorale {
+    fn on_day_end(&mut self, game: &Game, _season: u32, _day: u32) {
+        self.read_finishes(game);
+    }
+
+    fn on_before_rollover(&mut self, game: &Game, _season: u32) {
+        self.read_finishes(game);
     }
 }
 
@@ -151,5 +166,35 @@ fn morale_in_the_shipped_world() {
             table.pairs.len(),
             correlation(&table.pairs)
         );
+    }
+}
+
+#[cfg(test)]
+mod support;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ofm_core::generator::generate_national_team_player;
+    use ofm_core::seed::rng_from_u64;
+
+    /// Given a league that restarted on the day of its last result
+    /// When morale changes before two user rollovers
+    /// Then only the morale and points at the first finished read count.
+    #[test]
+    fn morale_is_paired_once_with_the_table_at_the_finish() {
+        let mut game = support::renewed_league();
+        let mut player = generate_national_team_player("ENG", 0, 2026, &mut rng_from_u64(1));
+        player.team_id = Some("alpha".into());
+        player.morale = 75;
+        game.players.push(player);
+        let mut table = TableAgainstMorale::default();
+
+        table.on_day_end(&game, 1, 2);
+        game.players[0].morale = 40;
+        table.on_before_rollover(&game, 1);
+        table.on_before_rollover(&game, 2);
+
+        assert_eq!(table.pairs, [(75.0, 1.5)]);
     }
 }

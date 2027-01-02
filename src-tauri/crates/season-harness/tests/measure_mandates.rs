@@ -353,48 +353,19 @@ fn measure_mandates() {
 }
 
 #[cfg(test)]
+mod support;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use domain::board::ClubEditionForecast;
-    use domain::edition_archive::CompletedEdition;
-    use domain::league::{League, StandingEntry};
-    use domain::manager::Manager;
-    use ofm_core::clock::GameClock;
 
     /// Given a renewed league whose old mandate was met by place alone
     /// When the daily read sees its archive before the board drops the mandate
     /// Then two rollovers leave one title demand and one success in the season it finished.
     #[test]
     fn an_archived_mandate_is_scored_once_before_it_expires() {
-        let clock = GameClock::new("2026-09-01T00:00:00Z".parse().unwrap());
-        let manager = Manager::new(
-            "manager".into(),
-            "A".into(),
-            "B".into(),
-            "1980-01-01".into(),
-            "ENG".into(),
-        );
-        let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
-        let clubs = vec!["beta".into(), "alpha".into()];
-        game.competitions.push(League::new(
-            "division".into(),
-            "Division".into(),
-            2027,
-            &clubs,
-        ));
-        let mut winner = StandingEntry::new("alpha".into());
-        winner.record_result(1, 0);
-        game.edition_archive.push(CompletedEdition {
-            competition_id: "division".into(),
-            season: 2026,
-            completed_on: "2026-09-01".into(),
-            champion_id: "alpha".into(),
-            participant_ids: clubs,
-            standings: vec![winner, StandingEntry::new("beta".into())],
-            fixtures: vec![],
-            groups: vec![],
-            knockout_rounds: vec![],
-        });
+        let mut game = support::renewed_league();
         game.board.mandates.push(SeasonMandate {
             club_id: "alpha".into(),
             competition_id: "division".into(),
