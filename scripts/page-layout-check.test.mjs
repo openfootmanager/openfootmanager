@@ -233,10 +233,11 @@ describe("page layout check", () => {
   });
 
   /**
-   * Given the cases, then the lists whose cards draw on the shared card shell are measured in their
-   * cards view too, at the desktop and the minimum window: Players, Squad, and now Teams.
+   * Given the lists that use the shared player or team cards
+   * When the layout cases are collected
+   * Then each list is measured in card view at the desktop and minimum window sizes.
    */
-  it("measures the card views of Players, Squad and Teams", () => {
+  it("measures the card views of Players, Squad, Teams and Youth", () => {
     const cards = CASES.filter((c) => c.view === "cards").map(
       (c) => `${c.page} ${c.width}×${c.height}`,
     );
@@ -248,6 +249,8 @@ describe("page layout check", () => {
         "squad 960×640",
         "teams 1280×800",
         "teams 960×640",
+        "youth 1280×800",
+        "youth 960×640",
       ].sort(),
     );
   });

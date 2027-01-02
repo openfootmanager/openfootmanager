@@ -29,6 +29,7 @@ const WINDOWS = [
 const PAGES = [
   "home",
   "squad",
+  "youth",
   "players",
   "teams",
   "managers",
@@ -59,7 +60,7 @@ const PROFILES = [
  * lets its contents out stretches the page, as the cards' screen-reader text did before the card
  * was positioned.
  */
-const CARD_VIEWS = ["players", "squad", "teams"];
+const CARD_VIEWS = ["players", "squad", "teams", "youth"];
 const CARD_WINDOWS = WINDOWS.filter((window) => window.scale === "normal" && window.lang === "en");
 
 /**

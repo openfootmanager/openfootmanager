@@ -10,6 +10,7 @@ export function readHarnessLanguage(search: string): SupportedLanguageCode {
 export const HARNESS_PAGES = {
   home: "Home",
   squad: "Squad",
+  youth: "Youth",
   players: "Players",
   teams: "Teams",
   managers: "Managers",
