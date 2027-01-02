@@ -50,6 +50,7 @@
 use crate::ai_math::mean_u8;
 use crate::game::Game;
 use crate::stable_hash::stable_hash;
+use domain::date::Day;
 use domain::league::FixtureStatus;
 use domain::player::{Player, Position};
 use domain::team::{
@@ -210,6 +211,13 @@ pub(crate) fn in_turn<T: Ord>(game: &Game, mut clubs: Vec<T>, stream: &str) -> V
 
 pub(crate) fn review_weekday(team_id: &str) -> u32 {
     (stable_hash(team_id.as_bytes(), REVIEW_SEED) % REVIEW_CYCLE_DAYS) as u32
+}
+
+/// The latest day, `day` or one of the six before it, on which this club's weekly review falls.
+pub(crate) fn last_review_by(team_id: &str, day: Day) -> Day {
+    let cycle = REVIEW_CYCLE_DAYS as u32;
+    let days_since = (day.weekday_from_monday() + cycle - review_weekday(team_id)) % cycle;
+    day.add_days(-i64::from(days_since))
 }
 
 // --- What the manager looks at ---------------------------------------------

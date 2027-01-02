@@ -34,6 +34,7 @@ fn entry_naming(db_filename: &str) -> SaveEntry {
         name: "Fixture Career".to_string(),
         manager_name: "Fixture Manager".to_string(),
         team_name: String::new(),
+        names_known: false,
         db_filename: db_filename.to_string(),
         checksum: String::new(),
         created_at: LATER.to_string(),

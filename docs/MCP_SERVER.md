@@ -116,7 +116,10 @@ in `docs/ARCHITECTURE.md`.
 
 97 tools are available across 15 categories. Use the built-in `help_list_categories` and `help_find_tool` tools to discover tools at runtime.
 
-> **Adding a new tool?** Follow the checklist in `src-tauri/src/mcp_server/tools.rs` at `tool_catalog()`: register the route, add to the catalog, add the implementation, emit `game-state-changed` if it mutates state, update competition-mode disabled list if needed, update this document, and add the tool to the E2E client in `src-tauri/crates/mcp-e2e/src/tools.rs`.
+> **Adding a new tool?** Follow the [checklist at `tool_catalog()`](../src-tauri/src/mcp_server/tools/mod.rs).
+> Put the implementation in `tools_impl/<area>.rs` and the route, schema and help entry in
+> `tools/<area>.rs`. Emit `game-state-changed` for writes. Check competition restrictions,
+> update the tables and counts here, and add the tool to the [end-to-end client](../src-tauri/crates/mcp-e2e/src/tools.rs).
 
 ### Results
 
@@ -265,7 +268,7 @@ Most of these are **disabled in competition mode** — agents use `--mcp-auto-st
 | `game_save` | Persist the current game |
 | `game_exit` | Auto-save and return to menu |
 | `game_export_world` | Export the world data to JSON (saved in app data directory with auto-generated filename) |
-| `game_list_saves` | List all saved games with manager name and date |
+| `game_list_saves` | List all saved games with manager name, last-played date, and in-game progress |
 | `game_delete_save` | Permanently delete a saved game and the copies kept from before it was upgraded |
 | `game_list_world_databases` | List available world databases (built-in random + user JSON files) |
 | `game_is_finished` | Check if the current game/season is finished: `manager_fired`, `all_fixtures_completed`, `in_progress`, `other_divisions_still_playing` or `no_league_yet`, read the same way as `season_check_complete` |
@@ -551,7 +554,13 @@ src-tauri/src/mcp_server/
 ├── transport.rs     # Which HTTP requests the server takes, and how it stops
 ├── context.rs       # McpContext (shared state holder)
 ├── server.rs        # OfmMcpHandler (ServerHandler trait impl)
-├── tools.rs         # ToolRouter builder with macro-based registration
+├── tools/           # One file per area, matching tools_impl below
+│   ├── mod.rs       # Route order, disabled tools and help catalog order
+│   ├── registrar.rs # Shared handlers for simple, ID and custom tools
+│   ├── params.rs    # Parameter readers and refusals
+│   ├── schema.rs    # Shared input schemas
+│   ├── tests.rs     # Checks across areas, documentation and the end-to-end client
+│   └── <area>.rs    # Routes, tool descriptions, local schemas and help entries
 ├── tools_impl/      # Tool implementations by category
 │   ├── mod.rs       # Module re-exports
 │   ├── helpers.rs   # Shared helpers (require_game, user_team, etc.)

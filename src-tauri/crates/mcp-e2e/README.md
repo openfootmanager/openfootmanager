@@ -57,4 +57,4 @@ naming the rebuild command: `cargo build --features mcp --bin openfootmanager` f
 `catalog_matches_the_live_server` compares it with the running server's `tools/list`, so a tool
 added, removed or given another parameter fails there by name until `tools.rs` is updated. The names
 alone are also compared on every PR, without a server, by
-`the_end_to_end_client_covers_every_routed_tool` in `src/mcp_server/tools.rs`.
+`the_end_to_end_client_covers_every_routed_tool` in `src/mcp_server/tools/tests.rs`.

@@ -301,6 +301,16 @@ pub fn counter_loan_offer(
             )?;
         }
     }
+    if evaluation.decision == LoanOfferDecision::CounterOffer
+        && crate::contract_wage_policy::is_a_computer_club_in_debt(game, borrower)
+    {
+        validate_loan_borrower_affordability(
+            game,
+            &borrower.id,
+            player,
+            evaluation.wage_contribution_pct,
+        )?;
+    }
     let today = game.clock.today().to_iso();
     record_counter(
         offer_mut(game, player_id, offer_id)?,
@@ -404,6 +414,25 @@ mod tests {
             "be.error.transfers.loanBorrowerCannotAffordWages?budget=10000"
         );
         assert_eq!(game_snapshot(&game), before);
+    }
+
+    /// Given a computer club whose bill an incoming loan takes to 104% of its budget
+    /// When the loan is accepted, by the club out of debt and by the club in debt
+    /// Then it is registered at the first and refused at the second
+    #[test]
+    fn a_borrower_in_debt_is_held_to_its_budget() {
+        let mut game = incoming_loan_game(48_000);
+        let mut in_debt = game.clone();
+        in_debt.teams[1].finance = -1;
+
+        respond_to_loan_offer(&mut game, PLAYER_ID, OFFER_ID, true).unwrap();
+        let refusal = respond_to_loan_offer(&mut in_debt, PLAYER_ID, OFFER_ID, true).unwrap_err();
+
+        assert_registered(&game, 50);
+        assert_eq!(
+            refusal,
+            "be.error.transfers.loanBorrowerCannotAffordWages?budget=48000"
+        );
     }
 
     /// Given an affordable original share but an unaffordable final counter share, when the AI accepts the counter in an open window, then the final terms are refused atomically.
@@ -515,6 +544,24 @@ mod tests {
             Some("2026-01-12")
         );
         assert!(game.players[0].active_loan.is_none());
+    }
+
+    /// Given a debtor able to pay 50% but not 70%,
+    /// when the manager asks for 75%, then the borrower cannot propose 70%.
+    #[test]
+    fn a_borrower_in_debt_cannot_counter_above_its_budget() {
+        let mut game = incoming_loan_game(60_000);
+        game.teams[1].finance = -1;
+        game.players[0].ovr = 60;
+        let before = game_snapshot(&game);
+
+        let refusal = accept_counter(&mut game).unwrap_err();
+
+        assert_eq!(
+            refusal,
+            "be.error.transfers.loanBorrowerCannotAffordWages?budget=60000"
+        );
+        assert_eq!(game_snapshot(&game), before);
     }
 
     /// Given an insolvent borrower and a counter outside its bargaining ceiling, when talks continue, then affordability does not prevent a nonregistered counterproposal.

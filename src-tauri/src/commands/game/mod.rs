@@ -1,6 +1,7 @@
 use log::info;
 use std::sync::Arc;
 use tauri::{ipc::Channel, Manager as TauriManager, State};
+use ts_rs::TS;
 
 use db::save_index::SaveEntry;
 use domain::date::Day;
@@ -336,13 +337,49 @@ pub(crate) fn select_team_internal(
     Ok((shown, save_id))
 }
 
+/// A save entry as the load-game list shows it: the indexed entry plus the
+/// in-game time progress read from the save's own database. `None` dates mean
+/// the save's database could not be read; the save still lists.
+#[derive(Debug, Clone, serde::Serialize, TS)]
+pub struct SaveEntryView {
+    #[serde(flatten)]
+    pub entry: SaveEntry,
+    /// The day the career has reached.
+    pub game_date: Option<String>,
+    /// Whole days since the career started: 0 on its opening day.
+    pub days_elapsed: Option<u32>,
+}
+
 #[tauri::command]
 pub async fn get_saves(
     sm_state: State<'_, Arc<SaveManagerState>>,
-) -> Result<Vec<SaveEntry>, String> {
+) -> Result<Vec<SaveEntryView>, String> {
     log::debug!("[cmd] get_saves");
     let mut sm = map_save_manager_lock_error(sm_state.0.lock())?;
-    sm.load_saves()
+    get_saves_internal(&mut sm)
+}
+
+/// The save list behind `get_saves`, shared with its tests: every indexed save,
+/// each with its in-game progress when the save's database is readable.
+pub(crate) fn get_saves_internal(
+    sm: &mut db::save_manager::SaveManager,
+) -> Result<Vec<SaveEntryView>, String> {
+    let saves = sm.load_saves()?;
+    Ok(saves
+        .into_iter()
+        .map(|entry| {
+            let progress = sm.save_progress(&entry.id);
+            SaveEntryView {
+                game_date: progress.as_ref().map(|p| p.game_date.clone()),
+                days_elapsed: progress.map(|p| p.days_elapsed),
+                // The screen needs the names, while only the index tracks the lookup.
+                entry: SaveEntry {
+                    names_known: false,
+                    ..entry
+                },
+            }
+        })
+        .collect())
 }
 
 /// By default keep returning every pending name. The menu can also ask which were read
@@ -487,6 +524,29 @@ pub(crate) mod testkit;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod save_list_tests {
+    /// Given a save whose names are recorded in the index
+    /// When the list is sent to the screen
+    /// Then the screen receives the names without the index flag.
+    #[test]
+    fn only_the_index_records_whether_names_are_known() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = db::save_manager::SaveManager::init(dir.path()).unwrap();
+        saves
+            .create_save(&super::testkit::make_bootstrap_test_game(), "Career A")
+            .unwrap();
+
+        let views = super::get_saves_internal(&mut saves).unwrap();
+        let view = serde_json::to_value(&views[0]).unwrap();
+        let index = serde_json::to_value(&saves.list_saves()[0]).unwrap();
+        assert_eq!(index["names_known"], true);
+        assert!(view.get("names_known").is_none());
+        assert_eq!(view["manager_name"], index["manager_name"]);
+        assert_eq!(view["team_name"], index["team_name"]);
+    }
+}
 
 #[cfg(test)]
 mod load_tests;

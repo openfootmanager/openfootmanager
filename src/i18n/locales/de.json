@@ -10,6 +10,7 @@
     "exitGame": "Spiel beenden",
     "noSaves": "Keine gespeicherten Spiele gefunden.",
     "loadingSaves": "Lade Spielstände...",
+    "saveProgress": "Tag {{days}}",
     "deleteConfirm": "<strong>{{name}}</strong> löschen?",
     "deleteKeptToo": "Auch die vor einer Aktualisierung aufbewahrten Kopien davon werden gelöscht ({{size}}).",
     "deleteKeptTooUnknown": "Falls es vor einer Aktualisierung aufbewahrte Kopien davon gibt, werden auch sie gelöscht.",
@@ -4316,9 +4317,14 @@
         "repeatedNamePool": "Der Namenspool für {{country}} wurde bereits in {{first}} angegeben; der Pool dieser Datei ersetzt ihn. Behalte nur einen oder ordne sie verschiedenen Ländern zu.",
         "patchClubRefsUnverified": "Dieser Patch nennt Vereine, die er nicht definiert. Allein kann er die Vereine seiner Basisdatenbank nicht von Fehlern unterscheiden, daher wurden sie hier nicht geprüft. Das Spiel prüft sie, wenn der Patch auf seine Basis gestapelt wird.",
         "namePoolIncomplete": "Der Namenspool für {{country}} hat Vornamen, aber keine Nachnamen, oder Nachnamen, aber keine Vornamen, und wird daher nicht verwendet: Spieler aus {{country}} erhalten die Namen des Spiels. Gib ihm beides.",
+        "unusedAsset": "Die Datei {{asset}} wird von keinem Verein, Spieler, Wettbewerb oder dem Paket selbst verwendet, aber pack wird sie trotzdem mitgeben. Lösche sie, oder verweise von irgendwoher auf sie.",
+        "assetScanIncomplete": "Nicht alle Dateien unter {{asset}} konnten aufgelistet werden, daher werden möglicherweise nicht alle ungenutzten Dateien gemeldet.",
         "fieldOutsideItems": "Das Spiel ignoriert „{{field}}“ außerhalb von „items“. Gehört das Feld zu einem Eintrag, verschiebe es in diesen Eintrag.",
         "unknownField": "Das Spiel kennt das Feld „{{field}}“ nicht und ignoriert es. Korrigiere den Namen oder entferne das Feld. Betroffene Einträge: {{entities}}.",
-        "unknownFieldSuggestion": "Das Spiel kennt das Feld „{{field}}“ nicht und ignoriert es. Meintest du „{{suggestion}}“? Betroffene Einträge: {{entities}}."
+        "unknownFieldSuggestion": "Das Spiel kennt das Feld „{{field}}“ nicht und ignoriert es. Meintest du „{{suggestion}}“? Betroffene Einträge: {{entities}}.",
+        "unknownPackageType": "Das Spiel kennt den Pakettyp „{{value}}“ nicht und behandelt dieses Paket daher möglicherweise anders, als du es vorgesehen hast. Zulässige Werte: {{accepted}}.",
+        "unknownValue": "Das Spiel kennt den Wert „{{value}}“ im Feld „{{field}}“ von „{{id}}“ nicht und verwendet „{{used}}“. Zulässige Werte: {{accepted}}.",
+        "unknownValueGroup": "Das Spiel kennt den Wert „{{value}}“ im Feld „{{field}}“ nicht und verwendet „{{used}}“. Zulässige Werte: {{accepted}}. Betroffene Einträge: {{entities}}."
       }
     }
   },

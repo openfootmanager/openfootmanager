@@ -322,7 +322,7 @@ pub(crate) fn hold_put_off_reviews(game: &mut Game, current_date: Day, at: RunAt
     retire_players(game, &retiring, current_date, season, at);
     // The yearly run has already turned its own retirees into coaches and scouts.
     crate::end_of_season::offer_the_days_retirees(game);
-    crate::squad_planning::plan_squads_after_departures(game, &clubs_left);
+    crate::squad_planning::plan_squads_after_departures(game, &clubs_left, at);
 }
 
 /// The players in a squad for World Cup finals with matches still to come. Whoever decides who leaves

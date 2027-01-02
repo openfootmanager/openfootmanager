@@ -20,8 +20,8 @@ pub(super) fn maybe_foul<R: Rng>(
     ctx: &mut MatchContext,
     minute: u8,
     fouling_side: Side,
-    fouled_snap: &PlayerSnap,
-    fouler_snap: &PlayerSnap,
+    fouled_snap: &PlayerSnap<'_>,
+    fouler_snap: &PlayerSnap<'_>,
     zone: Zone,
     rng: &mut R,
     tactics_mod: f64,
@@ -37,15 +37,15 @@ pub(super) fn maybe_foul<R: Rng>(
 
     ctx.emit(
         MatchEvent::new(minute, EventType::Foul, fouling_side, zone)
-            .with_player(&fouler_snap.id)
-            .with_secondary(&fouled_snap.id),
+            .with_player(fouler_snap.id)
+            .with_secondary(fouled_snap.id),
     );
 
     let att_side = fouling_side.opposite();
 
     ctx.emit(MatchEvent::new(minute, EventType::FreeKick, att_side, zone));
 
-    maybe_card(ctx, minute, fouling_side, &fouler_snap.id, zone, rng);
+    maybe_card(ctx, minute, fouling_side, fouler_snap.id, zone, rng);
 
     let hurt = hurt_in_a_foul(
         ctx.config.injury_probability,
@@ -126,12 +126,12 @@ pub(super) fn resolve_penalty<R: Rng>(
 
     if rng.random_range(0.0..1.0f64) < conversion {
         ctx.emit(
-            MatchEvent::new(minute, EventType::PenaltyGoal, att_side, zone).with_player(&taker.id),
+            MatchEvent::new(minute, EventType::PenaltyGoal, att_side, zone).with_player(taker.id),
         );
         ctx.add_goal(att_side);
     } else {
         ctx.emit(
-            MatchEvent::new(minute, EventType::PenaltyMiss, att_side, zone).with_player(&taker.id),
+            MatchEvent::new(minute, EventType::PenaltyMiss, att_side, zone).with_player(taker.id),
         );
     }
 }

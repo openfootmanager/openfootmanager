@@ -180,6 +180,10 @@ pub fn process_national_team_fixtures_due(game: &mut Game, today: &str) -> usize
         })
         .collect();
 
+    if due.is_empty() {
+        return 0;
+    }
+    let squads = NationalSquads::new(&game.players, &game.national_teams);
     let mut simulated = 0;
     for (team_index, fixture_index) in due {
         let (home_id, away_id) = {
@@ -191,22 +195,17 @@ pub fn process_national_team_fixtures_due(game: &mut Game, today: &str) -> usize
         // hand each fixture whatever the ones before it left, and the order they come in is the
         // order of `game.national_teams`, which a save reloads by name.
         let mut rng = game.rng_for(&format!("national-match/{home_id}/{away_id}"), today);
-        let (home_goals, away_goals, home_scorers, away_scorers) =
-            play_national_match(game, &home_id, &away_id, &mut rng);
-
+        let result = play_squads(
+            &mut game.players,
+            squads.get(&home_id),
+            squads.get(&away_id),
+            false,
+            &mut rng,
+        );
+        let (home_goals, away_goals) = (result.home_goals, result.away_goals);
         let fixture = &mut game.national_teams[team_index].fixtures[fixture_index];
         fixture.status = FixtureStatus::Completed;
-        fixture.result = Some(MatchResult {
-            home_goals,
-            away_goals,
-            home_scorers,
-            away_scorers,
-            report: None,
-            home_penalties: None,
-            away_penalties: None,
-            expected_points: None,
-            unplayed: None,
-        });
+        fixture.result = Some(result);
         game.world_history.apply_national_result(
             &crate::world_cup::nation_code_of_national_team(&home_id),
             &crate::world_cup::nation_code_of_national_team(&away_id),
@@ -230,52 +229,70 @@ pub fn play_national_match(
 ) -> (u8, u8, Vec<GoalEvent>, Vec<GoalEvent>) {
     let (home_squad, away_squad) =
         squad_positions_of(game, home_national_team_id, away_national_team_id);
-    let home_xi = match_day_xi(&game.players, &home_squad);
-    let away_xi = match_day_xi(&game.players, &away_squad);
-    let home_strength = xi_strength(&game.players, &home_xi);
-    let away_strength = xi_strength(&game.players, &away_xi);
-    let (home_goals, away_goals) = simulate_scoreline(home_strength, away_strength, rng);
-
-    let home_scorers = simulate_goal_scorers(&game.players, &home_squad, home_goals, rng);
-    let away_scorers = simulate_goal_scorers(&game.players, &away_squad, away_goals, rng);
-
-    apply_carry_back(&mut game.players, &home_xi, home_goals, away_goals, rng);
-    apply_carry_back(&mut game.players, &away_xi, away_goals, home_goals, rng);
-    (home_goals, away_goals, home_scorers, away_scorers)
+    let result = play_squads(&mut game.players, &home_squad, &away_squad, false, rng);
+    (
+        result.home_goals,
+        result.away_goals,
+        result.home_scorers,
+        result.away_scorers,
+    )
 }
 
-pub(crate) fn squad_ids_for(game: &Game, national_team_id: &str) -> Vec<String> {
-    game.national_teams
+/// Each match picks its XI from live player data, but squad changes during the
+/// pass would go unseen. Keep squads fixed and leave players in place until the
+/// pass ends so these positions still identify the same players.
+pub(crate) struct NationalSquads(HashMap<String, Vec<usize>>);
+
+impl NationalSquads {
+    pub(crate) fn new(players: &[Player], teams: &[NationalTeam]) -> Self {
+        let positions = player_positions(players);
+        let mut squads = HashMap::with_capacity(teams.len());
+        for team in teams {
+            // The first entry wins, just as in the single-match lookup.
+            squads
+                .entry(team.id.clone())
+                .or_insert_with(|| positions_in(team, &positions));
+        }
+        Self(squads)
+    }
+
+    pub(crate) fn get(&self, nation: &str) -> &[usize] {
+        self.0.get(nation).map_or(&[][..], Vec::as_slice)
+    }
+}
+
+fn player_positions(players: &[Player]) -> HashMap<&str, usize> {
+    players
         .iter()
-        .find(|team| team.id == national_team_id)
-        .map(|team| team.squad_player_ids.clone())
-        .unwrap_or_default()
+        .enumerate()
+        .map(|(index, player)| (player.id.as_str(), index))
+        .collect()
 }
 
-/// Where each of the two nations' squad players sits in `game.players`, in squad order. One
-/// id-to-index map serves both squads, so a match finds its players with a single pass over the
-/// world instead of one scan per player; ids with no player are skipped.
+fn positions_in(team: &NationalTeam, positions: &HashMap<&str, usize>) -> Vec<usize> {
+    let mut squad = Vec::with_capacity(team.squad_player_ids.len());
+    for id in &team.squad_player_ids {
+        if let Some(&position) = positions.get(id.as_str()) {
+            squad.push(position);
+        }
+    }
+    squad
+}
+
 fn squad_positions_of(
     game: &Game,
     home_national_team_id: &str,
     away_national_team_id: &str,
 ) -> (Vec<usize>, Vec<usize>) {
-    let position_of: HashMap<&str, usize> = game
-        .players
-        .iter()
-        .enumerate()
-        .map(|(position, player)| (player.id.as_str(), position))
-        .collect();
-    let positions_in = |national_team_id: &str| -> Vec<usize> {
-        squad_ids_for(game, national_team_id)
+    let positions = player_positions(&game.players);
+    let squad = |id: &str| {
+        game.national_teams
             .iter()
-            .filter_map(|id| position_of.get(id.as_str()).copied())
-            .collect()
+            .find(|team| team.id == id)
+            .map(|team| positions_in(team, &positions))
+            .unwrap_or_default()
     };
-    (
-        positions_in(home_national_team_id),
-        positions_in(away_national_team_id),
-    )
+    (squad(home_national_team_id), squad(away_national_team_id))
 }
 
 /// The XI a squad fields ([`strength::fielded_eleven`]), as positions in `players`.
@@ -367,37 +384,56 @@ pub fn play_national_knockout_match(
 ) {
     let (home_squad, away_squad) =
         squad_positions_of(game, home_national_team_id, away_national_team_id);
-    let home_xi = match_day_xi(&game.players, &home_squad);
-    let away_xi = match_day_xi(&game.players, &away_squad);
-    let home_strength = xi_strength(&game.players, &home_xi);
-    let away_strength = xi_strength(&game.players, &away_xi);
+    let result = play_squads(&mut game.players, &home_squad, &away_squad, true, rng);
+    (
+        result.home_goals,
+        result.away_goals,
+        result.home_scorers,
+        result.away_scorers,
+        result.home_penalties,
+        result.away_penalties,
+    )
+}
+
+pub(crate) fn play_squads(
+    players: &mut [Player],
+    home_squad: &[usize],
+    away_squad: &[usize],
+    knockout: bool,
+    rng: &mut impl Rng,
+) -> MatchResult {
+    let home_xi = match_day_xi(players, home_squad);
+    let away_xi = match_day_xi(players, away_squad);
+    let home_strength = xi_strength(players, &home_xi);
+    let away_strength = xi_strength(players, &away_xi);
 
     let (mut home_goals, mut away_goals) = simulate_scoreline(home_strength, away_strength, rng);
-    if home_goals == away_goals {
+    if knockout && home_goals == away_goals {
         let (extra_home, extra_away) = simulate_extra_time(home_strength, away_strength, rng);
         home_goals = home_goals.saturating_add(extra_home);
         away_goals = away_goals.saturating_add(extra_away);
     }
-    let (home_penalties, away_penalties) = if home_goals == away_goals {
+    let (home_penalties, away_penalties) = if knockout && home_goals == away_goals {
         let (home, away) = simulate_shootout(home_strength, away_strength, rng);
         (Some(home), Some(away))
     } else {
         (None, None)
     };
 
-    let home_scorers = simulate_goal_scorers(&game.players, &home_squad, home_goals, rng);
-    let away_scorers = simulate_goal_scorers(&game.players, &away_squad, away_goals, rng);
+    let home_scorers = simulate_goal_scorers(players, home_squad, home_goals, rng);
+    let away_scorers = simulate_goal_scorers(players, away_squad, away_goals, rng);
 
-    apply_carry_back(&mut game.players, &home_xi, home_goals, away_goals, rng);
-    apply_carry_back(&mut game.players, &away_xi, away_goals, home_goals, rng);
-    (
+    apply_carry_back(players, &home_xi, home_goals, away_goals, rng);
+    apply_carry_back(players, &away_xi, away_goals, home_goals, rng);
+    MatchResult {
         home_goals,
         away_goals,
         home_scorers,
         away_scorers,
         home_penalties,
         away_penalties,
-    )
+        ..Default::default()
+    }
 }
 
 /// Distribute `goal_count` goals among squad players, weighted by OVR.

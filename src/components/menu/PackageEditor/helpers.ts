@@ -14,7 +14,7 @@ import type {
   WorldMetaDef,
 } from "./types";
 
-import { PLAY_STYLES, RATING_MIN, RATING_MAX } from "../../../store/generated/PackageRules";
+import { RATING_MIN, RATING_MAX } from "../../../store/generated/PackageRules";
 export {
   PLAY_STYLES,
   POSITIONS,
@@ -27,16 +27,20 @@ export {
   PACKAGE_TYPES,
 } from "../../../store/generated/PackageRules";
 /**
- * Coerce a stored play style to one the engine and the editor both know.
- *
- * The editor used to offer "Pressing", which was never a `PlayStyle` variant —
- * the generator silently read it as Balanced. Packages authored then still
- * carry it, and binding a value the select does not list leaves the control
- * blank and writes the invalid value straight back on save.
+ * A picker's choices, plus what the package says when that is none of them: the author then sees
+ * their own text, which is kept until they pick another.
  */
-export function normalizePlayStyle(value: string | null | undefined): string {
-  const trimmed = (value ?? "").trim();
-  return PLAY_STYLES.some((style) => style === trimmed) ? trimmed : "Balanced";
+export function choicesIncludingWritten(
+  choices: readonly string[],
+  written: string,
+): readonly string[] {
+  return choices.includes(written) ? choices : [...choices, written];
+}
+
+/** The label for a value, or what the package says when it has none. A name every object inherits,
+ * such as `constructor`, is no label. */
+export function labelOrWritten(labels: Record<string, string>, written: string): string {
+  return Object.keys(labels).includes(written) ? labels[written] : written;
 }
 
 // Position badge colours live in src/lib/positionColors.ts, shared with the

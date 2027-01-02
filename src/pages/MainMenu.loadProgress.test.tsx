@@ -7,6 +7,7 @@ import { i18nReady } from "../i18n";
 import en from "../i18n/locales/en.json";
 import { showError } from "../lib/errorDialog";
 import type { MissedDaysProgress } from "../store/generated/MissedDaysProgress";
+import type { SaveEntryView } from "../store/generated/SaveEntryView";
 import type { FakeChannel } from "../test-utils/tauriChannel";
 import MainMenu from "./MainMenu";
 
@@ -39,7 +40,7 @@ vi.mock("../components/menu/StartupPrompts", () => ({ StartupPrompts: () => null
 // It needs the app's theme provider, and has no part in this.
 vi.mock("../components/ui/ThemeToggle", () => ({ ThemeToggle: () => null }));
 
-const SAVE = {
+const SAVE: SaveEntryView = {
   id: "save-1",
   name: "Old Save",
   manager_name: "Jane Doe",
@@ -48,6 +49,8 @@ const SAVE = {
   checksum: "abc",
   created_at: "2026-08-01T00:00:00Z",
   last_played_at: "2026-08-02T00:00:00Z",
+  game_date: "2026-08-15T00:00:00+00:00",
+  days_elapsed: 45,
 };
 
 /**

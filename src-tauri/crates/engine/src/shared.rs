@@ -7,14 +7,12 @@ use crate::types::{
     TacticsConfig, TacticsPitchWidth, Tempo, Zone,
 };
 
-// ---------------------------------------------------------------------------
-// PlayerSnap — lightweight snapshot of a player to avoid borrow conflicts
-// ---------------------------------------------------------------------------
-
+/// An action borrows the player's id and traits from the teamsheet. The line
+/// he was picked for can change his familiarity and whether he stands in goal.
 #[derive(Clone)]
 #[allow(dead_code)]
-pub(crate) struct PlayerSnap {
-    pub id: String,
+pub(crate) struct PlayerSnap<'a> {
+    pub id: &'a str,
     is_stand_in: bool,
     pub pace: u8,
     pub stamina: u8,
@@ -35,7 +33,7 @@ pub(crate) struct PlayerSnap {
     pub handling: u8,
     pub reflexes: u8,
     pub aerial: u8,
-    pub traits: Vec<String>,
+    pub traits: &'a [String],
     pub role: PlayerRole,
     pub injury_risk: f64,
     /// The factor on this player's match rating for the line he was picked from.
@@ -44,7 +42,7 @@ pub(crate) struct PlayerSnap {
     pub morale_factor: f64,
 }
 
-impl PlayerSnap {
+impl<'a> PlayerSnap<'a> {
     /// Nobody — every attribute at zero and no id.
     ///
     /// A side with no players cannot play, and `simulate` refuses such a match
@@ -54,7 +52,7 @@ impl PlayerSnap {
     /// panic in a Tauri command is a window that stops responding.
     pub fn nobody() -> Self {
         Self {
-            id: String::new(),
+            id: "",
             is_stand_in: false,
             pace: 0,
             stamina: 0,
@@ -75,7 +73,7 @@ impl PlayerSnap {
             handling: 0,
             reflexes: 0,
             aerial: 0,
-            traits: Vec::new(),
+            traits: &[],
             role: PlayerRole::Standard,
             injury_risk: 1.0,
             familiarity: 1.0,
@@ -83,9 +81,9 @@ impl PlayerSnap {
         }
     }
 
-    pub fn from(p: &PlayerData) -> Self {
+    pub fn from(p: &'a PlayerData) -> Self {
         Self {
-            id: p.id.clone(),
+            id: &p.id,
             is_stand_in: false,
             pace: p.pace,
             stamina: p.stamina,
@@ -106,7 +104,7 @@ impl PlayerSnap {
             handling: p.handling,
             reflexes: p.reflexes,
             aerial: p.aerial,
-            traits: p.traits.clone(),
+            traits: &p.traits,
             role: p.role,
             injury_risk: p.injury_risk,
             familiarity: p.familiarity_factor(),
@@ -117,7 +115,7 @@ impl PlayerSnap {
     /// `p` picked to play in `line`, at his factor there. Picked from his own line this is
     /// `from`; picked from another (an outfielder in goal, a midfielder up front because no
     /// forward is left), he keeps his own attributes but plays out of position.
-    pub(crate) fn playing_in(p: &PlayerData, line: Position) -> Self {
+    pub(crate) fn playing_in(p: &'a PlayerData, line: Position) -> Self {
         Self {
             is_stand_in: line == Position::Goalkeeper && p.position != line,
             familiarity: p.familiarity_in(line),
@@ -126,7 +124,7 @@ impl PlayerSnap {
     }
 
     /// `p`, an outfielder who was put in goal and keeps it.
-    pub(crate) fn standing_in(p: &PlayerData) -> Self {
+    pub(crate) fn standing_in(p: &'a PlayerData) -> Self {
         Self {
             is_stand_in: true,
             ..Self::from(p)
@@ -152,8 +150,8 @@ impl PlayerSnap {
 pub(crate) fn saved_shot(
     minute: u8,
     attacking_side: Side,
-    shooter: &PlayerSnap,
-    keeper: &PlayerSnap,
+    shooter: &PlayerSnap<'_>,
+    keeper: &PlayerSnap<'_>,
 ) -> MatchEvent {
     let event = MatchEvent::new(
         minute,
@@ -161,9 +159,9 @@ pub(crate) fn saved_shot(
         attacking_side,
         Zone::attacking_box(attacking_side),
     )
-    .with_player(&shooter.id);
+    .with_player(shooter.id);
     if keeper.is_stand_in {
-        event.with_secondary(&keeper.id)
+        event.with_secondary(keeper.id)
     } else {
         event
     }
@@ -192,12 +190,12 @@ pub(crate) enum TraitContext {
 /// came up empty — which is an index out of bounds on a club with no players.
 /// That panic unwound out of the engine, through the day loop, and out of the
 /// Tauri command running it, which then never returned a response at all.
-pub(crate) fn snap_from_squad<R: Rng>(
-    players: &[PlayerData],
+pub(crate) fn snap_from_squad<'a, R: Rng>(
+    players: &'a [PlayerData],
     off_the_pitch: &std::collections::HashSet<String>,
     preferred: Position,
     rng: &mut R,
-) -> Option<PlayerSnap> {
+) -> Option<PlayerSnap<'a>> {
     if let Some(picked) = draw_available(players, off_the_pitch, preferred, None, rng) {
         return Some(PlayerSnap::playing_in(picked, preferred));
     }
@@ -216,30 +214,31 @@ fn draw_available<'a, R: Rng>(
     excluded: Option<&str>,
     rng: &mut R,
 ) -> Option<&'a PlayerData> {
-    let available: Vec<&PlayerData> = players
-        .iter()
-        .filter(|player| {
-            !off_the_pitch.contains(&player.id) && excluded != Some(player.id.as_str())
-        })
-        .collect();
-    let in_line: Vec<&PlayerData> = available
+    let available = |player: &&PlayerData| {
+        !off_the_pitch.contains(&player.id) && excluded != Some(player.id.as_str())
+    };
+    let in_line = players
         .iter()
         .filter(|player| player.position == preferred)
-        .copied()
-        .collect();
-    // Even a pool of one consumes a draw. Keep it so the next roll in a seeded
-    // match stays the same for shots and penalties in both engines.
-    let pool = if !in_line.is_empty() {
-        in_line
-    } else if preferred == Position::Goalkeeper {
-        vec![goalkeeper_in_goal(players, off_the_pitch)?]
-    } else {
-        available
-    };
-    if pool.is_empty() {
+        .filter(available);
+    if let Some(player) = draw_uniform(in_line, rng) {
+        return Some(player);
+    }
+    if preferred == Position::Goalkeeper {
+        let keeper = goalkeeper_in_goal(players, off_the_pitch)?;
+        return draw_uniform(std::iter::once(keeper), rng);
+    }
+    draw_uniform(players.iter().filter(available), rng)
+}
+
+// Even a pool of one consumes a draw. Counting first keeps the same range and
+// the same teamsheet order without storing the eligible players.
+fn draw_uniform<T, R: Rng>(mut pool: impl Iterator<Item = T> + Clone, rng: &mut R) -> Option<T> {
+    let count = pool.clone().count();
+    if count == 0 {
         return None;
     }
-    Some(pool[rng.random_range(0..pool.len())])
+    pool.nth(rng.random_range(0..count))
 }
 
 /// Who stands in goal: the goalkeeper, or with none left on the pitch the first player who is.
@@ -256,12 +255,12 @@ pub(crate) fn goalkeeper_in_goal<'a>(
 
 /// A stand-in still has his outfield position on the teamsheet. Leave him out
 /// both when finding the first available line and when drawing from it.
-pub(crate) fn pick_penalty_taker<R: Rng>(
-    players: &[PlayerData],
+pub(crate) fn pick_penalty_taker<'a, R: Rng>(
+    players: &'a [PlayerData],
     off_the_pitch: &std::collections::HashSet<String>,
     lines: &[Position],
     rng: &mut R,
-) -> PlayerSnap {
+) -> PlayerSnap<'a> {
     let stand_in = goalkeeper_in_goal(players, off_the_pitch)
         .filter(|player| player.position != Position::Goalkeeper);
     let excluded = stand_in.map(|player| player.id.as_str());
@@ -320,21 +319,18 @@ fn shot_weight(line: Position) -> f64 {
 /// Who takes a shot that is not a penalty: any outfield player still on the pitch, by
 /// `shot_weight`, in the line he plays, except one who has gone in goal. With nobody else left it
 /// falls back as `snap_from_squad` does.
-pub(crate) fn pick_shooter<R: Rng>(
-    players: &[PlayerData],
+pub(crate) fn pick_shooter<'a, R: Rng>(
+    players: &'a [PlayerData],
     off_the_pitch: &std::collections::HashSet<String>,
     rng: &mut R,
-) -> Option<PlayerSnap> {
+) -> Option<PlayerSnap<'a>> {
     let in_goal = goalkeeper_in_goal(players, off_the_pitch).map(|player| player.id.as_str());
-    let shooters: Vec<&PlayerData> = players
-        .iter()
-        .filter(|player| {
-            !off_the_pitch.contains(&player.id)
-                && in_goal != Some(player.id.as_str())
-                && shot_weight(player.position) > 0.0
-        })
-        .collect();
-    match draw_by_weight(&shooters, |player| shot_weight(player.position), rng) {
+    let shooters = players.iter().filter(|player| {
+        !off_the_pitch.contains(&player.id)
+            && in_goal != Some(player.id.as_str())
+            && shot_weight(player.position) > 0.0
+    });
+    match draw_by_weight(shooters, |player| shot_weight(player.position), rng) {
         Some(picked) => Some(PlayerSnap::playing_in(picked, picked.position)),
         None => snap_from_squad(players, off_the_pitch, Position::Forward, rng),
     }
@@ -342,21 +338,26 @@ pub(crate) fn pick_shooter<R: Rng>(
 
 /// One of `pool`, each as likely as his `weight`, which must be above zero. `None` from an empty
 /// pool, without a draw.
-fn draw_by_weight<'a, T, R: Rng>(
-    pool: &'a [T],
+fn draw_by_weight<T, R: Rng>(
+    pool: impl Iterator<Item = T> + Clone,
     weight: impl Fn(&T) -> f64,
     rng: &mut R,
-) -> Option<&'a T> {
-    let last = pool.last()?;
-    let total: f64 = pool.iter().map(&weight).sum();
+) -> Option<T> {
+    let total: f64 = pool.clone().map(|item| weight(&item)).sum();
+    if total == 0.0 {
+        return None;
+    }
     let mut left = rng.random_range(0.0..total);
-    pool.iter()
-        .find(|&item| {
-            left -= weight(item);
-            left < 0.0
-        })
-        // Rounding can leave a sliver of `left` after the last weight.
-        .or(Some(last))
+    let mut last = None;
+    for item in pool {
+        left -= weight(&item);
+        if left < 0.0 {
+            return Some(item);
+        }
+        last = Some(item);
+    }
+    // Rounding can leave a sliver of `left` after the last weight.
+    last
 }
 
 /// The chance that a player of the defending side fouls before a shot is taken. The outfield foul
@@ -405,26 +406,25 @@ fn injury_weight(line: Position) -> f64 {
 /// chance is `probability` times his own risk.
 pub(crate) fn hurt_in_a_foul<R: Rng>(
     probability: f64,
-    (fouled_side, fouled): (Side, &PlayerSnap),
+    (fouled_side, fouled): (Side, &PlayerSnap<'_>),
     home: &[PlayerData],
     away: &[PlayerData],
     off_the_pitch: &std::collections::HashSet<String>,
     rng: &mut R,
 ) -> Option<(Side, String)> {
     let (side, id, risk) = if rng.random_range(0.0..1.0f64) < FOULED_PLAYER_INJURY_SHARE {
-        (fouled_side, fouled.id.as_str(), fouled.injury_risk)
+        (fouled_side, fouled.id, fouled.injury_risk)
     } else {
-        let on_the_pitch: Vec<(Side, &PlayerData)> = [(Side::Home, home), (Side::Away, away)]
+        let on_the_pitch = [(Side::Home, home), (Side::Away, away)]
             .into_iter()
             .flat_map(|(side, players)| players.iter().map(move |player| (side, player)))
-            .filter(|(_, player)| !off_the_pitch.contains(&player.id))
-            .collect();
+            .filter(|(_, player)| !off_the_pitch.contains(&player.id));
         let (side, player) = draw_by_weight(
-            &on_the_pitch,
+            on_the_pitch,
             |(_, player)| injury_weight(player.position),
             rng,
         )?;
-        (*side, player.id.as_str(), player.injury_risk)
+        (side, player.id.as_str(), player.injury_risk)
     };
     (rng.random_range(0.0..1.0f64) < probability * risk).then(|| (side, id.to_string()))
 }
@@ -479,7 +479,7 @@ pub(crate) fn rating_factor(familiarity: f64, morale_factor: f64) -> f64 {
 
 /// Matching traits multiply the action's base value. The factor can fall below
 /// 1.0 because CoolHead reduces the chance of a foul.
-pub(crate) fn trait_bonus(snap: &PlayerSnap, context: TraitContext) -> f64 {
+pub(crate) fn trait_bonus(snap: &PlayerSnap<'_>, context: TraitContext) -> f64 {
     let mut bonus = 1.0;
     match context {
         TraitContext::Shooting => {
@@ -1267,6 +1267,33 @@ mod emergency_keeper_tests {
 }
 
 #[cfg(test)]
+mod picked_player_tests {
+    use super::snap_from_squad;
+    use crate::test_support::player;
+    use crate::types::Position;
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+    use std::collections::HashSet;
+
+    /// Given a goalkeeper with one trait,
+    /// When he is picked for an action,
+    /// Then he has that trait there, and no other.
+    #[test]
+    fn a_picked_player_keeps_his_traits() {
+        let mut keeper = player("keeper", Position::Goalkeeper);
+        keeper.traits = vec!["SafeHands".to_string()];
+        let side = [keeper];
+        let mut rng = StdRng::seed_from_u64(1);
+
+        let picked = snap_from_squad(&side, &HashSet::new(), Position::Goalkeeper, &mut rng)
+            .expect("the keeper is on the pitch");
+
+        assert!(picked.has_trait("SafeHands"));
+        assert!(!picked.has_trait("CatReflexes"));
+    }
+}
+
+#[cfg(test)]
 mod forward_press_factor_tests {
     use super::forward_press_factor;
     use crate::test_support::{player, same};
@@ -1380,7 +1407,7 @@ mod shot_pick_tests {
         let mut rng = StdRng::seed_from_u64(1);
         let shooters: HashSet<String> = (0..500)
             .filter_map(|_| pick_shooter(&squad, &off, &mut rng))
-            .map(|shooter| shooter.id)
+            .map(|shooter| shooter.id.to_owned())
             .collect();
         assert_eq!(
             shooters,
@@ -1397,7 +1424,7 @@ mod shot_pick_tests {
         let mut rng = StdRng::seed_from_u64(1);
         let shooter = pick_shooter(&squad, &off, &mut rng).expect("the keeper is left");
         assert_eq!(shooter.id, "keeper");
-        assert!(pick_assister(&squad, &off, &shooter.id, &mut rng).is_none());
+        assert!(pick_assister(&squad, &off, shooter.id, &mut rng).is_none());
     }
 
     /// Given a side whose keeper is sent off with nobody to replace him,
@@ -1409,7 +1436,7 @@ mod shot_pick_tests {
         let mut rng = StdRng::seed_from_u64(1);
         let shooters: HashSet<String> = (0..500)
             .filter_map(|_| pick_shooter(&squad, &off, &mut rng))
-            .map(|shooter| shooter.id)
+            .map(|shooter| shooter.id.to_owned())
             .collect();
         assert_eq!(
             shooters,
@@ -1455,7 +1482,7 @@ mod hurt_in_a_foul_tests {
     use rand::rngs::StdRng;
     use std::collections::{HashMap, HashSet};
 
-    fn snap(players: &[PlayerData], id: &str) -> PlayerSnap {
+    fn snap<'a>(players: &'a [PlayerData], id: &str) -> PlayerSnap<'a> {
         let player = players.iter().find(|player| player.id == id).unwrap();
         PlayerSnap::playing_in(player, player.position)
     }
@@ -1490,6 +1517,42 @@ mod hurt_in_a_foul_tests {
 
     fn on_the_first_midfielder(_: usize) -> String {
         "h_mid0".to_string()
+    }
+
+    /// Given one keeper on each side, when a foul causes an injury,
+    /// then the home keeper comes first in the draw and the next roll stays in step.
+    #[test]
+    fn the_injury_draw_visits_home_before_away() {
+        use rand::{Rng, RngExt};
+
+        let home = full_side("h");
+        let away = full_side("a");
+        let fouled = snap(&home.players, "h_gk");
+        let mut rng = StdRng::seed_from_u64(1843);
+        let mut rolls = StdRng::seed_from_u64(1843);
+        let mut saw_away = false;
+        for _ in 0..32 {
+            let expected = if rolls.random_range(0.0..1.0f64) < 0.21
+                || rolls.random_range(0.0..2.0f64) < 1.0
+            {
+                (Side::Home, "h_gk".to_string())
+            } else {
+                saw_away = true;
+                (Side::Away, "a_gk".to_string())
+            };
+            let _ = rolls.random_range(0.0..1.0f64);
+            let hurt = hurt_in_a_foul(
+                1.0,
+                (Side::Home, &fouled),
+                &home.players[..1],
+                &away.players[..1],
+                &HashSet::new(),
+                &mut rng,
+            );
+            assert_eq!(hurt, Some(expected));
+        }
+        assert!(saw_away);
+        assert_eq!(rng.next_u64(), rolls.next_u64());
     }
 
     /// Given fouls shared as the match shares them, 56% on midfielders and 44% on forwards,

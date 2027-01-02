@@ -1,9 +1,11 @@
+use domain::date::Moment;
 use domain::stats::StatsState;
 use log::info;
+use rusqlite::{Connection, OpenFlags};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use domain::player::{Player, Position};
 use ofm_core::game::Game;
@@ -22,6 +24,14 @@ use crate::save_index::{
 };
 use crate::save_index_manager::SaveIndexManager;
 use crate::save_load_error::SaveLoadError;
+
+/// A save's in-game time progress, read from that save's database: the date
+/// the game has reached and the whole days since the career started.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SaveProgress {
+    pub game_date: String,
+    pub days_elapsed: u32,
+}
 
 /// Manages save sessions: creating, loading, saving, deleting, and listing.
 pub struct SaveManager {
@@ -651,6 +661,40 @@ impl SaveManager {
         }
     }
 
+    /// A save's in-game time progress, read from its database. `None` when the
+    /// save is not indexed, its file is gone, or its meta row is unreadable: a
+    /// save that cannot be read for progress still lists, just without dates.
+    pub fn save_progress(&self, save_id: &str) -> Option<SaveProgress> {
+        // The listed file, which Load Game opens. A career in play can have come from another one.
+        let db_path = self.file_of(self.save_index.find(save_id)?).ok()?;
+        // SQLite puts files beside a save with a write-ahead log even to read it. The game never
+        // makes such a save; another program can.
+        if crate::save_copy::uses_write_ahead_log(&db_path) {
+            return None;
+        }
+        // Read-only: listing saves must never migrate or write a save file.
+        let conn = Connection::open_with_flags(&db_path, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+        // A save another window is writing is listed without its dates this once: the wait, five
+        // seconds unless told otherwise, would be for each such save with the saves locked.
+        conn.busy_timeout(Duration::ZERO).ok()?;
+        // Only the two date columns: a save written before a later game_meta migration
+        // (such as board_json) still lists its progress, and no future migration can hide it.
+        let (start_raw, game_date) = conn
+            .query_row(
+                "SELECT start_date, game_date FROM game_meta WHERE id = 'singleton'",
+                [],
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+            )
+            .ok()?;
+        let start = Moment::parse_rfc3339(&start_raw)?;
+        let current = Moment::parse_rfc3339(&game_date)?;
+        let days_elapsed = u32::try_from(current.whole_days_since(start)).unwrap_or(0);
+        Some(SaveProgress {
+            game_date,
+            days_elapsed,
+        })
+    }
+
     /// The folder this manager keeps its save files in.
     pub fn saves_dir(&self) -> &Path {
         &self.saves_dir
@@ -717,27 +761,11 @@ impl SaveManager {
             .save_index
             .list_saves()
             .iter()
-            .filter(|save| save.team_name.is_empty())
+            .filter(|save| !save.names_known && save.team_name.is_empty())
             .cloned()
             .collect();
         for save in missing {
-            // From a copy, as a rebuild reads it: opening the save itself migrates it, and the
-            // entries with no team name include every save this build refuses (#1640).
-            let Some((manager_name, team_name)) =
-                crate::save_index::names_read_without_writing(&self.saves_dir, &save.db_filename)
-            else {
-                continue;
-            };
-            let can_backfill_team = !team_name.is_empty();
-            let can_backfill_manager = save.manager_name.is_empty() && !manager_name.is_empty();
-            if !can_backfill_team && !can_backfill_manager {
-                continue;
-            }
-
-            if let Err(error) = self
-                .save_index
-                .backfill_names(&save, manager_name, team_name)
-            {
+            if let Err(error) = self.save_index.backfill_names(&save) {
                 log::warn!(
                     "[save_manager] failed to persist metadata backfill for save {}: {}",
                     save.id,
@@ -774,6 +802,7 @@ impl SaveManager {
             name: save_name.to_string(),
             manager_name,
             team_name,
+            names_known: true,
             db_filename,
             checksum,
             created_at: now.clone(),
@@ -836,6 +865,7 @@ impl SaveManager {
             name: save_name.to_string(),
             manager_name,
             team_name,
+            names_known: true,
             db_filename,
             checksum,
             created_at: now.clone(),
@@ -888,6 +918,7 @@ impl SaveManager {
             name: save_name,
             manager_name,
             team_name,
+            names_known: true,
             db_filename: entry.db_filename.clone(),
             checksum,
             created_at: entry.created_at.clone(),
@@ -910,15 +941,9 @@ impl SaveManager {
         let checksum = compute_checksum(&db_path)?;
         let now = crate::metadata_time_now();
         self.save_index.update_save(SaveEntry {
-            id: save_id.to_string(),
-            name: entry.name,
-            manager_name: entry.manager_name,
-            team_name: entry.team_name.clone(),
-            db_filename: entry.db_filename,
             checksum,
-            created_at: entry.created_at,
             last_played_at: now,
-            copied_from_played_at: entry.copied_from_played_at,
+            ..entry
         })?;
 
         Ok(())
@@ -971,6 +996,7 @@ impl SaveManager {
             name: entry.name,
             manager_name,
             team_name,
+            names_known: true,
             db_filename: entry.db_filename,
             checksum,
             created_at: entry.created_at,
@@ -1118,6 +1144,7 @@ impl SaveManager {
                 name: save_name,
                 manager_name,
                 team_name,
+                names_known: true,
                 db_filename: entry.db_filename.clone(),
                 checksum,
                 created_at: entry.created_at.clone(),
@@ -1458,6 +1485,195 @@ mod tests {
             sm.save_db_path(&first).unwrap(),
             sm.save_db_path(&second).unwrap()
         );
+    }
+
+    /// Given a save whose career started 2026-07-01 and has played until 2026-08-15
+    /// When its progress is read
+    /// Then the in-game date and the 45 days between start and now come back.
+    #[test]
+    fn save_progress_reports_the_in_game_date_and_days_for_a_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let save_id = sm.create_save(&sample_game(), "Career").unwrap();
+
+        let progress = sm
+            .save_progress(&save_id)
+            .expect("progress for a readable save");
+
+        // Dates are stored as `to_rfc3339()` output, which uses a `+00:00` offset, not `Z`.
+        assert_eq!(progress.game_date, "2026-08-15T00:00:00+00:00");
+        assert_eq!(progress.days_elapsed, 45);
+    }
+
+    /// Given an id that is not in the index
+    /// When its progress is read
+    /// Then nothing comes back rather than another save's dates.
+    #[test]
+    fn save_progress_is_none_for_an_id_that_is_not_indexed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        sm.create_save(&sample_game(), "Career").unwrap();
+
+        assert!(sm.save_progress("not-a-real-save-id").is_none());
+    }
+
+    /// Given a save whose database file has been removed
+    /// When its progress is read
+    /// Then nothing comes back rather than a failure.
+    #[test]
+    fn save_progress_is_none_when_the_save_database_file_is_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let save_id = sm.create_save(&sample_game(), "Career").unwrap();
+        fs::remove_file(sm.save_db_path(&save_id).unwrap()).unwrap();
+
+        assert!(sm.save_progress(&save_id).is_none());
+    }
+
+    /// Given a save written by a build whose game_meta has no board_json column
+    /// When its progress is read
+    /// Then the in-game date and days still come back, rather than the row silently disappearing.
+    #[test]
+    fn save_progress_survives_a_save_without_the_board_json_column() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let save_id = sm.create_save(&sample_game(), "Career").unwrap();
+        // Drop the column a later migration added, the way an older build's save lacks it.
+        rusqlite::Connection::open(sm.save_db_path(&save_id).unwrap())
+            .unwrap()
+            .execute("ALTER TABLE game_meta DROP COLUMN board_json", [])
+            .unwrap();
+
+        let progress = sm
+            .save_progress(&save_id)
+            .expect("progress for a save that predates board_json");
+
+        assert_eq!(progress.game_date, "2026-08-15T00:00:00+00:00");
+        assert_eq!(progress.days_elapsed, 45);
+    }
+
+    /// Given a career in play, and a list that has since come to name a later copy of it
+    /// When its progress is read
+    /// Then it is the copy's: that is the file the row stands for, and the one it would load.
+    #[test]
+    fn save_progress_is_read_from_the_file_the_list_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let save_id = sm.create_save(&sample_game(), "Career").unwrap();
+        let copy = dir.path().join("copy.db");
+        fs::copy(sm.save_db_path(&save_id).unwrap(), &copy).unwrap();
+        Connection::open(&copy)
+            .unwrap()
+            .execute_batch(
+                "UPDATE game_meta SET game_date = '2026-09-01T00:00:00+00:00',
+                                      last_played_at = '2099-03-01T18:00:00+00:00';",
+            )
+            .unwrap();
+        fs::remove_file(dir.path().join("save_index.json")).unwrap();
+        sm.reread_index().unwrap();
+        assert_eq!(sm.list_saves()[0].db_filename, "copy.db");
+
+        let progress = sm.save_progress(&save_id).expect("the copy's progress");
+
+        assert_eq!(progress.game_date, "2026-09-01T00:00:00+00:00");
+        assert_eq!(progress.days_elapsed, 62);
+    }
+
+    fn file_names_in(folder: &Path) -> std::collections::BTreeSet<std::ffi::OsString> {
+        fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect()
+    }
+
+    /// Given a save another program left with a write-ahead log, which even a read-only connection
+    ///       adds files to
+    /// When its progress is read
+    /// Then there is none, and nothing was put beside the save.
+    #[test]
+    fn save_progress_leaves_no_file_beside_a_save_with_a_write_ahead_log() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let save_id = sm.create_save(&sample_game(), "Career").unwrap();
+        let conn = Connection::open(sm.save_db_path(&save_id).unwrap()).unwrap();
+        conn.pragma_update(None, "journal_mode", "WAL").unwrap();
+        drop(conn);
+        let before = file_names_in(dir.path());
+
+        let progress = sm.save_progress(&save_id);
+
+        assert_eq!(file_names_in(dir.path()), before);
+        assert_eq!(progress, None);
+    }
+
+    /// Given a save another window is writing
+    /// When its progress is read
+    /// Then there is none for now, at once: the whole list waits behind this read.
+    #[test]
+    fn save_progress_does_not_wait_for_a_save_being_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let save_id = sm.create_save(&sample_game(), "Career").unwrap();
+        let other_window = Connection::open(sm.save_db_path(&save_id).unwrap()).unwrap();
+        other_window.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        let asked = Instant::now();
+
+        let progress = sm.save_progress(&save_id);
+
+        assert_eq!(progress, None);
+        assert!(
+            asked.elapsed() < Duration::from_secs(4),
+            "it waited for the other window: {:?}",
+            asked.elapsed()
+        );
+        other_window.execute_batch("ROLLBACK").unwrap();
+        assert!(sm.save_progress(&save_id).is_some());
+    }
+
+    /// Given a career v0.2.0 saved a month after it began, with none of the columns added since
+    /// When the saves are listed and its progress is read
+    /// Then it is at 1 August, 31 days in, and the file is byte for byte what v0.2.0 wrote, with
+    ///      nothing new beside it.
+    #[test]
+    fn save_progress_reads_a_v020_save_and_leaves_it_as_it_was() {
+        let (saves, career) = crate::v020_saves::v020_saves();
+        let written_by_v020 = fs::read(&career).unwrap();
+        let mut sm = SaveManager::init(saves.path()).unwrap();
+        sm.load_saves().unwrap();
+        let before = file_names_in(saves.path());
+
+        let progress = sm
+            .save_progress(crate::v020_saves::SAVE_ID)
+            .expect("progress for a v0.2.0 save");
+
+        assert_eq!(progress.game_date, "2026-08-01T00:00:00+00:00");
+        assert_eq!(progress.days_elapsed, 31);
+        assert!(
+            fs::read(&career).unwrap() == written_by_v020,
+            "reading its progress changed the save"
+        );
+        assert_eq!(file_names_in(saves.path()), before);
+    }
+
+    /// Given a career saved on 15 August, 45 days in
+    /// When it plays a week on, is saved again, and the saves folder is opened afresh
+    /// Then its progress is at 22 August, 52 days in.
+    #[test]
+    fn save_progress_moves_on_when_the_career_is_saved_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let mut game = sample_game();
+        let save_id = sm.create_save(&game, "Career").unwrap();
+        assert_eq!(sm.save_progress(&save_id).unwrap().days_elapsed, 45);
+
+        game.clock.advance_days(7);
+        sm.save_game(&game, &save_id).unwrap();
+
+        let mut reopened = SaveManager::init(dir.path()).unwrap();
+        reopened.load_saves().unwrap();
+        let progress = reopened.save_progress(&save_id).expect("its progress");
+        assert_eq!(progress.game_date, "2026-08-22T00:00:00+00:00");
+        assert_eq!(progress.days_elapsed, 52);
     }
 
     fn sample_game() -> Game {
@@ -2190,84 +2406,348 @@ mod tests {
         assert_eq!(loaded.staff.len(), 1, "staff list grew across the save");
     }
 
-    #[test]
-    fn test_load_saves_backfills_legacy_index_missing_team_name() {
-        let dir = tempfile::tempdir().unwrap();
-        let saves_dir = dir.path().join("saves");
-        let index_path = saves_dir.join("save_index.json");
-
-        let save_id = {
-            let mut sm = SaveManager::init(&saves_dir).unwrap();
-            let game = sample_game();
-            sm.create_save(&game, "Legacy Career").unwrap()
-        };
-
-        let legacy_index = format!(
-            r#"{{
-            "version": 1,
-            "saves": [{{
-                "id": "{save_id}",
-                "name": "Legacy Career",
-                "manager_name": "John Smith",
-                "db_filename": "{save_id}.db",
-                "checksum": "stale",
-                "created_at": "2026-01-01",
-                "last_played_at": "2026-01-02"
-            }}]
-        }}"#
-        );
-        fs::write(&index_path, legacy_index).unwrap();
-
-        let mut sm = SaveManager::init(&saves_dir).unwrap();
-        let saves = sm.load_saves().unwrap();
-
-        assert_eq!(saves.len(), 1);
-        assert_eq!(saves[0].team_name, "London FC");
+    fn listed_career() -> Game {
+        let mut game = crate::save_copy::tests::career();
+        game.manager.first_name = "Sam".into();
+        game.manager.last_name = "Vale".into();
+        game.manager.refresh_display_name();
+        game.teams[0].name = "Alpha FC".into();
+        game
     }
 
-    #[test]
-    fn test_load_saves_backfills_manager_name_when_unemployed() {
-        let dir = tempfile::tempdir().unwrap();
-        let saves_dir = dir.path().join("saves");
-        let index_path = saves_dir.join("save_index.json");
+    fn old_list(folder: &Path, game: &Game) -> (SaveManager, String) {
+        old_list_with_names(folder, game, "Sam Vale", None)
+    }
 
-        let save_id = {
-            let mut sm = SaveManager::init(&saves_dir).unwrap();
-            let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
-            let clock = GameClock::new(start);
-            let manager = domain::manager::Manager::new(
-                "mgr-user".to_string(),
-                "Jane".to_string(),
-                "Doe".to_string(),
-                "1990-01-15".to_string(),
-                "British".to_string(),
-            );
-            let game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
-            sm.create_save(&game, "Unemployed Career").unwrap()
-        };
-
-        let legacy_index = format!(
-            r#"{{
+    fn old_list_with_names(
+        folder: &Path,
+        game: &Game,
+        manager_name: &str,
+        team_name: Option<&str>,
+    ) -> (SaveManager, String) {
+        let mut writer = SaveManager::init(folder).unwrap();
+        let id = writer.create_save(game, "Career A").unwrap();
+        let mut index = serde_json::json!({
             "version": 1,
-            "saves": [{{
-                "id": "{save_id}",
-                "name": "Unemployed Career",
-                "manager_name": "",
-                "db_filename": "{save_id}.db",
+            "saves": [{
+                "id": id,
+                "name": "Career A",
+                "manager_name": manager_name,
+                "db_filename": format!("{id}.db"),
                 "checksum": "stale",
                 "created_at": "2026-01-01",
                 "last_played_at": "2026-01-02"
-            }}]
-        }}"#
+            }]
+        });
+        if let Some(name) = team_name {
+            index["saves"][0]["team_name"] = name.into();
+        }
+        fs::write(folder.join("save_index.json"), index.to_string()).unwrap();
+        (SaveManager::init(folder).unwrap(), id)
+    }
+
+    fn list_with_checks(manager: &mut SaveManager, expected: usize) -> SaveEntry {
+        manager.save_index.start_counting_checks();
+        let mut listed = manager.load_saves().unwrap();
+        assert_eq!(
+            SaveIndexManager::checks(),
+            expected,
+            "copies made to check saves"
         );
-        fs::write(&index_path, legacy_index).unwrap();
+        assert_eq!(listed.len(), 1);
+        listed.remove(0)
+    }
 
-        let mut sm = SaveManager::init(&saves_dir).unwrap();
-        let saves = sm.load_saves().unwrap();
+    /// Given an old list with no club field
+    /// When the player opens the list and restarts the app
+    /// Then the club is read once and kept on disk.
+    #[test]
+    fn an_old_list_reads_the_club_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut saves, id) = old_list(dir.path(), &listed_career());
 
-        assert_eq!(saves.len(), 1);
-        assert_eq!(saves[0].manager_name, "Jane Doe");
-        assert_eq!(saves[0].team_name, "");
+        let entry = list_with_checks(&mut saves, 1);
+        assert_eq!(entry.id, id);
+        assert_eq!(entry.team_name, "Alpha FC");
+        let mut restarted = SaveManager::init(dir.path()).unwrap();
+        assert_eq!(list_with_checks(&mut restarted, 0), entry);
+    }
+
+    /// Given an older build that stored the club name without a lookup flag
+    /// When the list opens
+    /// Then the stored name is enough to skip the copy.
+    #[test]
+    fn an_old_list_that_names_the_club_needs_no_lookup() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut saves, _) =
+            old_list_with_names(dir.path(), &listed_career(), "Sam Vale", Some("Alpha FC"));
+
+        assert_eq!(list_with_checks(&mut saves, 0).team_name, "Alpha FC");
+    }
+
+    /// Given an old list and a career in a newer format, which this build refuses to load
+    /// When the player opens the list
+    /// Then the club is still read, and only once.
+    #[test]
+    fn a_newer_builds_career_is_named_after_one_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut saves, id) = old_list(dir.path(), &listed_career());
+        stamp_format(&saves, &id, meta_repo::CURRENT_SAVE_FORMAT_VERSION + 1);
+
+        assert_eq!(list_with_checks(&mut saves, 1).team_name, "Alpha FC");
+        assert_eq!(list_with_checks(&mut saves, 0).team_name, "Alpha FC");
+    }
+
+    /// Given an older list with an empty club name and a busy save
+    /// When the writer releases the file
+    /// Then the next visit tries again and keeps the result across a restart.
+    #[test]
+    fn a_busy_clubless_save_is_retried_until_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut saves, id) =
+            old_list_with_names(dir.path(), &clubless_career(), "Sam Vale", Some(""));
+        let writer = Connection::open(saves.save_db_path(&id).unwrap()).unwrap();
+        writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        assert!(list_with_checks(&mut saves, 1).team_name.is_empty());
+
+        drop(writer);
+        let entry = list_with_checks(&mut saves, 1);
+        assert!(entry.team_name.is_empty());
+        let mut restarted = SaveManager::init(dir.path()).unwrap();
+        assert_eq!(list_with_checks(&mut restarted, 0), entry);
+    }
+
+    /// Given a lost index and a career in a newer format, which this build refuses to load
+    /// When the list is rebuilt
+    /// Then it shows the manager and the club, and a restart reads nothing again.
+    #[test]
+    fn a_rebuild_names_a_newer_builds_career() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut writer = SaveManager::init(dir.path()).unwrap();
+        let id = writer.create_save(&listed_career(), "Career A").unwrap();
+        stamp_format(&writer, &id, meta_repo::CURRENT_SAVE_FORMAT_VERSION + 1);
+        fs::remove_file(dir.path().join("save_index.json")).unwrap();
+
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let entry = list_with_checks(&mut saves, 1);
+        assert_eq!(entry.manager_name, "Sam Vale");
+        assert_eq!(entry.team_name, "Alpha FC");
+        let mut restarted = SaveManager::init(dir.path()).unwrap();
+        assert_eq!(list_with_checks(&mut restarted, 0), entry);
+    }
+
+    /// Given a lost index and a career whose manager can't be found in its file
+    /// When the list is rebuilt, and the file holds him again after a restart
+    /// Then the rebuilt list has no names, and the next visit reads them.
+    #[test]
+    fn a_rebuild_leaves_names_it_can_not_read_for_later() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut writer = SaveManager::init(dir.path()).unwrap();
+        let id = writer.create_save(&listed_career(), "Career A").unwrap();
+        let file = writer.save_db_path(&id).unwrap();
+        let change = |sql: &str| Connection::open(&file).unwrap().execute(sql, []).unwrap();
+        change("UPDATE game_meta SET manager_id = '-' || manager_id");
+        fs::remove_file(dir.path().join("save_index.json")).unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let rebuilt = saves.load_saves().unwrap();
+        assert_eq!(rebuilt.len(), 1);
+        assert!(rebuilt[0].team_name.is_empty());
+
+        change("UPDATE game_meta SET manager_id = substr(manager_id, 2)");
+        let mut restarted = SaveManager::init(dir.path()).unwrap();
+        assert_eq!(list_with_checks(&mut restarted, 1).team_name, "Alpha FC");
+    }
+
+    fn clubless_career() -> Game {
+        let mut game = listed_career();
+        game.manager.fire("2026-07-01");
+        game
+    }
+
+    /// Given a new career saved without a club
+    /// When the player opens the list
+    /// Then it shows the manager without copying the file for a club name.
+    #[test]
+    fn a_new_clubless_career_needs_no_name_lookup() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let id = saves.create_save(&clubless_career(), "Career A").unwrap();
+
+        let entry = list_with_checks(&mut saves, 0);
+        assert_eq!(entry.id, id);
+        assert_eq!(entry.manager_name, "Sam Vale");
+        assert!(entry.team_name.is_empty());
+        let mut restarted = SaveManager::init(dir.path()).unwrap();
+        assert_eq!(list_with_checks(&mut restarted, 0), entry);
+    }
+
+    /// Given an old list that already names the manager
+    /// When the first lookup finds no club
+    /// Then neither the next visit nor a restart reads the career again.
+    #[test]
+    fn an_old_list_remembers_no_club_after_one_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut saves, _) = old_list(dir.path(), &clubless_career());
+
+        let entry = list_with_checks(&mut saves, 1);
+        assert_eq!(entry.manager_name, "Sam Vale");
+        assert!(entry.team_name.is_empty());
+        assert_eq!(list_with_checks(&mut saves, 0), entry);
+        let mut restarted = SaveManager::init(dir.path()).unwrap();
+        assert_eq!(list_with_checks(&mut restarted, 0), entry);
+    }
+
+    /// Given a listed career with no club
+    /// When the manager joins a club and the player saves
+    /// Then the same entry shows the new club without another lookup.
+    #[test]
+    fn saving_after_a_hire_lists_the_new_club() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let mut game = clubless_career();
+        let stats = StatsState::default();
+        let id = saves
+            .create_save_with_stats(&game, &stats, "Career A")
+            .unwrap();
+        assert!(list_with_checks(&mut saves, 0).team_name.is_empty());
+
+        game.manager.hire(game.teams[0].id.clone());
+        saves.save_game_with_stats(&game, &stats, &id).unwrap();
+
+        let mut restarted = SaveManager::init(dir.path()).unwrap();
+        let entry = list_with_checks(&mut restarted, 0);
+        assert_eq!(entry.id, id);
+        assert_eq!(entry.team_name, "Alpha FC");
+    }
+
+    /// Given two windows that both list a career with no club
+    /// When the manager joins a club in one, the player saves, and the other opens its list
+    /// Then the other shows the new club without reading the career.
+    #[test]
+    fn a_hire_in_another_window_is_listed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut first = SaveManager::init(dir.path()).unwrap();
+        let mut game = clubless_career();
+        let id = first.create_save(&game, "Career A").unwrap();
+        let mut second = SaveManager::init(dir.path()).unwrap();
+        assert!(list_with_checks(&mut second, 0).team_name.is_empty());
+
+        game.manager.hire(game.teams[0].id.clone());
+        first.save_game(&game, &id).unwrap();
+
+        assert_eq!(list_with_checks(&mut second, 0).team_name, "Alpha FC");
+    }
+
+    /// Given an old entry awaiting a club lookup
+    /// When a full save records that the manager has left
+    /// Then the next listing already knows the result.
+    #[test]
+    fn a_full_save_records_the_loss_of_a_club() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut saves, id) = old_list(dir.path(), &listed_career());
+        saves.save_game(&clubless_career(), &id).unwrap();
+
+        let mut restarted = SaveManager::init(dir.path()).unwrap();
+        assert!(list_with_checks(&mut restarted, 0).team_name.is_empty());
+    }
+
+    /// Given an old list without a club name
+    /// When only statistics are saved
+    /// Then the club still has to be read from the career.
+    #[test]
+    fn saving_statistics_leaves_a_missing_club_name_pending() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut saves, id) = old_list(dir.path(), &listed_career());
+        saves.save_stats_state(&StatsState::default(), &id).unwrap();
+
+        let mut restarted = SaveManager::init(dir.path()).unwrap();
+        assert_eq!(list_with_checks(&mut restarted, 1).team_name, "Alpha FC");
+    }
+
+    /// Given two windows with the same old list
+    /// When one finds no club and the other saves only statistics
+    /// Then the second window keeps the first window's lookup on disk.
+    #[test]
+    fn a_stale_stats_write_keeps_a_completed_lookup() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut first, id) = old_list(dir.path(), &clubless_career());
+        let mut second = SaveManager::init(dir.path()).unwrap();
+        assert!(list_with_checks(&mut first, 1).team_name.is_empty());
+
+        second
+            .save_stats_state(&StatsState::default(), &id)
+            .unwrap();
+
+        let mut restarted = SaveManager::init(dir.path()).unwrap();
+        assert!(list_with_checks(&mut restarted, 0).team_name.is_empty());
+    }
+
+    /// Given an older entry without a club name
+    /// When the player saves a clubless career together with statistics
+    /// Then the list knows there is no club even after a restart.
+    #[test]
+    fn saving_a_clubless_game_with_stats_completes_the_lookup() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut saves, id) = old_list(dir.path(), &clubless_career());
+        saves
+            .save_game_with_stats(&clubless_career(), &StatsState::default(), &id)
+            .unwrap();
+
+        let mut restarted = SaveManager::init(dir.path()).unwrap();
+        assert!(list_with_checks(&mut restarted, 0).team_name.is_empty());
+    }
+
+    /// Given a clubless career and a lost index
+    /// When the list is rebuilt
+    /// Then the rebuild's one copy also supplies the names for later visits.
+    #[test]
+    fn a_rebuild_reads_a_clubless_career_only_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut writer = SaveManager::init(dir.path()).unwrap();
+        writer.create_save(&clubless_career(), "Career A").unwrap();
+        fs::remove_file(dir.path().join("save_index.json")).unwrap();
+
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let entry = list_with_checks(&mut saves, 1);
+        assert_eq!(entry.manager_name, "Sam Vale");
+        assert!(entry.team_name.is_empty());
+        let mut restarted = SaveManager::init(dir.path()).unwrap();
+        assert_eq!(list_with_checks(&mut restarted, 0), entry);
+    }
+
+    /// Given a clubless career copied from another folder
+    /// When the importer adds the file to the list
+    /// Then opening the list needs no further copy.
+    #[test]
+    fn an_imported_clubless_career_needs_no_name_lookup() {
+        let (dir, _, id, source) = saved(&clubless_career());
+        let folder = dir.path().join("target");
+        let mut saves = SaveManager::init(&folder).unwrap();
+        saves.ensure_save_index_ready().unwrap();
+        let destination = folder.join(format!("{id}.db"));
+        fs::copy(source, &destination).unwrap();
+        assert!(saves.adopt_save_file(&destination, None).unwrap());
+
+        let mut restarted = SaveManager::init(&folder).unwrap();
+        let entry = list_with_checks(&mut restarted, 0);
+        assert_eq!(entry.manager_name, "Sam Vale");
+        assert!(entry.team_name.is_empty());
+    }
+
+    /// Given an old entry with neither name
+    /// When its manager has no club
+    /// Then the list fills in the manager and keeps the empty club.
+    #[test]
+    fn an_old_list_fills_in_a_clubless_managers_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut game = clubless_career();
+        game.teams.clear();
+        let (mut saves, _) = old_list_with_names(dir.path(), &game, "", None);
+
+        let entry = list_with_checks(&mut saves, 1);
+        assert_eq!(entry.manager_name, "Sam Vale");
+        assert!(entry.team_name.is_empty());
+        assert_eq!(list_with_checks(&mut saves, 0), entry);
     }
 
     /// A career of two clubs, the user's and "team-002", with fifteen players each, and one league

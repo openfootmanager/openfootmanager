@@ -5,6 +5,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+use ts_rs::TS;
 
 use domain::date::Moment;
 use ofm_core::game::Game;
@@ -15,13 +16,17 @@ use crate::migrations::MIGRATION_COUNT;
 use crate::repositories::meta_repo::{self, CURRENT_SAVE_FORMAT_VERSION};
 
 /// A single entry in the save index, representing one save session.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct SaveEntry {
     pub id: String,
     pub name: String,
     pub manager_name: String,
     #[serde(default)]
     pub team_name: String,
+    /// An empty team name can mean no club or an old index that never recorded it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(skip)]
+    pub names_known: bool,
     pub db_filename: String,
     pub checksum: String,
     pub created_at: String,
@@ -165,6 +170,10 @@ impl SaveIndex {
             .any(|(_, verdict)| matches!(verdict, Verdict::OtherCopy { .. }))
     }
 
+    pub(crate) fn lists_a_clubless_manager(&self) -> bool {
+        self.saves.iter().any(|save| save.team_name.is_empty())
+    }
+
     pub(crate) fn forget_deleted_career(&mut self, id: &str) -> bool {
         if !self.remove(id) {
             return false;
@@ -279,7 +288,7 @@ impl SaveIndex {
         if let Some((entry, stamp, loads)) = copies.get(name)
             && before == Some(*stamp)
         {
-            return Checked::Listed(entry.clone(), *loads);
+            return Checked::Listed(Box::new(entry.clone()), *loads);
         }
         copies.remove(name);
         let checked = check_without_writing(path, name, scratch);
@@ -299,7 +308,7 @@ impl SaveIndex {
                     self.checked_files.insert(name.to_owned(), (stamp, verdict));
                 }
                 Checked::Listed(entry, loads) => {
-                    copies.insert(name.to_owned(), (entry.clone(), stamp, *loads));
+                    copies.insert(name.to_owned(), (entry.as_ref().clone(), stamp, *loads));
                 }
                 Checked::Unread(_) => {}
             }
@@ -338,6 +347,7 @@ impl SaveIndex {
             existing.name = entry.name.clone();
             existing.manager_name = entry.manager_name.clone();
             existing.team_name = entry.team_name.clone();
+            existing.names_known = entry.names_known;
             existing.checksum = entry.checksum.clone();
             existing.last_played_at = entry.last_played_at.clone();
             true
@@ -757,7 +767,7 @@ pub(crate) fn rebuild_matching(
             Checked::Listed(save_entry, loads_here) => {
                 loadable.insert(save_entry.db_filename.clone(), loads_here);
                 list_most_recent_copy(&mut index, &loadable, &save_entry, &path, saves_dir);
-                validations.push(DbValidation::Valid(save_entry));
+                validations.push(DbValidation::Valid(*save_entry));
             }
             Checked::NotASave(reason) | Checked::Unsupported(reason) => {
                 validations.push(DbValidation::Invalid {
@@ -913,7 +923,7 @@ fn list_beside_the_listed_copy(
                 index.replace(entry);
                 loadable.insert(listed.clone(), loads);
                 if index.find(&as_held.id).is_none() {
-                    index.add(as_held);
+                    index.add(*as_held);
                 } else {
                     index.unread_files.push(listed);
                 }
@@ -948,20 +958,23 @@ fn list_beside_the_listed_copy(
 }
 
 /// The manager's and the team's names in the save `file_name` in `saves_dir`, read from a copy as
-/// a rebuild reads it, so the file is left as it is (#1640). `None` when it cannot be read just
-/// now, holds no career, or is no regular file of that folder.
+/// a rebuild reads it, so the file is left as it is (#1640). A save this build refuses to load is
+/// named too, where its names can be read. `None` leaves them for a later try.
 pub(crate) fn names_read_without_writing(
     saves_dir: &Path,
     file_name: &str,
+    scratch: ScratchFolder,
 ) -> Option<(String, String)> {
     let path = file_in(saves_dir, file_name)?;
     if presence(fs::symlink_metadata(&path)) != Presence::RegularFile {
         return None;
     }
-    match check_without_writing(&path, file_name, tempfile::tempdir) {
-        Checked::Listed(entry, _) => Some((entry.manager_name, entry.team_name)),
-        Checked::NotASave(_) | Checked::Unsupported(_) | Checked::Unread(_) => None,
-    }
+    let Checked::Listed(entry, _) = check_without_writing(&path, file_name, scratch) else {
+        return None;
+    };
+    entry
+        .names_known
+        .then_some((entry.manager_name, entry.team_name))
 }
 
 /// Keep changes made while the retry was checking files. When both chose a file for one
@@ -1031,7 +1044,7 @@ pub(crate) fn keep_writes_made_since(
 /// What a rebuild found in one file.
 enum Checked {
     /// A save, and whether this build can load it (`save_manager::loadability`).
-    Listed(SaveEntry, bool),
+    Listed(Box<SaveEntry>, bool),
     /// A career a later build may support even if its file never changes.
     Unsupported(String),
     /// No database or no career.
@@ -1096,7 +1109,7 @@ fn check_without_writing(path: &Path, file_name: &str, scratch: ScratchFolder) -
     match GameDatabase::open_throwaway_copy(&copy).and_then(|db| save_entry_in(&db, &copy)) {
         Ok(mut entry) => {
             entry.checksum = checksum;
-            Checked::Listed(entry, loads_here)
+            Checked::Listed(Box::new(entry), loads_here)
         }
         // A schema this build's migrations do not reach (`validate_schema`) is a verdict.
         Err(key) if key == save_index_load_error() => Checked::Unsupported(key),
@@ -1254,9 +1267,11 @@ fn save_entry_in(db: &GameDatabase, path: &Path) -> Result<SaveEntry, String> {
         .unwrap_or("unknown.db")
         .to_string();
 
-    let (manager_name, team_name) = GamePersistenceReader::read_game(db)
-        .map(|game| save_entry_metadata_from_game(&game))
-        .unwrap_or_default();
+    let names = GamePersistenceReader::read_game(db)
+        .ok()
+        .map(|game| save_entry_metadata_from_game(&game));
+    let names_known = names.is_some();
+    let (manager_name, team_name) = names.unwrap_or_default();
     // After the read: reading can move a cell it cannot parse into unreadable_records, and the
     // checksum is meant to describe the bytes on disk.
     let checksum = compute_checksum(path)?;
@@ -1266,6 +1281,7 @@ fn save_entry_in(db: &GameDatabase, path: &Path) -> Result<SaveEntry, String> {
         name: meta.save_name,
         manager_name,
         team_name,
+        names_known,
         db_filename: filename,
         checksum,
         created_at: meta.created_at,
@@ -1387,6 +1403,7 @@ mod tests {
             name: format!("{id} career"),
             manager_name: String::new(),
             team_name: String::new(),
+            names_known: false,
             db_filename: format!("{id}.db"),
             checksum: String::new(),
             created_at: String::new(),
@@ -1575,6 +1592,7 @@ mod tests {
             name: "Kept Career".to_string(),
             manager_name: String::new(),
             team_name: String::new(),
+            names_known: false,
             db_filename: "kept.db".to_string(),
             checksum: String::new(),
             created_at: String::new(),
@@ -1640,6 +1658,7 @@ mod tests {
             name: "Test Career".to_string(),
             manager_name: "John Smith".to_string(),
             team_name: String::new(),
+            names_known: false,
             db_filename: "save-001.db".to_string(),
             checksum: "abc123".to_string(),
             created_at: "2026-01-01".to_string(),
@@ -1661,6 +1680,7 @@ mod tests {
             name: "Old Name".to_string(),
             manager_name: "John".to_string(),
             team_name: String::new(),
+            names_known: false,
             db_filename: "save-001.db".to_string(),
             checksum: "old".to_string(),
             created_at: "2026-01-01".to_string(),
@@ -1673,6 +1693,7 @@ mod tests {
             name: "New Name".to_string(),
             manager_name: "John".to_string(),
             team_name: String::new(),
+            names_known: false,
             db_filename: "save-001.db".to_string(),
             checksum: "new".to_string(),
             created_at: "2026-01-01".to_string(),
@@ -1693,6 +1714,7 @@ mod tests {
             name: "x".to_string(),
             manager_name: "x".to_string(),
             team_name: String::new(),
+            names_known: false,
             db_filename: "x.db".to_string(),
             checksum: "x".to_string(),
             created_at: "x".to_string(),
@@ -1710,6 +1732,7 @@ mod tests {
             name: "Career".to_string(),
             manager_name: "John".to_string(),
             team_name: String::new(),
+            names_known: false,
             db_filename: "save-001.db".to_string(),
             checksum: "abc".to_string(),
             created_at: "2026-01-01".to_string(),
@@ -1751,6 +1774,7 @@ mod tests {
             name: "Career".to_string(),
             manager_name: "John".to_string(),
             team_name: String::new(),
+            names_known: false,
             db_filename: "save-001.db".to_string(),
             checksum: "abc123".to_string(),
             created_at: "2026-01-01".to_string(),
@@ -1857,6 +1881,7 @@ mod tests {
             name: "First".to_string(),
             manager_name: "John".to_string(),
             team_name: String::new(),
+            names_known: false,
             db_filename: "save-1.db".to_string(),
             checksum: "a".to_string(),
             created_at: "2026-01-01".to_string(),
@@ -1890,6 +1915,7 @@ mod tests {
             name: "First".to_string(),
             manager_name: "John".to_string(),
             team_name: String::new(),
+            names_known: false,
             db_filename: "save-1.db".to_string(),
             checksum: "a".to_string(),
             created_at: "2026-01-01".to_string(),
@@ -2247,6 +2273,7 @@ mod tests {
             name: "Existing".to_string(),
             manager_name: "John".to_string(),
             team_name: String::new(),
+            names_known: false,
             db_filename: "existing.db".to_string(),
             checksum: "abc".to_string(),
             created_at: "2026-01-01".to_string(),

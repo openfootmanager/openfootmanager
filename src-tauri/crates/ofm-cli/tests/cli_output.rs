@@ -829,6 +829,49 @@ fn an_unreadable_base_leaves_the_unchecked_warning_in_place() {
     );
 }
 
+const UNUSED_ASSET_LINE: &str =
+    "assets/images/old.png be.warning.package.unusedAsset (asset=assets/images/old.png)";
+
+/// Given a package directory with a file under `assets/` that nothing references
+/// When `validate` runs on it
+/// Then it reports the unused asset by key, path and parameter, and still exits 0: a warning
+///      never fails validation (#1281)
+#[test]
+fn validate_reports_an_unused_asset_without_failing() {
+    let temp = PackWorkspace::new();
+    let dir = temp.project();
+    write(&dir, "assets/images/old.png", "unused");
+
+    let output = validate(&dir, &[]);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+    let printed = stdout(&output);
+    assert!(printed.contains(UNUSED_ASSET_LINE), "{printed}");
+}
+
+/// Given a package directory with a file under `assets/` that nothing references
+/// When `pack` runs
+/// Then it reports the unused asset, still exits 0, and the archive still ships the file:
+///      the warning does not block or prune the pack (#1281)
+#[test]
+fn pack_reports_an_unused_asset_and_still_ships_it() {
+    let temp = PackWorkspace::new();
+    let dir = temp.project();
+    write(&dir, "assets/images/old.png", "unused");
+
+    let output = pack(&dir);
+
+    assert_eq!(output.status.code(), Some(0), "{}", stdout(&output));
+    let printed = stdout(&output);
+    assert!(printed.contains(UNUSED_ASSET_LINE), "{printed}");
+    let extracted = dir.with_file_name("extracted");
+    ofm_core::generator::extract_ofm_to_dir(&dir.with_extension("ofm"), &extracted).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(extracted.join("assets/images/old.png")).unwrap(),
+        "unused"
+    );
+}
+
 /// Given a club missing its city and a player outside both rating bands,
 /// when validating the directory, then only the required field and potential
 /// fail and the editor's advisory keys are still printed.
@@ -921,6 +964,36 @@ fn validation_warns_about_unusual_values_without_blocking_the_archive() {
             "{printed}"
         );
     }
+}
+
+/// Given a package whose club has a misspelt play style
+/// When it is validated and packed
+/// Then both succeed, and `validate` prints the file, the club, the value and the accepted ones.
+#[test]
+fn a_misspelt_play_style_is_a_warning_and_the_package_still_packs() {
+    let package = base_database("unknown-value");
+    write(
+        &package,
+        "teams/second.json",
+        r##"{"schema":"team","id":"alpha-fc","name":"Alpha FC","city":"Alpha","country":"ENG","playStyle":"balanced","colors":{"primary":"#000000","secondary":"#ffffff"}}"##,
+    );
+
+    let validated = validate(&package, &[]);
+    let packed = pack(&package);
+
+    let printed = stdout(&validated);
+    assert_eq!(validated.status.code(), Some(0), "{printed}");
+    assert_eq!(packed.status.code(), Some(0), "{}", stdout(&packed));
+    for expected in [
+        "teams/second.json",
+        "be.warning.package.unknownValue (",
+        "id=alpha-fc",
+        "value=balanced",
+        "accepted=Balanced, Attacking, Defensive, Possession, Counter, HighPress",
+    ] {
+        assert!(printed.contains(expected), "{expected}: {printed}");
+    }
+    std::fs::remove_dir_all(package).ok();
 }
 
 /// Given a misplaced club field, when validated, then the warning explains where it belongs.

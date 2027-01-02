@@ -23,11 +23,14 @@ pub(crate) fn validate_loan_borrower_affordability(
         .iter()
         .find(|team| team.id == borrower_team_id)
         .ok_or("be.error.teamNotFound")?;
-    let projected_wage_share = loan_wage_share(player, wage_contribution_pct);
     let current_wage_bill = calc_wages(game, borrower_team_id);
-    let projected_wage_bill = current_wage_bill.saturating_add(projected_wage_share);
-
-    if !wage_policy_allows_projection(borrower_team, current_wage_bill, projected_wage_bill) {
+    if !can_pay_loan_share(
+        game,
+        borrower_team,
+        current_wage_bill,
+        player,
+        wage_contribution_pct,
+    ) {
         return Err(loan_borrower_wage_policy_error_message(borrower_team));
     }
 
@@ -303,15 +306,48 @@ pub(crate) fn upsert_loan_offer(
     });
     offer_id
 }
+fn can_pay_loan_share(game: &Game, borrower: &Team, bill: i64, player: &Player, share: u8) -> bool {
+    let projected = bill.saturating_add(loan_wage_share(player, share));
+    WageLimit::of(game, borrower).allows(bill, projected)
+}
+
+fn loan_candidate(
+    game: &Game,
+    borrower: &Team,
+    bill: i64,
+    player: &Player,
+    current_date: Day,
+) -> Option<LoanMarketCandidate> {
+    if !player.loan_listed || player_has_pending_registration(player) {
+        return None;
+    }
+    default_loan_end_date(current_date, player)?;
+    let outlook = loan_outlook(current_date, &player.date_of_birth, player.ovr);
+    let score = incoming_loan_interest_score(player, outlook);
+    let share = suggested_loan_wage_contribution_pct(score, player);
+    if crate::contract_wage_policy::is_a_computer_club_in_debt(game, borrower)
+        && !can_pay_loan_share(game, borrower, bill, player, share)
+    {
+        return None;
+    }
+    Some(LoanMarketCandidate {
+        player_id: player.id.clone(),
+        wage_contribution_pct: share,
+        buy_option_fee: suggested_loan_buy_option_fee(player, outlook),
+        score,
+    })
+}
+
 pub(crate) fn create_incoming_user_loan_offer_if_any(
     game: &mut Game,
     user_team_id: &str,
-    buyer_id: &str,
-    buyer_name: &str,
+    borrower: &Team,
+    bill: i64,
     today: &str,
     current_date: Day,
     budget: IncomingOfferBudget<'_>,
 ) -> Option<String> {
+    let buyer_id = borrower.id.as_str();
     let candidate = game
         .players
         .iter()
@@ -323,21 +359,12 @@ pub(crate) fn create_incoming_user_loan_offer_if_any(
                 MAX_NEW_INCOMING_OFFERS_PER_USER_PLAYER_PER_DAY,
             )
         })
-        .filter_map(|player| {
-            if !player.loan_listed || player_has_pending_registration(player) {
-                return None;
-            }
-            default_loan_end_date(current_date, player)?;
-            let outlook = loan_outlook(current_date, &player.date_of_birth, player.ovr);
-            let score = incoming_loan_interest_score(player, outlook);
-            Some(LoanMarketCandidate {
-                player_id: player.id.clone(),
-                wage_contribution_pct: suggested_loan_wage_contribution_pct(score, player),
-                buy_option_fee: suggested_loan_buy_option_fee(player, outlook),
-                score,
-            })
-        })
-        .max_by_key(|candidate| candidate.score);
+        .filter_map(|player| loan_candidate(game, borrower, bill, player, current_date))
+        .max_by(|left, right| {
+            left.score
+                .cmp(&right.score)
+                .then_with(|| right.player_id.cmp(&left.player_id))
+        });
 
     let candidate = candidate?;
     let candidate_player_id = candidate.player_id.clone();
@@ -365,7 +392,7 @@ pub(crate) fn create_incoming_user_loan_offer_if_any(
         &offer_id,
         &candidate_player_id,
         &player_name,
-        buyer_name,
+        &borrower.name,
         candidate.wage_contribution_pct,
         candidate.buy_option_fee,
         &loan_end_date,
@@ -1372,6 +1399,31 @@ mod tests {
     use super::*;
     use crate::transfers::tests::{acceptance_game, incoming_loan, make_game, sample_attributes};
     use domain::date::Day;
+
+    /// Given a computer owner and a proposed half share of 100,000,
+    /// when a borrower in debt weighs the loan, then even one over budget rules it out.
+    #[test]
+    fn a_loan_from_a_computer_owner_uses_the_borrowers_share() {
+        let mut game = acceptance_game("team1", false);
+        game.manager.hire("team3".into());
+        game.teams
+            .push(crate::transfers::tests::make_team("team3", "Gamma FC", 700));
+        game.teams[1].finance = -1;
+        game.teams[1].wage_budget = 120_000;
+        game.players[0].stage_wage(200_000);
+        game.players[0].ovr = 60;
+        let candidate = |bill| {
+            loan_candidate(
+                &game,
+                &game.teams[1],
+                bill,
+                &game.players[0],
+                game.clock.today(),
+            )
+        };
+        assert_eq!(candidate(20_000).unwrap().wage_contribution_pct, 50);
+        assert!(candidate(20_001).is_none());
+    }
 
     /// Given three players born on the same day and one opening left,
     /// when their hidden potential changes, then the lowest rating and then ID still win.
