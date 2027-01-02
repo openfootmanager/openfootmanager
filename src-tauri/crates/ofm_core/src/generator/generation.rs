@@ -172,6 +172,36 @@ pub(super) fn generate_random_player_from_def(
     player
 }
 
+/// Age changes the draws for growth and contract length. Keep the original draw in the
+/// world's stream so the keeper's experience cannot change who else joins the club.
+pub(super) fn put_keeper_in_his_prime(
+    keeper: &mut Player,
+    slot: usize,
+    opening_year: u32,
+    roll: PlayerRoll,
+    names_def: &NamesDefinition,
+) {
+    let mut rng = crate::seed::rng_from_key(&format!("opening-keeper/{}", keeper.id));
+    let age = rng.random_range(26..=30);
+    let mut prime = generate_random_player_from_def(
+        keeper.team_id.as_deref().unwrap_or_default(),
+        slot,
+        &keeper.nationality,
+        opening_year,
+        roll.for_first_keeper(age),
+        names_def,
+        &mut rng,
+    );
+    prime.id = std::mem::take(&mut keeper.id);
+    prime.match_name = std::mem::take(&mut keeper.match_name);
+    prime.full_name = std::mem::take(&mut keeper.full_name);
+    prime.condition = keeper.condition;
+    prime.morale = keeper.morale;
+    prime.transfer_listed = keeper.transfer_listed;
+    prime.loan_listed = keeper.loan_listed;
+    *keeper = prime;
+}
+
 // ---------------------------------------------------------------------------
 // Authored players (world packages)
 // ---------------------------------------------------------------------------
