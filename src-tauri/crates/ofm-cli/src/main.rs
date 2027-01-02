@@ -229,7 +229,8 @@ const SCHEMA_PLAYER: &str = r##"// Player entity — place inside players/*.json
                               //   empty/omitted = free agent
   "nationality": "ENG",       // optional: country ID
   "position": "CentralMidfielder", // optional: @positions@ (defaults to "Goalkeeper")
-  "footedness": "Right",      // optional: @feet@ (defaults to "Right")
+  "footedness": "Right",      // optional: @feet@ (if omitted, the game picks one
+                              // for a general position and uses "Right" for any other)
   "dateOfBirth": "1995-01-01",// optional: ISO date (YYYY-MM-DD)
   "age": null,                // optional: integer (used if dateOfBirth absent)
   "youth": false,             // optional: true places the player in the club's youth/academy squad

@@ -94,16 +94,8 @@ impl LiveMatchState {
         let attacker = teams.snap_player(att_side, Position::Midfielder, &self.off_the_pitch, rng);
         let defender = teams.snap_player(def_side, Position::Midfielder, &self.off_the_pitch, rng);
 
-        let att_raw = (attacker.dribbling as f64
-            + attacker.passing as f64
-            + attacker.vision as f64
-            + attacker.teamwork as f64)
-            / 4.0;
-        let def_raw = (defender.tackling as f64
-            + defender.positioning as f64
-            + defender.decisions as f64
-            + defender.teamwork as f64)
-            / 4.0;
+        let att_raw = attacker.midfield_duel_on_the_ball();
+        let def_raw = defender.midfield_duel_off_the_ball();
         let att_rating = self.condition_adjusted_skill(&attacker, att_raw)
             * trait_bonus(&attacker, TraitContext::Midfield);
         let def_rating = self.condition_adjusted_skill(&defender, def_raw)
@@ -192,16 +184,8 @@ impl LiveMatchState {
         let attacker = teams.snap_player(att_side, Position::Forward, &self.off_the_pitch, rng);
         let defender = teams.snap_player(def_side, Position::Defender, &self.off_the_pitch, rng);
 
-        let att_raw = (attacker.dribbling as f64
-            + attacker.pace as f64
-            + attacker.agility as f64
-            + attacker.composure as f64)
-            / 4.0;
-        let def_raw = (defender.defending as f64
-            + defender.tackling as f64
-            + defender.positioning as f64
-            + defender.aerial as f64)
-            / 4.0;
+        let att_raw = attacker.final_third_duel_on_the_ball();
+        let def_raw = defender.final_third_duel_off_the_ball();
         let att_rating = self.condition_adjusted_skill(&attacker, att_raw)
             * trait_bonus(&attacker, TraitContext::Dribbling);
         let def_rating = self.condition_adjusted_skill(&defender, def_raw)

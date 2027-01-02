@@ -1124,6 +1124,41 @@ mod tests {
         assert_eq!(loaded.players[0].weak_foot, 4);
     }
 
+    /// Given a save without natural positions or feet, When it is migrated and reopened,
+    /// Then a keeper gets both feet from his id and an outfielder gets his from his side.
+    #[test]
+    fn a_save_without_feet_infers_them_for_keepers_and_outfielders() {
+        use domain::player::{Footedness, Position};
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut json: serde_json::Value =
+            serde_json::from_str(&legacy_game_json_without_natural_position()).unwrap();
+        json["players"][1]["id"] = serde_json::json!("legacy-8");
+        for player in json["players"].as_array_mut().unwrap() {
+            let fields = player.as_object_mut().unwrap();
+            fields.remove("footedness");
+            fields.remove("weak_foot");
+        }
+        let data = json.to_string();
+        create_legacy_db(
+            &dir.path().join("saves.db"),
+            &[("old", "Career A", "Manager A", &data)],
+        );
+        let saves = dir.path().join("saves");
+        let mut writer = SaveManager::init(&saves).unwrap();
+        migrate_legacy_saves(dir.path(), &mut writer).unwrap();
+        let id = writer.list_saves()[0].id.clone();
+        drop(writer);
+        let mut reader = SaveManager::init(&saves).unwrap();
+        let loaded = reader.load_game(&id).unwrap();
+        let keeper = loaded.players.iter().find(|p| p.id == "legacy-8").unwrap();
+        assert_eq!(keeper.natural_position, Position::Goalkeeper);
+        assert_eq!((keeper.footedness, keeper.weak_foot), (Footedness::Both, 5));
+        let back = loaded.players.iter().find(|p| p.id == "p-001").unwrap();
+        assert_eq!(back.natural_position, Position::LeftBack);
+        assert_eq!((back.footedness, back.weak_foot), (Footedness::Left, 4));
+    }
+
     /// Given a save from before `natural_position` existed: an outfielder and a keeper, neither
     ///       with a `natural_position` key
     /// When it is migrated and loaded
