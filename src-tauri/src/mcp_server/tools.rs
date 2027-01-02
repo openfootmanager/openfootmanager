@@ -459,6 +459,8 @@ async fn complete(
 
 const GAME_NEW_DESCRIPTION: &str =
     "Create a manager and load a world from world_source or generate one with an optional seed, start_year, start_phase and history_depth_years. The last three seasons before the career are played match by match, which takes a while; history_depth_years 0 skips them. Set team_id to start and save at a club. A new manager starts clubless without team_id. Use game_select_team to choose the first club.";
+const GAME_LIST_SAVES_DESCRIPTION: &str =
+    "List all saved games with manager name, last-played date, and in-game progress";
 const GAME_SELECT_TEAM_DESCRIPTION: &str =
     "Choose a club and save the career. This works only for your first club. After leaving a club, use jobs_available to find vacancies and jobs_apply to apply. If a match is open, call match_finish first.";
 const GAME_PREVIEW_TEAM_DESCRIPTION: &str =
@@ -2002,7 +2004,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // game_list_saves
     real_tool!(
         "game_list_saves",
-        "List all saved games with manager name, last-played date, and in-game progress",
+        GAME_LIST_SAVES_DESCRIPTION,
         tools_impl::game::game_list_saves
     );
 
@@ -2550,7 +2552,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
             "Export world data to JSON",
             "Game Lifecycle",
         ),
-        ("game_list_saves", "List all saved games with in-game progress", "Game Lifecycle"),
+        ("game_list_saves", GAME_LIST_SAVES_DESCRIPTION, "Game Lifecycle"),
         (
             "game_delete_save",
             "Permanently delete a saved game and the copies kept from before it was upgraded",
@@ -3145,6 +3147,20 @@ mod tests {
             }
         }
         tools
+    }
+
+    /// Given an agent looking up game_list_saves
+    /// When the catalog and the docs describe it
+    /// Then both say the same, the in-game progress included.
+    #[test]
+    fn the_save_list_is_described_alike_in_the_catalog_and_the_docs() {
+        let (_, description, _) = tool_catalog()
+            .into_iter()
+            .find(|(name, _, _)| *name == "game_list_saves")
+            .expect("the save list in the catalog");
+
+        assert!(description.contains("in-game progress"));
+        assert!(tool_reference().contains(&format!("| `game_list_saves` | {description} |")));
     }
 
     /// Given the tool catalog
