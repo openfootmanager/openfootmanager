@@ -251,11 +251,11 @@ fn check_game_min_version(
     game_min_version: &str,
     game_version: &semver::Version,
 ) -> Result<(), String> {
-    if game_min_version.is_empty() {
+    let too_old = || ofm_core::generator::VERSION_TOO_OLD.to_string();
+    let Some(required) =
+        ofm_core::generator::required_game_version(game_min_version).map_err(|_| too_old())?
+    else {
         return Ok(());
-    }
-    let Ok(required) = semver::Version::parse(game_min_version) else {
-        return Err("be.error.package.versionTooOld".to_string());
     };
     let compared = if required.pre.is_empty() {
         semver::Version::new(game_version.major, game_version.minor, game_version.patch)
@@ -265,7 +265,7 @@ fn check_game_min_version(
     if compared >= required {
         Ok(())
     } else {
-        Err("be.error.package.versionTooOld".to_string())
+        Err(too_old())
     }
 }
 
@@ -1152,6 +1152,31 @@ mod tests {
         };
         assert!(install("2.0.0").starts_with("be.error.package.unknownSchema"));
         assert_eq!(install("1.0.0"), "be.error.package.versionTooOld");
+    }
+
+    /// Given one package whose game version cannot be read
+    /// When the installer, the command line check and the World Editor each look at it
+    /// Then all three give the same refusal, and the editor still opens the package to correct it.
+    #[test]
+    fn an_unreadable_game_version_is_refused_alike_by_every_tool() {
+        let temp = TempCommandDir::new();
+        let root = temp.path();
+        let archive = install_candidate(root, "database", "three");
+
+        let refusal =
+            super::install_package_internal(&archive, &root.join("packages"), None, &game("1.0.0"))
+                .unwrap_err();
+        let cli = ofm_core::generator::stack_check(&archive, &[]);
+        let editor = crate::commands::package_editor::validate_package_project(
+            root.join("source").to_string_lossy().into_owned(),
+        )
+        .expect("the editor opens the package");
+
+        assert_eq!(refusal, "be.error.package.versionTooOld");
+        let cli: Vec<_> = cli.errors.iter().map(|error| &error.code).collect();
+        assert_eq!(cli, [&refusal]);
+        let editor: Vec<_> = editor.issues.iter().map(|issue| &issue.code).collect();
+        assert_eq!(editor, [&refusal]);
     }
 
     /// Given a selected archive already at its install path, when reinstalled,

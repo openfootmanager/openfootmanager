@@ -175,7 +175,7 @@ const SCHEMA_WORLD: &str = r##"// World manifest — save as package.json at the
   "license": "@license@",      // required: SPDX identifier
   "packageType": "database",   // optional: @packageTypes@
                                //   (omitting it means "database"; "" is rejected)
-  "gameMinVersion": "@minimum@", // optional: empty means no minimum
+  "gameMinVersion": "@minimum@", // optional: all three numbers; empty means no minimum
   "formatVersion": @format@,   // current format. Omit for 0. Newer formats fail validation.
   "baseYear": @year@,           // optional: new projects use the current year
   "defaultFollowedRegions": [], // optional: region IDs the package suggests following

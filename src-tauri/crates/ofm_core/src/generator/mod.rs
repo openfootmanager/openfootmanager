@@ -4,6 +4,7 @@ pub mod competition_def;
 pub mod definitions;
 mod division_spread;
 pub mod file_format;
+mod game_version;
 mod generation;
 mod listed_values;
 pub mod package;
@@ -23,6 +24,7 @@ pub use clubs::WorldGenConfig;
 pub use competition_def::*;
 pub use definitions::*;
 pub use file_format::{load_definition_file, parse_definition_str};
+pub use game_version::{VERSION_TOO_OLD, required_game_version};
 pub use generation::ability::ReputationScale;
 pub use listed_values::{footedness_names, kit_pattern_names, play_style_names};
 pub use package::{
