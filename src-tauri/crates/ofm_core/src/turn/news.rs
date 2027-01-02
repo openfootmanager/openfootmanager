@@ -4,6 +4,7 @@ use crate::news;
 use crate::scoring_order::{ScoringRecord, by_goals};
 use domain::date::Day;
 use domain::league::{Fixture, FixtureStatus, League, MatchResult, StandingEntry, TransferRumour};
+use domain::player::Player;
 use rand::seq::SliceRandom;
 use std::collections::{HashMap, HashSet};
 
@@ -279,21 +280,12 @@ fn weekly_storyline_articles(
 
 /// Selects interesting players from non-user AI teams who could plausibly be the subject
 /// of transfer speculation (high market value, expiring contract, or low morale).
-fn rumour_candidates(game: &Game) -> Vec<(String, String, String, String)> {
-    // (player_id, player_name, team_id, team_name)
-    let user_team_id = game.manager.team_id.as_deref().unwrap_or("");
-
-    let current_date = game.clock.today();
-
-    // `team_name` scans every team, and this runs once per surviving candidate.
-    // One borrowed index turns a players × teams sweep into two linear passes.
-    let team_names: std::collections::HashMap<&str, &str> = game
-        .teams
-        .iter()
-        .map(|team| (team.id.as_str(), team.name.as_str()))
-        .collect();
-
-    game.players
+fn rumour_candidates<'a>(
+    players: &'a [Player],
+    user_team_id: &str,
+    current_date: Day,
+) -> Vec<&'a Player> {
+    players
         .iter()
         .filter(|p| {
             let Some(tid) = p.team_id.as_deref() else {
@@ -312,17 +304,6 @@ fn rumour_candidates(game: &Game) -> Vec<(String, String, String, String)> {
             let low_morale = p.morale <= 45;
             high_value || short_contract || low_morale
         })
-        .filter_map(|p| {
-            let tid = p.team_id.as_deref()?;
-            // Matches the old `team_name` fallback: unknown club → empty name.
-            let team_name = team_names.get(tid).copied().unwrap_or_default();
-            Some((
-                p.id.clone(),
-                p.match_name.clone(),
-                tid.to_string(),
-                team_name.to_string(),
-            ))
-        })
         .collect()
 }
 
@@ -336,17 +317,6 @@ fn prune_stale_transfer_rumours(league: &mut League, current_date: Day) {
     league.transfer_rumours.retain(|rumour| {
         Day::parse_in_own_offset(&rumour.date).is_none_or(|day| day >= earliest_kept_date)
     });
-}
-
-/// The league whose transfer rumours are the player's: the user's competition, or the legacy
-/// mirror in a save old enough to have none. A rumour written to the mirror alone is dropped on
-/// load, when the mirror is rebuilt from the competition it mirrors (#1266).
-fn rumour_league_mut(game: &mut Game) -> Option<&mut League> {
-    if game.competitions.is_empty() {
-        return game.league.as_mut();
-    }
-    let index = game.mirror_competition_index()?;
-    game.competitions.get_mut(index)
 }
 
 #[cfg(test)]
@@ -367,23 +337,24 @@ fn weekly_rumour_articles(
     let current_date = game.clock.today();
     let existing_article_ids: HashSet<String> =
         game.news.iter().map(|article| article.id.clone()).collect();
-    if let Some(league) = rumour_league_mut(game) {
-        prune_stale_transfer_rumours(league, current_date);
-    }
-    let candidates = rumour_candidates(game);
+    // Writing only to the mirror loses the rumours on reload (#1266). Only
+    // older saves without competitions keep the league there.
+    let league = match game.mirror_competition_index() {
+        Some(index) => game.competitions.get_mut(index),
+        None => game.league.as_mut(),
+    };
     let mut articles = Vec::new();
-    if !candidates.is_empty()
-        && let Some(league) = rumour_league_mut(game)
-    {
-        // Pick at most 2 distinct players
-        let count = candidates.len().min(MAX_WEEKLY_TRANSFER_RUMOURS);
-        let mut chosen_indices: Vec<usize> = (0..candidates.len()).collect();
-        chosen_indices.shuffle(&mut rng);
-        chosen_indices.truncate(count);
-
-        for idx in chosen_indices {
-            let (player_id, player_name, team_id, team_name) = &candidates[idx];
-            let article_id = format!("rumour_{}_{}", player_id, suffix);
+    if let Some(league) = league {
+        prune_stale_transfer_rumours(league, current_date);
+        let mut candidates = rumour_candidates(
+            &game.players,
+            game.manager.team_id.as_deref().unwrap_or(""),
+            current_date,
+        );
+        // A partial shuffle would give the same seed different stories.
+        candidates.shuffle(&mut rng);
+        for player in candidates.into_iter().take(MAX_WEEKLY_TRANSFER_RUMOURS) {
+            let article_id = format!("rumour_{}_{}", player.id, suffix);
             if existing_article_ids.contains(&article_id)
                 || league
                     .transfer_rumours
@@ -393,18 +364,25 @@ fn weekly_rumour_articles(
                 continue;
             }
 
+            let team_id = player.team_id.as_deref().unwrap_or_default();
+            // The old name map kept the last entry for a duplicate club id.
+            let team_name = game
+                .teams
+                .iter()
+                .rfind(|team| team.id == team_id)
+                .map_or("", |team| team.name.as_str());
             league.transfer_rumours.push(TransferRumour {
                 id: article_id.clone(),
                 date: date.to_string(),
-                player_id: player_id.clone(),
-                player_name: player_name.clone(),
-                team_id: team_id.clone(),
-                team_name: team_name.clone(),
+                player_id: player.id.clone(),
+                player_name: player.match_name.clone(),
+                team_id: team_id.to_string(),
+                team_name: team_name.to_string(),
             });
             articles.push(news::transfer_rumour_gossip_article(
                 &article_id,
-                player_id,
-                player_name,
+                &player.id,
+                &player.match_name,
                 team_id,
                 team_name,
                 date,
@@ -2662,6 +2640,39 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    /// Given four eligible players in a fixed order, when the weekly rumours are drawn,
+    /// then the first two shuffled places keep their players and clubs in that order.
+    #[test]
+    fn weekly_rumours_keep_the_first_two_players_in_the_seeded_order() {
+        use rand::seq::SliceRandom;
+
+        let mut game = make_game("2025-08-12", FixtureStatus::Completed);
+        game.seed = 42;
+        let players = [
+            ("c", "team2"),
+            ("a", "team3"),
+            ("d", "team3"),
+            ("b", "team2"),
+        ];
+        for (id, club) in players {
+            let mut player = make_player(id, id, club);
+            player.market_value = 900_000;
+            game.players.push(player);
+        }
+        let mut places = [0usize, 1, 2, 3];
+        places.shuffle(&mut game.rng_today("news/weekly-rumours/week"));
+
+        super::weekly_rumour_articles(&mut game, "week", "2025-08-12");
+
+        let league = game.league.as_ref().unwrap();
+        let picked: Vec<_> = league
+            .transfer_rumours
+            .iter()
+            .map(|rumour| (rumour.player_id.as_str(), rumour.team_id.as_str()))
+            .collect();
+        assert_eq!(picked, [players[places[0]], players[places[1]]]);
     }
 
     #[test]

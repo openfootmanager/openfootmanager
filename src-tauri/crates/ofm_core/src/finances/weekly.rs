@@ -54,7 +54,11 @@ fn add_weekly_wage(map: &mut HashMap<String, i64>, team_id: &str, amount: i64) {
     if amount == 0 {
         return;
     }
-    *map.entry(team_id.to_string()).or_default() += amount;
+    if let Some(total) = map.get_mut(team_id) {
+        *total += amount;
+    } else {
+        map.insert(team_id.to_string(), amount);
+    }
 }
 
 /// Every club's posts for the week, in the order the teams are listed: what it pays in wages and
