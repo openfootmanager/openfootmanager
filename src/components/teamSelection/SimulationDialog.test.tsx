@@ -172,6 +172,26 @@ describe("SimulationDialog", () => {
   });
 
   /**
+   * Given a league in the home region, which is on only because it is home
+   * When the league is switched on and the settings are applied
+   * Then its region is part of the choice, so the league stays when the player moves home
+   */
+  it("keeps the region of a league that is switched on", () => {
+    const { onApply } = renderDialog({ initial: { ...INITIAL, competitions: { de1: true } } });
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "teamSelect.scope.simulate:Swedish Third Division" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "teamSelect.scope.apply" }));
+
+    expect(onApply).toHaveBeenCalledWith({
+      ...INITIAL,
+      regions: { scandinavia: true },
+      competitions: { de1: true, se3: true },
+    });
+  });
+
+  /**
    * Given the settings with the home region Scandinavia, and no club chosen yet
    * When the dialog opens
    * Then it is a dialog named by its title, the home region's switch is on and locked with the Home

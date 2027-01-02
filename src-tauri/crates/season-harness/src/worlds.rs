@@ -45,7 +45,8 @@ pub const GATE_NATIONS: &[&str] = &["ENG", "PT", "AR"];
 /// also make the news.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Scope {
-    /// What a new career gets: the player's competitions and the regions they need.
+    /// What the world suggests and the player's competitions, with the regions they need. A
+    /// generated world here suggests nothing and follows only the player's.
     #[default]
     Followed,
     /// No scope at all, which the game reads as "everything is followed".

@@ -9,7 +9,7 @@
 //! it — which is why promotion, relegation and season rollover went unguarded.
 
 use domain::date::{Day, Moment};
-use domain::league::{CompetitionScope, League};
+use domain::league::League;
 use domain::national_team::NationalTeam;
 
 pub mod build;
@@ -76,17 +76,11 @@ fn infer_team_region_id(team: &domain::team::Team) -> String {
     infer_region_id(&team.country)
 }
 
-/// The regions that must be followed for `competition` to be: its own, for a domestic or
-/// regional competition, and any it names.
+/// The regions that must be followed for `competition` to be: its own, which
+/// `Game::follows_competition` checks whatever its scope, and any it names.
 pub(crate) fn competition_required_region_ids(competition: &League) -> Vec<String> {
     let mut region_ids = competition.required_region_ids.clone();
-    if matches!(
-        competition.scope,
-        CompetitionScope::Domestic | CompetitionScope::Regional
-    ) && let Some(region_id) = &competition.region_id
-    {
-        region_ids.push(region_id.clone());
-    }
+    region_ids.extend(competition.region_id.clone());
     region_ids.sort();
     region_ids.dedup();
     region_ids

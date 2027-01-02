@@ -935,6 +935,62 @@ mod tests {
         );
     }
 
+    /// Given a world suggesting one league, when an agent chooses a club in another,
+    /// then the game and save follow the same two leagues and regions as the screen.
+    #[test]
+    fn an_agent_keeps_the_worlds_suggestion_when_choosing_a_club() {
+        use ofm_core::generator::{
+            export_world_to_json, generate_world_data_seeded_with, DefinitionSources,
+            WorldGenConfig,
+        };
+
+        let app = McpTestApp::new(StateManager::new());
+        let mut config = WorldGenConfig::compact();
+        config.opening_year = Some(2031);
+        let mut world =
+            generate_world_data_seeded_with(7, &config, &DefinitionSources::embedded_only());
+        let clubs: Vec<_> = world.teams.iter().map(|team| team.id.clone()).collect();
+        let start = Day::from_ymd(2031, 8, 1).unwrap().midnight();
+        for (name, region, teams) in [
+            ("League A", "europe", &clubs[..2]),
+            ("League B", "asia", &clubs[2..4]),
+            ("League C", "africa", &clubs[4..]),
+        ] {
+            let mut league = ofm_core::schedule::generate_league(name, 2031, teams, start);
+            league.region_id = Some(region.into());
+            world.competitions.push(league);
+        }
+        let suggested = world.competitions[1].id.clone();
+        world.default_followed_competitions = vec![suggested.clone()];
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("world.json");
+        std::fs::write(&file, export_world_to_json(&world).unwrap()).unwrap();
+        let mut request = new_career("Sam", "Green", "England");
+        request.options.start_year = Some(2031);
+        request.world_source = Some(file.to_str().unwrap());
+
+        game_new(Arc::clone(&app.ctx), request).unwrap();
+        let mut screen = app.game();
+        assert_eq!(screen.followed_region_ids, ["asia"]);
+        assert_eq!(screen.followed_competition_ids, [suggested.as_str()]);
+        let chosen = game_select_team(Arc::clone(&app.ctx), clubs[0].clone()).unwrap();
+
+        let own = world.competitions[0].id.clone();
+        let choice = ofm_core::career::CareerScope {
+            regions: Some(vec!["asia".into(), "europe".into()]),
+            competitions: Some(vec![own.clone(), suggested.clone()]),
+        };
+        ofm_core::career::begin_career(&mut screen, &clubs[0], choice, Default::default()).unwrap();
+        let expected = std::collections::BTreeSet::from([own, suggested]);
+        for game in [screen, app.game(), app.saved_game(&chosen.save_id)] {
+            assert_eq!(game.followed_region_ids, ["asia", "europe"]);
+            assert_eq!(
+                std::collections::BTreeSet::from_iter(game.followed_competition_ids),
+                expected
+            );
+        }
+    }
+
     /// Given a new career made by game_new without a club
     /// When the agent chooses the first club
     /// Then the manager takes charge and the tool saves the career at that club.

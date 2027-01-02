@@ -54,7 +54,9 @@ const translate = vi.hoisted(
           ? `${key} ${params?.error}`
           : key === "teamSelect.scope.clubs"
             ? `${key} ${params?.clubs}`
-            : key,
+            : key === "teamSelect.scope.simulate"
+              ? `${key} ${params?.name}`
+              : key,
 );
 const i18nState = vi.hoisted(() => ({ language: "en" }));
 
@@ -206,6 +208,50 @@ async function startCareer() {
   };
 }
 
+async function openPackageChoices() {
+  const home = league({ id: "home", name: "League A" });
+  const gameState = buildGameState();
+  gameState.competitions = [
+    home,
+    league({
+      id: "east",
+      name: "League B",
+      participant_ids: ["east-a", "east-b"],
+      country_id: "JP",
+      region_id: "asia",
+      needed_region_ids: ["asia"],
+    }),
+    league({
+      id: "south",
+      name: "League C",
+      participant_ids: ["south-a", "south-b"],
+      country_id: "NG",
+      region_id: "africa",
+      needed_region_ids: ["africa"],
+    }),
+  ];
+  gameState.followed_region_ids = ["africa", "asia"];
+  gameState.followed_competition_ids = ["east"];
+  vi.mocked(useGameStore).mockReturnValue({
+    gameState,
+    setGameState: vi.fn(),
+    setGameActive: vi.fn(),
+  } as unknown as ReturnType<typeof useGameStore>);
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "get_team_selection_ratings") {
+      return { clubs: [{ ...CLUB_FACTS, competitions: [home] }] };
+    }
+    if (command === "select_team") return new Promise<never>(() => {});
+    return null;
+  });
+  renderPage();
+  fireEvent.click(screen.getByRole("button", { name: "Alpha FC" }));
+  const settings = screen.getByRole("button", { name: "teamSelect.simulation" });
+  await waitFor(() => expect(settings).toBeEnabled());
+  fireEvent.click(settings);
+  return within(screen.getByRole("dialog", { name: "teamSelect.scope.title" }));
+}
+
 describe("TeamSelection", () => {
   beforeEach(() => {
     vi.mocked(invoke).mockReset();
@@ -215,6 +261,50 @@ describe("TeamSelection", () => {
       setGameState: vi.fn(),
       setGameActive: vi.fn(),
     } as unknown as ReturnType<typeof useGameStore>);
+  });
+
+  /**
+   * Given a suggested league and an extra region, when a club is chosen,
+   * then both suggestions are ticked, the club is locked on and the other league is available.
+   */
+  it("shows the package choices beside the chosen club and leaves other leagues unticked", async () => {
+    const dialog = await openPackageChoices();
+    const home = dialog.getByRole("checkbox", { name: "teamSelect.scope.simulate League A" });
+    expect(home).toBeChecked();
+    expect(home).toBeDisabled();
+    const homeRegion = dialog.getByRole("switch", { name: "Europe" });
+    expect(homeRegion).toBeChecked();
+    expect(homeRegion).toBeDisabled();
+    expect(dialog.getByRole("switch", { name: "Asia" })).toBeChecked();
+    expect(dialog.getByRole("switch", { name: "Africa" })).toBeChecked();
+    expect(
+      dialog.getByRole("checkbox", { name: "teamSelect.scope.simulate League B" }),
+    ).toBeChecked();
+    const other = dialog.getByRole("checkbox", { name: "teamSelect.scope.simulate League C" });
+    expect(other).not.toBeChecked();
+    expect(other).toBeEnabled();
+  });
+
+  /**
+   * Given a suggested league, when the player replaces it and applies the settings,
+   * then the career starts with the new league and the chosen club's own.
+   */
+  it("sends the changed ticks when the player replaces a suggested league", async () => {
+    const dialog = await openPackageChoices();
+    fireEvent.click(dialog.getByRole("checkbox", { name: "teamSelect.scope.simulate League B" }));
+    fireEvent.click(dialog.getByRole("checkbox", { name: "teamSelect.scope.simulate League C" }));
+    fireEvent.click(dialog.getByRole("button", { name: "teamSelect.scope.apply" }));
+    const card = screen.getByRole("complementary", { name: "teamSelect.card.label" });
+    fireEvent.click(within(card).getByRole("button", { name: "teamSelect.manage" }));
+
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("select_team", {
+        teamId: "team-1",
+        followedRegionIds: ["africa", "asia", "europe"],
+        followedCompetitionIds: ["home", "south"],
+        onProgress: expect.anything(),
+      }),
+    );
   });
 
   /**
@@ -293,8 +383,11 @@ describe("TeamSelection", () => {
 
     const dialog = screen.getByRole("dialog", { name: "teamSelect.scope.title" });
     expect(dialog).toHaveTextContent("teamSelect.scope.clubs 2");
-    const [spanishBox, englishBox] = within(dialog).getAllByRole("checkbox", {
-      name: "teamSelect.scope.simulate",
+    const spanishBox = within(dialog).getByRole("checkbox", {
+      name: "teamSelect.scope.simulate Liga",
+    });
+    const englishBox = within(dialog).getByRole("checkbox", {
+      name: "teamSelect.scope.simulate Premier League",
     });
     expect(spanishBox).toBeChecked();
     expect(spanishBox).toBeEnabled();
@@ -748,7 +841,8 @@ describe("TeamSelection", () => {
     const opener = screen.getByRole("button", { name: "teamSelect.simulation" });
     opener.focus();
     fireEvent.click(opener);
-    const competition = () => screen.getByRole("checkbox", { name: "teamSelect.scope.simulate" });
+    const competition = () =>
+      screen.getByRole("checkbox", { name: "teamSelect.scope.simulate Premier League" });
     expect(competition()).toBeChecked();
     fireEvent.click(competition());
     expect(competition()).not.toBeChecked();
