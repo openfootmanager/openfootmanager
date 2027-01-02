@@ -2,6 +2,8 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { WAYS_TO_DELETE } from "../../../test-utils/deleteEntityRow";
+
 import { CountriesTab } from "./CountriesTab";
 import { emptyCountry } from "./helpers";
 import type { CountryDef } from "./types";
@@ -35,6 +37,13 @@ function OwnedCountriesTab({ initial }: { initial: CountryDef[] }) {
 /** Two countries of a package still to be repaired. */
 const sameIdCountries = (): CountryDef[] =>
   ["Alpha Land", "Beta Land"].map((name) => ({ ...emptyCountry(), id: "shared", name }));
+
+const threeCountries = (): CountryDef[] =>
+  ["Alpha", "Beta", "Gamma"].map((name) => ({
+    ...emptyCountry(),
+    id: name.toLowerCase(),
+    name: `${name} Land`,
+  }));
 
 const row = (name: string) => screen.getByRole("group", { name });
 
@@ -74,5 +83,72 @@ describe("CountriesTab", () => {
 
     expect(row("Beta Land")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "common.confirmDelete" })).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given three countries
+   * When the middle one is deleted, with the keyboard or the mouse
+   * Then focus is on the row of the one that took its place
+   */
+  it.each(WAYS_TO_DELETE)(
+    "moves focus to the country that takes a deleted one's place (%s)",
+    async (_, deleteRow) => {
+      render(<OwnedCountriesTab initial={threeCountries()} />);
+
+      await deleteRow("Beta Land", "worldEditor.deleteCountry");
+
+      const rows = screen.getAllByRole("listitem");
+      expect(rows).toHaveLength(2);
+      expect(within(rows[1]).getByRole("group", { name: "Gamma Land" })).toBeInTheDocument();
+      expect(rows[1]).toHaveFocus();
+    },
+  );
+
+  /**
+   * Given one country
+   * When it is deleted, with the keyboard or the mouse
+   * Then no row is left and focus is on Add, not lost
+   */
+  it.each(WAYS_TO_DELETE)(
+    "moves focus to Add when the last country is deleted (%s)",
+    async (_, deleteRow) => {
+      render(<OwnedCountriesTab initial={threeCountries().slice(0, 1)} />);
+
+      await deleteRow("Alpha Land", "worldEditor.deleteCountry");
+
+      expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+      expect(screen.getByRole("button", { name: "worldEditor.addCountry" })).toHaveFocus();
+    },
+  );
+
+  /**
+   * Given two countries with the same id, both listed
+   * When the arrow key moves down from the first
+   * Then focus is on the second: each is a row of its own
+   */
+  it("moves between two countries with the same id with the arrow keys", () => {
+    render(tab(sameIdCountries()));
+    const [first, second] = screen.getAllByRole("listitem");
+    first.focus();
+
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+
+    expect(within(second).getByRole("group", { name: "Beta Land" })).toBeInTheDocument();
+    expect(second).toHaveFocus();
+  });
+
+  /**
+   * Given three countries, the second of them open
+   * When the list is shown
+   * Then its list item announces it as current, once: the row inside does not repeat it
+   */
+  it("announces the open country once", () => {
+    render(tab(threeCountries(), { selectedIndex: 1 }));
+
+    const list = screen.getByRole("list", { name: "worldEditor.sectionCountries" });
+    const current = within(list).getByRole("listitem", { current: true });
+    expect(within(current).getByRole("group", { name: "Beta Land" })).not.toHaveAttribute(
+      "aria-current",
+    );
   });
 });

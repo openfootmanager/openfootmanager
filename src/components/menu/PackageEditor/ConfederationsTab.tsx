@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { EntityListShell, EntityRow } from "./shared";
+import { EntityListShell, EntityRow, EntityRowList } from "./shared";
 import type { ConfederationDef } from "./types";
 import { entityRowKey, repeatedIds } from "./helpers";
 
@@ -25,6 +25,7 @@ export function ConfederationsTab({
 }: ConfederationsTabProps) {
   const { t } = useTranslation();
   const repeated = useMemo(() => repeatedIds(confederations), [confederations]);
+  const rows = useMemo(() => confederations.map((conf, i) => ({ conf, i })), [confederations]);
   return (
     <EntityListShell
       addLabel={t("worldEditor.addConfederation")}
@@ -32,21 +33,28 @@ export function ConfederationsTab({
       emptyLabel={t("worldEditor.noConfederations")}
       isEmpty={confederations.length === 0}
     >
-      {confederations.map((conf, i) => (
-        <EntityRow
-          key={entityRowKey(conf, repeated)}
-          title={conf.name || conf.id}
-          subtitle={conf.name ? conf.id : undefined}
-          onEdit={() => onEdit(i)}
-          onDelete={() => onDelete(i)}
-          onDuplicate={onDuplicate ? () => onDuplicate(i) : undefined}
-          duplicateLabel={t("worldEditor.duplicateEntity")}
-          editLabel={t("worldEditor.editConfederation")}
-          deleteLabel={t("worldEditor.deleteConfederation")}
-          isSelected={selectedIndex === i}
-          onClick={onSelect ? () => onSelect(i) : undefined}
-        />
-      ))}
+      <EntityRowList
+        rows={rows}
+        itemKey={({ conf }) => entityRowKey(conf, repeated)}
+        label={t("worldEditor.sectionConfederations")}
+        selectedIndex={selectedIndex}
+        onSelect={onSelect}
+        renderRow={({ conf, i }) => (
+          <EntityRow
+            title={conf.name || conf.id}
+            subtitle={conf.name ? conf.id : undefined}
+            onEdit={() => onEdit(i)}
+            onDelete={() => onDelete(i)}
+            onDuplicate={onDuplicate ? () => onDuplicate(i) : undefined}
+            duplicateLabel={t("worldEditor.duplicateEntity")}
+            editLabel={t("worldEditor.editConfederation")}
+            deleteLabel={t("worldEditor.deleteConfederation")}
+            inVirtualList
+            isSelected={selectedIndex === i}
+            onClick={onSelect ? () => onSelect(i) : undefined}
+          />
+        )}
+      />
     </EntityListShell>
   );
 }

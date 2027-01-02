@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { EntityListShell, EntityRow } from "./shared";
+import { EntityListShell, EntityRow, EntityRowList } from "./shared";
 import type { CountryDef } from "./types";
 import { entityRowKey, repeatedIds } from "./helpers";
 
@@ -25,6 +25,7 @@ export function CountriesTab({
 }: CountriesTabProps) {
   const { t } = useTranslation();
   const repeated = useMemo(() => repeatedIds(countries), [countries]);
+  const rows = useMemo(() => countries.map((country, i) => ({ country, i })), [countries]);
   return (
     <EntityListShell
       addLabel={t("worldEditor.addCountry")}
@@ -32,23 +33,30 @@ export function CountriesTab({
       emptyLabel={t("worldEditor.noCountries")}
       isEmpty={countries.length === 0}
     >
-      {countries.map((country, i) => (
-        <EntityRow
-          key={entityRowKey(country, repeated)}
-          title={country.name || country.id}
-          subtitle={[country.name ? country.id : undefined, country.confederation]
-            .filter(Boolean)
-            .join(" · ")}
-          onEdit={() => onEdit(i)}
-          onDelete={() => onDelete(i)}
-          onDuplicate={onDuplicate ? () => onDuplicate(i) : undefined}
-          duplicateLabel={t("worldEditor.duplicateEntity")}
-          editLabel={t("worldEditor.editCountry")}
-          deleteLabel={t("worldEditor.deleteCountry")}
-          isSelected={selectedIndex === i}
-          onClick={onSelect ? () => onSelect(i) : undefined}
-        />
-      ))}
+      <EntityRowList
+        rows={rows}
+        itemKey={({ country }) => entityRowKey(country, repeated)}
+        label={t("worldEditor.sectionCountries")}
+        selectedIndex={selectedIndex}
+        onSelect={onSelect}
+        renderRow={({ country, i }) => (
+          <EntityRow
+            title={country.name || country.id}
+            subtitle={[country.name ? country.id : undefined, country.confederation]
+              .filter(Boolean)
+              .join(" · ")}
+            onEdit={() => onEdit(i)}
+            onDelete={() => onDelete(i)}
+            onDuplicate={onDuplicate ? () => onDuplicate(i) : undefined}
+            duplicateLabel={t("worldEditor.duplicateEntity")}
+            editLabel={t("worldEditor.editCountry")}
+            deleteLabel={t("worldEditor.deleteCountry")}
+            inVirtualList
+            isSelected={selectedIndex === i}
+            onClick={onSelect ? () => onSelect(i) : undefined}
+          />
+        )}
+      />
     </EntityListShell>
   );
 }
