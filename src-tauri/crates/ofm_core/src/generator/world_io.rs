@@ -1191,11 +1191,23 @@ mod tests {
         let fields = json["players"][0].as_object_mut().unwrap();
         fields.remove("footedness");
         fields.remove("weak_foot");
-        let world = load_world_from_json(&json.to_string()).unwrap();
-        let mut game = game_with_user_at_user(vec![], world.players);
-        crate::player_identity::upgrade_game_player_identities(&mut game);
-        assert_eq!(game.players[0].footedness, Footedness::Left);
-        assert_eq!(game.players[1].footedness, Footedness::Right);
+        let dir = TempWorldDir::new();
+        let manifest = dir.path().join("world.json");
+        export_world_package(&WorldData::default(), &manifest).unwrap();
+        fs::write(
+            dir.path().join("world.shards/players.json"),
+            json["players"].to_string(),
+        )
+        .unwrap();
+        for world in [
+            load_world_from_json(&json.to_string()).unwrap(),
+            load_world_from_path(&manifest).unwrap(),
+        ] {
+            let mut game = game_with_user_at_user(vec![], world.players);
+            crate::player_identity::upgrade_game_player_identities(&mut game);
+            assert_eq!(game.players[0].footedness, Footedness::Left);
+            assert_eq!(game.players[1].footedness, Footedness::Right);
+        }
     }
 
     /// Given a world exported as one JSON and as shards, its players unmarked
