@@ -508,8 +508,7 @@ const POTENTIAL_BELOW_OVERALL: &str = "be.error.package.potentialBelowOverall";
 const POTENTIAL_BELOW_DEFAULT: &str = "be.error.package.potentialBelowDefaultAbility";
 
 pub use super::authored_player::MAX_AUTHORED_VALUE;
-/// Maximum team reputation. Reputation is a `u32`, so it cannot go below 0.
-pub const MAX_REPUTATION: u32 = 1000;
+pub use crate::reputation::MAX_REPUTATION;
 pub const RATING_MIN: u8 = 1;
 pub const RATING_MAX: u8 = 99;
 pub const TEAM_COLOR_DIGITS: usize = 6;

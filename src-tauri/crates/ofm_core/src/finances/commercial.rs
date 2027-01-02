@@ -14,9 +14,6 @@
 //! hand, on the opening world: the median wage over revenue near 0.65 and the 90th percentile under
 //! 1.2, income rising with reputation. They are one fit: change one and measure again.
 
-/// Reputation runs 0 to 1000; a rating above it earns what 1000 does.
-const REPUTATION_SCALE: u32 = 1_000;
-
 /// Shirt, stadium and kit sponsors: a floor every club has plus a share that grows with reputation.
 const SPONSORSHIP_FLOOR_PER_WEEK: i64 = 11_400;
 const SPONSORSHIP_PER_REPUTATION_POINT: i64 = 43;
@@ -33,6 +30,7 @@ const BROADCAST_PER_WEEK_BY_TIER: [i64; 4] = [21_000, 14_000, 9_500, 5_700];
 use std::collections::HashMap;
 
 use crate::game::Game;
+use crate::reputation::MAX_REPUTATION;
 
 /// A club's standing commercial income for one week, in whole euros, by source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,7 +80,7 @@ pub(super) fn weekly_commercial_income(game: &Game, club_id: &str) -> i64 {
 /// What a club of `reputation` in a division of `tier` (1 is the top flight; `None` for a
 /// division that has none) earns in a week.
 pub fn weekly_commercial(reputation: u32, tier: Option<u32>) -> WeeklyCommercial {
-    let reputation = i64::from(reputation.min(REPUTATION_SCALE));
+    let reputation = i64::from(reputation.min(MAX_REPUTATION));
     let last_tier = BROADCAST_PER_WEEK_BY_TIER.len() - 1;
     let broadcast_index = tier
         .and_then(|tier| usize::try_from(tier.saturating_sub(1)).ok())

@@ -11,8 +11,8 @@ const REPUTATION_PER_PLACE: i32 = 12;
 const POINTS_PER_GAME_WEIGHT: f64 = 150.0;
 const CHAMPION_BONUS: i32 = 12;
 const BOTTOM_FINISH_PENALTY: i32 = 8;
-const MIN_REPUTATION: i32 = 0;
-const MAX_REPUTATION: i32 = 1000;
+/// Reputation runs from 0 to this, for a club the game moves and for one a package writes.
+pub const MAX_REPUTATION: u32 = 1000;
 
 fn points_per_game(standing: &StandingEntry) -> f64 {
     if standing.played == 0 {
@@ -110,7 +110,7 @@ fn next_reputation(
     };
 
     (current_reputation as i32 + performance_delta + champion_bonus - bottom_finish_penalty)
-        .clamp(MIN_REPUTATION, MAX_REPUTATION) as u32
+        .clamp(0, MAX_REPUTATION as i32) as u32
 }
 
 pub fn update_team_reputation(game: &mut Game, final_standings: &[StandingEntry]) {
