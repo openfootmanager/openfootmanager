@@ -138,6 +138,23 @@ const renderCentre = (onSelectPlayer = vi.fn()) =>
   );
 
 /**
+ * Given the market as a table
+ * When a player's name, reachable with Tab, is activated
+ * Then that player's profile opens once
+ */
+it("opens a player once from the market table's focusable name button", async () => {
+  setListView("table");
+  const onSelectPlayer = vi.fn();
+  renderCentre(onSelectPlayer);
+  const table = await screen.findByRole("table");
+  const name = await within(table).findByRole("button", { name: "Never Scouted" });
+  expect(name.tagName).toBe("BUTTON");
+  expect(name.tabIndex).toBe(0);
+  fireEvent.click(name);
+  expect(onSelectPlayer).toHaveBeenCalledExactlyOnceWith("unscouted");
+});
+
+/**
  * Given list_view is "cards" and a market of an unscouted rival and the club's own listed player
  * When the transfer centre lists them
  * Then each is a card, there is no table, the rival's card shows dashes for rating and wage and

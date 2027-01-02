@@ -7,6 +7,7 @@ import { naturalPositionOf } from "../../lib/positions";
 import { ratingTierClass } from "../../lib/ratingTier";
 import type { PlayerSortKey, PlayerSummary, PlayersPageQuery } from "../../services/playersService";
 import ContextMenu, { type ContextMenuItem } from "../ContextMenu";
+import PlayerProfileName from "../PlayerProfileName";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 import { Badge, Card, CardBody, CountryFlag, PlayerAvatar } from "../ui";
 import PlayerSortHeader from "./PlayerSortHeader";
@@ -126,9 +127,11 @@ export default function PlayersTableView({
                     <td className="py-2.5 px-4">
                       <div className="flex items-center gap-3">
                         <PlayerAvatar player={summary} />
-                        <span className="font-semibold text-body text-fg group-hover:text-selected transition-colors">
-                          {summary.match_name}
-                        </span>
+                        <PlayerProfileName
+                          name={summary.match_name}
+                          playerId={summary.id}
+                          onSelectPlayer={onSelectPlayer}
+                        />
                       </div>
                     </td>
                     <td className="py-2.5 px-4 text-body text-fg-muted tabular-nums">

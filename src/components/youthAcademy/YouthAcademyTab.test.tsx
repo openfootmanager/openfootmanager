@@ -899,6 +899,21 @@ describe("YouthAcademyTab", () => {
     }
 
     /**
+     * Given the prospects as a table
+     * When a prospect's name, reachable with Tab, is activated
+     * Then that prospect's profile opens once
+     */
+    it("opens a prospect once from the table's focusable name button", async () => {
+      const onSelectPlayer = vi.fn();
+      open("table", onSelectPlayer);
+      const name = await screen.findByRole("button", { name: "Ben Young" });
+      expect(name.tagName).toBe("BUTTON");
+      expect(name.tabIndex).toBe(0);
+      fireEvent.click(name);
+      expect(onSelectPlayer).toHaveBeenCalledExactlyOnceWith("y2");
+    });
+
+    /**
      * Given cards as the saved list view
      * When the youth academy opens
      * Then the prospects are cards, not a table, and each card's menu can promote its player.

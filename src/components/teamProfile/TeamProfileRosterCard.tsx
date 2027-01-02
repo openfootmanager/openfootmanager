@@ -11,6 +11,7 @@ import { buildViewProfileMenuItem } from "../playerActions/playerContextMenuItem
 import { Card, CardBody, CardHeader, CountryFlag, PlayerAvatar, ProgressBar } from "../ui";
 import type { TeamProfileTranslate } from "./TeamProfile.types";
 import { naturalPositionOf } from "../../lib/positions";
+import PlayerProfileName from "../PlayerProfileName";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 
 interface TeamProfileRosterCardProps {
@@ -94,9 +95,11 @@ export default function TeamProfileRosterCard({
                     <td className="py-3 px-5">
                       <div className="flex items-center gap-3 min-w-0">
                         <PlayerAvatar player={player} />
-                        <span className="block truncate font-semibold text-sm text-gray-800 dark:text-gray-200 group-hover:text-selected transition-colors">
-                          {player.full_name}
-                        </span>
+                        <PlayerProfileName
+                          name={player.full_name}
+                          playerId={player.id}
+                          onSelectPlayer={onSelectPlayer}
+                        />
                       </div>
                     </td>
                     <td className="py-3 px-5 text-sm text-gray-600 dark:text-gray-400 tabular-nums">
