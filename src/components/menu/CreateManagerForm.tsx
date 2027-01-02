@@ -1,7 +1,8 @@
 import { Suspense, lazy, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { Button, DatePicker, Select, Spinner } from "../ui";
-import { AlertCircle, ChevronRight, X } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
+import { ManagerFieldError } from "./ManagerFieldError";
 import ManagerProfileList from "./ManagerProfileList";
 import type { ManagerProfile } from "./types";
 
@@ -34,17 +35,69 @@ interface CreateManagerFormProps {
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
 }
 
+function ManagerNameField({
+  field,
+  label,
+  placeholder,
+  value,
+  error,
+  onChange,
+}: {
+  field: "firstName" | "lastName";
+  label: string;
+  placeholder: string;
+  value: string;
+  error?: string;
+  onChange: (value: string) => void;
+}) {
+  const inputId = useId();
+  const errorId = useId();
+
+  return (
+    <div className="flex-1" id={`create-manager-field-${field}`}>
+      <label
+        htmlFor={inputId}
+        className="mb-1.5 block text-xs font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400"
+      >
+        {label}
+      </label>
+      <input
+        id={inputId}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+        className={`w-full rounded-lg border bg-gray-50 p-3 text-gray-900 focus:outline-hidden transition-all placeholder:text-gray-400 focus:ring-2 dark:bg-navy-900 dark:text-white dark:placeholder:text-gray-500 ${
+          error
+            ? "border-red-400 focus:border-red-500 focus:ring-red-500/20 dark:border-red-500"
+            : "border-gray-300 focus:border-primary-500 focus:ring-primary-500/20 dark:border-navy-600"
+        }`}
+        placeholder={placeholder}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <ManagerFieldError id={errorId} message={error} />
+    </div>
+  );
+}
+
 function NationalityFieldFallback({ error }: { error?: string }) {
   const { t } = useTranslation();
+  const triggerId = useId();
+  const errorId = useId();
 
   return (
     <div id="create-manager-field-nationality">
-      <label className="mb-1.5 block text-xs font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+      <label
+        htmlFor={triggerId}
+        className="mb-1.5 block text-xs font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400"
+      >
         {t("createManager.countryOfOrigin")}
       </label>
       <div className="relative">
         <button
           type="button"
+          id={triggerId}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
           disabled
           className={`w-full rounded-lg border bg-gray-50 p-3 text-left transition-all dark:bg-navy-900 ${
             error ? "border-red-400 dark:border-red-500" : "border-gray-300 dark:border-navy-600"
@@ -58,12 +111,7 @@ function NationalityFieldFallback({ error }: { error?: string }) {
           <Spinner className="h-4 w-4 border-2 border-primary-500" />
         </div>
       </div>
-      {error ? (
-        <p className="mt-1 flex items-center gap-1 text-xs text-red-500">
-          <AlertCircle className="h-3 w-3" />
-          {error}
-        </p>
-      ) : null}
+      <ManagerFieldError id={errorId} message={error} />
     </div>
   );
 }
@@ -83,6 +131,9 @@ export default function CreateManagerForm({
 }: CreateManagerFormProps) {
   const { t, i18n } = useTranslation();
   const dobLabelId = useId();
+  const dobErrorId = useId();
+  const startYearErrorId = useId();
+  const startPhaseErrorId = useId();
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
@@ -118,55 +169,28 @@ export default function CreateManagerForm({
       />
 
       <div className="flex gap-3">
-        <div className="flex-1" id="create-manager-field-firstName">
-          <label className="mb-1.5 block text-xs font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-            {t("createManager.firstName")}
-          </label>
-          <input
-            className={`w-full rounded-lg border bg-gray-50 p-3 text-gray-900 focus:outline-hidden transition-all placeholder:text-gray-400 focus:ring-2 dark:bg-navy-900 dark:text-white dark:placeholder:text-gray-500 ${
-              formErrors.firstName
-                ? "border-red-400 focus:border-red-500 focus:ring-red-500/20 dark:border-red-500"
-                : "border-gray-300 focus:border-primary-500 focus:ring-primary-500/20 dark:border-navy-600"
-            }`}
-            placeholder={t("createManager.placeholderFirst")}
-            value={formData.firstName}
-            onChange={(event) => {
-              onChange("firstName", event.target.value);
-              onClearError("firstName");
-            }}
-          />
-          {formErrors.firstName ? (
-            <p className="mt-1 flex items-center gap-1 text-xs text-red-500">
-              <AlertCircle className="h-3 w-3" />
-              {formErrors.firstName}
-            </p>
-          ) : null}
-        </div>
-
-        <div className="flex-1" id="create-manager-field-lastName">
-          <label className="mb-1.5 block text-xs font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
-            {t("createManager.lastName")}
-          </label>
-          <input
-            className={`w-full rounded-lg border bg-gray-50 p-3 text-gray-900 focus:outline-hidden transition-all placeholder:text-gray-400 focus:ring-2 dark:bg-navy-900 dark:text-white dark:placeholder:text-gray-500 ${
-              formErrors.lastName
-                ? "border-red-400 focus:border-red-500 focus:ring-red-500/20 dark:border-red-500"
-                : "border-gray-300 focus:border-primary-500 focus:ring-primary-500/20 dark:border-navy-600"
-            }`}
-            placeholder={t("createManager.placeholderLast")}
-            value={formData.lastName}
-            onChange={(event) => {
-              onChange("lastName", event.target.value);
-              onClearError("lastName");
-            }}
-          />
-          {formErrors.lastName ? (
-            <p className="mt-1 flex items-center gap-1 text-xs text-red-500">
-              <AlertCircle className="h-3 w-3" />
-              {formErrors.lastName}
-            </p>
-          ) : null}
-        </div>
+        <ManagerNameField
+          field="firstName"
+          label={t("createManager.firstName")}
+          placeholder={t("createManager.placeholderFirst")}
+          value={formData.firstName}
+          error={formErrors.firstName}
+          onChange={(value) => {
+            onChange("firstName", value);
+            onClearError("firstName");
+          }}
+        />
+        <ManagerNameField
+          field="lastName"
+          label={t("createManager.lastName")}
+          placeholder={t("createManager.placeholderLast")}
+          value={formData.lastName}
+          error={formErrors.lastName}
+          onChange={(value) => {
+            onChange("lastName", value);
+            onClearError("lastName");
+          }}
+        />
       </div>
 
       <div id="create-manager-field-dob">
@@ -184,13 +208,9 @@ export default function CreateManagerForm({
             onClearError("dob");
           }}
           error={Boolean(dobError)}
+          errorId={dobErrorId}
         />
-        {dobError ? (
-          <p className="mt-1 flex items-center gap-1 text-xs text-red-500">
-            <AlertCircle className="h-3 w-3 shrink-0" />
-            {dobError}
-          </p>
-        ) : null}
+        <ManagerFieldError id={dobErrorId} message={dobError} />
       </div>
 
       <div className="flex gap-3">
@@ -203,7 +223,8 @@ export default function CreateManagerForm({
           </label>
           <input
             id="create-manager-start-year"
-            aria-label={t("createManager.startYear")}
+            aria-invalid={formErrors.startYear ? true : undefined}
+            aria-describedby={formErrors.startYear ? startYearErrorId : undefined}
             type="text"
             pattern="[0-9]*"
             inputMode="numeric"
@@ -218,21 +239,21 @@ export default function CreateManagerForm({
               onClearError("startYear");
             }}
           />
-          {formErrors.startYear ? (
-            <p className="mt-1 flex items-center gap-1 text-xs text-red-500">
-              <AlertCircle className="h-3 w-3" />
-              {formErrors.startYear}
-            </p>
-          ) : null}
+          <ManagerFieldError id={startYearErrorId} message={formErrors.startYear} />
         </div>
 
         <div className="flex-1" id="create-manager-field-startPhase">
-          <label className="mb-1.5 block text-xs font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+          <label
+            htmlFor="create-manager-start-phase"
+            className="mb-1.5 block text-xs font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400"
+          >
             {t("createManager.startPhase")}
           </label>
           <Select
             id="create-manager-start-phase"
             aria-label={t("createManager.startPhase")}
+            aria-invalid={formErrors.startPhase ? true : undefined}
+            aria-describedby={formErrors.startPhase ? startPhaseErrorId : undefined}
             fullWidth
             value={formData.startPhase}
             className={
@@ -248,12 +269,7 @@ export default function CreateManagerForm({
             <option value="seasonStart">{t("createManager.phaseSeasonStart")}</option>
             <option value="midSeason">{t("createManager.phaseMidSeason")}</option>
           </Select>
-          {formErrors.startPhase ? (
-            <p className="mt-1 flex items-center gap-1 text-xs text-red-500">
-              <AlertCircle className="h-3 w-3" />
-              {formErrors.startPhase}
-            </p>
-          ) : null}
+          <ManagerFieldError id={startPhaseErrorId} message={formErrors.startPhase} />
         </div>
       </div>
 

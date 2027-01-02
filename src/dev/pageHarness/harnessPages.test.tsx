@@ -47,6 +47,11 @@ let mounted: Awaited<ReturnType<typeof mountPageHarness>> | null = null;
 const PAGE_CONTENT: Record<HarnessPage, (view: ReturnType<typeof within>) => void> = {
   home: (view) => expect(view.getByRole("heading", { name: "Next Match" })).toBeInTheDocument(),
   squad: (view) => expect(view.getByRole("table", { name: /Squad$/ })).toBeInTheDocument(),
+  youth: (view) => {
+    expect(view.getByRole("heading", { name: "Youth Prospects" })).toBeInTheDocument();
+    const actions = view.getAllByRole("button", { name: /^Player actions for .+/ });
+    expect(actions.length).toBeGreaterThan(1);
+  },
   // The players table has no label of its own; its rows (the header and the fixture's page of players) are the page.
   players: (view) => expect(view.getAllByRole("row").length).toBeGreaterThan(1),
   teams: (view) => expect(view.getByRole("table", { name: /League$/ })).toBeInTheDocument(),

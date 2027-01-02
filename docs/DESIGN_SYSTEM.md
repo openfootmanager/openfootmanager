@@ -262,9 +262,11 @@ window the game opens at) and 960×640 (its minimum).
   `google-chrome --headless=new --window-size=1280,3300 --screenshot=out.png "http://localhost:1420/style-guide.html?theme=dark"`.
 - **A page:** the page harness mounts the real dashboard on a small generated career, with the
   backend mocked, in the same dev page: `/style-guide.html?page=squad`, with the same theme,
-  density, scale and contrast options. The pages are `home`, `squad`, and the world lists
+  density, scale and contrast options. The pages include `home`, `squad`, `youth` and the world lists
   `players`, `teams`, `managers` and `staff` (`HARNESS_PAGES` in
   `src/dev/pageHarness/harnessPage.ts`). Screenshot them the same way.
+  - `?page=youth` opens the youth academy with the club's prospects. Add `&view=cards` to see
+    them as cards.
   - `?page=inbox` opens a job offer, and `&offer=` picks what the club's board would ask before the
     user takes it: `beforeSeason` (default), `midSeason` or `noTarget`, which shows no preview
     (`HARNESS_OFFERS`).

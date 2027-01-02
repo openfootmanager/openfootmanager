@@ -7,6 +7,11 @@ interface DatePickerProps {
   onChange: (date: string) => void;
   error?: boolean;
   /**
+   * Id of the error's text. Each of the three controls points at it: focus lands on one of them,
+   * and a screen reader may not read what only the group around them is described by.
+   */
+  errorId?: string;
+  /**
    * Id of the caption above this picker. Three controls stand in for one
    * field here, so a caption cannot be bound to them with `htmlFor` the way
    * it can to a single input — without this the caption is orphaned and a
@@ -100,7 +105,7 @@ function getSelectedMonthLabel(monthValue: string, months: MonthOption[], fallba
   );
 }
 
-export function DatePicker({ value, onChange, error, labelledBy }: DatePickerProps) {
+export function DatePicker({ value, onChange, error, errorId, labelledBy }: DatePickerProps) {
   const { t, i18n } = useTranslation();
 
   // Seeded from `value` rather than blank. The effect below also syncs from
@@ -249,6 +254,8 @@ export function DatePicker({ value, onChange, error, labelledBy }: DatePickerPro
           inputMode="numeric"
           placeholder={t("date.day", "DD")}
           aria-label={t("date.dayLabel")}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
           value={day}
           onChange={handleDayChange}
           onBlur={() => setDay(normaliseDayOnBlur(day))}
@@ -262,6 +269,8 @@ export function DatePicker({ value, onChange, error, labelledBy }: DatePickerPro
       <div className="flex-[2] relative" ref={monthRef}>
         <button
           type="button"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
           onClick={() => setMonthOpen(!monthOpen)}
           className={`w-full flex items-center justify-between bg-sunken border text-left rounded-lg p-3 focus:outline-hidden transition-all focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page ${
             error ? "border-danger-solid" : monthOpen ? "border-focus" : "border-line-strong"
@@ -336,6 +345,8 @@ export function DatePicker({ value, onChange, error, labelledBy }: DatePickerPro
           inputMode="numeric"
           placeholder={t("date.year", "YYYY")}
           aria-label={t("date.yearLabel")}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
           value={year}
           onChange={handleYearChange}
           onBlur={() => {

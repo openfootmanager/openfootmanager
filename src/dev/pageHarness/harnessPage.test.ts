@@ -73,6 +73,12 @@ describe("readHarnessPage", () => {
     expect(readHarnessPage("?page=tactics")).toBe("tactics");
   });
 
+  /** Given a Youth page link, when the harness reads it, then it selects the academy tab. */
+  it("opens the youth academy from the page link", () => {
+    expect(readHarnessPage("?page=youth")).toBe("youth");
+    expect(HARNESS_PAGES).toMatchObject({ youth: "Youth" });
+  });
+
   /** Given each world list's page, then the dashboard opens on that tab. */
   it("reads the world lists: players, teams, managers and staff", () => {
     expect(readHarnessPage("?page=players")).toBe("players");
