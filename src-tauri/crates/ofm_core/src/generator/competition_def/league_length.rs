@@ -350,51 +350,55 @@ mod tests {
         assert_eq!(found[0].code, TOO_MANY_LEGS);
     }
 
-    /// Given a listed league too long for a year, beside a cup whose selector finds five clubs for
-    ///       groups of four that send three on
-    /// When the package is checked, and a world that carries both is loaded
-    /// Then the check names both, and the world is refused for its cup.
+    /// Given a listed league too long for a year, beside a cup of seven clubs in groups of five
+    /// When four clubs of each group go on, or two
+    /// Then four are more than the smaller group has: the check names both problems, and a world that
+    ///      carries them is refused. With two only the league is named, and the world loads.
     #[test]
     fn a_league_that_is_too_long_hides_no_other_problem() {
-        let mut package = package_of(28);
-        for competition in [
-            json!({
-                "id": "league-a", "name": "League A", "type": "League", "scope": "Domestic",
-                "format": {"kind": "LeagueTable"}, "participants": {"explicit": club_ids(28)}
-            }),
-            json!({
-                "id": "cup-a", "name": "Cup A", "type": "Cup", "scope": "Domestic",
-                "format": {"kind": "GroupAndKnockout", "groupSize": 4, "qualifiersPerGroup": 3},
-                "participants": {
-                    "selector": {"kind": "topByReputation", "country": "ENG", "count": 5}
-                }
-            }),
-        ] {
-            package
-                .competitions
-                .push(serde_json::from_value(competition).expect("a competition"));
-        }
-        let mut world = build_world_from_package(
-            &package_of(28),
-            Some(2031),
-            &DefinitionSources::embedded_only(),
-        )
-        .expect("the clubs make a world");
-        let definitions = world.competition_definitions.as_mut();
-        definitions.expect("a made-up league").competitions = package.competitions.clone();
-        let exported = export_world_to_json(&world).expect("the world exports");
+        let found_and_loads = |qualifiers: u8| {
+            let mut package = package_of(28);
+            for competition in [
+                json!({
+                    "id": "league-a", "name": "League A", "type": "League", "scope": "Domestic",
+                    "format": {"kind": "LeagueTable"}, "participants": {"explicit": club_ids(28)}
+                }),
+                json!({
+                    "id": "cup-a", "name": "Cup A", "type": "Cup", "scope": "Domestic",
+                    "format": {
+                        "kind": "GroupAndKnockout", "groupSize": 5, "qualifiersPerGroup": qualifiers
+                    },
+                    "participants": {
+                        "selector": {"kind": "topByReputation", "country": "ENG", "count": 7}
+                    }
+                }),
+            ] {
+                package
+                    .competitions
+                    .push(serde_json::from_value(competition).expect("a competition"));
+            }
+            let mut world = build_world_from_package(
+                &package_of(28),
+                Some(2031),
+                &DefinitionSources::embedded_only(),
+            )
+            .expect("the clubs make a world");
+            let definitions = world.competition_definitions.as_mut();
+            definitions.expect("a made-up league").competitions = package.competitions.clone();
+            let exported = export_world_to_json(&world).expect("the world exports");
+            let codes: Vec<String> = validate_package(&package)
+                .into_iter()
+                .map(|error| error.code)
+                .collect();
+            (codes, load_world_from_json(&exported).is_ok())
+        };
 
-        let found = validate_package(&package);
-
-        let codes: Vec<&str> = found.iter().map(|error| error.code.as_str()).collect();
+        let impossible_cup = "be.error.competitionDef.invalidGroupQualification";
         assert_eq!(
-            codes,
-            [
-                TOO_MANY_LEGS,
-                "be.error.competitionDef.invalidGroupQualification"
-            ]
+            found_and_loads(4),
+            (vec![TOO_MANY_LEGS.into(), impossible_cup.into()], false)
         );
-        assert!(load_world_from_json(&exported).is_err());
+        assert_eq!(found_and_loads(2), (vec![TOO_MANY_LEGS.into()], true));
     }
 
     /// Given a package of twenty-eight clubs and no competition, which the game puts in one league
