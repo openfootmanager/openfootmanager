@@ -545,11 +545,15 @@ mod tests {
     #[test]
     fn an_early_archive_keeps_both_matches_and_one_closed_forecast() {
         let mut game = opening();
+        let home = club_ovr(&game, "alpha", Availability::Today).unwrap();
         let mut rows = BoardFitRows::new(&game, 7, "everything");
         play_leg(&mut game, 0);
+        game.players = squad("alpha", 70);
+        game.players.extend(squad("beta", 65));
         game.teams[0].reputation = 600;
         rows.on_day_end(&game, 1, 1);
         let away = club_ovr(&game, "alpha", Availability::Today).unwrap();
+        assert_ne!(home, away);
         play_leg(&mut game, 1);
         renew(&mut game);
         game.players.clear();
@@ -569,11 +573,9 @@ mod tests {
                 .iter()
                 .all(|row| row.contains("season=1 comp=pt-1 edition=2026 "))
         );
-        assert!(
-            output
-                .iter()
-                .any(|row| row.contains("fixture=first ") && row.ends_with("score=1-0"))
-        );
+        assert!(output.iter().any(|row| row.contains("fixture=first ")
+            && row.contains(&format!("today_home={home:.4}"))
+            && row.ends_with("score=1-0")));
         assert!(output.iter().any(|row| row.contains("fixture=return ")
             && row.contains(&format!("today_away={away:.4}"))
             && row.ends_with("score=3-0")));
