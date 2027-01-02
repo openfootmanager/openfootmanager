@@ -141,6 +141,48 @@ it("keeps a value the kind does not read", async () => {
   });
 });
 
+/** Given a number typed for the clubs, when the author saves, then the whole number it means is
+ * saved, and one no package can hold becomes the nearest that it can. */
+it.each([
+  { typed: "1e2", count: 100 },
+  { typed: "-1", count: 0 },
+  { typed: "4.6", count: 5 },
+  { typed: "99999999999", count: 4_294_967_295 },
+])("saves $typed clubs as $count", ({ typed, count }) => {
+  const save = renderSelector({ kind: "championsOf", sourceCompetition: "cup-a" });
+  const input = screen.getByRole("spinbutton", { name: "worldEditor.competitionSelectorCount" });
+  fireEvent.change(input, { target: { value: typed } });
+  fireEvent.click(screen.getByRole("button", { name: "worldEditor.saveCompetition" }));
+
+  expect(save).toHaveBeenCalledWith({ selector: expect.objectContaining({ count }) });
+});
+
+/** Given a negative number typed for the clubs, when the author then picks a kind without that
+ * control and saves, then the number left behind is one a package can hold. */
+it("leaves no number behind that cannot be saved", () => {
+  const save = renderSelector({ kind: "topByReputation", country: "TR", count: 4 });
+  const input = screen.getByRole("spinbutton", { name: "worldEditor.competitionSelectorCount" });
+  fireEvent.change(input, { target: { value: "-1" } });
+  choose("worldEditor.competitionSelectorKind", "worldEditor.selectorKinds.allInCountry");
+  fireEvent.click(screen.getByRole("button", { name: "worldEditor.saveCompetition" }));
+
+  expect(save).toHaveBeenCalledWith({
+    selector: { kind: "allInCountry", country: "TR", count: 0 },
+  });
+});
+
+/** Given a count, when the author clears it and saves, then the selector has none. */
+it("drops a cleared number", () => {
+  const save = renderSelector({ kind: "championsOf", sourceCompetition: "cup-a", count: 4 });
+  const input = screen.getByRole("spinbutton", { name: "worldEditor.competitionSelectorCount" });
+  fireEvent.change(input, { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "worldEditor.saveCompetition" }));
+
+  expect(save).toHaveBeenCalledWith({
+    selector: { kind: "championsOf", sourceCompetition: "cup-a" },
+  });
+});
+
 /** Given a selector that leaves out a competition of its base, when the author ticks one of the
  * package's own and then unticks the first, then only the ticked one is saved. */
 it("leaves out the clubs of the ticked competitions", () => {

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { SELECTOR_KIND_FIELDS } from "../../../store/generated/PackageRules";
 import { Checkbox } from "../../ui/Checkbox";
 import { CountryCombobox } from "../../ui/CountryCombobox";
-import { SELECTOR_KINDS } from "./helpers";
+import { SELECTOR_KINDS, WIRE_MAX, parseOptionalWhole } from "./helpers";
 import { LabeledInput, LabeledSelect, labelClass } from "./primitives";
 import type { CompetitionDef, ConfederationDef, SelectorKind, SelectorSpec } from "./types";
 
@@ -92,7 +92,7 @@ export function ParticipantSelectorFields({
           label={t("worldEditor.competitionSelectorCount")}
           value={selector.count?.toString() ?? ""}
           type="number"
-          onChange={(v) => onChange({ count: v ? parseInt(v, 10) : undefined })}
+          onChange={(v) => onChange({ count: parseOptionalWhole(v, WIRE_MAX.u32) ?? undefined })}
         />
       )}
       {readFields.includes("excludeCompetitions") && (
