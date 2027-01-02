@@ -47,11 +47,11 @@ Fill in the package's top-level fields:
 
 | Field | Description |
 |-------|-------------|
-| **Package ID** | Stable slug used as the install key. Use lowercase letters, numbers, and hyphens only. Example: `bundesliga-2026`. Must be unique across installed packages. |
+| **Package ID** | Stable slug used as the install key. Use lowercase letters, numbers and hyphens. Example: `bundesliga-2026`. Must be unique across installed packages. |
 | **Package Name** | Human-readable display name shown in the world selector. |
 | **Description** | Short description shown to players before they start a game. |
 | **Version** | Semantic version string. Follow `MAJOR.MINOR.PATCH`. Example: `1.0.0`. |
-| **Base Year** | The in-game season year. Players see this when selecting a world. Example: `2026`. |
+| **Base Year** | The year the package is about. A new career opens in the year the player picks. Example: `2026`. |
 | **Author** | Your name or username. |
 | **License** | [SPDX license identifier](https://spdx.org/licenses/). Use `CC-BY-4.0` for attribution-required, `CC0-1.0` for public domain, or `All Rights Reserved` for proprietary. |
 | **Package Type** | Use `database` for world data, `patch` for updates and `assets` for artwork. See [how packages merge](INSTALLING_PACKAGES.md#multiple-packages-and-merging). |
@@ -114,7 +114,7 @@ Each team has the following fields:
 
 | Field | Description |
 |-------|-------------|
-| **Team ID** | Stable slug used to reference this team in players and competitions. Auto-generated from the name if left empty. Example: `fc-northshire`. |
+| **Team ID** | Stable slug used to reference this team in players and competitions. Required. The form suggests one from the name of a new team. Example: `fc-northshire`. |
 | **Team Name** | Full display name. Example: `FC Northshire`. |
 | **Short Name** | 2–5 character abbreviation for standings tables. Example: `NSH`. |
 | **Founded Year** | Optional year the team was founded. If left empty, the engine draws a random year between 1880 and 1959 at world generation. Example: `2005`. |
@@ -125,7 +125,7 @@ Each team has the following fields:
 | **Primary Color** | Primary kit color as a hex string. A color swatch updates as you type. |
 | **Secondary Color** | Secondary kit color as a hex string. |
 | **Reputation Min / Max** | Range (0–1000) from which the engine draws a random reputation at world generation. Higher = more prestigious. |
-| **Finance Min / Max** | Budget range in euros drawn randomly at world generation. |
+| **Finance Min / Max** | Budget range in euros drawn randomly at world generation. A club always starts with enough to pay its wages for 16 weeks. |
 
 ---
 
@@ -141,7 +141,7 @@ Each player has the following fields:
 
 | Field | Description |
 |-------|-------------|
-| **Player ID** | Stable slug. Auto-generated from name if empty. |
+| **Player ID** | Stable slug. Required. The form suggests one from the name of a new player. |
 | **First Name / Last Name** | Used for display and name generation. |
 | **Club** | Team ID this player starts at. |
 | **Nationality** | Country code. Example: `ENG`, `ES`. |
@@ -180,7 +180,7 @@ The Staff section authors non-playing staff — assistant managers, coaches, sco
 
 | Field | Description |
 |-------|-------------|
-| **Staff ID** | Stable slug. Auto-generated from name if empty. |
+| **Staff ID** | Stable slug. Required. The form suggests one from the name of a new staff member. |
 | **First Name / Last Name** | Display name. |
 | **Role** | Assistant Manager, Coach, Scout, or Physio. |
 | **Specialization** | For coaches: Fitness, Technique, Tactics, Defending, Attacking, Goalkeeping, or Youth. Optional. |
@@ -225,7 +225,7 @@ Each competition form has the following sections:
 - **Competition Name** — Display name. Example: `Premier League`.
 - **Type** — Category: League, Cup, ContinentalClub, InternationalClub, InternationalNation, or FriendlyCup.
 - **Scope** — Geographic scope: Domestic, Regional, Continental, or International.
-- **Country ID** — Required for Domestic competitions.
+- **Country ID** — Set it for Domestic competitions. A league without one takes no part in the promotion and relegation that Priority sets up.
 - **Priority** — Tier rank within a country: **lower is the higher division**. A first division is `0`, a second `1`; gaps are fine. Two tiers of the same pyramid must not share a value, or none of them is promoted or relegated. Tiers filled through `positionRange` berths leave the linear ladder and are exempt. A tier that shares its priority with one of them leaves the ladder too: nothing orders the two, so neither is promoted or relegated except through berths.
 
 **Format:**
