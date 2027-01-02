@@ -4,7 +4,7 @@
 //! lives in [`plan`], which is large enough to be its own file. The rest is
 //! maintenance: rebuilding around a mid-season takeover date, filling in
 //! foundations a loaded save is missing, reserving international windows, and
-//! resolving which regions and competitions a career actually simulates.
+//! resolving which regions and competitions a manager follows.
 
 use crate::game::Game;
 use domain::league::{CompetitionFormat, League};
@@ -109,19 +109,33 @@ pub fn ensure_multi_competition_foundations(game: &mut Game) {
 /// As [`ensure_multi_competition_foundations`], but with an explicit division
 /// size. See [`build_foundation_competitions`] for why that exists.
 pub fn ensure_multi_competition_foundations_with(game: &mut Game, division_size: usize) {
-    ensure_foundations(game, division_size, &Default::default());
+    ensure_foundations(game, division_size, &Default::default(), None);
+}
+
+pub(super) fn ensure_roster_foundations(
+    game: &mut Game,
+    regions: &[String],
+    competitions: &[String],
+) {
+    ensure_foundations(
+        game,
+        TOP_DIVISION_SIZE,
+        &Default::default(),
+        Some((regions, competitions)),
+    );
 }
 
 /// Existing snapshot fixtures have already been published and must keep their postponement history.
 pub(crate) fn ensure_snapshot_foundations(game: &mut Game) {
     let retained = game.competitions.iter().map(|c| c.id.clone()).collect();
-    ensure_foundations(game, TOP_DIVISION_SIZE, &retained);
+    ensure_foundations(game, TOP_DIVISION_SIZE, &retained, None);
 }
 
 fn ensure_foundations(
     game: &mut Game,
     division_size: usize,
     retained: &std::collections::HashSet<String>,
+    suggestions: Option<(&[String], &[String])>,
 ) {
     if game.national_teams.is_empty() {
         game.national_teams = build_national_teams(game);
@@ -129,6 +143,19 @@ fn ensure_foundations(
     if game.competitions.is_empty() {
         game.competitions = build_foundation_competitions(game, division_size);
     }
+    // Only built competitions count. The World Cup and qualifying join the lists
+    // when their calendars are published below.
+    if let Some((regions, competitions)) = suggestions {
+        (game.followed_region_ids, game.followed_competition_ids) =
+            initial_following(&game.competitions, regions, competitions);
+    } else {
+        fill_missing_choices(game);
+    }
+    ensure_international_windows(game, retained);
+    game.sync_legacy_league();
+}
+
+fn fill_missing_choices(game: &mut Game) {
     if game.followed_region_ids.is_empty() {
         game.followed_region_ids = game
             .competitions
@@ -145,8 +172,49 @@ fn ensure_foundations(
             .map(|competition| competition.id.clone())
             .collect();
     }
-    ensure_international_windows(game, retained);
-    game.sync_legacy_league();
+}
+
+fn initial_following(
+    competitions: &[League],
+    suggested_regions: &[String],
+    suggested_competitions: &[String],
+) -> (Vec<String>, Vec<String>) {
+    use std::collections::BTreeSet;
+
+    let mut regions: BTreeSet<_> = competitions
+        .iter()
+        .filter_map(|competition| competition.region_id.as_ref())
+        .filter(|id| suggested_regions.contains(id))
+        .cloned()
+        .collect();
+    let mut chosen: Vec<_> = competitions
+        .iter()
+        .filter(|competition| suggested_competitions.contains(&competition.id))
+        .collect();
+    if chosen.is_empty() {
+        chosen = competitions
+            .iter()
+            .filter(|competition| {
+                regions.is_empty()
+                    || competition
+                        .region_id
+                        .as_ref()
+                        .is_some_and(|id| regions.contains(id))
+            })
+            .collect();
+    }
+    // Add dependencies only after choosing. A cup needing another region does
+    // not mean the author asked for all the leagues there.
+    regions.extend(
+        chosen
+            .iter()
+            .flat_map(|competition| competition_required_region_ids(competition)),
+    );
+    let ids = chosen
+        .into_iter()
+        .map(|competition| competition.id.clone())
+        .collect();
+    (regions.into_iter().collect(), ids)
 }
 
 /// Schedule national-team friendlies on international windows and keep club
@@ -277,7 +345,8 @@ pub fn resolve_simulation_scope(
         .unwrap_or_default()
         .into_iter()
         .collect();
-    followed_region_ids.insert(infer_team_region_id(managed_team));
+    let nation = crate::generator::team_local_nationality(managed_team);
+    followed_region_ids.insert(game.region_for_country(nation));
 
     let mut followed_competition_ids: BTreeSet<String> = requested_competition_ids
         .unwrap_or_default()
@@ -319,9 +388,7 @@ pub fn resolve_simulation_scope(
         .iter()
         .filter(|competition| followed_competition_ids.contains(&competition.id))
     {
-        for region_id in competition_required_region_ids(competition) {
-            followed_region_ids.insert(region_id);
-        }
+        followed_region_ids.extend(competition_required_region_ids(competition));
     }
 
     let mut resolved_region_ids: Vec<String> = followed_region_ids.into_iter().collect();
