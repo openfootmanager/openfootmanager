@@ -1647,6 +1647,52 @@ mod tests {
         assert!(sm.save_progress(&save_id).is_some());
     }
 
+    /// Given a career v0.2.0 saved a month after it began, with none of the columns added since
+    /// When the saves are listed and its progress is read
+    /// Then it is at 1 August, 31 days in, and the file is byte for byte what v0.2.0 wrote, with
+    ///      nothing new beside it.
+    #[test]
+    fn save_progress_reads_a_v020_save_and_leaves_it_as_it_was() {
+        let (saves, career) = crate::v020_saves::v020_saves();
+        let written_by_v020 = fs::read(&career).unwrap();
+        let mut sm = SaveManager::init(saves.path()).unwrap();
+        sm.load_saves().unwrap();
+        let before = file_names_in(saves.path());
+
+        let progress = sm
+            .save_progress(crate::v020_saves::SAVE_ID)
+            .expect("progress for a v0.2.0 save");
+
+        assert_eq!(progress.game_date, "2026-08-01T00:00:00+00:00");
+        assert_eq!(progress.days_elapsed, 31);
+        assert!(
+            fs::read(&career).unwrap() == written_by_v020,
+            "reading its progress changed the save"
+        );
+        assert_eq!(file_names_in(saves.path()), before);
+    }
+
+    /// Given a career saved on 15 August, 45 days in
+    /// When it plays a week on, is saved again, and the saves folder is opened afresh
+    /// Then its progress is at 22 August, 52 days in.
+    #[test]
+    fn save_progress_moves_on_when_the_career_is_saved_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let mut game = sample_game();
+        let save_id = sm.create_save(&game, "Career").unwrap();
+        assert_eq!(sm.save_progress(&save_id).unwrap().days_elapsed, 45);
+
+        game.clock.advance_days(7);
+        sm.save_game(&game, &save_id).unwrap();
+
+        let mut reopened = SaveManager::init(dir.path()).unwrap();
+        reopened.load_saves().unwrap();
+        let progress = reopened.save_progress(&save_id).expect("its progress");
+        assert_eq!(progress.game_date, "2026-08-22T00:00:00+00:00");
+        assert_eq!(progress.days_elapsed, 52);
+    }
+
     fn sample_game() -> Game {
         let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
         let mut clock = GameClock::new(start);
