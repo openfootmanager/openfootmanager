@@ -33,6 +33,8 @@ describe("terminationBlockedBy", () => {
             end_date: "2032-06-30",
             wage_contribution_pct: 50,
             buy_option_fee: null,
+            previous_seasons_minutes: 0,
+            previous_seasons_appearances: 0,
           },
         }),
       ),
@@ -52,6 +54,8 @@ describe("terminationBlockedBy", () => {
             end_date: "2032-06-30",
             wage_contribution_pct: 50,
             buy_option_fee: null,
+            previous_seasons_minutes: 0,
+            previous_seasons_appearances: 0,
           },
         }),
       ),
@@ -78,6 +82,8 @@ describe("clubStateKey", () => {
     start_date: "2031-07-01",
     end_date: "2032-06-30",
     wage_contribution_pct: 50,
+    previous_seasons_minutes: 0,
+    previous_seasons_appearances: 0,
     ...patch,
   });
   const SQUAD = [member({ id: "a" }), member({ id: "b" })];

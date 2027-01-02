@@ -152,6 +152,8 @@ describe("PlayerProfileActionsMenu", () => {
       end_date: "2027-06-30",
       wage_contribution_pct: 50,
       buy_option_fee: null,
+      previous_seasons_minutes: 0,
+      previous_seasons_appearances: 0,
     };
     for (const patch of [{ active_loan: loan }, { contract_end: null }]) {
       const player = buildPlayer(patch);

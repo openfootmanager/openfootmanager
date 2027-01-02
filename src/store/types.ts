@@ -428,6 +428,8 @@ export interface ActiveLoanData {
   end_date: string;
   wage_contribution_pct: number;
   buy_option_fee?: number | null;
+  previous_seasons_minutes?: number;
+  previous_seasons_appearances?: number;
   loan_start_minutes?: number;
   loan_start_appearances?: number;
   development_reported_minutes?: number;

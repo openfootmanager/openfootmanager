@@ -1146,10 +1146,14 @@ mod tests {
         );
     }
 
+    /// Given a loan that crossed a season, when the player is saved and read back,
+    /// then the agreement, past seasons and last report all survive.
     #[test]
-    fn test_player_loan_state_roundtrip() {
+    fn a_saved_loan_keeps_its_terms_and_playing_time_across_seasons() {
         let db = test_db();
         let mut player = sample_player("p-loan", Some("team-loan"));
+        player.stats.minutes_played = 90;
+        player.stats.appearances = 1;
         player.loan_offers.push(LoanOffer {
             id: "loan-offer-1".to_string(),
             from_team_id: "team-loan".to_string(),
@@ -1176,6 +1180,8 @@ mod tests {
             end_date: "2027-01-01".to_string(),
             wage_contribution_pct: 75,
             buy_option_fee: Some(1_250_000),
+            previous_seasons_minutes: 270,
+            previous_seasons_appearances: 3,
             loan_start_minutes: 120,
             loan_start_appearances: 2,
             development_reported_minutes: 360,
@@ -1196,48 +1202,15 @@ mod tests {
             stored.loan_offers[0].closed_on.is_none(),
             "a live agreement carries no closure date"
         );
-        assert_eq!(
-            stored
-                .active_loan
-                .as_ref()
-                .map(|loan| loan.parent_team_id.as_str()),
-            Some("team-parent")
-        );
-        assert_eq!(
-            stored
-                .active_loan
-                .as_ref()
-                .and_then(|loan| loan.buy_option_fee),
-            Some(1_250_000)
-        );
-        assert_eq!(
-            stored
-                .active_loan
-                .as_ref()
-                .map(|loan| loan.loan_start_minutes),
-            Some(120)
-        );
-        assert_eq!(
-            stored
-                .active_loan
-                .as_ref()
-                .map(|loan| loan.loan_start_appearances),
-            Some(2)
-        );
-        assert_eq!(
-            stored
-                .active_loan
-                .as_ref()
-                .map(|loan| loan.development_reported_minutes),
-            Some(360)
-        );
-        assert_eq!(
-            stored
-                .active_loan
-                .as_ref()
-                .map(|loan| loan.development_reported_appearances),
-            Some(4)
-        );
+        let loan = stored.active_loan.as_ref().expect("saved loan");
+        assert_eq!(loan.parent_team_id, "team-parent");
+        assert_eq!(loan.buy_option_fee, Some(1_250_000));
+        assert_eq!(loan.previous_seasons_minutes, 270);
+        assert_eq!(loan.previous_seasons_appearances, 3);
+        assert_eq!(loan.loan_start_minutes, 120);
+        assert_eq!(loan.loan_start_appearances, 2);
+        assert_eq!(loan.development_reported_minutes, 360);
+        assert_eq!(loan.development_reported_appearances, 4);
     }
 
     /// Given a voided registration with a non-default reason, when saved to SQLite and loaded,

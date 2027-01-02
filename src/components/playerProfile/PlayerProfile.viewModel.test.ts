@@ -74,7 +74,12 @@ describe("buildPlayerProfileRelationship", () => {
   describe("loans", () => {
     const loanedIn = player({
       team_id: "team-1",
-      active_loan: { parent_team_id: "team-2", loan_team_id: "team-1" },
+      active_loan: {
+        parent_team_id: "team-2",
+        loan_team_id: "team-1",
+        previous_seasons_minutes: 0,
+        previous_seasons_appearances: 0,
+      },
     } as Partial<PlayerData>);
 
     // A loaned-in player turns out every week without the contract being the
@@ -90,7 +95,12 @@ describe("buildPlayerProfileRelationship", () => {
     it("keeps the contract with the parent club when the manager owns it", () => {
       const loanedOut = player({
         team_id: "team-2",
-        active_loan: { parent_team_id: "team-1", loan_team_id: "team-2" },
+        active_loan: {
+          parent_team_id: "team-1",
+          loan_team_id: "team-2",
+          previous_seasons_minutes: 0,
+          previous_seasons_appearances: 0,
+        },
       } as Partial<PlayerData>);
 
       const result = buildPlayerProfileRelationship(loanedOut, gameState(), false);
@@ -103,7 +113,12 @@ describe("buildPlayerProfileRelationship", () => {
     it("will not let isOwnClub override a loan's parent club", () => {
       const otherClubsLoan = player({
         team_id: "team-3",
-        active_loan: { parent_team_id: "team-2", loan_team_id: "team-3" },
+        active_loan: {
+          parent_team_id: "team-2",
+          loan_team_id: "team-3",
+          previous_seasons_minutes: 0,
+          previous_seasons_appearances: 0,
+        },
       } as Partial<PlayerData>);
 
       const result = buildPlayerProfileRelationship(otherClubsLoan, gameState(), true);

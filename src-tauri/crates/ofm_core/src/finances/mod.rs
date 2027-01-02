@@ -1494,6 +1494,8 @@ mod tests {
             end_date: "2026-06-01".into(),
             wage_contribution_pct: pct,
             buy_option_fee: None,
+            previous_seasons_minutes: 0,
+            previous_seasons_appearances: 0,
             loan_start_minutes: 0,
             loan_start_appearances: 0,
             development_reported_minutes: 0,
@@ -1758,31 +1760,10 @@ mod tests {
     /// is the bill `calc_wages` gives it alone, and a club paying nothing has none.
     #[test]
     fn every_clubs_wage_bill_in_one_pass_is_the_bill_it_has_alone() {
-        use domain::player::{ActiveLoan, Player, PlayerAttributes, Position};
+        use domain::player::{ActiveLoan, Player, Position};
         use domain::staff::{Staff, StaffAttributes, StaffRole};
 
         let mut game = make_game();
-        let attrs = PlayerAttributes {
-            pace: 60,
-            stamina: 60,
-            strength: 60,
-            agility: 60,
-            passing: 60,
-            shooting: 60,
-            tackling: 60,
-            dribbling: 60,
-            defending: 60,
-            positioning: 60,
-            vision: 60,
-            decisions: 60,
-            composure: 60,
-            aggression: 60,
-            teamwork: 60,
-            leadership: 60,
-            handling: 60,
-            reflexes: 60,
-            aerial: 60,
-        };
         let player = |id: &str, team: &str, wage: u32, loan: Option<(&str, &str, u8)>| {
             let mut p = Player::new(
                 id.to_string(),
@@ -1791,7 +1772,7 @@ mod tests {
                 "1998-01-01".to_string(),
                 "England".to_string(),
                 Position::Midfielder,
-                attrs.clone(),
+                crate::test_support::uniform_attributes(60),
             );
             p.team_id = Some(team.to_string());
             p.stage_wage(wage);
@@ -1802,6 +1783,8 @@ mod tests {
                 end_date: "2026-12-31".to_string(),
                 wage_contribution_pct: pct,
                 buy_option_fee: None,
+                previous_seasons_minutes: 0,
+                previous_seasons_appearances: 0,
                 loan_start_minutes: 0,
                 loan_start_appearances: 0,
                 development_reported_minutes: 0,

@@ -701,6 +701,8 @@ export function profileCase(variant: HarnessProfile): ProfileCase {
             end_date: "2032-06-30",
             wage_contribution_pct: 50,
             buy_option_fee: null,
+            previous_seasons_minutes: 0,
+            previous_seasons_appearances: 0,
           },
         },
       };

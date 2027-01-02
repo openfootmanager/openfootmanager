@@ -1056,14 +1056,9 @@ pub(crate) fn maybe_exercise_ai_loan_buy_option(game: &mut Game, player_id: &str
     let Some(loan_team) = game.teams.iter().find(|team| team.id == loan.loan_team_id) else {
         return false;
     };
-    let loan_minutes = loan_development_delta(
-        player_snapshot.stats.minutes_played,
-        loan.loan_start_minutes,
-    );
-    let loan_appearances = loan_development_delta(
-        player_snapshot.stats.appearances,
-        loan.loan_start_appearances,
-    );
+    let (minutes, appearances) = loan.running_totals(&player_snapshot.stats);
+    let loan_minutes = loan_development_delta(minutes, loan.loan_start_minutes);
+    let loan_appearances = loan_development_delta(appearances, loan.loan_start_appearances);
     if !ai_should_exercise_loan_buy_option(
         &player_snapshot,
         loan_team,
@@ -1178,11 +1173,11 @@ pub(crate) fn apply_loan_development(
     (ovr_before, player.ovr, attribute_gains)
 }
 pub(crate) fn loan_development_delta(current_total: u32, reported_total: u32) -> u32 {
-    if current_total >= reported_total {
-        current_total - reported_total
-    } else {
-        current_total
-    }
+    // An old save may already have lost a season. If the saved figure is higher,
+    // only the matches still in the running total are known.
+    current_total
+        .checked_sub(reported_total)
+        .unwrap_or(current_total)
 }
 pub(crate) fn record_loan_development_report(game: &mut Game, player_id: &str, final_report: bool) {
     let current_date = game.clock.today();
@@ -1217,8 +1212,7 @@ pub(crate) fn record_loan_development_report(game: &mut Game, player_id: &str, f
         let player_name = player.full_name.clone();
         let reported_minutes = loan.development_reported_minutes;
         let reported_appearances = loan.development_reported_appearances;
-        let current_minutes = player.stats.minutes_played;
-        let current_appearances = player.stats.appearances;
+        let (current_minutes, current_appearances) = loan.running_totals(&player.stats);
         let loan_minutes = loan_development_delta(current_minutes, reported_minutes);
         let loan_appearances = loan_development_delta(current_appearances, reported_appearances);
         let (ovr_before, ovr_after, attribute_gains) = apply_loan_development(
@@ -1451,6 +1445,184 @@ mod tests {
                     .any(|player| player.id == "b" && player.loan_listed)
             );
         }
+    }
+
+    fn loan_after_one_match_at_home() -> Game {
+        let mut game = acceptance_game("team1", false);
+        let player = &mut game.players[0];
+        player.stats.appearances = 1;
+        player.stats.minutes_played = 90;
+        player.stats.goals = 0;
+        player.potential = 99;
+        player.market_value = 1_000_000;
+        game.teams[1].reputation = 500;
+        execute_loan(
+            &mut game,
+            "player-award",
+            "team1",
+            "team2",
+            "2026-01-12",
+            "2026-07-12",
+            50,
+            Some(1_200_000),
+        )
+        .unwrap();
+        game
+    }
+
+    /// Given two matches after the last report, when the season ends before the next one,
+    /// then both matches earn development even if he has yet to play again.
+    #[test]
+    fn the_first_report_after_rollover_counts_the_last_matches_of_the_old_season() {
+        let mut game = loan_after_one_match_at_home();
+        game.players[0].stats.minutes_played = 180;
+        game.players[0].stats.appearances = 2;
+        game.clock.advance_days(30);
+        process_loan_development_reports(&mut game);
+        let before = game.players[0].attributes.shooting;
+
+        game.players[0].stats.minutes_played = 360;
+        game.players[0].stats.appearances = 4;
+        game.players[0].reset_season_totals();
+        game.clock.advance_days(30);
+        process_loan_development_reports(&mut game);
+
+        assert_eq!(game.players[0].attributes.shooting, before + 1);
+        let loan = game.players[0].active_loan.as_ref().unwrap();
+        assert_eq!(loan.development_reported_minutes, 360);
+        assert_eq!(loan.development_reported_appearances, 4);
+    }
+
+    /// Given a report just before rollover, when the new season reaches the same totals,
+    /// then every new minute counts and the next quiet month earns no further gain.
+    #[test]
+    fn the_new_seasons_minutes_count_once_from_the_first_minute() {
+        let mut game = loan_after_one_match_at_home();
+        game.players[0].stats.minutes_played = 180;
+        game.players[0].stats.appearances = 2;
+        game.clock.advance_days(30);
+        process_loan_development_reports(&mut game);
+        let before = game.players[0].attributes.shooting;
+
+        game.players[0].reset_season_totals();
+        game.players[0].stats.minutes_played = 180;
+        game.players[0].stats.appearances = 2;
+        game.clock.advance_days(30);
+        process_loan_development_reports(&mut game);
+
+        assert_eq!(game.players[0].attributes.shooting, before + 1);
+        let loan = game.players[0].active_loan.as_ref().unwrap();
+        assert_eq!(loan.development_reported_minutes, 360);
+        assert_eq!(loan.development_reported_appearances, 4);
+        game.clock.advance_days(30);
+        process_loan_development_reports(&mut game);
+        assert_eq!(game.players[0].attributes.shooting, before + 1);
+    }
+
+    /// Given a loan between two computer clubs, reported on the morning the season ends,
+    /// when the save is loaded that same day and its loans are settled again,
+    /// then the loan is as it was: no inbox record stops the second report, the totals do.
+    #[test]
+    fn a_reload_on_the_day_the_season_ends_leaves_a_loan_as_it_was() {
+        let mut game = loan_after_one_match_at_home();
+        game.manager.team_id = None;
+        game.players[0].stats.minutes_played = 180;
+        game.players[0].stats.appearances = 2;
+        game.clock.advance_days(30);
+        process_loan_development_reports(&mut game);
+        game.players[0].reset_season_totals();
+        let loan = game.players[0].active_loan.clone();
+        let attributes = game.players[0].attributes.clone();
+
+        process_loan_development_reports(&mut game);
+
+        assert_eq!(game.players[0].active_loan, loan);
+        assert_eq!(game.players[0].attributes, attributes);
+    }
+
+    /// Given six appearances on loan before rollover and a fee above the usual limit,
+    /// when he plays twice more, then the borrower pays the higher fee for eight appearances.
+    #[test]
+    fn the_borrower_counts_both_seasons_when_buying_the_player() {
+        let mut game = loan_after_one_match_at_home();
+        game.players[0].stats.minutes_played = 630;
+        game.players[0].stats.appearances = 7;
+        game.players[0].reset_season_totals();
+        game.players[0].stats.minutes_played = 90;
+        game.players[0].stats.appearances = 1;
+        assert!(!maybe_exercise_ai_loan_buy_option(
+            &mut game,
+            "player-award"
+        ));
+
+        game.players[0].stats.minutes_played = 180;
+        game.players[0].stats.appearances = 2;
+        game.clock.current_date = Day::from_ymd(2026, 7, 12).unwrap().noon();
+        process_loan_returns(&mut game);
+
+        let player = &game.players[0];
+        assert_eq!(player.team_id.as_deref(), Some("team2"));
+        assert!(player.active_loan.is_none());
+        assert_eq!(
+            player.movement_history.last().unwrap().kind,
+            PlayerMovementKind::LoanToBuy
+        );
+    }
+
+    /// Given two resets and only minutes recorded during the loan,
+    /// when the borrower weighs a higher fee, then the 900th loan minute earns it.
+    #[test]
+    fn the_buy_option_counts_minutes_across_every_reset() {
+        let mut game = loan_after_one_match_at_home();
+        let player = &mut game.players[0];
+        player.stats.minutes_played = 540;
+        player.reset_season_totals();
+        player.stats.minutes_played = 360;
+        player.reset_season_totals();
+        player.stats.minutes_played = 89;
+        game.clock.current_date = Day::from_ymd(2026, 7, 12).unwrap().noon();
+        assert!(!maybe_exercise_ai_loan_buy_option(
+            &mut game,
+            "player-award"
+        ));
+
+        game.players[0].stats.minutes_played = 90;
+        assert!(maybe_exercise_ai_loan_buy_option(&mut game, "player-award"));
+    }
+
+    /// Given an old save with a report above the current season's totals,
+    /// when two reports span another reset, then each counts only the football still known.
+    #[test]
+    fn an_old_loan_counts_the_known_minutes_and_keeps_them_through_the_next_reset() {
+        let mut game = make_game();
+        let player = &mut game.players[0];
+        player.team_id = Some("team2".into());
+        player.potential = 99;
+        let saved_loan = r#"{
+            "parent_team_id":"team1", "loan_team_id":"team2",
+            "start_date":"2025-11-13", "end_date":"2026-07-12",
+            "wage_contribution_pct":50,
+            "loan_start_minutes":360, "loan_start_appearances":4,
+            "development_reported_minutes":900, "development_reported_appearances":10
+        }"#;
+        player.active_loan = Some(serde_json::from_str(saved_loan).unwrap());
+        player.stats.minutes_played = 180;
+        player.stats.appearances = 2;
+        let before = player.attributes.shooting;
+        process_loan_development_reports(&mut game);
+        assert_eq!(game.players[0].attributes.shooting, before + 1);
+        let loan = game.players[0].active_loan.as_ref().unwrap();
+        assert_eq!(loan.development_reported_minutes, 180);
+        assert_eq!(loan.development_reported_appearances, 2);
+
+        game.players[0].stats.minutes_played = 270;
+        game.players[0].stats.appearances = 3;
+        game.players[0].reset_season_totals();
+        game.clock.advance_days(30);
+        process_loan_development_reports(&mut game);
+        let loan = game.players[0].active_loan.as_ref().unwrap();
+        assert_eq!(loan.development_reported_minutes, 270);
+        assert_eq!(loan.development_reported_appearances, 3);
     }
 
     fn buy_option_candidate(market_value: u64) -> (Player, Team) {

@@ -946,6 +946,8 @@ pub enum LoanOfferStatus {
     Withdrawn,
 }
 
+/// The start and each report use running totals so a season reset cannot erase matches.
+/// The start figures mark how much of the first season he played before the loan.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
 pub struct ActiveLoan {
     pub parent_team_id: String,
@@ -956,6 +958,10 @@ pub struct ActiveLoan {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub buy_option_fee: Option<u64>,
     #[serde(default)]
+    pub previous_seasons_minutes: u32,
+    #[serde(default)]
+    pub previous_seasons_appearances: u32,
+    #[serde(default)]
     pub loan_start_minutes: u32,
     #[serde(default)]
     pub loan_start_appearances: u32,
@@ -963,6 +969,17 @@ pub struct ActiveLoan {
     pub development_reported_minutes: u32,
     #[serde(default)]
     pub development_reported_appearances: u32,
+}
+
+impl ActiveLoan {
+    pub fn running_totals(&self, season: &PlayerSeasonStats) -> (u32, u32) {
+        (
+            self.previous_seasons_minutes
+                .saturating_add(season.minutes_played),
+            self.previous_seasons_appearances
+                .saturating_add(season.appearances),
+        )
+    }
 }
 
 /// What each trait asks is in [`TRAIT_REQUIREMENTS`].
@@ -1011,6 +1028,12 @@ impl Player {
     /// Starts his season totals over: the totals, and the split of them by club, which means
     /// nothing against fresh totals. The one place both are cleared together.
     pub fn reset_season_totals(&mut self) {
+        if let Some(loan) = &mut self.active_loan {
+            (
+                loan.previous_seasons_minutes,
+                loan.previous_seasons_appearances,
+            ) = loan.running_totals(&self.stats);
+        }
         self.stats = PlayerSeasonStats::default();
         self.season_stints = SeasonStints::default();
     }

@@ -617,6 +617,8 @@ describe("dashboardHelpers", (): void => {
             end_date: "2027-01-28",
             wage_contribution_pct: 40,
             buy_option_fee: null,
+            previous_seasons_minutes: 0,
+            previous_seasons_appearances: 0,
           },
         }),
       ],

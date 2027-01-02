@@ -84,9 +84,6 @@ pub(super) fn execute_loan(
         team.remove_player_references(player_id);
     }
 
-    // Captured before the player is borrowed mutably below.
-    let closed_on = game.clock.today().to_iso();
-
     let player = game
         .players
         .iter_mut()
@@ -104,6 +101,8 @@ pub(super) fn execute_loan(
         end_date: end_date.to_string(),
         wage_contribution_pct,
         buy_option_fee,
+        previous_seasons_minutes: 0,
+        previous_seasons_appearances: 0,
         loan_start_minutes: player.stats.minutes_played,
         loan_start_appearances: player.stats.appearances,
         development_reported_minutes: player.stats.minutes_played,
@@ -122,16 +121,7 @@ pub(super) fn execute_loan(
         },
     );
 
-    withdraw_pending_transfer_offers(player, &closed_on);
-
-    for offer in &mut player.loan_offers {
-        if matches!(
-            offer.status,
-            LoanOfferStatus::Pending | LoanOfferStatus::PendingRegistration
-        ) {
-            super::close_loan_offer(offer, LoanOfferStatus::Withdrawn, &closed_on);
-        }
-    }
+    close_open_offers_after_loan(player, &game.clock.today().to_iso());
 
     let article_id = format!(
         "loan_news_{}_{}_{}_{}",
@@ -152,6 +142,18 @@ pub(super) fn execute_loan(
     }
 
     Ok(())
+}
+
+fn close_open_offers_after_loan(player: &mut Player, today: &str) {
+    withdraw_pending_transfer_offers(player, today);
+    for offer in &mut player.loan_offers {
+        if matches!(
+            offer.status,
+            LoanOfferStatus::Pending | LoanOfferStatus::PendingRegistration
+        ) {
+            close_loan_offer(offer, LoanOfferStatus::Withdrawn, today);
+        }
+    }
 }
 
 pub(super) fn reserve_player_for_pending_loan(
@@ -1478,6 +1480,8 @@ mod tests {
             end_date: "2026-05-01".to_string(),
             wage_contribution_pct: 50,
             buy_option_fee: None,
+            previous_seasons_minutes: 0,
+            previous_seasons_appearances: 0,
             loan_start_minutes: 0,
             loan_start_appearances: 0,
             development_reported_minutes: 0,

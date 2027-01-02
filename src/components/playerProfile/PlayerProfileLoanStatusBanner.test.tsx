@@ -26,6 +26,8 @@ describe("PlayerProfileLoanStatusBanner", () => {
       end_date: "2027-06-30",
       wage_contribution_pct: 50,
       buy_option_fee: 1234567,
+      previous_seasons_minutes: 0,
+      previous_seasons_appearances: 0,
     } as ActiveLoanData;
 
     render(
