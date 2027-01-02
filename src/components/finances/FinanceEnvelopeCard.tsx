@@ -10,6 +10,7 @@ export function FinanceEnvelopeCard({
     FinanceViewState,
     | "t"
     | "myTeam"
+    | "availableTransferBudget"
     | "reallocationLoading"
     | "handleReallocateBoardEnvelopes"
     | "reallocationFeedback"
@@ -20,6 +21,7 @@ export function FinanceEnvelopeCard({
   const {
     t,
     myTeam,
+    availableTransferBudget,
     reallocationLoading,
     handleReallocateBoardEnvelopes,
     reallocationFeedback,
@@ -28,7 +30,6 @@ export function FinanceEnvelopeCard({
   } = state;
   const busy = reallocationLoading;
   const wageBudget = myTeam.wage_budget;
-  const transferBudget = myTeam.transfer_budget;
   const raiseWageEnabled = Boolean(raiseWagePreview?.allowed) && !busy;
   const raiseTransferEnabled = Boolean(raiseTransferPreview?.allowed) && !busy;
   const stepWage = Math.abs(
@@ -54,10 +55,10 @@ export function FinanceEnvelopeCard({
           </div>
           <div>
             <dt className="text-caption font-heading font-bold text-fg-muted">
-              {t("finances.transferBudget")}
+              {t("finances.availableTransferBudget")}
             </dt>
             <dd className="font-heading font-bold text-heading text-fg tabular-nums">
-              {formatExactMoney(transferBudget)}
+              {availableTransferBudget === null ? "–" : formatExactMoney(availableTransferBudget)}
             </dd>
           </div>
         </dl>

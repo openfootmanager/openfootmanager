@@ -1,11 +1,13 @@
 import { useCallback, useState } from "react";
 
 import { CrashReportPrompt } from "../diagnostics/CrashReportPrompt";
-import { StableSaveCopyPrompt } from "./StableSaveCopyPrompt";
+import type { ReportDraft } from "../diagnostics/ReportBugModal.helpers";
+import { ChannelSaveCopyPrompt } from "./ChannelSaveCopyPrompt";
 import { UpdatePrompt } from "./UpdatePrompt";
 
 interface StartupPromptsProps {
-  onReport: () => void;
+  /** Open the bug report, prefilled with what the crash prompt knows. */
+  onReport: (draft: ReportDraft) => void;
   /** Another dialog is open (the bug report), so nothing new may ask for focus. */
   suspended: boolean;
   /**
@@ -37,7 +39,7 @@ export function StartupPrompts({
     <>
       <CrashReportPrompt onReport={onReport} onSettled={settleCrashPrompt} suspended={suspended} />
       {crashPromptSettled && !saveCopySettled && !suspended && (
-        <StableSaveCopyPrompt onCopied={onSavesCopied} onSettled={settleSaveCopy} />
+        <ChannelSaveCopyPrompt onCopied={onSavesCopied} onSettled={settleSaveCopy} />
       )}
       {/* Kept mounted through a suspension: the backend looks for an update once per launch, so a
           remount would find nothing left to offer. */}

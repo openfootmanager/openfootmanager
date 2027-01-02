@@ -1,6 +1,6 @@
 ---
 name: add-mcp-tool
-description: Add a tool to the MCP server that lets AI agents play OpenFoot Manager. Follows the six-step checklist in tools.rs — route registration, catalog entry, implementation in the right tools_impl module, game-state-changed emission, competition-mode gating, and the docs/MCP_SERVER.md tables.
+description: Add a tool to the MCP server that lets AI agents play OpenFoot Manager. Follows the seven-step checklist in tools.rs — route registration, catalog entry, implementation in the right tools_impl module, game-state-changed emission, competition-mode gating, the docs/MCP_SERVER.md tables, and the end-to-end client.
 when_to_use: Adding or changing an MCP tool, exposing an existing Tauri command to agents, or when a tool exists but help_find_tool cannot see it.
 argument-hint: "[tool name and what it does]"
 allowed-tools: Read, Edit, Write, Grep, Glob, Bash(cargo build*), Bash(cargo test*), Bash(cargo clippy*)
@@ -70,15 +70,20 @@ GUI watching the agent play refreshes. Read-only tools must not.
 ## 5. Decide competition-mode visibility
 
 If agents must not have this tool in a competition, add its name to the `Competition` arm of
-`disabled_tools()` in `src-tauri/src/mcp_server/config.rs`. Currently disabled there: `game_new`,
-`game_select_team`, `game_export_world`, `game_exit`, `game_load_save` — anything that would let
-an agent change its own starting conditions.
+`disabled_tools()` in `src-tauri/src/mcp_server/config.rs`. It lists the
+tools that would let an agent change its own starting conditions or the player's other careers, and
+the ones that show more than a player may know.
 
 ## 6. Update `docs/MCP_SERVER.md`
 
 Add the row to the right category table **and** update the two counts in the header line
 ("N tools are available across M categories") and the per-category heading ("### Squad (7 tools)").
 Stale counts are how this document rots.
+
+## 7. Add it to the end-to-end client
+
+Add its `CATALOG` entry and its typed method in `src-tauri/crates/mcp-e2e/src/tools.rs`. A test in
+`tools.rs` compares that list with the server's tools.
 
 ---
 
@@ -125,5 +130,6 @@ curl -X POST http://localhost:3001/mcp -H "Content-Type: application/json" \
 - [ ] Competition-mode gating decided; `config.rs` `disabled_tools()` updated if needed
 - [ ] Information-visibility limits respected for other teams' players
 - [ ] `docs/MCP_SERVER.md` table row added **and** both tool counts updated
+- [ ] `CATALOG` entry and typed method added in `crates/mcp-e2e/src/tools.rs`
 - [ ] Builds and lints clean with `--features mcp`
 - [ ] Verified via `tools/list` and `tools/call` against a running instance

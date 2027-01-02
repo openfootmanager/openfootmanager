@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use log::info;
@@ -6,7 +6,8 @@ use tauri::State;
 
 use domain::message::{ActionType, InboxMessage};
 use ofm_core::inbox_archive::{ArchiveCursor, ArchivedMessagesPage};
-use ofm_core::state::{Career, StateManager};
+use ofm_core::slices::inbox::{unread_mail, UnreadMail};
+use ofm_core::state::{Career, StateManager, NO_ACTIVE_GAME_ERROR};
 
 // These commands only ever touch the inbox, so they mutate the game in place
 // (no upfront whole-world clone) and return just the updated message list. The
@@ -20,8 +21,22 @@ pub fn get_archived_messages_internal(
     before: Option<ArchiveCursor>,
     limit: usize,
 ) -> Result<ArchivedMessagesPage, String> {
+    read_archived_messages_internal(state, before, limit, |page, _| page)
+}
+
+/// Read the page and its translations from the same career. The screen already has
+/// the translations, so only a reader that needs its own copy has to clone them.
+pub(crate) fn read_archived_messages_internal<R>(
+    state: &StateManager,
+    before: Option<ArchiveCursor>,
+    limit: usize,
+    read: impl FnOnce(ArchivedMessagesPage, &HashMap<String, serde_json::Value>) -> R,
+) -> Result<R, String> {
     state
-        .get_game(|game| ofm_core::inbox_archive::page(game, before.as_ref(), limit))
+        .get_game(|game| {
+            let page = ofm_core::inbox_archive::page(game, before.as_ref(), limit);
+            read(page, &game.extra_translations)
+        })
         .ok_or("be.error.noActiveGameSession".to_string())
 }
 
@@ -34,6 +49,18 @@ pub fn get_archived_messages(
     limit: usize,
 ) -> Result<ArchivedMessagesPage, String> {
     get_archived_messages_internal(&state, before, limit)
+}
+
+/// How many messages in the inbox are unread, and how many of those are urgent.
+#[tauri::command]
+pub fn get_unread_mail(state: State<'_, Arc<StateManager>>) -> Result<UnreadMail, String> {
+    get_unread_mail_internal(&state)
+}
+
+pub fn get_unread_mail_internal(state: &StateManager) -> Result<UnreadMail, String> {
+    state
+        .get_game(|game| unread_mail(&game.messages, game.clock.today()))
+        .ok_or_else(|| NO_ACTIVE_GAME_ERROR.to_string())
 }
 
 #[tauri::command]
@@ -55,7 +82,7 @@ pub fn mark_message_read_internal(
         if let Some(msg) = game.messages.iter_mut().find(|m| m.id == message_id) {
             msg.read = true;
         }
-        ofm_core::wire::messages_for_readers(&game.messages)
+        ofm_core::wire::messages_for_readers(&game.messages, game.clock.today())
     })
 }
 
@@ -76,7 +103,7 @@ pub fn delete_message_internal(
     log::debug!("[cmd] delete_message: {}", message_id);
     state.update_game_for(career, |game| {
         game.messages.retain(|message| message.id != message_id);
-        ofm_core::wire::messages_for_readers(&game.messages)
+        ofm_core::wire::messages_for_readers(&game.messages, game.clock.today())
     })
 }
 
@@ -99,7 +126,7 @@ pub fn delete_messages_internal(
     state.update_game_for(career, |game| {
         game.messages
             .retain(|message| !message_ids.contains(&message.id));
-        ofm_core::wire::messages_for_readers(&game.messages)
+        ofm_core::wire::messages_for_readers(&game.messages, game.clock.today())
     })
 }
 
@@ -120,7 +147,7 @@ pub fn mark_all_messages_read_internal(
         for msg in game.messages.iter_mut() {
             msg.read = true;
         }
-        ofm_core::wire::messages_for_readers(&game.messages)
+        ofm_core::wire::messages_for_readers(&game.messages, game.clock.today())
     })
 }
 
@@ -138,32 +165,17 @@ pub fn clear_old_messages_internal(
 ) -> Result<Vec<InboxMessage>, String> {
     log::debug!("[cmd] clear_old_messages");
     state.update_game_for(career, |game| {
-        let current_date = game.clock.current_date.format("%Y-%m-%d").to_string();
-        // Keep only: unread messages, messages with unresolved actions, and messages from recent 14 days
+        let today = game.clock.today();
         game.messages.retain(|m| {
-            if !m.read {
+            if !m.read || m.actions.iter().any(|a| !a.resolved) {
                 return true;
             }
-            if m.actions.iter().any(|a| !a.resolved) {
-                return true;
-            }
-            // Keep recent messages (within 14 days).
-            //
-            // Compare on the day prefix: message dates come in two shapes, a
-            // bare `YYYY-MM-DD` and an RFC3339 timestamp. `parse_from_str`
-            // with "%Y-%m-%d" errors on the trailing time, so parsing the
-            // whole string sent every timestamped message — match reports,
-            // pre-match previews, fitness warnings, the weekly digest — to
-            // the `false` branch and purged it however recent it was.
+            // Timestamped mail ages from its written day, even if the UTC day differs.
             let message_day = ofm_core::slices::news::article_day(&m.date);
-            if let Ok(msg_date) = chrono::NaiveDate::parse_from_str(message_day, "%Y-%m-%d") {
-                if let Ok(cur_date) = chrono::NaiveDate::parse_from_str(&current_date, "%Y-%m-%d") {
-                    return (cur_date - msg_date).num_days() <= 14;
-                }
-            }
-            false
+            domain::date::Day::parse_lenient(message_day)
+                .is_some_and(|sent| today.days_since(sent) <= 14)
         });
-        ofm_core::wire::messages_for_readers(&game.messages)
+        ofm_core::wire::messages_for_readers(&game.messages, game.clock.today())
     })
 }
 
@@ -184,6 +196,37 @@ pub fn resolve_message_action(
     )
 }
 
+fn validate_reply(
+    game: &ofm_core::game::Game,
+    message_id: &str,
+    action_id: &str,
+    option_id: Option<&str>,
+) -> Result<(), String> {
+    // A guessed ID must give the same answer for future mail as for missing mail.
+    let today = game.clock.today().to_iso();
+    let action = game
+        .messages
+        .iter()
+        .find(|message| {
+            message.id == message_id
+                && ofm_core::slices::inbox::message_is_visible(&message.date, &today)
+        })
+        .and_then(|message| message.actions.iter().find(|action| action.id == action_id))
+        .ok_or("be.error.actionNotFound")?;
+    // Some handlers apply effects before marking the answer, so a retry could apply them twice.
+    if action.resolved {
+        return Err("be.error.actionAlreadyResolved".to_string());
+    }
+    // An absent or unknown option must not close a choice without applying its effect.
+    if let ActionType::ChooseOption { options } = &action.action_type {
+        let offered = option_id.is_some_and(|id| options.iter().any(|option| option.id == id));
+        if !offered {
+            return Err("be.error.actionOptionRequired".to_string());
+        }
+    }
+    Ok(())
+}
+
 pub fn resolve_message_action_internal(
     state: &StateManager,
     career: Career,
@@ -195,49 +238,26 @@ pub fn resolve_message_action_internal(
         "[cmd] resolve_message_action: msg={}, action={}, option={:?}",
         message_id, action_id, option_id
     );
-    // Mutate under the game lock (update_game) so a concurrent GUI/MCP write
-    // between read and write-back is not silently discarded.
+    // Only these two immutable request fields can route a reply to a hire. A change to the
+    // inbox cannot turn an unguarded reply into an acceptance.
+    let operation =
+        if option_id == Some("accept") && ofm_core::job_offers::is_job_offer_id(message_id) {
+            // Reject hidden or answered offers first. Release the game lock before taking the
+            // operation lock, then check the reply again in case the offer changed while waiting.
+            state
+                .get_game(|game| {
+                    career.check(game)?;
+                    validate_reply(game, message_id, action_id, option_id)
+                })
+                .ok_or(NO_ACTIVE_GAME_ERROR)??;
+            Some(crate::application::live_session::idle_operation(state)?)
+        } else {
+            None
+        };
+
     let (game, effect, effect_i18n_key, effect_i18n_params) =
-        state.update_game_for(career, |game| {
-            // A message the player cannot see yet cannot be acted on. The inbox
-            // list already hides future-dated mail, but this takes an id from the
-            // caller — an MCP agent can name one the list never showed it. The
-            // guard belongs here rather than in the MCP tool so the GUI obeys the
-            // same rule through the same door.
-            let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-            // A message that is not in the inbox, or not there for the player yet, is refused with one
-            // and the same answer: an agent must not learn that a future message exists. No handler
-            // runs for it. (A sponsor handler, say, needs neither the message nor the action, and
-            // would sign a deal from its fallback amount for a message that was deleted.)
-            let Some(message) = game.messages.iter().find(|message| {
-                message.id == message_id
-                    && ofm_core::slices::inbox::message_is_visible(&message.date, &today)
-            }) else {
-                return Err("be.error.actionNotFound".to_string());
-            };
-            // An action answers once, and only an action the message has. Every handler below applies
-            // its effect (a morale hit, a signed sponsor) before it marks the action resolved, so a
-            // second answer would apply it again; the refusals here cover all of them, for the GUI and
-            // for an MCP agent alike.
-            match message.actions.iter().find(|action| action.id == action_id) {
-                None => return Err("be.error.actionNotFound".to_string()),
-                Some(action) if action.resolved => {
-                    return Err("be.error.actionAlreadyResolved".to_string());
-                }
-                // A choice is answered by one of its own options. With none, the plain branch would close
-                // it without signing, declining or applying anything and a later valid answer would
-                // find it resolved; with an option it does not offer, every handler would ignore it and
-                // the call would succeed having done nothing.
-                Some(action) => {
-                    if let ActionType::ChooseOption { options } = &action.action_type {
-                        let offered = option_id
-                            .is_some_and(|id| options.iter().any(|option| option.id == id));
-                        if !offered {
-                            return Err("be.error.actionOptionRequired".to_string());
-                        }
-                    }
-                }
-            }
+        state.update_game_for(career, |game| -> Result<_, String> {
+            validate_reply(game, message_id, action_id, option_id)?;
             // Try to apply player conversation or random event response
             let (effect, effect_i18n_key, effect_i18n_params) = if let Some(opt) = option_id {
                 // Try player events first, then random events
@@ -293,6 +313,7 @@ pub fn resolve_message_action_internal(
             };
             Ok((game.clone(), effect, effect_i18n_key, effect_i18n_params))
         })??;
+    drop(operation);
 
     Ok(serde_json::json!({
         "game": game,
@@ -303,13 +324,13 @@ pub fn resolve_message_action_internal(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::{
         clear_old_messages_internal, delete_message_internal, delete_messages_internal,
-        get_archived_messages_internal, mark_all_messages_read_internal,
+        get_archived_messages_internal, get_unread_mail_internal, mark_all_messages_read_internal,
         mark_message_read_internal, resolve_message_action_internal,
     };
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::message::{ActionOption, ActionType, InboxMessage, MessageAction};
     use domain::player::{Player, PlayerAttributes, Position};
@@ -393,7 +414,7 @@ mod tests {
     }
 
     fn make_game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 20, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 20).unwrap().noon());
         let mut manager = Manager::new(
             "manager-1".to_string(),
             "Test".to_string(),
@@ -504,6 +525,61 @@ mod tests {
         );
     }
 
+    /// Given read mail on either side of the cutoff, when cleared, then day fourteen still counts.
+    #[test]
+    fn clearing_mail_keeps_an_unpadded_day_exactly_two_weeks_ago() {
+        let state = StateManager::new();
+        let mut game = make_game();
+        game.messages = vec![
+            read_message("expired", "2026-8-5"),
+            read_message("edge", "2026-8-6"),
+        ];
+        state.set_game(game);
+
+        clear_old_messages_internal(&state, Career::Active).unwrap();
+        let saved = state.get_game(|game| game.messages.clone()).unwrap();
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].date, "2026-8-6");
+    }
+
+    /// Given mail just after midnight on the cutoff day, when cleared, then the written date counts.
+    #[test]
+    fn clearing_mail_uses_the_written_day_even_when_utc_is_a_day_earlier() {
+        let state = StateManager::new();
+        let mut game = make_game();
+        let date = "2026-08-06T00:15:00+02:00";
+        game.messages = vec![read_message("edge", date)];
+        state.set_game(game);
+
+        let kept = clear_old_messages_internal(&state, Career::Active).unwrap();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].date, date);
+    }
+
+    /// Given read mail dated ahead of the clock, when cleared, then it is kept.
+    #[test]
+    fn clearing_mail_keeps_future_messages() {
+        let state = StateManager::new();
+        let mut game = make_game();
+        game.messages = vec![read_message("future", "2026-10-21")];
+        state.set_game(game);
+        let kept = clear_old_messages_internal(&state, Career::Active).unwrap();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].id, "future");
+    }
+
+    /// Given resolved mail with an impossible day, when cleared, then it has no recent date.
+    #[test]
+    fn clearing_mail_discards_a_read_message_with_an_impossible_date() {
+        let state = StateManager::new();
+        let mut game = make_game();
+        game.messages = vec![read_message("bad", "2026-08-32")];
+        state.set_game(game);
+        assert!(clear_old_messages_internal(&state, Career::Active)
+            .unwrap()
+            .is_empty());
+    }
+
     #[test]
     fn clear_old_messages_internal_keeps_recent_rfc3339_dated_messages() {
         // Match reports, pre-match previews, fitness warnings and the weekly
@@ -512,26 +588,26 @@ mod tests {
         // them however recent they were — re-arming their generators immediately.
         let state = StateManager::new();
         let mut game = make_game();
-        game.messages = vec![read_message(
-            "keep-timestamped",
-            "2026-08-19T12:00:00+00:00",
-        )];
+        game.messages = vec![
+            read_message("keep-timestamped", "2026-08-19T12:00:00+00:00"),
+            read_message("keep-zulu", "2026-08-19T12:00:00Z"),
+        ];
         state.set_game(game);
 
         let response = clear_old_messages_internal(&state, Career::Active).expect("response");
 
         let message_ids: Vec<&str> = response.iter().map(|message| message.id.as_str()).collect();
-        assert_eq!(message_ids, vec!["keep-timestamped"]);
+        assert_eq!(message_ids, vec!["keep-timestamped", "keep-zulu"]);
     }
 
     #[test]
     fn clear_old_messages_internal_still_purges_stale_rfc3339_dated_messages() {
         let state = StateManager::new();
         let mut game = make_game();
-        game.messages = vec![read_message(
-            "drop-timestamped",
-            "2026-07-01T12:00:00+00:00",
-        )];
+        game.messages = vec![
+            read_message("drop-timestamped", "2026-07-01T12:00:00+00:00"),
+            read_message("drop-zulu", "2026-07-01T12:00:00Z"),
+        ];
         state.set_game(game);
 
         let response = clear_old_messages_internal(&state, Career::Active).expect("response");
@@ -680,6 +756,31 @@ mod tests {
             Some("Vacancy FC")
         );
         assert_eq!(response["effect"].as_str(), Some(""));
+    }
+
+    /// Given an inbox with one unread message
+    /// When it is read and the unread mail is asked for
+    /// Then none is left: the count is of the inbox as it stands
+    #[test]
+    fn the_unread_mail_follows_the_inbox() {
+        let state = StateManager::new();
+        state.set_game(make_game());
+        assert_eq!(get_unread_mail_internal(&state).unwrap().unread, 1);
+
+        mark_message_read_internal(&state, Career::Active, "keep-unread").expect("response");
+
+        assert_eq!(get_unread_mail_internal(&state).unwrap().unread, 0);
+    }
+
+    /// Given no active game
+    /// When the unread mail is asked for
+    /// Then it is an error, and not a count of none
+    #[test]
+    fn the_unread_mail_without_a_game_is_an_error() {
+        assert_eq!(
+            get_unread_mail_internal(&StateManager::new()),
+            Err("be.error.noActiveGameSession".to_string())
+        );
     }
 
     #[test]
@@ -989,7 +1090,7 @@ mod tests {
     }
 
     /// A message with one choose-an-option action, as a player event or a sponsor offer carries.
-    fn choice_message(id: &str, options: &[&str]) -> InboxMessage {
+    pub(crate) fn choice_message(id: &str, options: &[&str]) -> InboxMessage {
         let mut message = actionable_message(id, "2026-08-20");
         message.actions[0].action_type = ActionType::ChooseOption {
             options: options
@@ -1004,6 +1105,53 @@ mod tests {
                 .collect(),
         };
         message
+    }
+
+    /// Given an acceptance waiting for the operation lock
+    /// When another reply declines the offer before the lock is released
+    /// Then the acceptance finds the offer answered and the manager stays clubless.
+    #[test]
+    fn an_offer_declined_while_acceptance_waits_cannot_hire_the_manager() {
+        const OFFER: &str = "job_offer_team-1_2026-08-20";
+        const ACTION: &str = "respond_team-1";
+        let mut game = make_game();
+        game.manager.team_id = None;
+        game.teams[0].manager_id = None;
+        game.sync_user_manager_record();
+        let mut offer = choice_message(OFFER, &["accept", "decline"]);
+        offer.context.team_id = Some("team-1".into());
+        offer.actions[0].id = ACTION.into();
+        game.messages = vec![offer];
+        let state = std::sync::Arc::new(StateManager::new());
+        state.set_game(game);
+
+        let operation = crate::application::live_session::operation();
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let worker = state.clone();
+        let acceptance = std::thread::spawn(move || {
+            crate::application::live_session::GATE_ATTEMPT
+                .with(|hook| *hook.borrow_mut() = Some(started_tx));
+            resolve_message_action_internal(&worker, Career::Active, OFFER, ACTION, Some("accept"))
+        });
+        started_rx
+            .recv_timeout(std::time::Duration::from_secs(2))
+            .expect("acceptance reached the lock after reading the offer");
+        state
+            .update_game_for(Career::Active, |game| {
+                ofm_core::job_offers::apply_job_offer_response(game, OFFER, ACTION, "decline")
+            })
+            .unwrap()
+            .expect("decline the offer");
+        drop(operation);
+
+        assert_eq!(
+            acceptance.join().unwrap().unwrap_err(),
+            "be.error.actionAlreadyResolved"
+        );
+        assert_eq!(
+            state.get_game(|game| game.manager.team_id.clone()),
+            Some(None)
+        );
     }
 
     const CONCERN: &str = "contract_concern_player-1_2026-08-20";

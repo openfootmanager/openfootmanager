@@ -28,6 +28,8 @@ export function useListboxKeys({ count, onPick, onEscape }: Options) {
       onEscape();
       return;
     }
+    // With nothing to pick, Enter would submit the form the field sits in.
+    if (event.key === "Enter") event.preventDefault();
     if (count === 0) return;
     switch (event.key) {
       case "ArrowDown":
@@ -47,7 +49,6 @@ export function useListboxKeys({ count, onPick, onEscape }: Options) {
         setActive(count - 1);
         break;
       case "Enter":
-        event.preventDefault();
         onPick(active);
         break;
       default:

@@ -9,7 +9,6 @@ import {
   buildAssignBestFitSlot,
   applyLineupSwap,
   buildActivePositionMap,
-  buildDemoteFromStartingXi,
   buildRoleCoverageSummary,
   getBestRoleForFormation,
   getCurrentPosition,
@@ -336,33 +335,6 @@ describe("SquadTab helpers", () => {
     ).toEqual(["gk", "lb", "d2", "d3", "d4", "m1", "m2", "m3", "m4", "f1", "f2"]);
   });
 
-  it("demotes a starter by replacing them with the best bench fit for the slot", () => {
-    const players = [
-      makePlayer("gk", "Goalkeeper"),
-      makePlayer("d1", "Defender"),
-      makePlayer("d2", "Defender"),
-      makePlayer("d3", "Defender"),
-      makePlayer("d4", "Defender"),
-      makePlayer("m1", "Midfielder"),
-      makePlayer("m2", "Midfielder"),
-      makePlayer("m3", "Midfielder"),
-      makePlayer("m4", "Midfielder"),
-      makePlayer("f1", "Forward"),
-      makePlayer("f2", "Forward"),
-      makePlayer("lb", "Left Back", { natural_position: "Left Back" }),
-    ];
-
-    expect(
-      buildDemoteFromStartingXi(
-        ["gk", "d1", "d2", "d3", "d4", "m1", "m2", "m3", "m4", "f1", "f2"],
-        players,
-        "4-4-2",
-        "d1",
-        cannedPositionTable(),
-      ),
-    ).toEqual(["gk", "lb", "d2", "d3", "d4", "m1", "m2", "m3", "m4", "f1", "f2"]);
-  });
-
   it("suggests a best role within the current formation shape", () => {
     expect(
       getBestRoleForFormation(
@@ -587,21 +559,16 @@ describe("getDeployedPosition", () => {
 
     /**
      * Given a bench defender and a table that has not arrived
-     * When he is promoted, and a starter is demoted
-     * Then the XI is left as it is in both; with the table loaded both change it.
+     * When he is promoted
+     * Then the XI is left as it is; with the table loaded it changes.
      */
-    it("leaves the XI alone when a player is promoted or demoted", () => {
+    it("leaves the XI alone when a player is promoted", () => {
       const players = squad();
       players.set("bd", makePlayer("bd", "CenterBack"));
-      const bench = [...players.values()].filter((player) => !xi.includes(player.id));
 
       expect(buildPromoteToStartingXi(xi, players, "4-4-2", "bd", notLoaded())).toEqual(xi);
       expect(
         buildPromoteToStartingXi(xi, players, "4-4-2", "bd", cannedPositionTable()),
-      ).not.toEqual(xi);
-      expect(buildDemoteFromStartingXi(xi, bench, "4-4-2", "d1", notLoaded())).toEqual(xi);
-      expect(
-        buildDemoteFromStartingXi(xi, bench, "4-4-2", "d1", cannedPositionTable()),
       ).not.toEqual(xi);
     });
 

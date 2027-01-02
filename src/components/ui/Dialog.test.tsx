@@ -54,6 +54,17 @@ describe("Dialog", () => {
     expect(dialog).toHaveAttribute("aria-modal", "true");
   });
 
+  /** Given a dialog that interrupts, when it opens, then assistive technology is told it is an alert. */
+  it("can be an alert dialog", () => {
+    render(
+      <Dialog label="Out" role="alertdialog">
+        <p>Body</p>
+      </Dialog>,
+    );
+
+    expect(screen.getByRole("alertdialog", { name: "Out" })).toHaveAttribute("aria-modal", "true");
+  });
+
   /**
    * Given a dialog named by a plain label rather than a heading
    * When it opens
@@ -217,6 +228,127 @@ describe("Dialog", () => {
 
     expect(allowed).toBe(false);
     expect(screen.getByRole("button", { name: "Last" })).toHaveFocus();
+  });
+
+  /**
+   * Given a dialog whose first button is out of the Tab order (an inactive tab)
+   * When Shift+Tab is pressed on the first real tab stop
+   * Then focus wraps to the last control instead of leaving for the page behind.
+   */
+  it("wraps Shift+Tab from the first real tab stop, not from a control Tab skips", () => {
+    render(
+      <Dialog labelledBy="t" onClose={vi.fn()}>
+        <h2 id="t">Title</h2>
+        <button type="button" tabIndex={-1}>
+          Skipped
+        </button>
+        <button type="button">Stop</button>
+        <button type="button">Last</button>
+      </Dialog>,
+    );
+    screen.getByRole("button", { name: "Stop" }).focus();
+
+    const allowed = fireEvent.keyDown(screen.getByRole("button", { name: "Stop" }), {
+      key: "Tab",
+      shiftKey: true,
+    });
+
+    expect(allowed).toBe(false);
+    expect(screen.getByRole("button", { name: "Last" })).toHaveFocus();
+  });
+
+  /**
+   * Given focus is on a control Tab skips (a roving row reached by the arrow keys)
+   * When Shift+Tab is pressed
+   * Then the browser's own order is left alone, as it was before the skipped controls were ignored.
+   */
+  it("leaves Shift+Tab to the browser from a control inside the dialog that Tab skips", () => {
+    render(
+      <Dialog labelledBy="t" onClose={vi.fn()}>
+        <h2 id="t">Title</h2>
+        <button type="button">First</button>
+        <button type="button" tabIndex={-1}>
+          Row
+        </button>
+        <button type="button">Last</button>
+      </Dialog>,
+    );
+    screen.getByRole("button", { name: "Row" }).focus();
+
+    const allowed = fireEvent.keyDown(screen.getByRole("button", { name: "Row" }), {
+      key: "Tab",
+      shiftKey: true,
+    });
+
+    expect(allowed).toBe(true);
+  });
+
+  /**
+   * Given a control Tab skips that holds the focus (a click gave it), first and last in the dialog
+   * When Shift+Tab is pressed on the first and Tab on the last
+   * Then each wraps to the other end instead of leaving for the page behind.
+   */
+  it("wraps from a skipped control at either end of the dialog", () => {
+    render(
+      <Dialog labelledBy="t" onClose={vi.fn()}>
+        <h2 id="t">Title</h2>
+        <button type="button" tabIndex={-1}>
+          Skipped first
+        </button>
+        <button type="button">Stop one</button>
+        <button type="button">Stop two</button>
+        <button type="button" tabIndex={-1}>
+          Skipped last
+        </button>
+      </Dialog>,
+    );
+    const skippedFirst = screen.getByRole("button", { name: "Skipped first" });
+    skippedFirst.focus();
+    expect(fireEvent.keyDown(skippedFirst, { key: "Tab", shiftKey: true })).toBe(false);
+    expect(screen.getByRole("button", { name: "Stop two" })).toHaveFocus();
+
+    const skippedLast = screen.getByRole("button", { name: "Skipped last" });
+    skippedLast.focus();
+    expect(fireEvent.keyDown(skippedLast, { key: "Tab" })).toBe(false);
+    expect(screen.getByRole("button", { name: "Stop one" })).toHaveFocus();
+  });
+
+  /**
+   * Given a dialog with a group of radios, first or last in it, none of them chosen or the second
+   * When Tab is pressed on the second radio toward that end
+   * Then the focus wraps to the other end, since the browser takes the whole group as one stop and
+   * would leave for the page behind.
+   */
+  it.each([
+    { chosen: false, groupIsFirst: true },
+    { chosen: true, groupIsFirst: true },
+    { chosen: false, groupIsFirst: false },
+    { chosen: true, groupIsFirst: false },
+  ])("wraps past a whole radio group at its end (%o)", ({ chosen, groupIsFirst }) => {
+    const group = ["One", "Two", "Three"].map((name) => (
+      <input
+        key={name}
+        type="radio"
+        name="group"
+        aria-label={name}
+        defaultChecked={chosen && name === "Two"}
+      />
+    ));
+    render(
+      <Dialog labelledBy="t" onClose={vi.fn()}>
+        <h2 id="t">Title</h2>
+        {groupIsFirst && group}
+        <button type="button">Confirm</button>
+        {!groupIsFirst && group}
+      </Dialog>,
+    );
+    const second = screen.getByRole("radio", { name: "Two" });
+    second.focus();
+
+    const allowed = fireEvent.keyDown(second, { key: "Tab", shiftKey: groupIsFirst });
+
+    expect(allowed).toBe(false);
+    expect(screen.getByRole("button", { name: "Confirm" })).toHaveFocus();
   });
 
   /**

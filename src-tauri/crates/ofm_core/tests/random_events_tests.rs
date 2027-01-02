@@ -5,7 +5,7 @@ mod rates;
 #[path = "random_events_tests/targets.rs"]
 mod targets;
 
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::league::{
     CompetitionType, Fixture, FixtureCompetition, FixtureStatus, League, MatchResult, StandingEntry,
 };
@@ -78,7 +78,7 @@ fn make_team(id: &str, name: &str) -> Team {
 }
 
 fn make_game() -> Game {
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon());
     let mut manager = Manager::new(
         "mgr1".to_string(),
         "Test".to_string(),
@@ -98,7 +98,7 @@ fn make_game() -> Game {
 
 fn make_game_with_league() -> Game {
     let mut game = make_game();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     game.league = Some(League {
         id: "league1".to_string(),
         name: "Test League".to_string(),
@@ -124,9 +124,7 @@ fn make_game_with_league() -> Game {
 
 /// The game's date `days` from now, as fixtures store it.
 fn date_in(game: &Game, days: i64) -> String {
-    (game.clock.current_date.date_naive() + chrono::Duration::days(days))
-        .format("%Y-%m-%d")
-        .to_string()
+    game.clock.today().add_days(days).to_iso()
 }
 
 /// A league holding these fixtures and nothing else.
@@ -363,7 +361,7 @@ fn check_random_events_media_story_affects_morale() {
 #[test]
 fn check_random_events_board_confidence_triggers_on_losses() {
     let mut game = make_game();
-    let _today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let _today = game.clock.today().to_iso();
     // Set up 3 consecutive losses
     game.league = Some(League {
         id: "league1".to_string(),
@@ -386,6 +384,8 @@ fn check_random_events_board_confidence_triggers_on_losses() {
                     report: None,
                     home_penalties: None,
                     away_penalties: None,
+                    expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -405,6 +405,8 @@ fn check_random_events_board_confidence_triggers_on_losses() {
                     report: None,
                     home_penalties: None,
                     away_penalties: None,
+                    expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -424,6 +426,8 @@ fn check_random_events_board_confidence_triggers_on_losses() {
                     report: None,
                     home_penalties: None,
                     away_penalties: None,
+                    expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -480,6 +484,8 @@ fn lost(
             report: None,
             home_penalties: None,
             away_penalties: None,
+            expected_points: None,
+            unplayed: None,
         }),
         ..Default::default()
     }
@@ -491,7 +497,7 @@ fn lost(
 #[test]
 fn board_confidence_counts_losses_in_competitions_when_the_mirror_is_a_cup() {
     let mut game = make_game();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let mut league = League::new(
         "league1".to_string(),
         "Test League".to_string(),
@@ -551,6 +557,8 @@ fn check_random_events_board_confidence_no_trigger_without_losses() {
                     report: None,
                     home_penalties: None,
                     away_penalties: None,
+                    expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -570,6 +578,8 @@ fn check_random_events_board_confidence_no_trigger_without_losses() {
                     report: None,
                     home_penalties: None,
                     away_penalties: None,
+                    expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -589,6 +599,8 @@ fn check_random_events_board_confidence_no_trigger_without_losses() {
                     report: None,
                     home_penalties: None,
                     away_penalties: None,
+                    expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -615,9 +627,7 @@ fn check_random_events_board_confidence_no_trigger_without_losses() {
 fn check_random_events_international_callup_with_upcoming_match() {
     let mut game = make_game();
     // Set up a match 3 days from now
-    let future_date = (game.clock.current_date + chrono::Duration::days(3))
-        .format("%Y-%m-%d")
-        .to_string();
+    let future_date = date_in(&game, 3);
     game.league = Some(League {
         id: "league1".to_string(),
         name: "Test League".to_string(),
@@ -650,10 +660,8 @@ fn check_random_events_international_callup_with_upcoming_match() {
         check_random_events(&mut game);
         game.clock.advance_days(1);
         // Reset league fixture to always be upcoming
+        let future = date_in(&game, 3);
         if let Some(league) = &mut game.league {
-            let future = (game.clock.current_date + chrono::Duration::days(3))
-                .format("%Y-%m-%d")
-                .to_string();
             league.fixtures[0].date = future;
         }
     }
@@ -733,10 +741,7 @@ fn check_random_events_rival_interest_structure() {
 
 #[test]
 fn expiring_contract_players_draw_more_rival_interest() {
-    let current_date = Utc
-        .with_ymd_and_hms(2025, 6, 15, 12, 0, 0)
-        .unwrap()
-        .date_naive();
+    let current_date = Day::from_ymd(2025, 6, 15).unwrap();
 
     let mut expiring_player = make_player("expiring", "Expiring Star", "team1");
     expiring_player.stage_contract_end(Some("2025-08-01".to_string()));
@@ -1388,54 +1393,71 @@ fn already_injured_players_excluded_from_training_injury() {
     );
 }
 
-#[test]
-fn mood_report_categorizes_morale_levels() {
-    // Test with different average morale levels to exercise all branches
+fn monday_without_a_media_story() -> Game {
     let mut game = make_game();
-
-    // High morale (>= 75) -> "Excellent"
-    for p in &mut game.players {
-        p.morale = 90;
-    }
-    for _ in 0..100 {
-        check_random_events(&mut game);
-        game.clock.advance_days(1);
-    }
-    let mood_msgs: Vec<&InboxMessage> = game
-        .messages
-        .iter()
-        .filter(|m| m.id.starts_with("mood_report_"))
-        .collect();
-    if !mood_msgs.is_empty() {
-        assert_eq!(
-            mood_msgs[0].i18n_params.get("mood").map(|s| s.as_str()),
-            Some("common.moods.excellent")
-        );
-    }
+    game.clock.advance_days(1);
+    // A media story ahead of the report could move a player across a boundary.
+    game.emitted_events.insert("media_2025-06-16".to_string());
+    game
 }
 
+/// Given the entire club at 90, when Monday arrives, then the average is graded veryGood.
 #[test]
-fn mood_report_low_morale() {
-    let mut game = make_game();
-    for p in &mut game.players {
-        p.morale = 30;
+fn monday_report_at_90() {
+    let mut game = monday_without_a_media_story();
+    for player in &mut game.players {
+        player.morale = 90;
     }
-    for _ in 0..100 {
-        check_random_events(&mut game);
-        game.clock.advance_days(1);
-    }
-    let mood_msgs: Vec<&InboxMessage> = game
+    check_random_events(&mut game);
+    let report = game
         .messages
         .iter()
-        .filter(|m| m.id.starts_with("mood_report_"))
-        .collect();
-    if !mood_msgs.is_empty() {
-        assert_eq!(
-            mood_msgs[0].i18n_params.get("mood").map(|s| s.as_str()),
-            Some("common.moods.poor")
-        );
-        assert_eq!(mood_msgs[0].priority, MessagePriority::High);
+        .find(|m| m.id.starts_with("mood_report_"))
+        .expect("Monday report");
+    assert_eq!(report.i18n_params["mood"], "tactics.moraleLevels.veryGood");
+    assert_eq!(report.priority, MessagePriority::Low);
+}
+
+/// Given the entire club at 30, when Monday arrives, then the average is graded poor.
+#[test]
+fn monday_report_at_30() {
+    let mut game = monday_without_a_media_story();
+    for player in &mut game.players {
+        player.morale = 30;
     }
+    check_random_events(&mut game);
+    let report = game
+        .messages
+        .iter()
+        .find(|m| m.id.starts_with("mood_report_"))
+        .expect("Monday report");
+    assert_eq!(report.i18n_params["mood"], "tactics.moraleLevels.poor");
+    assert_eq!(report.priority, MessagePriority::High);
+}
+
+/// Given players around both group boundaries, when Monday arrives, then the whole club counts.
+#[test]
+fn mood_report_counts_both_bottom_levels_and_only_the_top_level() {
+    let mut game = monday_without_a_media_story();
+    for (p, morale) in game
+        .players
+        .iter_mut()
+        .zip([29, 30, 39, 40, 79, 80, 100, 50, 50, 50, 50])
+    {
+        p.morale = morale;
+    }
+    game.players[0].squad_role = domain::player::SquadRole::Youth;
+    check_random_events(&mut game);
+    let report = game
+        .messages
+        .iter()
+        .find(|m| m.id.starts_with("mood_report_"))
+        .expect("Monday report");
+    assert_eq!(report.i18n_params["lowCount"], "3");
+    assert_eq!(report.i18n_params["highCount"], "2");
+    assert_eq!(report.i18n_params["total"], "11");
+    assert_eq!(report.i18n_params["mood"], "tactics.moraleLevels.okay");
+    assert_eq!(report.priority, MessagePriority::High);
 }
 
 #[test]
@@ -1498,7 +1520,7 @@ fn unfit_players_get_more_training_injuries() {
     // We run many simulated days and compare injury message counts.
 
     fn run_days_and_count_injury_msgs(fitness: u8) -> usize {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 1, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2025, 1, 1).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Test".to_string(),

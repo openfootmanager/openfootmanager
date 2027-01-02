@@ -56,7 +56,7 @@ function factsFor(
     competitions: [],
     key_players: [],
     reputation_key: reputationKey,
-    opening_expectation: { target_position: 5, label_key: expectationKey },
+    opening_expectation: { target_position: 5, points_floor: 58, label_key: expectationKey },
   };
 }
 const FACTS: Record<string, ClubSquadRatings> = {
@@ -147,6 +147,19 @@ describe("ClubsTable", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Charlie Rovers" }));
     expect(handlers.onSelectTeam).toHaveBeenCalledWith("c");
+  });
+
+  /**
+   * Given a career that opens with the season under way, where a board asks less of a newcomer
+   * When the table is drawn
+   * Then its column is named as the club's aim for a full season, not as what the board expects
+   */
+  it("names the club's aim as one for a full season", () => {
+    renderTable();
+
+    expect(
+      screen.getByRole("columnheader", { name: "teamSelect.card.fullSeasonAim" }),
+    ).toBeInTheDocument();
   });
 
   /**

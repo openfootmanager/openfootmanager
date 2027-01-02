@@ -32,14 +32,23 @@ export interface TransferBidProjectionData {
     annual_wage_bill_after: number;
     annual_wage_budget: number;
     current_weekly_wage_spend: number;
+    /**
+     * This figure and the others the player's ask moves are the foot of a range when the club does
+     * not know him, with the top in the `_to` beside them. No `_to` means the figure is exact.
+     */
     projected_weekly_wage_spend: number;
+    projected_weekly_wage_spend_to?: number;
     weekly_wage_budget: number;
     incoming_player_weekly_wage: number;
+    incoming_player_weekly_wage_to?: number;
     projected_wage_budget_usage_pct: number;
+    projected_wage_budget_usage_pct_to?: number;
     exceeds_transfer_budget: boolean;
     exceeds_finance: boolean;
     /** The board would refuse his standard wage at this club, the same verdict the bid is held to. */
     blocked_by_wage_policy: boolean;
+    /** The board would refuse him only at the top of the range: the bid itself tells. */
+    may_be_blocked_by_wage_policy?: boolean;
     /** Debit fires on this date (window closed → PendingRegistration). Absent when the deal would execute immediately. */
     pending_registration_date?: string | null;
   };
@@ -148,6 +157,17 @@ export interface BidNegotiationStatusData {
 
 export async function getBidNegotiationStatus(playerId: string): Promise<BidNegotiationStatusData> {
   return invoke<BidNegotiationStatusData>("get_bid_negotiation_status", { playerId });
+}
+
+/** What the other club showed when the talks over this offer were last left. */
+export async function getResumedTransferFeedback(
+  playerId: string,
+  offerId: string,
+): Promise<TransferNegotiationFeedbackData> {
+  return invoke<TransferNegotiationFeedbackData>("get_resumed_transfer_feedback", {
+    playerId,
+    offerId,
+  });
 }
 
 export async function previewTransferBidFinancialImpact(

@@ -1,6 +1,6 @@
-import type { BlockerData } from "../services/advanceTimeService";
+import type { TimeBlocker } from "../store/generated/TimeBlocker";
 
 export interface BlockerModal {
-  blockers: BlockerData[];
+  blockers: TimeBlocker[];
   pendingAction?: () => void;
 }

@@ -41,8 +41,56 @@ fn the_finance_snapshot_adds_this_weeks_home_gate_to_sponsor_income() {
             snapshot.weekly_sponsor_income,
             snapshot.weekly_recurring_income
         ),
-        (0, gate)
+        (0, gate + standing_income(&game, "team1"))
     );
+}
+
+/// Given test FC on a wage bill its income does not cover, a home match on Thursday, and three weeks
+///       of cash left once that match's gate is counted
+/// When the weekly finances run
+/// Then the finance director warns of three weeks and of the whole weekly bill, as the snapshot does
+#[test]
+fn the_runway_warning_counts_this_weeks_home_gate() {
+    let mut game = make_monday_game();
+    game.players[0].stage_wage(1_200_000);
+    let thursday = Fixture {
+        id: "thursday".to_string(),
+        matchday: 1,
+        date: "2025-06-19".to_string(),
+        home_team_id: "team1".to_string(),
+        away_team_id: "team2".to_string(),
+        competition: FixtureCompetition::League,
+        status: FixtureStatus::Scheduled,
+        ..Default::default()
+    };
+    let gate = finances::gate::expected_gate(&game, 40_000, &thursday).expect("a priced gate");
+    game.competitions = vec![League {
+        id: "l1".to_string(),
+        name: "Test League".to_string(),
+        season: 1,
+        fixtures: vec![thursday],
+        standings: vec![StandingEntry::new("team1".to_string())],
+        ..Default::default()
+    }];
+    game.sync_legacy_league();
+    let wages = finances::calc_wages(&game, "team1");
+    let standing = standing_income(&game, "team1");
+    let lost_a_week = wages - standing - gate;
+    assert!(lost_a_week > 0, "the club loses money every week");
+    // Today's wages and income are posted before the director looks.
+    game.teams[0].finance = wages - standing + 3 * lost_a_week;
+
+    finances::process_weekly_finances(&mut game);
+
+    let message = game
+        .messages
+        .iter()
+        .find(|message| message.id.starts_with("finance_warning_"))
+        .expect("the finance director warns of the runway");
+    assert_eq!(message.i18n_params["weeksLeft"], "3");
+    assert_eq!(message.i18n_params["weeklyWages"], wages.to_string());
+    let snapshot = finances::team_finance_snapshot(&game, "team1").expect("a snapshot");
+    assert_eq!(snapshot.cash_runway_weeks, Some(3));
 }
 
 /// Given test FC in debt (−60,000) and far over its wage budget: the campaign's gross revenue
@@ -103,6 +151,7 @@ fn a_sponsor_pitch_pays_more_for_a_club_under_financial_pressure() {
 #[test]
 fn a_solvent_club_with_eight_weeks_of_cash_left_or_less_can_run_a_marketing_campaign() {
     let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
     game.teams[0].finance = 10_000;
 
     assert!(finances::request_marketing_campaign(&mut game, "team1").is_ok());
@@ -115,6 +164,7 @@ fn a_solvent_club_with_eight_weeks_of_cash_left_or_less_can_run_a_marketing_camp
 #[test]
 fn a_solvent_club_with_eight_weeks_of_cash_left_or_less_can_pitch_for_a_sponsor() {
     let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
     game.teams[0].finance = 10_000;
 
     assert!(finances::request_sponsor_pitch(&mut game, "team1").is_ok());
@@ -146,4 +196,34 @@ fn a_club_less_than_one_percent_over_its_wage_budget_can_run_a_marketing_campaig
     let mut game = a_club_just_over_its_wage_budget();
 
     assert!(finances::request_marketing_campaign(&mut game, "team1").is_ok());
+}
+
+/// Given test FC just over its wage budget, with little cash, and wages its standing income exactly
+///       covers, so its runway is safe only while that income is counted
+/// When the weekly finances run
+/// Then the director's message offers the levers the Finances tab opens, and no other
+#[test]
+fn the_directors_message_offers_the_levers_the_finances_tab_opens() {
+    let mut game = make_monday_game();
+    let standing = standing_income(&game, "team1");
+    let others = finances::calc_wages(&game, "team1") - 1_000;
+    game.players[0].stage_wage(u32::try_from(standing - others).unwrap());
+    game.teams[0].wage_budget = standing - 10;
+    game.teams[0].finance = 10_000;
+
+    finances::process_weekly_finances(&mut game);
+
+    let tab = finances::finance_action_previews(&game, "team1").expect("the club has a tab");
+    let opened: Vec<&str> = [
+        (tab.board_support.is_some(), "lever_board_support"),
+        (tab.sponsor_pitch.is_some(), "lever_sponsor_pitch"),
+        (tab.marketing_campaign.is_some(), "lever_marketing_campaign"),
+    ]
+    .into_iter()
+    .filter_map(|(is_open, lever)| is_open.then_some(lever))
+    .collect();
+    assert_eq!(opened, ["lever_sponsor_pitch", "lever_marketing_campaign"]);
+    let messages = lever_messages(&game);
+    assert_eq!(messages.len(), 1);
+    assert_eq!(offered_levers(messages[0]), opened);
 }

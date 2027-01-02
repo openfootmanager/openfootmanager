@@ -38,6 +38,12 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
         .active_loan
         .as_ref()
         .map(|loan| serde_json::to_string(loan).unwrap_or_default());
+    let authored_value_json = p
+        .authored_value
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
     let morale_core_json = serde_json::to_string(&p.morale_core)
         .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
     let media_json =
@@ -50,7 +56,20 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
     let training_focus_str: Option<String> =
         p.training_focus.as_ref().map(|f| f.stored().to_string());
 
-    conn.execute(
+    let write_failed = |error: rusqlite::Error| {
+        // The player sees only the key, so the log is the one place the real
+        // cause can survive. #498 spent months as "save stops working" because
+        // this used to be dropped.
+        log::error!(
+            "[player_repo] writing player {} (team {:?}, jersey {:?}) failed: {error}",
+            p.id,
+            p.team_id,
+            p.jersey_number
+        );
+        GAME_PERSISTENCE_WRITE_ERROR.to_string()
+    };
+    // Cached: a save writes every player in the world, and would otherwise parse this for each.
+    conn.prepare_cached(
         "INSERT INTO players
          (id, match_name, full_name, date_of_birth, nationality, football_nation, birth_country, position,
           attributes, condition, morale, injury, team_id, retired, traits,
@@ -58,8 +77,9 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
           transfer_listed, loan_listed, transfer_offers, alternate_positions,
           natural_position, training_focus, morale_core, footedness, weak_foot, fitness, squad_role,
           ovr, potential, media_json, jersey_number, loan_offers, active_loan, movement_history,
-          contract_start, league_stats_by_competition, season_stints)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41)
+          contract_start, league_stats_by_competition, season_stints, authored_value,
+          protected_from_leaving, free_since)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41, ?42, ?43, ?44)
          ON CONFLICT(id) DO UPDATE SET
            match_name = excluded.match_name,
            full_name = excluded.full_name,
@@ -100,8 +120,13 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
            active_loan = excluded.active_loan,
            movement_history = excluded.movement_history,
            league_stats_by_competition = excluded.league_stats_by_competition,
-           season_stints = excluded.season_stints",
-        params![
+           season_stints = excluded.season_stints,
+           authored_value = excluded.authored_value,
+           protected_from_leaving = excluded.protected_from_leaving,
+           free_since = excluded.free_since",
+    )
+    .map_err(write_failed)?
+    .execute(params![
             p.id,
             p.match_name,
             p.full_name,
@@ -143,20 +168,11 @@ pub fn upsert_player(conn: &Connection, p: &Player) -> Result<(), String> {
             p.contract_start(),
             league_stats_by_competition_json,
             season_stints_json,
-        ],
-    )
-    .map_err(|error| {
-        // The player sees only the key, so the log is the one place the real
-        // cause can survive. #498 spent months as "save stops working" because
-        // this used to be dropped.
-        log::error!(
-            "[player_repo] writing player {} (team {:?}, jersey {:?}) failed: {error}",
-            p.id,
-            p.team_id,
-            p.jersey_number
-        );
-        GAME_PERSISTENCE_WRITE_ERROR.to_string()
-    })?;
+            authored_value_json,
+            p.protected_from_leaving as i32,
+            p.free_since,
+        ])
+    .map_err(write_failed)?;
     Ok(())
 }
 
@@ -281,7 +297,8 @@ pub fn load_all_players(conn: &Connection) -> Result<Vec<Player>, String> {
                     COALESCE(loan_offers, '[]'), active_loan,
                     COALESCE(movement_history, '[]'),
                     contract_start, COALESCE(league_stats_by_competition, '{}'),
-                    COALESCE(season_stints, '{}')
+                    COALESCE(season_stints, '{}'), authored_value,
+                    protected_from_leaving, free_since
              FROM players",
         )
         .map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())?;
@@ -310,7 +327,8 @@ pub fn load_players_by_team(conn: &Connection, team_id: &str) -> Result<Vec<Play
                     COALESCE(loan_offers, '[]'), active_loan,
                     COALESCE(movement_history, '[]'),
                     contract_start, COALESCE(league_stats_by_competition, '{}'),
-                    COALESCE(season_stints, '{}')
+                    COALESCE(season_stints, '{}'), authored_value,
+                    protected_from_leaving, free_since
              FROM players WHERE team_id = ?1",
         )
         .map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())?;
@@ -339,6 +357,8 @@ fn row_to_player(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<Pla
     let stats_json: String = row.get(18)?;
     let league_stats_by_competition_json: String = row.get(39)?;
     let season_stints_json: String = row.get(40)?;
+    let authored_value_json: Option<String> = row.get(41)?;
+    let protected_from_leaving: i32 = row.get(42)?;
     let stats: domain::player::PlayerSeasonStats =
         json_column::read(conn, cell("stats"), &stats_json);
     let career_json: String = row.get(19)?;
@@ -439,6 +459,11 @@ fn row_to_player(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<Pla
         ovr,
         potential,
         market_value: market_value_i64 as u64,
+        authored_value: json_column::read_optional(
+            conn,
+            cell("authored_value"),
+            authored_value_json.as_deref(),
+        ),
         stats,
         league_stats_by_competition: json_column::read(
             conn,
@@ -447,6 +472,8 @@ fn row_to_player(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<Pla
         ),
         career: json_column::read(conn, cell("career"), &career_json),
         season_stints: json_column::read(conn, cell("season_stints"), &season_stints_json),
+        protected_from_leaving: protected_from_leaving != 0,
+        free_since: row.get(43)?,
         // The contract columns are read only as a legacy input: they describe a contract
         // for a save from before the ledger, and are ignored once the entries hold one.
         movement_history: domain::contract_ledger::MovementLedger::restore(
@@ -477,6 +504,7 @@ fn row_to_player(conn: &Connection, row: &rusqlite::Row) -> rusqlite::Result<Pla
 #[cfg(test)]
 mod tests {
     use super::*;
+    use domain::negotiation::{ClubMood, NegotiationMood};
 
     /// Given a stored name no variant has (a newer save's, or damaged)
     /// When it is read
@@ -490,9 +518,9 @@ mod tests {
     }
     use crate::game_database::GameDatabase;
     use domain::player::{
-        ActiveLoan, Injury, LoanOffer, LoanOfferStatus, PlayerIssue, PlayerIssueCategory,
-        PlayerMoraleCore, PlayerMovementEntry, PlayerMovementKind, TransferOffer,
-        TransferOfferStatus,
+        ActiveLoan, AuthoredValue, Injury, LoanOffer, LoanOfferStatus, PlayerIssue,
+        PlayerIssueCategory, PlayerMoraleCore, PlayerMovementEntry, PlayerMovementKind,
+        TransferOffer, TransferOfferStatus,
     };
     use rusqlite::Connection;
 
@@ -1064,6 +1092,11 @@ mod tests {
             registration_date: None,
             closed_on: Some("2026-08-14".to_string()),
             registration_failure_reason: None,
+            club_mood: Some(ClubMood {
+                mood: NegotiationMood::Guarded,
+                tension: 61,
+                patience: 23,
+            }),
         });
         player.loan_offers.push(LoanOffer {
             id: "loan-offer-closed".to_string(),
@@ -1097,6 +1130,14 @@ mod tests {
         assert_eq!(
             stored.transfer_offers[0].closed_on.as_deref(),
             Some("2026-08-14")
+        );
+        assert_eq!(
+            stored.transfer_offers[0].club_mood,
+            Some(ClubMood {
+                mood: NegotiationMood::Guarded,
+                tension: 61,
+                patience: 23,
+            })
         );
         assert_eq!(stored.loan_offers[0].date, "2026-08-02");
         assert_eq!(
@@ -1357,6 +1398,128 @@ mod tests {
         assert_eq!(
             stored.season_stints,
             domain::career_stints::SeasonStints::default()
+        );
+    }
+
+    /// Given a marked player and an unmarked one, both saved
+    /// When the players table is read, and one of them is saved again the other way round
+    /// Then each row says who is marked, and so do both queries that load players
+    #[test]
+    fn the_mark_survives_a_save() {
+        let db = test_db();
+        let mut authored = sample_player("p-authored", Some("team-a"));
+        authored.protected_from_leaving = true;
+        let mut generated = sample_player("p-generated", Some("team-a"));
+        generated.protected_from_leaving = false;
+        let marks = |conn: &Connection| {
+            let rows: Vec<(String, i64)> = conn
+                .prepare("SELECT id, protected_from_leaving FROM players ORDER BY id")
+                .unwrap()
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect();
+            for loaded in [
+                load_all_players(conn).unwrap(),
+                load_players_by_team(conn, "team-a").unwrap(),
+            ] {
+                for (id, mark) in &rows {
+                    let player = loaded.iter().find(|player| player.id == *id).unwrap();
+                    assert_eq!(player.protected_from_leaving, *mark == 1, "{id}");
+                }
+            }
+            rows.into_iter().map(|(_, mark)| mark).collect::<Vec<_>>()
+        };
+
+        upsert_players(db.conn(), &[&authored, &generated]).unwrap();
+        assert_eq!(marks(db.conn()), [1, 0]);
+
+        authored.protected_from_leaving = false;
+        upsert_player(db.conn(), &authored).unwrap();
+        assert_eq!(marks(db.conn()), [0, 0]);
+    }
+
+    /// Given a free agent who never had a club, waiting since 1 July 2026
+    /// When he is saved, and saved again with the day taken away
+    /// Then the row holds the day, and then none
+    #[test]
+    fn the_day_a_free_agent_waits_from_survives_sqlite() {
+        let db = test_db();
+        let mut agent = sample_player("p-free", None);
+        agent.free_since = Some("2026-07-01".to_string());
+        let stored = |conn: &Connection| -> Option<String> {
+            let row: Option<String> = conn
+                .query_row("SELECT free_since FROM players", [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(load_all_players(conn).unwrap()[0].free_since, row);
+            row
+        };
+
+        upsert_player(db.conn(), &agent).unwrap();
+        assert_eq!(stored(db.conn()).as_deref(), Some("2026-07-01"));
+
+        agent.free_since = None;
+        upsert_player(db.conn(), &agent).unwrap();
+        assert_eq!(stored(db.conn()), None);
+    }
+
+    /// The authored value the players table holds for `id`, read from the row by both queries that
+    /// load players.
+    fn stored_authored_value(conn: &Connection, id: &str) -> Option<AuthoredValue> {
+        let find = |players: Vec<Player>| {
+            players
+                .into_iter()
+                .find(|player| player.id == id)
+                .unwrap()
+                .authored_value
+        };
+        let from_all = find(load_all_players(conn).unwrap());
+        let from_team = find(load_players_by_team(conn, "team-a").unwrap());
+        assert_eq!(from_all, from_team);
+        from_all
+    }
+
+    /// Given a player an author priced at 100,000,000, worth 5,301,600 when the career opened
+    /// When he is saved to SQLite and the players table is read back
+    /// Then both figures are there: the price is measured from the second for the whole career
+    #[test]
+    fn an_authored_value_survives_sqlite() {
+        let db = test_db();
+        let mut player = sample_player("p-authored", Some("team-a"));
+        let authored = AuthoredValue {
+            value: 100_000_000,
+            worth_at_start: 5_301_600,
+        };
+        player.authored_value = Some(authored);
+
+        upsert_player(db.conn(), &player).unwrap();
+
+        assert_eq!(
+            stored_authored_value(db.conn(), "p-authored"),
+            Some(authored)
+        );
+    }
+
+    /// Given a player saved before his authored value was known
+    /// When he is saved again with one
+    /// Then the row holds it: the update writes it as the insert does
+    #[test]
+    fn saving_a_player_again_updates_his_authored_value() {
+        let db = test_db();
+        let mut player = sample_player("p-authored", Some("team-a"));
+        upsert_player(db.conn(), &player).unwrap();
+        assert_eq!(stored_authored_value(db.conn(), "p-authored"), None);
+        let authored = AuthoredValue {
+            value: 7,
+            worth_at_start: 3,
+        };
+        player.authored_value = Some(authored);
+
+        upsert_player(db.conn(), &player).unwrap();
+
+        assert_eq!(
+            stored_authored_value(db.conn(), "p-authored"),
+            Some(authored)
         );
     }
 
@@ -1953,8 +2116,27 @@ mod tests {
         league.fixtures = vec![fixture("2025-06-20")];
         // Legacy competitions without participants still identify their clubs in the table.
         league.participant_ids.clear();
-        super::super::competition_repo::replace_competitions(&conn, &[cup, opening, league])
+        // Written at the v065 schema, as that release's writer did: the repository now also
+        // stores a competition logo, a column this save predates.
+        for competition in [cup, opening, league] {
+            conn.execute(
+                "INSERT INTO competitions (id, name, kind, scope, season, participant_ids_json,
+                 fixtures_json, standings_json, priority)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                params![
+                    competition.id,
+                    competition.name,
+                    format!("{:?}", competition.kind),
+                    format!("{:?}", competition.scope),
+                    competition.season,
+                    serde_json::to_string(&competition.participant_ids).unwrap(),
+                    serde_json::to_string(&competition.fixtures).unwrap(),
+                    serde_json::to_string(&competition.standings).unwrap(),
+                    competition.priority,
+                ],
+            )
             .unwrap();
+        }
         let legacy_league_stats = domain::player::PlayerSeasonStats {
             appearances: 12,
             goals: 9,

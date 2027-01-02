@@ -2,7 +2,7 @@
 
 use crate::calendar_booking::{Booking, Layer, Occupancy};
 use crate::knockout_dates::knockout_round_date;
-use chrono::{Days, NaiveDate};
+use domain::date::Day;
 use domain::league::{CompetitionFormat, League};
 use std::collections::{BTreeSet, HashMap};
 
@@ -41,9 +41,9 @@ pub(super) fn alive_clubs(cup: &League) -> Vec<&str> {
 pub(super) fn book_cup_shadows<'a>(
     occupancy: &mut Occupancy<'a>,
     cup: &'a League,
-    settled: &HashMap<(&'a str, &'a str), NaiveDate>,
-    blackout: &BTreeSet<NaiveDate>,
-    other_cup_dates: &BTreeSet<NaiveDate>,
+    settled: &HashMap<(&'a str, &'a str), Day>,
+    blackout: &BTreeSet<Day>,
+    other_cup_dates: &BTreeSet<Day>,
     layer: Layer,
 ) {
     let alive = alive_clubs(cup);
@@ -59,7 +59,7 @@ pub(super) fn book_cup_shadows<'a>(
                 .copied()
         })
         .max()
-        .or_else(|| NaiveDate::parse_from_str(&cup.fixtures.first()?.date, "%Y-%m-%d").ok())
+        .or_else(|| Day::parse_lenient(&cup.fixtures.first()?.date))
     else {
         return;
     };
@@ -88,9 +88,9 @@ pub(super) fn book_cup_shadows<'a>(
         ) else {
             return;
         };
-        let span = ties.div_ceil(per_day).max(1) as u64;
+        let span = ties.div_ceil(per_day).max(1) as i64;
         for offset in 0..span {
-            let Some(date) = first.checked_add_days(Days::new(offset)) else {
+            let Some(date) = first.checked_add_days(offset) else {
                 continue;
             };
             for club in &alive {
@@ -105,6 +105,6 @@ pub(super) fn book_cup_shadows<'a>(
                 );
             }
         }
-        previous_last = first.checked_add_days(Days::new(span - 1)).unwrap_or(first);
+        previous_last = first.checked_add_days(span - 1).unwrap_or(first);
     }
 }

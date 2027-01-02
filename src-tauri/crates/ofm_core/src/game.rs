@@ -1,6 +1,6 @@
 use crate::clock::GameClock;
 use domain::finance::CashJournal;
-use domain::league::{CompetitionType, FixtureStatus, League};
+use domain::league::{CompetitionType, FixtureCompetition, FixtureStatus, League};
 use domain::manager::Manager;
 use domain::message::InboxMessage;
 use domain::national_team::NationalTeam;
@@ -12,13 +12,16 @@ use domain::team::Team;
 use domain::world_history::WorldHistoryArchive;
 
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 use ts_rs::TS;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub enum ObjectiveType {
     LeaguePosition,
+    /// The league points that meet the board's mandate whatever the table says (#1510).
+    LeaguePoints,
     Wins,
+    /// No longer set: kept so a save from before the mandates still loads its objectives.
     GoalsScored,
     FinancialStability,
 }
@@ -119,20 +122,25 @@ pub struct Game {
     #[serde(serialize_with = "crate::wire::players_for_reader")]
     #[ts(as = "Vec<crate::wire::ReaderPlayer>")]
     pub players: Vec<Player>,
+    #[serde(serialize_with = "crate::wire::staff_for_reader")]
+    #[ts(as = "Vec<crate::wire::ReaderStaff<'static>>")]
     pub staff: Vec<Staff>,
     /// Serialized with a youth report's prospects' potential left out, as `players` is.
     #[serde(serialize_with = "crate::wire::messages_for_reader")]
     pub messages: Vec<InboxMessage>,
-    #[serde(default)]
+    #[serde(default, serialize_with = "crate::wire::news_for_reader")]
+    #[ts(as = "Vec<crate::wire::ReaderNewsArticle<'static>>")]
     pub news: Vec<NewsArticle>,
-    #[serde(default)]
+    #[serde(default, serialize_with = "crate::wire::competitions_for_reader")]
+    #[ts(as = "Vec<crate::wire::ReaderCompetition<'static>>")]
     pub competitions: Vec<League>,
     #[serde(default)]
     pub national_teams: Vec<NationalTeam>,
-    #[serde(default)]
-    pub active_region_ids: Vec<String>,
-    #[serde(default)]
-    pub active_competition_ids: Vec<String>,
+    // The aliases are the names these had when a save was one JSON document (`saves.db`).
+    #[serde(default, alias = "active_region_ids")]
+    pub followed_region_ids: Vec<String>,
+    #[serde(default, alias = "active_competition_ids")]
+    pub followed_competition_ids: Vec<String>,
     /// DEPRECATED (legacy, back-compat only). Superseded by `competitions`, which
     /// is the single source of truth. Retained for two reasons: loading saves
     /// written before the multi-competition system (see
@@ -140,7 +148,8 @@ pub struct Game {
     /// from it), and as the turn loop's working buffer (`sync_legacy_league`
     /// mirrors the user's competition here). Do not add new readers; it will be
     /// removed once the save-format gate has migrated all saves off it.
-    #[serde(default)]
+    #[serde(default, serialize_with = "crate::wire::league_for_reader")]
+    #[ts(as = "Option<crate::wire::ReaderLeague<'static>>")]
     pub league: Option<League>,
     #[serde(default)]
     pub scouting_assignments: Vec<ScoutingAssignment>,
@@ -164,7 +173,7 @@ pub struct Game {
     /// because nothing in the UI reads it yet and it grows every season. Persistence is the
     /// `competition_edition_archive` table, not Game JSON.
     #[serde(skip)]
-    pub edition_archive: Vec<domain::edition_archive::CompletedEdition>,
+    pub edition_archive: domain::edition_archive::EditionArchive,
     /// Players who have stopped playing, frozen at retirement. Skipped on IPC serde like the
     /// edition archive: it only grows. Persistence is the `retired_players` table.
     #[serde(skip)]
@@ -206,13 +215,22 @@ pub struct Game {
     /// `game_meta.gate_settled_from`.
     #[serde(default)]
     pub gate_settled_from: Option<String>,
-    /// The day the last season ended (ISO date): every player aged then, and the season's growth
-    /// applied. A scout's report taken before it no longer describes the player. `None` until this
-    /// career's first season end; a save from before the field takes it from its last league season
-    /// on load (`end_of_season::backfill_last_season_rollover`). Persistence is
+    /// The day the world's yearly work last ran (ISO date): every player aged then, and the year's
+    /// growth applied. It is not always the last season end, which is
+    /// `end_of_season::last_rollover_on`. A scout's report taken before it no longer describes the
+    /// player. `None` until this career's first run; a save from before the field takes it from its
+    /// last league season on load (`end_of_season::backfill_last_season_rollover`). Persistence is
     /// `game_meta.last_season_rollover_on`.
     #[serde(default)]
     pub last_season_rollover_on: Option<String>,
+    /// How many cash-journal posts existed when the last season ended. Posts at this index and
+    /// after belong to the new season, so a settlement on the rollover calendar day after the
+    /// cutoff advanced still counts. The format-11 upgrade freezes the old date cutoff at
+    /// the end of its journal prefix, or at zero if the career has no known rollover day.
+    /// Persistence is `game_meta.last_season_rollover_journal_len`. Skipped on IPC: the live
+    /// backend Game is the source of truth, like the journal itself.
+    #[serde(skip)]
+    pub last_season_rollover_journal_len: Option<u32>,
     /// Names the career this game was installed as (`StateManager::next_career_token`). It travels
     /// to the screen with the game, and a command that writes on the screen's behalf hands it back
     /// to be checked against the active game inside the write. Not saved: a loaded game is
@@ -277,6 +295,10 @@ pub struct Game {
     /// column, not Game JSON.
     #[serde(skip)]
     pub board: domain::board::BoardState,
+    /// When the world's yearly work last ran and by whose season, and when the season's figures
+    /// began. Skipped on IPC like the board. Persistence is the `game_meta.world_year_json` column.
+    #[serde(skip)]
+    pub world_year: crate::end_of_season::WorldYear,
 }
 
 impl serde::Serialize for Game {
@@ -337,8 +359,8 @@ impl Game {
             news: vec![],
             competitions: vec![],
             national_teams: vec![],
-            active_region_ids: vec![],
-            active_competition_ids: vec![],
+            followed_region_ids: vec![],
+            followed_competition_ids: vec![],
             league: None,
             scouting_assignments: vec![],
             youth_scouting_assignments: vec![],
@@ -349,7 +371,7 @@ impl Game {
             available_staff_market_last_activity_date: None,
             vacant_team_days: HashMap::new(),
             world_history: WorldHistoryArchive::default(),
-            edition_archive: Vec::new(),
+            edition_archive: Default::default(),
             retired_players: Vec::new(),
             calendar_fingerprint: None,
             day_start: None,
@@ -358,6 +380,7 @@ impl Game {
             legacy_tactics_imported: false,
             gate_settled_from: None,
             last_season_rollover_on: None,
+            last_season_rollover_journal_len: None,
             career_token: 0,
             revision: 0,
             archived_messages: Vec::new(),
@@ -374,6 +397,7 @@ impl Game {
                 adoption_version: crate::board_state::CURRENT_ADOPTION_VERSION,
                 ..domain::board::BoardState::default()
             },
+            world_year: Default::default(),
         };
         game.promote_legacy_league();
         crate::football_identity::upgrade_game_football_identities(&mut game);
@@ -447,7 +471,7 @@ impl Game {
     /// `competitions` is the modern home for them; a save old enough to predate
     /// it has one competition sitting in `league` and nothing in the list. Any
     /// pass over the world's fixtures owes both shapes the same answer.
-    pub(crate) fn competitions_in_play(&self) -> &[League] {
+    pub fn competitions_in_play(&self) -> &[League] {
         if self.competitions.is_empty() {
             self.league.as_slice()
         } else {
@@ -455,21 +479,59 @@ impl Game {
         }
     }
 
-    /// Whether the user's club has a scheduled fixture on `date` in ANY of its
-    /// competitions (league or cup). This is the source of truth for "is today a
-    /// match day" — the legacy `league` mirror misses cups and isn't reliable
-    /// while the turn loop swaps competitions through it.
+    /// Simulation moves one competition into the legacy slot with `mem::take`.
+    /// Read it in place of the empty table, never in addition to a real schedule
+    /// that may have changed since the mirror was last refreshed.
+    pub(crate) fn matchday_competitions(&self) -> impl Iterator<Item = &League> {
+        self.competitions_in_play().iter().map(|table| {
+            if table.id.is_empty() && table.fixtures.is_empty() {
+                self.league.as_ref().unwrap_or(table)
+            } else {
+                table
+            }
+        })
+    }
+
+    /// [`Self::competitions_in_play`], to change them. The mirror is not written again:
+    /// [`Self::sync_legacy_league`] does that.
+    pub(crate) fn competitions_in_play_mut(&mut self) -> &mut [League] {
+        if self.competitions.is_empty() {
+            self.league.as_mut_slice()
+        } else {
+            &mut self.competitions
+        }
+    }
+
+    /// Whether the user's club has a scheduled fixture on `date`: the source of truth for "is today
+    /// a match day" ([`Self::scheduled_user_fixture_on`]).
     pub fn user_has_scheduled_match_on(&self, date: &str) -> bool {
-        let Some(team_id) = self.manager.team_id.as_deref() else {
-            return false;
-        };
-        self.competitions_in_play().iter().any(|competition| {
-            competition.fixtures.iter().any(|fixture| {
+        self.scheduled_user_fixture_on(date).is_some()
+    }
+
+    /// Where the user's scheduled fixture on `date` is: the index of its competition in
+    /// `competitions`, and the fixture's index within it. Every competition counts, league or cup,
+    /// followed or not: the match is the user's to play either way. The legacy `league` mirror is
+    /// not asked while there are competitions, because it misses cups and the turn loop swaps
+    /// competitions through it.
+    ///
+    /// The competition is `None` for a game with no `competitions`: its one league is in the
+    /// legacy `league` slot already, and the caller leaves it there.
+    pub fn scheduled_user_fixture_on(&self, date: &str) -> Option<(Option<usize>, usize)> {
+        let team_id = self.manager.team_id.as_deref()?;
+        let due = |competition: &League| {
+            competition.fixtures.iter().position(|fixture| {
                 fixture.date == date
                     && fixture.status == FixtureStatus::Scheduled
-                    && (fixture.home_team_id == team_id || fixture.away_team_id == team_id)
+                    && Self::is_match_of_club(competition, fixture, team_id)
             })
-        })
+        };
+        if self.competitions.is_empty() {
+            return Some((None, due(self.league.as_ref()?)?));
+        }
+        self.competitions
+            .iter()
+            .enumerate()
+            .find_map(|(index, competition)| Some((Some(index), due(competition)?)))
     }
 
     /// The user's next scheduled fixture in any competition they play in, on or after today.
@@ -477,16 +539,55 @@ impl Game {
     /// even while the legacy mirror still holds the league.
     pub fn user_next_scheduled_fixture(&self) -> Option<&domain::league::Fixture> {
         let team_id = self.manager.team_id.as_deref()?;
-        let today = self.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = self.clock.today().to_iso();
         self.competitions_in_play()
             .iter()
-            .flat_map(|competition| competition.fixtures.iter())
+            .flat_map(|competition| {
+                competition
+                    .fixtures
+                    .iter()
+                    .filter(move |fixture| Self::is_match_of_club(competition, fixture, team_id))
+            })
             .filter(|fixture| {
                 fixture.date.as_str() >= today.as_str()
                     && fixture.status == FixtureStatus::Scheduled
-                    && (fixture.home_team_id == team_id || fixture.away_team_id == team_id)
             })
             .min_by(|a, b| a.date.cmp(&b.date).then(a.id.cmp(&b.id)))
+    }
+
+    /// Every fixture of the user's club, played or not, with the competition it belongs to, by date:
+    /// the matches the schedule screen shows the club in, also in a competition the career does not
+    /// follow. Empty when they manage nobody.
+    pub fn user_fixtures(&self) -> Vec<(&League, &domain::league::Fixture)> {
+        let Some(team_id) = self.manager.team_id.as_deref() else {
+            return Vec::new();
+        };
+        let mut fixtures: Vec<_> = self
+            .competitions_in_play()
+            .iter()
+            .flat_map(|competition| {
+                competition
+                    .fixtures
+                    .iter()
+                    .map(move |fixture| (competition, fixture))
+            })
+            .filter(|(competition, fixture)| Self::is_match_of_club(competition, fixture, team_id))
+            .collect();
+        fixtures.sort_by(|(_, a), (_, b)| a.date.cmp(&b.date).then(a.id.cmp(&b.id)));
+        fixtures
+    }
+
+    /// Whether the club `team_id` plays in `fixture`, a match of `competition`. A national team's
+    /// match never is a club's, even when a package gives a club the id of a national side: the
+    /// national-team engine plays it, and no club match can be started from it.
+    pub(crate) fn is_match_of_club(
+        competition: &League,
+        fixture: &domain::league::Fixture,
+        team_id: &str,
+    ) -> bool {
+        competition.kind != CompetitionType::InternationalNation
+            && fixture.competition != FixtureCompetition::InternationalNation
+            && (fixture.home_team_id == team_id || fixture.away_team_id == team_id)
     }
 
     /// The only league a pre-competitions save has, if the user's club plays in it. `None` once
@@ -602,43 +703,18 @@ impl Game {
             .unwrap_or_else(|| team_id.to_string())
     }
 
-    /// Whether a competition falls within the player's active simulation scope.
-    /// Empty scope sets mean "everything is active" (the legacy, unscoped game),
-    /// so this stays backward compatible with worlds that never set a scope.
-    pub fn competition_in_active_scope(&self, competition: &League) -> bool {
-        let competition_selected = self.active_competition_ids.is_empty()
-            || self.active_competition_ids.contains(&competition.id);
-        let region_selected = self.active_region_ids.is_empty()
+    /// Whether the player follows `competition`: it and its region are among those the career
+    /// chose. It decides what the news covers, never how a match is played. An empty set follows
+    /// everything, as in a world that never chose.
+    pub fn follows_competition(&self, competition: &League) -> bool {
+        let region_selected = self.followed_region_ids.is_empty()
             || competition
                 .region_id
                 .as_ref()
-                .is_none_or(|region_id| self.active_region_ids.contains(region_id));
+                .is_none_or(|region_id| self.followed_region_ids.contains(region_id));
+        let competition_selected = self.followed_competition_ids.is_empty()
+            || self.followed_competition_ids.contains(&competition.id);
         competition_selected && region_selected
-    }
-
-    /// The set of team ids participating in an actively-simulated competition,
-    /// or `None` when no scope is configured (every team is simulated in full).
-    ///
-    /// Used to keep expensive daily subsystems (e.g. the transfer market) to the
-    /// teams the player actually follows; dormant clubs are handled by lighter,
-    /// periodic approximations rather than the full daily pass.
-    pub fn active_team_ids(&self) -> Option<HashSet<String>> {
-        if self.active_competition_ids.is_empty() && self.active_region_ids.is_empty() {
-            return None;
-        }
-        let mut ids = HashSet::new();
-        for competition in &self.competitions {
-            if self.competition_in_active_scope(competition) {
-                for entry in &competition.standings {
-                    ids.insert(entry.team_id.clone());
-                }
-            }
-        }
-        // The player's own club is always simulated in full.
-        if let Some(team_id) = &self.manager.team_id {
-            ids.insert(team_id.clone());
-        }
-        Some(ids)
     }
 
     pub fn primary_competition_mut(&mut self) -> Option<&mut League> {
@@ -667,11 +743,12 @@ impl Game {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
+    use domain::league::Fixture;
     use domain::manager::Manager;
 
     fn game_with_only_a_legacy_league() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let manager = Manager::new(
             "mgr1".to_string(),
             "Test".to_string(),
@@ -728,6 +805,117 @@ mod tests {
             Some("league2"),
             "with a competition to mirror, the stale legacy copy is replaced"
         );
+    }
+
+    fn division_with_matches(id: &str, matches: &[(&str, &str, &str)]) -> League {
+        let mut league = League::new(id.to_string(), id.to_string(), 1, &[]);
+        league.fixtures = matches
+            .iter()
+            .map(|(date, home, away)| Fixture {
+                date: date.to_string(),
+                home_team_id: home.to_string(),
+                away_team_id: away.to_string(),
+                status: FixtureStatus::Scheduled,
+                ..Fixture::default()
+            })
+            .collect();
+        league
+    }
+
+    /// Given a career that follows only an Argentine league, though the user's club plays in
+    ///       England's second division and has a match there today
+    /// When the user's match is looked for
+    /// Then it is found in that division, and today is a match day: following decides the news,
+    ///      not who plays the match
+    #[test]
+    fn the_users_match_is_found_in_a_division_the_career_does_not_follow() {
+        let mut game = game_with_only_a_legacy_league();
+        game.manager.hire("eng-00".to_string());
+        game.competitions = vec![
+            division_with_matches("ar-d1", &[("2036-05-01", "arg-00", "arg-01")]),
+            division_with_matches(
+                "eng-d2",
+                &[
+                    ("2036-04-24", "eng-01", "eng-00"),
+                    ("2036-05-01", "eng-00", "eng-01"),
+                ],
+            ),
+        ];
+        game.followed_competition_ids = vec!["ar-d1".to_string()];
+
+        assert_eq!(
+            game.scheduled_user_fixture_on("2036-05-01"),
+            Some((Some(1), 1))
+        );
+        assert!(game.user_has_scheduled_match_on("2036-05-01"));
+        assert_eq!(game.scheduled_user_fixture_on("2036-05-02"), None);
+    }
+
+    /// Given a package club with the id of a national side, which plays today, while the club's own
+    ///       match is a week later
+    /// When the user's match, next match and matches are looked for
+    /// Then only the club's own is found: the national-team engine plays the other
+    #[test]
+    fn a_national_team_with_the_clubs_id_plays_no_match_of_the_users() {
+        for (kind, competition) in [
+            (
+                CompetitionType::InternationalNation,
+                FixtureCompetition::InternationalNation,
+            ),
+            (
+                CompetitionType::InternationalNation,
+                FixtureCompetition::Cup,
+            ),
+            (
+                CompetitionType::Cup,
+                FixtureCompetition::InternationalNation,
+            ),
+        ] {
+            let mut game = game_with_only_a_legacy_league();
+            game.clock = GameClock::new(Day::from_ymd(2036, 5, 1).unwrap().noon());
+            game.manager.hire("nt-br".to_string());
+            let mut tournament =
+                division_with_matches("nations", &[("2036-05-01", "nt-br", "nt-ar")]);
+            tournament.kind = kind;
+            tournament.fixtures[0].competition = competition;
+            game.competitions = vec![
+                tournament,
+                division_with_matches("br-d1", &[("2036-05-08", "nt-br", "br-01")]),
+            ];
+
+            assert_eq!(game.scheduled_user_fixture_on("2036-05-01"), None);
+            assert_eq!(
+                game.scheduled_user_fixture_on("2036-05-08"),
+                Some((Some(1), 0))
+            );
+            let next = game.user_next_scheduled_fixture().expect("a league match");
+            assert_eq!(next.date, "2036-05-08");
+            let dates: Vec<&str> = game
+                .user_fixtures()
+                .iter()
+                .map(|(_, fixture)| fixture.date.as_str())
+                .collect();
+            assert_eq!(dates, ["2036-05-08"]);
+        }
+    }
+
+    /// Given a save written before competitions existed, whose only league is the mirror
+    /// When the user's match is looked for
+    /// Then it is found and no competition is named, so the caller leaves the mirror where it is
+    #[test]
+    fn a_match_in_the_legacy_league_names_no_competition() {
+        let mut game = game_with_only_a_legacy_league();
+        game.manager.hire("eng-00".to_string());
+        game.league = Some(division_with_matches(
+            "legacy",
+            &[("2036-05-01", "eng-00", "eng-01")],
+        ));
+
+        assert_eq!(
+            game.scheduled_user_fixture_on("2036-05-01"),
+            Some((None, 0))
+        );
+        assert!(game.user_has_scheduled_match_on("2036-05-01"));
     }
 
     /// A world of two divisions, the first listed holding a1 and a2, the second b1 and b2.

@@ -8,20 +8,9 @@ You will use `ofm-cli`. If you prefer a visual tool, the in-app World Editor sup
 
 ## Prerequisites
 
-**Build the CLI from source** (requires a Rust toolchain and a clone of the repository):
-
-```bash
-cargo build -p ofm-cli --release
-# Binary is at: target/release/ofm-cli
-```
-
-Or add it to your PATH permanently:
-
-```bash
-cargo install --path src-tauri/crates/ofm-cli
-```
-
-After installation, `ofm-cli --help` should print the command list.
+[Build or install the CLI](CLI_REFERENCE.md#installation). Check that `ofm-cli --help`
+prints the command list. Run the rest of this guide from the folder where you
+want to create `my-first-league/`. Stay in that parent folder when you pack.
 
 ---
 
@@ -52,21 +41,23 @@ my-first-league/
     names.json          ← empty (uses built-in name pools)
 ```
 
-Open `package.json`. It looks like this:
+Open `package.json`. This example shows the main fields for a package created in 2026.
 
 ```json
 {
   "schema": "world",
   "id": "my-first-league",
-  "name": "My First League",
+  "name": "my-first-league",
   "version": "1.0.0",
   "author": "Your Name",
-  "packageType": "database",
-  ...
+  "license": "CC0-1.0",
+  "gameMinVersion": "0.3.0",
+  "baseYear": 2026,
+  "packageType": "database"
 }
 ```
 
-Fill in the `name`, `description`, and `gameMinVersion` (e.g. `"0.3.0"`) fields. The `id` becomes the install key — make it unique (lowercase, hyphens only, no spaces).
+Edit the display name and description. Check the license, minimum game version and base year before publishing. The base year starts at the current calendar year. Choose a unique `id` for installation.
 
 ---
 
@@ -201,7 +192,9 @@ If everything is correct:
 ofm-cli pack my-first-league
 ```
 
-This validates first, then creates `my-first-league.ofm` in your current directory. To specify a different output path:
+This validates the package and writes `my-first-league.ofm` beside the project.
+If you changed the manifest ID, the filename uses that ID. To choose another
+filename, use `--output` with a path outside the project, in a folder that exists.
 
 ```bash
 ofm-cli pack my-first-league --output ~/Downloads/my-first-league.ofm
@@ -213,13 +206,9 @@ Build packages with `ofm-cli pack` or the World Editor's **Build .ofm** button. 
 
 ## Step 6 — Install In-Game
 
-1. Open OpenFoot Manager
-2. On the main menu, click **New Game**
-3. On the world selection screen, click the **+** button (Install Package)
-4. Select your `.ofm` file
-5. Your package appears in the world list — select it and start a new game
-
-Alternatively, you can drop the `.ofm` file into the packages directory and restart the game. See [INSTALLING_PACKAGES.md](INSTALLING_PACKAGES.md) for the exact directory path on each OS.
+Start **New Game** and complete the manager details. On **Build Your World**, use
+**Install Package (.ofm)** to install the archive. Select your league and click **Next**.
+See [Installing Packages](INSTALLING_PACKAGES.md) for manual installation and load order.
 
 ---
 

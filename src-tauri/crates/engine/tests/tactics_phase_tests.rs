@@ -16,6 +16,9 @@ use engine::{
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 
+mod play;
+use play::play_minute;
+
 const SEEDS: u64 = 200;
 const SHOTS: [EventType; 4] = [
     EventType::Goal,
@@ -101,7 +104,7 @@ fn play(home: TacticsConfig, seed: u64) -> Totals {
     let mut rng = StdRng::seed_from_u64(seed);
     let mut t = Totals::default();
     loop {
-        let r = state.step_minute(&mut rng);
+        let r = play_minute(&mut state, &mut rng);
         for e in &r.events {
             if SHOTS.contains(&e.event_type) {
                 match e.side {
@@ -379,7 +382,7 @@ fn final_conditions(home: TacticsConfig, away: TacticsConfig, seed: u64) -> (i64
     );
     let mut rng = StdRng::seed_from_u64(seed);
     loop {
-        if s.step_minute(&mut rng).is_finished {
+        if play_minute(&mut s, &mut rng).is_finished {
             break;
         }
     }

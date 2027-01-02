@@ -52,16 +52,28 @@ pub enum UpdateRoute {
     DownloadPage,
 }
 
+/// Where a binary runs from, as far as a macOS app bundle goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BundlePlace {
+    /// Not from a `.app`: a build folder, or a binary no installer made.
+    Outside,
+    /// From a `.app` nothing may be written over or beside ([`runs_from_a_read_only_place`]).
+    ReadOnly,
+    /// From a `.app` the updater may replace and a switch may put the other app beside.
+    Writable,
+}
+
 /// How this build takes an update, from the format the bundler recorded in it. `None` means it
 /// never looks for one: a dev build, or a binary no installer made, has nothing to replace.
 ///
 /// On macOS the bundler's record cannot tell those apart: an unbundled binary reads as `App`
 /// (tauri-utils' fallback), and the updater would then replace the folder the binary sits in. So
-/// `App` and `Dmg` update only when `in_app_bundle` says the binary really runs from a `.app`.
+/// `App` and `Dmg` update in place only from a writable `.app`, and by the download page from a
+/// read-only one.
 pub(crate) fn update_route(
     dev_build: bool,
     bundle: Option<&BundleType>,
-    in_app_bundle: bool,
+    place: BundlePlace,
 ) -> Option<UpdateRoute> {
     if dev_build {
         return None;
@@ -69,21 +81,56 @@ pub(crate) fn update_route(
     match bundle? {
         BundleType::Deb | BundleType::Rpm => Some(UpdateRoute::DownloadPage),
         BundleType::AppImage | BundleType::Msi | BundleType::Nsis => Some(UpdateRoute::InApp),
-        BundleType::App | BundleType::Dmg => in_app_bundle.then_some(UpdateRoute::InApp),
+        BundleType::App | BundleType::Dmg => match place {
+            BundlePlace::Writable => Some(UpdateRoute::InApp),
+            BundlePlace::ReadOnly => Some(UpdateRoute::DownloadPage),
+            BundlePlace::Outside => None,
+        },
     }
 }
 
-/// Whether `executable` runs from inside a macOS app bundle (`<name>.app/Contents/MacOS/<binary>`),
-/// the only place the updater may replace on macOS.
-pub(crate) fn runs_inside_app_bundle(executable: &Path) -> bool {
-    let mut folders = executable
-        .ancestors()
-        .skip(1)
-        .map(|folder| folder.file_name().and_then(OsStr::to_str));
-    matches!(
-        (folders.next(), folders.next(), folders.next()),
-        (Some(Some("MacOS")), Some(Some("Contents")), Some(Some(bundle))) if bundle.ends_with(".app")
-    )
+/// The macOS app bundle `executable` runs from (`<name>.app/Contents/MacOS/<binary>`), if any:
+/// the only place the updater may replace on macOS, and the app a channel switch puts the other
+/// one beside.
+fn app_bundle_of(executable: &Path) -> Option<&Path> {
+    let mac_os = executable.parent()?;
+    let contents = mac_os.parent()?;
+    let bundle = contents.parent()?;
+    let is_app = bundle
+        .file_name()
+        .and_then(OsStr::to_str)
+        .is_some_and(|name| name.ends_with(".app"));
+    (mac_os.file_name() == Some(OsStr::new("MacOS"))
+        && contents.file_name() == Some(OsStr::new("Contents"))
+        && is_app)
+        .then_some(bundle)
+}
+
+/// Whether a macOS app runs from somewhere nothing may be written beside it or over it: a
+/// translocated copy (a quarantined app opened where it was downloaded runs from a random
+/// read-only mount under `AppTranslocation`), or a mounted volume such as the disk image it came
+/// in. An app kept on an external disk is under `/Volumes` too, and is treated the same: its
+/// download page is the way to update it or to switch.
+pub(crate) fn runs_from_a_read_only_place(app: &Path) -> bool {
+    app.starts_with("/Volumes")
+        || app
+            .components()
+            .any(|component| component.as_os_str() == "AppTranslocation")
+}
+
+/// Where `executable` runs from: outside a `.app`, or in one that is read-only or writable.
+pub(crate) fn bundle_place(executable: &Path) -> BundlePlace {
+    match app_bundle_of(executable) {
+        None => BundlePlace::Outside,
+        Some(app) if runs_from_a_read_only_place(app) => BundlePlace::ReadOnly,
+        Some(_) => BundlePlace::Writable,
+    }
+}
+
+/// The app bundle this build runs from, if it may be updated in place or have the other build put
+/// beside it: [`app_bundle_of`], unless it [`runs_from_a_read_only_place`].
+pub(crate) fn installed_app_bundle(executable: &Path) -> Option<&Path> {
+    app_bundle_of(executable).filter(|app| !runs_from_a_read_only_place(app))
 }
 
 /// The permit for the main menu's check, with this build's route, when it may run: the player
@@ -128,6 +175,12 @@ impl<T> LaunchUpdate<T> {
     fn look(&self) -> MutexGuard<'_, Look<T>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    /// The player answered the offer, or the update is installed: no main menu offers it again
+    /// this launch.
+    pub(crate) fn answer(&self) {
+        *self.look() = Look::Answered;
+    }
 }
 
 impl<T: Clone> LaunchUpdate<T> {
@@ -137,12 +190,6 @@ impl<T: Clone> LaunchUpdate<T> {
             Look::Found(found) => found.clone(),
             Look::NotYet | Look::Looking | Look::Answered => None,
         }
-    }
-
-    /// The player answered the offer, or the update is installed: no main menu offers it again
-    /// this launch.
-    pub(crate) fn answer(&self) {
-        *self.look() = Look::Answered;
     }
 }
 
@@ -240,8 +287,10 @@ impl<T> Drop for LookUnderWay<'_, T> {
 
 /// Download the update, install it, and restart into it, asking `still_allowed` again before the
 /// install and before the restart: a career can open during the download (a new game
-/// generating, a load, an agent), and a restart under it would end it unsaved.
-pub(crate) async fn install_then_restart<Package, Download, Downloaded>(
+/// generating, a load, an agent), and a restart under it would end it unsaved. A restart held
+/// that way answers the launch's update: it is installed, so no main menu offers it again.
+pub(crate) async fn install_then_restart<T, Package, Download, Downloaded>(
+    launch: &LaunchUpdate<T>,
     still_allowed: impl Fn() -> Result<OnlinePermit, String>,
     download: Download,
     install: impl FnOnce(Package) -> Result<(), String>,
@@ -260,6 +309,7 @@ where
     install(package)?;
     // A career opened during the install (macOS and Linux replace the files, then restart).
     if still_allowed().is_err() {
+        launch.answer();
         return Err(RESTART_HELD_ERROR.to_string());
     }
     restart();
@@ -290,11 +340,7 @@ pub(crate) fn may_offer(
     current: &semver::Version,
     offered: &semver::Version,
 ) -> bool {
-    let from_this_channel = match channel {
-        ReleaseChannel::Stable => offered.pre.is_empty(),
-        ReleaseChannel::Nightly => offered.pre.as_str().starts_with("nightly."),
-    };
-    from_this_channel && offered > current
+    ReleaseChannel::of_version(offered) == Some(channel) && offered > current
 }
 
 /// An update a check found, as the updater reported it.
@@ -320,6 +366,14 @@ pub struct UpdateOffer {
     pub install_without_asking: bool,
 }
 
+/// A channel's download page, for a build that cannot install that channel's build itself.
+pub(crate) fn download_page(channel: ReleaseChannel) -> &'static str {
+    match channel {
+        ReleaseChannel::Stable => STABLE_DOWNLOAD_PAGE,
+        ReleaseChannel::Nightly => NIGHTLY_DOWNLOAD_PAGE,
+    }
+}
+
 /// What the player is offered for an update the check found.
 pub(crate) fn offer(
     found: FoundUpdate,
@@ -327,16 +381,12 @@ pub(crate) fn offer(
     channel: ReleaseChannel,
     preferences: UpdatePreferences,
 ) -> UpdateOffer {
-    let download_page = match channel {
-        ReleaseChannel::Stable => STABLE_DOWNLOAD_PAGE,
-        ReleaseChannel::Nightly => NIGHTLY_DOWNLOAD_PAGE,
-    };
     UpdateOffer {
         version: found.version,
         current_version: found.current_version,
         notes: found.notes.unwrap_or_default(),
         route,
-        download_page: download_page.to_string(),
+        download_page: download_page(channel).to_string(),
         install_without_asking: preferences.auto_install && route == UpdateRoute::InApp,
     }
 }
@@ -439,17 +489,17 @@ mod tests {
             (BundleType::Dmg, UpdateRoute::InApp),
         ] {
             assert_eq!(
-                update_route(false, Some(&bundle), true),
+                update_route(false, Some(&bundle), BundlePlace::Writable),
                 Some(route),
                 "{bundle:?}"
             );
             assert_eq!(
-                update_route(true, Some(&bundle), true),
+                update_route(true, Some(&bundle), BundlePlace::Writable),
                 None,
                 "dev {bundle:?}"
             );
         }
-        assert_eq!(update_route(false, None, false), None);
+        assert_eq!(update_route(false, None, BundlePlace::Outside), None);
     }
 
     /// Given a macOS binary built without a bundle (`tauri build --no-bundle`), which the bundler
@@ -459,15 +509,65 @@ mod tests {
     ///      format's route does not depend on a macOS bundle.
     #[test]
     fn an_unbundled_macos_binary_never_updates() {
-        assert_eq!(update_route(false, Some(&BundleType::App), false), None);
-        assert_eq!(update_route(false, Some(&BundleType::Dmg), false), None);
         assert_eq!(
-            update_route(false, Some(&BundleType::AppImage), false),
+            update_route(false, Some(&BundleType::App), BundlePlace::Outside),
+            None
+        );
+        assert_eq!(
+            update_route(false, Some(&BundleType::Dmg), BundlePlace::Outside),
+            None
+        );
+        assert_eq!(
+            update_route(false, Some(&BundleType::AppImage), BundlePlace::Outside),
             Some(UpdateRoute::InApp)
         );
         assert_eq!(
-            update_route(false, Some(&BundleType::Deb), false),
+            update_route(false, Some(&BundleType::Deb), BundlePlace::Outside),
             Some(UpdateRoute::DownloadPage)
+        );
+    }
+
+    /// Given a macOS app run from a read-only place (a disk image, a translocated copy)
+    /// When the updater asks how it takes an update
+    /// Then by the download page: it cannot be replaced in place, but the player still hears of
+    ///      the update.
+    #[test]
+    fn an_app_in_a_read_only_place_is_updated_by_the_download_page() {
+        for bundle in [BundleType::App, BundleType::Dmg] {
+            assert_eq!(
+                update_route(false, Some(&bundle), BundlePlace::ReadOnly),
+                Some(UpdateRoute::DownloadPage),
+                "{bundle:?}"
+            );
+        }
+    }
+
+    /// Given binaries in a build folder, in a disk image, in a translocated copy and in
+    /// /Applications
+    /// When the updater asks where each runs from
+    /// Then outside a bundle, read-only, read-only, and writable.
+    #[test]
+    fn each_binary_knows_where_it_runs_from() {
+        let place = |path: &str| bundle_place(Path::new(path));
+
+        assert_eq!(
+            place("/Users/dev/openfootmanager/src-tauri/target/release/openfootmanager"),
+            BundlePlace::Outside
+        );
+        assert_eq!(
+            place("/Volumes/Openfoot Manager/Openfoot Manager.app/Contents/MacOS/openfootmanager"),
+            BundlePlace::ReadOnly
+        );
+        assert_eq!(
+            place(concat!(
+                "/private/var/folders/x1/T/AppTranslocation/0A1B/d/",
+                "Openfoot Manager.app/Contents/MacOS/openfootmanager"
+            )),
+            BundlePlace::ReadOnly
+        );
+        assert_eq!(
+            place("/Applications/Openfoot Manager.app/Contents/MacOS/openfootmanager"),
+            BundlePlace::Writable
         );
     }
 
@@ -477,7 +577,7 @@ mod tests {
     ///      merely ends in `Contents/MacOS`.
     #[test]
     fn only_a_binary_inside_an_app_bundle_counts_as_bundled() {
-        let bundled = |path: &str| runs_inside_app_bundle(Path::new(path));
+        let bundled = |path: &str| app_bundle_of(Path::new(path)).is_some();
 
         assert!(bundled(
             "/Applications/OpenFoot Manager.app/Contents/MacOS/openfootmanager"
@@ -487,6 +587,56 @@ mod tests {
         ));
         assert!(!bundled("/Users/dev/Contents/MacOS/openfootmanager"));
         assert!(!bundled("openfootmanager"));
+    }
+
+    /// Given an app run from a translocated copy, from a mounted disk image, and from /Applications
+    /// When the updater and the channel switch ask which app bundle they may work with
+    /// Then only the one in /Applications counts: the others take the download page, decided
+    ///      before anything goes online.
+    #[test]
+    fn an_app_run_from_a_read_only_place_counts_as_unbundled() {
+        // A fn, not a closure: a closure cannot return a borrow of its argument.
+        fn bundle(path: &str) -> Option<&Path> {
+            installed_app_bundle(Path::new(path))
+        }
+
+        assert_eq!(
+            bundle(concat!(
+                "/private/var/folders/x1/T/AppTranslocation/0A1B/d/",
+                "Openfoot Manager.app/Contents/MacOS/openfootmanager"
+            )),
+            None
+        );
+        assert_eq!(
+            bundle("/Volumes/Openfoot Manager/Openfoot Manager.app/Contents/MacOS/openfootmanager"),
+            None
+        );
+        assert_eq!(
+            bundle("/Applications/Openfoot Manager.app/Contents/MacOS/openfootmanager"),
+            Some(Path::new("/Applications/Openfoot Manager.app"))
+        );
+        assert_eq!(
+            bundle("/Users/me/Volumes/Openfoot Manager.app/Contents/MacOS/openfootmanager"),
+            Some(Path::new("/Users/me/Volumes/Openfoot Manager.app")),
+            "only the top-level /Volumes is a mounted volume"
+        );
+    }
+
+    /// Given a binary inside a macOS app bundle, and one that is not
+    /// When a channel switch asks which app this build runs from (to put the other one beside it)
+    /// Then it is the `.app` folder itself, and none outside a bundle.
+    #[test]
+    fn the_app_bundle_is_the_app_folder_the_binary_runs_from() {
+        assert_eq!(
+            app_bundle_of(Path::new(
+                "/Applications/Openfoot Manager.app/Contents/MacOS/openfootmanager"
+            )),
+            Some(Path::new("/Applications/Openfoot Manager.app"))
+        );
+        assert_eq!(
+            app_bundle_of(Path::new("/Users/dev/Contents/MacOS/openfootmanager")),
+            None
+        );
     }
 
     /// Given a stable build at 0.4.0
@@ -872,12 +1022,24 @@ mod tests {
         restarted: bool,
     }
 
-    fn run_install(refuse_from: Option<u32>) -> Install {
+    /// A launch whose main menu found an update and offered it.
+    fn launch_with_update() -> LaunchUpdate<FoundUpdate> {
+        let launch = LaunchUpdate::default();
+        let reads = Cell::new(0);
+        assert!(matches!(
+            ask(&launch, menu(ALLOWED), Ok(Some(found())), &reads),
+            Ok(Some(_))
+        ));
+        launch
+    }
+
+    fn run_install(launch: &LaunchUpdate<FoundUpdate>, refuse_from: Option<u32>) -> Install {
         let asks = Cell::new(0);
         let downloaded = Cell::new(false);
         let installed = Cell::new(false);
         let restarted = Cell::new(false);
         let result = tauri::async_runtime::block_on(install_then_restart(
+            launch,
             || {
                 asks.set(asks.get() + 1);
                 if refuse_from.is_some_and(|from| asks.get() >= from) {
@@ -910,7 +1072,7 @@ mod tests {
     /// Then it downloads, installs, and restarts the game into it.
     #[test]
     fn the_game_restarts_into_an_installed_update() {
-        let install = run_install(None);
+        let install = run_install(&launch_with_update(), None);
 
         assert_eq!(install.result, Ok(()));
         assert!(install.downloaded && install.installed && install.restarted);
@@ -921,7 +1083,7 @@ mod tests {
     /// Then nothing is downloaded.
     #[test]
     fn a_refused_install_downloads_nothing() {
-        let install = run_install(Some(1));
+        let install = run_install(&launch_with_update(), Some(1));
 
         assert_eq!(install.result, Err(CAREER_OPEN_ERROR.to_string()));
         assert!(!install.downloaded && !install.installed && !install.restarted);
@@ -934,11 +1096,13 @@ mod tests {
     ///      is not ended. The update stays offered for the next main menu.
     #[test]
     fn a_career_opened_during_the_download_stops_the_install() {
-        let install = run_install(Some(2));
+        let launch = launch_with_update();
+        let install = run_install(&launch, Some(2));
 
         assert_eq!(install.result, Err(CAREER_OPEN_ERROR.to_string()));
         assert!(install.downloaded);
         assert!(!install.installed && !install.restarted);
+        assert_eq!(launch.unanswered(), Some(found()));
     }
 
     /// Given an update installed while a career opened (macOS and Linux install, then restart)
@@ -946,10 +1110,27 @@ mod tests {
     /// Then it does not: the career goes on, and the new version starts next time.
     #[test]
     fn a_career_opened_during_the_install_holds_the_restart() {
-        let install = run_install(Some(3));
+        let install = run_install(&launch_with_update(), Some(3));
 
         assert_eq!(install.result, Err(RESTART_HELD_ERROR.to_string()));
         assert!(install.installed);
         assert!(!install.restarted);
+    }
+
+    /// Given an update installed while a career opened, so the restart was held
+    /// When the player is back on the main menu in the same launch
+    /// Then the installed version is not offered again, and the feed is not read.
+    #[test]
+    fn an_update_installed_under_a_career_is_not_offered_again() {
+        let launch = launch_with_update();
+        let install = run_install(&launch, Some(3));
+        let reads = Cell::new(0);
+
+        assert_eq!(install.result, Err(RESTART_HELD_ERROR.to_string()));
+        assert_eq!(
+            ask(&launch, menu(ALLOWED), Ok(Some(found())), &reads),
+            Ok(None)
+        );
+        assert_eq!(reads.get(), 0);
     }
 }

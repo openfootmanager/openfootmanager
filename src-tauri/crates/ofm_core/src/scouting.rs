@@ -18,6 +18,54 @@ const ERR_YOUTH_SEARCH_ALREADY_ACTIVE: &str = "be.error.scouting.youthSearchAlre
 const ERR_YOUTH_ASSIGNMENT_NOT_FOUND: &str = "be.error.scouting.youthAssignmentNotFound";
 const ERR_SCOUT_ALREADY_ASSIGNED_TO_SEARCH: &str = "be.error.scouting.scoutAlreadyAssignedToSearch";
 
+const INVALID_YOUTH_SCOUTING_REGION_ERROR: &str = "be.error.transfers.invalidYouthScoutingRegion";
+const INVALID_YOUTH_SCOUTING_OBJECTIVE_ERROR: &str =
+    "be.error.transfers.invalidYouthScoutingObjective";
+const INVALID_YOUTH_SCOUTING_TARGET_POSITION_ERROR: &str =
+    "be.error.transfers.invalidYouthScoutingTargetPosition";
+
+/// A missing or empty region means `Domestic`. The only other accepted name is `International`.
+pub fn parse_youth_region(value: Option<&str>) -> Result<YouthScoutingRegion, String> {
+    match value {
+        None | Some("") | Some("Domestic") => Ok(YouthScoutingRegion::Domestic),
+        Some("International") => Ok(YouthScoutingRegion::International),
+        Some(_) => Err(INVALID_YOUTH_SCOUTING_REGION_ERROR.to_string()),
+    }
+}
+
+/// A missing or empty objective means `Balanced`. Agents may send `Potential` for
+/// `HighPotential` or `Immediate` for `ReadySoon`.
+pub fn parse_youth_objective(value: Option<&str>) -> Result<YouthScoutingObjective, String> {
+    match value {
+        None | Some("") | Some("Balanced") => Ok(YouthScoutingObjective::Balanced),
+        Some("HighPotential" | "Potential") => Ok(YouthScoutingObjective::HighPotential),
+        Some("ReadySoon" | "Immediate") => Ok(YouthScoutingObjective::ReadySoon),
+        Some(_) => Err(INVALID_YOUTH_SCOUTING_OBJECTIVE_ERROR.to_string()),
+    }
+}
+
+/// The position group a youth search looks for. The screen sends the group's name; an agent may
+/// also send a position code, in any case.
+pub fn parse_youth_target_position(value: Option<&str>) -> Result<Option<Position>, String> {
+    let Some(value) = value.filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    let position = match value.to_uppercase().as_str() {
+        "GK" | "GOALKEEPER" => Position::Goalkeeper,
+        "DF" | "DEFENDER" | "CB" | "LCB" | "RCB" | "LB" | "RB" | "LWB" | "RWB" => {
+            Position::Defender
+        }
+        "MF" | "MIDFIELDER" | "DM" | "CDM" | "CM" | "LCM" | "RCM" | "AM" | "CAM" | "LM" | "RM" => {
+            Position::Midfielder
+        }
+        "FW" | "FORWARD" | "ST" | "CF" | "LS" | "RS" | "LW" | "RW" | "LF" | "RF" => {
+            Position::Forward
+        }
+        _ => return Err(INVALID_YOUTH_SCOUTING_TARGET_POSITION_ERROR.to_string()),
+    };
+    Ok(Some(position))
+}
+
 fn scouting_error_with_params(key: &str, params: &[(&str, String)]) -> String {
     if params.is_empty() {
         return key.to_string();
@@ -39,11 +87,8 @@ fn params(pairs: &[(&str, &str)]) -> HashMap<String, String> {
         .collect()
 }
 
-/// Scouts can only handle one assignment at a time across player and youth scouting.
-pub fn scout_max_assignments(judging_ability: u8) -> usize {
-    let _ = judging_ability;
-    1
-}
+/// How many assignments a scout holds at a time, player and youth searches together.
+pub const MAX_ASSIGNMENTS_PER_SCOUT: usize = 1;
 
 fn scout_assignment_count(game: &Game, scout_id: &str) -> usize {
     game.scouting_assignments
@@ -55,6 +100,20 @@ fn scout_assignment_count(game: &Game, scout_id: &str) -> usize {
             .iter()
             .filter(|assignment| assignment.scout_id == scout_id)
             .count()
+}
+
+fn refuse_full_scout(game: &Game, scout_id: &str) -> Result<(), String> {
+    let current_count = scout_assignment_count(game, scout_id);
+    if current_count >= MAX_ASSIGNMENTS_PER_SCOUT {
+        return Err(scouting_error_with_params(
+            "be.error.scouting.scoutAssignmentFull",
+            &[
+                ("currentCount", current_count.to_string()),
+                ("maxSlots", MAX_ASSIGNMENTS_PER_SCOUT.to_string()),
+            ],
+        ));
+    }
+    Ok(())
 }
 
 fn resolve_user_scout<'a>(
@@ -142,17 +201,7 @@ pub fn send_scout(game: &mut Game, scout_id: &str, player_id: &str) -> Result<()
     }
 
     // Check scout capacity across both player and youth scouting.
-    let max_slots = scout_max_assignments(scout.attributes.judging_ability);
-    let current_count = scout_assignment_count(game, scout_id);
-    if current_count >= max_slots {
-        return Err(scouting_error_with_params(
-            "be.error.scouting.scoutAssignmentFull",
-            &[
-                ("currentCount", current_count.to_string()),
-                ("maxSlots", max_slots.to_string()),
-            ],
-        ));
-    }
+    refuse_full_scout(game, scout_id)?;
 
     // Check if player is already being scouted
     if game
@@ -166,7 +215,7 @@ pub fn send_scout(game: &mut Game, scout_id: &str, player_id: &str) -> Result<()
     // Create assignment (2-5 days depending on scout quality)
     let days = assignment_days_for_player_scouting(scout.attributes.judging_ability);
 
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     game.scouting_assignments.push(ScoutingAssignment {
         // Made from what the assignment is, so a replay of the save starts the same one.
         id: crate::seed::derived_id(&["scouting", scout_id, player_id, &today]),
@@ -186,17 +235,7 @@ pub fn start_youth_scouting(
     target_position: Option<Position>,
 ) -> Result<(), String> {
     let scout = resolve_user_scout(game, scout_id)?;
-    let max_slots = scout_max_assignments(scout.attributes.judging_ability);
-    let current_count = scout_assignment_count(game, scout_id);
-    if current_count >= max_slots {
-        return Err(scouting_error_with_params(
-            "be.error.scouting.scoutAssignmentFull",
-            &[
-                ("currentCount", current_count.to_string()),
-                ("maxSlots", max_slots.to_string()),
-            ],
-        ));
-    }
+    refuse_full_scout(game, scout_id)?;
 
     let target_position = target_position.map(|position| position.to_group_position());
     if game.youth_scouting_assignments.iter().any(|assignment| {
@@ -209,7 +248,7 @@ pub fn start_youth_scouting(
 
     let days =
         assignment_days_for_youth_scouting(scout.attributes.judging_potential, region, objective);
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let search = format!("{region:?}/{objective:?}/{target_position:?}");
     game.youth_scouting_assignments
         .push(YouthScoutingAssignment {
@@ -253,18 +292,8 @@ pub fn reassign_youth_scouting(
         return Err(ERR_SCOUT_ALREADY_ASSIGNED_TO_SEARCH.to_string());
     }
 
-    let scout = resolve_user_scout(game, scout_id)?;
-    let max_slots = scout_max_assignments(scout.attributes.judging_ability);
-    let current_count = scout_assignment_count(game, scout_id);
-    if current_count >= max_slots {
-        return Err(scouting_error_with_params(
-            "be.error.scouting.scoutAssignmentFull",
-            &[
-                ("currentCount", current_count.to_string()),
-                ("maxSlots", max_slots.to_string()),
-            ],
-        ));
-    }
+    resolve_user_scout(game, scout_id)?;
+    refuse_full_scout(game, scout_id)?;
 
     game.youth_scouting_assignments[assignment_index].scout_id = scout_id.to_string();
     Ok(())
@@ -273,7 +302,7 @@ pub fn reassign_youth_scouting(
 /// Process scouting assignments daily. Called from process_day().
 /// Decrements days, delivers reports when complete.
 pub fn process_scouting(game: &mut Game) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let mut completed: Vec<ScoutingAssignment> = Vec::new();
     let mut completed_youth: Vec<YouthScoutingAssignment> = Vec::new();
 
@@ -491,7 +520,7 @@ fn complete_youth_scouting_assignment(
 
     // Prospects are scouted mid-career, so they are aged against the running
     // clock rather than the year the world opened in.
-    let current_year = chrono::Datelike::year(&game.clock.current_date) as u32;
+    let current_year = game.clock.today().year() as u32;
     let mut rng = game.rng_today(&format!("youth-scouting/{}", assignment.id));
     let reputations = crate::generator::ReputationScale::of_clubs(&game.teams);
     let prospects = generate_youth_recruitment_candidates(
@@ -571,6 +600,53 @@ pub(crate) fn prospect_report(prospect: &Player, opinion: &ProspectOpinion) -> S
     }
 }
 
+/// The stored name of a position: literal text, so a Rust rename cannot change saved messages.
+fn stored_position(position: &Position) -> &'static str {
+    match position {
+        Position::Goalkeeper => "Goalkeeper",
+        Position::Defender => "Defender",
+        Position::RightBack => "RightBack",
+        Position::CenterBack => "CenterBack",
+        Position::LeftBack => "LeftBack",
+        Position::RightWingBack => "RightWingBack",
+        Position::LeftWingBack => "LeftWingBack",
+        Position::Midfielder => "Midfielder",
+        Position::DefensiveMidfielder => "DefensiveMidfielder",
+        Position::CentralMidfielder => "CentralMidfielder",
+        Position::AttackingMidfielder => "AttackingMidfielder",
+        Position::RightMidfielder => "RightMidfielder",
+        Position::LeftMidfielder => "LeftMidfielder",
+        Position::Forward => "Forward",
+        Position::RightWinger => "RightWinger",
+        Position::LeftWinger => "LeftWinger",
+        Position::Striker => "Striker",
+    }
+}
+
+/// The stored name of a youth-search region, as messages have always held it.
+///
+/// This duplicates the `#590` stored-enum list at `db/src/game_persistence.rs:1026-1035`; `db`
+/// depends on `ofm_core`, so the shared list cannot be reused from here yet. Keep the two spellings
+/// in sync (tracked by epic #589).
+fn stored_youth_region(region: YouthScoutingRegion) -> &'static str {
+    match region {
+        YouthScoutingRegion::Domestic => "Domestic",
+        YouthScoutingRegion::International => "International",
+    }
+}
+
+/// The stored name of a youth-search objective, as messages have always held it.
+///
+/// Duplicates the `#590` stored-enum list at `db/src/game_persistence.rs:1026-1035`; keep them in
+/// sync (tracked by epic #589).
+fn stored_youth_objective(objective: YouthScoutingObjective) -> &'static str {
+    match objective {
+        YouthScoutingObjective::Balanced => "Balanced",
+        YouthScoutingObjective::HighPotential => "HighPotential",
+        YouthScoutingObjective::ReadySoon => "ReadySoon",
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn build_youth_recruitment_report(
     assignment_id: &str,
@@ -610,9 +686,9 @@ fn build_youth_recruitment_report(
         team_id: Some(team_id.to_string()),
         youth_target_position: target_position
             .as_ref()
-            .map(|position| format!("{:?}", position)),
-        youth_search_region: Some(format!("{:?}", region)),
-        youth_search_objective: Some(format!("{:?}", objective)),
+            .map(|position| stored_position(position).to_string()),
+        youth_search_region: Some(stored_youth_region(region).to_string()),
+        youth_search_objective: Some(stored_youth_objective(objective).to_string()),
         youth_prospects: Some(prospects.to_vec()),
         ..MessageContext::default()
     });
@@ -798,7 +874,7 @@ pub fn apply_youth_recruitment_response(
             // Signing him is a contract made mid-career, so it goes in his history. He
             // signs on the terms he was generated with when those are still in the
             // future, and on the club's standard terms when they are not.
-            let today = game.clock.current_date.date_naive();
+            let today = game.clock.today();
             if let Some(team) = game
                 .teams
                 .iter()
@@ -1178,7 +1254,75 @@ fn build_scout_report(
 mod tests {
     use super::build_scout_report;
     use domain::message::{ActionType, MessageCategory, MessagePriority};
-    use domain::player::PlayerAttributes;
+    use domain::player::{PlayerAttributes, Position};
+
+    /// Given a youth search, when the region is unknown, then its own error is returned.
+    #[test]
+    fn an_unknown_youth_search_region_is_refused() {
+        let result = super::parse_youth_region(Some("Intergalactic"));
+
+        assert_eq!(
+            result.unwrap_err(),
+            super::INVALID_YOUTH_SCOUTING_REGION_ERROR
+        );
+    }
+
+    /// Given a youth search, when the objective is unknown, then its own error is returned.
+    #[test]
+    fn an_unknown_youth_search_objective_is_refused() {
+        let result = super::parse_youth_objective(Some("WonderkidOnly"));
+
+        assert_eq!(
+            result.unwrap_err(),
+            super::INVALID_YOUTH_SCOUTING_OBJECTIVE_ERROR
+        );
+    }
+
+    /// Given a youth search, when the target position is unknown, then its own error is returned.
+    #[test]
+    fn an_unknown_youth_search_target_position_is_refused() {
+        let result = super::parse_youth_target_position(Some("Sweeper"));
+
+        assert_eq!(
+            result.unwrap_err(),
+            super::INVALID_YOUTH_SCOUTING_TARGET_POSITION_ERROR
+        );
+    }
+
+    /// Given the shorthands an agent may send
+    /// When they are read by the parser the screen uses too
+    /// Then each names the option it always did
+    #[test]
+    fn the_shorthands_an_agent_sends_name_the_same_options() {
+        assert_eq!(
+            super::parse_youth_objective(Some("Potential")),
+            Ok(super::YouthScoutingObjective::HighPotential)
+        );
+        assert_eq!(
+            super::parse_youth_objective(Some("Immediate")),
+            Ok(super::YouthScoutingObjective::ReadySoon)
+        );
+        for (code, position) in [
+            ("gk", Position::Goalkeeper),
+            ("LWB", Position::Defender),
+            ("cam", Position::Midfielder),
+            ("ST", Position::Forward),
+        ] {
+            assert_eq!(
+                super::parse_youth_target_position(Some(code)),
+                Ok(Some(position)),
+                "{code}"
+            );
+        }
+    }
+
+    /// Given a youth search, when the full goalkeeper name is sent, then the search targets keepers.
+    #[test]
+    fn a_search_accepts_the_full_goalkeeper_name() {
+        let result = super::parse_youth_target_position(Some("Goalkeeper"));
+
+        assert_eq!(result.unwrap(), Some(Position::Goalkeeper));
+    }
 
     fn sample_attrs() -> PlayerAttributes {
         PlayerAttributes {
@@ -1481,5 +1625,99 @@ mod tests {
             ),
             ((85, 90), (90, 40), (40, 90))
         );
+    }
+
+    /// Given a youth assignment targeting central defenders at home for high potential
+    /// When its inbox report is built
+    /// Then the saved context holds the explicit names the inbox translates, not the enums' Debug text.
+    #[test]
+    fn a_youth_report_stores_explicit_context_names() {
+        let message = super::build_youth_recruitment_report(
+            "assignment-1",
+            "Scout",
+            "team-1",
+            "Test FC",
+            &[],
+            super::YouthScoutingRegion::Domestic,
+            super::YouthScoutingObjective::HighPotential,
+            Some(&Position::CenterBack),
+            "2026-08-01",
+        );
+
+        assert_eq!(
+            message.context.youth_target_position.as_deref(),
+            Some("Defender")
+        );
+        assert_eq!(
+            message.context.youth_search_region.as_deref(),
+            Some("Domestic")
+        );
+        assert_eq!(
+            message.context.youth_search_objective.as_deref(),
+            Some("HighPotential")
+        );
+    }
+
+    /// Given every youth-search context value a message can carry
+    /// When its stored name is asked for
+    /// Then it is the exact spelling the inbox already translates, with no Rust variant names leaking.
+    #[test]
+    fn every_youth_context_name_is_explicit() {
+        use super::{stored_position, stored_youth_objective, stored_youth_region};
+
+        for (position, expected) in [
+            (Position::Goalkeeper, "Goalkeeper"),
+            (Position::Defender, "Defender"),
+            (Position::Midfielder, "Midfielder"),
+            (Position::Forward, "Forward"),
+        ] {
+            assert_eq!(stored_position(&position), expected, "{position:?}");
+        }
+
+        // The youth generator groups with the domain fold; the report must not have a second
+        // fold that disagrees. Every position therefore lands in one of the four stored groups.
+        let groups = ["Goalkeeper", "Defender", "Midfielder", "Forward"];
+        for position in [
+            Position::Goalkeeper,
+            Position::Defender,
+            Position::RightBack,
+            Position::CenterBack,
+            Position::LeftBack,
+            Position::RightWingBack,
+            Position::LeftWingBack,
+            Position::Midfielder,
+            Position::DefensiveMidfielder,
+            Position::CentralMidfielder,
+            Position::AttackingMidfielder,
+            Position::RightMidfielder,
+            Position::LeftMidfielder,
+            Position::Forward,
+            Position::RightWinger,
+            Position::LeftWinger,
+            Position::Striker,
+        ] {
+            let grouped = position.to_group_position();
+            assert!(
+                groups.contains(&stored_position(&grouped)),
+                "{position:?} grouped to {grouped:?} with no stored group name"
+            );
+        }
+
+        for (region, expected) in [
+            (super::YouthScoutingRegion::Domestic, "Domestic"),
+            (super::YouthScoutingRegion::International, "International"),
+        ] {
+            assert_eq!(stored_youth_region(region), expected);
+        }
+        for (objective, expected) in [
+            (super::YouthScoutingObjective::Balanced, "Balanced"),
+            (
+                super::YouthScoutingObjective::HighPotential,
+                "HighPotential",
+            ),
+            (super::YouthScoutingObjective::ReadySoon, "ReadySoon"),
+        ] {
+            assert_eq!(stored_youth_objective(objective), expected);
+        }
     }
 }

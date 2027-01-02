@@ -2,10 +2,12 @@ use crate::game::Game;
 use crate::messages;
 use crate::morale::apply_morale_change;
 use domain::league::{
-    CompactMatchEvent, CompactMatchReport, CompactTeamMatchStats, FixtureStatus, GoalEvent,
+    CompactMatchEvent, CompactMatchReport, CompactTeamMatchStats, ExpectedPoints, GoalEvent,
     MatchResult,
 };
-use domain::player::{PlayerIssue, PlayerIssueCategory, PlayerPromiseKind, PlayerSeasonStats};
+use domain::player::{
+    Player, PlayerIssue, PlayerIssueCategory, PlayerPromiseKind, PlayerSeasonStats,
+};
 use domain::stats::{PlayerMatchStatsRecord, StatsState, TeamMatchStatsRecord};
 
 fn compact_team_stats(stats: &engine::TeamStats, possession_pct: u8) -> CompactTeamMatchStats {
@@ -38,6 +40,7 @@ fn compact_match_report(report: &engine::MatchReport) -> CompactMatchReport {
                     | engine::EventType::SecondYellow
                     | engine::EventType::Injury
                     | engine::EventType::Substitution
+                    | engine::EventType::MatchAbandoned
             )
         })
         .map(|event| CompactMatchEvent {
@@ -58,8 +61,10 @@ fn compact_match_report(report: &engine::MatchReport) -> CompactMatchReport {
 }
 
 /// Apply a completed match report to the game state: update fixture, standings,
-/// player stats, stamina, and generate messages. Public so Tauri can call it
-/// after a live match finishes.
+/// player stats, stamina, and generate messages. What each side was expected to take is read as
+/// the clubs stand now, so this is for a report whose match has only just kicked off and changed
+/// nothing; a match played through a session carries the expectation it kicked off with
+/// ([`apply_played_match_with_capture`]).
 pub fn apply_match_report(
     game: &mut Game,
     fixture_index: usize,
@@ -67,22 +72,31 @@ pub fn apply_match_report(
     away_team_id: &str,
     report: &engine::MatchReport,
 ) {
-    apply_match_report_with_capture(
+    let expected_points = game.league.as_ref().and_then(|league| {
+        let fixture = league.fixtures.get(fixture_index)?;
+        let squad = |club: &str| crate::match_day_eligibility::club_players(&game.players, club);
+        let (home, away) = (squad(&fixture.home_team_id), squad(&fixture.away_team_id));
+        crate::board_judgement::expected_for_fixture(game, fixture, (&home, &away))
+    });
+    apply_played_match_with_capture(
         game,
         fixture_index,
-        home_team_id,
-        away_team_id,
+        (home_team_id, away_team_id),
         report,
+        expected_points,
         &mut |_| {},
     );
 }
 
-pub fn apply_match_report_with_capture<F>(
+/// Apply the report of a match played through a session, with what each side was expected to
+/// take frozen when it kicked off (`LiveMatchSession::expected_points`). Public so Tauri can call
+/// it after a live match finishes.
+pub fn apply_played_match_with_capture<F>(
     game: &mut Game,
     fixture_index: usize,
-    home_team_id: &str,
-    away_team_id: &str,
+    clubs: (&str, &str),
     report: &engine::MatchReport,
+    expected_points: Option<ExpectedPoints>,
     on_capture: &mut F,
 ) where
     F: FnMut(StatsState),
@@ -90,20 +104,22 @@ pub fn apply_match_report_with_capture<F>(
     apply_match_report_in(
         game,
         fixture_index,
-        (home_team_id, away_team_id),
+        clubs,
         report,
+        expected_points,
         None,
         on_capture,
     );
 }
 
-/// [`apply_match_report_with_capture`] for a matchday that has already found where each club's
+/// [`apply_played_match_with_capture`] for a matchday that has already found where each club's
 /// players stand (`lookups`); `None` finds them by asking the world.
 pub(super) fn apply_match_report_in<F>(
     game: &mut Game,
     fixture_index: usize,
     (home_team_id, away_team_id): (&str, &str),
     report: &engine::MatchReport,
+    expected_points: Option<ExpectedPoints>,
     lookups: Option<&super::matchday_lookups::MatchdayLookups>,
     on_capture: &mut F,
 ) where
@@ -129,6 +145,10 @@ pub(super) fn apply_match_report_in<F>(
         })
         .collect();
 
+    let frozen_home_lead = expected_points
+        .as_ref()
+        .map(|expected| expected.home - expected.away);
+
     let result = MatchResult {
         home_goals: report.home_goals,
         away_goals: report.away_goals,
@@ -137,34 +157,36 @@ pub(super) fn apply_match_report_in<F>(
         report: Some(compact_match_report(report)),
         home_penalties: report.home_penalties,
         away_penalties: report.away_penalties,
+        expected_points,
+        unplayed: None,
     };
     let mut counts_for_standings = false;
     let mut generates_match_news = false;
     // A report with no fixture to say otherwise counts, as it always has.
     let mut is_competitive = true;
 
-    // Update fixture status, standings
+    // The fixture, the table and both boards, through the one writer. A fixture already settled
+    // is left as it is, and nothing below runs for it a second time.
+    let mut board_steps = crate::board_judgement::BoardSteps::default();
     if let Some(league) = game.league.as_mut() {
-        let fixture = &mut league.fixtures[fixture_index];
-        fixture.status = FixtureStatus::Completed;
-        counts_for_standings = fixture.counts_for_league_standings();
-        generates_match_news = fixture.generates_match_report_news();
-        is_competitive = fixture.is_competitive();
-
-        if counts_for_standings {
-            crate::competition_results::record_result(
-                &mut league.standings,
-                home_team_id,
-                away_team_id,
-                result.home_goals,
-                result.away_goals,
-            );
+        if let Some(fixture) = league.fixtures.get(fixture_index) {
+            counts_for_standings = fixture.counts_for_league_standings();
+            generates_match_news = fixture.generates_match_report_news();
+            is_competitive = fixture.is_competitive();
         }
-
-        fixture.result = Some(result);
-        crate::group_stage::process_completed_fixture(league, fixture_index);
-        crate::schedule::advance_knockout_competition_round(league);
+        let Some(steps) = crate::settlement::settle_fixture(
+            league,
+            fixture_index,
+            (home_team_id, away_team_id),
+            result,
+        ) else {
+            return;
+        };
+        board_steps = steps;
     }
+
+    // Both boards weigh the result against what their side was expected to take (#1509).
+    board_steps.apply(game);
 
     // Where the two clubs' players stand, found once for every step below. None of them moves a
     // player between clubs, so the positions hold from here to the end of the report.
@@ -174,20 +196,30 @@ pub(super) fn apply_match_report_in<F>(
     };
     let (home_club, away_club) = (club_of(home_team_id), club_of(away_team_id));
     let both_clubs = merged_ascending(&home_club, &away_club);
+    // Before the match's injuries land, so both sides are rated as they lined up.
+    let expected_home_lead = frozen_home_lead.unwrap_or_else(|| {
+        let squad = |club: &[usize]| club.iter().map(|&i| &game.players[i]).collect::<Vec<_>>();
+        crate::board_judgement::expected_home_lead(
+            game,
+            (home_team_id, &squad(&home_club)),
+            (away_team_id, &squad(&away_club)),
+        )
+    });
 
+    let participants = report_players(game, report, &both_clubs);
+    let club_ids = [home_team_id, away_team_id];
     on_capture(build_stats_state_capture(
         game,
         fixture_index,
-        home_team_id,
-        away_team_id,
+        club_ids,
         report,
-        &both_clubs,
+        &participants,
     ));
 
     // A player's season stats count the matches played for something: a friendly feeds
     // neither the awards nor his development nor his valuation (#1212).
     if is_competitive {
-        apply_player_stats(game, report, &both_clubs, fixture_index);
+        apply_player_stats(game, report, &participants, fixture_index, club_ids);
     }
     resolve_post_match_promises(game, report, &both_clubs);
 
@@ -205,7 +237,13 @@ pub(super) fn apply_match_report_in<F>(
     super::match_injuries::apply_match_injuries(game, &fixture_id, report);
 
     // Update morale based on result and individual performance
-    update_post_match_morale(game, report, &both_clubs, home_team_id, away_team_id);
+    update_post_match_morale(
+        game,
+        report,
+        &both_clubs,
+        (home_team_id, away_team_id),
+        expected_home_lead,
+    );
 
     // Update team form (last 5 results)
     if counts_for_standings {
@@ -216,7 +254,7 @@ pub(super) fn apply_match_report_in<F>(
         );
     }
 
-    // Update board satisfaction based on match result
+    // The fans react to the result itself, more emotionally than the board.
     if counts_for_standings
         && let Some(user_team_id) = &game.manager.team_id
         && (*user_team_id == home_team_id || *user_team_id == away_team_id)
@@ -231,21 +269,7 @@ pub(super) fn apply_match_report_in<F>(
         } else {
             report.home_goals
         };
-        let sat_delta: i8 = if user_goals > opp_goals {
-            2
-        }
-        // win: +2
-        else if user_goals == opp_goals {
-            -1
-        }
-        // draw: -1
-        else {
-            -3
-        }; // loss: -3
-        let new_sat = (game.manager.satisfaction as i16 + sat_delta as i16).clamp(0, 100) as u8;
-        game.manager.satisfaction = new_sat;
-
-        // Fan approval — fans react more emotionally
+        // Fan approval
         let fan_delta: i8 = if user_goals > opp_goals {
             5
         }
@@ -271,13 +295,43 @@ pub(super) fn apply_match_report_in<F>(
         game.manager.fan_approval = new_fan;
     }
 
-    // Generate match result message for user's team
+    tell_the_player_the_result(
+        game,
+        fixture_index,
+        (home_team_id, away_team_id),
+        counts_for_standings,
+    );
+
+    // Generate match report news article
+    if generates_match_news {
+        super::news::generate_match_news(game, fixture_index, home_team_id, away_team_id, report);
+    }
+}
+
+/// The message about the match just applied, when it was one of the player's own club. One abandoned
+/// is always told, in any competition, because the score alone does not say why it ended.
+fn tell_the_player_the_result(
+    game: &mut Game,
+    fixture_index: usize,
+    (home_team_id, away_team_id): (&str, &str),
+    counts_for_standings: bool,
+) {
+    let Some((fixture, res)) = game
+        .league
+        .as_ref()
+        .and_then(|league| league.fixtures.get(fixture_index))
+        .and_then(|fixture| Some((fixture, fixture.result.as_ref()?)))
+    else {
+        return;
+    };
+    if res.abandonment().is_some() {
+        super::forfeit::tell_the_player(game, fixture_index);
+        return;
+    }
     if counts_for_standings
         && let Some(user_team_id) = &game.manager.team_id
         && (*user_team_id == home_team_id || *user_team_id == away_team_id)
     {
-        let fixture = &game.league.as_ref().unwrap().fixtures[fixture_index];
-        let res = fixture.result.as_ref().unwrap();
         let home_name = game
             .teams
             .iter()
@@ -301,14 +355,9 @@ pub(super) fn apply_match_report_in<F>(
             away_team_id,
             user_team_id,
             fixture.matchday,
-            &game.clock.current_date.to_rfc3339(),
+            &game.clock.now().to_rfc3339_offset(),
         );
         game.messages.push(msg);
-    }
-
-    // Generate match report news article
-    if generates_match_news {
-        super::news::generate_match_news(game, fixture_index, home_team_id, away_team_id, report);
     }
 }
 
@@ -320,44 +369,20 @@ fn merged_ascending(first: &[usize], second: &[usize]) -> Vec<usize> {
     merged
 }
 
-fn build_stats_state_capture(
-    game: &Game,
-    fixture_index: usize,
-    home_team_id: &str,
-    away_team_id: &str,
+fn player_match_records(
+    players: &[Player],
+    participants: &[usize],
+    fixture: &domain::league::Fixture,
+    season: u32,
+    [home_team_id, away_team_id]: [&str; 2],
     report: &engine::MatchReport,
-    both_clubs: &[usize],
-) -> StatsState {
-    let Some(league) = game.league.as_ref() else {
-        return StatsState::default();
-    };
-    let Some(fixture) = league.fixtures.get(fixture_index) else {
-        return StatsState::default();
-    };
-
-    let home_possession_pct = report.home_possession.round().clamp(0.0, 100.0) as u8;
-    let away_possession_pct = (100.0 - report.home_possession).round().clamp(0.0, 100.0) as u8;
-    // Only the two clubs' players can be a record's player, so only they are looked up.
-    let team_by_player_id: std::collections::HashMap<&str, &str> = both_clubs
+) -> Vec<PlayerMatchStatsRecord> {
+    let mut player_matches: Vec<_> = participants
         .iter()
-        .map(|&position| &game.players[position])
-        .filter_map(|player| {
-            player
-                .team_id
-                .as_deref()
-                .map(|team_id| (player.id.as_str(), team_id))
-        })
-        .collect();
-
-    let player_matches = report
-        .player_stats
-        .iter()
-        .filter_map(|(player_id, stats)| {
-            let team_id = *team_by_player_id.get(player_id.as_str())?;
-            if team_id != home_team_id && team_id != away_team_id {
-                return None;
-            }
-
+        .filter_map(|&position| {
+            let player = &players[position];
+            let stats = report.player_stats.get(&player.id)?;
+            let team_id = club_he_played_for(player, [home_team_id, away_team_id])?;
             let opponent_team_id = if team_id == home_team_id {
                 away_team_id
             } else {
@@ -366,12 +391,12 @@ fn build_stats_state_capture(
 
             Some(PlayerMatchStatsRecord {
                 fixture_id: fixture.id.clone(),
-                season: league.season,
+                season,
                 matchday: fixture.matchday,
                 date: fixture.date.clone(),
                 competition: fixture.competition.clone(),
-                player_id: player_id.clone(),
-                team_id: team_id.to_string(),
+                player_id: player.id.clone(),
+                team_id,
                 opponent_team_id: opponent_team_id.to_string(),
                 home_team_id: home_team_id.to_string(),
                 away_team_id: away_team_id.to_string(),
@@ -393,7 +418,35 @@ fn build_stats_state_capture(
             })
         })
         .collect();
+    // Saves keep the order of the rows, independent of the order of the squads.
+    player_matches.sort_unstable_by(|a, b| a.player_id.cmp(&b.player_id));
+    player_matches
+}
 
+fn build_stats_state_capture(
+    game: &Game,
+    fixture_index: usize,
+    club_ids: [&str; 2],
+    report: &engine::MatchReport,
+    participants: &[usize],
+) -> StatsState {
+    let Some(league) = game.league.as_ref() else {
+        return StatsState::default();
+    };
+    let Some(fixture) = league.fixtures.get(fixture_index) else {
+        return StatsState::default();
+    };
+    let player_matches = player_match_records(
+        &game.players,
+        participants,
+        fixture,
+        league.season,
+        club_ids,
+        report,
+    );
+    let [home_team_id, away_team_id] = club_ids;
+    let home_possession_pct = report.home_possession.round().clamp(0.0, 100.0) as u8;
+    let away_possession_pct = (100.0 - report.home_possession).round().clamp(0.0, 100.0) as u8;
     let team_matches = vec![
         TeamMatchStatsRecord {
             fixture_id: fixture.id.clone(),
@@ -445,10 +498,7 @@ fn build_stats_state_capture(
         },
     ];
 
-    StatsState {
-        player_matches,
-        team_matches,
-    }
+    StatsState::from_records(player_matches, team_matches)
 }
 
 // ---------------------------------------------------------------------------
@@ -474,8 +524,9 @@ fn report_players(game: &Game, report: &engine::MatchReport, both_clubs: &[usize
 fn apply_player_stats(
     game: &mut Game,
     report: &engine::MatchReport,
-    both_clubs: &[usize],
+    participants: &[usize],
     fixture_index: usize,
+    club_ids: [&str; 2],
 ) {
     let league_competition_id = game.league.as_ref().and_then(|league| {
         league
@@ -486,21 +537,40 @@ fn apply_player_stats(
             // imported fixtures can still carry an obsolete nonempty competition id.
             .map(|_| league.id.clone())
     });
-    for position in report_players(game, report, both_clubs) {
+    for &position in participants {
         let player = &mut game.players[position];
         if let Some(ps) = report.player_stats.get(&player.id) {
             add_match(&mut player.stats, ps);
             if let Some(competition_id) = league_competition_id.as_deref() {
-                add_match(
-                    player
-                        .league_stats_by_competition
-                        .entry(competition_id.to_string())
-                        .or_default(),
-                    ps,
-                );
+                let club = club_he_played_for(player, club_ids);
+                let league_stats = player
+                    .league_stats_by_competition
+                    .entry(competition_id.to_string())
+                    .or_default();
+                add_match(league_stats, ps);
+                if club.is_some() {
+                    league_stats.last_club_id = club;
+                }
             }
         }
     }
+}
+
+/// Which of the two clubs he played this match for: the one he is at, or the one he has left since
+/// kick-off, as a sale goes through during a live match.
+fn club_he_played_for(player: &Player, club_ids: [&str; 2]) -> Option<String> {
+    let left = player
+        .movement_history
+        .iter()
+        .rev()
+        .filter_map(|movement| movement.from_team_id.as_deref());
+    player
+        .team_id
+        .as_deref()
+        .into_iter()
+        .chain(left)
+        .find(|club| club_ids.contains(club))
+        .map(str::to_string)
 }
 
 /// One match added to a season's stats.
@@ -596,34 +666,61 @@ fn capped_positive_recovery(delta: i16, player: &domain::player::Player) -> i16 
     delta
 }
 
-/// Update player morale based on match result and individual performance.
+/// How much morale a league point is worth when a result is set against what was expected. A win
+/// and a defeat are three points and about nine of morale apart, so at this rate a club that takes
+/// what it was expected to take ends up about where it began, whether it is strong or weak.
+const MORALE_PER_LEAGUE_POINT: f64 = 3.0;
+
+/// What a side's result does to its players' morale beyond the result itself, when it was expected
+/// to take `expected_lead` more points from the match than its opponent: less than nothing for a
+/// favourite, more for an outsider, and nothing between level sides.
+fn morale_against_expectation(expected_lead: f64) -> i16 {
+    (-MORALE_PER_LEAGUE_POINT * expected_lead / 2.0).round() as i16
+}
+
+/// Update player morale based on the match result, how far it was expected, and individual
+/// performance. The result of a win always lifts and that of a defeat always hurts, however
+/// expected it was.
 fn update_post_match_morale(
     game: &mut Game,
     report: &engine::MatchReport,
     both_clubs: &[usize],
-    home_team_id: &str,
-    away_team_id: &str,
+    (home_team_id, away_team_id): (&str, &str),
+    expected_home_lead: f64,
 ) {
     use rand::RngExt;
     let mut rng = game.rng_today(&format!("post-match/morale/{home_team_id}/{away_team_id}"));
 
-    let home_won = report.home_goals > report.away_goals;
-    let away_won = report.away_goals > report.home_goals;
-    let is_draw = report.home_goals == report.away_goals;
+    // A shootout has a winner and a loser too, whatever the goals say.
+    let (home_score, away_score) = domain::league::deciding_score(
+        (report.home_goals, report.away_goals),
+        (report.home_penalties, report.away_penalties),
+    );
+    let home_won = home_score > away_score;
+    let away_won = away_score > home_score;
+    let is_draw = home_score == away_score;
+    let home_surprise = morale_against_expectation(expected_home_lead);
+    let away_surprise = morale_against_expectation(-expected_home_lead);
 
     for &position in both_clubs {
         let player = &mut game.players[position];
         let is_home = player.team_id.as_deref() == Some(home_team_id);
 
+        let surprise = if is_home {
+            home_surprise
+        } else {
+            away_surprise
+        };
+
         // Team result effect — scale loss impact by goal difference
         let goal_diff = (report.home_goals as i16 - report.away_goals as i16).abs();
         let result_delta: i16 = if (is_home && home_won) || (!is_home && away_won) {
-            rng.random_range(3..=8) // Win boost
+            (rng.random_range(3..=8) + surprise).max(1) // Win boost
         } else if is_draw {
-            rng.random_range(-2..=3) // Draw: mild
+            rng.random_range(-2..=3) + surprise // Draw: mild between equals
         } else {
             // Base loss: -5 to -2, plus extra -3 per goal margin beyond 1
-            let base_loss = rng.random_range(-5..=-2);
+            let base_loss = (rng.random_range(-5..=-2) + surprise).min(-1);
             let margin_penalty = (goal_diff - 1).max(0) * -3;
             base_loss + margin_penalty // e.g. 3-0 loss → -5..-2 + -6 = -11..-8
         };
@@ -655,7 +752,8 @@ fn update_post_match_morale(
 }
 
 /// Update team form vectors after a match result. Keeps last 5 results.
-/// Also applies streak-based morale bonus/penalty to all players on teams with streaks.
+/// Also applies the morale bonus or penalty of a streak to all players of a team whose third win
+/// or defeat in a row this is. It counts once: later results of the same streak add nothing.
 fn update_team_form(
     game: &mut Game,
     report: &engine::MatchReport,
@@ -699,23 +797,18 @@ fn update_team_form(
             .map(|t| t.form.clone())
             .unwrap_or_default();
 
-        if form.len() >= 3 {
-            let last3: Vec<&str> = form.iter().rev().take(3).map(|s| s.as_str()).collect();
-            let streak_delta: i16 = if last3.iter().all(|r| *r == "W") {
-                rng.random_range(2..=5) // 3+ win streak: small global morale boost
-            } else if last3.iter().all(|r| *r == "L") {
-                rng.random_range(-10..=-5) // 3+ loss streak: significant morale drop
-            } else {
-                0
-            };
-
-            if streak_delta != 0 {
-                for &position in club {
-                    let player = &mut game.players[position];
-                    let adjusted_delta = capped_positive_recovery(streak_delta, player);
-                    player.morale = apply_morale_change(player.morale, adjusted_delta);
-                }
-            }
+        let in_a_row = |result: &str| form.iter().rev().take_while(|r| *r == result).count();
+        let streak_delta: i16 = if in_a_row("W") == 3 {
+            rng.random_range(2..=5) // Third win: small global morale boost
+        } else if in_a_row("L") == 3 {
+            rng.random_range(-10..=-5) // Third defeat: significant morale drop
+        } else {
+            continue;
+        };
+        for &position in club {
+            let player = &mut game.players[position];
+            let adjusted_delta = capped_positive_recovery(streak_delta, player);
+            player.morale = apply_morale_change(player.morale, adjusted_delta);
         }
     }
 }
@@ -744,19 +837,20 @@ fn deplete_match_stamina(
 mod tests {
     use super::*;
     use crate::{clock::GameClock, test_support::uniform_attributes};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
+    use domain::league::FixtureStatus;
     use domain::player::Position as DomainPosition;
     use domain::{
         league::{Fixture, FixtureCompetition, League, StandingEntry},
         manager::Manager,
-        player::Player,
+        player::{Player, PlayerMovementEntry, PlayerMovementKind},
         team::Team,
     };
     use engine::{MatchReport, PlayerMatchStats, TeamStats};
     use std::collections::HashMap;
 
     fn match_game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon());
         let mut manager = Manager::new(
             "manager".into(),
             "Test".into(),
@@ -837,8 +931,8 @@ mod tests {
             game,
             report,
             &merged_ascending(&home, &away),
-            "home",
-            "away",
+            ("home", "away"),
+            0.0,
         );
     }
 
@@ -987,10 +1081,9 @@ mod tests {
         let mut game = match_game();
         let mut captures = StatsState::default();
         crate::turn::process_day_with_capture(&mut game, &mut |stats| captures.append(stats));
-        assert!(captures.player_matches.len() >= 22);
+        assert!(captures.player_matches().len() >= 22);
         let rated: Vec<_> = captures
-            .player_matches
-            .iter()
+            .player_matches()
             .filter(|stats| stats.rating > 0.0)
             .collect();
         assert!(rated.len() >= 22, "only {} players were rated", rated.len());
@@ -1052,35 +1145,265 @@ mod tests {
         assert_eq!(game.players[2].stats.appearances, 0);
     }
 
-    /// Given a report naming a player who has left both clubs since kick-off, When the stats
-    /// records are captured, Then he has none: only the two clubs' players are credited, where a
-    /// whole-world lookup would have credited him to his new club.
+    fn capture_match(game: &mut Game, stats: HashMap<String, PlayerMatchStats>) -> StatsState {
+        let mut captured = StatsState::default();
+        apply_played_match_with_capture(
+            game,
+            0,
+            ("home", "away"),
+            &report(stats),
+            None,
+            &mut |rows| captured.append(rows),
+        );
+        captured
+    }
+
+    /// Given a player sold to a third club during the match, when the report is applied,
+    /// then he and his teammate each keep one record and one appearance for the home side.
     #[test]
-    fn a_player_who_left_both_clubs_has_no_stats_record() {
+    fn a_player_sold_during_the_match_keeps_one_record_for_the_home_side() {
+        let mut game = match_game();
+        move_scorer_to(&mut game, "abroad", PlayerMovementKind::PermanentTransfer);
+        let assist = PlayerMatchStats {
+            assists: 1,
+            minutes_played: 73,
+            ..Default::default()
+        };
+        let stats = HashMap::from([
+            ("home-9".to_string(), assist),
+            ("home-1".to_string(), PlayerMatchStats::default()),
+        ]);
+
+        let captured = capture_match(&mut game, stats);
+
+        let rows: Vec<_> = captured.player_matches().collect();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].player_id, "home-1");
+        assert_eq!(rows[1].player_id, "home-9");
+        assert_eq!(rows[1].team_id, "home");
+        assert_eq!(rows[1].opponent_team_id, "away");
+        assert_eq!(rows[1].assists, 1);
+        assert_eq!(rows[1].minutes_played, 73);
+        assert_eq!(game.players[1].stats.appearances, 1);
+        let player = scorer(&mut game);
+        assert_eq!(player.stats.appearances, 1);
+        let division = &player.league_stats_by_competition["league"];
+        assert_eq!(division.appearances, 1);
+        assert_eq!(division.assists, 1);
+        assert_eq!(division.last_club_id.as_deref(), Some("home"));
+    }
+
+    /// Given a former home player loaned out while playing away, when his match is captured,
+    /// then the record names the last side he left and the home club as his opponent.
+    #[test]
+    fn a_player_loaned_out_during_the_match_keeps_his_record_for_the_away_side() {
+        let mut game = match_game();
+        move_scorer_to(&mut game, "away", PlayerMovementKind::PermanentTransfer);
+        move_scorer_to(&mut game, "abroad", PlayerMovementKind::LoanStart);
+        let stats = HashMap::from([("home-9".to_string(), PlayerMatchStats::default())]);
+
+        let captured = capture_match(&mut game, stats);
+
+        let rows: Vec<_> = captured
+            .player_matches()
+            .map(|row| (row.player_id, row.team_id, row.opponent_team_id))
+            .collect();
+        assert_eq!(rows, [("home-9", "away", "home")]);
+    }
+
+    /// Given a player elsewhere with no movement history, when records are captured,
+    /// then he has no record because neither side can be established.
+    #[test]
+    fn a_player_with_no_known_side_has_no_stats_record() {
         let mut game = match_game();
         game.players[0].team_id = Some("elsewhere".into());
         let stats = HashMap::from([
             ("home-0".to_string(), PlayerMatchStats::default()),
             ("home-1".to_string(), PlayerMatchStats::default()),
         ]);
-        let home = crate::match_day_eligibility::club_positions(&game.players, "home");
-        let away = crate::match_day_eligibility::club_positions(&game.players, "away");
 
-        let captured = build_stats_state_capture(
-            &game,
-            0,
-            "home",
-            "away",
-            &report(stats),
-            &merged_ascending(&home, &away),
-        );
+        let captured = capture_match(&mut game, stats);
 
         let credited: Vec<&str> = captured
-            .player_matches
-            .iter()
-            .map(|record| record.player_id.as_str())
+            .player_matches()
+            .map(|record| record.player_id)
             .collect();
         assert_eq!(credited, vec!["home-1"]);
+    }
+
+    /// Another match between "home" and "away", played as `competition`, in which "home-9" scores.
+    fn play_another_match(game: &mut Game, competition: FixtureCompetition) {
+        let league = game.league.as_mut().unwrap();
+        let index = league.fixtures.len();
+        league.fixtures.push(Fixture {
+            id: format!("fixture-{index}"),
+            competition,
+            ..league.fixtures[0].clone()
+        });
+        let stats = HashMap::from([(
+            "home-9".to_string(),
+            PlayerMatchStats {
+                goals: 1,
+                minutes_played: 90,
+                rating: 7.0,
+                ..Default::default()
+            },
+        )]);
+        apply_match_report(game, index, "home", "away", &report(stats));
+    }
+
+    fn scorer(game: &mut Game) -> &mut Player {
+        let mut players = game.players.iter_mut();
+        players.find(|player| player.id == "home-9").unwrap()
+    }
+
+    fn club_of_his_league_season(game: &mut Game) -> Option<String> {
+        scorer(game).league_stats_by_competition["league"]
+            .last_club_id
+            .clone()
+    }
+
+    /// He moves to `club`, as the season goes on.
+    fn move_scorer_to(game: &mut Game, club: &str, kind: PlayerMovementKind) {
+        let player = scorer(game);
+        let from_team_id = player.team_id.replace(club.into());
+        player
+            .record_movement(PlayerMovementEntry {
+                from_team_id,
+                to_team_id: Some(club.into()),
+                ..PlayerMovementEntry::new("2025-06-15", kind)
+            })
+            .unwrap();
+    }
+
+    fn club_of_the_top_scorer(game: &Game) -> String {
+        let division = game.league.as_ref().unwrap();
+        let awards = crate::season_awards::compute_division_season_awards(game, division);
+        let winner = &awards.golden_boot[0];
+        assert_eq!(winner.player_id, "home-9");
+        winner.team_id.clone()
+    }
+
+    /// Given a player with a league goal for one club, who moves to another of the same league and
+    ///       plays only a cup match for it
+    /// When he goes abroad and the league's awards are worked out
+    /// Then he is credited to the first club: he never played for the second in this league.
+    #[test]
+    fn a_cup_match_for_his_next_club_does_not_move_a_scorers_league_award() {
+        let mut game = match_game();
+        play_another_match(&mut game, FixtureCompetition::League);
+        move_scorer_to(&mut game, "away", PlayerMovementKind::PermanentTransfer);
+        play_another_match(&mut game, FixtureCompetition::Cup);
+        move_scorer_to(&mut game, "abroad", PlayerMovementKind::PermanentTransfer);
+
+        assert_eq!(scorer(&mut game).stats.appearances, 2);
+        assert_eq!(club_of_the_top_scorer(&game), "home");
+    }
+
+    /// Given a player who plays league matches for two clubs of the same league, one after the other
+    /// When he goes abroad and the league's awards are worked out
+    /// Then he is credited to the second, the last he played for there.
+    #[test]
+    fn a_scorer_with_league_matches_for_two_clubs_is_credited_to_the_last() {
+        let mut game = match_game();
+        play_another_match(&mut game, FixtureCompetition::League);
+        move_scorer_to(&mut game, "away", PlayerMovementKind::PermanentTransfer);
+        play_another_match(&mut game, FixtureCompetition::League);
+        move_scorer_to(&mut game, "abroad", PlayerMovementKind::PermanentTransfer);
+
+        assert_eq!(club_of_the_top_scorer(&game), "away");
+    }
+
+    /// Given a player who scored on loan, and whose own club is in the same league
+    /// When the loan ends, and he goes abroad without playing for his own club
+    /// Then he is credited to the club that borrowed him.
+    #[test]
+    fn a_scorer_back_from_loan_is_credited_to_the_club_that_borrowed_him() {
+        let mut game = match_game();
+        scorer(&mut game).team_id = Some("away".into());
+        move_scorer_to(&mut game, "home", PlayerMovementKind::LoanStart);
+        play_another_match(&mut game, FixtureCompetition::League);
+        move_scorer_to(&mut game, "away", PlayerMovementKind::LoanReturn);
+        move_scorer_to(&mut game, "abroad", PlayerMovementKind::PermanentTransfer);
+
+        assert_eq!(club_of_the_top_scorer(&game), "home");
+    }
+
+    /// Given a player on loan from a club abroad
+    /// When he plays a league match for the club that borrowed him
+    /// Then his league season names that club, not the one that owns him.
+    #[test]
+    fn a_loan_players_league_season_names_the_club_that_borrowed_him() {
+        let mut game = match_game();
+        scorer(&mut game).active_loan = Some(domain::player::ActiveLoan {
+            parent_team_id: "abroad".into(),
+            loan_team_id: "home".into(),
+            start_date: "2025-01-10".into(),
+            end_date: "2025-12-31".into(),
+            wage_contribution_pct: 100,
+            buy_option_fee: None,
+            loan_start_minutes: 0,
+            loan_start_appearances: 0,
+            development_reported_minutes: 0,
+            development_reported_appearances: 0,
+        });
+        assert_eq!(scorer(&mut game).contract_club_id(), Some("abroad"));
+
+        play_another_match(&mut game, FixtureCompetition::League);
+
+        let club = club_of_his_league_season(&mut game);
+        assert_eq!(club.as_deref(), Some("home"));
+    }
+
+    /// Given a player with a league match behind him, who leaves for a third club while his next
+    ///       one is being played
+    /// When the report of that match is applied
+    /// Then his league season does not name the third club, which he did not play it for.
+    #[test]
+    fn leaving_during_a_match_does_not_credit_it_to_the_next_club() {
+        let mut game = match_game();
+        play_another_match(&mut game, FixtureCompetition::League);
+        scorer(&mut game).team_id = Some("elsewhere".into());
+
+        play_another_match(&mut game, FixtureCompetition::League);
+
+        let league_season = &scorer(&mut game).league_stats_by_competition["league"];
+        assert_eq!(league_season.appearances, 2);
+        assert_eq!(league_season.last_club_id.as_deref(), Some("home"));
+    }
+
+    /// Given a player who came from another club of the league, and who is sold abroad while his
+    ///       first match for the new one is being played
+    /// When the report of that match is applied
+    /// Then his league season names the club he played it for.
+    #[test]
+    fn a_player_sold_during_his_first_match_is_credited_to_the_club_he_played_it_for() {
+        let mut game = match_game();
+        play_another_match(&mut game, FixtureCompetition::League);
+        let seasons = &mut scorer(&mut game).league_stats_by_competition;
+        seasons.get_mut("league").unwrap().last_club_id = Some("before".into());
+        move_scorer_to(&mut game, "abroad", PlayerMovementKind::PermanentTransfer);
+
+        play_another_match(&mut game, FixtureCompetition::League);
+
+        let club = club_of_his_league_season(&mut game);
+        assert_eq!(club.as_deref(), Some("home"));
+    }
+
+    /// Given a player who moved from one of two clubs to the other, and who is sold abroad while
+    ///       they play each other
+    /// When the report of that match is applied
+    /// Then his league season names the club he left last.
+    #[test]
+    fn a_player_sold_while_his_two_clubs_play_is_credited_to_the_later_one() {
+        let mut game = match_game();
+        move_scorer_to(&mut game, "away", PlayerMovementKind::PermanentTransfer);
+        move_scorer_to(&mut game, "abroad", PlayerMovementKind::PermanentTransfer);
+
+        play_another_match(&mut game, FixtureCompetition::League);
+
+        let club = club_of_his_league_season(&mut game);
+        assert_eq!(club.as_deref(), Some("away"));
     }
 
     /// Given two ascending lists that share a position, When merged, Then the result is
@@ -1212,6 +1535,99 @@ mod tests {
         );
         assert_eq!(morales(&after_a_second_yellow), morales(&after_a_red));
     }
+
+    /// Given a league match the home side led through `home-9` until it was left with six players
+    ///       after 70 minutes,
+    /// When its report is applied,
+    /// Then it is lost 3-0 in the table and in both clubs' form, and the stored result says why,
+    ///      while the goal and the 70 minutes count in the scorer's season.
+    #[test]
+    fn an_abandoned_match_is_awarded_and_still_counts_for_the_players() {
+        let mut game = match_game();
+        let event = |minute, event_type| {
+            engine::MatchEvent::new(
+                minute,
+                event_type,
+                engine::Side::Home,
+                engine::Zone::Midfield,
+            )
+        };
+        let report = MatchReport::from_events_with_players(
+            vec![
+                event(10, engine::EventType::Goal).with_player("home-9"),
+                event(70, engine::EventType::MatchAbandoned),
+            ],
+            50,
+            50,
+            70,
+            vec!["home-9".into()],
+            &HashMap::new(),
+        );
+
+        apply_match_report(&mut game, 0, "home", "away", &report);
+
+        let league = game.league.as_ref().unwrap();
+        let result = league.fixtures[0].result.as_ref().unwrap();
+        assert_eq!((result.home_goals, result.away_goals), (0, 3));
+        assert_eq!(result.home_scorers.len(), 1);
+        assert_eq!(
+            result.abandonment(),
+            Some(domain::league::Abandonment {
+                minute: 70,
+                home_fell_short: true,
+                away_fell_short: false,
+            })
+        );
+        let table: Vec<(u32, u32, u32)> = league
+            .standings
+            .iter()
+            .map(|row| (row.points, row.goals_for, row.goals_against))
+            .collect();
+        assert_eq!(table, [(0, 0, 3), (3, 3, 0)]);
+        assert_eq!(game.teams[0].form, ["L"]);
+        assert_eq!(game.teams[1].form, ["W"]);
+        let scorer = game.players.iter().find(|player| player.id == "home-9");
+        let season = &scorer.unwrap().stats;
+        assert_eq!((season.goals, season.minutes_played), (1, 70));
+    }
+
+    /// Given a match of the player's club abandoned because the opponent fell short, in the league
+    ///       and in a cup,
+    /// When its report is applied,
+    /// Then the inbox holds one message about it, which says why it ended.
+    #[test]
+    fn the_player_is_told_why_their_match_was_abandoned() {
+        for competition in [FixtureCompetition::League, FixtureCompetition::Cup] {
+            let mut game = match_game();
+            game.league.as_mut().unwrap().fixtures[0].competition = competition.clone();
+            let report = MatchReport::from_events(
+                vec![engine::MatchEvent::new(
+                    70,
+                    engine::EventType::MatchAbandoned,
+                    engine::Side::Away,
+                    engine::Zone::Midfield,
+                )],
+                50,
+                50,
+                70,
+            );
+
+            apply_match_report(&mut game, 0, "home", "away", &report);
+
+            let bodies: Vec<&str> = game
+                .messages
+                .iter()
+                .filter(|message| message.context.fixture_id.as_deref() == Some("fixture"))
+                .filter_map(|message| message.body_key.as_deref())
+                .collect();
+            assert_eq!(
+                bodies,
+                ["be.msg.matchAbandoned.body.opponent"],
+                "{competition:?}"
+            );
+        }
+    }
+
     /// Given an imported league fixture with a different nonempty competition id,
     /// when its report is recorded, then its owning division receives the league statistics.
     #[test]

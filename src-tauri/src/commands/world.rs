@@ -1,4 +1,4 @@
-use chrono::Datelike;
+use domain::date::Moment;
 use log::{info, warn};
 use std::sync::Arc;
 use tauri::Manager as TauriManager;
@@ -41,6 +41,7 @@ pub fn export_world_database_internal(
         managers.push(game.manager.clone());
     }
 
+    let snapshot_time = game.clock.now();
     let world = ofm_core::generator::WorldData {
         name: EXPORTED_WORLD_NAME_KEY.to_string(),
         description: backend_text_with_param(
@@ -48,7 +49,7 @@ pub fn export_world_database_internal(
             TEAM_COUNT_PARAM,
             game.teams.len(),
         ),
-        teams: game.teams.clone(),
+        teams: ofm_core::transfers::teams_for_world_snapshot(&game),
         players: game.players.clone(),
         staff: game.staff.clone(),
         managers,
@@ -58,8 +59,8 @@ pub fn export_world_database_internal(
         competition_definitions: None,
         national_teams: game.national_teams.clone(),
         regions: Vec::new(),
-        default_active_regions: game.active_region_ids.clone(),
-        default_active_competitions: game.active_competition_ids.clone(),
+        default_followed_regions: game.followed_region_ids.clone(),
+        default_followed_competitions: game.followed_competition_ids.clone(),
         league: game.league.clone(),
         news: game.news.clone(),
         stats,
@@ -69,11 +70,11 @@ pub fn export_world_database_internal(
             world_id: format!(
                 "world-export-{}-{}",
                 game.manager.id,
-                game.clock.current_date.timestamp()
+                snapshot_time.unix_seconds()
             ),
             kind: ofm_core::generator::WorldDataKind::HistoricalSnapshot,
-            base_year: Some(game.clock.start_date.year()),
-            snapshot_date: Some(game.clock.current_date.to_rfc3339()),
+            base_year: Some(game.clock.start_date.day().year()),
+            snapshot_date: Some(snapshot_time.to_rfc3339_offset()),
         },
         extra_translations: game.extra_translations.clone(),
         build_notices: Vec::new(),
@@ -93,7 +94,7 @@ fn write_database_json_to_dir(db_dir: &std::path::Path, json: &str) -> Result<St
 
     let filename = format!(
         "imported_{}.json",
-        chrono::Utc::now().format("%Y%m%d_%H%M%S")
+        Moment::from(std::time::SystemTime::now()).file_stamp_seconds()
     );
     let path = db_dir.join(filename);
     std::fs::write(&path, normalized_json)
@@ -275,48 +276,77 @@ pub fn install_package(
     path: String,
 ) -> Result<ofm_core::generator::PackageInfo, String> {
     info!("[cmd] install_package: path={}", path);
-    let src = std::path::Path::new(&path);
+    install_package_internal(
+        std::path::Path::new(&path),
+        &packages_dir(&app_handle)?,
+        package_assets_dir(&app_handle).ok().as_deref(),
+        &app_handle.package_info().version,
+    )
+}
 
-    // Reject archives that exceed the on-disk size limit before doing any I/O.
-    let src_size = std::fs::metadata(src).map(|m| m.len()).unwrap_or(0);
-    if src_size > ofm_core::generator::MAX_ARCHIVE_BYTES {
+fn stage_archive(
+    src: &std::path::Path,
+    packages_dir: &std::path::Path,
+) -> Result<tempfile::NamedTempFile, String> {
+    use ofm_core::generator::MAX_ARCHIVE_BYTES;
+    use std::io::Read;
+
+    let failed = |_| "be.error.package.installFailed".to_string();
+    std::fs::create_dir_all(packages_dir).map_err(failed)?;
+    let source = std::fs::File::open(src).map_err(|_| "be.error.package.readFailed".to_string())?;
+    // A non-.ofm suffix keeps incomplete downloads out of the library. Staging
+    // beside the destination allows one atomic rename, even on a reinstall.
+    let mut staged = tempfile::Builder::new()
+        .suffix(".tmp")
+        .tempfile_in(packages_dir)
+        .map_err(failed)?;
+    let bytes =
+        std::io::copy(&mut source.take(MAX_ARCHIVE_BYTES + 1), &mut staged).map_err(failed)?;
+    if bytes > MAX_ARCHIVE_BYTES {
+        return Err("be.error.package.archiveTooLarge".to_string());
+    }
+    staged.as_file().sync_all().map_err(failed)?;
+    Ok(staged)
+}
+
+fn install_package_internal(
+    src: &std::path::Path,
+    packages_dir: &std::path::Path,
+    assets_root: Option<&std::path::Path>,
+    game_version: &semver::Version,
+) -> Result<ofm_core::generator::PackageInfo, String> {
+    // Validation also accepts project directories. Only archives can be installed.
+    if !src.is_file() {
+        return Err("be.error.package.noManifest".to_string());
+    }
+    if src
+        .metadata()
+        .is_ok_and(|m| m.len() > ofm_core::generator::MAX_ARCHIVE_BYTES)
+    {
         return Err("be.error.package.archiveTooLarge".to_string());
     }
 
-    let meta = ofm_core::generator::read_package_manifest_from_ofm(src)
+    let staged = stage_archive(src, packages_dir)?;
+    // Only a new install gets the CLI's full checks. Installed archives can predate
+    // the manifest requirements and must remain visible and playable.
+    let (mut package, errors) =
+        ofm_core::generator::check_world_package_on_bases(staged.path(), &[]);
+    if let Some(meta) = &package.meta {
+        check_game_min_version(&meta.game_min_version, game_version)?;
+    }
+    if !errors.is_empty() {
+        return Err(super::game::first_package_error_message(&errors));
+    }
+    let meta = package
+        .meta
+        .take()
         .ok_or_else(|| "be.error.package.noManifest".to_string())?;
-
-    check_game_min_version(&meta.game_min_version, &app_handle.package_info().version)?;
-
-    let id = if meta.id.is_empty() {
-        src.file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("unknown")
-            .to_string()
-    } else {
-        meta.id.clone()
-    };
-    // The id (from the package manifest) becomes a filename under packages_dir,
-    // so reject traversal tokens before it is ever joined into a path.
-    validate_package_id(&id)?;
-
-    // Validate before copying: surface extraction errors (symlinks, zip-slip, size) and
-    // cross-reference errors (unknown country, unknown team) before the file is installed.
-    let (package, validation_errors) = ofm_core::generator::load_world_package_from_ofm(src);
-    if let Some(err) = validation_errors.first() {
-        return Err(err.code.clone());
-    }
-    let ref_errors = ofm_core::generator::validate_references(&package);
-    if let Some(err) = ref_errors.first() {
-        return Err(err.code.clone());
-    }
-
-    let packages_dir = packages_dir(&app_handle)?;
-    std::fs::create_dir_all(&packages_dir)
-        .map_err(|_| "be.error.package.installFailed".to_string())?;
+    let id = meta.id;
 
     let dest = packages_dir.join(format!("{id}.ofm"));
-    std::fs::copy(src, &dest).map_err(|_| "be.error.package.installFailed".to_string())?;
+    staged
+        .persist(&dest)
+        .map_err(|_| "be.error.package.installFailed".to_string())?;
 
     // Land the artwork now, so "extracted assets exist" tracks "package is
     // installed" and nothing else. World creation extracts too, but a save
@@ -324,8 +354,8 @@ pub fn install_package(
     // that path — so a package uninstalled and reinstalled after the save was
     // made would otherwise leave every club in it on a generated crest forever.
     // Best effort, exactly as at world load: the world still plays without art.
-    if let Ok(assets_root) = package_assets_dir(&app_handle) {
-        extract_assets_for_package(&dest, &assets_root, &id);
+    if let Some(assets_root) = assets_root {
+        extract_assets_for_package(&dest, assets_root, &id);
     }
 
     let logo_data_url = meta
@@ -389,7 +419,7 @@ pub(crate) fn list_installed_packages_in(
 ///
 /// The rule itself lives in `ofm_core` so the editor and the CLI refuse the same
 /// ids while the author can still change them; this wrapper only turns it into
-/// the message the install dialog shows. That message names the id, because the
+/// the message the stack loader shows. That message names the id, because the
 /// previous generic "invalid package" gave a modder nothing to act on (#414).
 pub(crate) fn validate_package_id(id: &str) -> Result<(), String> {
     if ofm_core::generator::is_valid_package_id(id) {
@@ -611,7 +641,7 @@ mod tests {
         check_game_min_version, export_world_database_internal, validate_package_id,
         write_database_json_to_dir, EXPORTED_WORLD_NAME_KEY,
     };
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::League;
     use domain::manager::Manager;
     use domain::news::{NewsArticle, NewsCategory};
@@ -677,7 +707,7 @@ mod tests {
     }
 
     fn make_game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().midnight());
         let mut manager = Manager::new(
             "mgr-1".to_string(),
             "Ada".to_string(),
@@ -712,6 +742,27 @@ mod tests {
         player.birth_country = None;
 
         Game::new(clock, manager, vec![team], vec![player], vec![], vec![])
+    }
+
+    /// Given a career that crossed New Year, when exported, then the opening year and snapshot time stay distinct.
+    #[test]
+    fn a_world_export_keeps_the_opening_year_and_the_exact_snapshot_time() {
+        let dir = TempCommandDir::new();
+        let path = dir.path().join("world.json");
+        let state = StateManager::new();
+        let mut game = make_game();
+        let at = domain::date::Moment::parse_rfc3339("2027-01-01T00:00:00.125Z").unwrap();
+        game.clock.current_date = at;
+        state.set_game(game);
+
+        export_world_database_internal(&state, &path).unwrap();
+        let world = load_world_from_path(&path).unwrap();
+        assert_eq!(world.metadata.world_id, "world-export-mgr-1-1798761600");
+        assert_eq!(world.metadata.base_year, Some(2026));
+        assert_eq!(
+            world.metadata.snapshot_date.as_deref(),
+            Some("2027-01-01T00:00:00.125+00:00")
+        );
     }
 
     #[test]
@@ -768,6 +819,102 @@ mod tests {
         assert!(!manifest.world_id.is_empty());
         assert!(raw_json.get("shards").is_some());
         assert!(raw_json.get("compatibility").is_some());
+    }
+
+    /// Given a purchase, a sale and an agreed fee, when the world is exported
+    /// without the journal, then its opening limit reflects only settled fees
+    /// and the career keeps its own limit.
+    #[test]
+    fn a_world_snapshot_preserves_unspent_transfer_room() {
+        use ofm_core::finances::{post, CashKind};
+
+        let dir = TempCommandDir::new();
+        let state = StateManager::new();
+        let mut game = make_game();
+        game.teams[0].transfer_budget = 500_000;
+        let today = game.clock.today();
+        post(
+            &mut game,
+            "team-1",
+            -300_000,
+            CashKind::TransferFeeOut,
+            today,
+        )
+        .unwrap();
+        post(&mut game, "team-1", 100_000, CashKind::TransferFeeIn, today).unwrap();
+        let mut seller = game.teams[0].clone();
+        seller.id = "team-2".into();
+        game.teams.push(seller);
+        game.players[0].team_id = Some("team-2".into());
+        game.players[0].transfer_offers.push(
+            serde_json::from_value(serde_json::json!({
+                "id": "agreed", "from_team_id": "team-1", "fee": 80_000, "wage_offered": 500,
+                "date": "2026-07-01", "status": "PendingRegistration"
+            }))
+            .unwrap(),
+        );
+        state.set_game(game);
+
+        let path = export_world_database_internal(&state, &dir.path().join("world.json")).unwrap();
+        let world = load_world_from_path(Path::new(&path)).unwrap();
+
+        assert_eq!(world.teams[0].transfer_budget, 300_000);
+        assert_eq!(world.players[0].transfer_offers[0].fee, 80_000);
+        assert_eq!(
+            state.get_game(|live| live.teams[0].transfer_budget),
+            Some(500_000)
+        );
+    }
+
+    /// Given a career on 2 July 2032, a day after an update, with a player whose author priced him at
+    ///       9,000,000 when he was worth 1,000,000, and who is valued at 5,000,000 by now
+    /// When it is exported to a world file, and goes on in the world loaded from that file
+    /// Then his value and what his price is measured from are the same, and the next update still
+    ///      moves his price in proportion to that
+    #[test]
+    fn an_authors_price_outlives_an_export_and_the_career_that_goes_on() {
+        use crate::commands::game::testkit::make_bootstrap_test_game;
+        use domain::player::AuthoredValue;
+        use ofm_core::generator::ReputationBasis;
+        use ofm_core::world::build::{build_game_from_imported_world, PastHistory};
+
+        let dir = TempCommandDir::new();
+        let state = StateManager::new();
+        let mut game = make_bootstrap_test_game();
+        game.clock.advance_days(1);
+        game.manager.hire("team1".to_string());
+        game.teams[0].manager_id = Some(game.manager.id.clone());
+        let id = game.players[0].id.clone();
+        let anchor = AuthoredValue {
+            value: 9_000_000,
+            worth_at_start: 1_000_000,
+        };
+        game.players[0].market_value = 5_000_000;
+        game.players[0].authored_value = Some(anchor);
+        let (clock, manager) = (game.clock.clone(), game.manager.clone());
+        state.set_game(game);
+
+        let path = export_world_database_internal(&state, &dir.path().join("world.json")).unwrap();
+        let world = load_world_from_path(Path::new(&path)).unwrap();
+        let history = PastHistory {
+            start_year: 2032,
+            depth_years: 0,
+        };
+        let (mut resumed, stats) =
+            build_game_from_imported_world(clock, manager, history, world, ReputationBasis::Stored);
+        ofm_core::career::resume_career(&mut resumed, stats);
+
+        let index = resumed.players.iter().position(|p| p.id == id).unwrap();
+        assert_eq!(resumed.players[index].market_value, 5_000_000);
+        assert_eq!(resumed.players[index].authored_value, Some(anchor));
+
+        ofm_core::contracts::refresh_market_values(&mut resumed);
+
+        // Born on 1 January 1990, so 42.
+        let player = &resumed.players[index];
+        let worth = ofm_core::contracts::player_worth(u32::from(player.ovr), 42);
+        assert!(worth > 0 && worth != 1_000_000);
+        assert_eq!(player.market_value, 9 * worth);
     }
 
     /// Given a game whose managers and retired players have been archived
@@ -970,6 +1117,194 @@ mod tests {
             root.join("staying/assets/images/badge.png").exists(),
             "another package's assets must be untouched",
         );
+    }
+
+    fn install_candidate(root: &Path, kind: &str, minimum: &str) -> PathBuf {
+        let source = root.join("source");
+        fs::create_dir_all(&source).unwrap();
+        let manifest = serde_json::json!({
+            "schema": "world", "id": "league", "name": "League", "version": "1.0.0",
+            "license": "CC0-1.0", "formatVersion": 1, "packageType": kind,
+            "gameMinVersion": minimum
+        });
+        fs::write(source.join("package.json"), manifest.to_string()).unwrap();
+        let archive = root.join("candidate.ofm");
+        ofm_core::generator::export_directory_to_ofm(&source, &archive).unwrap();
+        archive
+    }
+
+    /// Given an archive with a newer schema and game requirement, when installed
+    /// on an older game, then the author sees the version requirement first.
+    #[test]
+    fn install_reports_a_newer_game_before_unknown_content() {
+        let temp = TempCommandDir::new();
+        let root = temp.path();
+        fs::create_dir(root.join("source")).unwrap();
+        fs::write(
+            root.join("source/future.json"),
+            r#"{"schema":"future","id":"one"}"#,
+        )
+        .unwrap();
+        let archive = install_candidate(root, "database", "2.0.0");
+        let install = |version| {
+            super::install_package_internal(&archive, &root.join("packages"), None, &game(version))
+                .unwrap_err()
+        };
+        assert!(install("2.0.0").starts_with("be.error.package.unknownSchema"));
+        assert_eq!(install("1.0.0"), "be.error.package.versionTooOld");
+    }
+
+    /// Given a selected archive already at its install path, when reinstalled,
+    /// then its bytes survive and the library contains just that archive.
+    #[test]
+    fn reinstalling_the_installed_file_preserves_its_bytes() {
+        let temp = TempCommandDir::new();
+        let packages = temp.path().join("packages");
+        fs::create_dir(&packages).unwrap();
+        let archive = install_candidate(temp.path(), "database", "");
+        let original = fs::read(&archive).unwrap();
+        let installed = packages.join("league.ofm");
+        fs::rename(archive, &installed).unwrap();
+        super::install_package_internal(&installed, &packages, None, &game("1.0.0")).unwrap();
+        assert_eq!(fs::read(installed).unwrap(), original);
+        assert_eq!(fs::read_dir(&packages).unwrap().count(), 1);
+    }
+
+    /// Given an archive being installed, when its source changes, then the
+    /// private copy stays intact and invisible until publication.
+    #[test]
+    fn a_staged_archive_is_independent_and_unlisted() {
+        let temp = TempCommandDir::new();
+        let packages = temp.path().join("packages");
+        let archive = install_candidate(temp.path(), "database", "");
+        let original = fs::read(&archive).unwrap();
+        let staged = super::stage_archive(&archive, &packages).unwrap();
+        fs::write(archive, b"changed").unwrap();
+        assert_eq!(fs::read(staged.path()).unwrap(), original);
+        assert!(super::list_installed_packages_in(&packages, false).is_empty());
+    }
+
+    /// Given a working installation, when a damaged replacement cannot be
+    /// read, then the original archive is the only file left.
+    #[test]
+    fn a_failed_install_leaves_only_the_previous_archive() {
+        let temp = TempCommandDir::new();
+        let packages = temp.path().join("packages");
+        let archive = install_candidate(temp.path(), "database", "");
+        let install = || super::install_package_internal(&archive, &packages, None, &game("1.0.0"));
+        install().unwrap();
+        let original = fs::read(&archive).unwrap();
+        fs::write(&archive, b"incomplete zip").unwrap();
+        assert!(install().is_err());
+        assert_eq!(fs::read(packages.join("league.ofm")).unwrap(), original);
+        assert_eq!(fs::read_dir(&packages).unwrap().count(), 1);
+    }
+
+    /// Given a patch naming a club from its base, when installed alone,
+    /// then its player is accepted before the stack is selected.
+    #[test]
+    fn a_patch_can_be_installed_before_its_base() {
+        let temp = TempCommandDir::new();
+        let root = temp.path();
+        fs::create_dir(root.join("source")).unwrap();
+        fs::write(
+            root.join("source/player.json"),
+            serde_json::json!({
+                "schema": "player", "id": "p1", "name": "P One", "club": "base-fc",
+                "nationality": "ENG", "position": "Striker", "overall": 70
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let archive = install_candidate(root, "patch", "");
+        let info =
+            super::install_package_internal(&archive, &root.join("packages"), None, &game("1.0.0"))
+                .unwrap();
+        assert_eq!(info.package_type, "patch");
+        assert_eq!(info.player_count, 1);
+        assert!(root.join("packages/league.ofm").is_file());
+    }
+
+    /// Given an artwork-only package, when installed, then the badge
+    /// reaches the artwork directory without any teams in the archive.
+    #[test]
+    fn artwork_installs_without_a_database() {
+        let temp = TempCommandDir::new();
+        let root = temp.path();
+        let images = root.join("source/assets/images");
+        fs::create_dir_all(&images).unwrap();
+        fs::write(images.join("badge.png"), b"badge").unwrap();
+        let archive = install_candidate(root, "assets", "");
+        let art = root.join("art");
+        let info = super::install_package_internal(
+            &archive,
+            &root.join("packages"),
+            Some(&art),
+            &game("1.0.0"),
+        )
+        .unwrap();
+        assert_eq!(info.package_type, "assets");
+        assert_eq!(info.team_count, 0);
+        assert_eq!(
+            fs::read(art.join("league/assets/images/badge.png")).unwrap(),
+            b"badge"
+        );
+    }
+
+    /// Given a working installation, when a replacement fails manifest or format
+    /// validation, then install returns the CLI finding and preserves the old files.
+    #[test]
+    fn install_validates_as_fully_as_validate() {
+        use ofm_core::generator::{export_directory_to_ofm, stack_check};
+        use serde_json::json;
+
+        let temp = TempCommandDir::new();
+        let source = temp.path().join("source");
+        let archive = temp.path().join("candidate.ofm");
+        let packages = temp.path().join("packages");
+        let assets = temp.path().join("art");
+        let badge = source.join("assets/images/badge.png");
+        fs::create_dir_all(badge.parent().unwrap()).unwrap();
+        fs::write(&badge, b"old").unwrap();
+        let manifest = json!({
+            "schema": "world", "id": "league", "name": "League", "version": "1.0.0",
+            "license": "CC0-1.0", "formatVersion": 1
+        });
+        let install = |meta: &serde_json::Value| {
+            fs::write(source.join("package.json"), meta.to_string()).unwrap();
+            export_directory_to_ofm(&source, &archive).unwrap();
+            super::install_package_internal(&archive, &packages, Some(&assets), &game("1.0.0"))
+        };
+        assert_eq!(install(&manifest).unwrap().id, "league");
+        let installed = packages.join("league.ofm");
+        let original = fs::read(&installed).unwrap();
+        fs::write(&badge, b"new").unwrap();
+        for (field, value, key) in [
+            ("license", json!(""), "be.error.package.missingMetadata"),
+            ("id", json!(""), "be.error.package.missingId"),
+            ("id", json!("CON"), "be.error.package.invalidPackageId"),
+            (
+                "formatVersion",
+                json!(999),
+                "be.error.package.unsupportedFormatVersion",
+            ),
+        ] {
+            let mut broken = manifest.clone();
+            broken[field] = value;
+            let refusal = install(&broken).unwrap_err();
+            let cli = stack_check(&archive, &[]);
+            assert_eq!(cli.errors[0].code, key);
+            assert_eq!(
+                refusal,
+                crate::commands::game::first_package_error_message(&cli.errors)
+            );
+            assert_eq!(fs::read(&installed).unwrap(), original);
+            assert_eq!(fs::read_dir(&packages).unwrap().count(), 1);
+            assert_eq!(
+                fs::read(assets.join("league/assets/images/badge.png")).unwrap(),
+                b"old"
+            );
+        }
     }
 
     #[test]
@@ -1291,5 +1626,28 @@ mod tests {
         assert_eq!(check_game_min_version("0.4.0", &stable), too_old);
         assert_eq!(check_game_min_version("", &stable), Ok(()));
         assert_eq!(check_game_min_version("three", &stable), too_old);
+    }
+}
+
+#[cfg(test)]
+mod date_tests {
+    use super::write_database_json_to_dir;
+
+    /// Given an imported database, when written to a private directory, then its
+    /// file name contains the wall date and time through seconds.
+    #[test]
+    fn an_imported_world_name_separates_the_date_from_the_time_with_an_underscore() {
+        let dir = tempfile::tempdir().unwrap();
+        let written =
+            write_database_json_to_dir(dir.path(), r#"{"name":"Season","teams":[]}"#).unwrap();
+        let name = std::path::Path::new(&written)
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap();
+        assert_eq!(
+            name.replace(|c: char| c.is_ascii_digit(), "0"),
+            "imported_00000000_000000.json"
+        );
     }
 }

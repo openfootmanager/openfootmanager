@@ -6,6 +6,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::season::BoardPreview;
 use crate::tool_results;
 
 /// Messages the text lists before it summarises the rest; the structure always carries all of them.
@@ -52,6 +53,9 @@ pub struct InboxMessage {
     /// roundup's results, a standings table). The sentence does not repeat them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub details: BTreeMap<String, Value>,
+    /// On a job offer still to be answered: what that club's board would ask of you.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board_preview: Option<BoardPreview>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,6 +108,9 @@ fn write_message(f: &mut fmt::Formatter<'_>, message: &InboxMessage) -> fmt::Res
     write!(f, "\n{}\n", message.body)?;
     for (name, value) in &message.details {
         write!(f, "\nDetails `{name}`: {value}\n")?;
+    }
+    if let Some(preview) = &message.board_preview {
+        write!(f, "\nThe board would ask: {preview}.\n")?;
     }
     for action in &message.actions {
         let answered = if action.resolved {
@@ -277,6 +284,7 @@ mod tests {
                     }],
                 }],
                 details: BTreeMap::new(),
+                board_preview: None,
             }],
         };
 

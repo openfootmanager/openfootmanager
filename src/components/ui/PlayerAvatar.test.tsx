@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { useSettingsStore } from "../../store/settingsStore";
 import { PlayerAvatar } from "./PlayerAvatar";
 
 vi.mock("@tauri-apps/api/core", () => ({
@@ -24,6 +25,9 @@ describe("PlayerAvatar", () => {
   beforeEach(() => {
     mockedInvoke.mockReset();
     mockedIsTauri.mockReturnValue(false);
+    useSettingsStore.setState({
+      settings: { ...useSettingsStore.getState().settings, generate_player_portraits: true },
+    });
   });
 
   it("renders player initials when no face media path is provided", () => {
@@ -144,5 +148,37 @@ describe("PlayerAvatar", () => {
 
     expect(mockedInvoke).not.toHaveBeenCalledWith("generate_player_portrait", expect.anything());
     expect(screen.getByText("J.")).toBeInTheDocument();
+  });
+
+  /**
+   * Given the player turned generated portraits off in the settings
+   * When a faceless player is shown inside the desktop app
+   * Then no portrait is generated and the initials placeholder is shown.
+   */
+  it("shows the initials placeholder when the portrait setting is off", async () => {
+    mockedIsTauri.mockReturnValue(true);
+    mockedInvoke.mockResolvedValue({
+      generator: "test",
+      cacheKey: "player-1",
+      sourceId: "player-1",
+      cachePath: "/tmp/player-1.png",
+      dataUrl: null,
+      generated: true,
+      renderMs: 10,
+      elapsedMs: 10,
+      width: 128,
+      height: 128,
+    });
+    useSettingsStore.setState({
+      settings: { ...useSettingsStore.getState().settings, generate_player_portraits: false },
+    });
+
+    render(<PlayerAvatar player={player} />);
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(mockedInvoke).not.toHaveBeenCalledWith("generate_player_portrait", expect.anything());
+    expect(screen.getByText("J.")).toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });
 });

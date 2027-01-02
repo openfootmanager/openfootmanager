@@ -1,7 +1,7 @@
 #[path = "live_match_manager_tests/kick_off.rs"]
 mod kick_off;
 
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry};
 use domain::manager::Manager;
 use domain::player::{Player, PlayerAttributes, Position};
@@ -121,7 +121,7 @@ fn make_squad(team_id: &str) -> Vec<Player> {
 }
 
 fn make_game_with_fixture() -> Game {
-    let date = Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2025, 6, 15).unwrap().noon();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -435,7 +435,7 @@ fn step_advances_match() {
     let mut session =
         live_match_manager::create_live_match(&game, 0, MatchMode::Spectator, false).unwrap();
 
-    let result = session.step();
+    let result = session.step().unwrap();
     assert!(
         !result.is_finished,
         "Match should not be finished after 1 step"
@@ -448,7 +448,7 @@ fn step_many_returns_requested_count() {
     let mut session =
         live_match_manager::create_live_match(&game, 0, MatchMode::Spectator, false).unwrap();
 
-    let results = session.step_many(10);
+    let results = session.step_many(10).unwrap();
     assert!(!results.is_empty() && results.len() <= 10);
 }
 
@@ -458,7 +458,7 @@ fn run_to_completion_finishes() {
     let mut session =
         live_match_manager::create_live_match(&game, 0, MatchMode::Instant, false).unwrap();
 
-    let results = session.run_to_completion();
+    let results = session.run_to_completion().unwrap();
     assert!(!results.is_empty());
     assert!(results.last().unwrap().is_finished);
     assert!(session.is_finished());
@@ -482,7 +482,7 @@ fn step_many_stops_at_half_time() {
 
     // Far more minutes than a half. Fast-forward must still surrender at the interval, or the
     // half-time team talk is silently skipped for anyone playing at instant speed.
-    let results = session.step_many(500);
+    let results = session.step_many(500).unwrap();
     let last = results.last().unwrap();
     assert_eq!(
         last.phase,
@@ -506,7 +506,7 @@ fn step_many_stops_at_every_phase_that_needs_the_manager() {
             live_match_manager::create_live_match(&game, 0, MatchMode::Instant, true).unwrap();
 
         for _ in 0..20 {
-            let results = session.step_many(500);
+            let results = session.step_many(500).unwrap();
             let last = results.last().unwrap();
             saw.insert(format!("{:?}", last.phase));
             if last.is_finished {
@@ -542,7 +542,7 @@ fn step_many_reaches_full_time_when_resumed() {
     let mut total = 0;
     let mut finished = false;
     for _ in 0..20 {
-        let results = session.step_many(500);
+        let results = session.step_many(500).unwrap();
         total += results.len();
         if results.last().unwrap().is_finished {
             finished = true;
@@ -570,13 +570,15 @@ fn auto_select_set_pieces_picks_captain() {
         .map(|p| p.id.clone())
         .collect();
 
-    let (captain, penalty, free_kick, corner) =
-        live_match_manager::auto_select_set_pieces(&game, &player_ids);
+    let picks = live_match_manager::auto_select_set_pieces(&game, &player_ids);
 
-    assert!(captain.is_some(), "Should pick a captain");
-    assert!(penalty.is_some(), "Should pick a penalty taker");
-    assert!(free_kick.is_some(), "Should pick a free kick taker");
-    assert!(corner.is_some(), "Should pick a corner taker");
+    assert!(picks.captain.is_some(), "Should pick a captain");
+    assert!(picks.penalty_taker.is_some(), "Should pick a penalty taker");
+    assert!(
+        picks.free_kick_taker.is_some(),
+        "Should pick a free kick taker"
+    );
+    assert!(picks.corner_taker.is_some(), "Should pick a corner taker");
 }
 
 #[test]
@@ -589,8 +591,7 @@ fn auto_select_set_pieces_excludes_gk_from_penalty() {
         .map(|p| p.id.clone())
         .collect();
 
-    let (_, penalty, free_kick, corner) =
-        live_match_manager::auto_select_set_pieces(&game, &player_ids);
+    let picks = live_match_manager::auto_select_set_pieces(&game, &player_ids);
 
     // None of the set piece takers (except captain) should be GK
     let gk_ids: Vec<String> = game
@@ -600,13 +601,13 @@ fn auto_select_set_pieces_excludes_gk_from_penalty() {
         .map(|p| p.id.clone())
         .collect();
 
-    if let Some(pk) = &penalty {
+    if let Some(pk) = &picks.penalty_taker {
         assert!(!gk_ids.contains(pk), "GK should not be penalty taker");
     }
-    if let Some(fk) = &free_kick {
+    if let Some(fk) = &picks.free_kick_taker {
         assert!(!gk_ids.contains(fk), "GK should not be free kick taker");
     }
-    if let Some(ck) = &corner {
+    if let Some(ck) = &picks.corner_taker {
         assert!(!gk_ids.contains(ck), "GK should not be corner taker");
     }
 }
@@ -614,12 +615,11 @@ fn auto_select_set_pieces_excludes_gk_from_penalty() {
 #[test]
 fn auto_select_set_pieces_empty_ids_returns_none() {
     let game = make_game_with_fixture();
-    let (captain, penalty, free_kick, corner) =
-        live_match_manager::auto_select_set_pieces(&game, &[]);
-    assert!(captain.is_none());
-    assert!(penalty.is_none());
-    assert!(free_kick.is_none());
-    assert!(corner.is_none());
+    let picks = live_match_manager::auto_select_set_pieces(&game, &[]);
+    assert!(picks.captain.is_none());
+    assert!(picks.penalty_taker.is_none());
+    assert!(picks.free_kick_taker.is_none());
+    assert!(picks.corner_taker.is_none());
 }
 
 #[test]
@@ -641,8 +641,8 @@ fn auto_select_set_pieces_prefers_high_leadership_captain() {
         .map(|p| p.id.clone())
         .collect();
 
-    let (captain, _, _, _) = live_match_manager::auto_select_set_pieces(&game, &player_ids);
-    assert_eq!(captain, Some("team1_mid0".to_string()));
+    let picks = live_match_manager::auto_select_set_pieces(&game, &player_ids);
+    assert_eq!(picks.captain, Some("team1_mid0".to_string()));
 }
 
 #[test]
@@ -663,8 +663,8 @@ fn auto_select_set_pieces_prefers_high_shooting_penalty() {
         .map(|p| p.id.clone())
         .collect();
 
-    let (_, penalty, _, _) = live_match_manager::auto_select_set_pieces(&game, &player_ids);
-    assert_eq!(penalty, Some("team1_fwd0".to_string()));
+    let picks = live_match_manager::auto_select_set_pieces(&game, &player_ids);
+    assert_eq!(picks.penalty_taker, Some("team1_fwd0".to_string()));
 }
 
 // ---------------------------------------------------------------------------
@@ -763,7 +763,7 @@ fn instant_mode_completes() {
     let game = make_game_with_fixture();
     let mut session =
         live_match_manager::create_live_match(&game, 0, MatchMode::Instant, false).unwrap();
-    let results = session.run_to_completion();
+    let results = session.run_to_completion().unwrap();
     assert!(session.is_finished());
     assert!(results.len() >= 90, "Match should have at least 90 minutes");
 }
@@ -842,7 +842,7 @@ fn a_saved_dial_reaches_the_users_side_when_playing_away() {
 fn a_match_that_has_kicked_off_does_not_follow_the_saved_dials() {
     let mut game = make_game_with_fixture();
     let mut session = waiting_session(&game);
-    session.step();
+    session.step().unwrap();
     assert_ne!(session.match_state.phase(), MatchPhase::PreKickOff);
     game.teams[0].tactics_phase.defensive_line = domain::team::DefensiveLine::High;
 
@@ -974,7 +974,7 @@ fn a_spectated_match_replaces_the_users_tired_players() {
     let mut session =
         live_match_manager::create_live_match(&game, 0, MatchMode::Spectator, false).unwrap();
 
-    session.run_to_completion();
+    session.run_to_completion().unwrap();
 
     assert!(
         session.snapshot().home_subs_made > 0,
@@ -999,7 +999,12 @@ fn a_match_played_out_unmanaged_has_the_ai_manage_the_users_side() {
     let mut session =
         live_match_manager::create_live_match(&game, 0, MatchMode::Live, false).unwrap();
     while session.match_state.minute() < 30 {
-        session.step();
+        if let Some(side) = session.user_side
+            && let Some(order) = session.match_state.order_a_stand_in(side)
+        {
+            session.apply_command(order).unwrap();
+        }
+        session.step().unwrap();
     }
     assert_eq!(
         session.snapshot().home_subs_made,
@@ -1007,7 +1012,7 @@ fn a_match_played_out_unmanaged_has_the_ai_manage_the_users_side() {
         "the user made no changes"
     );
 
-    session.play_out_unmanaged();
+    session.play_out_unmanaged().unwrap();
 
     assert!(session.is_finished());
     assert!(
@@ -1132,7 +1137,7 @@ fn saving_a_role_leaves_a_dial_changed_in_the_match_alone() {
 fn a_match_that_has_kicked_off_does_not_follow_a_saved_role() {
     let mut game = make_game_with_fixture();
     let mut session = waiting_session(&game);
-    session.step();
+    session.step().unwrap();
     assert_ne!(session.match_state.phase(), MatchPhase::PreKickOff);
     let forward = first_home_starter_at(&session, engine::Position::Forward);
     game.teams[0]
@@ -1238,6 +1243,160 @@ fn a_role_saved_on_the_bench_is_played_after_a_swap_into_a_slot_that_admits_it()
     );
 }
 
+/// Given the keeper sent off and a reserve keeper saved as a Sweeper Keeper,
+/// When his substitution for the left-back is asked about without being made, and then made,
+/// Then the answer is Sweeper Keeper, as the substitution gives: he goes in goal, so the slot he
+/// stands in is the keeper's, not the left-back's that would refuse the role.
+#[test]
+fn a_reserve_keeper_for_a_left_back_is_asked_about_as_the_keeper_he_becomes() {
+    let mut game = make_game_with_fixture();
+    let mut session = waiting_session(&game);
+    let (left_back, reserve_keeper) =
+        home_starter_and_bench_player(&session, 1, engine::Position::Goalkeeper);
+    game.teams[0].player_roles.insert(
+        reserve_keeper.clone(),
+        domain::team::PlayerRole::SweeperKeeper,
+    );
+    session
+        .follow_saved_role_before_kick_off(&game, &reserve_keeper)
+        .unwrap();
+    session.step().unwrap();
+    let keeper = session.match_state.team(engine::Side::Home).players[0]
+        .id
+        .clone();
+    session.match_state.test_send_off(&keeper);
+
+    let asked = session.roles_after_substitutions(
+        engine::Side::Home,
+        &[(left_back.as_str(), reserve_keeper.as_str())],
+    );
+
+    assert_eq!(asked, vec![Some(engine::PlayerRole::SweeperKeeper)]);
+    session
+        .apply_command(engine::MatchCommand::Substitute {
+            side: engine::Side::Home,
+            player_off_id: left_back,
+            player_on_id: reserve_keeper.clone(),
+        })
+        .unwrap();
+    assert_eq!(Some(home_role_of(&session, &reserve_keeper)), asked[0]);
+}
+
+/// Given the keeper sent off, two reserve keepers saved as Sweeper Keeper, and a plan that sends
+/// one on for the left-back and the other for a centre-back,
+/// When the plan's roles are asked and the plan is then made through the session,
+/// Then the second confirmed role is the one predicted (Standard: a keeper is already in goal),
+/// where the second swap asked about alone would have said Sweeper Keeper.
+#[test]
+fn the_second_role_of_a_plan_is_the_one_confirmation_gives() {
+    let mut game = make_game_with_fixture();
+    let (left_back, centre_back, first_keeper, second_keeper) = {
+        let probe = waiting_session(&game);
+        let (left_back, first_keeper) =
+            home_starter_and_bench_player(&probe, 1, engine::Position::Goalkeeper);
+        let (_, bench_defender) =
+            home_starter_and_bench_player(&probe, 1, engine::Position::Defender);
+        let centre_back = probe.match_state.team(engine::Side::Home).players[2]
+            .id
+            .clone();
+        (left_back, centre_back, first_keeper, bench_defender)
+    };
+    let converted = game
+        .players
+        .iter_mut()
+        .find(|player| player.id == second_keeper)
+        .expect("the bench defender is in the squad");
+    converted.position = Position::Goalkeeper;
+    converted.natural_position = Position::Goalkeeper;
+    for keeper in [&first_keeper, &second_keeper] {
+        game.teams[0]
+            .player_roles
+            .insert(keeper.clone(), domain::team::PlayerRole::SweeperKeeper);
+    }
+    let mut session = waiting_session(&game);
+    session.step().unwrap();
+    let sent_off = session.match_state.team(engine::Side::Home).players[0]
+        .id
+        .clone();
+    session.match_state.test_send_off(&sent_off);
+    let plan = [
+        (left_back.as_str(), first_keeper.as_str()),
+        (centre_back.as_str(), second_keeper.as_str()),
+    ];
+
+    let predicted = session.roles_after_substitutions(engine::Side::Home, &plan);
+    let second_alone = session.roles_after_substitutions(engine::Side::Home, &plan[1..]);
+    for (off, on) in plan {
+        session
+            .apply_command(engine::MatchCommand::Substitute {
+                side: engine::Side::Home,
+                player_off_id: off.to_string(),
+                player_on_id: on.to_string(),
+            })
+            .expect("each swap of the plan is legal in turn");
+    }
+
+    assert_eq!(second_alone, vec![Some(engine::PlayerRole::SweeperKeeper)]);
+    assert_eq!(
+        predicted,
+        vec![
+            Some(engine::PlayerRole::SweeperKeeper),
+            Some(engine::PlayerRole::Standard)
+        ]
+    );
+    assert_eq!(Some(home_role_of(&session, &first_keeper)), predicted[0]);
+    assert_eq!(
+        Some(home_role_of(&session, &second_keeper)),
+        predicted[1],
+        "the second role confirmed is the one predicted"
+    );
+}
+
+/// Given a match at 4-4-2, with a left-back in the second slot and a centre-back in the third,
+/// When the snapshot is taken,
+/// Then each starter is offered the roles of his slot: the left-back is not offered the
+/// centre-back's Stopper that the defender line he plays in would suggest, the centre-back is.
+#[test]
+fn a_starter_is_offered_the_roles_of_his_slot_not_of_his_line() {
+    let game = make_game_with_fixture();
+    let session = waiting_session(&game);
+    let team = session.match_state.team(engine::Side::Home);
+    let (left_back, centre_back) = (team.players[1].id.clone(), team.players[2].id.clone());
+
+    let snapshot = session.snapshot();
+
+    let admitted = &snapshot.home_admitted_roles;
+    assert!(!admitted[&left_back].contains(&engine::PlayerRole::Stopper));
+    assert!(admitted[&left_back].contains(&engine::PlayerRole::AttackingFB));
+    assert!(admitted[&centre_back].contains(&engine::PlayerRole::Stopper));
+}
+
+/// Given a right-back in a 4-4-2,
+/// When the formation changes to 5-3-2, which puts him at centre-back, and a snapshot is taken,
+/// Then he is offered the roles of his new slot: Stopper and no longer Attacking Full-Back.
+#[test]
+fn the_roles_offered_follow_the_slot_after_a_formation_change() {
+    let game = make_game_with_fixture();
+    let mut session = waiting_session(&game);
+    let right_back = session.match_state.team(engine::Side::Home).players[4]
+        .id
+        .clone();
+    let before = session.snapshot().home_admitted_roles;
+    assert!(before[&right_back].contains(&engine::PlayerRole::AttackingFB));
+    assert!(!before[&right_back].contains(&engine::PlayerRole::Stopper));
+
+    session
+        .apply_command(engine::MatchCommand::ChangeFormation {
+            side: engine::Side::Home,
+            formation: "5-3-2".into(),
+        })
+        .unwrap();
+
+    let after = session.snapshot().home_admitted_roles;
+    assert!(after[&right_back].contains(&engine::PlayerRole::Stopper));
+    assert!(!after[&right_back].contains(&engine::PlayerRole::AttackingFB));
+}
+
 /// Given a benched forward who already carried a saved Poacher role when the match was built,
 /// When the manager swaps him in for the left-back,
 /// Then he plays the left-back slot on the Standard role: a Poacher is not a full-back's role.
@@ -1309,7 +1468,7 @@ fn a_match_in_play_has_no_pre_match_slot() {
     let game = make_game_with_fixture();
     let mut session = waiting_session(&game);
     let (left_back, _) = home_starter_and_bench_player(&session, 1, engine::Position::Defender);
-    session.step();
+    session.step().unwrap();
     assert_ne!(session.match_state.phase(), MatchPhase::PreKickOff);
 
     assert_eq!(session.user_slot_before_kick_off(&left_back), None);
@@ -1391,7 +1550,7 @@ mod issue_1319 {
         let starting_forward = session.match_state.team(engine::Side::Home).players[9]
             .id
             .clone();
-        session.step();
+        session.step().unwrap();
         session
             .apply_command(engine::MatchCommand::Substitute {
                 side: engine::Side::Home,
@@ -1446,7 +1605,7 @@ mod issue_1319 {
             .player_roles
             .insert(defender.clone(), domain::team::PlayerRole::AttackingFB);
         let mut session = waiting_session(&game);
-        session.step();
+        session.step().unwrap();
         session
             .apply_command(engine::MatchCommand::Substitute {
                 side: engine::Side::Home,
@@ -1499,7 +1658,7 @@ mod issue_1319 {
                 .role,
             engine::PlayerRole::DefensiveFB
         );
-        session.step();
+        session.step().unwrap();
         session
             .apply_command(engine::MatchCommand::Substitute {
                 side: engine::Side::Home,
@@ -1553,7 +1712,7 @@ mod issue_1319 {
             .player_roles
             .insert(defender.clone(), domain::team::PlayerRole::DefensiveFB);
         let mut session = waiting_session(&game);
-        session.step();
+        session.step().unwrap();
         session
             .apply_command(engine::MatchCommand::Substitute {
                 side: engine::Side::Home,
@@ -1639,7 +1798,7 @@ mod issue_1319 {
         let centre_back = session.match_state.team(engine::Side::Home).players[4]
             .id
             .clone();
-        session.step();
+        session.step().unwrap();
         session
             .apply_command(engine::MatchCommand::Substitute {
                 side: engine::Side::Home,
@@ -1696,7 +1855,7 @@ mod issue_1319 {
                 home_role_of(&session, &right_back),
                 engine::PlayerRole::AttackingFB
             );
-            session.step();
+            session.step().unwrap();
             assert_ne!(session.match_state.phase(), MatchPhase::PreKickOff);
             session
                 .apply_command(engine::MatchCommand::ChangeFormation {
@@ -1908,7 +2067,7 @@ mod issue_1319 {
                     .role,
                 engine::PlayerRole::Standard
             );
-            session.step();
+            session.step().unwrap();
             session
                 .apply_command(engine::MatchCommand::Substitute {
                     side: engine::Side::Home,
@@ -1920,6 +2079,49 @@ mod issue_1319 {
                 home_role_of(&session, &forward),
                 engine::PlayerRole::AttackingFB
             );
+        }
+
+        /// Given a session role suppressed on the bench, when the substitution is asked about
+        /// without being made, then the answer is the role it will give, and nothing changes.
+        #[test]
+        fn the_role_asked_about_is_the_one_the_substitution_gives() {
+            let game = make_game_with_fixture();
+            let mut session = waiting_session(&game);
+            let (left_back, forward) =
+                home_starter_and_bench_player(&session, 1, engine::Position::Forward);
+            swap_in(&mut session, &left_back, &forward);
+            session
+                .apply_command(engine::MatchCommand::ChangePlayerRole {
+                    side: engine::Side::Home,
+                    player_id: forward.clone(),
+                    role: engine::PlayerRole::AttackingFB,
+                })
+                .unwrap();
+            swap_in(&mut session, &forward, &left_back);
+            session.step().unwrap();
+
+            let asked = session.roles_after_substitutions(
+                engine::Side::Home,
+                &[(left_back.as_str(), forward.as_str())],
+            );
+
+            assert_eq!(asked, vec![Some(engine::PlayerRole::AttackingFB)]);
+            assert!(
+                session
+                    .match_state
+                    .bench(engine::Side::Home)
+                    .iter()
+                    .any(|player| player.id == forward),
+                "asking changes nothing: he is still on the bench"
+            );
+            session
+                .apply_command(engine::MatchCommand::Substitute {
+                    side: engine::Side::Home,
+                    player_off_id: left_back,
+                    player_on_id: forward.clone(),
+                })
+                .unwrap();
+            assert_eq!(Some(home_role_of(&session, &forward)), asked[0]);
         }
 
         /// Given a session-only role, when the player is swapped out and back and the same
@@ -2000,7 +2202,7 @@ mod issue_1319 {
         fn a_defender_after_a_sending_off_rejects_a_midfield_role() {
             let game = make_game_with_fixture();
             let mut session = waiting_session(&game);
-            session.step();
+            session.step().unwrap();
             let sent_off = session.match_state.team(engine::Side::Home).players[1]
                 .id
                 .clone();
@@ -2076,7 +2278,7 @@ mod issue_1319 {
                 home_role_of(&session, &promoted),
                 engine::PlayerRole::AnchorMan
             );
-            session.step();
+            session.step().unwrap();
             let sent_off = session.match_state.team(engine::Side::Home).players[1]
                 .id
                 .clone();

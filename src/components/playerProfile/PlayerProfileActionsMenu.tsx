@@ -17,17 +17,13 @@ import {
   buildToggleLoanListMenuItem,
   buildToggleTransferListMenuItem,
 } from "../playerActions/playerContextMenuItems";
-import {
-  buildDemoteFromStartingXi,
-  buildPromoteToStartingXi,
-  startingXiIdsOf,
-} from "../squad/SquadTab.helpers";
+import { buildPromoteToStartingXi, startingXiIdsOf } from "../squad/SquadTab.helpers";
 import {
   canDelegateToYouthAcademy,
   isMatchDayEligible,
   isRuledOutOfMatchDay,
 } from "../../lib/playerSquad";
-import { setPlayerSquadRole, setStartingXi } from "../../services/squadService";
+import { benchStarter, setPlayerSquadRole, setStartingXi } from "../../services/squadService";
 import { toggleLoanList, toggleTransferList } from "../../services/transfersService";
 import { resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import { Button } from "../ui";
@@ -157,18 +153,7 @@ export default function PlayerProfileActionsMenu({
               !lineupReady ||
               actionBusy ||
               available.filter((candidate) => !startingXiIds.includes(candidate.id)).length === 0,
-            onClick: () =>
-              persistStartingXi(
-                buildDemoteFromStartingXi(
-                  startingXiIds,
-                  available,
-                  formation,
-                  player.id,
-                  positionTable,
-                  undefined,
-                  backendLineup,
-                ),
-              ),
+            onClick: () => void runMutation(() => benchStarter(player.id)),
           }
         : {
             label: t("squad.makeStarter"),
@@ -235,7 +220,14 @@ export default function PlayerProfileActionsMenu({
       },
     );
 
-    if (canDelegateToYouthAcademy(player)) {
+    // The age verdict is on the squad projection; the profile's player carries none.
+    const squadRow = fetchedSquad?.find((candidate) => candidate.id === player.id);
+    if (
+      canDelegateToYouthAcademy({
+        squad_role: player.squad_role,
+        youth_age_eligible: squadRow?.youth_age_eligible,
+      })
+    ) {
       items.push({
         ...buildDelegateToYouthAcademyMenuItem(t, () => {
           void runMutation(() => setPlayerSquadRole(player.id, "Youth"));

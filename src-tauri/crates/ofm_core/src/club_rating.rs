@@ -13,10 +13,6 @@
 //! - **The user's saved lineup.** A judgement that read the side a manager chose would let a human
 //!   lower his own expectation by fielding reserves, which an AI manager cannot do (#676: one rule
 //!   for both).
-//!
-//! Scorelines settled without the match engine keep simulating the side actually fielded, tired
-//! legs and all (`catchup::club_strength`, maintainer ruling D-1). That is simulation, not a
-//! judgement of the club, and it shares this module's slot reduction.
 
 use crate::game::Game;
 use domain::player::{Player, Position};
@@ -30,7 +26,7 @@ const DEFAULT_FORMATION: &str = "4-4-2";
 
 /// Which of a club's players count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Availability {
+pub enum Availability {
     /// Every player the club can call on over a season, injured or not: what a season is
     /// expected from.
     FullStrength,
@@ -38,15 +34,27 @@ pub(crate) enum Availability {
     Today,
 }
 
-/// Club OVR of `club_id`, or `None` when it cannot field eleven players.
-pub(crate) fn club_ovr(game: &Game, club_id: &str, availability: Availability) -> Option<f64> {
+/// Club OVR of `club_id`, or `None` when it cannot field eleven players. Public for the season
+/// harness, which fits the board's model on it (`season-harness/tests/measure_board_fit.rs`).
+pub fn club_ovr(game: &Game, club_id: &str, availability: Availability) -> Option<f64> {
     let squad = crate::match_day_eligibility::club_players(&game.players, club_id);
+    club_ovr_among(game, club_id, &squad, availability)
+}
+
+/// [`club_ovr`] of `club_id` from `squad`, its players as the caller has already found them: a
+/// match day finds each club's once, where [`club_ovr`] would scan every player again.
+pub(crate) fn club_ovr_among(
+    game: &Game,
+    club_id: &str,
+    squad: &[&Player],
+    availability: Availability,
+) -> Option<f64> {
     let formation = game
         .teams
         .iter()
         .find(|team| team.id == club_id)
         .map_or(DEFAULT_FORMATION, |team| team.formation.as_str());
-    squad_ovr(&squad, formation, availability)
+    squad_ovr(squad, formation, availability)
 }
 
 /// Club OVR of a club whose players are `squad`, lining up in `formation`. It takes the players
@@ -72,11 +80,7 @@ pub(crate) fn squad_ovr(
         return None;
     }
     let slots = crate::player_rating::formation_slots(formation);
-    mean_slot_rating(
-        &slots,
-        &eleven,
-        crate::player_rating::positional_fit_for_assignment,
-    )
+    Some(mean_slot_rating(&slots, &eleven))
 }
 
 /// Club OVR as the player reads it: a whole number.
@@ -90,26 +94,19 @@ pub(crate) fn displayed_squad_ovr(squad: &[&Player], formation: &str) -> Option<
     squad_ovr(squad, formation, Availability::FullStrength).map(displayed)
 }
 
-/// The mean of `rate` over `eleven`, entry `i` in slot `i` of `slots` (a player beyond the slots
-/// is rated in his natural position); `None` for nobody. Club OVR rates with the condition-free
-/// slot fit; the fielded strength a scoreline is drawn from rates with condition.
-pub(crate) fn mean_slot_rating(
-    slots: &[Position],
-    eleven: &[&Player],
-    rate: impl Fn(&Player, &Position) -> f64,
-) -> Option<f64> {
-    if eleven.is_empty() {
-        return None;
-    }
+/// The mean condition-free slot fit of `eleven`, which is never empty: entry `i` in slot `i` of
+/// `slots`, a player beyond the slots in his natural position. A nation's strength reads it too
+/// (`national_team::nation_strength`).
+pub(crate) fn mean_slot_rating(slots: &[Position], eleven: &[&Player]) -> f64 {
     let total: f64 = eleven
         .iter()
         .enumerate()
-        .map(|(index, player)| match slots.get(index) {
-            Some(slot) => rate(player, slot),
-            None => rate(player, &player.natural_position),
+        .map(|(index, player)| {
+            let slot = slots.get(index).unwrap_or(&player.natural_position);
+            crate::player_rating::positional_fit_for_assignment(player, slot)
         })
         .sum();
-    Some(total / eleven.len() as f64)
+    total / eleven.len() as f64
 }
 
 #[cfg(test)]

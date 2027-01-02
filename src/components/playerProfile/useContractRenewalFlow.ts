@@ -10,7 +10,6 @@ import {
   type NegotiationFeedbackData,
   getRenewalStatusClassName,
   getRenewalStatusMessage,
-  hasActiveManagerRenewalBlock,
   type RenewalProjectionData,
   type RenewalResponseData,
   shouldDisableRenewalSubmit,
@@ -18,10 +17,16 @@ import {
 import { delegatedNegotiationPatch } from "./renewalDelegation";
 import { useRenewalNegotiation } from "./useRenewalNegotiation";
 import { useRenewalProjection } from "./useRenewalProjection";
+import {
+  baseAmountForInput,
+  formatWholeMoneyInput,
+  parseWholeMoneyInput,
+  type PrefilledMoney,
+  prefillMoney,
+} from "../../lib/valueFormatting";
 
 interface UseContractRenewalFlowArgs {
   player: GamePlayerData;
-  gameState: GameStateData;
   /** Whether the manager's club employs an assistant who could take the talks. */
   hasAssistantManager: boolean;
   onGameUpdate?: (game: GameStateData) => void;
@@ -60,7 +65,6 @@ interface UseContractRenewalFlowResult {
  */
 export function useContractRenewalFlow({
   player,
-  gameState,
   hasAssistantManager,
   onGameUpdate,
 }: UseContractRenewalFlowArgs): UseContractRenewalFlowResult {
@@ -68,17 +72,21 @@ export function useContractRenewalFlow({
 
   const [showRenewalModal, setShowRenewalModal] = useState(false);
   const [renewalWage, setRenewalWage] = useState("");
+  const [renewalPrefill, setRenewalPrefill] = useState<PrefilledMoney | null>(null);
   const [renewalLength, setRenewalLength] = useState("2");
   const [renewalSubmitting, setRenewalSubmitting] = useState(false);
   const { negotiation, patch, reset } = useRenewalNegotiation();
 
-  const renewalOfferedWage = Number(renewalWage);
   const renewalOfferedYears = Number(renewalLength);
-  const isRenewalWageValid = Number.isFinite(renewalOfferedWage) && renewalOfferedWage > 0;
+  // The input shows the chosen currency; the backend stores euros. An untouched prefill keeps the
+  // stored wage exactly. Validity is judged on the stored amount, so a display figure that rounds
+  // to nothing cannot be submitted as a wage.
+  const renewalBaseWage = baseAmountForInput(renewalWage, renewalPrefill, parseWholeMoneyInput);
+  const isRenewalWageValid = renewalBaseWage !== null && renewalBaseWage > 0;
   const isRenewalLengthValid = Number.isInteger(renewalOfferedYears) && renewalOfferedYears > 0;
   const { projection: renewalProjection, clearProjection } = useRenewalProjection(
     player.id,
-    renewalOfferedWage,
+    renewalBaseWage ?? 0,
     showRenewalModal && isRenewalWageValid,
   );
   const renewalViolatesSoftCap =
@@ -103,13 +111,16 @@ export function useContractRenewalFlow({
   const renewalStatusClassName = getRenewalStatusClassName(negotiation.status);
 
   function openRenewalModal(): void {
-    setRenewalWage(String(player.wage));
+    if (player.wage == null) return;
+    const prefill = prefillMoney(player.wage, formatWholeMoneyInput);
+    setRenewalWage(prefill.text);
+    setRenewalPrefill(prefill);
     setRenewalLength("2");
     setRenewalSubmitting(false);
     reset();
     clearProjection();
 
-    if (hasActiveManagerRenewalBlock(player, gameState.clock.current_date)) {
+    if (player.renewal_talks_blocked) {
       patch({ sessionStatus: "blocked", isTerminal: true });
     }
 
@@ -125,7 +136,7 @@ export function useContractRenewalFlow({
   }
 
   async function handleRenewalSubmit(): Promise<void> {
-    if (renewalSubmitDisabled) {
+    if (renewalSubmitDisabled || renewalBaseWage === null) {
       return;
     }
 
@@ -135,7 +146,7 @@ export function useContractRenewalFlow({
     try {
       const result = await invokeForCareer<RenewalResponseData>("propose_renewal", {
         playerId: player.id,
-        weeklyWage: renewalOfferedWage,
+        weeklyWage: renewalBaseWage,
         contractYears: renewalOfferedYears,
       });
 
@@ -152,7 +163,9 @@ export function useContractRenewalFlow({
 
       if (result.outcome === "counter_offer") {
         if (result.suggested_wage !== null) {
-          setRenewalWage(String(result.suggested_wage));
+          const prefill = prefillMoney(result.suggested_wage, formatWholeMoneyInput);
+          setRenewalWage(prefill.text);
+          setRenewalPrefill(prefill);
         }
 
         if (result.suggested_years !== null) {

@@ -133,6 +133,11 @@ describe("TacticsTab rename", { timeout: TACTICS_TAB_CASE_TIMEOUT_MS }, () => {
     fireEvent.click(screen.getByRole("button", { name: "Choose tactic" }));
     fireEvent.click(screen.getByRole("option", { name: /High Press/ }));
     await waitFor(() => expect(commandsCalled()).toContain("apply_tactic_preset"));
+    // The command being called is not the apply finishing: the bar stays busy (and its actions
+    // button disabled) until the answer lands, which under CI load can be well after the call.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Tactic actions" })).not.toBeDisabled(),
+    );
 
     openActionsMenu();
 

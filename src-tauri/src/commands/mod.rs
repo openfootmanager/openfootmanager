@@ -1,3 +1,6 @@
+pub mod board_preview;
+pub mod channel_save_copy;
+pub mod channel_save_delete;
 pub mod club;
 pub mod contracts;
 pub mod custom_tactics;
@@ -8,6 +11,8 @@ pub mod live_match;
 pub mod messages;
 pub mod package_csv;
 pub mod package_editor;
+pub mod package_names;
+pub mod package_preview;
 pub mod portraits;
 pub mod position;
 pub mod profiles;
@@ -19,7 +24,6 @@ pub mod settings;
 pub mod sim_lab;
 pub mod slices;
 pub mod squad;
-pub mod stable_save_copy;
 pub mod staff;
 pub mod stats;
 pub mod time;
@@ -29,6 +33,7 @@ pub mod util;
 pub mod world;
 pub mod world_library;
 
+pub use board_preview::*;
 pub use club::*;
 pub use contracts::*;
 pub use custom_tactics::*;
@@ -43,6 +48,8 @@ pub use package_editor::{
     extract_ofm_for_editing, read_file_as_data_url, read_package_project, save_package_project,
     validate_package_project,
 };
+pub use package_names::{default_archive_name, suggest_package_id};
+pub use package_preview::preview_participant_count;
 pub use portraits::*;
 pub use position::*;
 pub use profiles::*;

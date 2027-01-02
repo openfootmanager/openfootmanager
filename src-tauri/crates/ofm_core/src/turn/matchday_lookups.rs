@@ -2,7 +2,8 @@
 //!
 //! A world holds tens of thousands of players and fixtures; the questions a match asks of them —
 //! who are this club's players, does it play again soon — were each a pass over all of them,
-//! several times per match. A competition-day reads the answers off this instead.
+//! several times per match. The day's sweep reads the answers off this instead, for every
+//! competition it plays.
 
 use std::collections::{HashMap, HashSet};
 
@@ -12,15 +13,35 @@ pub(crate) struct MatchdayLookups {
     clubs_with_a_match_soon: HashSet<String>,
     club_positions: HashMap<String, Vec<usize>>,
     fixtures_counted: usize,
+    squads: SquadsAtKickOff,
+}
+
+/// What kick-off may do to the two clubs before it picks their sides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SquadsAtKickOff {
+    /// A club below the squad floor calls up its academy or signs a free agent, and the user's saved
+    /// eleven loses the academy players who cannot start.
+    MadeReady,
+    /// Nothing: whoever the club has plays.
+    AsTheyStand,
 }
 
 impl MatchdayLookups {
     pub(crate) fn of(game: &Game) -> Self {
+        Self::with_squads(game, SquadsAtKickOff::MadeReady)
+    }
+
+    pub(crate) fn with_squads(game: &Game, squads: SquadsAtKickOff) -> Self {
         Self {
             clubs_with_a_match_soon: super::squad::clubs_with_a_match_soon(game),
             club_positions: crate::match_day_eligibility::positions_by_club(&game.players),
             fixtures_counted: fixtures_in_play(game),
+            squads,
         }
+    }
+
+    pub(crate) fn squads_at_kick_off(&self) -> SquadsAtKickOff {
+        self.squads
     }
 
     /// Whether the club plays again within the congestion window.
@@ -57,7 +78,8 @@ impl MatchdayLookups {
     }
 }
 
-/// How many fixtures the world holds, which a match that adds some changes.
+/// How many fixtures the world holds, which a match that adds some changes. The competition being
+/// played is in the legacy slot and not in the list, so both are counted.
 fn fixtures_in_play(game: &Game) -> usize {
     game.competitions
         .iter()

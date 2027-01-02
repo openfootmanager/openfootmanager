@@ -2,7 +2,12 @@ import { useTranslation } from "react-i18next";
 import { AlertTriangle } from "lucide-react";
 
 import type { GamePlayerData, TeamData, TransferOfferData } from "../../store/gameStore";
-import { formatDateFull, formatExactMoney, getTeamName } from "../../lib/helpers";
+import {
+  formatDateFull,
+  formatExactMoney,
+  formatMarketValue,
+  getTeamName,
+} from "../../lib/helpers";
 import type {
   TransferBidProjectionData,
   TransferNegotiationResponseData,
@@ -14,7 +19,8 @@ import { Dialog } from "../ui";
 import { naturalPositionOf } from "../../lib/positions";
 import TransferNegotiationHistory from "./TransferNegotiationHistory";
 import TransferBidImpactPanel from "./TransferBidImpactPanel";
-import { stepMillionsInput } from "./TransfersTab.helpers";
+import { parseMillionsInput, stepMillionsInput } from "./TransfersTab.helpers";
+import { displayCurrencySymbol, formatDisplayMoney } from "../../lib/valueFormatting";
 import { playerHasPendingRegistration } from "./TransfersTab.model";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 
@@ -68,6 +74,7 @@ export function TransferBidForm({
   onClose,
 }: TransferBidFormProps) {
   const { t, i18n } = useTranslation();
+  const typedBidFee = parseMillionsInput(bidAmount);
   const titleId = `transfer-bid-modal-title-${bidTarget.id}`;
   // A player with an agreed deal awaiting registration is off the market — the
   // engine refuses a new bid. Surface it here so reaching this form from a
@@ -91,9 +98,13 @@ export function TransferBidForm({
               {bidTarget.full_name}
             </p>
             <p className="text-xs text-gray-400">
-              {getTeamName(teams, bidTarget.team_id)} •{" "}
+              {getTeamName(teams, bidTarget.team_id, t)} •{" "}
               {t("transfers.playerValue", {
-                value: formatExactMoney(bidTarget.market_value),
+                value: formatMarketValue(
+                  bidTarget.market_value,
+                  bidTarget.market_value_to,
+                  formatExactMoney,
+                ),
               })}
             </p>
           </div>
@@ -135,7 +146,7 @@ export function TransferBidForm({
             htmlFor="bid-amount"
             className="text-xs font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1 block"
           >
-            {t("transfers.bidAmount")}
+            {t("transfers.bidAmount", { symbol: displayCurrencySymbol() })}
           </label>
           <input
             id="bid-amount"
@@ -151,11 +162,11 @@ export function TransferBidForm({
               onBidAmountChange(stepMillionsInput(bidAmount, event.key === "ArrowUp" ? 1 : -1));
             }}
             aria-describedby={bidFee !== null && bidFee > 0 ? "bid-amount-exact" : undefined}
-            className="w-full px-3 py-2 rounded-lg bg-sunken border border-line text-body text-fg mb-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+            className="w-full px-3 py-2 rounded-lg bg-sunken border border-line text-body text-fg mb-1 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
           />
-          {bidFee !== null && bidFee > 0 ? (
+          {bidFee !== null && bidFee > 0 && typedBidFee !== null ? (
             <p id="bid-amount-exact" className="text-caption text-fg-muted mb-3">
-              {t("transfers.bidAmountExact", { amount: formatExactMoney(bidFee) })}
+              {t("transfers.bidAmountExact", { amount: formatDisplayMoney(typedBidFee) })}
             </p>
           ) : (
             <div className="mb-2" />
@@ -176,7 +187,7 @@ export function TransferBidForm({
       <TransferNegotiationHistory offer={activeBidOffer} mode="outgoing" />
       {bidResult ? (
         <div
-          className={`text-xs font-heading font-bold uppercase tracking-wider mb-3 ${bidResult === "accepted" ? "text-green-500" : bidResult === "rejected" ? "text-red-600 dark:text-red-300" : "text-amber-500"}`}
+          className={`text-xs font-heading font-bold uppercase tracking-wider mb-3 ${bidResult === "accepted" ? "text-positive" : bidResult === "rejected" ? "text-red-600 dark:text-red-300" : "text-amber-500"}`}
         >
           {bidResult === "accepted"
             ? t("transfers.bidAccepted")

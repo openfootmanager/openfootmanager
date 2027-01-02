@@ -1,49 +1,22 @@
+import { choiceContrast } from "../ui/contrast";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import type { GameStateData } from "../../store/gameStore";
+import type { MatchOutcome } from "../../store/generated/MatchOutcome";
 import type { MatchSnapshot } from "./types";
-import { Badge, ThemeToggle } from "../ui";
+import { Badge, Button, ThemeToggle } from "../ui";
 import { ChevronRight, Mic, MessageSquare } from "lucide-react";
-import { invokeForCareer } from "../../services/careerInvoke";
+import { usePressConference, type PressQuestion, type PressResponse } from "./usePressConference";
 
 interface PressConferenceProps {
   snapshot: MatchSnapshot;
   gameState: GameStateData;
   userSide: "Home" | "Away";
+  /** What the match came to for the user's club. */
+  userResult: MatchOutcome | null;
   onFinish: () => void;
   onGameUpdate?: (game: GameStateData) => void;
-}
-
-interface PressQuestion {
-  id: string;
-  journalist: string;
-  outlet: string;
-  question: string;
-  responses: PressResponse[];
-}
-
-interface PressResponse {
-  id: string;
-  tone: string;
-  text: string;
-  textKey: string;
-  textParams?: Record<string, string>;
-}
-
-interface AnswerPayload {
-  question_id: string;
-  response_id: string;
-  response_tone: string;
-  response_text: string;
-  response_text_key: string;
-  response_text_params?: Record<string, string>;
-  question_text: string;
-  player_id?: string;
-}
-
-interface PlayerFocusQuestion extends PressQuestion {
-  playerId?: string;
 }
 
 function response(
@@ -71,17 +44,19 @@ function response(
 function generateQuestions(
   snapshot: MatchSnapshot,
   userSide: "Home" | "Away",
+  userResult: MatchOutcome | null,
   _gameState: GameStateData,
   t: TFunction,
-): PlayerFocusQuestion[] {
+): PressQuestion[] {
   const userScore = userSide === "Home" ? snapshot.home_score : snapshot.away_score;
   const oppScore = userSide === "Home" ? snapshot.away_score : snapshot.home_score;
   const oppName = userSide === "Home" ? snapshot.away_team.name : snapshot.home_team.name;
   const userTeam = userSide === "Home" ? snapshot.home_team : snapshot.away_team;
-  const isWin = userScore > oppScore;
-  const isLoss = userScore < oppScore;
+  const isWin = userResult === "win";
+  const isLoss = userResult === "loss";
+  const wentToPenalties = Boolean(snapshot.penalty_shootout);
 
-  const questions: PlayerFocusQuestion[] = [];
+  const questions: PressQuestion[] = [];
 
   // 1. Result question
   questions.push({
@@ -89,13 +64,13 @@ function generateQuestions(
     journalist: "David Thomson",
     outlet: "Sports Daily",
     question: isWin
-      ? t("match.press.result.questions.win", { userScore, oppScore, oppName })
+      ? wentToPenalties
+        ? t("match.press.result.questions.winOnPenalties", { userScore, oppScore, oppName })
+        : t("match.press.result.questions.win", { userScore, oppScore, oppName })
       : isLoss
-        ? t("match.press.result.questions.loss", {
-            userScore,
-            oppScore,
-            oppName,
-          })
+        ? wentToPenalties
+          ? t("match.press.result.questions.lossOnPenalties", { userScore, oppScore, oppName })
+          : t("match.press.result.questions.loss", { userScore, oppScore, oppName })
         : t("match.press.result.questions.draw", {
             userScore,
             oppScore,
@@ -132,7 +107,7 @@ function generateQuestions(
       ? userTeam.players.find((p) => p.id === goalEvents[0].player_id)
       : userTeam.players[Math.floor(Math.random() * Math.min(userTeam.players.length, 5))];
   if (focusPlayer) {
-    const scored = goalEvents.some((e) => e.player_id === focusPlayer!.id);
+    const scored = goalEvents.some((e) => e.player_id === focusPlayer.id);
     const playerName = focusPlayer.name;
     questions.push({
       id: "player_focus",
@@ -168,7 +143,7 @@ function generateQuestions(
   });
 
   // 4. Fan/atmosphere question (contextual)
-  const fanQuestions: PlayerFocusQuestion[] = [
+  const fanQuestions: PressQuestion[] = [
     {
       id: "fans",
       journalist: "James O'Brien",
@@ -219,68 +194,25 @@ export default function PressConference({
   snapshot,
   gameState,
   userSide,
+  userResult,
   onFinish,
   onGameUpdate,
 }: PressConferenceProps) {
   const { t } = useTranslation();
-  const [questions] = useState(() => generateQuestions(snapshot, userSide, gameState, t));
-  const [currentIdx, setCurrentIdx] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [submitting, setSubmitting] = useState(false);
-
-  const currentQ = questions[currentIdx];
-  const isLastQuestion = currentIdx === questions.length - 1;
-  const hasAnswered = currentQ ? !!answers[currentQ.id] : false;
-
-  const handleAnswer = (responseId: string) => {
-    if (!currentQ) return;
-    setAnswers((prev) => ({ ...prev, [currentQ.id]: responseId }));
-  };
-
-  const submitToBackend = async () => {
-    setSubmitting(true);
-    try {
-      const payloads: AnswerPayload[] = questions
-        .map((q) => {
-          const rid = answers[q.id];
-          const resp = q.responses.find((r) => r.id === rid);
-          return {
-            question_id: q.id,
-            response_id: rid || "",
-            response_tone: resp?.tone || "",
-            response_text: resp?.text || "",
-            response_text_key: resp?.textKey || "",
-            response_text_params: resp?.textParams,
-            question_text: q.question,
-            player_id: (q as PlayerFocusQuestion).playerId || "",
-          };
-        })
-        .filter((p) => p.response_id);
-
-      const result = await invokeForCareer<{
-        game: GameStateData;
-        morale_delta: number;
-      }>("submit_press_conference", {
-        answers: payloads,
-      });
-      if (result.game && onGameUpdate) {
-        onGameUpdate(result.game);
-      }
-    } catch (err) {
-      console.error("Failed to submit press conference:", err);
-    } finally {
-      setSubmitting(false);
-      onFinish();
-    }
-  };
-
-  const handleNext = () => {
-    if (isLastQuestion) {
-      submitToBackend();
-    } else {
-      setCurrentIdx((prev) => prev + 1);
-    }
-  };
+  const [questions] = useState(() =>
+    generateQuestions(snapshot, userSide, userResult, gameState, t),
+  );
+  const {
+    currentIdx,
+    currentQ,
+    isLastQuestion,
+    hasAnswered,
+    answers,
+    error,
+    submitting,
+    handleAnswer,
+    handleNext,
+  } = usePressConference(questions, onFinish, onGameUpdate);
 
   const userTeamName = userSide === "Home" ? snapshot.home_team.name : snapshot.away_team.name;
 
@@ -320,6 +252,11 @@ export default function PressConference({
       <div className="flex-1 flex items-center justify-center p-6">
         {currentQ && (
           <div className="max-w-2xl w-full">
+            {error && (
+              <p role="alert" className="mb-4 rounded-lg bg-danger-tint p-3 text-body text-danger">
+                {error}
+              </p>
+            )}
             {/* Journalist */}
             <div className="flex items-start gap-4 mb-8">
               <div className="w-12 h-12 rounded-full bg-gray-200 dark:bg-navy-700 flex items-center justify-center flex-shrink-0 transition-colors duration-300">
@@ -348,9 +285,10 @@ export default function PressConference({
                   <button
                     type="button"
                     key={r.id}
+                    aria-pressed={isSelected}
                     onClick={() => handleAnswer(r.id)}
                     disabled={hasAnswered}
-                    className={`p-4 rounded-xl text-left transition-all ${
+                    className={`${choiceContrast(isSelected)} p-4 rounded-xl text-left transition-all ${
                       isSelected
                         ? "bg-primary-500/20 ring-2 ring-primary-500/50"
                         : hasAnswered
@@ -376,18 +314,18 @@ export default function PressConference({
             {/* Next button */}
             {hasAnswered && (
               <div className="flex justify-end mt-6 ml-16">
-                <button
+                <Button
                   type="button"
                   onClick={handleNext}
-                  className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 rounded-xl font-heading font-bold uppercase tracking-wider text-sm text-white shadow-lg shadow-primary-500/20 transition-all"
+                  disabled={submitting}
+                  iconRight={<ChevronRight />}
                 >
                   {submitting
                     ? t("match.submitting")
                     : isLastQuestion
                       ? t("match.leaveConference")
                       : t("match.nextQuestion")}
-                  <ChevronRight className="w-4 h-4" />
-                </button>
+                </Button>
               </div>
             )}
           </div>
@@ -397,13 +335,9 @@ export default function PressConference({
       {/* Skip button */}
       <footer className="bg-white dark:bg-navy-800 border-t border-gray-200 dark:border-navy-700 px-6 py-3 transition-colors duration-300">
         <div className="max-w-3xl mx-auto flex justify-end">
-          <button
-            type="button"
-            onClick={onFinish}
-            className="text-xs font-heading uppercase tracking-wider text-gray-600 hover:text-gray-800 dark:text-gray-500 dark:hover:text-gray-300 transition-colors"
-          >
+          <Button type="button" onClick={onFinish} disabled={submitting} variant="ghost" size="sm">
             {t("match.skipConference")}
-          </button>
+          </Button>
         </div>
       </footer>
     </div>

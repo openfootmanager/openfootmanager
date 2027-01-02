@@ -601,7 +601,8 @@ pub struct MatchConfig {
     pub penalty_probability: f64,
     /// Minutes of stoppage time per half (0 = none).
     pub stoppage_time_max: u8,
-    /// Probability of an injury per foul event.
+    /// Probability of an injury per foul event, for a player whose `injury_risk` is 1.0. Anybody on
+    /// the pitch may be the one hurt (`shared::hurt_in_a_foul`).
     pub injury_probability: f64,
 }
 
@@ -609,14 +610,11 @@ impl Default for MatchConfig {
     fn default() -> Self {
         Self {
             home_advantage: 1.08,
-            // Calibrated (#1132): a shot finds the target as often as the Premier League's
-            // 45% of unblocked shots (premierleague.com/news/4027257), and the share of those
-            // scored is set so a season of the shipped world lands in #1001's goals band
-            // (`engine/tests/shot_rate_tests.rs`). Set again after #1139's world (0.28 gave 3.1
-            // goals a game and home clean sheets under the band); below 0.25 away clean sheets
-            // leave theirs. Measure again when the world's quality moves (#1078, the academy).
+            // The Premier League counts accuracy on unblocked shots (#1132).
             shot_accuracy_base: 0.245,
-            goal_conversion_base: 0.25,
+            // With first keepers in their prime, both pairs of seeds averaged about three
+            // goals a match at the start and at least 2.54 over twenty seasons (#1739).
+            goal_conversion_base: 0.30,
             fatigue_per_minute: 0.20,
             foul_probability: 0.40,
             // Calibrated against CIES Football Observatory Monthly Report n°57 (Big Five: 3.39 to
@@ -712,5 +710,17 @@ impl Zone {
     /// Is this zone the attacking box for the given side?
     pub fn is_box_for(self, attacking_side: Side) -> bool {
         self == Zone::attacking_box(attacking_side)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MatchConfig;
+
+    /// Given a match without overrides, When a shot is on target,
+    /// Then its chance to beat the keeper starts at thirty percent.
+    #[test]
+    fn the_base_chance_to_beat_the_keeper_is_thirty_percent() {
+        assert_eq!(MatchConfig::default().goal_conversion_base, 0.30);
     }
 }

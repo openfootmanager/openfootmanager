@@ -1,4 +1,4 @@
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::league::{
     CompetitionScope, CompetitionType, Fixture, FixtureCompetition, FixtureStatus,
     KnockoutRoundState, League, StandingEntry,
@@ -22,10 +22,14 @@ use std::collections::HashMap;
 mod determinism;
 #[path = "turn_tests/fixtures.rs"]
 mod fixtures;
+#[path = "turn_tests/kick_off_expectation.rs"]
+mod kick_off_expectation;
 #[path = "turn_tests/live_match_day.rs"]
 mod live_match_day;
 #[path = "turn_tests/match_injuries.rs"]
 mod match_injuries;
+#[path = "turn_tests/own_forfeit.rs"]
+mod own_forfeit;
 #[path = "turn_tests/post_match_reactions.rs"]
 mod post_match_reactions;
 #[path = "turn_tests/squad_floor.rs"]
@@ -34,6 +38,8 @@ mod squad_floor;
 mod training_ground;
 #[path = "turn_tests/training_injuries.rs"]
 mod training_injuries;
+#[path = "turn_tests/unfollowed.rs"]
+mod unfollowed;
 #[path = "turn_tests/unwatched.rs"]
 mod unwatched;
 #[path = "turn_tests/user_matchday.rs"]
@@ -47,7 +53,7 @@ fn process_day_simulates_due_national_team_fixture() {
 
     // No club match today (the helper shifts the club fixture to 2025-06-16).
     let mut game = make_game_without_match_today();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
 
     let home_squad: Vec<String> = vec!["t1_fwd0".into(), "t1_mid0".into(), "t1_def0".into()];
     let away_squad: Vec<String> = vec!["t2_fwd0".into(), "t2_mid0".into()];
@@ -86,7 +92,7 @@ fn process_day_routes_world_cup_fixtures_to_the_national_team_engine() {
     use domain::national_team::NationalTeam;
 
     let mut game = make_game_without_match_today();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
 
     let mut england = NationalTeam::new("nt-eng".into(), "England".into(), "ENG".into(), None);
     england.squad_player_ids = vec!["t1_fwd0".into(), "t1_mid0".into()];
@@ -145,8 +151,13 @@ fn process_day_routes_world_cup_fixtures_to_the_national_team_engine() {
     );
 }
 
+/// Given an AI manager already warned, whose board has fallen to 5 (league results move it match
+///       by match, #1509; the day's turn no longer rebuilds it from form)
+/// When a day with no match is processed
+/// Then he is sacked: the club has no manager, the news reports the change, and the user keeps
+///      his job
 #[test]
-fn process_day_fires_ai_manager_after_heavy_losing_run() {
+fn process_day_fires_an_ai_manager_whose_board_has_run_out_of_patience() {
     let mut game = make_game_without_match_today();
 
     game.teams
@@ -154,16 +165,6 @@ fn process_day_fires_ai_manager_after_heavy_losing_run() {
         .find(|team| team.id == "team2")
         .unwrap()
         .manager_id = Some("mgr2".to_string());
-    game.teams
-        .iter_mut()
-        .find(|team| team.id == "team2")
-        .unwrap()
-        .form = vec![
-        "L".to_string(),
-        "L".to_string(),
-        "L".to_string(),
-        "L".to_string(),
-    ];
 
     let mut ai_manager = Manager::new(
         "mgr2".to_string(),
@@ -173,6 +174,7 @@ fn process_day_fires_ai_manager_after_heavy_losing_run() {
         "Italy".to_string(),
     );
     ai_manager.hire("team2".to_string());
+    ai_manager.satisfaction = 5;
     ai_manager.warning_stage = 1;
     game.managers.push(ai_manager);
 
@@ -185,6 +187,38 @@ fn process_day_fires_ai_manager_after_heavy_losing_run() {
             && article.team_ids.contains(&"team2".to_string())
     }));
     assert_eq!(game.manager.team_id.as_deref(), Some("team1"));
+}
+
+/// Given an AI manager on a final warning, the board at 5, three league matches into a stint
+/// When a day with no match is processed
+/// Then the manager keeps the job: no manager is dismissed in a stint's first ten league matches
+#[test]
+fn process_day_keeps_an_ai_manager_in_a_stints_first_ten_league_matches() {
+    let mut game = make_game_without_match_today();
+    let mut ai_manager = Manager::new(
+        "mgr2".to_string(),
+        "Marco".to_string(),
+        "Rossi".to_string(),
+        "1978-03-12".to_string(),
+        "Italy".to_string(),
+    );
+    ai_manager.hire("team2".to_string());
+    ai_manager.satisfaction = 5;
+    ai_manager.warning_stage = 2;
+    game.managers.push(ai_manager);
+    open_stint(&mut game, 2, "mgr2", "team2");
+    let stint = game
+        .board
+        .stints
+        .iter_mut()
+        .find(|stint| stint.manager_id == "mgr2")
+        .unwrap();
+    stint.league_matches_judged = Some(3);
+
+    turn::process_day(&mut game);
+
+    let rival_team = game.teams.iter().find(|team| team.id == "team2").unwrap();
+    assert_eq!(rival_team.manager_id.as_deref(), Some("mgr2"));
 }
 
 #[test]
@@ -290,10 +324,10 @@ fn process_day_replaces_a_long_serving_interim_from_the_unemployed_market() {
 #[test]
 fn process_day_advances_clock() {
     let mut game = make_game_with_match();
-    let before = game.clock.current_date;
+    let before = game.clock.now();
     turn::process_day(&mut game);
     assert_eq!(
-        (game.clock.current_date - before).num_days(),
+        game.clock.now().whole_days_since(before),
         1,
         "Clock should advance by 1 day"
     );
@@ -331,10 +365,7 @@ fn process_day_no_match_runs_training() {
     turn::process_day(&mut game);
 
     // Training may or may not affect condition depending on schedule, but clock advances
-    assert_eq!(
-        game.clock.current_date.format("%Y-%m-%d").to_string(),
-        "2025-06-16"
-    );
+    assert_eq!(game.clock.today().to_iso(), "2025-06-16");
 }
 
 #[test]
@@ -342,10 +373,7 @@ fn process_day_no_league_no_crash() {
     let mut game = make_game_with_match();
     game.league = None;
     turn::process_day(&mut game);
-    assert_eq!(
-        game.clock.current_date.format("%Y-%m-%d").to_string(),
-        "2025-06-16"
-    );
+    assert_eq!(game.clock.today().to_iso(), "2025-06-16");
 }
 
 #[test]
@@ -429,9 +457,9 @@ fn process_day_releases_players_with_expired_contracts() {
 #[test]
 fn finish_live_match_day_advances_clock() {
     let mut game = make_game_with_match();
-    let before = game.clock.current_date;
+    let before = game.clock.now();
     turn::finish_live_match_day(&mut game);
-    assert_eq!((game.clock.current_date - before).num_days(), 1);
+    assert_eq!(game.clock.now().whole_days_since(before), 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -441,7 +469,7 @@ fn finish_live_match_day_advances_clock() {
 #[test]
 fn simulate_other_matches_processes_all() {
     let mut game = make_game_with_match();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     turn::simulate_other_matches(&mut game, &today, None);
 
     let fixture = &game.league.as_ref().unwrap().fixtures[0];
@@ -451,7 +479,7 @@ fn simulate_other_matches_processes_all() {
 #[test]
 fn simulate_other_matches_skips_fixture() {
     let mut game = make_game_with_match();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     // Skip the only fixture
     turn::simulate_other_matches(&mut game, &today, Some(0));
 
@@ -571,6 +599,42 @@ fn apply_match_report_updates_player_stats() {
     assert!(scorer.stats.avg_rating > 0.0);
 }
 
+/// Given a league match in which a forward scores twice, its report already applied
+/// When the same report is applied to that fixture a second time
+/// Then nothing counts twice: the forward keeps one appearance and two goals, each club's form
+///      keeps one result, and the table one match each
+#[test]
+fn a_match_report_applied_twice_counts_once() {
+    let mut game = make_game_with_match();
+    let report = report_with_scorer(2, 0, "t1_fwd0", Side::Home);
+    turn::apply_match_report(&mut game, 0, "team1", "team2", &report);
+    let form_lengths = |game: &Game| -> Vec<usize> {
+        ["team1", "team2"]
+            .iter()
+            .map(|club| {
+                game.teams
+                    .iter()
+                    .find(|team| team.id == *club)
+                    .unwrap()
+                    .form
+                    .len()
+            })
+            .collect()
+    };
+    let form_after_one = form_lengths(&game);
+
+    turn::apply_match_report(&mut game, 0, "team1", "team2", &report);
+
+    let scorer = game.players.iter().find(|p| p.id == "t1_fwd0").unwrap();
+    assert_eq!((scorer.stats.appearances, scorer.stats.goals), (1, 2));
+    assert_eq!(form_lengths(&game), form_after_one);
+    let standings = &game.league.as_ref().unwrap().standings;
+    for club in ["team1", "team2"] {
+        let row = standings.iter().find(|row| row.team_id == club).unwrap();
+        assert_eq!(row.played, 1, "{club} played once");
+    }
+}
+
 /// team1's fixture, played as `competition`, with t1_fwd0 scoring twice in a 2-0.
 fn scorer_after(competition: FixtureCompetition) -> domain::player::PlayerSeasonStats {
     let mut game = make_game_with_match();
@@ -625,7 +689,8 @@ fn a_cup_tie_is_not_part_of_a_players_league_season() {
 
 /// Given a league match in which a forward scores twice,
 /// When the report is applied,
-/// Then it is part of both his season and his league season, rating included.
+/// Then it is part of both his season and his league season, rating included, and only the league
+/// season names the club he played it for.
 #[test]
 fn a_league_match_is_part_of_a_players_season_and_league_season() {
     let mut game = make_game_with_match();
@@ -641,7 +706,12 @@ fn a_league_match_is_part_of_a_players_season_and_league_season() {
     let scorer = game.players.iter().find(|p| p.id == "t1_fwd0").unwrap();
     let league_stats = &scorer.league_stats_by_competition["league1"];
     assert_eq!((league_stats.appearances, league_stats.goals), (1, 2));
-    assert_eq!(*league_stats, scorer.stats);
+    assert_eq!(league_stats.last_club_id.as_deref(), Some("team1"));
+    let without_the_club = domain::player::PlayerSeasonStats {
+        last_club_id: None,
+        ..league_stats.clone()
+    };
+    assert_eq!(without_the_club, scorer.stats);
 }
 
 /// Given a cup tie in which a forward scores twice,
@@ -990,6 +1060,7 @@ fn apply_match_report_form_caps_at_5() {
 #[test]
 fn apply_match_report_board_satisfaction_increases_on_win() {
     let mut game = make_game_with_match();
+    open_stint(&mut game, 1, "mgr1", "team1");
     game.manager.satisfaction = 50;
     let report = empty_report(3, 0);
     turn::apply_match_report(&mut game, 0, "team1", "team2", &report);
@@ -1002,6 +1073,7 @@ fn apply_match_report_board_satisfaction_increases_on_win() {
 #[test]
 fn apply_match_report_board_satisfaction_decreases_on_loss() {
     let mut game = make_game_with_match();
+    open_stint(&mut game, 1, "mgr1", "team1");
     game.manager.satisfaction = 50;
     let report = empty_report(0, 3);
     turn::apply_match_report(&mut game, 0, "team1", "team2", &report);
@@ -1494,14 +1566,14 @@ fn injury_with_zero_days_is_cleared() {
 // Pre-match message tests
 // ---------------------------------------------------------------------------
 
+fn move_first_match_three_days_ahead(game: &mut Game) {
+    game.league.as_mut().unwrap().fixtures[0].date = game.clock.today().add_days(3).to_iso();
+}
+
 #[test]
 fn pre_match_message_generated_3_days_before() {
     let mut game = make_game_with_match();
-    // Set fixture 3 days in the future
-    let future = (game.clock.current_date + chrono::Duration::days(3))
-        .format("%Y-%m-%d")
-        .to_string();
-    game.league.as_mut().unwrap().fixtures[0].date = future;
+    move_first_match_three_days_ahead(&mut game);
 
     turn::process_day(&mut game);
 
@@ -1512,10 +1584,7 @@ fn pre_match_message_generated_3_days_before() {
 #[test]
 fn pre_match_message_not_duplicated() {
     let mut game = make_game_with_match();
-    let future = (game.clock.current_date + chrono::Duration::days(3))
-        .format("%Y-%m-%d")
-        .to_string();
-    game.league.as_mut().unwrap().fixtures[0].date = future.clone();
+    move_first_match_three_days_ahead(&mut game);
 
     turn::process_day(&mut game);
     let count = game
@@ -1526,10 +1595,7 @@ fn pre_match_message_not_duplicated() {
 
     // Process another day — pre-match should not duplicate
     // Need to keep fixture 3 days ahead of new clock
-    let future2 = (game.clock.current_date + chrono::Duration::days(3))
-        .format("%Y-%m-%d")
-        .to_string();
-    game.league.as_mut().unwrap().fixtures[0].date = future2;
+    move_first_match_three_days_ahead(&mut game);
     turn::process_day(&mut game);
 
     let count2 = game
@@ -1548,17 +1614,18 @@ fn pre_match_message_not_duplicated() {
 #[test]
 fn apply_match_report_satisfaction_clamps() {
     let mut game = make_game_with_match();
-    game.manager.satisfaction = 2;
-    let report = empty_report(0, 5); // Loss = -3
+    open_stint(&mut game, 1, "mgr1", "team1");
+    game.manager.satisfaction = 1;
+    let report = empty_report(0, 5); // a home defeat: -2
     turn::apply_match_report(&mut game, 0, "team1", "team2", &report);
-    assert!(game.manager.satisfaction <= 2); // clamped to 0 min
+    assert_eq!(game.manager.satisfaction, 0);
 
     game.league.as_mut().unwrap().fixtures[0].status = FixtureStatus::Scheduled;
     game.league.as_mut().unwrap().fixtures[0].result = None;
     game.manager.satisfaction = 99;
-    let report = empty_report(5, 0); // Win = +2
+    let report = empty_report(5, 0); // a home win: +2
     turn::apply_match_report(&mut game, 0, "team1", "team2", &report);
-    assert!(game.manager.satisfaction <= 100);
+    assert_eq!(game.manager.satisfaction, 100);
 }
 
 #[test]
@@ -1636,10 +1703,7 @@ fn process_day_full_integration() {
     assert!(!game.news.is_empty());
 
     // Clock advanced
-    assert_eq!(
-        game.clock.current_date.format("%Y-%m-%d").to_string(),
-        "2025-06-16"
-    );
+    assert_eq!(game.clock.today().to_iso(), "2025-06-16");
 
     // Satisfaction/approval may have changed (user team played)
     // Just verify they're in valid range
@@ -1968,6 +2032,8 @@ fn build_round_summary_detects_a_penalty_decided_upset() {
             report: None,
             home_penalties: Some(3),
             away_penalties: Some(5),
+            expected_points: None,
+            unplayed: None,
         });
         // The other match is an ordinary draw, so the shootout is the only upset.
         league.fixtures[1].result = Some(domain::league::MatchResult {
@@ -1978,6 +2044,8 @@ fn build_round_summary_detects_a_penalty_decided_upset() {
             report: None,
             home_penalties: None,
             away_penalties: None,
+            expected_points: None,
+            unplayed: None,
         });
     }
 
@@ -2049,7 +2117,7 @@ fn no_generator_dates_a_message_ahead_of_the_clock() {
     let mut game = make_game_with_match();
 
     for _ in 0..90 {
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         turn::process_day(&mut game);
         let ahead: Vec<&str> = game
             .messages
@@ -2083,7 +2151,7 @@ fn read_mail_from(id: &str, date: &str) -> domain::message::InboxMessage {
 #[test]
 fn the_first_of_the_month_archives_old_read_mail() {
     let mut game = make_game_without_match_today();
-    game.clock.current_date = Utc.with_ymd_and_hms(2025, 7, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2025, 7, 1).unwrap().noon();
     game.messages.push(read_mail_from("ancient", "2024-01-01"));
 
     turn::process_day(&mut game);
@@ -2098,7 +2166,7 @@ fn the_first_of_the_month_archives_old_read_mail() {
 #[test]
 fn another_day_of_the_month_leaves_old_mail_in_the_inbox() {
     let mut game = make_game_without_match_today();
-    game.clock.current_date = Utc.with_ymd_and_hms(2025, 7, 2, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2025, 7, 2).unwrap().noon();
     game.messages.push(read_mail_from("ancient", "2024-01-01"));
 
     turn::process_day(&mut game);

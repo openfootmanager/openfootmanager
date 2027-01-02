@@ -31,7 +31,7 @@ fn continental_fields_requalify_per_region_from_standings_and_cup_winners() {
         teams.push(make_club(id, "BR", reputation));
     }
 
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 5, 20).unwrap().noon());
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Test".to_string(),
@@ -115,7 +115,7 @@ fn default_berths_reproduce_the_inferred_continental_field() {
         teams.push(make_club(id, "ES", 900 - rank as u32 * 50));
     }
 
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 5, 20).unwrap().noon());
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Test".to_string(),
@@ -189,7 +189,7 @@ fn europe_game_with_a_renewed_cup(berth: bool) -> Game {
         .enumerate()
         .map(|(rank, id)| make_club(id, "ES", 900 - rank as u32 * 50))
         .collect();
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 5, 20).unwrap().noon());
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Test".to_string(),
@@ -392,6 +392,56 @@ fn a_cup_with_no_archived_edition_and_no_winner_sends_nobody() {
     assert!(!berth_qualified_entrants(&with_berth, europe).contains(&"es-f".to_string()));
 }
 
+/// Given a country whose league and cup have both been settled and renewed for a season that has
+///       not kicked off
+/// When a season end abroad works out the continental field
+/// Then it is that of the finished season: the top four of its final table and its cup winner.
+#[test]
+fn a_country_already_renewed_sends_the_clubs_of_the_season_it_finished() {
+    for berth in [false, true] {
+        let mut game = europe_game_with_a_renewed_cup(berth);
+        let final_table = ["es-b", "es-c", "es-d", "es-e", "es-a", "es-f"];
+        let league = &mut game.competitions[0];
+        if berth {
+            league.berths = vec![Berth {
+                target: "europe-cup".to_string(),
+                rule: BerthRule::PositionRange { from: 1, to: 4 },
+                fallback_to: None,
+            }];
+        }
+        game.edition_archive
+            .push(domain::edition_archive::CompletedEdition {
+                competition_id: "es-1".to_string(),
+                season: league.season,
+                completed_on: "2026-05-15".to_string(),
+                champion_id: "es-b".to_string(),
+                participant_ids: league.participant_ids.clone(),
+                standings: first_division("es-1", "ES", "europe", &final_table).standings,
+                groups: vec![],
+                knockout_rounds: vec![],
+                fixtures: vec![],
+            });
+        league.season += 1;
+        for row in &mut league.standings {
+            *row = StandingEntry::new(row.team_id.clone());
+        }
+        let europe = &game.competitions[2];
+
+        let mut field = if berth {
+            berth_qualified_entrants(&game, europe)
+        } else {
+            continental_qualified_entrants(&game, europe)
+        };
+
+        field.sort();
+        assert_eq!(
+            field,
+            ["es-b", "es-c", "es-d", "es-e", "es-f"],
+            "berth {berth}"
+        );
+    }
+}
+
 /// Multi-tier qualification: a club lands in only its most prestigious target,
 /// so a cup winner who'd otherwise be a Europa club via league position is
 /// promoted to the Champions Cup and dropped from Europa.
@@ -404,7 +454,7 @@ fn berths_keep_each_club_in_its_most_prestigious_continental_target() {
     {
         teams.push(make_club(id, "ES", 900 - rank as u32 * 50));
     }
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 5, 20).unwrap().noon());
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Test".to_string(),
@@ -482,7 +532,7 @@ fn a_continental_fallback_places_a_club_no_other_route_would() {
     // field would top up with es-i long before it reached es-h.
     teams[7].reputation = 10;
 
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 5, 20).unwrap().noon());
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Test".to_string(),
@@ -542,7 +592,7 @@ fn a_continental_fallback_places_a_club_no_other_route_would() {
 
 #[test]
 fn region_for_country_prefers_world_data_over_the_catalog() {
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2026, 5, 20).unwrap().noon());
     let manager = Manager::new(
         "m".to_string(),
         "Test".to_string(),
@@ -571,7 +621,7 @@ fn region_for_country_prefers_world_data_over_the_catalog() {
 fn rollover_passes_continental_qualifiers_into_the_next_season() {
     // 2027 is neither a World Cup summer nor a qualifying season, so the rollover
     // just regenerates club competitions.
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2027, 5, 20, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2027, 5, 20).unwrap().noon());
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Test".to_string(),

@@ -2,8 +2,9 @@ use ofm_core::turn::{
     NotableUpset, RoundResultSummary, RoundSummary, StandingDelta, TopScorerDelta,
 };
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 pub struct RoundSummaryDto {
     pub matchday: u32,
     pub is_complete: bool,

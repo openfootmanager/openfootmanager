@@ -20,7 +20,7 @@ mod news_params;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::OnceLock;
 
-use chrono::{Datelike, NaiveDate};
+use domain::date::Day;
 use domain::message::{ActionOption, ActionType, InboxMessage, MessageAction};
 use domain::news::NewsArticle;
 use serde_json::Value;
@@ -29,6 +29,7 @@ use serde_json::Value;
 const ENGLISH: &str = include_str!("../../../src/i18n/locales/en.json");
 
 type Params = HashMap<String, String>;
+pub(super) type ExtraTranslations = HashMap<String, Value>;
 
 /// A message as an agent reads it.
 #[derive(Debug, Clone, PartialEq)]
@@ -73,11 +74,25 @@ pub fn resolve_error(key: &str, params: &HashMap<String, String>) -> Option<Stri
     template_of(Some(key)).map(|template| interpolate(template, &resolve_params(params), false))
 }
 
-pub fn resolve_message(message: &InboxMessage) -> ResolvedMessage {
+/// What the schedule screen says a match is part of, in English: "Friendly" for a friendly, and
+/// otherwise the name of `competition`, the one that holds the fixture. A preseason friendly is
+/// held by the club's league and is no match of it.
+pub fn fixture_competition(
+    game: &ofm_core::game::Game,
+    competition: &domain::league::League,
+    fixture: &domain::league::Fixture,
+) -> String {
+    competition_name::of_fixture(game, competition, fixture)
+}
+
+pub fn resolve_message(
+    message: &InboxMessage,
+    translations: &ExtraTranslations,
+) -> ResolvedMessage {
     // A promotion or relegation names its division first, then every param value is resolved, as
     // the screen does.
     let mut named = message.i18n_params.clone();
-    competition_name::apply_message(message.subject_key.as_deref(), &mut named);
+    competition_name::apply_message(message.subject_key.as_deref(), &mut named, translations);
     let params = resolve_params(&named);
     let details = structured_details(&message.i18n_params);
     ResolvedMessage {
@@ -103,13 +118,16 @@ pub fn resolve_message(message: &InboxMessage) -> ResolvedMessage {
     }
 }
 
-pub fn resolve_article(article: &NewsArticle) -> ResolvedArticle {
+pub fn resolve_article(article: &NewsArticle, translations: &ExtraTranslations) -> ResolvedArticle {
     // The screen expands the structured params first (and a competition report names its
     // competition), then resolves every param value.
     let mut expanded = news_params::expanded_params(article);
-    competition_name::apply_article(article.body_key.as_deref(), &mut expanded);
+    competition_name::apply_article(article.body_key.as_deref(), &mut expanded, translations);
     let params = resolve_params(&expanded);
-    let details = structured_details(&article.i18n_params);
+    let mut details = structured_details(&article.i18n_params);
+    if let Some(league) = competition_name::of_season_awards(article.body_key.as_deref(), &params) {
+        details.insert("competition".to_string(), Value::from(league));
+    }
     ResolvedArticle {
         headline: resolve(article.headline_key.as_deref(), &article.headline, &params),
         body: resolve_body(article.body_key.as_deref(), &article.body, &params, false),
@@ -355,21 +373,31 @@ const MONEY_PARAMS: [&str; 13] = [
 /// A day the backend sends as `2026-08-01`, as English reads it: `1 August 2026` (day-month-year,
 /// as `getLocale` writes English).
 fn date_param(key: &str, value: &str) -> String {
-    if key != "start" && key != "end" {
+    if !["start", "end", "date"].contains(&key) {
         return value.to_string();
     }
-    let day = value.get(..10).unwrap_or(value);
-    match NaiveDate::parse_from_str(day, "%Y-%m-%d") {
-        Ok(date) if day.len() == 10 => {
-            format!(
-                "{} {} {}",
-                date.day(),
-                month_name(date.month()),
-                date.year()
-            )
-        }
-        _ => value.to_string(),
+    let day = ofm_core::slices::news::article_day(value);
+    let date = Day::parse_lenient(day)
+        .filter(|_| day.len() == 10)
+        .or_else(|| legacy_english_day(value));
+    match date {
+        Some(date) => format!(
+            "{} {} {}",
+            date.day(),
+            month_name(date.month()),
+            date.year()
+        ),
+        None => value.to_string(),
     }
+}
+
+/// The day v0.2.0's season schedule letter saved in English words, `July 31, 2026`
+/// (`readLegacyEnglishDay` in `backendI18n.legacy.ts`).
+fn legacy_english_day(text: &str) -> Option<Day> {
+    let (month, rest) = text.split_once(' ')?;
+    let (day, year) = rest.split_once(", ")?;
+    let month = (1..=12).find(|&number| month_name(number) == month)?;
+    Day::from_ymd(year.parse().ok()?, month, day.parse().ok()?)
 }
 
 fn month_name(month: u32) -> &'static str {
@@ -514,6 +542,41 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// Given a ten-byte day with a space, when shown in mail, then the written day survives.
+    #[test]
+    fn a_ten_byte_date_can_have_a_space_before_the_month() {
+        assert_eq!(
+            date_param("start", "2026- 7-01T00:15:00+03:00"),
+            "1 July 2026"
+        );
+    }
+
+    /// Given the letter about a youngster's last academy season, with its day as the backend sends it
+    /// When it is shown in mail
+    /// Then the day reads as English writes it, and the age is the one sent
+    #[test]
+    fn the_last_academy_season_letter_writes_its_day_in_words() {
+        let letter = message_from(&json!({
+            "body_key": "be.msg.lastAcademySeason.body",
+            "i18n_params": { "player": "Ada Vale", "age": "22", "date": "2027-08-03" }
+        }));
+
+        let body = resolve_message(&letter, &ExtraTranslations::new()).body;
+
+        assert!(
+            body.starts_with(
+                "Ada Vale will be 22 when this academy season ends, around 3 August 2027"
+            ),
+            "{body}"
+        );
+    }
+
+    /// Given an unpadded short date, when shown in mail, then it stays as written.
+    #[test]
+    fn a_short_date_parameter_stays_as_written() {
+        assert_eq!(date_param("end", "2026-7-1"), "2026-7-1");
+    }
+
     /// The cases `backendI18n.ts` wrote, each with the text it made of them.
     const GOLDEN: &str = include_str!("../../../src/utils/backendTextGolden.json");
 
@@ -564,6 +627,38 @@ mod tests {
         })
     }
 
+    fn awards_article(params: Value) -> NewsArticle {
+        article_from(&json!({
+            "body_key": "be.news.seasonAwards.bodyGoldenBootOnly",
+            "i18n_params": params,
+        }))
+    }
+
+    /// Given last season's awards from a generated division, when an agent reads the article,
+    /// then the details carry its league as the player reads it, not the stored template.
+    #[test]
+    fn the_season_awards_carry_their_league() {
+        let article = awards_article(json!({
+            "competition": "Division Two",
+            "competitionKey": "tournaments.competitions.secondDivision",
+            "competitionCountry": "IE",
+            "competitionSeason": "6",
+        }));
+        assert_eq!(
+            resolve_article(&article, &ExtraTranslations::new()).details["competition"],
+            "Ireland Second Division"
+        );
+    }
+
+    /// Given awards from before the league was saved, when an agent reads them, then no league is
+    /// named.
+    #[test]
+    fn old_season_awards_name_no_league() {
+        let article = awards_article(json!({ "season": "6" }));
+        let details = resolve_article(&article, &ExtraTranslations::new()).details;
+        assert!(!details.contains_key("competition"));
+    }
+
     /// Given the cases `backendI18n.ts` resolved into `backendTextGolden.json`
     /// When this module resolves each input
     /// Then the text is the same, key for key: the two resolvers do not drift apart. A mismatch
@@ -576,19 +671,23 @@ mod tests {
         let cases = golden["cases"].as_array().expect("a list of cases");
         assert!(cases.len() >= 10, "the golden file lists its cases");
 
+        let translations = ExtraTranslations::new();
         let mut mismatches = Vec::new();
         for case in cases {
             let name = case["name"].as_str().unwrap_or("?");
             let actual = match case["kind"].as_str() {
                 Some("article") => {
-                    let resolved = resolve_article(&article_from(&case["input"]));
+                    let resolved = resolve_article(&article_from(&case["input"]), &translations);
                     json!({
                         "headline": resolved.headline,
                         "body": resolved.body,
                         "source": resolved.source,
                     })
                 }
-                _ => golden_expected_of_message(&resolve_message(&message_from(&case["input"]))),
+                _ => golden_expected_of_message(&resolve_message(
+                    &message_from(&case["input"]),
+                    &translations,
+                )),
             };
             if actual != case["expected"] {
                 mismatches.push(format!(

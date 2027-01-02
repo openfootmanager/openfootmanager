@@ -76,7 +76,15 @@ const MODALS: Array<{
     render: (onEscape) => (
       <DashboardBlockerModal
         blockerModal={{
-          blockers: [{ id: "b1", severity: "warn", text: "Set a lineup", tab: "Squad" }],
+          blockers: [
+            {
+              id: "incomplete_xi",
+              severity: "warn",
+              tab: "Squad",
+              text_key: "notifications.blockers.incompleteXi",
+              text_params: { count: "9" },
+            },
+          ],
         }}
         onClose={onEscape}
         onContinueAnyway={null}

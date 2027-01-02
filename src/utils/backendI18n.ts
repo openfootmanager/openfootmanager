@@ -2,7 +2,7 @@ import i18n from "../i18n";
 import { reportIfKeyShaped } from "../i18n/missingKeys";
 import { extractErrorMessage } from "./errorText";
 import { formatExactMoney, formatPreciseCompact } from "../lib/helpers";
-import { formatDate } from "../lib/dateFormatting";
+import { formatDate, formatDateTime } from "../lib/dateFormatting";
 import { formatOrdinal } from "../lib/ordinal";
 import { countryName } from "../lib/countries";
 import { storedTeamLabel } from "../lib/team";
@@ -19,6 +19,7 @@ import type {
 import {
   inferLegacyDelegatedRenewalsParams,
   normalizeNewsParams,
+  readLegacyEnglishDay,
   resolveLegacyTakeoverContractReviewMessage,
   resolveLegacyDelegatedRenewalsMessage,
 } from "./backendI18n.legacy";
@@ -108,20 +109,60 @@ export function resolveBackendText(
  * renamed is plain text and resolves to itself, as does every save written before the key existed.
  */
 export function saveDisplayName(name: string): string {
+  const parsed = parseBackendMessage(name);
+  if (parsed.key !== undefined && SECOND_CAREER_KEYS.has(parsed.key)) {
+    return secondCareerName(parsed.key, name, parsed.params ?? {});
+  }
   return resolveBackendText(name, name);
+}
+
+/** A career copied from the other build as a second career (#583): one key per build. */
+const SECOND_CAREER_KEYS = new Set(["be.save.copiedFromNightly", "be.save.copiedFromStable"]);
+
+/**
+ * A second career's name: its name in the other build, itself perhaps a key, and when it was last
+ * played there, to the second, which tells two copies of a career apart even within one minute.
+ */
+function secondCareerName(key: string, raw: string, params: Record<string, string>): string {
+  return resolve(key, raw, {
+    name: saveDisplayName(params.name ?? ""),
+    played: formatDateTime(params.played ?? "", i18n.language, true),
+  });
 }
 
 export function resolveBackendError(error: unknown): string {
   const message = extractErrorMessage(error).trim();
   if (!message) return "";
   const parsed = parseBackendMessage(message);
+  if (parsed.key === "be.error.package.invalidEntity" && parsed.params?.suggestion) {
+    const issue = i18n.t(parsed.key, parsed.params);
+    const hint = i18n.t("be.warning.package.unknownFieldSuggestion", parsed.params);
+    return `[${parsed.params.file}] ${issue} ${hint}`;
+  }
   return resolve(parsed.key, parsed.fallback, resolveParamValues(parsed.params, "exact"));
 }
 
+/** Argument decoding can fail before a command runs. Keep those diagnostics out of player alerts. */
+export function resolveCommandError(error: unknown, fallback?: string): string {
+  const message = extractErrorMessage(error).trim();
+  if (message.startsWith("be.error.")) {
+    const translated = resolveBackendError(message);
+    if (translated !== message) return translated;
+  }
+  return fallback ?? i18n.t("errors.title");
+}
+
+const BOARD_OBJECTIVE_KEY_PREFIX = "boardObjectives.objective.";
+
 function boardObjectiveFallback(objective: BoardObjective): string {
+  if (objective.description === `${BOARD_OBJECTIVE_KEY_PREFIX}WinsMilestone`) {
+    return `Milestone: ${objective.target} league wins`;
+  }
   switch (objective.objective_type) {
     case "LeaguePosition":
       return `Finish in the top ${objective.target}`;
+    case "LeaguePoints":
+      return `Reach at least ${objective.target} league points`;
     case "Wins":
       return `Win at least ${objective.target} matches`;
     case "GoalsScored":
@@ -145,7 +186,9 @@ const MONEY_PARAM_KEYS = new Set([
   "cost",
   "fee",
   "grossRevenue",
+  "incomeSupports",
   "netIncome",
+  "previousWageBudget",
   "transferBudgetReduction",
   "wage",
   "wageBudget",
@@ -160,7 +203,7 @@ const COUNTRY_PARAM_KEYS = new Set(["country", "nationality"]);
  * to render in the player's own locale. The backend cannot do this itself —
  * a month name formatted there would be English whatever language they picked.
  */
-const DATE_PARAM_KEYS = new Set(["start", "end"]);
+const DATE_PARAM_KEYS = new Set(["start", "end", "date"]);
 
 function parseMoneyValue(value: string): { amount: number; compact: boolean } | null {
   const trimmed = value.trim();
@@ -246,7 +289,7 @@ function resolveDateParamValue(key: string, value: string): string {
 
   // `formatDate` returns its input unchanged when it cannot parse it, so a
   // param that is not actually a date passes through untouched.
-  return formatDate(value, i18n.resolvedLanguage || i18n.language || "en");
+  return formatDate(readLegacyEnglishDay(value), i18n.resolvedLanguage || i18n.language || "en");
 }
 
 /**
@@ -529,7 +572,8 @@ function normalizeReportCompetitionName(
 ): Record<string, string> | undefined {
   if (
     (article.body_key !== "be.news.matchReport.reportCompetition.body" &&
-      article.body_key !== "be.news.seasonPreview.body") ||
+      article.body_key !== "be.news.seasonPreview.body" &&
+      !article.body_key?.startsWith("be.news.seasonAwards.")) ||
     !params?.competitionKey
   ) {
     return params;
@@ -856,7 +900,11 @@ export function resolveNewsArticle(article: NewsArticle): NewsArticle {
  * Resolve a board objective description from its structured type and target.
  */
 export function resolveBoardObjective(objective: BoardObjective): BoardObjective {
-  const descriptionKey = `boardObjectives.objective.${objective.objective_type}`;
+  // The backend names the wording when one type reads two ways (a mandate's wins are a
+  // milestone, an older save's a demand); otherwise the type picks it.
+  const descriptionKey = objective.description.startsWith(BOARD_OBJECTIVE_KEY_PREFIX)
+    ? objective.description
+    : `${BOARD_OBJECTIVE_KEY_PREFIX}${objective.objective_type}`;
   const params = { target: String(objective.target) };
 
   return {

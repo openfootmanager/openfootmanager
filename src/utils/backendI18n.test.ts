@@ -578,6 +578,32 @@ describe("resolveMessage", () => {
     }
   });
 
+  // Given the board's budget message with its old budget, new budget and supported income as raw amounts
+  // When the message is resolved
+  // Then the body shows the three as money and no raw digits
+  it("writes the board's wage budget revision with its three amounts as money, not as digits", () => {
+    const result = resolveMessage(
+      makeMessage({
+        subject_key: "be.msg.wageBudgetTrimmed.subject",
+        body_key: "be.msg.wageBudgetTrimmed.body",
+        i18n_params: {
+          previousWageBudget: "200000",
+          wageBudget: "180000",
+          incomeSupports: "55580",
+        },
+      }),
+    );
+
+    expect(result.subject).toBe("Board Review — Wage Budget Revised");
+    expect(result.body).not.toContain("{{");
+    for (const raw of ["200000", "180000", "55580"]) {
+      expect(result.body).not.toContain(raw);
+    }
+    expect(result.body).toMatch(/€\s?200/);
+    expect(result.body).toMatch(/€\s?180/);
+    expect(result.body).toMatch(/€\s?55/);
+  });
+
   it("resolves all translatable fields when keys exist", () => {
     const msg = makeMessage({
       subject: "raw",
@@ -611,6 +637,62 @@ describe("resolveMessage", () => {
     expect(result.body).toBe("My Body");
     expect(result.sender).toBe("Someone");
     expect(result.sender_role).toBe("Staff");
+  });
+
+  // Given the letter about a youngster's last academy season, with the expected day and his age on it,
+  // when it is read in English, Russian or Czech, then both are in the text and the day is written the
+  // way that language writes it.
+  it.each([
+    ["en", "Ada Vale will be 22 when this academy season ends, around 3 August 2027,"],
+    ["ru", "Примерно 3 августа 2027 г. этот сезон академии закончится."],
+    ["cs", "Tato sezóna akademie končí kolem 3. srpna 2027."],
+  ])("writes the day of the last academy season letter in %s", async (language, expected) => {
+    const previousLanguage = i18n.language;
+    await i18n.changeLanguage(language);
+    try {
+      const result = resolveMessage(
+        makeMessage({
+          subject_key: "be.msg.lastAcademySeason.subject",
+          body_key: "be.msg.lastAcademySeason.body",
+          i18n_params: { player: "Ada Vale", age: "22", date: "2027-08-03" },
+        }),
+      );
+
+      expect(result.body).toContain(expected);
+      expect(result.body).toContain("22");
+      expect(result.body).not.toContain("2027-08-03");
+      expect(result.body).not.toContain("{{");
+    } finally {
+      await i18n.changeLanguage(previousLanguage);
+    }
+  });
+
+  // Given an intake message saved when the board could still turn recruits away (before #1694),
+  // when it is read today, then it shows its text and not its key: nothing sends these two bodies
+  // any more, but saves hold them.
+  it.each([
+    [
+      "be.msg.youthIntake.bodyPartlyRefused",
+      "Ada Vale",
+      "Boss, new in the academy this season: Ada Vale. The board would not take on the wages of the rest of the intake.",
+    ],
+    [
+      "be.msg.youthIntake.bodyAllRefused",
+      "",
+      "Boss, the board would not take on the wages of this season's youth intake, so nobody joined the academy.",
+    ],
+  ])("still reads a saved %s message", (bodyKey, players, expected) => {
+    const result = resolveMessage(
+      makeMessage({
+        subject: "",
+        subject_key: "be.msg.youthIntake.subject",
+        body: "",
+        body_key: bodyKey,
+        i18n_params: { team: "Lisbon Sporting", players },
+      }),
+    );
+
+    expect(result.body).toBe(expected);
   });
 
   it("localizes legacy delegated renewal messages without persisted i18n keys", async () => {
@@ -1278,6 +1360,32 @@ describe("resolveBoardObjective", () => {
     const result = resolveBoardObjective(objective);
 
     expect(result.description).toBe("Finish in the top 6");
+  });
+
+  // Given a mandate's wins objective, whose description names the milestone key
+  // When it is resolved
+  // Then it reads as a milestone, not the demand older saves stored
+  it("reads a mandate's wins as a milestone", () => {
+    const objective = makeBoardObjective({
+      description: "boardObjectives.objective.WinsMilestone",
+      target: 7,
+      objective_type: "Wins",
+    });
+
+    expect(resolveBoardObjective(objective).description).toBe("Milestone: 7 league wins");
+  });
+
+  // Given a wins objective from a save made before the mandates, described by its own key
+  // When it is resolved
+  // Then it keeps the demand's wording
+  it("keeps an older save's wins as a demand", () => {
+    const objective = makeBoardObjective({
+      description: "boardObjectives.objective.Wins",
+      target: 7,
+      objective_type: "Wins",
+    });
+
+    expect(resolveBoardObjective(objective).description).toBe("Win at least 7 matches");
   });
 
   it("falls back to raw description for unknown objective types", () => {

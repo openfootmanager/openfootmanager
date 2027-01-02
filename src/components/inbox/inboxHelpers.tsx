@@ -1,3 +1,4 @@
+import { choiceContrast, CONTRAST_ROW } from "../ui/contrast";
 import {
   Briefcase,
   ClipboardList,
@@ -9,7 +10,7 @@ import {
   Landmark,
   Newspaper,
   ScanSearch,
-  Smile,
+  MessageCircle,
   Stethoscope,
   TableProperties,
   TrendingUp,
@@ -46,7 +47,7 @@ export const UNREAD_FILTER = "__unread";
 
 const FILTER_BUTTON_BASE_CLASS =
   "px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all";
-const FILTER_BUTTON_ACTIVE_CLASS = "bg-primary-500 text-white shadow-sm";
+const FILTER_BUTTON_ACTIVE_CLASS = "bg-selected-fill text-on-brand shadow-sm";
 const FILTER_BUTTON_INACTIVE_CLASS =
   "bg-white dark:bg-navy-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-navy-600 hover:text-gray-700 dark:hover:text-gray-200";
 
@@ -80,7 +81,7 @@ const CATEGORY_ICONS: Record<string, ReactNode> = {
   MatchResult: <TableProperties className="w-4 h-4" />,
   Transfer: <TrendingUp className="w-4 h-4" />,
   BoardDirective: <Landmark className="w-4 h-4" />,
-  PlayerMorale: <Smile className="w-4 h-4" />,
+  PlayerMorale: <MessageCircle aria-hidden="true" className="w-4 h-4" />,
   Injury: <Stethoscope className="w-4 h-4" />,
   Training: <Dumbbell className="w-4 h-4" />,
   Finance: <DollarSign className="w-4 h-4" />,
@@ -98,7 +99,7 @@ const CATEGORY_COLORS: Record<string, string> = {
   MatchResult: "text-accent-600",
   Transfer: "text-purple-500",
   BoardDirective: "text-red-500",
-  PlayerMorale: "text-yellow-500",
+  PlayerMorale: "text-fg-muted",
   Injury: "text-red-400",
   Training: "text-green-500",
   Finance: "text-emerald-500",
@@ -118,7 +119,7 @@ export function getCategoryColor(category: string): string {
 }
 
 export function getFilterButtonClassName(isActive: boolean, extraClasses = ""): string {
-  let className = FILTER_BUTTON_BASE_CLASS;
+  let className = `${FILTER_BUTTON_BASE_CLASS} ${choiceContrast(isActive)}`;
 
   if (extraClasses.length > 0) {
     className = `${className} ${extraClasses}`;
@@ -188,7 +189,7 @@ export function sortInboxMessages(
 export function getListPaneClassName(hasSelectedMessage: boolean): string {
   const visibilityClassName = hasSelectedMessage ? "hidden md:flex" : "flex";
 
-  return `${visibilityClassName} flex-col w-full md:w-96 md:min-w-[384px] border-r border-gray-200 dark:border-navy-600`;
+  return `${visibilityClassName} flex-col w-full md:w-72 md:shrink-0 lg:w-96 border-r border-gray-200 dark:border-navy-600`;
 }
 
 export function getMessageRowClassName(isSelected: boolean, isRead: boolean): string {
@@ -196,14 +197,14 @@ export function getMessageRowClassName(isSelected: boolean, isRead: boolean): st
     "flex gap-3 px-4 py-3 cursor-pointer transition-colors border-b border-gray-100 dark:border-navy-600/50";
 
   if (isSelected) {
-    return `${baseClassName} bg-primary-50 dark:bg-primary-500/10 border-l-2 border-l-primary-500`;
+    return `${baseClassName} ${CONTRAST_ROW} bg-primary-50 dark:bg-primary-500/10 border-l-2 border-l-primary-500`;
   }
 
   if (!isRead) {
     return `${baseClassName} bg-white dark:bg-navy-800 border-l-2 border-l-accent-500 hover:bg-gray-50 dark:hover:bg-navy-700/50`;
   }
 
-  return `${baseClassName} border-l-2 border-l-transparent hover:bg-gray-50 dark:hover:bg-navy-700/30`;
+  return `${baseClassName} border-l-2 border-l-transparent forced-colors:border-l-0 hover:bg-gray-50 dark:hover:bg-navy-700/30`;
 }
 
 export function getMessageIconClassName(
@@ -244,7 +245,7 @@ export function getActionButtonClassName(action: MessageAction): string {
     return `${baseClassName} bg-gray-200 dark:bg-navy-600 text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-navy-500 disabled:opacity-50 disabled:cursor-not-allowed`;
   }
 
-  return `${baseClassName} bg-primary-500 text-white hover:bg-primary-600 shadow-sm hover:shadow-md hover:shadow-primary-500/20 disabled:opacity-50 disabled:cursor-not-allowed`;
+  return `${baseClassName} bg-primary-700 text-on-brand hover:bg-primary-800 shadow-sm hover:shadow-md hover:shadow-primary-800/20 disabled:opacity-50 disabled:cursor-not-allowed`;
 }
 
 export function renderMessageBodyLine(line: string, index: number): JSX.Element {
@@ -262,7 +263,7 @@ export function renderMessageBodyLine(line: string, index: number): JSX.Element 
     return (
       <p key={index} className={`${baseClassName} text-gray-700 dark:text-gray-300`}>
         <span className="flex items-start gap-2">
-          <span className="text-primary-500 mt-0.5">•</span>
+          <span className="text-fg-muted mt-0.5">•</span>
           <span>{line.replace("•", "").trim()}</span>
         </span>
       </p>
@@ -324,6 +325,17 @@ export function getNavigationTarget(route: string): NavigationTarget {
     tab: ROUTE_TAB_MAP[simpleRoute] ?? "Home",
     shouldResolveAction: true,
   };
+}
+
+export function isJobOfferMessage(messageId: string): boolean {
+  return messageId.startsWith("job_offer_");
+}
+
+/** The club offering the user a job in `message`, while the offer is still to be answered. */
+export function openJobOfferClubId(message: MessageData): string | null {
+  const isOpen =
+    isJobOfferMessage(message.id) && message.actions.some((action) => !action.resolved);
+  return isOpen ? (message.context?.team_id ?? null) : null;
 }
 
 export function isPlayerEventMessage(messageId: string): boolean {

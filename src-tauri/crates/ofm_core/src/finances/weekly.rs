@@ -1,21 +1,21 @@
-//! The posts a club's week produces on a Monday: its wages, upkeep and sponsorship.
+//! The posts a club's week produces on a Monday: its wages, upkeep, standing commercial income
+//! and sponsor deal.
 
 use std::collections::HashMap;
 
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::finance::CashKind;
 
 use super::league_position::league_positions;
 use super::{PostRequest, calc_upkeep, evaluate_sponsorship_bonus, player_weekly_wage_for_team};
 use crate::game::Game;
 
-/// Each club's weekly player wages and weekly staff wages, in two maps by club id.
-fn weekly_wages_by_team(game: &Game) -> (HashMap<String, i64>, HashMap<String, i64>) {
-    // Sum each member's weekly wage into its team in a single pass, instead of
-    // rescanning every player and staff member once per team
-    // (O(teams * (players + staff)) -> O(teams + players + staff)).
+/// Each club's weekly player wages, by club id.
+fn player_wages_by_club(game: &Game) -> HashMap<String, i64> {
+    // Sum each player's weekly wage into his team in a single pass, instead of
+    // rescanning every player once per team
+    // (O(teams * players) -> O(teams + players)).
     let mut player_wages_by_team: HashMap<String, i64> = HashMap::new();
-    let mut staff_wages_by_team: HashMap<String, i64> = HashMap::new();
     for player in &game.players {
         if let Some(loan) = &player.active_loan {
             add_weekly_wage(
@@ -32,6 +32,12 @@ fn weekly_wages_by_team(game: &Game) -> (HashMap<String, i64>, HashMap<String, i
             add_weekly_wage(&mut player_wages_by_team, team_id, i64::from(player.wage()));
         }
     }
+    player_wages_by_team
+}
+
+/// Each club's weekly staff wages, by club id. A club that pays none is absent.
+pub(crate) fn staff_wages_by_club(game: &Game) -> HashMap<String, i64> {
+    let mut staff_wages_by_team: HashMap<String, i64> = HashMap::new();
     for staff_member in &game.staff {
         if let Some(team_id) = &staff_member.team_id {
             add_weekly_wage(
@@ -41,8 +47,7 @@ fn weekly_wages_by_team(game: &Game) -> (HashMap<String, i64>, HashMap<String, i
             );
         }
     }
-
-    (player_wages_by_team, staff_wages_by_team)
+    staff_wages_by_team
 }
 
 fn add_weekly_wage(map: &mut HashMap<String, i64>, team_id: &str, amount: i64) {
@@ -53,12 +58,15 @@ fn add_weekly_wage(map: &mut HashMap<String, i64>, team_id: &str, amount: i64) {
 }
 
 /// Every club's posts for the week, in the order the teams are listed: what it pays in wages and
-/// upkeep and what its sponsor pays, the league-position bonus judged on the club's own table.
+/// upkeep, its standing commercial income (`commercial_by_club`, worked out once for the week) and
+/// what its sponsor pays, the league-position bonus judged on the club's own table.
 pub(super) fn weekly_posts_by_club(
     game: &Game,
-    post_date: NaiveDate,
+    post_date: Day,
+    commercial_by_club: &HashMap<String, i64>,
 ) -> Vec<(String, Vec<PostRequest>)> {
-    let (player_wages_by_team, staff_wages_by_team) = weekly_wages_by_team(game);
+    let player_wages_by_team = player_wages_by_club(game);
+    let staff_wages_by_team = staff_wages_by_club(game);
     let position_by_team = league_positions(game);
 
     let mut weekly_by_club: Vec<(String, Vec<PostRequest>)> = Vec::new();
@@ -88,6 +96,15 @@ pub(super) fn weekly_posts_by_club(
                 &team.id,
                 -upkeep,
                 CashKind::Upkeep,
+                post_date,
+            ));
+        }
+        let standing_income = commercial_by_club.get(&team.id).copied().unwrap_or(0);
+        if standing_income > 0 {
+            reqs.push(PostRequest::new(
+                &team.id,
+                standing_income,
+                CashKind::CommercialIncome,
                 post_date,
             ));
         }

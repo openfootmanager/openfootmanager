@@ -24,6 +24,22 @@ impl fmt::Display for GameState {
     }
 }
 
+/// One match's statistics and events, as the save format serializes them; null when the match has
+/// none.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MatchReport {
+    pub report: Value,
+}
+
+impl fmt::Display for MatchReport {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.report.is_null() {
+            return write!(f, "This match has no report.");
+        }
+        write!(f, "{}", pretty(&self.report))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LeagueSnapshot {
     pub position: usize,
@@ -52,6 +68,7 @@ pub struct GameSummary {
     pub league: Option<LeagueSnapshot>,
     pub balance: i64,
     pub wage_budget: i64,
+    /// Spendable transfer-fee room (season limit minus reserved minus spent).
     pub transfer_budget: i64,
     pub avg_condition: f64,
     pub avg_ovr: f64,
@@ -128,15 +145,28 @@ pub struct StandingRow {
 pub struct Standings {
     pub competition: String,
     pub season: u32,
+    /// Whether this is last season's final table, shown until the new season has a result.
+    #[serde(default)]
+    pub is_last_seasons_final_table: bool,
+    /// The new season's first day, with a final table only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_season_starts_on: Option<String>,
     pub rows: Vec<StandingRow>,
 }
 
 impl fmt::Display for Standings {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "## {} — Season {}\n\n", self.competition, self.season)?;
+        if self.is_last_seasons_final_table {
+            write!(f, "Last season's final table.")?;
+            if let Some(date) = &self.new_season_starts_on {
+                write!(f, " The new season starts on {date}.")?;
+            }
+            write!(f, "\n\n")?;
+        }
         write!(
             f,
-            "## {} — Season {}\n\n| # | Team | P | W | D | L | GD | Pts |\n|---|------|---|---|---|---|-----|-----|\n",
-            self.competition, self.season
+            "| # | Team | P | W | D | L | GD | Pts |\n|---|------|---|---|---|---|-----|-----|\n"
         )?;
         for row in &self.rows {
             let team = if row.is_your_team {
@@ -208,6 +238,14 @@ impl fmt::Display for GameStatus {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FixtureRow {
     pub date: String,
+    /// The league, cup or continental competition the match belongs to, or "Friendly".
+    #[serde(default)]
+    pub competition: String,
+    /// The competition that holds this scheduled club match. Pass both IDs to `match_start`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub competition_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixture_id: Option<String>,
     /// "<home> - <away>" goals, or `None` for a fixture not yet played.
     pub score: Option<String>,
     pub matchup: String,
@@ -224,10 +262,17 @@ impl FixtureRow {
             .as_deref()
             .map(|original| format!(" (moved from {original})"))
             .unwrap_or_default();
+        let ids = match (&self.competition_id, &self.fixture_id) {
+            (Some(competition), Some(fixture)) => {
+                format!(" `competition_id={competition}` `fixture_id={fixture}`")
+            }
+            _ => String::new(),
+        };
         writeln!(
             f,
-            "| {} | {} | {}{} | MD{} |",
+            "| {} | {} | {} | {}{}{ids} | MD{} |",
             self.date,
+            self.competition,
             self.score.as_deref().unwrap_or("-"),
             self.matchup,
             moved,
@@ -245,7 +290,7 @@ pub struct Fixtures {
 
 impl fmt::Display for Fixtures {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        const HEADER: &str = "| Date | Score | Match | MD |\n|------|-------|-------|----|\n";
+        const HEADER: &str = "| Date | Competition | Score | Match | MD |\n|------|-------------|-------|-------|----|\n";
         if !self.upcoming.is_empty() {
             write!(f, "### Upcoming Fixtures\n\n{HEADER}")?;
             for row in &self.upcoming {
@@ -317,6 +362,17 @@ fn write_attributes(f: &mut fmt::Formatter<'_>, attributes: &[Attribute]) -> fmt
     Ok(())
 }
 
+/// Only the club's signals. A suggested fee can disclose an unknown player's valuation.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TransferNegotiation {
+    pub offer_id: String,
+    pub round: u8,
+    pub mood: String,
+    pub tension: u8,
+    pub patience: u8,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlayerProfile {
     pub id: String,
@@ -327,6 +383,8 @@ pub struct PlayerProfile {
     pub nationality: String,
     pub team: String,
     pub detail: PlayerDetail,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub negotiations: Vec<TransferNegotiation>,
 }
 
 impl fmt::Display for PlayerProfile {
@@ -388,7 +446,18 @@ impl fmt::Display for PlayerProfile {
                 f,
                 "\n*Nothing is known about this player beyond who he is. Use `scout_send` to find out more.*"
             ),
+        }?;
+        if !self.negotiations.is_empty() {
+            writeln!(f, "\n\n### Transfer negotiations\n\n| Offer ID | Round | Mood | Tension | Patience |\n|---|---|---|---|---|")?;
+            for talk in &self.negotiations {
+                writeln!(
+                    f,
+                    "| {} | {} | {} | {} | {} |",
+                    talk.offer_id, talk.round, talk.mood, talk.tension, talk.patience
+                )?;
+            }
         }
+        Ok(())
     }
 }
 
@@ -833,6 +902,7 @@ impl fmt::Display for TeamMatchHistory {
 
 tool_results!(
     GameState,
+    MatchReport,
     GameSummary,
     Standings,
     GameStatus,
@@ -857,6 +927,9 @@ mod fixture_row_tests {
     fn row(rescheduled_from: Option<&str>) -> FixtureRow {
         FixtureRow {
             date: "2033-03-08".into(),
+            competition: "Netherlands Cup".into(),
+            competition_id: None,
+            fixture_id: None,
             score: None,
             matchup: "Ajax vs PSV".into(),
             matchday: 24,
@@ -874,6 +947,41 @@ mod fixture_row_tests {
         .to_string();
         assert!(
             table.contains("Ajax vs PSV (moved from 2033-03-01)"),
+            "{table}"
+        );
+    }
+
+    /// Given a moved match with IDs, when the fixtures table is rendered, then its row shows the
+    /// old date and each ID under its own name.
+    #[test]
+    fn a_moved_match_keeps_its_date_beside_the_ids_that_start_it() {
+        let table = Fixtures {
+            upcoming: vec![FixtureRow {
+                competition_id: Some("cup".into()),
+                fixture_id: Some("tie".into()),
+                ..row(Some("2033-03-01"))
+            }],
+            recent: vec![],
+        }
+        .to_string();
+        assert!(
+            table.contains(
+                "Ajax vs PSV (moved from 2033-03-01) `competition_id=cup` `fixture_id=tie`"
+            ),
+            "{table}"
+        );
+    }
+
+    /// Given a cup match, when the fixtures table is rendered, then its row names the cup.
+    #[test]
+    fn a_fixture_row_names_its_competition() {
+        let table = Fixtures {
+            upcoming: vec![row(None)],
+            recent: vec![],
+        }
+        .to_string();
+        assert!(
+            table.contains("| 2033-03-08 | Netherlands Cup | - | Ajax vs PSV | MD24 |"),
             "{table}"
         );
     }

@@ -72,6 +72,22 @@ beforeEach(() => {
 });
 
 describe("useContractSheetData", () => {
+  /** Given no exact wage, when the sheet opens, then it never requests a projection at zero. */
+  it("leaves the wage projection idle without a wage", () => {
+    answerBoth();
+    const { result } = renderHook(() =>
+      useContractSheetData({
+        player: { ...player({ active_loan: LOAN }), wage: null },
+        active: true,
+        ownsContract: true,
+        refreshKey: "missing",
+      }),
+    );
+
+    expect(calls()).toEqual([]);
+    expect(result.current.projection.status).toBe("idle");
+  });
+
   /**
    * Given his own player and the Contract tab not selected (the profile opens on the Overview and
    *       keeps hidden tabs mounted)

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { installScrollGeometry } from "../../../test-utils/scrollGeometry";
@@ -57,6 +58,25 @@ function tab(
         onEdit={() => {}}
         onDelete={() => {}}
         {...extra}
+      />
+    </div>
+  );
+}
+
+/** Two competitions of a package still to be repaired. */
+const sameIdCompetitions = () =>
+  ["Alpha Cup", "Beta Cup"].map((name) => ({ ...emptyCompetition(), id: "shared", name }));
+
+/** The list over records it can really lose, as the editor owns them. */
+function OwnedCompetitionsTab({ initial }: { initial: CompetitionDef[] }) {
+  const [owned, setOwned] = useState(initial);
+  return (
+    <div data-scroll-container="">
+      <CompetitionsTab
+        competitions={owned}
+        onAdd={() => {}}
+        onEdit={() => {}}
+        onDelete={(index) => setOwned((now) => now.filter((_, i) => i !== index))}
       />
     </div>
   );
@@ -138,4 +158,74 @@ describe("CompetitionsTab", () => {
     expect(screen.getByText("Imported").closest('[role="listitem"]')).toBe(importedBefore);
     errors.mockRestore();
   });
+
+  /** Given two competitions with the same id, when they swap places, then the first keeps its row. */
+  it("keeps each competition's row when duplicate ids change order", () => {
+    const [a, b] = competitions(2).map((record) => ({ ...record, id: "shared" }));
+    const view = render(tab([a, b]));
+    const first = screen.getByText(a.name).closest('[role="listitem"]');
+    expect(first).not.toBeNull();
+
+    view.rerender(tab([b, a]));
+    expect(screen.getByText(a.name).closest('[role="listitem"]')).toBe(first);
+  });
+
+  /**
+   * Given two competitions with the same id, and a delete asked of the first
+   * When a redo deletes the first, and the second takes its place in the list
+   * Then nothing asks to be confirmed: the question was about the first
+   */
+  it("does not carry a delete question over to another competition with the same id", () => {
+    const [alpha, beta] = sameIdCompetitions();
+    const view = render(tab([alpha, beta]));
+    const [first] = screen.getAllByRole("listitem");
+    fireEvent.click(within(first).getByRole("button", { name: "worldEditor.deleteCompetition" }));
+    expect(within(first).getByRole("button", { name: "common.confirmDelete" })).toBeInTheDocument();
+
+    view.rerender(tab([beta]));
+
+    expect(screen.getByRole("group", { name: "Beta Cup" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "common.confirmDelete" })).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given two competitions with the same id, both listed
+   * When the arrow key moves down from the first
+   * Then focus is on the second: each is a row of its own
+   */
+  it("moves between two competitions with the same id with the arrow keys", () => {
+    render(tab(sameIdCompetitions()));
+    const [first, second] = screen.getAllByRole("listitem");
+    first.focus();
+
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+
+    expect(within(second).getByRole("group", { name: "Beta Cup" })).toBeInTheDocument();
+    expect(second).toHaveFocus();
+  });
+
+  /**
+   * Given a list of one competition
+   * When it is deleted from its row
+   * Then no row is left and focus is on Add, not lost
+   */
+  it("moves focus to Add when the last competition is deleted", () => {
+    render(<OwnedCompetitionsTab initial={competitions(1)} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "worldEditor.deleteCompetition" }));
+    fireEvent.click(screen.getByRole("button", { name: "common.confirmDelete" }));
+
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "worldEditor.addCompetition" })).toHaveFocus();
+  });
+});
+
+/** Given a competition in a virtual list, when opened, then only the list item announces it. */
+it("announces the current competition once", () => {
+  render(tab(competitions(2), { selectedIndex: 1 }));
+  const list = screen.getByRole("list", { name: "worldEditor.sectionCompetitions" });
+  const current = within(list).getByRole("listitem", { current: true });
+  const group = within(current).getByRole("group", { name: "Competition 1" });
+  expect(group).not.toHaveAttribute("aria-current");
+  expect(group).toHaveClass("forced-colors:border-l-4");
 });

@@ -1,6 +1,7 @@
 //! World Cup inter-confederation playoff qualification and its two parallel finals.
 
 use super::*;
+use crate::knockout_stage::KnockoutStage;
 
 /// Resolve a single playoff tie through the national-team knockout engine
 /// (regulation → extra time → penalties); returns the advancing nation code.
@@ -80,7 +81,7 @@ pub(super) fn announce_inter_confed_playoff(game: &mut Game, year: u32, winners:
         .map(|code| nations::nation_display_name(code))
         .collect();
     params.insert("nations".to_string(), names.join(", "));
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
     game.news.push(
         NewsArticle::new(
             news_id,
@@ -153,7 +154,7 @@ pub(super) fn advance_world_cup_playoff(cup: &mut League) {
     if cup.knockout_rounds.len() > rounds_before
         && let Some(finals) = cup.knockout_rounds.last_mut()
     {
-        finals.name = "Final".to_string();
+        finals.name = KnockoutStage::Final.to_string();
     }
 }
 
@@ -215,12 +216,8 @@ fn playoff_field_if_ready(game: &Game, today: &str) -> Option<(u32, String, Vec<
     }
 
     let host = host_for_year(game, year as i32);
-    let outcome = split_qualifying_outcome(
-        game,
-        &groups_by_confed,
-        &entrants_by_confed,
-        host.as_deref(),
-    );
+    let outcome =
+        split_qualifying_outcome(game, groups_by_confed, &entrants_by_confed, host.as_deref());
     let ranked = ranked_field(game, &outcome.playoff_entrants);
     if ranked.len() != INTER_CONFED_PLAYOFF_SPOTS + 4 {
         return None;
@@ -265,7 +262,7 @@ fn build_playoff(game: &Game, year: u32, playoff_date: &str, ranked: &[String]) 
     cup.name_key = Some("tournaments.competitions.worldCupPlayoff".to_string());
     cup.participant_ids = entrant_ids.clone();
 
-    let prelim_start = crate::schedule::date_str_to_utc(playoff_date).unwrap_or_else(Utc::now);
+    let prelim_start = crate::schedule::fixture_start_or_now(playoff_date);
     crate::schedule::seed_knockout_round(
         &mut cup,
         &entrant_ids,
@@ -273,7 +270,7 @@ fn build_playoff(game: &Game, year: u32, playoff_date: &str, ranked: &[String]) 
         FixtureCompetition::InternationalNation,
     );
     if let Some(preliminaries) = cup.knockout_rounds.last_mut() {
-        preliminaries.name = "Semifinal".to_string();
+        preliminaries.name = KnockoutStage::Semifinal.to_string();
     }
 
     cup

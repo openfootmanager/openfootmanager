@@ -54,7 +54,7 @@ pub fn hall_of_fame_legends(game: &Game) -> Vec<HallOfFameLegend> {
 /// ladder (a blank id, from a save made before records named their competition, or a competition
 /// that has since left the ladder) keeps the old reading, first place, so a past title is never
 /// erased; the cost is that such a record cannot tell a second-division win from a title.
-fn is_league_title(tiers: &HashMap<&str, u32>, record: &TeamSeasonRecord) -> bool {
+pub(crate) fn is_league_title(tiers: &HashMap<&str, u32>, record: &TeamSeasonRecord) -> bool {
     record.league_position == 1
         && tiers
             .get(record.competition_id.as_str())
@@ -158,7 +158,7 @@ fn legend_of(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::League;
     use domain::manager::Manager;
     use domain::player::{CareerEntry, Player, PlayerAttributes};
@@ -246,7 +246,7 @@ mod tests {
     }
 
     fn game_with(players: Vec<Player>, teams: Vec<Team>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2040, 6, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2040, 6, 1).unwrap().noon());
         let manager = Manager::new(
             "mgr".into(),
             "Alex".into(),

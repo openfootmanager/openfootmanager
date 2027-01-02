@@ -16,6 +16,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
+import { listboxOptionContrast } from "./contrast";
 
 interface SelectProps {
   selectSize?: "2xs" | "xs" | "sm" | "md";
@@ -298,7 +299,17 @@ export function Select({
     };
   }, [isOpen, options]);
 
+  // A list left open when the control becomes disabled (a confirmation started under it) is
+  // closed, and a commit that still arrives is refused: the value is not the player's to change.
+  useEffect(() => {
+    if (disabled) setIsOpen(false);
+  }, [disabled]);
+
   const handleSelect = (nextValue: string) => {
+    if (disabled) {
+      setIsOpen(false);
+      return;
+    }
     if (controlledValue === undefined) {
       setUncontrolledValue(nextValue);
     }
@@ -414,7 +425,7 @@ export function Select({
   }, [activeIndex]);
 
   const base =
-    "rounded-lg border transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page disabled:opacity-50 disabled:cursor-not-allowed";
+    "rounded-lg border transition-all focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page disabled:opacity-50 disabled:cursor-not-allowed";
 
   const variants = {
     default: "bg-panel border-line text-fg",
@@ -525,7 +536,7 @@ export function Select({
                         tabIndex={-1}
                         aria-selected={isSelected}
                         disabled={option.disabled}
-                        className={`${optionTextSize} flex w-full items-center justify-between rounded-lg px-3 py-2 text-left transition-colors ${isSelected ? "bg-selected-tint text-selected" : "text-fg hover:bg-hover"} ${isActive && !isSelected ? "bg-hover" : ""} ${isActive ? "ring-2 ring-inset ring-focus" : ""} ${option.disabled ? "cursor-not-allowed opacity-50" : ""}`}
+                        className={`${optionTextSize} flex w-full items-center justify-between rounded-lg px-3 py-2 text-left transition-colors ${isSelected ? "bg-selected-tint text-selected" : "text-fg hover:bg-hover"} ${isActive && !isSelected ? "bg-hover" : ""} ${isActive ? "ring-2 ring-inset ring-focus" : ""} ${option.disabled ? "cursor-not-allowed opacity-50" : ""} ${listboxOptionContrast(isActive)}`}
                         onMouseDown={(event) => event.preventDefault()}
                         onMouseEnter={() => {
                           if (!option.disabled) {

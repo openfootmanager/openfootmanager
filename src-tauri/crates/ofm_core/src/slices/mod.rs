@@ -1,13 +1,15 @@
 pub mod competitions;
+pub mod final_table;
 pub mod inbox;
 pub mod managers;
 pub mod news;
+pub mod player_names;
 pub mod players;
 pub mod schedule;
 pub mod scouted_report;
 mod search_text;
-pub mod session;
 pub mod squad;
 pub mod staff;
 pub mod team_selection;
 pub mod teams;
+pub mod top_scorers;

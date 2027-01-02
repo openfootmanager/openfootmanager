@@ -15,6 +15,12 @@ copyable: Array<SaveCopyCandidate>,
  */
 newer: Array<SaveCopyCandidate>, 
 /**
+ * Already here, but played on in the source since they were copied: each arrives as a
+ * second career beside the one here, never over it (#583). Set aside by
+ * [`set_aside_played_since`].
+ */
+played_since: Array<SaveCopyCandidate>, 
+/**
  * Not a save this build can read, each with the reason (a `be.error.*` key), so the player
  * is told why before choosing. Left where they are.
  */

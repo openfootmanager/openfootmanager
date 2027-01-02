@@ -21,11 +21,15 @@ const mockedInvoke = vi.mocked(invoke);
 function HookHarness(props: {
   defaultMatchMode?: "live" | "spectator" | "delegate";
   hasMatchToday: boolean;
+  /** The "Continue skips to the next event" setting: Continue runs the day-by-day digest. */
+  continueToNextEvent?: boolean;
   onAutoSaveFailed?: (error: string) => void;
 }): JSX.Element {
   const [, setGameState] = useState<GameStateData | null>(null);
   const {
     blockerModal,
+    digestEntries,
+    digestStopReason,
     handleConfirmMatch,
     handleContinue,
     handleSkipToMatchDay,
@@ -36,7 +40,7 @@ function HookHarness(props: {
     props.defaultMatchMode,
     true,
     false,
-    false,
+    props.continueToNextEvent ?? false,
     props.onAutoSaveFailed,
   );
 
@@ -53,6 +57,8 @@ function HookHarness(props: {
       </button>
       <div data-testid="show-match-confirm">{String(showMatchConfirm)}</div>
       <div data-testid="blocker-count">{blockerModal?.blockers.length ?? 0}</div>
+      <output aria-label="Digest days">{digestEntries.length}</output>
+      <div data-testid="digest-stop">{digestStopReason?.kind ?? "none"}</div>
     </div>
   );
 }
@@ -117,13 +123,43 @@ describe("useAdvanceTime", (): void => {
     });
   });
 
+  // Given a match day whose live match is forfeited, because a side has nobody to field (#806)
+  // When the manager confirms the match
+  // Then the dashboard shows what the day brought, and no match screen opens
+  it("shows the day's digest when the confirmed match was forfeited", async (): Promise<void> => {
+    mockedInvoke.mockResolvedValueOnce({
+      action: "advanced",
+      game: {
+        clock: { current_date: "2026-07-02T00:00:00Z", start_date: "2026-07-01T00:00:00Z" },
+        manager: { team_id: "team-1" },
+        teams: [],
+        players: [],
+        news: [],
+        messages: [],
+        league: null,
+      } as unknown as GameStateData,
+      results: [],
+    });
+
+    render(<HookHarness hasMatchToday defaultMatchMode="live" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Match" }));
+
+    await waitFor((): void => {
+      expect(screen.getByRole("status", { name: "Digest days" })).toHaveTextContent("1");
+    });
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
   it("checks blocking actions before a normal continue and stops when blockers exist", async (): Promise<void> => {
     mockedInvoke.mockResolvedValueOnce([
       {
-        id: "urgent_messages",
-        severity: "info",
-        tab: "Inbox",
-        text: "1 urgent unread message(s)",
+        id: "injured_xi",
+        severity: "warn",
+        tab: "Squad",
+        text_key: "notifications.blockers.injuredXi",
+        text_params: { count: "1", players: "Barbosa" },
       },
     ]);
 
@@ -151,6 +187,7 @@ describe("useAdvanceTime", (): void => {
     mockedInvoke.mockResolvedValueOnce([]).mockResolvedValueOnce({
       action: "advanced",
       game: advancedGame,
+      results: [],
     });
 
     render(<HookHarness hasMatchToday={false} defaultMatchMode="live" />);
@@ -171,10 +208,11 @@ describe("useAdvanceTime", (): void => {
   it("checks blocking actions before skipping to match day and stops when blockers exist", async (): Promise<void> => {
     mockedInvoke.mockResolvedValueOnce([
       {
-        id: "contract_expiry",
-        severity: "warning",
+        id: "contract_wage_risk",
+        severity: "warn",
         tab: "Finances",
-        text: "A contract decision is still pending",
+        text_key: "notifications.blockers.contractWageRisk",
+        text_params: { amount: "€1M" },
       },
     ]);
 
@@ -199,7 +237,9 @@ describe("useAdvanceTime", (): void => {
       if (command === "skip_to_match_day") {
         return {
           action: "arrived",
+          date: "2026-07-05",
           days_skipped: 3,
+          reached_match_day: true,
           results: [],
           game: { clock: { current_date: "2026-07-05T00:00:00Z" } },
         };
@@ -228,6 +268,7 @@ describe("useAdvanceTime", (): void => {
     mockedInvoke.mockResolvedValueOnce([]).mockResolvedValueOnce({
       action: "advanced",
       game: { clock: { current_date: "2026-07-06", start_date: "2026-07-01" } },
+      results: [],
       auto_save_error: "be.error.autoSave.failed",
     });
 
@@ -256,7 +297,9 @@ describe("useAdvanceTime", (): void => {
       if (command === "skip_to_match_day") {
         return {
           action: "arrived",
+          date: "2026-07-07",
           days_skipped: 6,
+          reached_match_day: true,
           results: [],
           game: { clock: { current_date: "2026-07-07T00:00:00Z" } },
           auto_save_error: "be.error.autoSave.failed",
@@ -278,5 +321,122 @@ describe("useAdvanceTime", (): void => {
       expect(onAutoSaveFailed).toHaveBeenCalledWith("be.error.autoSave.failed");
     });
     expect(onAutoSaveFailed).toHaveBeenCalledTimes(1);
+  });
+
+  describe("while the backend holds a match in progress", (): void => {
+    const MATCH_IN_PROGRESS = "be.error.liveMatch.inProgress";
+
+    /**
+     * Given match day on the dashboard, and a backend that still holds the match (the match
+     *       screen was left without finishing it), so it refuses to advance
+     * When the manager confirms the match
+     * Then they are taken to the match screen, which picks the match up where it stands: the
+     *      refusal tells them to finish the match, and this is the only way to it.
+     */
+    it("takes the manager back to the match when the confirmed match is refused", async (): Promise<void> => {
+      mockedInvoke.mockRejectedValueOnce(MATCH_IN_PROGRESS);
+      render(<HookHarness hasMatchToday defaultMatchMode="live" />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      fireEvent.click(screen.getByRole("button", { name: "Confirm Match" }));
+
+      await waitFor((): void => {
+        expect(navigateMock).toHaveBeenCalledWith("/match");
+      });
+      expect(navigateMock).toHaveBeenCalledTimes(1);
+    });
+
+    /**
+     * Given the same backend
+     * When the manager skips to the next match day
+     * Then they are taken to the match screen the same way.
+     */
+    it("takes the manager back to the match when a skip is refused", async (): Promise<void> => {
+      mockedInvoke.mockImplementation((command: string) => {
+        if (command === "check_blocking_actions") return Promise.resolve([]);
+        if (command === "skip_to_match_day") return Promise.reject(MATCH_IN_PROGRESS);
+        return Promise.reject(new Error(`unexpected command ${command}`));
+      });
+      render(<HookHarness hasMatchToday={false} defaultMatchMode="live" />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+
+      await waitFor((): void => {
+        expect(navigateMock).toHaveBeenCalledWith("/match");
+      });
+      expect(navigateMock).toHaveBeenCalledTimes(1);
+    });
+
+    /**
+     * Given the "Continue skips to the next event" setting on, a day with no match of the
+     *       manager's own, and a backend that still holds a match, so it refuses to advance
+     * When the manager presses Continue, which runs the day-by-day digest
+     * Then they are taken to the match screen as on the other two ways to advance, and the digest
+     *      does not stop on an error it gives no way out of.
+     */
+    it("takes the manager back to the match when the day-by-day digest is refused", async (): Promise<void> => {
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      mockedInvoke.mockImplementation((command: string) => {
+        if (command === "check_blocking_actions") return Promise.resolve([]);
+        if (command === "advance_one_day") return Promise.reject(MATCH_IN_PROGRESS);
+        return Promise.reject(new Error(`unexpected command ${command}`));
+      });
+      render(<HookHarness hasMatchToday={false} defaultMatchMode="live" continueToNextEvent />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+      await waitFor((): void => {
+        expect(navigateMock).toHaveBeenCalledWith("/match");
+      });
+      expect(navigateMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId("digest-stop")).toHaveTextContent("none");
+      consoleError.mockRestore();
+    });
+
+    /**
+     * Given the same setting, and a backend that refuses the day for another reason
+     * When the manager presses Continue
+     * Then they stay on the dashboard and the digest stops on its error, as before.
+     */
+    it("stops the digest on its error when the day fails for another reason", async (): Promise<void> => {
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      mockedInvoke.mockImplementation((command: string) => {
+        if (command === "check_blocking_actions") return Promise.resolve([]);
+        if (command === "advance_one_day") return Promise.reject("be.error.careerChanged");
+        return Promise.reject(new Error(`unexpected command ${command}`));
+      });
+      render(<HookHarness hasMatchToday={false} defaultMatchMode="live" continueToNextEvent />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+      await waitFor((): void => {
+        expect(screen.getByTestId("digest-stop")).toHaveTextContent("error");
+      });
+      expect(navigateMock).not.toHaveBeenCalled();
+      consoleError.mockRestore();
+    });
+
+    /**
+     * Given a backend that refuses the advance for another reason (the career was replaced)
+     * When the manager confirms the match
+     * Then they stay on the dashboard: only a match in progress has a match screen to go to.
+     */
+    it("stays on the dashboard when the advance fails for another reason", async (): Promise<void> => {
+      const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+      mockedInvoke.mockRejectedValueOnce("be.error.careerChanged");
+      render(<HookHarness hasMatchToday defaultMatchMode="live" />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      fireEvent.click(screen.getByRole("button", { name: "Confirm Match" }));
+
+      await waitFor((): void => {
+        expect(consoleError).toHaveBeenCalledWith(
+          "Failed to advance time:",
+          "be.error.careerChanged",
+        );
+      });
+      expect(navigateMock).not.toHaveBeenCalled();
+      consoleError.mockRestore();
+    });
   });
 });

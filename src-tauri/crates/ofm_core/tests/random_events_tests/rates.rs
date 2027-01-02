@@ -340,7 +340,7 @@ fn no_comment_settles_the_rival_message_and_no_other() {
 #[test]
 fn rival_interest_weight_adds_contract_and_value_weights() {
     let game = make_game();
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     let ordinary = make_player("ordinary", "Ordinary", "team1");
     let mut wanted = make_player("wanted", "Wanted", "team1");
     wanted.market_value = 2_000_000;

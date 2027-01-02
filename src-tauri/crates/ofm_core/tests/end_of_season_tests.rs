@@ -1,7 +1,23 @@
 #[path = "end_of_season_tests/advance_sequence.rs"]
 mod advance_sequence;
+#[path = "end_of_season_tests/ai_wage_budgets.rs"]
+mod ai_wage_budgets;
+#[path = "end_of_season_tests/between_jobs.rs"]
+mod between_jobs;
 #[path = "end_of_season_tests/continental_qualification.rs"]
 mod continental_qualification;
+#[path = "end_of_season_tests/division_movement.rs"]
+mod division_movement;
+#[path = "end_of_season_tests/envelope_rollover.rs"]
+mod envelope_rollover;
+#[path = "end_of_season_tests/league_awards.rs"]
+mod league_awards;
+#[path = "end_of_season_tests/manager_without_a_club.rs"]
+mod manager_without_a_club;
+#[path = "end_of_season_tests/mid_season_job.rs"]
+mod mid_season_job;
+#[path = "end_of_season_tests/national_calendar.rs"]
+mod national_calendar;
 #[path = "end_of_season_tests/player_statistics.rs"]
 mod player_statistics;
 #[path = "end_of_season_tests/prizes_and_messages.rs"]
@@ -10,15 +26,24 @@ mod prizes_and_messages;
 mod promotion_notices;
 #[path = "end_of_season_tests/retirees.rs"]
 mod retirees;
+#[path = "end_of_season_tests/retirement.rs"]
+mod retirement;
+#[path = "end_of_season_tests/season_completeness.rs"]
+mod season_completeness;
+#[path = "end_of_season_tests/season_letters.rs"]
+mod season_letters;
 #[path = "end_of_season_tests/season_preview.rs"]
 mod season_preview_division;
 #[path = "end_of_season_tests/season_snapshot.rs"]
 mod season_snapshot;
 #[path = "end_of_season_tests/season_story.rs"]
 mod season_story;
+#[path = "end_of_season_tests/world_year.rs"]
+mod world_year;
 
-use chrono::{TimeZone, Utc};
+use domain::board::Stint;
 use domain::competition_calendar::CalendarMetadata;
+use domain::date::Day;
 use domain::league::{
     Berth, BerthRule, CompetitionFormat, CompetitionScope, CompetitionType, Fixture,
     FixtureCompetition, FixtureStatus, KnockoutRoundState, League, MatchResult, StandingEntry,
@@ -29,9 +54,10 @@ use domain::team::{FinancialTransactionKind, Team};
 use ofm_core::clock::GameClock;
 use ofm_core::end_of_season::{
     advance_to_next_season, berth_qualified_entrants, continental_qualified_entrants,
-    expected_fixture_count, is_season_complete, process_end_of_season, resolve_continental_fields,
+    is_season_complete, process_end_of_season, resolve_continental_fields,
 };
 use ofm_core::game::{BoardObjective, Game, ObjectiveType};
+use std::collections::HashMap;
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -100,9 +126,11 @@ fn make_completed_fixture(id: &str, home: &str, away: &str, hg: u8, ag: u8) -> F
             away_goals: ag,
             home_scorers: vec![],
             away_scorers: vec![],
-            report: None,
+            report: Some(Default::default()),
             home_penalties: None,
             away_penalties: None,
+            expected_points: None,
+            unplayed: None,
         }),
         ..Default::default()
     }
@@ -130,7 +158,7 @@ fn make_standing(
 
 /// Build a game with a completed season (2 teams, all fixtures done).
 fn make_completed_season_game() -> Game {
-    let date = Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2026, 5, 20).unwrap().noon();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -285,79 +313,6 @@ fn continental_cup(id: &str, region: &str, field_size: usize) -> League {
     }
 }
 
-/// Given a completed national friendly before a neutral-season rollover,
-/// When the new calendar is scheduled, then the old result stays intact and five future windows
-/// are added exactly once.
-#[test]
-fn process_end_of_season_keeps_history_and_adds_future_national_windows() {
-    use domain::national_team::NationalTeam;
-
-    let mut game = make_completed_season_game();
-    // A neutral season so the windows host friendlies: 2027/28 neither stages
-    // a World Cup nor hosts any part of the two-season qualifying campaign.
-    game.clock = GameClock::new(Utc.with_ymd_and_hms(2027, 5, 20, 12, 0, 0).unwrap());
-
-    let mut nt_a = NationalTeam::new("nt-a".into(), "A".into(), "AAA".into(), None);
-    nt_a.squad_player_ids = vec!["p1".into()];
-    nt_a.fixtures.push(Fixture {
-        postponement: None,
-        id: "old-friendly".into(),
-        competition_id: "international-friendlies".into(),
-        matchday: 1,
-        date: "2026-09-09".into(),
-        home_team_id: "nt-a".into(),
-        away_team_id: "nt-b".into(),
-        competition: FixtureCompetition::InternationalNation,
-        status: FixtureStatus::Completed,
-        result: Some(MatchResult {
-            home_goals: 3,
-            away_goals: 1,
-            ..Default::default()
-        }),
-    });
-    let mut nt_b = NationalTeam::new("nt-b".into(), "B".into(), "BBB".into(), None);
-    nt_b.squad_player_ids = vec!["p2".into()];
-    game.national_teams = vec![nt_a, nt_b];
-
-    process_end_of_season(&mut game);
-
-    let fixtures: Vec<&Fixture> = game
-        .national_teams
-        .iter()
-        .flat_map(|team| team.fixtures.iter())
-        .collect();
-
-    assert_eq!(
-        fixtures.len(),
-        6,
-        "one historical match and five future windows"
-    );
-    let old: Vec<_> = fixtures
-        .iter()
-        .filter(|fixture| fixture.id == "old-friendly")
-        .collect();
-    assert_eq!(old.len(), 1);
-    assert_eq!(old[0].status, FixtureStatus::Completed);
-    assert_eq!(old[0].date, "2026-09-09");
-    let result = old[0].result.as_ref().unwrap();
-    assert_eq!((result.home_goals, result.away_goals), (3, 1));
-    let future: Vec<_> = fixtures
-        .iter()
-        .filter(|fixture| fixture.id != "old-friendly")
-        .collect();
-    assert_eq!(future.len(), 5);
-    assert!(
-        future
-            .iter()
-            .all(|fixture| fixture.status == FixtureStatus::Scheduled && fixture.result.is_none())
-    );
-    assert!(
-        future
-            .iter()
-            .all(|fixture| fixture.date.as_str() > "2027-06-01")
-    );
-}
-
 #[test]
 fn process_end_of_season_records_history_and_prizes_for_every_division() {
     fn prize_money_total(team: &domain::team::Team) -> i64 {
@@ -489,57 +444,6 @@ fn make_two_division_game(user_team: &str) -> Game {
     game
 }
 
-#[test]
-fn relegated_user_receives_a_relegation_message() {
-    let mut game = make_two_division_game("team2");
-
-    process_end_of_season(&mut game);
-
-    // Named by the edition the user's new division was renewed to, not by last season plus one.
-    let renewed_season = ofm_core::end_of_season::club_league_table(&game, "team2")
-        .expect("the user still has a division")
-        .season;
-    let msg = game
-        .messages
-        .iter()
-        .find(|m| m.id == format!("relegation_{renewed_season}"))
-        .expect("relegated user must be told");
-    assert_eq!(
-        msg.subject_key.as_deref(),
-        Some("be.msg.relegation.subject")
-    );
-    assert_eq!(msg.body_key.as_deref(), Some("be.msg.relegation.body"));
-    assert_eq!(
-        msg.i18n_params.get("division"),
-        Some(&"ENG Second Division".to_string())
-    );
-    assert!(
-        !game.messages.iter().any(|m| m.id.starts_with("promotion_")),
-        "a relegated user must not also be congratulated"
-    );
-}
-
-#[test]
-fn promoted_user_receives_a_promotion_message() {
-    let mut game = make_two_division_game("team3");
-
-    process_end_of_season(&mut game);
-
-    let renewed_season = ofm_core::end_of_season::club_league_table(&game, "team3")
-        .expect("the user still has a division")
-        .season;
-    let msg = game
-        .messages
-        .iter()
-        .find(|m| m.id == format!("promotion_{renewed_season}"))
-        .expect("promoted user must be told");
-    assert_eq!(msg.subject_key.as_deref(), Some("be.msg.promotion.subject"));
-    assert_eq!(
-        msg.i18n_params.get("division"),
-        Some(&"ENG First Division".to_string())
-    );
-}
-
 /// The season preview article the rollover published, and the clubs it names.
 fn season_preview(game: &Game) -> (String, Vec<String>, String, String) {
     let preview = game
@@ -632,82 +536,6 @@ fn sacked_from(last_club: &str) -> Game {
     game
 }
 
-/// Given a manager sacked from Fourth FC, a second-division club, and the mirror on the first
-///      division (the world's first competition)
-/// When the season rolls over
-/// Then the preview covers the second division as it will be, Fourth FC's league, not the first
-///      division the mirror fell back to (#1270)
-#[test]
-fn a_sacked_managers_season_preview_covers_his_last_clubs_league() {
-    let mut game = sacked_from("team4");
-
-    process_end_of_season(&mut game);
-
-    let (count, listed, _, _) = season_preview(&game);
-    assert_eq!(count, "2");
-    assert_eq!(listed, ["Fourth FC", "Rival FC"]);
-}
-
-/// Given a manager sacked from Fourth FC, with the mirror on the first division
-/// When the season rolls over
-/// Then the season summary is of the second division, his last club's
-#[test]
-fn a_sacked_managers_season_summary_is_of_his_last_clubs_league() {
-    let mut game = sacked_from("team4");
-
-    let summary = process_end_of_season(&mut game);
-
-    assert_eq!(summary.league_name, "ENG Second Division");
-}
-
-/// Given a manager sacked from Fourth FC, with the mirror on the first division, and a
-///      first-division striker who outscores the second division
-/// When the season's awards are read for the awards screen
-/// Then the golden boot is the second division's, his last club's league
-#[test]
-fn a_sacked_managers_awards_are_his_last_clubs_league() {
-    let mut game = sacked_from("team4");
-    let mut lower = make_player("p4", "Lower Star", "team3", Position::Forward);
-    lower.stats = PlayerSeasonStats {
-        appearances: 10,
-        goals: 9,
-        avg_rating: 7.5,
-        rated_appearances: 10,
-        minutes_played: 900,
-        ..PlayerSeasonStats::default()
-    };
-    lower
-        .league_stats_by_competition
-        .insert("eng-2".into(), lower.stats.clone());
-    game.players.push(lower);
-
-    let awards = ofm_core::season_awards::user_division_season_awards(&game);
-
-    let top_scorer = awards
-        .golden_boot
-        .first()
-        .map(|winner| winner.player_name.clone());
-    assert_eq!(top_scorer.as_deref(), Some("Lower Star"));
-}
-
-/// Given a manager sacked from Third FC, the second division's winner, who goes up
-/// When the season rolls over
-/// Then the board sends him no promotion letter: the club is no longer his
-#[test]
-fn a_sacked_manager_hears_nothing_of_his_former_clubs_promotion() {
-    let mut game = sacked_from("team3");
-
-    process_end_of_season(&mut game);
-
-    assert!(
-        game.messages
-            .iter()
-            .all(|message| !message.id.contains("promot") && !message.id.contains("relegat")),
-        "{:?}",
-        game.messages.iter().map(|m| &m.id).collect::<Vec<_>>()
-    );
-}
-
 /// A world whose manager has never had a club (no club, no stint on record: the career stage
 /// "awaiting a club"), with the `game.league` mirror synced as the game syncs it, on the first
 /// division.
@@ -717,136 +545,6 @@ fn never_employed() -> Game {
     game.manager.career_history.clear();
     game.sync_legacy_league();
     game
-}
-
-/// Given an unemployed manager with an older career but no recorded club
-/// When the world season rolls over
-/// Then no unrelated league schedule is announced.
-#[test]
-fn no_schedule_notice_without_a_followed_division() {
-    let mut game = never_employed();
-    game.manager.career_stats.matches_managed = 12;
-    process_end_of_season(&mut game);
-    assert!(
-        game.messages
-            .iter()
-            .all(|m| !m.id.starts_with("new_season_"))
-    );
-}
-
-/// Given an unemployed manager with an older career but no recorded club
-/// When a completed world season rolls over
-/// Then the summary retains the season number without exposing a league.
-#[test]
-fn no_followed_division_keeps_the_completed_season() {
-    let mut game = never_employed();
-    game.manager.career_stats.matches_managed = 12;
-    let season = game.competitions[0].season;
-    let mut cup = game.competitions[0].clone();
-    cup.rules.format = domain::league::CompetitionFormat::Knockout;
-    cup.season = season + 10;
-    game.league = Some(cup);
-    let summary = process_end_of_season(&mut game);
-    assert_eq!(summary.season, season);
-    assert!(summary.league_name.is_empty());
-}
-
-/// Given a manager who has never had a club, with the mirror on the first division
-/// When the season rolls over
-/// Then no preview is published and the summary is empty: he follows no league, and the screens
-///      show nothing of the first competition (maintainer, 8 Nov 2026)
-#[test]
-fn a_manager_who_never_had_a_club_is_shown_no_league() {
-    let mut game = never_employed();
-
-    let summary = process_end_of_season(&mut game);
-
-    assert!(
-        game.news
-            .iter()
-            .all(|article| article.category != domain::news::NewsCategory::SeasonPreview)
-    );
-    assert_eq!(summary.league_name, "");
-}
-
-/// Given a manager sacked from Fourth FC, and a manager who has never had a club
-/// When the season rolls over
-/// Then neither is sent the board's season review or a prize letter: they have no club to review,
-///      and the review would read "0th" for a club called nothing; and the awards ceremony article
-///      is not published for the never-employed one, who follows no league
-#[test]
-fn a_manager_with_no_club_is_sent_no_season_review_and_no_ceremony() {
-    for mut game in [sacked_from("team4"), never_employed()] {
-        process_end_of_season(&mut game);
-
-        let ids: Vec<&str> = game.messages.iter().map(|m| m.id.as_str()).collect();
-        assert!(
-            ids.iter()
-                .all(|id| !id.starts_with("season_end_") && !id.starts_with("season_payout_")),
-            "{ids:?}"
-        );
-    }
-    let mut game = never_employed();
-    process_end_of_season(&mut game);
-    assert!(
-        game.news
-            .iter()
-            .all(|article| !article.id.starts_with("season_awards_"))
-    );
-}
-
-/// Given a sacked manager whose last club is in no league table, in a world with competitions, and
-///      the mirror on the first division
-/// When the screens ask for his league
-/// Then there is none: not the mirror's first competition, which the club has nothing to do with
-#[test]
-fn a_followed_club_in_no_table_shows_no_league_in_a_modern_world() {
-    let mut game = make_two_division_game("team1");
-    game.teams.push(make_team("team9", "Tableless FC"));
-    game.manager
-        .career_history
-        .push(domain::manager::ManagerCareerEntry::open(
-            "team9".to_string(),
-            "Tableless FC".to_string(),
-            "2024-07-01".to_string(),
-        ));
-    game.manager.fire("2025-03-01");
-    game.sync_legacy_league();
-
-    assert!(ofm_core::end_of_season::user_division(&game).is_none());
-}
-
-/// Given a manager who has never had a club
-/// When the awards screen asks for the season's awards
-/// Then there are none: not the first competition's
-#[test]
-fn a_manager_who_never_had_a_club_is_shown_no_awards() {
-    let game = never_employed();
-
-    let awards = ofm_core::season_awards::user_division_season_awards(&game);
-
-    assert!(awards.golden_boot.is_empty());
-    assert!(awards.player_of_year.is_empty());
-}
-
-/// Given a manager who has never had a club
-/// When the season rolls over
-/// Then the world still rolls over: every competition moves on to the next season
-#[test]
-fn the_season_still_rolls_over_for_a_manager_who_never_had_a_club() {
-    let mut game = never_employed();
-    let seasons_before: Vec<u32> = game.competitions.iter().map(|c| c.season).collect();
-
-    process_end_of_season(&mut game);
-
-    let seasons_after: Vec<u32> = game.competitions.iter().map(|c| c.season).collect();
-    assert!(
-        seasons_before
-            .iter()
-            .zip(&seasons_after)
-            .all(|(before, after)| after > before),
-        "{seasons_before:?} -> {seasons_after:?}"
-    );
 }
 
 #[test]
@@ -874,341 +572,6 @@ fn season_awards_are_scoped_to_the_users_division() {
         "the golden boot belongs to the user's division, not the whole world"
     );
     assert_eq!(summary.golden_boot_goals, 20);
-}
-
-#[test]
-fn user_staying_in_their_division_gets_no_movement_message() {
-    let mut game = make_two_division_game("team1");
-
-    process_end_of_season(&mut game);
-
-    assert!(
-        !game
-            .messages
-            .iter()
-            .any(|m| m.id == "promotion_2" || m.id == "relegation_2"),
-        "the champion stays up and gets no movement message"
-    );
-}
-
-#[test]
-fn rollover_before_a_world_cup_hosts_qualifying_then_stages_the_cup_from_it() {
-    // Spring 2025 rolls into the 2025/26 season, which leads into the 2026 cup.
-    let mut game = make_two_division_game("team1");
-    game.clock = GameClock::new(Utc.with_ymd_and_hms(2025, 5, 20, 12, 0, 0).unwrap());
-
-    process_end_of_season(&mut game);
-
-    let qualifying = game
-        .competitions
-        .iter()
-        .find(|c| ofm_core::world_cup::is_world_cup_qualifying(c))
-        .expect("the pre-cup season hosts qualifying");
-    assert!(!qualifying.groups.is_empty());
-    // The tournament itself isn't staged yet.
-    assert!(
-        !game.competitions.iter().any(|c| {
-            ofm_core::world_cup::is_world_cup_competition(c)
-                && !ofm_core::world_cup::is_world_cup_qualifying(c)
-        }),
-        "the World Cup waits until the cup summer"
-    );
-    // No preseason friendlies clash with the qualifying windows.
-    let window_dates: Vec<String> = qualifying.fixtures.iter().map(|f| f.date.clone()).collect();
-    assert!(
-        game.competitions
-            .iter()
-            .filter(|c| !ofm_core::world_cup::is_world_cup_qualifying(c))
-            .flat_map(|c| c.fixtures.iter())
-            .all(|f| !window_dates.contains(&f.date)),
-        "club fixtures stay off the qualifying window dates"
-    );
-}
-
-#[test]
-fn rollover_stages_a_world_cup_in_cup_years_and_retires_it_afterwards() {
-    // make_two_division_game's clock sits in May 2026 — a World Cup summer.
-    let mut game = make_two_division_game("team1");
-
-    process_end_of_season(&mut game);
-
-    let cup = game
-        .competitions
-        .iter()
-        .find(|c| ofm_core::world_cup::is_world_cup_competition(c))
-        .expect("a 2026 rollover stages the World Cup");
-    assert_eq!(cup.name, "World Cup 2026");
-    assert_eq!(
-        cup.participant_ids.len(),
-        48,
-        "the 2026 format fields 48 nations"
-    );
-    assert_eq!(cup.groups.len(), 12);
-    assert!(
-        !is_season_complete(&game),
-        "the freshly regenerated club season is open and the tournament never \
-         counts toward season completion"
-    );
-    // Clubs play no preseason friendlies while the World Cup runs.
-    assert!(
-        game.competitions
-            .iter()
-            .flat_map(|c| c.fixtures.iter())
-            .all(|f| f.competition != FixtureCompetition::Friendly),
-        "no club friendlies may be scheduled during a World Cup summer"
-    );
-
-    // The next rollover (summer 2027 — not a cup year) retires the tournament
-    // instead of regenerating it, and stages no new one.
-    // Finish the intervening club season: an unfinished division is retained,
-    // and its old opener must not receive a second, now-past preseason.
-    for competition in game
-        .competitions
-        .iter_mut()
-        .filter(|c| c.kind == CompetitionType::League && c.scope == CompetitionScope::Domestic)
-    {
-        for fixture in &mut competition.fixtures {
-            fixture.status = FixtureStatus::Completed;
-            fixture.result = Some(MatchResult {
-                home_goals: 1,
-                away_goals: 0,
-                ..Default::default()
-            });
-        }
-    }
-    game.clock = GameClock::new(Utc.with_ymd_and_hms(2027, 5, 20, 12, 0, 0).unwrap());
-    process_end_of_season(&mut game);
-    assert!(
-        game.competitions
-            .iter()
-            .all(|c| !ofm_core::world_cup::is_world_cup_competition(c)),
-        "last cycle's World Cup must be retired at the next rollover"
-    );
-    // Ordinary summers bring the preseason friendlies back.
-    assert!(
-        game.competitions
-            .iter()
-            .flat_map(|c| c.fixtures.iter())
-            .any(|f| f.competition == FixtureCompetition::Friendly),
-        "non-cup summers schedule preseason friendlies as before"
-    );
-}
-
-#[test]
-fn a_two_season_qualifying_campaign_survives_the_rollover_and_feeds_the_cup() {
-    // Spring 2024 rolls into 2024/25 — two summers before the 2026 cup — so
-    // the full home-and-away qualifying campaign gets under way.
-    let mut game = make_two_division_game("team1");
-    game.clock = GameClock::new(Utc.with_ymd_and_hms(2024, 5, 20, 12, 0, 0).unwrap());
-    process_end_of_season(&mut game);
-
-    let (qualifying_id, first_season_days) = {
-        let qualifying = game
-            .competitions
-            .iter()
-            .find(|c| ofm_core::world_cup::is_world_cup_qualifying(c))
-            .expect("the campaign starts two seasons out");
-        assert_eq!(qualifying.season, 2026);
-        let windows = ofm_core::national_team::international_window_dates(
-            Utc.with_ymd_and_hms(2024, 8, 1, 0, 0, 0).unwrap(),
-        );
-        (
-            qualifying.id.clone(),
-            ofm_core::national_team::international_window_span_dates(&windows),
-        )
-    };
-
-    // Play the first season's share of the campaign only up to the club
-    // season's end in May: the rollover outruns the June 2025 window.
-    for date in first_season_days
-        .iter()
-        .filter(|date| date.as_str() < "2025-06-01")
-    {
-        ofm_core::world_cup::process_world_cup_fixtures_due(&mut game, date);
-    }
-    let played_midway = game
-        .competitions
-        .iter()
-        .find(|c| c.id == qualifying_id)
-        .unwrap()
-        .fixtures
-        .iter()
-        .filter(|f| f.status == FixtureStatus::Completed)
-        .count();
-    assert!(played_midway > 0, "the campaign's first half is played");
-
-    // The intermediate rollover (summer 2025) carries the campaign over
-    // instead of retiring it: same competition, results intact, and its
-    // remaining fixtures re-anchored onto the new season's windows.
-    game.clock = GameClock::new(Utc.with_ymd_and_hms(2025, 5, 20, 12, 0, 0).unwrap());
-    process_end_of_season(&mut game);
-    let second_season_days = {
-        let qualifying = game
-            .competitions
-            .iter()
-            .find(|c| ofm_core::world_cup::is_world_cup_qualifying(c))
-            .expect("an in-progress campaign survives the rollover");
-        assert_eq!(qualifying.id, qualifying_id, "the same edition continues");
-        let played_after = qualifying
-            .fixtures
-            .iter()
-            .filter(|f| f.status == FixtureStatus::Completed)
-            .count();
-        assert!(
-            played_after > played_midway,
-            "played results carry over and the outrun June window is settled"
-        );
-        let windows = ofm_core::national_team::international_window_dates(
-            Utc.with_ymd_and_hms(2025, 8, 1, 0, 0, 0).unwrap(),
-        );
-        let window_days: std::collections::HashSet<String> =
-            ofm_core::national_team::international_window_span_dates(&windows)
-                .into_iter()
-                .collect();
-        assert!(
-            qualifying
-                .fixtures
-                .iter()
-                .filter(|f| f.status == FixtureStatus::Scheduled)
-                .all(|f| window_days.contains(&f.date)),
-            "the campaign's second half sits on the new season's windows"
-        );
-        ofm_core::national_team::international_window_span_dates(&windows)
-    };
-
-    // Play the campaign through the March window only: the club season ends in
-    // mid-May, *before* the playoff's June dates — the realistic flow.
-    for date in second_season_days
-        .iter()
-        .filter(|date| date.as_str() < "2026-06-01")
-    {
-        ofm_core::world_cup::process_world_cup_fixtures_due(&mut game, date);
-    }
-    assert!(
-        game.competitions
-            .iter()
-            .any(ofm_core::world_cup::is_world_cup_playoff),
-        "the finished groups stage the June playoff"
-    );
-
-    // The cup-summer rollover settles the still-scheduled June playoff, then
-    // derives the 48-team field from the finished campaign and retires both
-    // the campaign and its playoff.
-    game.clock = GameClock::new(Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap());
-    process_end_of_season(&mut game);
-    assert!(
-        game.news.iter().any(|a| a.id == "world_cup_playoff_2026"),
-        "the playoff bracket was played out, not dropped"
-    );
-    let cup = game
-        .competitions
-        .iter()
-        .find(|c| ofm_core::world_cup::is_world_cup_competition(c))
-        .expect("the cup summer stages the finals");
-    assert_eq!(cup.participant_ids.len(), 48, "a full qualified field");
-    assert!(
-        !game
-            .competitions
-            .iter()
-            .any(|c| ofm_core::world_cup::is_world_cup_qualifying(c)
-                || ofm_core::world_cup::is_world_cup_playoff(c)),
-        "the finished campaign and playoff are retired with the rollover"
-    );
-}
-
-/// A manager with no club of their own — between jobs, or managing only a
-/// national side — has no division to gate on, so every league table must
-/// finish before the season can roll over. This is the path the test below
-/// used to take by accident, because its primary league listed no participants.
-#[test]
-fn season_waits_for_every_league_when_the_user_has_no_division() {
-    let mut game = make_completed_season_game();
-    game.teams.push(make_team("team3", "Third FC"));
-    game.teams.push(make_team("team4", "Fourth FC"));
-
-    let finished = game.league.clone().expect("a primary league");
-    let mut other = League {
-        id: "far-1".to_string(),
-        name: "Far Away League".to_string(),
-        country_id: Some("BR".to_string()),
-        priority: 0,
-        season: 1,
-        participant_ids: vec!["team3".to_string(), "team4".to_string()],
-        fixtures: vec![make_completed_fixture("ff1", "team3", "team4", 3, 0)],
-        standings: vec![
-            make_standing("team3", 1, 0, 0, 3, 0),
-            make_standing("team4", 0, 0, 1, 0, 3),
-        ],
-        ..Default::default()
-    };
-    other.fixtures[0].status = FixtureStatus::Scheduled;
-    other.fixtures[0].result = None;
-    // No club: the manager is unemployed.
-    game.manager.team_id = None;
-    game.competitions = vec![finished, other];
-
-    assert!(
-        !is_season_complete(&game),
-        "with no division of their own, every league must finish first"
-    );
-}
-
-#[test]
-fn season_not_complete_while_another_division_is_unfinished() {
-    let mut game = make_completed_season_game();
-    game.teams.push(make_team("team3", "Third FC"));
-    game.teams.push(make_team("team4", "Fourth FC"));
-
-    // div1 (the primary) is fully played; div2 still has a scheduled fixture.
-    //
-    // div1 must name its participants and its country, or the user is not found
-    // in any league and this exercises the unknown-user fallback below instead
-    // of the gate it claims to test.
-    let mut div1 = game.league.clone().unwrap();
-    div1.participant_ids = vec!["team1".to_string(), "team2".to_string()];
-    div1.country_id = Some("ENG".to_string());
-    let mut div2 = League {
-        id: "eng-2".to_string(),
-        name: "ENG Second Division".to_string(),
-        country_id: Some("ENG".to_string()),
-        priority: 1,
-        season: 1,
-        participant_ids: vec!["team3".to_string(), "team4".to_string()],
-        fixtures: vec![
-            make_completed_fixture("d2f1", "team3", "team4", 3, 0),
-            make_completed_fixture("d2f2", "team4", "team3", 0, 1),
-        ],
-        standings: vec![
-            make_standing("team3", 2, 0, 0, 4, 0),
-            make_standing("team4", 0, 0, 2, 0, 4),
-        ],
-        ..Default::default()
-    };
-    div2.fixtures[1].status = FixtureStatus::Scheduled;
-    div2.fixtures[1].result = None;
-    // Dated ahead of the clock, so the day loop can still reach it. A fixture
-    // the clock has already passed is stale, not pending, and deliberately does
-    // not hold the season open.
-    div2.fixtures[1].date = "2026-06-10".to_string();
-    game.competitions = vec![div1, div2];
-
-    assert!(
-        !is_season_complete(&game),
-        "season must wait for every division, not just the primary league"
-    );
-
-    // Finish the second division and the season completes.
-    game.competitions[1].fixtures[1].status = FixtureStatus::Completed;
-    game.competitions[1].fixtures[1].result = Some(MatchResult {
-        home_goals: 0,
-        away_goals: 1,
-        home_scorers: vec![],
-        away_scorers: vec![],
-        report: None,
-        home_penalties: None,
-        away_penalties: None,
-    });
-    assert!(is_season_complete(&game));
 }
 
 #[test]
@@ -1278,433 +641,6 @@ fn summary_reflects_the_users_division_when_not_in_the_primary_competition() {
     );
 }
 
-#[test]
-fn process_end_of_season_promotes_and_relegates_between_divisions() {
-    let mut game = make_completed_season_game();
-    game.teams.push(make_team("team3", "Third FC"));
-    game.teams.push(make_team("team4", "Fourth FC"));
-
-    let div1 = League {
-        id: "eng-1".to_string(),
-        name: "ENG First Division".to_string(),
-        country_id: Some("ENG".to_string()),
-        priority: 0,
-        season: 1,
-        participant_ids: vec!["team1".to_string(), "team2".to_string()],
-        fixtures: vec![
-            make_completed_fixture("d1f1", "team1", "team2", 2, 0),
-            make_completed_fixture("d1f2", "team2", "team1", 0, 1),
-        ],
-        standings: vec![
-            make_standing("team1", 2, 0, 0, 3, 0), // champion
-            make_standing("team2", 0, 0, 2, 0, 3), // relegated
-        ],
-        ..Default::default()
-    };
-    let div2 = League {
-        id: "eng-2".to_string(),
-        name: "ENG Second Division".to_string(),
-        country_id: Some("ENG".to_string()),
-        priority: 1,
-        season: 1,
-        participant_ids: vec!["team3".to_string(), "team4".to_string()],
-        fixtures: vec![make_completed_fixture("d2f1", "team3", "team4", 3, 0)],
-        standings: vec![
-            make_standing("team3", 1, 0, 0, 3, 0), // promoted
-            make_standing("team4", 0, 0, 1, 0, 3),
-        ],
-        ..Default::default()
-    };
-    game.league = Some(div1.clone());
-    game.competitions = vec![div1, div2];
-
-    process_end_of_season(&mut game);
-
-    let new_div1 = game.competitions.iter().find(|c| c.id == "eng-1").unwrap();
-    let new_div2 = game.competitions.iter().find(|c| c.id == "eng-2").unwrap();
-
-    // Two-club divisions -> one up / one down: team2 relegated, team3 promoted.
-    assert!(new_div1.participant_ids.contains(&"team3".to_string()));
-    assert!(!new_div1.participant_ids.contains(&"team2".to_string()));
-    assert!(new_div2.participant_ids.contains(&"team2".to_string()));
-    assert!(!new_div2.participant_ids.contains(&"team3".to_string()));
-
-    // Fixtures regenerated for the new season (calendar year, not sequential).
-    assert_eq!(new_div1.season, 2026);
-    assert!(
-        new_div1
-            .fixtures
-            .iter()
-            .any(|f| f.status == FixtureStatus::Scheduled)
-    );
-}
-
-/// Every first division berths its top finishers into the same continental cup,
-/// which is what `create_game` builds. Those leagues qualify *for* the cup; they
-/// do not feed clubs *into* it, so a shared continental target must not take
-/// them out of their own domestic ladder the way sibling regional groups are
-/// taken out of it. Two countries, because one feeder is never a sibling and so
-/// a single-country world hides the bug entirely.
-#[test]
-fn a_shared_continental_berth_does_not_detach_first_divisions_from_their_ladder() {
-    let mut game = make_completed_season_game();
-    for id in [
-        "eng1", "eng2", "eng3", "eng4", "esp1", "esp2", "esp3", "esp4",
-    ] {
-        game.teams.push(make_club(id, &id[..3].to_uppercase(), 100));
-    }
-
-    let continental_berth = || Berth {
-        target: "ccc".to_string(),
-        rule: BerthRule::PositionRange { from: 1, to: 2 },
-        fallback_to: None,
-    };
-    let tier = |id: &str, country: &str, priority: u32, clubs: [&str; 2]| {
-        let mut division = first_division(id, country, "europe", &clubs);
-        division.priority = priority;
-        division.fixtures = vec![make_completed_fixture(
-            &format!("{id}-f1"),
-            clubs[0],
-            clubs[1],
-            2,
-            0,
-        )];
-        division
-    };
-
-    let mut eng_d1 = tier("eng-d1", "ENG", 0, ["eng1", "eng2"]);
-    eng_d1.berths = vec![continental_berth()];
-    let eng_d2 = tier("eng-d2", "ENG", 1, ["eng3", "eng4"]);
-    let mut esp_d1 = tier("esp-d1", "ES", 2, ["esp1", "esp2"]);
-    esp_d1.berths = vec![continental_berth()];
-    let esp_d2 = tier("esp-d2", "ES", 3, ["esp3", "esp4"]);
-
-    // Group-and-knockout, as `create_game` builds it: the cup is not a league
-    // table, so it can never be a promotion destination.
-    let mut cup = continental_cup("ccc", "europe", 4);
-    cup.rules.format = CompetitionFormat::GroupAndKnockout;
-
-    game.league = Some(eng_d1.clone());
-    game.competitions = vec![eng_d1, eng_d2, esp_d1, esp_d2, cup];
-
-    process_end_of_season(&mut game);
-
-    let by_id = |id: &str| game.competitions.iter().find(|c| c.id == id).expect(id);
-    // Both countries, so the fix cannot be a one-off that happens to spare
-    // whichever league sorts first.
-    for prefix in ["eng", "esp"] {
-        let d1 = &by_id(&format!("{prefix}-d1")).participant_ids;
-        let d2 = &by_id(&format!("{prefix}-d2")).participant_ids;
-        assert!(
-            d2.contains(&format!("{prefix}2")),
-            "{prefix}2 finished bottom of the top flight and should be relegated: \
-             d1={d1:?} d2={d2:?}"
-        );
-        assert!(
-            d1.contains(&format!("{prefix}3")),
-            "{prefix}3 won the second division and should be promoted: d1={d1:?} d2={d2:?}"
-        );
-    }
-
-    // Qualification still resolves in the same rollover — narrowing the sibling
-    // rule must not cost the cup its field.
-    let field = &by_id("ccc").participant_ids;
-    assert!(
-        field.contains(&"eng1".to_string()) && field.contains(&"esp1".to_string()),
-        "both champions should have qualified for the continental cup: {field:?}"
-    );
-}
-
-/// Two sibling regional groups feeding one Central League through PositionRange
-/// berths. Goes through `process_end_of_season` so deleting the resolve/apply
-/// call sites in `regenerate_competitions_for_new_season` fails this test.
-#[test]
-fn process_end_of_season_merges_regional_groups_into_a_berth_fed_central() {
-    use std::collections::HashSet;
-
-    let mut game = make_completed_season_game();
-    game.manager.hire("c1".to_string());
-    for id in [
-        "c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "n1", "n2", "n3", "n4", "s1", "s2", "s3",
-        "s4", "i1", "i2", "d1", "d2",
-    ] {
-        if !game.teams.iter().any(|team| team.id == id) {
-            game.teams.push(make_team(id, &format!("{id} FC")));
-        }
-    }
-
-    let standing = |id: &str, points: u32| {
-        let mut entry = make_standing(id, 1, 0, 0, 1, 0);
-        entry.points = points;
-        entry.played = 1;
-        entry
-    };
-    let finished_table = |id: &str, priority: u32, rows: &[(&str, u32)], berths: Vec<Berth>| {
-        let ids: Vec<String> = rows.iter().map(|(club, _)| club.to_string()).collect();
-        League {
-            id: id.to_string(),
-            name: id.to_string(),
-            country_id: Some("BR".to_string()),
-            priority,
-            season: 1,
-            participant_ids: ids.clone(),
-            standings: rows
-                .iter()
-                .map(|(club, points)| standing(club, *points))
-                .collect(),
-            berths,
-            ..Default::default()
-        }
-    };
-    let place_berth = |target: &str, from: u32, to: u32| Berth {
-        target: target.to_string(),
-        rule: BerthRule::PositionRange { from, to },
-        fallback_to: None,
-    };
-
-    let central = finished_table(
-        "central",
-        0,
-        &[
-            ("c1", 80),
-            ("c2", 70),
-            ("c3", 60),
-            ("c4", 50),
-            ("c5", 40),
-            ("c6", 30),
-            ("c7", 20),
-            ("c8", 10),
-        ],
-        vec![],
-    );
-    let north = finished_table(
-        "north",
-        1,
-        &[("n1", 40), ("n2", 30), ("n3", 20), ("n4", 10)],
-        vec![place_berth("central", 1, 2)],
-    );
-    let south = finished_table(
-        "south",
-        1,
-        &[("s1", 40), ("s2", 30), ("s3", 20), ("s4", 10)],
-        vec![place_berth("central", 1, 2)],
-    );
-    // A plain pair below the groups, so the linear ladder has real work to do
-    // in the same rollover as the berth merge. Without it neither pass can
-    // observe the other and the two could run in either order.
-    let interior = finished_table("interior", 2, &[("i1", 20), ("i2", 10)], vec![]);
-    let deep = finished_table("deep", 3, &[("d1", 20), ("d2", 10)], vec![]);
-    game.league = Some(central.clone());
-    game.competitions = vec![central, north, south, interior, deep];
-
-    process_end_of_season(&mut game);
-
-    let by_id = |id: &str| game.competitions.iter().find(|c| c.id == id).expect(id);
-    let central_ids = &by_id("central").participant_ids;
-    assert_eq!(
-        central_ids.len(),
-        8,
-        "Central League keeps its authored size: {central_ids:?}"
-    );
-    let central_set: HashSet<&str> = central_ids.iter().map(String::as_str).collect();
-    assert!(
-        ["n1", "n2", "s1", "s2"]
-            .iter()
-            .all(|club| central_set.contains(club)),
-        "regional place-getters must be promoted through process_end_of_season: {central_ids:?}"
-    );
-    assert!(
-        ["c5", "c6", "c7", "c8"]
-            .iter()
-            .all(|club| !central_set.contains(club)),
-        "Central dropouts must leave: {central_ids:?}"
-    );
-
-    let north_set: HashSet<&str> = by_id("north")
-        .participant_ids
-        .iter()
-        .map(String::as_str)
-        .collect();
-    let south_set: HashSet<&str> = by_id("south")
-        .participant_ids
-        .iter()
-        .map(String::as_str)
-        .collect();
-    assert!(!north_set.contains("n1") && !north_set.contains("n2"));
-    assert!(!south_set.contains("s1") && !south_set.contains("s2"));
-    assert!(
-        central_set.is_disjoint(&north_set)
-            && central_set.is_disjoint(&south_set)
-            && north_set.is_disjoint(&south_set),
-        "a club must not appear in two tables after the berth merge: central={central_set:?} north={north_set:?} south={south_set:?}"
-    );
-    let dropouts: HashSet<&str> = north_set
-        .union(&south_set)
-        .copied()
-        .filter(|id| id.starts_with('c'))
-        .collect();
-    assert_eq!(dropouts, HashSet::from(["c5", "c6", "c7", "c8"]));
-
-    assert!(
-        by_id("central")
-            .fixtures
-            .iter()
-            .any(|fixture| fixture.status == FixtureStatus::Scheduled),
-        "rollover must regenerate Central fixtures after the berth merge"
-    );
-    assert!(
-        by_id("north")
-            .fixtures
-            .iter()
-            .any(|fixture| fixture.status == FixtureStatus::Scheduled)
-            && by_id("south")
-                .fixtures
-                .iter()
-                .any(|fixture| fixture.status == FixtureStatus::Scheduled),
-        "feeders must also receive a new schedule"
-    );
-
-    // The berth-fed groups leave the ladder, but the plain pair below them
-    // still swaps in the very same rollover.
-    let interior_set: HashSet<&str> = by_id("interior")
-        .participant_ids
-        .iter()
-        .map(String::as_str)
-        .collect();
-    let deep_set: HashSet<&str> = by_id("deep")
-        .participant_ids
-        .iter()
-        .map(String::as_str)
-        .collect();
-    assert_eq!(
-        interior_set,
-        HashSet::from(["i1", "d1"]),
-        "the tier below the groups still promotes: {:?}",
-        by_id("interior").participant_ids
-    );
-    assert_eq!(
-        deep_set,
-        HashSet::from(["d2", "i2"]),
-        "the tier below the groups still relegates: {:?}",
-        by_id("deep").participant_ids
-    );
-}
-
-/// A feeder that both sends clubs up through berths and swaps with the tier
-/// below is touched by both rollover passes. Pins their order and their
-/// agreement: run through `process_end_of_season` so reordering the calls in
-/// `end_of_season/mod.rs`, or reading the frozen table instead of the live
-/// roster, leaves a club registered with two competitions.
-#[test]
-fn process_end_of_season_never_leaves_a_club_in_two_leagues() {
-    use std::collections::HashSet;
-
-    let mut game = make_completed_season_game();
-    game.manager.hire("c1".to_string());
-    for id in ["c1", "c2", "c3", "c4", "m1", "m2", "l1", "l2"] {
-        if !game.teams.iter().any(|team| team.id == id) {
-            game.teams.push(make_team(id, &format!("{id} FC")));
-        }
-    }
-
-    let table = |id: &str, priority: u32, rows: &[(&str, u32)], berths: Vec<Berth>| {
-        let ids: Vec<String> = rows.iter().map(|(club, _)| club.to_string()).collect();
-        League {
-            id: id.to_string(),
-            name: id.to_string(),
-            country_id: Some("BR".to_string()),
-            priority,
-            season: 1,
-            participant_ids: ids,
-            standings: rows
-                .iter()
-                .map(|(club, points)| {
-                    let mut entry = make_standing(club, 1, 0, 0, 1, 0);
-                    entry.points = *points;
-                    entry.played = 1;
-                    entry
-                })
-                .collect(),
-            berths,
-            ..Default::default()
-        }
-    };
-
-    let central = table(
-        "central",
-        0,
-        &[("c1", 40), ("c2", 30), ("c3", 20), ("c4", 10)],
-        vec![],
-    );
-    let mid = table(
-        "mid",
-        1,
-        &[("m1", 20), ("m2", 10)],
-        vec![Berth {
-            target: "central".to_string(),
-            rule: BerthRule::PositionRange { from: 1, to: 2 },
-            fallback_to: None,
-        }],
-    );
-    let low = table("low", 2, &[("l1", 20), ("l2", 10)], vec![]);
-    game.league = Some(central.clone());
-    game.competitions = vec![central, mid, low];
-
-    process_end_of_season(&mut game);
-
-    let by_id = |id: &str| game.competitions.iter().find(|c| c.id == id).expect(id);
-    let roster = |id: &str| -> HashSet<&str> {
-        by_id(id)
-            .participant_ids
-            .iter()
-            .map(String::as_str)
-            .collect()
-    };
-    let (central_set, mid_set, low_set) = (roster("central"), roster("mid"), roster("low"));
-
-    assert!(
-        central_set.is_disjoint(&mid_set)
-            && central_set.is_disjoint(&low_set)
-            && mid_set.is_disjoint(&low_set),
-        "a club must play for exactly one league: central={:?} mid={:?} low={:?}",
-        by_id("central").participant_ids,
-        by_id("mid").participant_ids,
-        by_id("low").participant_ids
-    );
-    for (id, size) in [("central", 4), ("mid", 2), ("low", 2)] {
-        assert_eq!(
-            by_id(id).participant_ids.len(),
-            size,
-            "{id} keeps its authored size: {:?}",
-            by_id(id).participant_ids
-        );
-    }
-    assert!(
-        low_set.contains("m2"),
-        "the ladder relegated m2, so the berth merge must not also promote it: {:?}",
-        by_id("low").participant_ids
-    );
-    assert!(
-        central_set.contains("m1"),
-        "the place-getter still registered with mid is promoted: {:?}",
-        by_id("central").participant_ids
-    );
-}
-
-// ---------------------------------------------------------------------------
-// is_season_complete
-// ---------------------------------------------------------------------------
-
-#[test]
-fn expected_fixture_count_covers_odd_team_counts() {
-    // Each leg is n * (n - 1) / 2 fixtures; odd leagues play it out with byes.
-    assert_eq!(expected_fixture_count(4, 2), Some(12));
-    assert_eq!(expected_fixture_count(5, 2), Some(20));
-    assert_eq!(expected_fixture_count(4, 1), Some(6));
-    assert_eq!(expected_fixture_count(5, 1), Some(10));
-    assert_eq!(expected_fixture_count(1, 2), None);
-}
-
 /// The user's league of `club_count` clubs, scheduled over `legs` legs, every fixture played and
 /// won by the home side. `stored_legs` is what the league's calendar says it was authored with;
 /// `None` is a save from before it was stored. With `in_competitions`, the league is also the
@@ -1724,7 +660,7 @@ fn round_robin_season_game(
     let clubs: Vec<String> = (1..=club_count)
         .map(|index| format!("team{index}"))
         .collect();
-    let start = Utc.with_ymd_and_hms(2025, 8, 1, 0, 0, 0).unwrap();
+    let start = Day::from_ymd(2025, 8, 1).unwrap();
     let mut fixtures = ofm_core::schedule::build_round_robin_fixtures_with(
         "league1",
         &clubs,
@@ -1747,6 +683,8 @@ fn round_robin_season_game(
             report: None,
             home_penalties: None,
             away_penalties: None,
+            expected_points: None,
+            unplayed: None,
         });
         for entry in &mut standings {
             if entry.team_id == fixture.home_team_id {
@@ -1772,216 +710,6 @@ fn round_robin_season_game(
 
 fn single_round_robin_season_game(stored_legs: Option<u8>) -> Game {
     round_robin_season_game(4, 1, stored_legs, false)
-}
-
-fn league_fixture_count(game: &Game) -> usize {
-    game.league
-        .as_ref()
-        .unwrap()
-        .fixtures
-        .iter()
-        .filter(|fixture| fixture.counts_for_league_standings())
-        .count()
-}
-
-/// Given the user's league authored as a single round robin of four clubs, all six fixtures
-/// played; when the season's end is checked and the season advanced; then it is complete and
-/// the career moves on (#1177: it waited for twelve fixtures that would never exist).
-#[test]
-fn a_single_round_robin_league_completes_when_every_fixture_is_played() {
-    let mut game = single_round_robin_season_game(Some(1));
-    assert_eq!(league_fixture_count(&game), 6);
-
-    assert!(is_season_complete(&game));
-    assert!(advance_to_next_season(&mut game).is_ok());
-}
-
-/// Given a finished single round robin; when the season rolls over; then the next season is
-/// scheduled as a single round robin again, not a double one.
-#[test]
-fn a_single_round_robin_league_is_rescheduled_as_a_single_round_robin() {
-    let mut game = single_round_robin_season_game(Some(1));
-
-    advance_to_next_season(&mut game).expect("the season should roll over");
-
-    assert_eq!(league_fixture_count(&game), 6);
-}
-
-/// Given a league with no stored legs (no calendar) holding one leg's fixtures, all played, as a
-/// save from before the legs were stored has it; when its season's end is checked as it stands, it
-/// is not complete: the default is the double round robin. When the load path gives it its
-/// calendar, as loading that save does; then the fixtures prove it single, the season is complete,
-/// and it comes back as a single round robin (#1177).
-#[test]
-fn a_save_from_before_stored_legs_proves_a_single_round_robin_on_load() {
-    let mut game = round_robin_season_game(4, 1, None, true);
-    assert!(!is_season_complete(&game));
-
-    for league in game.competitions.iter_mut().chain(game.league.as_mut()) {
-        ofm_core::calendar_identity::ensure_competition_calendar(league);
-    }
-    assert_eq!(
-        game.competitions[0].calendar.as_ref().unwrap().league_legs,
-        Some(1)
-    );
-
-    assert!(is_season_complete(&game));
-    advance_to_next_season(&mut game).expect("the season should roll over");
-    let league = &game.competitions[0];
-    assert_eq!(
-        league
-            .fixtures
-            .iter()
-            .filter(|fixture| fixture.counts_for_league_standings())
-            .count(),
-        6
-    );
-}
-
-/// Given a save from before the authored legs were stored, whose league holds a double round
-/// robin's twelve fixtures with one still to play; when the load path gives it its calendar and
-/// the season's end is checked; then its legs stay unknown, it is not complete, and once all
-/// twelve are played it rolls over into twelve again.
-#[test]
-fn a_league_with_no_stored_legs_and_a_double_round_robin_needs_all_of_it() {
-    let mut game = round_robin_season_game(4, 2, None, false);
-    if let Some(league) = game.league.as_mut() {
-        ofm_core::calendar_identity::ensure_competition_calendar(league);
-    }
-    assert_eq!(
-        game.league
-            .as_ref()
-            .unwrap()
-            .calendar
-            .as_ref()
-            .unwrap()
-            .league_legs,
-        None
-    );
-    let last = game.league.as_ref().unwrap().fixtures.len() - 1;
-    game.league.as_mut().unwrap().fixtures[last].status = FixtureStatus::Scheduled;
-    assert!(!is_season_complete(&game));
-
-    game.league.as_mut().unwrap().fixtures[last].status = FixtureStatus::Completed;
-    assert!(is_season_complete(&game));
-    advance_to_next_season(&mut game).expect("the season should roll over");
-    assert_eq!(league_fixture_count(&game), 12);
-}
-
-/// Given a five-club single round robin (each club has a bye) stored as `legs: 1`, held in the
-/// world's competitions as every new career's league is; when the season's end is checked and it
-/// rolls over; then it is complete and its ten fixtures come back as ten.
-#[test]
-fn a_single_round_robin_in_the_worlds_competitions_completes_with_an_odd_field() {
-    let mut game = round_robin_season_game(5, 1, Some(1), true);
-    assert_eq!(league_fixture_count(&game), 10);
-
-    assert!(is_season_complete(&game));
-    advance_to_next_season(&mut game).expect("the season should roll over");
-    let league = &game.competitions[0];
-    assert_eq!(
-        league
-            .fixtures
-            .iter()
-            .filter(|fixture| fixture.counts_for_league_standings())
-            .count(),
-        10
-    );
-}
-
-#[test]
-fn season_complete_when_all_fixtures_completed() {
-    let game = make_completed_season_game();
-    assert!(is_season_complete(&game));
-}
-
-#[test]
-fn season_not_complete_with_scheduled_fixtures() {
-    // One of the two league fixtures is still Scheduled.
-    // has_full_schedule returns true (2 == 2), but .all(Completed) returns false.
-    let mut game = make_completed_season_game();
-    if let Some(league) = &mut game.league {
-        league.fixtures[1].status = FixtureStatus::Scheduled;
-        league.fixtures[1].result = None;
-    }
-    assert!(!is_season_complete(&game));
-}
-
-#[test]
-fn season_not_complete_with_no_league() {
-    let mut game = make_completed_season_game();
-    game.league = None;
-    assert!(!is_season_complete(&game));
-}
-
-#[test]
-fn season_not_complete_with_empty_fixtures() {
-    let mut game = make_completed_season_game();
-    if let Some(league) = &mut game.league {
-        league.fixtures.clear();
-    }
-    assert!(!is_season_complete(&game));
-}
-
-#[test]
-fn season_not_complete_with_truncated_completed_fixture_list() {
-    let mut game = make_completed_season_game();
-    game.teams.push(make_team("team3", "Third FC"));
-    game.teams.push(make_team("team4", "Fourth FC"));
-
-    if let Some(league) = &mut game.league {
-        league.standings = vec![
-            make_standing("team1", 1, 0, 0, 2, 0),
-            make_standing("team4", 1, 0, 0, 1, 0),
-            make_standing("team3", 0, 0, 1, 0, 1),
-            make_standing("team2", 0, 0, 1, 0, 2),
-        ];
-        league.fixtures = vec![
-            Fixture {
-                id: "f1".to_string(),
-                matchday: 1,
-                date: "2026-08-01".to_string(),
-                home_team_id: "team1".to_string(),
-                away_team_id: "team2".to_string(),
-                competition: FixtureCompetition::League,
-                status: FixtureStatus::Completed,
-                result: Some(MatchResult {
-                    home_goals: 2,
-                    away_goals: 0,
-                    home_scorers: vec![],
-                    away_scorers: vec![],
-                    report: None,
-                    home_penalties: None,
-                    away_penalties: None,
-                }),
-                ..Default::default()
-            },
-            Fixture {
-                id: "f2".to_string(),
-                matchday: 1,
-                date: "2026-08-01".to_string(),
-                home_team_id: "team3".to_string(),
-                away_team_id: "team4".to_string(),
-                competition: FixtureCompetition::League,
-                status: FixtureStatus::Completed,
-                result: Some(MatchResult {
-                    home_goals: 0,
-                    away_goals: 1,
-                    home_scorers: vec![],
-                    away_scorers: vec![],
-                    report: None,
-                    home_penalties: None,
-                    away_penalties: None,
-                }),
-                ..Default::default()
-            },
-        ];
-    }
-
-    assert!(
-        !is_season_complete(&game),
-        "A truncated fixture list must not count as a completed season"
-    );
 }
 
 // ---------------------------------------------------------------------------
@@ -2345,6 +1073,83 @@ fn board_objectives_cleared() {
     );
 }
 
+/// Given a season that ends with a cup final still to play, conferences about its semi-final and
+///       about a league match, and one about each from an older save, which carry only their day
+/// When the season rolls over
+/// Then only those about the semi-final are kept, since it is the one match still in the game
+#[test]
+fn a_conference_outlives_the_season_while_its_match_does() {
+    let mut game = make_completed_season_game();
+    game.promote_legacy_league();
+    let mut semi_final = make_completed_fixture("semi", "team1", "team2", 3, 0);
+    semi_final.date = "2026-04-10".to_string();
+    semi_final.competition = FixtureCompetition::Cup;
+    let mut final_tie = semi_final.clone();
+    final_tie.id = "final".to_string();
+    final_tie.date = "2026-07-20".to_string();
+    final_tie.status = FixtureStatus::Scheduled;
+    final_tie.result = None;
+    let mut cup = League {
+        id: "cup".to_string(),
+        name: "Cup".to_string(),
+        season: 1,
+        kind: CompetitionType::Cup,
+        fixtures: vec![semi_final, final_tie],
+        ..Default::default()
+    };
+    cup.rules.format = CompetitionFormat::Knockout;
+    game.competitions.push(cup);
+    let conference = |id: &str, date: &str, result: &str| {
+        domain::news::NewsArticle::new(
+            id.to_string(),
+            String::new(),
+            String::new(),
+            String::new(),
+            date.to_string(),
+            domain::news::NewsCategory::MatchReport,
+        )
+        .with_teams(vec!["team1".to_string()])
+        .with_i18n(
+            "",
+            "",
+            "",
+            HashMap::from([("result".to_string(), result.to_string())]),
+        )
+    };
+    game.news = vec![
+        conference(
+            "press_conf_team1_semi",
+            "2026-04-10",
+            "Test FC 3 - 0 Rival FC",
+        ),
+        conference(
+            "press_conf_team1_f1",
+            "2025-06-01",
+            "Test FC 2 - 1 Rival FC",
+        ),
+        conference(
+            "press_conf_2026-04-11",
+            "2026-04-11",
+            "Test FC 3 - 0 Rival FC",
+        ),
+        conference(
+            "press_conf_2025-06-01",
+            "2025-06-01",
+            "Test FC 2 - 1 Rival FC",
+        ),
+    ];
+
+    process_end_of_season(&mut game);
+
+    let kept: Vec<&str> = game
+        .news
+        .iter()
+        .map(|article| article.id.as_str())
+        .filter(|id| id.starts_with("press_conf_"))
+        .collect();
+    assert_eq!(kept, ["press_conf_team1_semi", "press_conf_2026-04-11"]);
+}
+
 #[test]
 fn news_cleared() {
     let mut game = make_completed_season_game();
@@ -2447,103 +1252,12 @@ fn season_awards_article_not_added_when_no_marquee_winners() {
 }
 
 // ---------------------------------------------------------------------------
-// process_end_of_season — board message variations
-// ---------------------------------------------------------------------------
-
-#[test]
-fn champion_gets_congratulatory_message() {
-    let mut game = make_completed_season_game();
-    process_end_of_season(&mut game);
-
-    let msg = game
-        .messages
-        .iter()
-        .find(|m| m.id == "season_end_1")
-        .unwrap();
-    assert_eq!(msg.body, "");
-    assert_eq!(
-        msg.body_key.as_deref(),
-        Some("be.msg.seasonReview.body.champion")
-    );
-}
-
-#[test]
-fn mid_table_gets_appropriate_message() {
-    let mut game = make_completed_season_game();
-    // Ten clubs, the user fifth: past the top four but still in the upper half.
-    for i in 3..=10 {
-        game.teams
-            .push(make_team(&format!("team{i}"), &format!("Team{i} FC")));
-    }
-    if let Some(league) = &mut game.league {
-        // Wins give the points; the user's six wins sit fifth, between five-wins and seven-wins
-        // clubs, so the order is real rather than the insertion order.
-        let mut standings = Vec::new();
-        for (i, wins) in [(2, 10), (3, 9), (4, 8), (5, 7)] {
-            standings.push(make_standing(&format!("team{i}"), wins, 0, 0, 20, 10));
-        }
-        standings.push(make_standing("team1", 6, 0, 0, 18, 12));
-        for (i, wins) in [(6, 5), (7, 4), (8, 3), (9, 2), (10, 1)] {
-            standings.push(make_standing(&format!("team{i}"), wins, 0, 0, 20, 10));
-        }
-        league.standings = standings;
-    }
-
-    let summary = process_end_of_season(&mut game);
-    assert_eq!(summary.user_position, 5);
-
-    let msg = game
-        .messages
-        .iter()
-        .find(|m| m.id == "season_end_1")
-        .expect("the board sends its season review");
-    assert_eq!(
-        msg.body_key.as_deref(),
-        Some("be.msg.seasonReview.body.midTable"),
-        "fifth of ten should use the midTable body key"
-    );
-}
-
-#[test]
-fn bottom_half_gets_concerned_message() {
-    let mut game = make_completed_season_game();
-    // Add enough teams so that finishing last (10th of 10) triggers the disappointed branch
-    // (user_position > 4 AND user_position > total_teams / 2)
-    for i in 3..=10 {
-        let tid = format!("team{}", i);
-        game.teams.push(make_team(&tid, &format!("Team{} FC", i)));
-    }
-    if let Some(league) = &mut game.league {
-        let mut standings = Vec::new();
-        for i in 2..=10 {
-            standings.push(make_standing(&format!("team{}", i), 10, 2, 6, 20, 15));
-        }
-        // team1 (user) finishes dead last
-        standings.push(make_standing("team1", 0, 0, 18, 2, 40));
-        league.standings = standings;
-    }
-
-    process_end_of_season(&mut game);
-
-    let msg = game
-        .messages
-        .iter()
-        .find(|m| m.id == "season_end_1")
-        .unwrap();
-    assert_eq!(msg.body, "");
-    assert_eq!(
-        msg.body_key.as_deref(),
-        Some("be.msg.seasonReview.body.lowerHalf")
-    );
-}
-
-// ---------------------------------------------------------------------------
 // process_end_of_season — no league edge case
 // ---------------------------------------------------------------------------
 
 #[test]
 fn no_league_returns_default_summary() {
-    let date = Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2026, 5, 20).unwrap().noon();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -2623,6 +1337,48 @@ fn missing_the_board_objective_lowers_satisfaction() {
     );
 }
 
+/// Given a legacy season (objectives set before the mandates) whose objective team2 missed, a
+///       board at 40, and the manager's open stint holding a fall of 4 from results and 3 from
+///       finances
+/// When the season ends
+/// Then the stint's record holds the objectives' fall under the review, as a mandate's season
+///      review would, and keeps the results and finances it held
+#[test]
+fn a_legacy_seasons_objectives_are_recorded_as_review_pressure() {
+    let mut game = make_completed_season_game();
+    game.manager.hire("team2".to_string());
+    game.manager.satisfaction = 40;
+    game.board_objectives.push(BoardObjective {
+        id: "obj1".to_string(),
+        objective_type: ObjectiveType::LeaguePosition,
+        description: "Win the league".to_string(),
+        target: 1,
+        met: false,
+    });
+    let manager_id = game.manager.id.clone();
+    game.board.stints.push(Stint {
+        id: 1,
+        manager_id,
+        club_id: "team2".into(),
+        started_on: "2024-07-01".into(),
+        pressure: domain::board::BoardPressure {
+            results: -4,
+            finance: -3,
+            ..domain::board::BoardPressure::default()
+        },
+        ..Stint::default()
+    });
+
+    process_end_of_season(&mut game);
+
+    let pressure = game.board.stints[0].pressure;
+    assert!(
+        pressure.review < 0,
+        "the missed objective is a fall under the review: {pressure:?}"
+    );
+    assert_eq!((pressure.results, pressure.finance), (-4, -3));
+}
+
 // ---------------------------------------------------------------------------
 // process_end_of_season — team reputation updates
 // ---------------------------------------------------------------------------
@@ -2680,249 +1436,6 @@ fn high_reputation_bottom_side_loses_reputation() {
     );
 }
 
-// ---------------------------------------------------------------------------
-// is_season_complete — season not started guard
-// ---------------------------------------------------------------------------
-
-#[test]
-fn season_not_complete_when_no_matches_played() {
-    // Full schedule exists but all fixtures are still Scheduled (preseason state).
-    // is_season_complete must return false — we must not trigger end-of-season
-    // processing before the campaign has even begun.
-    let mut game = make_completed_season_game();
-    if let Some(league) = &mut game.league {
-        for fixture in &mut league.fixtures {
-            fixture.status = FixtureStatus::Scheduled;
-            fixture.result = None;
-        }
-        for standing in &mut league.standings {
-            *standing = StandingEntry::new(standing.team_id.clone());
-        }
-    }
-    assert!(
-        !is_season_complete(&game),
-        "Season with no matches played must not be considered complete"
-    );
-}
-
-// ---------------------------------------------------------------------------
-// process_end_of_season — message dates
-// ---------------------------------------------------------------------------
-
-#[test]
-fn season_end_messages_dated_on_last_fixture_date() {
-    // make_completed_season_game() sets the clock to 2026-05-20 but both league
-    // fixtures are dated 2025-06-01 (see make_completed_fixture).
-    // End-of-season messages must be dated on the last completed fixture date
-    // (2025-06-01), not on the clock date (2026-05-20).
-    let mut game = make_completed_season_game();
-    process_end_of_season(&mut game);
-
-    let board_msg = game
-        .messages
-        .iter()
-        .find(|m| m.id == "season_end_1")
-        .expect("season_end_1 message must be present");
-    assert_eq!(
-        board_msg.date, "2025-06-01",
-        "Board review must be dated on the last fixture date, not the clock date"
-    );
-
-    let payout_msg = game
-        .messages
-        .iter()
-        .find(|m| m.id == "season_payout_1")
-        .expect("season_payout_1 message must be present");
-    assert_eq!(
-        payout_msg.date, "2025-06-01",
-        "Prize money message must be dated on the last fixture date"
-    );
-
-    let schedule_msg = game
-        .messages
-        .iter()
-        .find(|m| m.id == "new_season_2")
-        .expect("new_season_2 message must be present");
-    assert_eq!(
-        schedule_msg.date, "2025-06-01",
-        "New season schedule message must be dated on the last fixture date"
-    );
-}
-
-// ---------------------------------------------------------------------------
-// process_end_of_season — i18n on end-of-season messages
-// ---------------------------------------------------------------------------
-
-#[test]
-fn season_end_board_message_has_i18n_keys() {
-    let mut game = make_completed_season_game();
-    process_end_of_season(&mut game);
-
-    let msg = game
-        .messages
-        .iter()
-        .find(|m| m.id == "season_end_1")
-        .expect("season_end_1 message must be present");
-
-    assert_eq!(
-        msg.subject_key.as_deref(),
-        Some("be.msg.seasonReview.subject"),
-        "Board review subject must have i18n key"
-    );
-    assert!(
-        msg.body_key.is_some(),
-        "Board review body must have an i18n key"
-    );
-    assert!(
-        msg.body_key
-            .as_deref()
-            .unwrap_or("")
-            .starts_with("be.msg.seasonReview.body."),
-        "Board review body key must be under be.msg.seasonReview.body, got: {:?}",
-        msg.body_key
-    );
-    assert!(
-        msg.i18n_params.contains_key("season"),
-        "Board review i18n params must contain 'season'"
-    );
-    assert!(
-        msg.i18n_params.contains_key("team"),
-        "Board review i18n params must contain 'team'"
-    );
-    assert!(
-        msg.i18n_params.contains_key("points"),
-        "Board review i18n params must contain 'points'"
-    );
-}
-
-#[test]
-fn season_end_board_message_has_sender_i18n() {
-    let mut game = make_completed_season_game();
-    process_end_of_season(&mut game);
-
-    let msg = game
-        .messages
-        .iter()
-        .find(|m| m.id == "season_end_1")
-        .expect("season_end_1 message must be present");
-
-    assert_eq!(
-        msg.sender_key.as_deref(),
-        Some("be.sender.boardOfDirectors"),
-        "Board review sender must have i18n key"
-    );
-    assert_eq!(
-        msg.sender_role_key.as_deref(),
-        Some("be.role.chairman"),
-        "Board review sender role must have i18n key"
-    );
-    assert_eq!(msg.sender, "");
-    assert_eq!(msg.sender_role, "");
-}
-
-#[test]
-fn season_end_new_schedule_message_has_i18n_keys() {
-    let mut game = make_completed_season_game();
-    process_end_of_season(&mut game);
-
-    let msg = game
-        .messages
-        .iter()
-        .find(|m| m.id == "new_season_2")
-        .expect("new_season_2 message must be present");
-
-    assert_eq!(
-        msg.subject_key.as_deref(),
-        Some("be.msg.newSeasonSchedule.subject"),
-        "New season schedule subject must have i18n key"
-    );
-    assert_eq!(
-        msg.body_key.as_deref(),
-        Some("be.msg.newSeasonSchedule.body"),
-        "New season schedule body must have i18n key"
-    );
-    assert_eq!(
-        msg.sender_key.as_deref(),
-        Some("be.sender.leagueOffice"),
-        "New season schedule sender must have i18n key"
-    );
-    assert_eq!(
-        msg.sender_role_key.as_deref(),
-        Some("be.role.competitionSecretary"),
-        "New season schedule sender role must have i18n key"
-    );
-    assert!(
-        msg.i18n_params.contains_key("season"),
-        "New season schedule i18n params must contain 'season'"
-    );
-    assert_eq!(msg.body, "");
-    assert_eq!(msg.sender, "");
-    assert_eq!(msg.sender_role, "");
-}
-
-#[test]
-fn season_end_payout_message_has_i18n_keys() {
-    let mut game = make_completed_season_game();
-    process_end_of_season(&mut game);
-
-    let msg = game
-        .messages
-        .iter()
-        .find(|m| m.id == "season_payout_1")
-        .expect("season_payout_1 message must be present");
-
-    assert_eq!(msg.subject, "");
-    assert_eq!(msg.body, "");
-    assert_eq!(msg.sender, "");
-    assert_eq!(msg.sender_role, "");
-    assert_eq!(
-        msg.subject_key.as_deref(),
-        Some("be.msg.seasonPayout.subject")
-    );
-    assert_eq!(msg.body_key.as_deref(), Some("be.msg.seasonPayout.body"));
-    assert_eq!(
-        msg.sender_key.as_deref(),
-        Some("be.sender.boardOfDirectors")
-    );
-    assert_eq!(msg.sender_role_key.as_deref(), Some("be.role.chairman"));
-    assert_eq!(msg.i18n_params.get("season"), Some(&"1".to_string()));
-    assert_eq!(msg.i18n_params.get("position"), Some(&"1".to_string()));
-}
-
-#[test]
-fn season_end_board_message_top_four_uses_correct_body_key() {
-    let mut game = make_completed_season_game();
-    // Make team1 finish 2nd (top-4 branch)
-    if let Some(league) = &mut game.league {
-        league.standings = vec![
-            make_standing("team2", 2, 0, 0, 3, 1),
-            make_standing("team1", 0, 0, 2, 1, 3),
-        ];
-    }
-    process_end_of_season(&mut game);
-
-    let msg = game
-        .messages
-        .iter()
-        .find(|m| m.id == "season_end_1")
-        .unwrap();
-    assert_eq!(
-        msg.body_key.as_deref(),
-        Some("be.msg.seasonReview.body.topFour"),
-        "2nd-place finish should use topFour body key"
-    );
-    assert!(
-        msg.i18n_params.get("position") == Some(&"2".to_string()),
-        "topFour position must be the bare number 2"
-    );
-    // The place is a bare number: the frontend writes it as an ordinal in the player's language, so
-    // no English suffix ("2nd", "21th") is sent from here.
-    assert!(
-        !msg.i18n_params.contains_key("suffix"),
-        "topFour must not carry an English ordinal suffix"
-    );
-}
-
 /// Given a board forecast for team1's edition of the first division, not yet closed
 /// When the season rolls over
 /// Then the forecast holds team1's final points and games from that edition's table, read before
@@ -2961,6 +1474,71 @@ fn the_rollover_closes_the_boards_forecasts_with_the_final_table() {
     );
 }
 
+/// Given a stint still running that used 11 of its finance envelope this season, and one that ended
+///       with 9 used
+/// When the season rolls over
+/// Then the running stint starts the new season with its whole envelope, and the ended one is
+///      left as it was
+#[test]
+fn a_new_season_opens_a_new_finance_envelope_on_every_running_stint() {
+    let mut game = make_two_division_game("team1");
+    let stint = |id: u64, club_id: &str, ended_on: Option<&str>, used: u32| domain::board::Stint {
+        id,
+        manager_id: format!("mgr-{club_id}"),
+        club_id: club_id.into(),
+        started_on: "2025-08-01".into(),
+        ended_on: ended_on.map(str::to_string),
+        finance_used: used,
+        ..Default::default()
+    };
+    let last_day = game.clock.today().to_iso();
+    game.board.stints = vec![
+        stint(41, "team2", None, 11),
+        stint(42, "team3", Some(last_day.as_str()), 9),
+    ];
+
+    process_end_of_season(&mut game);
+
+    let used: Vec<(u64, u32)> = game
+        .board
+        .stints
+        .iter()
+        .filter(|stint| stint.id >= 41)
+        .map(|stint| (stint.id, stint.finance_used))
+        .collect();
+    assert_eq!(used, vec![(41, 0), (42, 9)]);
+}
+
+/// Given a stint still running seven league matches into its dismissal grace, and one under way
+///       before the board counted its matches
+/// When the season rolls over
+/// Then each keeps its count: the grace counts a stint's matches, not a season's, and a new
+///      season gives no one a fresh grace
+#[test]
+fn the_judged_league_matches_of_a_running_stint_survive_the_rollover() {
+    let mut game = make_two_division_game("team1");
+    let stint = |id: u64, club_id: &str, judged: Option<u32>| domain::board::Stint {
+        id,
+        manager_id: format!("mgr-{club_id}"),
+        club_id: club_id.into(),
+        started_on: "2025-08-01".into(),
+        league_matches_judged: judged,
+        ..Default::default()
+    };
+    game.board.stints = vec![stint(41, "team2", Some(7)), stint(42, "team3", None)];
+
+    process_end_of_season(&mut game);
+
+    let judged: Vec<(u64, Option<u32>)> = game
+        .board
+        .stints
+        .iter()
+        .filter(|stint| stint.id >= 41)
+        .map(|stint| (stint.id, stint.league_matches_judged))
+        .collect();
+    assert_eq!(judged, vec![(41, Some(7)), (42, None)]);
+}
+
 /// Given the user in charge of team1 on an open board stint (adopted from an old save), with no
 ///       career entry at team1 yet
 /// When the season ends and credits him with team1's season, which opens the entry
@@ -2988,4 +1566,65 @@ fn the_users_spell_opened_by_his_season_credit_names_his_board_stint() {
         .find(|entry| entry.team_id == "team1")
         .expect("the entry the season opened");
     assert_eq!(entry.stint_id, Some(5));
+}
+
+/// Given the user's club below the squad floor when the season ends, not yet warned
+/// When the season rolls over
+/// Then the club is warned that day, keyed to the new season, so the first load of a save from
+///      that day has nothing to add to the warnings it reads (#1555)
+#[test]
+fn the_rollover_warns_the_users_short_club_as_a_load_would() {
+    let mut game = make_two_division_game("team1");
+    let users_markers = |game: &Game| -> Vec<String> {
+        game.emitted_events
+            .iter()
+            .filter(|marker| marker.starts_with("squad_floor_state:team1:"))
+            .cloned()
+            .collect()
+    };
+
+    process_end_of_season(&mut game);
+
+    let mut loaded = game.clone();
+    ofm_core::squad_floor::repair_squads_on_load(&mut loaded);
+    assert!(
+        !users_markers(&game).is_empty(),
+        "the short club was not warned on the day"
+    );
+    assert_eq!(users_markers(&game), users_markers(&loaded));
+}
+
+/// Given a finished season and an AI manager in post whose board stands at 90
+/// When the season rolls over
+/// Then his board moves part of the way back toward 50, and not past it: each board drifts toward
+///      the middle at the rollover, so one season's swing does not carry whole into the next
+///      (#1514, #1560)
+#[test]
+fn the_rollover_moves_every_board_part_of_the_way_back_toward_the_middle() {
+    let mut game = single_round_robin_season_game(Some(1));
+    let mut rival = Manager::new(
+        "mgr-ai".to_string(),
+        "Ai".to_string(),
+        "Manager".to_string(),
+        "1975-01-01".to_string(),
+        "England".to_string(),
+    );
+    rival.hire("team3".to_string());
+    rival.satisfaction = 90;
+    game.teams
+        .iter_mut()
+        .find(|team| team.id == "team3")
+        .unwrap()
+        .manager_id = Some(rival.id.clone());
+    game.managers.push(rival);
+
+    advance_to_next_season(&mut game).expect("the season should roll over");
+
+    let after = game
+        .managers
+        .iter()
+        .find(|manager| manager.id == "mgr-ai")
+        .unwrap()
+        .satisfaction;
+    assert!((50..90).contains(&after), "{after}");
 }

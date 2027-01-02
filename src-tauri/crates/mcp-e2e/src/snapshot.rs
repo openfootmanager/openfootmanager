@@ -22,6 +22,16 @@ pub struct Snapshot {
     pub files: BTreeMap<String, u64>,
 }
 
+/// A game snapshot without the write-ordering revision: every write raises it before its own
+/// checks, so a refused call advances it even though the game holds nothing else new. The save
+/// never stores it and a loaded game starts at zero.
+fn snapshot_game(mut game: Value) -> Value {
+    if let Some(fields) = game.as_object_mut() {
+        fields.remove("revision");
+    }
+    game
+}
+
 impl Snapshot {
     pub fn take(app: &App) -> Result<Self, CallError> {
         // A competition server offers no state dump to anyone, the harness included, so its
@@ -44,7 +54,7 @@ impl Snapshot {
         let (game, summary) = if competition {
             (None, state)
         } else {
-            (state, None)
+            (state.map(snapshot_game), None)
         };
         let files = app
             .saves_dir()
@@ -207,6 +217,19 @@ mod tests {
             before.differences(&file_removed),
             vec!["file removed: s.db"]
         );
+    }
+
+    /// Given a game snapshot carrying the write-ordering revision and a refused call that raised it
+    /// When both are normalised as snapshots
+    /// Then they compare equal, while a real field change still differs (#1102)
+    #[test]
+    fn the_write_ordering_revision_is_not_a_game_snapshot_difference() {
+        let before = snapshot(snapshot_game(json!({"revision": 1, "clock": 1})), &[]);
+        let after = snapshot(snapshot_game(json!({"revision": 2, "clock": 1})), &[]);
+        let changed = snapshot(snapshot_game(json!({"revision": 2, "clock": 2})), &[]);
+
+        assert!(before.differences(&after).is_empty());
+        assert_eq!(before.differences(&changed), vec!["game.clock changed"]);
     }
 
     /// Given two competition-style snapshots that differ only in what an agent can read

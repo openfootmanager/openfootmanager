@@ -1,9 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { formatExactMoney } from "../../lib/helpers";
+import { formatExactMoney, formatWeeklyWage } from "../../lib/helpers";
 import type { PlayerData, TeamData } from "../../store/gameStore";
 import type { FreeAgentContractProjection } from "../../services/freeAgentService";
+import type { VisibleExpectedWage } from "../../store/generated/VisibleExpectedWage";
 import FreeAgentContractModal from "./FreeAgentContractModal";
 
 vi.mock("react-i18next", () => ({
@@ -13,6 +14,7 @@ vi.mock("react-i18next", () => ({
       if (key === "transfers.offerContract") return "Offer Contract";
       if (key === "common.freeAgent") return "Free Agent";
       if (key === "transfers.playerValue") return `Value ${params?.value}`;
+      if (key === "transfers.expectedWage") return `Expected wage: ${params?.wage}`;
       if (key === "playerProfile.renewalWage") return "Offered Wage";
       if (key === "playerProfile.renewalLength") return "Contract Length";
       if (key === "playerProfile.renewalProjectionTitle") return "Projected financial impact";
@@ -164,6 +166,7 @@ describe("FreeAgentContractModal", () => {
         teams={[createTeam()]}
         wage="4000"
         onWageChange={vi.fn()}
+        expectedWage={null}
         contractLength="3"
         onContractLengthChange={vi.fn()}
         projection={createProjection()}
@@ -206,6 +209,7 @@ describe("FreeAgentContractModal", () => {
         teams={[createTeam()]}
         wage="4000"
         onWageChange={onWageChange}
+        expectedWage={null}
         contractLength="3"
         onContractLengthChange={onContractLengthChange}
         projection={createProjection()}
@@ -246,6 +250,7 @@ describe("FreeAgentContractModal", () => {
         teams={[createTeam()]}
         wage="4000"
         onWageChange={vi.fn()}
+        expectedWage={null}
         contractLength="3"
         onContractLengthChange={vi.fn()}
         projection={createProjection()}
@@ -279,6 +284,7 @@ describe("FreeAgentContractModal", () => {
         teams={[createTeam()]}
         wage="4000"
         onWageChange={vi.fn()}
+        expectedWage={null}
         contractLength="3"
         onContractLengthChange={vi.fn()}
         projection={createProjection()}
@@ -317,6 +323,7 @@ describe("FreeAgentContractModal", () => {
         teams={[createTeam()]}
         wage="4000"
         onWageChange={vi.fn()}
+        expectedWage={null}
         contractLength="3"
         onContractLengthChange={vi.fn()}
         projection={createProjection({
@@ -354,5 +361,52 @@ describe("FreeAgentContractModal", () => {
     renderLongRunway();
 
     expect(screen.getByText("Cash runway 17 yr 9 mo -> 40 weeks")).toBeInTheDocument();
+  });
+
+  /** The panel for a free agent the club expects to ask `expectedWage`. */
+  function renderExpecting(expectedWage: VisibleExpectedWage) {
+    render(
+      <FreeAgentContractModal
+        player={createPlayer()}
+        teams={[createTeam()]}
+        wage="6750"
+        onWageChange={vi.fn()}
+        expectedWage={expectedWage}
+        contractLength="3"
+        onContractLengthChange={vi.fn()}
+        projection={createProjection()}
+        feedback={null}
+        statusMessage={null}
+        statusClassName=""
+        submitting={false}
+        submitDisabled={false}
+        onSubmit={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+  }
+
+  /**
+   * Given a free agent the club has no current report on, who would ask between 5,500 and 8,000
+   * When the contract panel is open
+   * Then both ends show beside the offer, with the weekly unit once, and describe its field
+   */
+  it("shows the range a stranger would ask in", () => {
+    renderExpecting({ from: 5_500, to: 8_000 });
+
+    const range = `Expected wage: ${formatExactMoney(5_500)}–${formatWeeklyWage(8_000)}`;
+    expect(screen.getByText(range)).toBeInTheDocument();
+    expect(screen.getByLabelText("Offered Wage")).toHaveAccessibleDescription(range);
+  });
+
+  /**
+   * Given a free agent with a current report, who asks 6,500
+   * When the contract panel is open
+   * Then the one figure shows
+   */
+  it("shows the one figure a scouted free agent asks", () => {
+    renderExpecting({ from: 6_500, to: null });
+
+    expect(screen.getByText(`Expected wage: ${formatWeeklyWage(6_500)}`)).toBeInTheDocument();
   });
 });

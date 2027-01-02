@@ -2,11 +2,12 @@ use crate::contract_wage_policy::{WagePolicyVerdict, wage_policy_verdict};
 use crate::contracts::{
     ContractWarningStage, DelegatedRenewalCase, DelegatedRenewalOptions, DelegatedRenewalReport,
     DelegatedRenewalResultStatus, ERR_RENEWAL_DOES_NOT_EXTEND, RENEWAL_MINIMUM_YEARS_KEY,
-    contract_warning_stage, expected_renewal_years, expected_wage, has_active_manager_block,
-    has_let_expire_intent, minimum_renewal_years, round_up_to_nearest_thousand,
+    contract_warning_stage, expected_renewal_years, has_active_manager_block,
+    has_let_expire_intent, minimum_renewal_years, renewal_ask, round_up_to_nearest_thousand,
+    worth_on,
 };
 use crate::game::Game;
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::message::{
     DelegatedRenewalCaseData as DelegatedRenewalCaseMessageData, DelegatedRenewalReportData,
     InboxMessage, MessageCategory, MessageContext, MessagePriority,
@@ -16,6 +17,36 @@ use domain::staff::StaffRole;
 use std::collections::{HashMap, HashSet};
 
 const ERR_NO_ASSISTANT_MANAGER_ASSIGNED: &str = "be.error.contracts.noAssistantManagerAssigned";
+
+fn delegated_candidates(game: &Game, team_id: &str, player_ids: Option<Vec<String>>) -> Vec<usize> {
+    let books = crate::club_books::ClubBooks::of(game);
+    let selected = player_ids.map(|ids| ids.into_iter().collect::<HashSet<_>>());
+    let mut candidates: Vec<_> = books
+        .registered(&game.players, team_id)
+        .filter(|(_, player)| player.contract_end().is_some())
+        .filter(|(_, player)| match &selected {
+            Some(ids) => ids.contains(&player.id),
+            None => {
+                !has_let_expire_intent(player)
+                    && contract_warning_stage(player.contract_end(), game.clock.today()).is_some()
+            }
+        })
+        .map(|(index, _)| index)
+        .collect();
+    order_candidates(game, team_id, &books, &mut candidates);
+    candidates
+}
+
+fn order_candidates(
+    game: &Game,
+    team_id: &str,
+    books: &crate::club_books::ClubBooks,
+    candidates: &mut [usize],
+) {
+    let club = books.club(team_id);
+    let seniors = crate::squad_floor::senior_counts_among(game, team_id, club);
+    crate::ai_contracts::order_renewals(game, team_id, club, seniors, candidates);
+}
 
 pub fn delegate_renewals(
     game: &mut Game,
@@ -40,43 +71,10 @@ pub fn delegate_renewals(
                 && staff.role == StaffRole::AssistantManager
         })
         .ok_or(ERR_NO_ASSISTANT_MANAGER_ASSIGNED.to_string())?;
-    let current_date = game.clock.current_date.date_naive();
-    let today = current_date.format("%Y-%m-%d").to_string();
+    let current_date = game.clock.today();
+    let today = current_date.to_iso();
     let max_years = options.max_contract_years.max(1);
-    let selected_ids = options
-        .player_ids
-        .clone()
-        .map(|ids| ids.into_iter().collect::<HashSet<_>>());
-    let candidate_indices: Vec<usize> = game
-        .players
-        .iter()
-        .enumerate()
-        .filter_map(|(index, player)| {
-            if player.team_id.as_deref() != Some(team.id.as_str())
-                || player.contract_end().is_none()
-            {
-                return None;
-            }
-
-            if selected_ids.is_none() && has_let_expire_intent(player) {
-                return None;
-            }
-
-            if let Some(selected_ids) = selected_ids.as_ref() {
-                if selected_ids.contains(&player.id) {
-                    return Some(index);
-                }
-
-                return None;
-            }
-
-            if contract_warning_stage(player.contract_end(), current_date).is_some() {
-                return Some(index);
-            }
-
-            None
-        })
-        .collect();
+    let mut waiting = delegated_candidates(game, &team.id, options.player_ids);
     let mut report = DelegatedRenewalReport {
         success_count: 0,
         failure_count: 0,
@@ -84,9 +82,10 @@ pub fn delegate_renewals(
         cases: Vec::new(),
     };
 
-    for player_index in candidate_indices {
+    while !waiting.is_empty() {
+        let player_index = waiting.remove(0);
         let player = &game.players[player_index];
-        let expected_wage = expected_wage(player, &team, current_date);
+        let expected_wage = renewal_ask(player, &team, current_date);
         let expected_years = expected_renewal_years(player, current_date);
         let max_wage = round_up_to_nearest_thousand(
             player
@@ -191,6 +190,9 @@ pub fn delegate_renewals(
                 current_date,
                 crate::contracts::RenewalAgreedBy::Assistant,
             )?;
+            // He may have taken the place the next one was needed for.
+            let books = crate::club_books::ClubBooks::of(game);
+            order_candidates(game, &team.id, &books, &mut waiting);
             let player = &game.players[player_index];
 
             report.success_count += 1;
@@ -271,7 +273,7 @@ pub fn delegate_renewals(
 /// Distinguish a term limit that cannot extend the contract from other limits.
 fn delegated_limit_note(
     player: &Player,
-    current_date: NaiveDate,
+    current_date: Day,
     max_years: u32,
     expected_wage: u32,
     expected_years: u32,
@@ -296,7 +298,7 @@ fn delegated_limit_note(
 fn assistant_delegation_score(
     assistant: &domain::staff::Staff,
     player: &Player,
-    current_date: NaiveDate,
+    current_date: Day,
 ) -> i32 {
     let assistant_quality = crate::staff_rating::assistant_quality(assistant);
     let trust_bonus = i32::from(player.morale_core.manager_trust) / 3;
@@ -308,9 +310,10 @@ fn assistant_delegation_score(
         Some(ContractWarningStage::TwelveMonths) => 6,
         None => 2,
     };
-    let importance_penalty = if player.market_value >= 2_000_000 {
+    let worth = worth_on(player, current_date);
+    let importance_penalty = if worth >= 2_000_000 {
         22
-    } else if player.market_value >= 750_000 {
+    } else if worth >= 750_000 {
         10
     } else {
         0
@@ -396,8 +399,208 @@ mod tests {
     use domain::player::{PlayerAttributes, Position};
     use domain::staff::{Staff, StaffAttributes};
 
+    fn users_assistant() -> Staff {
+        let mut assistant = Staff::new(
+            "assistant".into(),
+            "A".into(),
+            "Assistant".into(),
+            "1985-01-01".into(),
+            StaffRole::AssistantManager,
+            StaffAttributes {
+                coaching: 90,
+                judging_ability: 90,
+                judging_potential: 90,
+                physiotherapy: 30,
+            },
+        );
+        assistant.team_id = Some("user".into());
+        assistant
+    }
+
+    /// Given room for one rise and equal asks from a spare forward and a third keeper,
+    /// when the assistant handles both lists, then the keeper gets the rise in either order.
+    #[test]
+    fn the_assistant_gives_the_only_rise_to_the_keeper_in_either_order() {
+        use crate::squad_planning::test_fixtures::{found, player, world};
+
+        let mut game = world();
+        game.staff.push(users_assistant());
+        game.players.retain(|p| p.id != "user_Goalkeeper2");
+        game.players
+            .iter_mut()
+            .find(|p| p.id == "user_Defender0")
+            .unwrap()
+            .stage_wage(84_000);
+        game.players
+            .push(player("forward", "user", Position::Forward, 50, 27, 6));
+        game.players
+            .push(player("keeper", "user", Position::Goalkeeper, 50, 27, 6));
+        game.teams[0].wage_budget = 100_000;
+        assert_eq!(crate::finances::calc_wages(&game, "user"), 103_000);
+        let mut reversed = game.clone();
+        reversed.players.reverse();
+
+        let wages = |game: &mut Game| {
+            let report = delegate_renewals(
+                game,
+                DelegatedRenewalOptions {
+                    player_ids: None,
+                    max_wage_increase_pct: 700,
+                    max_contract_years: 3,
+                },
+            )
+            .unwrap();
+            assert_eq!(
+                (
+                    report.success_count,
+                    report.stalled_count,
+                    report.failure_count
+                ),
+                (1, 1, 0)
+            );
+            assert_eq!(report.cases[0].player_id, "keeper");
+            assert_eq!(report.cases[0].agreed_wage, Some(8_000));
+            assert_eq!(report.cases[1].player_id, "forward");
+            assert_eq!(
+                report.cases[1].note_key.as_deref(),
+                Some("be.msg.delegatedRenewals.notes.boardWagePolicy")
+            );
+            (found(game, "keeper").wage(), found(game, "forward").wage())
+        };
+        assert_eq!(wages(&mut game), (8_000, 1_000));
+        assert_eq!(wages(&mut reversed), (8_000, 1_000));
+    }
+
+    /// Given a club a keeper short of the minimum once the season ends, its best expiring keeper not
+    /// open to talks, another keeper and a better forward who both want a rise, and room for one,
+    /// when the assistant handles all three, then the other keeper gets the rise and the forward none.
+    #[test]
+    fn a_keeper_who_will_not_talk_takes_nobodys_turn() {
+        use crate::squad_planning::test_fixtures::{found, player, today, world};
+
+        let mut game = world();
+        game.staff.push(users_assistant());
+        game.players.retain(|p| {
+            !matches!(
+                p.id.as_str(),
+                "user_Goalkeeper1" | "user_Goalkeeper2" | "user_Forward2" | "user_Forward3"
+            )
+        });
+        for n in 0..5 {
+            let id = format!("cover{n}");
+            game.players
+                .push(player(&id, "user", Position::Midfielder, 60, 26, 1_000));
+        }
+        for (id, position, ovr) in [
+            ("silent_keeper", Position::Goalkeeper, 70),
+            ("keeper", Position::Goalkeeper, 50),
+            ("forward", Position::Forward, 51),
+        ] {
+            game.players.push(player(id, "user", position, ovr, 27, 6));
+        }
+        let silent = game.players.iter_mut().find(|p| p.id == "silent_keeper");
+        silent.unwrap().morale_core.renewal_state = Some(ContractRenewalState {
+            status: RenewalSessionStatus::Blocked,
+            ..Default::default()
+        });
+        let ask = |id: &str| renewal_ask(found(&game, id), &game.teams[0], today());
+        let (keepers_ask, forwards_ask) = (ask("keeper"), ask("forward"));
+        assert!(forwards_ask >= keepers_ask);
+        // The wage limit is 110% of the budget: today's bill and the forward's rise, no more.
+        let one_rise = i64::from(forwards_ask) - 1_000;
+        game.teams[0].wage_budget =
+            (crate::finances::calc_wages(&game, "user") + one_rise) * 100 / 110 + 1;
+
+        let report = delegate_renewals(
+            &mut game,
+            DelegatedRenewalOptions {
+                player_ids: None,
+                max_wage_increase_pct: 5_000,
+                max_contract_years: 3,
+            },
+        )
+        .unwrap();
+
+        assert_eq!(report.success_count, 1);
+        assert_eq!(found(&game, "keeper").wage(), keepers_ask);
+        let forward = report.cases.iter().find(|case| case.player_id == "forward");
+        assert_eq!(
+            forward.unwrap().note_key.as_deref(),
+            Some("be.msg.delegatedRenewals.notes.boardWagePolicy")
+        );
+    }
+
+    /// Given a club one keeper and one defender short of the minimum once the season ends, with two
+    /// expiring keepers better than its expiring defender, and room for both keepers' rises,
+    /// when the assistant handles all three, then the best keeper and the defender get new contracts
+    /// and the second keeper, no longer needed, is refused.
+    #[test]
+    fn a_keepers_renewal_puts_the_defender_ahead_of_the_second_keeper() {
+        use crate::squad_planning::test_fixtures::{contract_end, found, player, today, world};
+
+        let mut game = world();
+        game.staff.push(users_assistant());
+        game.players.retain(|p| {
+            !matches!(
+                p.id.as_str(),
+                "user_Goalkeeper1"
+                    | "user_Goalkeeper2"
+                    | "user_Defender3"
+                    | "user_Defender4"
+                    | "user_Defender5"
+            )
+        });
+        for n in 0..5 {
+            let id = format!("cover{n}");
+            game.players
+                .push(player(&id, "user", Position::Midfielder, 60, 26, 1_000));
+        }
+        for (id, position, ovr) in [
+            ("best_keeper", Position::Goalkeeper, 70),
+            ("second_keeper", Position::Goalkeeper, 65),
+            ("defender", Position::Defender, 50),
+        ] {
+            game.players.push(player(id, "user", position, ovr, 27, 6));
+        }
+        let ask = |id: &str| renewal_ask(found(&game, id), &game.teams[0], today());
+        // The wage limit is 110% of the budget: today's bill and the two keepers' rises, no more. Taken
+        // in the order they started in, both keepers fit, and the defender is kept over the limit.
+        let both_keepers_rises =
+            i64::from(ask("best_keeper")) + i64::from(ask("second_keeper")) - 2_000;
+        game.teams[0].wage_budget =
+            (crate::finances::calc_wages(&game, "user") + both_keepers_rises) * 100 / 110 + 1;
+        let second_keepers_end = contract_end(&game, "second_keeper");
+
+        let report = delegate_renewals(
+            &mut game,
+            DelegatedRenewalOptions {
+                player_ids: None,
+                max_wage_increase_pct: 5_000,
+                max_contract_years: 3,
+            },
+        )
+        .unwrap();
+
+        let renewed: Vec<&str> = report
+            .cases
+            .iter()
+            .filter(|case| case.agreed_wage.is_some())
+            .map(|case| case.player_id.as_str())
+            .collect();
+        assert_eq!(renewed, ["best_keeper", "defender"]);
+        assert_eq!(contract_end(&game, "second_keeper"), second_keepers_end);
+        let refused = report
+            .cases
+            .iter()
+            .find(|case| case.player_id == "second_keeper");
+        assert_eq!(
+            refused.unwrap().note_key.as_deref(),
+            Some("be.msg.delegatedRenewals.notes.boardWagePolicy")
+        );
+    }
+
     /// Given an assistant rated 82 coaching, 76 and 74 judging (quality 77), and a player with
-    ///       trust 60 (20), morale 70 (35), 75 days left (14) and a value of 1,000,000 (less 10)
+    ///       trust 60 (20), morale 70 (35), 75 days left (14) and a worth of 960,000 (less 10)
     /// When the assistant weighs taking the renewal on
     /// Then the score is 136: each part counted once, in its own weight
     #[test]
@@ -446,14 +649,11 @@ mod tests {
         );
         player.morale_core.manager_trust = 60;
         player.morale = 70;
-        player.market_value = 1_000_000;
+        player.ovr = 40;
         player.stage_contract_end(Some("2026-10-15".to_string()));
 
-        let score = assistant_delegation_score(
-            &assistant,
-            &player,
-            NaiveDate::from_ymd_opt(2026, 8, 1).unwrap(),
-        );
+        let score =
+            assistant_delegation_score(&assistant, &player, Day::from_ymd(2026, 8, 1).unwrap());
 
         assert_eq!(score, 136);
     }

@@ -1,6 +1,10 @@
+mod goalkeeper;
 mod helpers;
+mod kick_off_eleven;
 mod observation;
+mod off_the_pitch;
 mod penalty;
+mod short_side;
 mod simulation;
 mod snapshot;
 mod substitution;
@@ -10,10 +14,16 @@ use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 
+pub use kick_off_eleven::FieldedPlayer;
 pub(crate) use observation::AiObservation;
+pub use penalty::REGULATION_SHOOTOUT_KICKS;
+pub use short_side::{MIN_PLAYERS_ON_THE_PITCH, awarded_score};
+pub use substitution::SubstituteArrival;
+
+use goalkeeper::as_he_was;
 
 use crate::event::MatchEvent;
-use crate::report::MatchReport;
+use crate::report::{MatchReport, TeamStats};
 use crate::types::{
     MatchConfig, PlayStyle, PlayerData, PlayerRole, Position, Side, TacticalDial, TeamData, Zone,
 };
@@ -87,6 +97,11 @@ pub enum MatchCommand {
         side: Side,
         dial: TacticalDial,
     },
+    /// Put an outfielder on the pitch in goal. Refused while the side has a keeper on.
+    PutInGoal {
+        side: Side,
+        player_id: String,
+    },
     /// Set the order a side takes its shootout kicks in: every eligible player, reordered.
     /// Accepted only once the shootout has started and before its first kick.
     SetShootoutOrder {
@@ -109,6 +124,7 @@ impl MatchCommand {
             | Self::PreMatchSwap { side, .. }
             | Self::ChangePlayerRole { side, .. }
             | Self::ChangeTacticalDial { side, .. }
+            | Self::PutInGoal { side, .. }
             | Self::SetShootoutOrder { side, .. } => *side,
         }
     }
@@ -152,6 +168,24 @@ pub struct MinuteResult {
     pub possession: Side,
     pub ball_zone: Zone,
     pub is_finished: bool,
+    /// The players the manager lost this minute and has to answer for, when the match goes on.
+    /// Filled by the host, which knows whose side is managed and how bad an injury is: the engine
+    /// leaves it empty.
+    #[serde(default)]
+    pub incidents: Vec<MatchIncident>,
+}
+
+/// A player of the manager's own side who has left the pitch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MatchIncident {
+    pub kind: IncidentKind,
+    pub player_id: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum IncidentKind {
+    SeriousInjury,
+    SentOff,
 }
 
 // ---------------------------------------------------------------------------
@@ -183,11 +217,50 @@ pub struct MatchSnapshot {
     pub home_yellows: HashMap<String, u8>,
     pub away_yellows: HashMap<String, u8>,
     pub sent_off: HashSet<String>,
+    /// Everyone who went off injured, whether or not someone has come on for him since.
+    #[serde(default)]
+    pub injured_off: HashSet<String>,
     pub penalty_shootout: Option<PenaltyShootoutSnapshot>,
     /// Marks out of ten for everyone who played, filled once the match is over;
     /// empty while it is live so a snapshot stays cheap to build every minute.
     #[serde(default)]
     pub player_ratings: HashMap<String, f32>,
+    /// What each side has done so far, counted from the match's events by the one rule the
+    /// post-match report uses, so the live stats tab, the half-time summary and the report agree.
+    #[serde(default)]
+    pub home_stats: TeamStats,
+    #[serde(default)]
+    pub away_stats: TeamStats,
+    /// For each starter, by player id, the roles the slot he stands in admits: the engine's own
+    /// check of a role change, so a screen offers a starter only what a change will not refuse
+    /// (a left-back is not offered the stopper's role of the defender line he plays in).
+    #[serde(default)]
+    pub home_admitted_roles: HashMap<String, Vec<PlayerRole>>,
+    #[serde(default)]
+    pub away_admitted_roles: HashMap<String, Vec<PlayerRole>>,
+    /// For each starter, by player id, the name of the position he plays: his slot's, moved where
+    /// his manager moved it. Filled by the host, which knows slots: the engine knows only lines and
+    /// leaves it empty.
+    #[serde(default)]
+    pub home_slot_positions: HashMap<String, String>,
+    #[serde(default)]
+    pub away_slot_positions: HashMap<String, String>,
+    /// Whether each side has to put somebody in goal before the match can go on: the engine's own
+    /// reason to refuse the next minute, so a screen does not work it out.
+    #[serde(default)]
+    pub home_needs_keeper: bool,
+    #[serde(default)]
+    pub away_needs_keeper: bool,
+    /// The players on each bench who may still come on: none when the side can make no more
+    /// substitutions.
+    #[serde(default)]
+    pub home_can_come_on: Vec<String>,
+    #[serde(default)]
+    pub away_can_come_on: Vec<String>,
+    /// The side with a penalty still to take, because the other side's goalkeeper was sent off for
+    /// it: whoever goes in goal for that side faces it in the next minute.
+    #[serde(default)]
+    pub penalty_to_take: Option<Side>,
 }
 
 // ---------------------------------------------------------------------------
@@ -245,6 +318,7 @@ struct PenaltyShootoutState {
 // LiveMatchState — the core step-by-step simulation engine
 // ---------------------------------------------------------------------------
 
+#[derive(Clone)]
 pub struct LiveMatchState {
     // Teams (owned — subs mutate the player list)
     home: TeamData,
@@ -277,10 +351,24 @@ pub struct LiveMatchState {
 
     // Discipline
     yellows: HashMap<String, u8>,
-    sent_off: HashSet<String>,
+    /// Everyone who has left the pitch other than by a substitution, which takes him out of his
+    /// side's players.
+    off_the_pitch: HashSet<String>,
+    /// Those of `off_the_pitch` who were injured, and the minute each went off.
+    injured_off: HashMap<String, u8>,
 
-    /// The minutes each player has stood in goal (`goalkeeper_in_goal`), for the clean sheet.
+    /// The minutes each player has stood in goal, for the clean sheet.
     minutes_in_goal: HashMap<String, u8>,
+    /// The line a player is rated in, where the one he is listed in is not it: an outfielder in
+    /// goal, the keeper he changed places with, and a player off injured whom a change of shape
+    /// listed in another line after he had gone.
+    rated_as: HashMap<String, Position>,
+    /// The goalkeepers who came on, or were swapped in before kick-off, in an outfield line. They are rated in that line while they play
+    /// there, and are goalkeepers still, not stand-ins, if they go in goal later.
+    goalkeepers_in_the_outfield: HashSet<String>,
+    /// For a side with an outfielder in goal, who is listed in the place he left: the keeper he
+    /// changed places with.
+    place_of_the_stand_in: HashMap<Side, String>,
 
     // Substitutions
     home_subs_made: u8,
@@ -313,6 +401,10 @@ pub struct LiveMatchState {
 
     // Per-minute stamina depletion tracking (player_id → current effective condition)
     player_conditions: HashMap<String, f64>,
+
+    /// The side with a penalty still to take, because the other side's goalkeeper was sent off for
+    /// it. The next minute is that kick, against whoever has gone in goal by then.
+    penalty_to_take: Option<Side>,
 
     // Penalty shootout state
     penalty_state: PenaltyShootoutState,
@@ -355,8 +447,12 @@ impl LiveMatchState {
             home_possession_ticks: 0,
             away_possession_ticks: 0,
             yellows: HashMap::new(),
-            sent_off: HashSet::new(),
+            off_the_pitch: HashSet::new(),
+            injured_off: HashMap::new(),
             minutes_in_goal: HashMap::new(),
+            rated_as: HashMap::new(),
+            goalkeepers_in_the_outfield: HashSet::new(),
+            place_of_the_stand_in: HashMap::new(),
             home_subs_made: 0,
             away_subs_made: 0,
             max_subs: 5,
@@ -374,20 +470,30 @@ impl LiveMatchState {
             et_second_half_stoppage: 0,
             period_started_at: 0,
             player_conditions,
+            penalty_to_take: None,
             penalty_state: PenaltyShootoutState::default(),
             recent_zones: VecDeque::with_capacity(10),
         }
     }
 
-    /// Step one minute forward. Returns the events that occurred.
-    pub fn step_minute<R: Rng>(&mut self, rng: &mut R) -> MinuteResult {
-        let mut result = self.play_phase(rng);
+    /// Step one minute forward. Returns the events that occurred, or the key of why the minute
+    /// cannot be played, with the match as it was: nothing goes on, from a minute of play to the end
+    /// of an interval, while a side has nobody in goal. A side too short to play on ends the match
+    /// instead.
+    pub fn step_minute<R: Rng>(&mut self, rng: &mut R) -> Result<MinuteResult, String> {
+        let mut result = match self.abandon_for_a_short_side() {
+            Some(abandoned) => abandoned,
+            None if self.needs_a_keeper(Side::Home) || self.needs_a_keeper(Side::Away) => {
+                return Err("be.error.liveMatch.noKeeper".into());
+            }
+            None => self.play_phase(rng),
+        };
         if !self.unreported_events.is_empty() {
             let mut events = std::mem::take(&mut self.unreported_events);
             events.append(&mut result.events);
             result.events = events;
         }
-        result
+        Ok(result)
     }
 
     fn play_phase<R: Rng>(&mut self, rng: &mut R) -> MinuteResult {
@@ -408,12 +514,15 @@ impl LiveMatchState {
 
     /// Apply a command (substitution, tactic change, set piece assignment).
     pub fn apply_command(&mut self, cmd: MatchCommand) -> Result<(), String> {
+        self.refuse_once_over()?;
         match cmd {
             MatchCommand::Substitute {
                 side,
                 player_off_id,
                 player_on_id,
-            } => self.do_substitution(side, &player_off_id, &player_on_id),
+            } => self
+                .do_substitution(side, &player_off_id, &player_on_id)
+                .map(|_| ()),
             MatchCommand::ChangeFormation { side, formation } => {
                 self.apply_formation(side, &formation);
                 Ok(())
@@ -452,6 +561,7 @@ impl LiveMatchState {
                 dial.set_on(&mut self.team_mut(side).tactics);
                 Ok(())
             }
+            MatchCommand::PutInGoal { side, player_id } => self.put_in_goal(side, &player_id),
             MatchCommand::SetShootoutOrder { side, player_ids } => {
                 self.set_shootout_order(side, player_ids)
             }
@@ -497,17 +607,21 @@ impl LiveMatchState {
             self.away_possession_ticks,
             self.current_minute,
             tracked_player_ids,
+            &self.injured_off,
         );
         if self.penalty_state.home_taken > 0 || self.penalty_state.away_taken > 0 {
             report.home_penalties = Some(self.penalty_state.home_scored);
             report.away_penalties = Some(self.penalty_state.away_scored);
         }
-        // Substituted-off players sit on the bench, so both lists together are
-        // everyone who could have played.
-        let home_squad: Vec<&PlayerData> =
-            self.home.players.iter().chain(&self.home_bench).collect();
-        let away_squad: Vec<&PlayerData> =
-            self.away.players.iter().chain(&self.away_bench).collect();
+        let moved = self.players_rated_in_another_line();
+        let home_squad: Vec<&PlayerData> = self
+            .squad(Side::Home)
+            .map(|player| as_he_was(&moved, player))
+            .collect();
+        let away_squad: Vec<&PlayerData> = self
+            .squad(Side::Away)
+            .map(|player| as_he_was(&moved, player))
+            .collect();
         for (id, stats) in report.player_stats.iter_mut() {
             stats.minutes_in_goal = Some(self.minutes_in_goal.get(id).copied().unwrap_or(0));
         }
@@ -535,6 +649,17 @@ impl LiveMatchState {
         self.team_ref(side)
     }
 
+    /// A side's whole squad: the eleven and its bench together. A player substituted off sits on his
+    /// own bench, so this is everyone who is or was on the pitch for the side, and the others who
+    /// could have played; a question of which side a player belongs to is asked of this, never of
+    /// the eleven alone.
+    fn squad(&self, side: Side) -> impl Iterator<Item = &PlayerData> {
+        match side {
+            Side::Home => self.home.players.iter().chain(&self.home_bench),
+            Side::Away => self.away.players.iter().chain(&self.away_bench),
+        }
+    }
+
     /// Get the bench for a side
     pub fn bench(&self, side: Side) -> &[PlayerData] {
         match side {
@@ -543,11 +668,11 @@ impl LiveMatchState {
         }
     }
 
-    /// Simulate a red card for a player (adds to sent_off set).
+    /// Simulate a red card for a player (he leaves the pitch).
     /// Primarily used for testing substitution guards.
     #[doc(hidden)]
     pub fn test_send_off(&mut self, player_id: &str) {
-        self.sent_off.insert(player_id.to_string());
+        self.off_the_pitch.insert(player_id.to_string());
     }
 
     /// Put the match in `phase` without playing to it. For tests of what a caller does at a phase

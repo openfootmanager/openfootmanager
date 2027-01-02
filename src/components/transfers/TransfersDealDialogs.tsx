@@ -17,6 +17,7 @@ type ActiveDealWorkspaceProps = {
     | "loanWindowNoticeDetail"
     | "dealWorkspaceKind"
     | "contractWage"
+    | "offeredBaseWage"
     | "selectDealWorkspaceKind"
     | "closeDealWorkspace"
     | "bidTarget"
@@ -59,6 +60,7 @@ type ActiveDealWorkspaceProps = {
     | "handleMakeLoanOffer"
     | "freeAgentTarget"
     | "setContractWage"
+    | "contractExpectedWage"
     | "contractLength"
     | "setContractLength"
     | "contractProjection"
@@ -103,6 +105,7 @@ type TransferCounterDialogProps = {
     | "gameState"
     | "counterAmount"
     | "setCounterAmount"
+    | "counterFee"
     | "counterFeedback"
     | "activeCounterOffer"
     | "counterResult"
@@ -126,6 +129,8 @@ type FreeAgentDealDialogProps = {
     | "gameState"
     | "contractWage"
     | "setContractWage"
+    | "contractExpectedWage"
+    | "offeredBaseWage"
     | "contractLength"
     | "setContractLength"
     | "contractProjection"
@@ -214,6 +219,7 @@ export function ActiveDealWorkspace({ state }: ActiveDealWorkspaceProps) {
     loanWindowNoticeDetail,
     dealWorkspaceKind,
     contractWage,
+    offeredBaseWage,
     selectDealWorkspaceKind,
     closeDealWorkspace,
     bidTarget,
@@ -256,6 +262,7 @@ export function ActiveDealWorkspace({ state }: ActiveDealWorkspaceProps) {
     handleMakeLoanOffer,
     freeAgentTarget,
     setContractWage,
+    contractExpectedWage,
     contractLength,
     setContractLength,
     contractProjection,
@@ -277,7 +284,7 @@ export function ActiveDealWorkspace({ state }: ActiveDealWorkspaceProps) {
         transferWindowSummary={transferWindowSummary}
         loanNoticeDetail={loanWindowNoticeDetail}
         selectedKind={dealWorkspaceKind}
-        offeredWage={dealWorkspaceKind === "contract" ? Number(contractWage) : null}
+        offeredWage={dealWorkspaceKind === "contract" ? offeredBaseWage : null}
         onSelectKind={(kind) => selectDealWorkspaceKind(dealWorkspaceTarget, kind)}
         onClose={closeDealWorkspace}
         renderDealPanel={(kind) => {
@@ -352,6 +359,7 @@ export function ActiveDealWorkspace({ state }: ActiveDealWorkspaceProps) {
                 teams={gameState.teams}
                 wage={contractWage}
                 onWageChange={setContractWage}
+                expectedWage={contractExpectedWage}
                 contractLength={contractLength}
                 onContractLengthChange={setContractLength}
                 projection={contractProjection}
@@ -436,6 +444,7 @@ export function TransferCounterDialog({ state }: TransferCounterDialogProps) {
     gameState,
     counterAmount,
     setCounterAmount,
+    counterFee,
     counterFeedback,
     activeCounterOffer,
     counterResult,
@@ -456,6 +465,7 @@ export function TransferCounterDialog({ state }: TransferCounterDialogProps) {
         counterTarget={counterTarget}
         teams={gameState.teams}
         counterAmount={counterAmount}
+        counterFee={counterFee}
         onCounterAmountChange={setCounterAmount}
         counterFeedback={counterFeedback}
         activeCounterOffer={activeCounterOffer}
@@ -485,6 +495,7 @@ export function FreeAgentDealDialog({ state }: FreeAgentDealDialogProps) {
     gameState,
     contractWage,
     setContractWage,
+    contractExpectedWage,
     contractLength,
     setContractLength,
     contractProjection,
@@ -505,6 +516,7 @@ export function FreeAgentDealDialog({ state }: FreeAgentDealDialogProps) {
         teams={gameState.teams}
         wage={contractWage}
         onWageChange={setContractWage}
+        expectedWage={contractExpectedWage}
         contractLength={contractLength}
         onContractLengthChange={setContractLength}
         projection={contractProjection}

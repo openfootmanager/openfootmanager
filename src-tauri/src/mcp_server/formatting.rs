@@ -4,6 +4,13 @@
 
 use std::collections::HashMap;
 
+pub(super) fn press_answer_choices() -> String {
+    let ids = ofm_core::news::press_conference::PressReaction::response_ids()
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("response_id must be one of {ids}.")
+}
+
 /// Translate a backend error (e.g. "be.error.noActiveGameSession", or a key followed by
 /// `?name=value&...`) into a human-readable message that helps agents self-correct.
 pub fn translate_error(error: &str) -> String {
@@ -38,14 +45,17 @@ fn translate_error_with(key: &str, params: &HashMap<String, String>) -> Option<S
 /// The messages that need no parameter; `Error: <key>` for a key with none.
 fn fixed_message(key: &str) -> String {
     match key {
-        "be.error.liveMatch.inProgress" => {
-            "Finish the current match before saving, advancing, or starting another match."
+        "be.error.liveMatch.notYourMatch" => {
+            "Your club has its own match today. Start that one with match_start, or call time_advance to have it played for you."
                 .to_string()
+        }
+        "be.error.unknownMatchMode" => {
+            "Unknown match mode. Use live, spectator or instant.".to_string()
         }
         "be.error.noActiveGameSession" => {
             "No active game session. Start or load a game first.".to_string()
         }
-        "be.error.noTeamAssigned" => "No team assigned. Select a team first.".to_string(),
+        "be.error.noTeamAssigned" => "You need a club. Use `game_select_team` only for your first club. For your next job, use `jobs_available` and `jobs_apply`.".to_string(),
         "be.error.teamNotFound" => "Team not found. Check the team ID and try again.".to_string(),
         "be.error.playerNotFound" => {
             "Player not found. Check the player ID and try again.".to_string()
@@ -77,6 +87,16 @@ fn fixed_message(key: &str) -> String {
             "Invalid start phase. Use 'seasonStart' or 'midSeason'.".to_string()
         }
         "be.error.createManager.historyDepthMax" => "History depth exceeds maximum.".to_string(),
+        "be.error.transfers.invalidYouthScoutingRegion" => {
+            "Unsupported youth scouting region. Use Domestic or International.".to_string()
+        }
+        "be.error.transfers.invalidYouthScoutingObjective" => {
+            "Unsupported youth scouting objective. Use Balanced, HighPotential or ReadySoon."
+                .to_string()
+        }
+        "be.error.transfers.invalidYouthScoutingTargetPosition" => {
+            "Unsupported youth scouting target position. Use GK, DF, MF or FW.".to_string()
+        }
         "be.error.invalidSquadRole" => "Invalid squad role. Use 'Senior' or 'Youth'.".to_string(),
         "be.error.youthAcademyOverage" => {
             "Player is too old for youth academy (must be 21 or under).".to_string()
@@ -97,6 +117,21 @@ fn fixed_message(key: &str) -> String {
         "be.error.playerNotInClub" => "Player is not in your club.".to_string(),
         "be.error.unknownFacilityType" => {
             "Unknown facility type. Use 'training', 'medical', or 'scouting'.".to_string()
+        }
+        "be.error.unknownTrainingFocus" => {
+            "Unknown training focus. Use Physical, Technical, Tactical, Defending, Attacking or \
+             Recovery. Only a player's individual focus can be cleared by omitting it."
+                .to_string()
+        }
+        "be.error.unknownTrainingIntensity" => {
+            "Unknown training intensity. Use Low, Medium or High.".to_string()
+        }
+        "be.error.unknownTrainingSchedule" => {
+            "Unknown training schedule. Use Intense, Balanced or Light.".to_string()
+        }
+        ofm_core::custom_tactics::INVALID_PLAY_STYLE_ERROR => {
+            "Unknown play style. Use Balanced, Attacking, Defensive, Possession, Counter or HighPress."
+                .to_string()
         }
         "be.error.saveNotFound" => "Save not found. Check the save ID.".to_string(),
         "be.error.transfers.loanBorrowerCannotAffordWages" => {
@@ -157,7 +192,16 @@ fn fixed_message(key: &str) -> String {
         "be.error.mcp.missingParameter" => "A required parameter is missing.".to_string(),
         "be.error.mcp.invalidParameter" => "A parameter has an invalid value.".to_string(),
         "be.error.liveMatch.pressConferenceAlreadyHeld" => {
-            "A press conference has already been held today.".to_string()
+            "You have already held a press conference about your club's latest match.".to_string()
+        }
+        "be.error.teamTalk.unknownTone" => {
+            "Unknown team talk tone. Use calm, motivational, assertive, aggressive, praise or disappointed.".to_string()
+        }
+        "be.error.liveMatch.unknownPressAnswer" => {
+            format!("Unknown response_id. {}", press_answer_choices())
+        }
+        "be.error.liveMatch.pressQuestionAnsweredTwice" => {
+            "Each question can be answered only once: a `question_id` is repeated.".to_string()
         }
         "be.error.liveMatch.noCompletedMatch" => {
             "No completed match found for your team.".to_string()
@@ -206,10 +250,18 @@ fn fixed_message(key: &str) -> String {
                 .to_string()
         }
         "be.error.liveMatch.emptySquad" => {
-            "One of the teams has no available players, so the match cannot be played.".to_string()
+            "One of the teams cannot field seven players, so there is no match to open. Call \
+             `time_advance`: the match is forfeited, 3-0 to the side that can play or 0-0 if \
+             neither can, and the day moves on. Warnings about your own squad need \
+             `continue_anyway` set to true."
+                .to_string()
         }
         "be.error.liveMatch.maxSubstitutionsReached" => {
             "Maximum substitutions reached: no more changes are allowed in this match.".to_string()
+        }
+        "be.error.liveMatch.matchOver" => {
+            "The match is over, so nothing about it can change. Call `match_finish` to end it."
+                .to_string()
         }
         "be.error.liveMatch.preMatchSwapTooLate" => {
             "Pre-match swaps are only allowed before kick-off.".to_string()
@@ -218,7 +270,17 @@ fn fixed_message(key: &str) -> String {
             "A sent-off player cannot be substituted.".to_string()
         }
         "be.error.liveMatch.playerNotOnPitch" => {
-            "That player is not on the pitch; check `match_snapshot` for who is.".to_string()
+            "That player is not on the pitch; check `match_snapshot` for who has left it.".to_string()
+        }
+        "be.error.liveMatch.noKeeper" => {
+            "Your side has no goalkeeper on the pitch, so the match cannot go on. Bring one on \
+             (`Substitute`) or put an outfield player in goal (`PutInGoal`) with `match_command`; \
+             `match_snapshot` lists who can do either."
+                .to_string()
+        }
+        "be.error.liveMatch.keeperAlreadyOn" => {
+            "That side already has a goalkeeper on the pitch, so nobody else can go in goal."
+                .to_string()
         }
         "be.error.liveMatch.playerAlreadySubstitutedOff" => {
             "That player has already been substituted off and cannot return.".to_string()
@@ -238,6 +300,19 @@ fn fixed_message(key: &str) -> String {
 mod tests {
     use super::translate_error;
 
+    /// Given a tool that needs a club
+    /// When a manager without one asks for help
+    /// Then the error distinguishes the first choice from later job applications.
+    #[test]
+    fn the_missing_club_error_explains_both_ways_to_get_a_job() {
+        let message = translate_error("be.error.noTeamAssigned");
+
+        assert!(message.contains("game_select_team"));
+        assert!(message.contains("first club"));
+        assert!(message.contains("jobs_available"));
+        assert!(message.contains("jobs_apply"));
+    }
+
     #[test]
     fn completed_fixture_error_is_rendered_for_mcp() {
         assert_eq!(
@@ -246,12 +321,103 @@ mod tests {
         );
     }
 
-    /// Given the shared application's live-match refusal key, when rendered for an agent,
-    /// then it is a readable message rather than an untranslated key.
+    /// Given a match that a side has too few players for, when its refusal is rendered for the agent, then it
+    /// names the tool that settles the match and both scores that can be awarded.
     #[test]
-    fn the_live_match_refusal_is_renderable() {
+    fn the_empty_squad_refusal_says_how_the_match_is_settled() {
+        let message = translate_error("be.error.liveMatch.emptySquad");
+        for part in ["time_advance", "3-0", "0-0"] {
+            assert!(message.contains(part), "{part} is not in {message:?}");
+        }
+    }
+
+    /// Given a refused tone, when rendered for the agent, then the accepted tones are named.
+    #[test]
+    fn the_tone_error_lists_the_team_talk_choices() {
+        let message = translate_error("be.error.teamTalk.unknownTone");
+        for tone in [
+            "calm",
+            "motivational",
+            "assertive",
+            "aggressive",
+            "praise",
+            "disappointed",
+        ] {
+            assert!(message.contains(tone));
+        }
+    }
+
+    /// Given an unknown press answer, when rendered for the agent, then it identifies the bad field.
+    #[test]
+    fn the_answer_error_explains_which_identifier_to_correct() {
+        let message = translate_error("be.error.liveMatch.unknownPressAnswer");
+        assert!(message.contains("response_id"));
+        assert!(message.contains("brief"));
+    }
+
+    /// Given the refusal of a training focus nobody defined, when rendered for an agent, then it
+    /// names every focus there is.
+    #[test]
+    fn the_unknown_training_focus_refusal_names_the_known_ones() {
+        let rendered = translate_error("be.error.unknownTrainingFocus");
+        for known in ofm_core::training::training_focus_attributes() {
+            let name = format!("{:?}", known.focus);
+            assert!(rendered.contains(&name), "{name} is not in {rendered:?}");
+        }
+    }
+
+    /// Given an unknown intensity or schedule, when rendered, then the agent sees the choices.
+    #[test]
+    fn training_refusals_name_the_intensities_and_schedules() {
+        for (key, choices) in [
+            (
+                "be.error.unknownTrainingIntensity",
+                ["Low", "Medium", "High"],
+            ),
+            (
+                "be.error.unknownTrainingSchedule",
+                ["Intense", "Balanced", "Light"],
+            ),
+        ] {
+            let message = translate_error(key);
+            for choice in choices {
+                assert!(message.contains(choice), "{choice} missing from {message}");
+            }
+        }
+    }
+
+    /// Given an unknown style, when the refusal is rendered, then it names every play style.
+    #[test]
+    fn the_style_refusal_names_the_known_styles() {
+        let message = translate_error("be.error.customTactic.invalidPlayStyle");
+        for style in [
+            "Balanced",
+            "Attacking",
+            "Defensive",
+            "Possession",
+            "Counter",
+            "HighPress",
+        ] {
+            assert!(message.contains(style), "{style} missing from {message}");
+        }
+    }
+
+    /// Given a bad start mode, when rendered, then only modes that start a match are offered.
+    #[test]
+    fn the_match_mode_refusal_names_the_start_modes() {
+        let message = translate_error("be.error.unknownMatchMode");
+        for mode in ["live", "spectator", "instant"] {
+            assert!(message.contains(mode), "{mode} missing from {message}");
+        }
+        assert!(!message.contains("delegate"));
+    }
+
+    /// Given any action blocked by a live match, when the tool explains the refusal,
+    /// then it tells the manager how to proceed without listing only some actions.
+    #[test]
+    fn the_live_match_refusal_tells_the_manager_to_finish_first() {
         let key = "be.error.liveMatch.inProgress";
-        assert!(!translate_error(key).contains(key));
+        assert_eq!(translate_error(key), "Finish the match first.");
     }
 
     /// Given the refusals an agent can meet when it sets its shootout order, substitutes after

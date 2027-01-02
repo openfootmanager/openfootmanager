@@ -80,8 +80,8 @@ pub fn replace_competitions(
             .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
 
         conn.execute(
-            "INSERT INTO competitions (id, name, kind, scope, season, region_id, country_id, required_region_ids_json, participant_ids_json, rules_json, fixtures_json, standings_json, groups_json, knockout_rounds_json, transfer_log_json, transfer_rumours_json, priority, berths_json, season_start_month, season_start_day, calendar_json, name_key)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)",
+            "INSERT INTO competitions (id, name, kind, scope, season, region_id, country_id, required_region_ids_json, participant_ids_json, rules_json, fixtures_json, standings_json, groups_json, knockout_rounds_json, transfer_log_json, transfer_rumours_json, priority, berths_json, season_start_month, season_start_day, calendar_json, name_key, logo)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23)",
             params![
                 competition.id,
                 competition.name,
@@ -105,6 +105,7 @@ pub fn replace_competitions(
                 competition.season_start_day as i64,
                 calendar_json,
                 competition.name_key,
+                competition.logo,
             ],
         )
         .map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
@@ -115,7 +116,7 @@ pub fn replace_competitions(
 
 pub fn load_competitions(conn: &Connection) -> Result<Vec<CompetitionState>, String> {
     let mut stmt = match conn.prepare(
-        "SELECT id, name, kind, scope, season, region_id, country_id, required_region_ids_json, participant_ids_json, rules_json, fixtures_json, standings_json, groups_json, knockout_rounds_json, transfer_log_json, transfer_rumours_json, priority, berths_json, season_start_month, season_start_day, calendar_json, name_key
+        "SELECT id, name, kind, scope, season, region_id, country_id, required_region_ids_json, participant_ids_json, rules_json, fixtures_json, standings_json, groups_json, knockout_rounds_json, transfer_log_json, transfer_rumours_json, priority, berths_json, season_start_month, season_start_day, calendar_json, name_key, logo
          FROM competitions
          ORDER BY priority ASC, season DESC, name ASC",
     ) {
@@ -206,6 +207,7 @@ pub fn load_competitions(conn: &Connection) -> Result<Vec<CompetitionState>, Str
                 season_start_month: row.get::<_, i64>(18).unwrap_or(8) as u8,
                 season_start_day: row.get::<_, i64>(19).unwrap_or(1) as u8,
                 name_key: row.get(21)?,
+                logo: row.get(22)?,
             })
         })
         .map_err(|_| GAME_PERSISTENCE_LOAD_ERROR.to_string())?;
@@ -244,6 +246,7 @@ mod tests {
         );
     }
     use crate::game_database::GameDatabase;
+    use domain::date::Day;
     use domain::league::League;
 
     /// Given a competition whose stored fixtures are corrupt, when competitions are loaded, then the
@@ -503,6 +506,22 @@ mod tests {
         assert_eq!(by_id("eng-d2").priority, 1);
     }
 
+    /// Given a competition carrying an authored badge
+    /// When it is written and read back
+    /// Then the logo survives the positional round trip, like every other column.
+    #[test]
+    fn an_authored_logo_survives_a_round_trip() {
+        let database = GameDatabase::open_in_memory().expect("an in-memory database");
+        let connection = database.conn();
+
+        let mut competition = division("eng-d1", 0, &["a1", "a2"]);
+        competition.logo = Some("pkg/assets/images/league.png".to_string());
+        replace_competitions(connection, &[competition.clone()]).expect("the write");
+
+        let loaded = load_competitions(connection).expect("the reload");
+        assert_eq!(loaded[0].logo, competition.logo);
+    }
+
     /// A competition retired at rollover — a World Cup edition, a cup that no
     /// longer exists — must not come back on the next load. `replace_` is a
     /// delete-then-insert, and this is what says so.
@@ -524,17 +543,17 @@ mod tests {
     }
     #[test]
     fn authored_group_size_survives_sqlite_and_next_season() {
-        use chrono::TimeZone;
         let database = GameDatabase::open_in_memory().unwrap();
         let connection = database.conn();
         let ids: Vec<String> = (0..8).map(|i| format!("club-{i}")).collect();
-        let start = chrono::Utc.with_ymd_and_hms(2031, 8, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2031, 8, 1).unwrap();
         let definition: ofm_core::generator::CompetitionDefinition = serde_json::from_value(
             serde_json::json!({"id":"authored-cup", "name":"Authored Cup", "type":"Cup", "scope":"Domestic",
                 "format":{"kind":"GroupAndKnockout","groupSize":2}, "participants":{"explicit":ids}})
         ).unwrap();
         let cup =
-            ofm_core::generator::build_explicit_competition(&definition, 2031, start).unwrap();
+            ofm_core::generator::build_explicit_competition(&definition, 2031, start.midnight())
+                .unwrap();
         replace_competitions(connection, &[cup]).unwrap();
         let stored: String = connection
             .query_row("SELECT rules_json FROM competitions", [], |row| row.get(0))
@@ -548,11 +567,7 @@ mod tests {
             serde_json::to_value(&loaded.rules).unwrap()["group_size"],
             2
         );
-        ofm_core::group_stage::regenerate_for_season(
-            &mut loaded,
-            2032,
-            start + chrono::Duration::days(366),
-        );
+        ofm_core::group_stage::regenerate_for_season(&mut loaded, 2032, start.add_days(366));
         assert_eq!(loaded.groups.len(), 4);
         assert!(loaded.groups.iter().all(|group| group.team_ids.len() == 2));
         assert_eq!(loaded.fixtures.len(), 8);
@@ -613,6 +628,37 @@ mod tests {
             assert_eq!(value["calendar"]["league_legs"], 1);
             assert_eq!(value["calendar"]["season"]["division"]["phase"], "closing");
         }
+    }
+    /// Given a competition's league result judged against what each side was expected to take
+    /// When the competitions are replaced and loaded back
+    /// Then the expectation comes back whole (#1509)
+    #[test]
+    fn a_competition_results_expected_points_survive_a_save() {
+        let db = GameDatabase::open_in_memory().unwrap();
+        let mut competition = calendar_sample();
+        let expected = domain::league::ExpectedPoints {
+            home: 2.012,
+            away: 0.744,
+            home_stint: Some(3),
+            away_stint: None,
+        };
+        competition.fixtures[0]
+            .result
+            .as_mut()
+            .unwrap()
+            .expected_points = Some(expected.clone());
+
+        replace_competitions(db.conn(), &[competition]).unwrap();
+        let loaded = load_competitions(db.conn()).unwrap();
+
+        assert_eq!(
+            loaded[0].fixtures[0]
+                .result
+                .as_ref()
+                .unwrap()
+                .expected_points,
+            Some(expected)
+        );
     }
     /// Given tip-era SQLite JSON, when loaded and replaced, then the ordinal survives the rename.
     #[test]
@@ -676,11 +722,7 @@ mod tests {
         league.fixtures = ofm_core::schedule::build_round_robin_fixtures(
             &league.id,
             &league.participant_ids,
-            chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d")
-                .unwrap()
-                .and_hms_opt(0, 0, 0)
-                .unwrap()
-                .and_utc(),
+            Day::parse_lenient(date).unwrap(),
             domain::league::FixtureCompetition::League,
         );
         league

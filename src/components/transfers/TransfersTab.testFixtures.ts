@@ -197,6 +197,7 @@ export function createGameState(players: GamePlayerData[] = [createPlayer()]): G
       phase: "InSeason",
       season_start: "2026-07-01",
       season_end: "2027-05-31",
+      season_loan_end: "2027-06-01",
       transfer_window: {
         status: "Open",
         opens_on: "2026-06-01",
@@ -230,7 +231,7 @@ export const transferTestTranslation = (key: string, params?: Record<string, str
   if (key === "transfers.offers") return "Offers";
   if (key === "transfers.noFreeAgents") return "No free agents available.";
   if (key === "transfers.counterOffer") return "Counter Offer";
-  if (key === "transfers.counterAmount") return "Counter Amount";
+  if (key === "transfers.counterAmount") return `Counter Amount (${params?.symbol})`;
   if (key === "transfers.submitCounter") return "Submit Counter";
   if (key === "transfers.close") return "Close";
   if (key === "transfers.counter") return "Counter";
@@ -241,7 +242,7 @@ export const transferTestTranslation = (key: string, params?: Record<string, str
   if (key === "transfers.counterLoanOffer") return "Counter Loan Offer";
   if (key === "transfers.makeBid") return "Make Transfer Bid";
   if (key === "transfers.makeLoanOffer") return "Make Loan Offer";
-  if (key === "transfers.bidAmount") return "Bid Amount (€M)";
+  if (key === "transfers.bidAmount") return `Bid Amount (millions of ${params?.symbol})`;
   if (key === "transfers.loanEndDate") return "Loan End Date";
   if (key === "transfers.loanPeriod") return "Loan Length";
   if (key === "transfers.loanPeriodThreeMonths") return "3 months";
@@ -258,7 +259,7 @@ export const transferTestTranslation = (key: string, params?: Record<string, str
   if (key === "transfers.loanWageSummary") return `${params?.percent}% wages: ${params?.wage}`;
   if (key === "transfers.loanToBuyOption") return "Loan-to-buy option";
   if (key === "transfers.loanToBuyOptionDesc") return "Include a permanent purchase clause.";
-  if (key === "transfers.buyOptionFee") return "Buy Option Fee";
+  if (key === "transfers.buyOptionFee") return `Buy Option Fee (${params?.symbol})`;
   if (key === "transfers.buyOptionFeeShort") return `Option ${params?.fee}`;
   if (key === "transfers.loanBuyOptionSummary") return `Permanent option at ${params?.fee}`;
   if (key === "transfers.exerciseBuyOption") return "Exercise Option";
@@ -414,6 +415,7 @@ export function marketPageOf(
       team_id: player.team_id,
       team_name: null,
       market_value: player.market_value,
+      market_value_to: player.market_value_to ?? null,
       ovr: player.ovr ?? 70,
       transfer_listed: player.transfer_listed,
       loan_listed: player.loan_listed,

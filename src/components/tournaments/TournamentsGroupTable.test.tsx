@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import TournamentsGroupTable from "./TournamentsGroupTable";
 import type { TournamentsTeamLookup } from "./teamLookup";
 import type { LeagueData, StandingData } from "../../store/gameStore";
+import { tableOrderCases } from "../../test-utils/tableOrder";
 
 vi.mock("react-i18next", async () => {
   const { useRef } = await import("react");
@@ -31,14 +32,13 @@ function standing(overrides: Partial<StandingData> = {}): StandingData {
   };
 }
 
-// Deliberately out of order: the component is what has to sort them.
 function group(overrides: Partial<Group> = {}): Group {
   return {
     id: "group-a",
     name: "A",
     standings: [
-      standing({ team_id: "second", points: 6, goals_for: 5, goals_against: 4 }),
       standing({ team_id: "first", points: 9, goals_for: 8, goals_against: 2 }),
+      standing({ team_id: "second", points: 6, goals_for: 5, goals_against: 4 }),
       standing({ team_id: "third", points: 1, goals_for: 2, goals_against: 9 }),
     ],
     ...overrides,
@@ -60,22 +60,23 @@ function renderGroup(props: Partial<React.ComponentProps<typeof TournamentsGroup
 }
 
 describe("TournamentsGroupTable", () => {
-  // The table shows its columns by position alone — there is no room for a
-  // visible header row — so the names have to exist for assistive tech.
+  /** Given hidden headers, when a screen reader reads the first column, then it announces a group place. */
   it("names its columns for a screen reader", () => {
     renderGroup();
 
-    for (const name of ["common.position", "common.team", "common.played", "common.pts"]) {
+    for (const name of ["endOfSeason.position", "common.team", "common.played", "common.pts"]) {
       expect(screen.getByRole("columnheader", { name })).toBeInTheDocument();
     }
   });
 
-  it("orders the group by table position, not by the order it arrived in", () => {
-    renderGroup();
+  /** Given a tournament group, when it renders, then its rows are in the order they came. */
+  it.each(tableOrderCases())("shows a group that came with $arrival", ({ standings, order }) => {
+    const teams = teamLookup({
+      resolveTeamName: (id) => (id === "team-1" ? "Alpha FC" : "Beta FC"),
+    });
+    renderGroup({ group: group({ standings }), teams });
 
-    const names = screen.getAllByRole("button").map((button) => button.textContent);
-
-    expect(names).toEqual(["Name of first", "Name of second", "Name of third"]);
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual(order);
   });
 
   it("picks out the managed club's row", () => {

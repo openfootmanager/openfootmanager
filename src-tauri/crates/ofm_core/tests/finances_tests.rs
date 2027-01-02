@@ -1,7 +1,9 @@
+#[path = "finances_tests/commercial.rs"]
+mod commercial;
 #[path = "finances_tests/levers.rs"]
 mod levers;
 
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::league::{
     Fixture, FixtureCompetition, FixtureStatus, League, MatchResult, StandingEntry,
 };
@@ -16,6 +18,7 @@ use domain::team::{
 use ofm_core::clock::GameClock;
 use ofm_core::finances;
 use ofm_core::game::Game;
+use ofm_core::transfers::available_transfer_budget;
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -96,7 +99,7 @@ fn make_staff(id: &str, team_id: &str, wage: u32) -> Staff {
 /// Create a game set on a Monday (weekday 0) so process_weekly_finances runs.
 fn make_monday_game() -> Game {
     // 2025-06-16 is a Monday
-    let date = Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2025, 6, 16).unwrap().noon();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -112,7 +115,67 @@ fn make_monday_game() -> Game {
     let p2 = make_player("p2", "team1", 500);
     let s1 = make_staff("s1", "team1", 200);
 
-    Game::new(clock, manager, vec![team1], vec![p1, p2], vec![s1], vec![])
+    let mut game = Game::new(clock, manager, vec![team1], vec![p1, p2], vec![s1], vec![]);
+    // In charge since January, well past the board's 13 weeks of finance grace.
+    game.board.stints.push(stint("mgr1", "team1", "2025-01-06"));
+    game
+}
+
+/// What `club_id` is paid on a Monday without anyone signing a deal for it. A club has no tier
+/// unless it is listed by the game's only league table (the legacy `league` while there are no
+/// competitions, or the one league table among them), which is the top flight.
+fn standing_income(game: &Game, club_id: &str) -> i64 {
+    let team = game.teams.iter().find(|team| team.id == club_id).unwrap();
+    let tables: Vec<&League> = if game.competitions.is_empty() {
+        game.league.iter().collect()
+    } else {
+        game.competitions
+            .iter()
+            .filter(|table| ofm_core::world::ladder::is_ladder_table(table))
+            .collect()
+    };
+    let in_the_only_table = tables.len() == 1
+        && tables[0]
+            .standings
+            .iter()
+            .any(|entry| entry.team_id == club_id);
+    let tier = in_the_only_table.then_some(1);
+    finances::commercial::weekly_commercial(team.reputation, tier).total()
+}
+
+/// Gives `club_id` one more player whose wage is its whole standing income. The scenarios below
+/// were written for a club that lives on its wages and its gates: cash, runway and board pressure.
+/// A club that is also paid a standing income would not be in them, so the new player spends it,
+/// and the club's weekly net, and so every scenario, is what it was.
+fn spend_the_standing_income(game: &mut Game, club_id: &str) {
+    let wage = u32::try_from(standing_income(game, club_id)).unwrap();
+    game.players
+        .push(make_player(&format!("burden-{club_id}"), club_id, wage));
+}
+
+fn stint(manager_id: &str, club_id: &str, started_on: &str) -> domain::board::Stint {
+    domain::board::Stint {
+        id: 1,
+        manager_id: manager_id.into(),
+        club_id: club_id.into(),
+        started_on: started_on.into(),
+        ..Default::default()
+    }
+}
+
+fn users_stint(game: &Game) -> &domain::board::Stint {
+    game.board
+        .stints
+        .iter()
+        .find(|stint| stint.manager_id == "mgr1")
+        .expect("the user's stint")
+}
+
+fn finance_pressure_messages(game: &Game) -> usize {
+    game.messages
+        .iter()
+        .filter(|message| message.id.starts_with("finance_board_pressure_"))
+        .count()
 }
 
 // ---------------------------------------------------------------------------
@@ -150,8 +213,9 @@ fn team_finance_snapshot_uses_canonical_backend_values() {
     assert_eq!(snapshot.weekly_wage_spend, 1_700);
     assert_eq!(snapshot.weekly_wage_budget, 2_000_000);
     assert_eq!(snapshot.weekly_sponsor_income, 2_000);
-    assert_eq!(snapshot.weekly_recurring_income, 2_000);
-    assert_eq!(snapshot.projected_weekly_net, 300);
+    let standing = standing_income(&game, "team1");
+    assert_eq!(snapshot.weekly_recurring_income, 2_000 + standing);
+    assert_eq!(snapshot.projected_weekly_net, 300 + standing);
     assert_eq!(snapshot.cash_runway_weeks, None);
     assert_eq!(snapshot.wage_budget_usage_percent, 0);
     assert!(!snapshot.currently_in_debt);
@@ -312,6 +376,7 @@ fn a_wage_bill_one_under_85_percent_is_stable() {
 #[test]
 fn team_finance_snapshot_flags_runway_crisis() {
     let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
     game.teams[0].finance = 3_400;
 
     let snapshot = finances::team_finance_snapshot(&game, "team1").expect("snapshot");
@@ -369,6 +434,134 @@ fn request_board_support_recovers_cash_crisis_and_applies_board_costs() {
         FinancialTransactionKind::BoardSupport
     );
     assert!(game.teams[0].finance > 0);
+}
+
+fn post_transfer_fee(game: &mut Game, amount: i64, kind: finances::CashKind) {
+    let date = game.clock.today();
+    finances::post(game, "team1", amount, kind, date).expect("fee posts");
+}
+
+fn agreed_purchase() -> TransferOffer {
+    TransferOffer {
+        id: "offer-1".to_string(),
+        from_team_id: "team1".to_string(),
+        fee: 300_000,
+        wage_offered: 0,
+        last_manager_fee: None,
+        negotiation_round: 1,
+        suggested_counter_fee: None,
+        status: TransferOfferStatus::PendingRegistration,
+        date: "2025-06-16".to_string(),
+        registration_date: None,
+        closed_on: None,
+        registration_failure_reason: None,
+        club_mood: None,
+    }
+}
+
+/// Given all unspent room is reserved, when the board supports a club in debt,
+/// then neither preview nor execution cuts the limit backing the agreed fee.
+#[test]
+fn emergency_support_protects_every_euro_of_an_agreed_purchase() {
+    let mut game = make_monday_game();
+    game.teams[0].finance = 75_000;
+    game.teams[0].transfer_budget = 400_000;
+    post_transfer_fee(&mut game, -100_000, finances::CashKind::TransferFeeOut);
+    let mut target = make_player("target", "team2", 500);
+    target.transfer_offers.push(agreed_purchase());
+    game.players.push(target);
+    assert_eq!(available_transfer_budget(&game, &game.teams[0]), 0);
+
+    let preview = finances::preview_board_support(&game, "team1").unwrap();
+    let result = finances::request_board_support(&mut game, "team1").unwrap();
+
+    assert!(result.support_amount > 0);
+    assert_eq!(preview.transfer_budget_reduction, 0);
+    assert_eq!(result.transfer_budget_reduction, 0);
+    assert_eq!(game.teams[0].transfer_budget, 400_000);
+    assert_eq!(available_transfer_budget(&game, &game.teams[0]), 0);
+}
+
+/// Given a €300,000 season limit already spent and cash of −€25,000
+/// When the board grants emergency support
+/// Then the transfer cut is 0: unspent permission is gone, so the cut cannot take the spent room
+#[test]
+fn board_support_does_not_cut_a_limit_that_is_already_spent() {
+    let mut game = make_monday_game();
+    game.teams[0].finance = 275_000;
+    game.teams[0].transfer_budget = 300_000;
+    post_transfer_fee(&mut game, -300_000, finances::CashKind::TransferFeeOut);
+    assert_eq!(game.teams[0].finance, -25_000);
+
+    let result = finances::request_board_support(&mut game, "team1").expect("support");
+
+    assert_eq!(result.transfer_budget_reduction, 0);
+    assert_eq!(game.teams[0].transfer_budget, 300_000);
+    assert_eq!(
+        available_transfer_budget(&game, &game.teams[0]),
+        0,
+        "spent room must stay spent after the grant"
+    );
+}
+
+/// Given a zero season limit, €200,000 of sale proceeds, and cash of −€25,000
+/// When the board grants emergency support
+/// Then the cut is half the grant, taken from the unspent proceeds, not skipped because the limit is 0
+#[test]
+fn board_support_cuts_sale_proceeds_when_the_stored_limit_is_zero() {
+    let mut game = make_monday_game();
+    game.teams[0].finance = -225_000;
+    game.teams[0].transfer_budget = 0;
+    post_transfer_fee(&mut game, 200_000, finances::CashKind::TransferFeeIn);
+    assert_eq!(game.teams[0].finance, -25_000);
+
+    let preview = finances::preview_board_support(&game, "team1").expect("preview");
+    let result = finances::request_board_support(&mut game, "team1").expect("support");
+
+    assert!(result.support_amount >= 150_000);
+    assert_eq!(result.transfer_budget_reduction, result.support_amount / 2);
+    assert_eq!(
+        result.transfer_budget_reduction,
+        preview.transfer_budget_reduction
+    );
+    assert_eq!(
+        game.teams[0].transfer_budget,
+        -result.transfer_budget_reduction
+    );
+    assert_eq!(
+        available_transfer_budget(&game, &game.teams[0]),
+        200_000 - result.transfer_budget_reduction
+    );
+}
+
+/// Given a manager whose board is already unhappy, at 30, in a cash crisis, on an open stint whose
+///       record already holds a fall of 4 from results
+/// When the manager asks the board for support
+/// Then the board falls the 12 support costs, to 18, all of it below satisfied, and the stint's
+///      record adds the 12 under finance and keeps the 4 from results, so its warning letters
+///      blame the club's finances
+#[test]
+fn board_support_below_satisfied_is_recorded_as_finance_pressure() {
+    let mut game = make_monday_game();
+    game.teams[0].finance = -25_000;
+    game.teams[0].transfer_budget = 300_000;
+    game.manager.satisfaction = 30;
+    // The manager's own open stint, the one the fixture opened in January.
+    game.board.stints[0].pressure = domain::board::BoardPressure {
+        results: -4,
+        ..domain::board::BoardPressure::default()
+    };
+
+    let result = finances::request_board_support(&mut game, "team1").expect("support");
+
+    assert_eq!(result.satisfaction_penalty, 12);
+    assert_eq!(game.manager.satisfaction, 18);
+    let pressure = game.board.stints[0].pressure;
+    assert_eq!((pressure.finance, pressure.results), (-12, -4));
+    assert_eq!(
+        ofm_core::firing::warning_cause(&pressure),
+        ofm_core::firing::WarningCause::Finances
+    );
 }
 
 #[test]
@@ -466,20 +659,7 @@ fn envelope_previews_refuse_a_wage_raise_that_would_breach_reservations() {
     let mut game = make_monday_game();
     game.teams[0].transfer_budget = 300_000;
     game.teams[0].wage_budget = 200_000;
-    game.players[0].transfer_offers.push(TransferOffer {
-        id: "offer-1".to_string(),
-        from_team_id: "team1".to_string(),
-        fee: 300_000,
-        wage_offered: 0,
-        last_manager_fee: None,
-        negotiation_round: 1,
-        suggested_counter_fee: None,
-        status: TransferOfferStatus::PendingRegistration,
-        date: "2025-06-16".to_string(),
-        registration_date: None,
-        closed_on: None,
-        registration_failure_reason: None,
-    });
+    game.players[0].transfer_offers.push(agreed_purchase());
 
     let previews = finances::finance_action_previews(&game, "team1").expect("previews");
 
@@ -523,6 +703,7 @@ fn snapshot_at(overall_status: finances::FinanceHealthLevel) -> finances::TeamFi
         available_transfer_budget: 0,
         annual_wage_bill: 520_000,
         weekly_wage_spend: 10_000,
+        weekly_player_wages: Some(10_000),
         weekly_wage_budget: 20_000,
         weekly_recurring_income: 15_000,
         weekly_sponsor_income: 5_000,
@@ -590,6 +771,7 @@ fn being_over_the_wage_budget_outranks_distress_as_the_reason() {
 #[test]
 fn request_board_support_can_recover_runway_without_random_events() {
     let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
     game.teams[0].finance = 13_600;
 
     let preview = finances::preview_board_support(&game, "team1").expect("preview");
@@ -833,11 +1015,15 @@ fn weekly_sponsorship_payout_is_applied_and_duration_decrements_on_monday() {
 
     let wages = 1_700;
     let expected_sponsor_income = 125_000;
+    let standing = standing_income(&game, "team1");
     assert_eq!(
         game.teams[0].finance,
-        initial_finance - wages + expected_sponsor_income
+        initial_finance - wages + expected_sponsor_income + standing
     );
-    assert_eq!(game.teams[0].season_income, expected_sponsor_income);
+    assert_eq!(
+        game.teams[0].season_income,
+        expected_sponsor_income + standing
+    );
     assert_eq!(
         game.teams[0].sponsorship.as_ref().unwrap().remaining_weeks,
         1
@@ -867,16 +1053,17 @@ fn wages_deducted_on_monday() {
     finances::process_weekly_finances(&mut game);
 
     let expected_deduction = 1_700;
+    let standing = standing_income(&game, "team1");
     assert_eq!(
         game.teams[0].finance,
-        initial_finance - expected_deduction,
-        "Finance should be reduced by weekly wages"
+        initial_finance - expected_deduction + standing,
+        "Finance should be reduced by weekly wages and raised by the standing income"
     );
 }
 
 #[test]
 fn stored_weekly_wage_is_posted_in_full_on_monday() {
-    let date = Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2025, 6, 16).unwrap().noon();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -898,7 +1085,8 @@ fn stored_weekly_wage_is_posted_in_full_on_monday() {
 
     finances::process_weekly_finances(&mut game);
 
-    assert_eq!(game.teams[0].finance, initial_finance - 5_000);
+    let standing = standing_income(&game, "team1");
+    assert_eq!(game.teams[0].finance, initial_finance - 5_000 + standing);
     let wages = game
         .cash_journal
         .iter()
@@ -910,7 +1098,7 @@ fn stored_weekly_wage_is_posted_in_full_on_monday() {
 
 #[test]
 fn monday_payday_splits_loan_wages_between_parent_and_loanee() {
-    let date = Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2025, 6, 16).unwrap().noon();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -949,8 +1137,12 @@ fn monday_payday_splits_loan_wages_between_parent_and_loanee() {
 
     finances::process_weekly_finances(&mut game);
 
-    assert_eq!(game.teams[0].finance, parent_finance - 5_000);
-    assert_eq!(game.teams[1].finance, loanee_finance - 5_000);
+    let standing = standing_income(&game, "parent");
+    assert_eq!(game.teams[0].finance, parent_finance - 5_000 + standing);
+    assert_eq!(
+        game.teams[1].finance,
+        loanee_finance - 5_000 + standing_income(&game, "loanee")
+    );
     assert_eq!(finances::calc_wages(&game, "parent"), 5_000);
     assert_eq!(finances::calc_wages(&game, "loanee"), 5_000);
 }
@@ -983,7 +1175,7 @@ fn season_expenses_tracked() {
 #[test]
 fn weekly_wages_are_charged_to_each_member_own_team() {
     // Given: two teams on a Monday, each with its own players and staff
-    let date = Utc.with_ymd_and_hms(2025, 6, 16, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2025, 6, 16).unwrap().noon();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -1017,15 +1209,21 @@ fn weekly_wages_are_charged_to_each_member_own_team() {
     finances::process_weekly_finances(&mut game);
 
     // Then: each team is charged exactly its OWN members' wages, not the other's
-    assert_eq!(finance_of(&game, "team1"), t1_initial - 1_200);
-    assert_eq!(finance_of(&game, "team2"), t2_initial - 1_000);
+    assert_eq!(
+        finance_of(&game, "team1"),
+        t1_initial - 1_200 + standing_income(&game, "team1")
+    );
+    assert_eq!(
+        finance_of(&game, "team2"),
+        t2_initial - 1_000 + standing_income(&game, "team2")
+    );
 }
 
 #[test]
 fn no_processing_on_non_monday() {
     let mut game = make_monday_game();
     // Change to Tuesday
-    game.clock.current_date = Utc.with_ymd_and_hms(2025, 6, 17, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2025, 6, 17).unwrap().noon();
     let initial_finance = game.teams[0].finance;
 
     finances::process_weekly_finances(&mut game);
@@ -1114,6 +1312,7 @@ fn warning_finances_reduce_board_satisfaction_midseason() {
 #[test]
 fn critical_finances_reduce_board_satisfaction_more_aggressively() {
     let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
     game.teams[0].finance = 3_400;
     game.manager.satisfaction = 60;
 
@@ -1140,13 +1339,14 @@ fn critical_finances_reduce_board_satisfaction_more_aggressively() {
 #[test]
 fn repeated_critical_finance_weeks_continue_to_reduce_satisfaction() {
     let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
     game.teams[0].finance = -50_000;
     game.manager.satisfaction = 80;
 
     finances::process_weekly_finances(&mut game);
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
 
     assert_eq!(game.manager.satisfaction, 68);
@@ -1156,6 +1356,189 @@ fn repeated_critical_finance_weeks_continue_to_reduce_satisfaction() {
             .filter(|message| message.id.starts_with("finance_board_pressure_"))
             .count(),
         3
+    );
+}
+
+/// Given a manager eleven weeks into his job at a club in debt (Critical)
+/// When the weekly finances run
+/// Then the board charges him nothing for the finances he inherited, and sends no pressure message
+#[test]
+fn a_manager_in_his_first_thirteen_weeks_loses_nothing_to_finances() {
+    let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
+    game.board.stints = vec![stint("mgr1", "team1", "2025-04-01")];
+    game.teams[0].finance = -50_000;
+    game.manager.satisfaction = 80;
+
+    finances::process_weekly_finances(&mut game);
+
+    assert_eq!(
+        (game.manager.satisfaction, finance_pressure_messages(&game)),
+        (80, 0)
+    );
+}
+
+/// Given a manager past his grace at a club in debt (Critical, 4 a week)
+/// When five weeks of finances run
+/// Then the charges stop at the season's 15 (4 + 4 + 4 + 3 + 0), and the week that costs nothing
+///      sends no message
+#[test]
+fn after_the_grace_a_seasons_finance_pressure_stops_at_the_cap() {
+    let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
+    game.teams[0].finance = -50_000;
+    game.manager.satisfaction = 80;
+
+    for _ in 0..5 {
+        finances::process_weekly_finances(&mut game);
+        game.clock.advance_days(7);
+    }
+
+    assert_eq!(
+        (
+            game.manager.satisfaction,
+            users_stint(&game).finance_used,
+            finance_pressure_messages(&game)
+        ),
+        (65, 15, 4)
+    );
+}
+
+/// Given a manager past his grace whose envelope has 3 left, at a club in debt (Critical)
+/// When the weekly finances run
+/// Then the board charges him 3, and its message says 3, not the weekly 4
+#[test]
+fn the_pressure_message_reports_the_charge_actually_made() {
+    let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
+    game.board.stints[0].finance_used = 12;
+    game.teams[0].finance = -50_000;
+    game.manager.satisfaction = 80;
+
+    finances::process_weekly_finances(&mut game);
+
+    let message = game
+        .messages
+        .iter()
+        .find(|message| message.id.starts_with("finance_board_pressure_"))
+        .expect("a pressure message");
+    assert_eq!(
+        (
+            game.manager.satisfaction,
+            message.i18n_params.get("penalty").map(String::as_str)
+        ),
+        (77, Some("3"))
+    );
+}
+
+/// Given the user's club in debt with no open board stint
+/// When the weekly finances run
+/// Then nobody is charged: the board charges a stint, and there is none
+#[test]
+fn a_club_with_no_open_stint_is_not_charged() {
+    let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
+    game.board.stints.clear();
+    game.teams[0].finance = -50_000;
+    game.manager.satisfaction = 80;
+
+    finances::process_weekly_finances(&mut game);
+
+    assert_eq!(
+        (game.manager.satisfaction, finance_pressure_messages(&game)),
+        (80, 0)
+    );
+}
+
+/// Given the user's club and an AI manager's club, both past the grace, both boards at 80
+/// When the weekly finances run with both clubs in debt
+/// Then each manager is charged the same 4 (one rule, #1523)
+#[test]
+fn an_ai_managers_club_in_the_same_state_feels_the_same_pressure() {
+    let in_debt = |finance: i64| {
+        let mut game = make_monday_game();
+        game.teams.push(make_team("team2", "Rival FC"));
+        game.players.push(make_player("p3", "team2", 1_000));
+        let mut rival = Manager::new(
+            "mgr2".into(),
+            "Rival".into(),
+            "Manager".into(),
+            "1980-01-01".into(),
+            "England".into(),
+        );
+        rival.hire("team2".into());
+        rival.satisfaction = 80;
+        game.teams[1].manager_id = Some("mgr2".into());
+        game.managers.push(rival);
+        game.board.stints.push(domain::board::Stint {
+            id: 2,
+            ..stint("mgr2", "team2", "2025-01-06")
+        });
+        spend_the_standing_income(&mut game, "team1");
+        spend_the_standing_income(&mut game, "team2");
+        game.teams[0].finance = finance;
+        game.teams[1].finance = finance;
+        game.manager.satisfaction = 80;
+        finances::process_weekly_finances(&mut game);
+        let rival = game.managers.iter().find(|m| m.id == "mgr2").unwrap();
+        (game.manager.satisfaction, rival.satisfaction)
+    };
+
+    let (user_healthy, ai_healthy) = in_debt(5_000_000);
+    let (user_in_debt, ai_in_debt) = in_debt(-50_000);
+
+    assert_eq!(
+        (user_healthy - user_in_debt, ai_healthy - ai_in_debt),
+        (4, 4)
+    );
+}
+
+/// Given a manager past his grace who has used 10 of his season's finance envelope, at a club in
+///       debt
+/// When he asks for board support
+/// Then the preview and the request both cost him 5, what is left of the 15, and his envelope is
+///      spent, so no weekly charge is left this season (maintainer ruling D-3)
+#[test]
+fn board_support_is_charged_inside_the_seasons_finance_envelope() {
+    let mut game = make_monday_game();
+    game.board.stints[0].finance_used = 10;
+    game.teams[0].finance = -25_000;
+    game.manager.satisfaction = 70;
+
+    let preview = finances::preview_board_support(&game, "team1").expect("preview");
+    let result = finances::request_board_support(&mut game, "team1").expect("support");
+
+    assert_eq!(
+        (
+            preview.satisfaction_penalty,
+            result.satisfaction_penalty,
+            game.manager.satisfaction,
+            users_stint(&game).finance_used
+        ),
+        (5, 5, 65, 15)
+    );
+}
+
+/// Given a manager four weeks into his job at a club in debt
+/// When he asks for board support
+/// Then it costs him its full 12: the grace covers the finances he inherited, not support he
+///      chose to ask for
+#[test]
+fn board_support_in_the_grace_still_costs_its_full_charge() {
+    let mut game = make_monday_game();
+    game.board.stints = vec![stint("mgr1", "team1", "2025-05-19")];
+    game.teams[0].finance = -25_000;
+    game.manager.satisfaction = 70;
+
+    let result = finances::request_board_support(&mut game, "team1").expect("support");
+
+    assert_eq!(
+        (
+            result.satisfaction_penalty,
+            game.manager.satisfaction,
+            users_stint(&game).finance_used
+        ),
+        (12, 58, 12)
     );
 }
 
@@ -1199,6 +1582,7 @@ fn critical_warning_when_in_debt() {
 #[test]
 fn the_debt_warning_carries_the_amount_as_a_number() {
     let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
     game.teams[0].finance = -100_000;
 
     finances::process_weekly_finances(&mut game);
@@ -1217,6 +1601,7 @@ fn the_debt_warning_carries_the_amount_as_a_number() {
 #[test]
 fn the_runway_warning_carries_the_weekly_wages_as_a_number() {
     let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
     game.teams[0].finance = 3400;
 
     finances::process_weekly_finances(&mut game);
@@ -1226,7 +1611,8 @@ fn the_runway_warning_carries_the_weekly_wages_as_a_number() {
         .iter()
         .find(|m| m.id.starts_with("finance_warning_"))
         .expect("the finance director warns of the runway");
-    assert_eq!(message.i18n_params["weeklyWages"], "1700");
+    let wages = 1_700 + standing_income(&game, "team1");
+    assert_eq!(message.i18n_params["weeklyWages"], wages.to_string());
 }
 
 /// Given a club with cash to spare whose 1,700 weekly wage bill is over its 1,545 budget,
@@ -1275,6 +1661,7 @@ fn a_wage_bill_equal_to_the_budget_is_not_over_it() {
 #[test]
 fn warning_when_low_runway() {
     let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
     // Set finance to ~2 weeks of wages (weekly wages ~1700, so ~3400)
     game.teams[0].finance = 3400;
 
@@ -1292,6 +1679,7 @@ fn warning_when_low_runway() {
 #[test]
 fn sponsorship_income_prevents_false_low_runway_warning() {
     let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
     game.teams[0].finance = 3_400;
     game.teams[0].sponsorship = Some(Sponsorship {
         sponsor_name: "Acme Corp".to_string(),
@@ -1468,12 +1856,13 @@ fn a_healthy_club_hears_nothing_about_levers() {
 #[test]
 fn the_lever_message_is_sent_once_per_season_per_open_set_even_after_deletion() {
     let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
     game.teams[0].finance = -100_000;
 
     finances::process_weekly_finances(&mut game);
     game.messages
         .retain(|m| !m.id.starts_with("finance_levers_"));
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
 
     assert!(lever_messages(&game).is_empty());
@@ -1487,6 +1876,7 @@ fn the_lever_message_is_sent_once_per_season_per_open_set_even_after_deletion() 
 #[test]
 fn levers_that_close_and_reopen_in_a_season_are_not_announced_again() {
     let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
     game.teams[0].finance = -100_000;
     finances::process_weekly_finances(&mut game);
     assert_eq!(lever_messages(&game).len(), 1);
@@ -1497,10 +1887,10 @@ fn levers_that_close_and_reopen_in_a_season_are_not_announced_again() {
         remaining_weeks: 8,
         bonus_criteria: vec![],
     });
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
     game.teams[0].sponsorship = None;
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
 
     assert_eq!(lever_messages(&game).len(), 1);
@@ -1528,7 +1918,7 @@ fn a_lever_that_opens_for_the_first_time_in_a_season_is_announced() {
     );
 
     game.teams[0].sponsorship = None;
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
 
     let messages = lever_messages(&game);
@@ -1545,10 +1935,11 @@ fn a_lever_that_opens_for_the_first_time_in_a_season_is_announced() {
 #[test]
 fn the_lever_message_is_sent_again_in_a_new_season() {
     let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
     game.teams[0].finance = -100_000;
     finances::process_weekly_finances(&mut game);
     // 52 weeks later is a Monday again, in the next calendar season.
-    game.clock.current_date += chrono::Duration::days(364);
+    game.clock.advance_days(364);
 
     finances::process_weekly_finances(&mut game);
 
@@ -1562,6 +1953,7 @@ fn the_lever_message_is_sent_again_in_a_new_season() {
 #[test]
 fn the_lever_message_is_sent_again_when_the_league_season_rolls_over() {
     let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
     game.teams[0].finance = -100_000;
     game.league = Some(League {
         id: "l1".to_string(),
@@ -1573,7 +1965,7 @@ fn the_lever_message_is_sent_again_when_the_league_season_rolls_over() {
     assert_eq!(lever_messages(&game).len(), 1);
 
     game.league.as_mut().expect("league").season = 2;
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
 
     assert_eq!(lever_messages(&game).len(), 2);
@@ -1591,11 +1983,13 @@ fn a_manager_who_changes_club_mid_season_hears_about_the_new_clubs_levers() {
     let mut other = make_team("team2", "Other FC");
     other.finance = -100_000;
     game.teams.push(other);
+    spend_the_standing_income(&mut game, "team1");
+    spend_the_standing_income(&mut game, "team2");
     finances::process_weekly_finances(&mut game);
     assert_eq!(lever_messages(&game).len(), 1);
 
     game.manager.team_id = Some("team2".to_string());
-    game.clock.current_date += chrono::Duration::days(7);
+    game.clock.advance_days(7);
     finances::process_weekly_finances(&mut game);
 
     assert_eq!(lever_messages(&game).len(), 2);
@@ -1604,6 +1998,7 @@ fn a_manager_who_changes_club_mid_season_hears_about_the_new_clubs_levers() {
 #[test]
 fn financial_warnings_not_duplicated() {
     let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
     game.teams[0].finance = -100_000;
 
     finances::process_weekly_finances(&mut game);
@@ -1627,6 +2022,7 @@ fn financial_warnings_not_duplicated() {
 #[test]
 fn no_warning_without_manager_team() {
     let mut game = make_monday_game();
+    spend_the_standing_income(&mut game, "team1");
     game.manager.team_id = None;
     game.teams[0].finance = -100_000;
 
@@ -1670,6 +2066,8 @@ fn home_match_generates_income() {
                 report: None,
                 home_penalties: None,
                 away_penalties: None,
+                expected_points: None,
+                unplayed: None,
             }),
             ..Default::default()
         }],
@@ -1688,8 +2086,9 @@ fn home_match_generates_income() {
     // (stadium capacity 40000, attendance 60-92%, ticket €15-25)
     // Min income: 40000 * 0.60 * 15 = 360,000
     let final_finance = game.teams[0].finance;
+    let standing = standing_income(&game, "team1");
     assert!(
-        final_finance > initial_finance - wages,
+        final_finance > initial_finance - wages + standing,
         "Matchday income should offset some wages. Got {} (started {}, wages {})",
         final_finance,
         initial_finance,
@@ -1722,6 +2121,8 @@ fn away_match_no_income() {
                 report: None,
                 home_penalties: None,
                 away_penalties: None,
+                expected_points: None,
+                unplayed: None,
             }),
             ..Default::default()
         }],
@@ -1738,8 +2139,8 @@ fn away_match_no_income() {
     let wages = 1_700;
     assert_eq!(
         game.teams[0].finance,
-        initial_finance - wages,
-        "Away match should generate no income for team1"
+        initial_finance - wages + standing_income(&game, "team1"),
+        "Away match should generate no gate income for team1, only its standing income"
     );
 }
 
@@ -1764,8 +2165,14 @@ fn multiple_teams_processed_independently() {
 
     let t1_wages = 1_700;
     let t2_wages = 2_000;
-    assert_eq!(game.teams[0].finance, initial_t1 - t1_wages);
-    assert_eq!(game.teams[1].finance, initial_t2 - t2_wages);
+    assert_eq!(
+        game.teams[0].finance,
+        initial_t1 - t1_wages + standing_income(&game, "team1")
+    );
+    assert_eq!(
+        game.teams[1].finance,
+        initial_t2 - t2_wages + standing_income(&game, "team2")
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -1795,6 +2202,8 @@ fn finance_after_a_home_week(seed: u64) -> i64 {
                 report: None,
                 home_penalties: None,
                 away_penalties: None,
+                expected_points: None,
+                unplayed: None,
             }),
             ..Default::default()
         }],

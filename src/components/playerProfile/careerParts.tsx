@@ -16,7 +16,7 @@ export const seasonLabel = (season: number) => `${season}/${String(season + 1).s
  * names. A kind the career has no line for (a renewal, a loan's return) never reaches here.
  */
 function moveText(line: CareerMoveLine, t: TranslateFn): string {
-  const unknown = t("common.unknown");
+  const unknown = t("common.unknownClub");
   const from = line.from_club_name ?? unknown;
   const to = line.to_club_name ?? unknown;
   const kinds: Partial<Record<PlayerMovementKind, string>> = {
@@ -28,7 +28,10 @@ function moveText(line: CareerMoveLine, t: TranslateFn): string {
     loan_to_buy: t(`${SECTION}.careerMove.boughtBy`, { club: to }),
     free_agent_signing: t(`${SECTION}.careerMove.freeAgent`, { club: to }),
     released: t(`${SECTION}.careerMove.releasedBy`, { club: from }),
-    retired: t(`${SECTION}.careerMove.retiredFrom`, { club: from }),
+    // A free agent can retire: then there was no club, not one the game can't name.
+    retired: line.from_club_name
+      ? t(`${SECTION}.careerMove.retiredFrom`, { club: from })
+      : t(`${SECTION}.movementRetired`),
   };
   return kinds[line.movement] ?? "";
 }
@@ -62,7 +65,7 @@ export function ClubName({
     <button
       type="button"
       onClick={() => onOpenTeam(id)}
-      className="rounded font-semibold text-positive underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+      className="rounded font-semibold text-positive underline underline-offset-2 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
     >
       {label}
     </button>

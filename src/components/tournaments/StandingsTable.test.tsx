@@ -8,6 +8,7 @@ import type { StandingData } from "../../store/gameStore";
 vi.mock("react-i18next", async () => {
   const { useRef } = await import("react");
   return {
+    initReactI18next: { type: "3rdParty", init: () => undefined },
     useTranslation: () => {
       useRef(null);
       return { t: (key: string) => key };
@@ -58,13 +59,12 @@ function renderTable(props: Partial<React.ComponentProps<typeof StandingsTable>>
 }
 
 describe("StandingsTable", () => {
-  // The position column reads "#", which is not a name a screen reader can
-  // use. Every column has to be identifiable by role and name.
+  /** Given a visible #, when a screen reader reads the header, then it announces a league place. */
   it("names its columns for a screen reader", () => {
     renderTable();
 
     for (const name of [
-      "common.position",
+      "endOfSeason.position",
       "common.team",
       "common.played",
       "common.gd",
@@ -103,7 +103,7 @@ describe("StandingsTable", () => {
   });
 
   it("marks the promotion and relegation places when a competition has them", () => {
-    renderTable({ zones: { promotionSlots: 1, relegationSlots: 1 } });
+    renderTable({ zones: { promotion: [1], relegation: [3] } });
 
     expect(screen.getByTestId("tournaments-promotion-top")).toBeInTheDocument();
     expect(screen.getByTestId("tournaments-relegation-bottom")).toBeInTheDocument();

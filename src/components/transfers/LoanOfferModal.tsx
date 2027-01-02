@@ -2,7 +2,8 @@ import { BadgeEuro, CalendarClock, CalendarDays, Percent } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { GamePlayerData, TeamData } from "../../store/gameStore";
-import { formatExactMoney, getTeamName } from "../../lib/helpers";
+import { formatExactMoney, formatMarketValue, getTeamName } from "../../lib/helpers";
+import { displayCurrencySymbol, formatDisplayMoney } from "../../lib/valueFormatting";
 import { visibleWageText } from "../../lib/playerKnowledge";
 import type { VisibleWage } from "../../services/scoutingService";
 import { formatDate } from "../../lib/dateFormatting";
@@ -82,6 +83,7 @@ export function LoanOfferForm({
   onClose,
 }: LoanOfferFormProps) {
   const { t, i18n } = useTranslation();
+  const submittedPct = Math.round(wageContributionPct);
 
   return (
     <>
@@ -99,9 +101,13 @@ export function LoanOfferForm({
               {loanTarget.full_name}
             </p>
             <p className="text-xs text-gray-400">
-              {getTeamName(teams, loanTarget.team_id)} •{" "}
+              {getTeamName(teams, loanTarget.team_id, t)} •{" "}
               {t("transfers.playerValue", {
-                value: formatExactMoney(loanTarget.market_value),
+                value: formatMarketValue(
+                  loanTarget.market_value,
+                  loanTarget.market_value_to,
+                  formatExactMoney,
+                ),
               })}
             </p>
           </div>
@@ -132,7 +138,7 @@ export function LoanOfferForm({
         id="loan-period"
         value={periodId}
         onChange={(event) => onPeriodChange(event.target.value as LoanPeriodOptionId)}
-        className="w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-navy-700 border border-gray-200 dark:border-navy-600 text-sm text-gray-800 dark:text-gray-200 mb-3 focus:outline-none focus:ring-2 focus:ring-primary-500/50"
+        className="w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-navy-700 border border-gray-200 dark:border-navy-600 text-sm text-gray-800 dark:text-gray-200 mb-3 focus:outline-hidden focus:ring-2 focus:ring-primary-500/50"
       >
         {periodId ? null : (
           <option value="" disabled>
@@ -199,7 +205,7 @@ export function LoanOfferForm({
                 Number.isFinite(nextValue) ? Math.max(0, Math.min(100, nextValue)) : 0,
               );
             }}
-            className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 pr-7 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-primary-500/50 dark:border-navy-600 dark:bg-navy-700 dark:text-gray-200"
+            className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 pr-7 text-sm text-gray-800 focus:outline-hidden focus:ring-2 focus:ring-primary-500/50 dark:border-navy-600 dark:bg-navy-700 dark:text-gray-200"
           />
           <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">
             %
@@ -209,14 +215,14 @@ export function LoanOfferForm({
 
       <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
         {t("transfers.loanWageSummary", {
-          percent: wageContributionPct,
+          percent: submittedPct,
           // Covering none of his wage costs nothing whatever it is, so 0% tells nothing hidden.
           wage:
-            wageContributionPct === 0
+            submittedPct === 0
               ? formatExactMoney(0)
               : visibleWageText(
                   visibleWage,
-                  (weekly) => formatExactMoney(Math.round((weekly * wageContributionPct) / 100)),
+                  (weekly) => formatExactMoney(Math.floor((weekly * submittedPct) / 100)),
                   t,
                 ),
         })}
@@ -244,7 +250,7 @@ export function LoanOfferForm({
         className="text-xs font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1 flex items-center gap-1.5"
       >
         <BadgeEuro className="w-3.5 h-3.5" />
-        {t("transfers.buyOptionFee")}
+        {t("transfers.buyOptionFee", { symbol: displayCurrencySymbol() })}
       </label>
       <input
         id="loan-buy-option-fee"
@@ -254,20 +260,20 @@ export function LoanOfferForm({
         value={buyOptionFee}
         disabled={!buyOptionEnabled}
         onChange={(event) => onBuyOptionFeeChange(event.target.value)}
-        className="w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-navy-700 border border-gray-200 dark:border-navy-600 text-sm text-gray-800 dark:text-gray-200 mb-3 focus:outline-none focus:ring-2 focus:ring-primary-500/50 disabled:opacity-50"
+        className="w-full px-3 py-2 rounded-lg bg-gray-50 dark:bg-navy-700 border border-gray-200 dark:border-navy-600 text-sm text-gray-800 dark:text-gray-200 mb-3 focus:outline-hidden focus:ring-2 focus:ring-primary-500/50 disabled:opacity-50"
       />
 
       {buyOptionEnabled && Number(buyOptionFee) > 0 ? (
         <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
           {t("transfers.loanBuyOptionSummary", {
-            fee: formatExactMoney(Number(buyOptionFee)),
+            fee: formatDisplayMoney(Number(buyOptionFee)),
           })}
         </p>
       ) : null}
 
       {result ? (
         <div
-          className={`text-xs font-heading font-bold uppercase tracking-wider mb-3 ${result === "accepted" ? "text-green-500" : result === "counter_offer" ? "text-amber-500" : "text-red-600 dark:text-red-300"}`}
+          className={`text-xs font-heading font-bold uppercase tracking-wider mb-3 ${result === "accepted" ? "text-positive" : result === "counter_offer" ? "text-amber-500" : "text-red-600 dark:text-red-300"}`}
         >
           {result === "accepted"
             ? (acceptedMessage ?? t(acceptedLabelKey))

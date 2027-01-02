@@ -1,67 +1,113 @@
 use crate::json_column::{self, Cell};
 use crate::repositories::{competition_repo, league_repo};
+use domain::league::League;
 use domain::player::PlayerSeasonStats;
 use ofm_core::end_of_season::club_league_table_in;
 use rusqlite::{Connection, params};
+use rusqlite_migration::{HookError, HookResult};
 
 const MIGRATION_FAILED: &str = "be.error.gameDatabase.migrationFailed";
 
-/// Finish v066 once, including when a previous metadata read applied the schema migration.
+/// A player whose league counter is still the single one from before v066.
+struct PendingPlayer {
+    id: String,
+    club: Option<String>,
+    stats_json: String,
+    league_json: Option<String>,
+}
+
+/// [`backfill_pending`] for a save already at v066 or later whose players it never reached: an
+/// older build migrated the tables and stopped there.
+pub(crate) fn backfill(conn: &Connection) -> HookResult {
+    let transaction = conn.unchecked_transaction()?;
+    backfill_pending(&transaction)?;
+    Ok(transaction.commit()?)
+}
+
+/// Finish v066 for the players it left pending, inside the caller's transaction.
 /// The old counter cannot reveal past divisions, so its total belongs to the current club's
 /// league. Normal repository loading preserves and quarantines malformed legacy JSON.
-pub(crate) fn backfill(conn: &Connection) -> Result<(), String> {
-    let mut pending = conn.prepare(
-        "SELECT id, team_id, stats, league_stats FROM players WHERE league_stats_by_competition IS NULL",
-    ).map_err(|_| MIGRATION_FAILED.to_string())?;
-    let rows = pending
-        .query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, Option<String>>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, Option<String>>(3)?,
-            ))
-        })
-        .map_err(|_| MIGRATION_FAILED.to_string())?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| MIGRATION_FAILED.to_string())?;
-    if rows.is_empty() {
+pub(crate) fn backfill_pending(transaction: &Connection) -> HookResult {
+    let pending = pending_players(transaction)?;
+    if pending.is_empty() {
         return Ok(());
     }
-    let tx = conn
-        .unchecked_transaction()
-        .map_err(|_| MIGRATION_FAILED.to_string())?;
-    let mut competitions = competition_repo::load_competitions(&tx)?;
-    if competitions.is_empty()
-        && let Some(league) = league_repo::load_league(&tx)?
-    {
-        competitions.push(league);
-    }
-    for (id, club, stats_json, league_json) in rows {
+    let competitions = competitions_of(transaction).map_err(|key| {
+        if transaction.is_autocommit() {
+            undone_by_sqlite()
+        } else {
+            HookError::Hook(key)
+        }
+    })?;
+    for player in pending {
         let mut by_competition = std::collections::BTreeMap::new();
-        if let Some(league) = club
+        if let Some(league) = player
+            .club
             .as_deref()
             .and_then(|club| club_league_table_in(&competitions, club))
         {
             let stats = json_column::read_optional::<PlayerSeasonStats>(
-                &tx,
-                Cell::new("players", &id, "league_stats"),
-                league_json.as_deref(),
+                transaction,
+                Cell::new("players", &player.id, "league_stats"),
+                player.league_json.as_deref(),
             )
             .unwrap_or_else(|| {
-                json_column::read(&tx, Cell::new("players", &id, "stats"), &stats_json)
+                json_column::read(
+                    transaction,
+                    Cell::new("players", &player.id, "stats"),
+                    &player.stats_json,
+                )
             });
             by_competition.insert(league.id.clone(), stats);
         }
-        let saved =
-            serde_json::to_string(&by_competition).map_err(|_| MIGRATION_FAILED.to_string())?;
-        tx.execute(
+        let saved = serde_json::to_string(&by_competition)
+            .map_err(|_| HookError::Hook(MIGRATION_FAILED.to_string()))?;
+        // Setting aside a cell that does not read is allowed to fail, but not to undo the upgrade
+        // unnoticed: what follows would be written to the old tables, outside any transaction.
+        if transaction.is_autocommit() {
+            return Err(undone_by_sqlite());
+        }
+        transaction.execute(
             "UPDATE players SET league_stats_by_competition = ?1 WHERE id = ?2 AND league_stats_by_competition IS NULL",
-            params![saved, id],
-        )
-        .map_err(|_| MIGRATION_FAILED.to_string())?;
+            params![saved, player.id],
+        )?;
     }
-    tx.commit().map_err(|_| MIGRATION_FAILED.to_string())
+    Ok(())
+}
+
+/// SQLite ends a transaction by itself only when it could not write to the disk, and the cause is
+/// lost by the time it is noticed here. A full disk is the usual one, and the one a player can act
+/// on.
+fn undone_by_sqlite() -> HookError {
+    HookError::RusqliteError(rusqlite::Error::SqliteFailure(
+        rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_FULL),
+        Some("the upgrade was undone while a cell was set aside".to_string()),
+    ))
+}
+
+fn pending_players(conn: &Connection) -> rusqlite::Result<Vec<PendingPlayer>> {
+    conn.prepare(
+        "SELECT id, team_id, stats, league_stats FROM players WHERE league_stats_by_competition IS NULL",
+    )?
+    .query_map([], |row| {
+        Ok(PendingPlayer {
+            id: row.get(0)?,
+            club: row.get(1)?,
+            stats_json: row.get(2)?,
+            league_json: row.get(3)?,
+        })
+    })?
+    .collect()
+}
+
+fn competitions_of(conn: &Connection) -> Result<Vec<League>, String> {
+    let mut competitions = competition_repo::load_competitions(conn)?;
+    if competitions.is_empty()
+        && let Some(league) = league_repo::load_league(conn)?
+    {
+        competitions.push(league);
+    }
+    Ok(competitions)
 }
 
 #[cfg(test)]

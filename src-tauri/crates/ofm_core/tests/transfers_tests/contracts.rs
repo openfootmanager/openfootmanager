@@ -6,6 +6,8 @@ use super::*;
 #[test]
 fn a_permanent_transfer_creates_a_new_contract_with_the_buyers_terms() {
     let mut player = make_player("player-buyer-terms");
+    // Rated 50, so the buyer's standard wage (about 9,000) is a figure worth comparing with 7,777.
+    player.ovr = 50;
     // The seller's deal: a wage that is not a round thousand and an end date a
     // standard contract would never produce, so carrying either across shows.
     player.stage_wage(7_777);
@@ -34,10 +36,10 @@ fn a_permanent_transfer_creates_a_new_contract_with_the_buyers_terms() {
         Some("2029-06-30"),
         "a 26-year-old's standard contract ends on 30 June in the third year after the move"
     );
-    assert!(
-        record.weekly_wage > 7_777 && record.weekly_wage.is_multiple_of(1_000),
-        "the wage is the buyer's standard wage, not the seller's 7,777: {}",
-        record.weekly_wage
+    // Rated 50 at 26: worth 1,500,000, a wage of 7,500, +5% under 28 (7,875), to the nearest 500.
+    assert_eq!(
+        record.weekly_wage, 8_000,
+        "the wage is the buyer's standard wage, not the seller's 7,777"
     );
     assert_eq!(player.contract_end(), Some("2029-06-30"));
     assert_eq!(player.wage(), record.weekly_wage);
@@ -45,7 +47,7 @@ fn a_permanent_transfer_creates_a_new_contract_with_the_buyers_terms() {
 
 #[test]
 fn a_transfer_never_leaves_the_player_unpaid() {
-    // Every bid today carries a wage_offered of 0; that must not become his wage.
+    // The buyer must set terms even if the seller paid nothing.
     let mut player = make_player("player-zero-offer");
     player.stage_wage(0);
     let mut game = make_game_with_player(player, vec![], 5_000_000, 2_000_000);
@@ -59,8 +61,123 @@ fn a_transfer_never_leaves_the_player_unpaid() {
         .unwrap();
     assert!(
         player.wage() > 0,
-        "a zero offered wage means 'use the standard'"
+        "the buyer offers a wage even if the seller paid nothing"
     );
+}
+
+/// Given a closed-window bid that is agreed
+/// When the offer is stored
+/// Then wage_offered is the buyer's standard wage, not zero
+#[test]
+fn an_agreed_purchase_stamps_the_buyers_wage_on_the_offer() {
+    let player = make_player("player-stamped-wage");
+    let mut game = make_game_with_player(player, vec![], 5_000_000, 2_000_000);
+    game.clock.current_date = Day::from_ymd(2026, 12, 20).unwrap().noon();
+    game.season_context.transfer_window.status = TransferWindowStatus::Closed;
+    game.season_context.transfer_window.opens_on = Some("2027-01-01".to_string());
+
+    let expected_wage =
+        project_transfer_bid_financial_impact(&game, "player-stamped-wage", 2_000_000)
+            .expect("the bid is previewable")
+            .incoming_player_weekly_wage as u32;
+    assert!(
+        expected_wage > 0,
+        "the buyer's standard wage is the oracle for the stamp"
+    );
+
+    make_transfer_bid(&mut game, "player-stamped-wage", 2_000_000)
+        .expect("an accepted closed-window bid schedules registration");
+
+    let offer = &game
+        .players
+        .iter()
+        .find(|player| player.id == "player-stamped-wage")
+        .unwrap()
+        .transfer_offers[0];
+    assert_eq!(offer.status, TransferOfferStatus::PendingRegistration);
+    assert_eq!(offer.wage_offered, expected_wage);
+}
+
+/// Given an agreed purchase whose offer names a non-zero wage
+/// When registration completes
+/// Then the new contract pays that wage
+#[test]
+fn registration_uses_the_wage_stamped_on_the_offer() {
+    let player = make_player("player-frozen-wage");
+    let mut game = make_game_with_player(player, vec![], 5_000_000, 2_000_000);
+    game.clock.current_date = Day::from_ymd(2026, 12, 20).unwrap().noon();
+    game.season_context.transfer_window.status = TransferWindowStatus::Closed;
+    game.season_context.transfer_window.opens_on = Some("2027-01-01".to_string());
+    make_transfer_bid(&mut game, "player-frozen-wage", 2_000_000)
+        .expect("an accepted closed-window bid schedules registration");
+
+    let stamped = game
+        .players
+        .iter()
+        .find(|player| player.id == "player-frozen-wage")
+        .unwrap()
+        .transfer_offers[0]
+        .wage_offered;
+    assert!(stamped > 0, "agreement must stamp a wage to freeze");
+    game.players
+        .iter_mut()
+        .find(|player| player.id == "player-frozen-wage")
+        .unwrap()
+        .transfer_offers[0]
+        .wage_offered = 12_345;
+
+    game.clock.current_date = Day::from_ymd(2027, 1, 1).unwrap().noon();
+    game.season_context.transfer_window.status = TransferWindowStatus::Open;
+    process_pending_transfer_registrations(&mut game);
+
+    let player = game
+        .players
+        .iter()
+        .find(|player| player.id == "player-frozen-wage")
+        .unwrap();
+    assert_eq!(player.wage(), 12_345);
+    let record = entry_of_kind(player, PlayerMovementKind::PermanentTransfer)
+        .contract
+        .as_ref()
+        .expect("the registered move made a contract");
+    assert_eq!(record.weekly_wage, 12_345);
+}
+
+/// Given two pending-registration offers from the same buyer, the earlier one naming a decoy wage
+/// When only the later offer is due
+/// Then registration pays the executing offer's wage, not the first matching buyer's
+#[test]
+fn registration_uses_the_executing_offers_wage_when_the_buyer_has_two() {
+    let player = make_player("player-two-offers");
+    let mut game = make_game_with_player(player, vec![], 5_000_000, 2_000_000);
+    game.clock.current_date = Day::from_ymd(2026, 12, 20).unwrap().noon();
+    game.season_context.transfer_window.status = TransferWindowStatus::Closed;
+    game.season_context.transfer_window.opens_on = Some("2027-01-01".to_string());
+    make_transfer_bid(&mut game, "player-two-offers", 2_000_000)
+        .expect("an accepted closed-window bid schedules registration");
+
+    let player = game
+        .players
+        .iter_mut()
+        .find(|player| player.id == "player-two-offers")
+        .unwrap();
+    let mut decoy = player.transfer_offers[0].clone();
+    decoy.id = "decoy-offer".to_string();
+    decoy.wage_offered = 999;
+    decoy.registration_date = Some("2027-06-01".to_string());
+    player.transfer_offers.insert(0, decoy);
+    player.transfer_offers[1].wage_offered = 12_345;
+
+    game.clock.current_date = Day::from_ymd(2027, 1, 1).unwrap().noon();
+    game.season_context.transfer_window.status = TransferWindowStatus::Open;
+    process_pending_transfer_registrations(&mut game);
+
+    let player = game
+        .players
+        .iter()
+        .find(|player| player.id == "player-two-offers")
+        .unwrap();
+    assert_eq!(player.wage(), 12_345);
 }
 
 /// Given an accepted purchase
@@ -70,13 +187,13 @@ fn a_transfer_never_leaves_the_player_unpaid() {
 fn a_transfer_registered_after_the_window_dates_its_contract_from_registration() {
     let player = make_player("player-late-contract");
     let mut game = make_game_with_player(player, vec![], 5_000_000, 2_000_000);
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 12, 20, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 12, 20).unwrap().noon();
     game.season_context.transfer_window.status = TransferWindowStatus::Closed;
     game.season_context.transfer_window.opens_on = Some("2027-01-01".to_string());
     make_transfer_bid(&mut game, "player-late-contract", 2_000_000)
         .expect("an accepted closed-window bid schedules registration");
 
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 1, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2027, 1, 1).unwrap().noon();
     game.season_context.transfer_window.status = TransferWindowStatus::Open;
     process_pending_transfer_registrations(&mut game);
 
@@ -165,7 +282,7 @@ fn a_club_below_the_squad_floor_may_be_given_the_contract_the_policy_would_refus
 fn a_scheduled_transfer_whose_buyer_can_no_longer_pay_his_wage_does_not_register() {
     let player = make_player("player-late-refusal");
     let mut game = make_game_with_player(player, vec![], 5_000_000, 2_000_000);
-    game.clock.current_date = Utc.with_ymd_and_hms(2026, 12, 20, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2026, 12, 20).unwrap().noon();
     game.season_context.transfer_window.status = TransferWindowStatus::Closed;
     game.season_context.transfer_window.opens_on = Some("2027-01-01".to_string());
     make_transfer_bid(&mut game, "player-late-refusal", 2_000_000)
@@ -174,7 +291,7 @@ fn a_scheduled_transfer_whose_buyer_can_no_longer_pay_his_wage_does_not_register
     give_depth(&mut game, "team-1");
     game.teams[0].wage_budget = 1;
 
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 1, 1, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2027, 1, 1).unwrap().noon();
     game.season_context.transfer_window.status = TransferWindowStatus::Open;
     process_pending_transfer_registrations(&mut game);
 

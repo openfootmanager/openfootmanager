@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const checkForUpdate = vi.fn();
@@ -148,7 +148,9 @@ describe("UpdatePrompt", () => {
     render(<UpdatePrompt />);
 
     expect(await screen.findByRole("status")).toHaveTextContent("updatePrompt.installing");
-    expect(installUpdate).toHaveBeenCalledWith("0.4.1");
+    // The install starts in an effect, which runs after the dialog is on screen: wait for it,
+    // not for the dialog.
+    await waitFor(() => expect(installUpdate).toHaveBeenCalledWith("0.4.1"));
     expect(screen.queryByRole("button", { name: "updatePrompt.install" })).toBeNull();
   });
 
@@ -231,7 +233,10 @@ describe("UpdatePrompt", () => {
   it("closes the offer with Escape without installing", async () => {
     checkForUpdate.mockResolvedValue(IN_APP);
     render(<UpdatePrompt />);
-    await screen.findByRole("dialog", { name: "updatePrompt.title" });
+    const dialog = await screen.findByRole("dialog", { name: "updatePrompt.title" });
+    // The dialog marks itself as the top one and moves focus in effects after it appears; a key
+    // event before they run is not the dialog's yet. Focus is the signal they have run.
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
 
     fireEvent.keyDown(window, { key: "Escape" });
 
@@ -298,7 +303,11 @@ describe("UpdatePrompt", () => {
     checkForUpdate.mockResolvedValue({ ...IN_APP, install_without_asking: true });
     render(<UpdatePrompt />, { reactStrictMode: true });
 
-    await screen.findByRole("status");
+    // The install starts in an effect, which runs after the dialog is on screen: waiting for the
+    // dialog alone can look before it has run. Wait for the first install, then let any
+    // second run of the effect happen before counting.
+    await waitFor(() => expect(installUpdate).toHaveBeenCalled());
+    await act(async () => {});
     expect(installUpdate).toHaveBeenCalledTimes(1);
   });
 

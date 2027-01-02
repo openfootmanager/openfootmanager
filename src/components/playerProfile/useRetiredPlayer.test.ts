@@ -9,6 +9,8 @@ vi.mock("../../services/retireesService", () => ({
   fetchRetiredPlayer: vi.fn(),
 }));
 
+const TODAY = "2039-08-01";
+
 const mockedFetch = vi.mocked(fetchRetiredPlayer);
 
 function retiree(id: string): PlayerData {
@@ -26,7 +28,7 @@ describe("useRetiredPlayer", () => {
    * Then nothing is fetched and nobody is returned
    */
   it("fetches nothing without an id", () => {
-    const { result } = renderHook(() => useRetiredPlayer(null));
+    const { result } = renderHook(() => useRetiredPlayer(null, TODAY));
 
     expect(result.current).toBeNull();
     expect(mockedFetch).not.toHaveBeenCalled();
@@ -40,7 +42,7 @@ describe("useRetiredPlayer", () => {
   it("returns the retiree once he has loaded", async () => {
     mockedFetch.mockResolvedValue(retiree("a"));
 
-    const { result } = renderHook(() => useRetiredPlayer("a"));
+    const { result } = renderHook(() => useRetiredPlayer("a", TODAY));
 
     await waitFor(() => expect(result.current?.id).toBe("a"));
   });
@@ -58,7 +60,7 @@ describe("useRetiredPlayer", () => {
         resolveSecond = resolve;
       }),
     );
-    const { result, rerender } = renderHook(({ id }) => useRetiredPlayer(id), {
+    const { result, rerender } = renderHook(({ id }) => useRetiredPlayer(id, TODAY), {
       initialProps: { id: "a" },
     });
     await waitFor(() => expect(result.current?.id).toBe("a"));
@@ -79,7 +81,7 @@ describe("useRetiredPlayer", () => {
    */
   it("returns nobody once the selection is cleared", async () => {
     mockedFetch.mockResolvedValue(retiree("a"));
-    const { result, rerender } = renderHook(({ id }) => useRetiredPlayer(id), {
+    const { result, rerender } = renderHook(({ id }) => useRetiredPlayer(id, TODAY), {
       initialProps: { id: "a" as string | null },
     });
     await waitFor(() => expect(result.current?.id).toBe("a"));
@@ -87,5 +89,46 @@ describe("useRetiredPlayer", () => {
     rerender({ id: null });
 
     expect(result.current).toBeNull();
+  });
+
+  /**
+   * Given a retiree of 41 on show, when the game moves to his birthday,
+   * then he is read again and is 42, and he stays on show while the answer is on its way.
+   */
+  it("reads him again when the game's date moves", async () => {
+    let answer: (player: PlayerData) => void = () => {};
+    mockedFetch.mockResolvedValueOnce({ ...retiree("a"), age: 41 });
+    mockedFetch.mockReturnValueOnce(
+      new Promise<PlayerData>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    const { result, rerender } = renderHook(({ date }) => useRetiredPlayer("a", date), {
+      initialProps: { date: TODAY },
+    });
+    await waitFor(() => expect(result.current?.age).toBe(41));
+
+    rerender({ date: "2039-08-02" });
+    expect(result.current?.age).toBe(41);
+    await act(async () => answer({ ...retiree("a"), age: 42 }));
+
+    expect(result.current?.age).toBe(42);
+  });
+
+  /**
+   * Given a retiree on show, when the read for the next day fails, then he stays on show.
+   */
+  it("keeps him on show when reading him again fails", async () => {
+    mockedFetch.mockResolvedValueOnce(retiree("a"));
+    mockedFetch.mockRejectedValueOnce(new Error("no answer"));
+    const { result, rerender } = renderHook(({ date }) => useRetiredPlayer("a", date), {
+      initialProps: { date: TODAY },
+    });
+    await waitFor(() => expect(result.current?.id).toBe("a"));
+
+    await act(async () => rerender({ date: "2039-08-02" }));
+
+    expect(mockedFetch).toHaveBeenCalledTimes(2);
+    expect(result.current?.id).toBe("a");
   });
 });

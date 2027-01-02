@@ -107,6 +107,12 @@ fn render_module(game: &Game) -> Result<String, String> {
     )?;
     export(
         &mut module,
+        "unreadMail",
+        "UnreadMail",
+        &ofm_core::slices::inbox::unread_mail(&game.messages, game.clock.today()),
+    )?;
+    export(
+        &mut module,
         "clubLeagueStanding",
         "ClubLeagueStanding | null",
         &ofm_core::slices::teams::query_club_league_standing(game, &club),
@@ -136,18 +142,7 @@ fn render_module(game: &Game) -> Result<String, String> {
         "JobOpportunity[]",
         &ofm_core::job_offers::get_available_jobs(game),
     )?;
-    export(
-        &mut module,
-        "ratingTiers",
-        "RatingTier[]",
-        &ofm_core::player_tier::rating_tiers(),
-    )?;
-    export(
-        &mut module,
-        "positionGroups",
-        "PositionGroupEntry[]",
-        &ofm_core::position_group::position_groups(),
-    )?;
+    export_display_tables(&mut module)?;
     export(
         &mut module,
         "familiarity",
@@ -169,12 +164,51 @@ fn render_module(game: &Game) -> Result<String, String> {
     )?;
     export(
         &mut module,
+        "managerStanding",
+        "ManagerStanding",
+        &ofm_core::manager_standing::users_standing(game),
+    )?;
+    export(
+        &mut module,
+        "boardExpectation",
+        "BoardExpectationView | null",
+        &ofm_core::board_view::board_expectation(game),
+    )?;
+    export(
+        &mut module,
         "careerStage",
         "CareerStage",
         &ofm_core::career_stage::career_stage(game),
     )?;
     export_world_lists(&mut module, game, &club)?;
     Ok(module)
+}
+
+fn export_display_tables(module: &mut String) -> Result<(), String> {
+    export(
+        module,
+        "ratingTiers",
+        "RatingTier[]",
+        &ofm_core::player_tier::rating_tiers(),
+    )?;
+    export(
+        module,
+        "conditionBands",
+        "ConditionStatus[]",
+        &ofm_core::training::condition_bands(),
+    )?;
+    export(
+        module,
+        "positionGroups",
+        "PositionGroupEntry[]",
+        &ofm_core::position_group::position_groups(),
+    )?;
+    export(
+        module,
+        "moraleBands",
+        "MoraleStatus[]",
+        &ofm_core::morale::morale_bands(),
+    )
 }
 
 /// What the game weighs at every position, by the position's name: the table the profile's position
@@ -241,20 +275,9 @@ fn export_tactics(module: &mut String, game: &Game, club: &str) -> Result<(), St
             "modified": team.tactics_phase != ofm_core::ai_tactics::blueprint_for(&team.play_style)
         }),
     )?;
-    let (captain, penalty_taker, free_kick_taker, corner_taker) =
-        ofm_core::live_match_manager::auto_select_set_pieces(game, &eleven);
+    let takers = ofm_core::live_match_manager::auto_select_set_pieces(game, &eleven);
     export(module, "autoSetPiecesFor", "string[]", &eleven)?;
-    export(
-        module,
-        "autoSetPieces",
-        "AutoSetPieces",
-        &json!({
-            "captain": captain,
-            "penalty_taker": penalty_taker,
-            "free_kick_taker": free_kick_taker,
-            "corner_taker": corner_taker,
-        }),
-    )
+    export(module, "autoSetPieces", "AutoSetPieces", &takers)
 }
 
 /// The world lists' answers: the Players page's first page, the Teams directory and the Staff page.
@@ -304,14 +327,19 @@ import type { BackendFinanceSnapshotResponseData } from \"../../services/finance
 import type { JobOpportunity } from \"../../services/jobService\";
 import type { PlayersPage, PlayersPageQuery } from \"../../services/playersService\";
 import type { PositionGroupEntry } from \"../../services/positionService\";
-import type { AutoSetPieces, RatingTier, SquadFitness } from \"../../services/squadService\";
+import type { RatingTier, SquadFitness } from \"../../services/squadService\";
 import type { StaffSlice } from \"../../services/staffService\";
 import type { TeamsDirectory } from \"../../services/teamsService\";
 import type { AttributeKey } from \"../../store/generated/AttributeKey\";
 import type { AttributeWeight } from \"../../store/generated/AttributeWeight\";
+import type { AutoSetPieces } from \"../../store/generated/AutoSetPieces\";
+import type { BoardExpectationView } from \"../../store/generated/BoardExpectationView\";
 import type { FamiliarityProjection } from \"../../store/generated/FamiliarityProjection\";
+import type { ManagerStanding } from \"../../store/generated/ManagerStanding\";
+import type { MoraleStatus } from \"../../store/generated/MoraleStatus\";
 import type { TacticsLineup } from \"../../store/generated/TacticsLineup\";
-import type { GameStateData, PlayerData } from \"../../store/types\";
+import type { UnreadMail } from \"../../store/generated/UnreadMail\";
+import type { ConditionStatus, GameStateData, PlayerData } from \"../../store/types\";
 ";
 
 /// Appends `export const name = <value as JSON> satisfies ty;`. A JSON object or array is a

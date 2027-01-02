@@ -10,7 +10,7 @@ vi.mock("react-i18next", () => ({
   }),
 }));
 
-function renderSidebar(issueCount: number, warningCount: number) {
+function renderSidebar(issueCount: number, warningCount: number, showingIssues = false) {
   render(
     <WorldEditorSidebar
       selectedSection="metadata"
@@ -26,7 +26,7 @@ function renderSidebar(issueCount: number, warningCount: number) {
       issueCount={issueCount}
       warningCount={warningCount}
       onShowIssues={() => {}}
-      showingIssues={false}
+      showingIssues={showingIssues}
     />,
   );
 }
@@ -61,4 +61,15 @@ describe("WorldEditorSidebar findings", () => {
 
     expect(screen.getByText("worldEditor.noIssues")).toBeInTheDocument();
   });
+});
+
+/** Given a selected section, when findings cover it, then only findings are current. */
+it("moves the current marker from the editor section to findings", () => {
+  renderSidebar(0, 2, true);
+  expect(
+    screen.getByRole("button", { name: "worldEditor.warningsBadge:2", current: "page" }),
+  ).toHaveClass("forced-colors:bg-[Highlight]");
+  expect(screen.getByRole("button", { name: "worldEditor.metadata", current: false })).toHaveClass(
+    "forced-colors:bg-[ButtonFace]",
+  );
 });

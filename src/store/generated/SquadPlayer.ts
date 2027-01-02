@@ -19,7 +19,15 @@ import type { TransferOffer } from "./TransferOffer";
 /**
  * Read-only squad projection: eligibility is computed, never persisted on Player.
  */
-export type SquadPlayer = { match_day_eligible: boolean, 
+export type SquadPlayer = { 
+/**
+ * Whole years today; none when his date of birth cannot be read.
+ */
+age: number | null, match_day_eligible: boolean, 
+/**
+ * Whether he is young enough for the youth academy today (`roster`'s one age rule).
+ */
+youth_age_eligible: boolean, 
 /**
  * The band the player's condition is in, with the word and tone the screens show it in.
  */

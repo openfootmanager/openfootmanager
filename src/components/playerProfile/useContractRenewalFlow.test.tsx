@@ -1,9 +1,10 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { invokeForCareer } from "../../services/careerInvoke";
 import { previewRenewalProjection } from "../../services/contractService";
-import type { GameStateData, PlayerData } from "../../store/gameStore";
+import type { GameStateData, GamePlayerData } from "../../store/gameStore";
+import { useSettingsStore } from "../../store/settingsStore";
 import type { DelegatedRenewalCaseData, RenewalResponseData } from "./PlayerProfile.renewal";
 import { useContractRenewalFlow } from "./useContractRenewalFlow";
 
@@ -28,12 +29,23 @@ vi.mock("../../utils/errorMessage", () => ({
 const invoke = vi.mocked(invokeForCareer);
 const projectionFor = vi.mocked(previewRenewalProjection);
 
-const TODAY = "2026-08-01T00:00:00Z";
+const CURRENCIES = {
+  EUR: { code: "EUR", symbol: "€", exchange_rate: 1 },
+  GBP: { code: "GBP", symbol: "£", exchange_rate: 0.86 },
+} as const;
 
-const gameState = { clock: { current_date: TODAY } } as GameStateData;
+function speak(currency: "EUR" | "GBP"): void {
+  useSettingsStore.setState((state) => ({
+    settings: { ...state.settings, currency },
+    currency: CURRENCIES[currency],
+    supportedCurrencies: CURRENCIES,
+  }));
+}
 
-function aPlayer(patch: Partial<PlayerData> = {}): PlayerData {
-  return { id: "p1", wage: 12_000, ...patch } as PlayerData;
+afterEach(() => speak("EUR"));
+
+function aPlayer(patch: Partial<GamePlayerData> = {}): GamePlayerData {
+  return { id: "p1", wage: 12_000, ...patch } as GamePlayerData;
 }
 
 function projection(policyAllows = true) {
@@ -82,13 +94,16 @@ function delegated(status: string, patch: Partial<DelegatedRenewalCaseData> = {}
 }
 
 function setup(
-  options: { player?: PlayerData; hasAssistantManager?: boolean; onGameUpdate?: () => void } = {},
+  options: {
+    player?: GamePlayerData;
+    hasAssistantManager?: boolean;
+    onGameUpdate?: () => void;
+  } = {},
 ) {
   const onGameUpdate = options.onGameUpdate ?? vi.fn();
   const hook = renderHook(() =>
     useContractRenewalFlow({
       player: options.player ?? aPlayer(),
-      gameState,
       hasAssistantManager: options.hasAssistantManager ?? true,
       onGameUpdate,
     }),
@@ -103,6 +118,105 @@ function open(result: { current: ReturnType<typeof useContractRenewalFlow> }) {
 beforeEach(() => {
   vi.clearAllMocks();
   projectionFor.mockResolvedValue(projection());
+});
+
+describe("useContractRenewalFlow: a player whose wage is unknown", () => {
+  /**
+   * Given a player whose wage the game did not send
+   * When the renewal is opened
+   * Then the modal stays closed and nothing asks what the offer would cost
+   */
+  it("does not open, and asks for no projection", () => {
+    const { result } = setup({ player: aPlayer({ wage: null }) });
+    open(result);
+
+    expect(result.current.showRenewalModal).toBe(false);
+    expect(projectionFor).not.toHaveBeenCalled();
+  });
+});
+
+describe("useContractRenewalFlow: the wage in the chosen currency", () => {
+  /**
+   * Given a manager who chose pounds and a player on €12,004 a week (a figure £10,323 does not
+   *       convert back to: that round trip loses a euro)
+   * When the modal opens and the offer is submitted untouched
+   * Then it reads £10,323, and the offer sent is his stored €12,004 rather than the €12,003 a
+   *      round trip would send.
+   */
+  it("opens at the wage in pounds and sends the stored euros", async () => {
+    speak("GBP");
+    invoke.mockResolvedValue(response());
+    const { result } = setup({ player: aPlayer({ wage: 12_004 }) });
+    open(result);
+
+    expect(result.current.renewalWage).toBe("10323");
+
+    await act(async () => {
+      await result.current.handleRenewalSubmit();
+    });
+
+    expect(invoke).toHaveBeenCalledWith(
+      "propose_renewal",
+      expect.objectContaining({ weeklyWage: 12_004 }),
+    );
+  });
+
+  /**
+   * Given a manager who chose pounds and a club that counters at €12,004 a week
+   * When the counter fills the field and it is submitted untouched
+   * Then the field reads £10,323 and the offer sent back is the club's own €12,004, not the
+   *      €12,003 a round trip of the display figure would send.
+   */
+  it("keeps a counter-offer suggestion in pounds and sends it back exactly", async () => {
+    speak("GBP");
+    invoke.mockResolvedValueOnce(
+      response({
+        outcome: "counter_offer",
+        suggested_wage: 12_004,
+        session_status: "open",
+        is_terminal: false,
+      }),
+    );
+    const { result } = setup({ player: aPlayer({ wage: 12_000 }) });
+    open(result);
+
+    await act(async () => {
+      await result.current.handleRenewalSubmit();
+    });
+    expect(result.current.renewalWage).toBe("10323");
+
+    invoke.mockResolvedValue(response());
+    await act(async () => {
+      await result.current.handleRenewalSubmit();
+    });
+
+    expect(invoke).toHaveBeenLastCalledWith(
+      "propose_renewal",
+      expect.objectContaining({ weeklyWage: 12_004 }),
+    );
+  });
+
+  /**
+   * Given a manager who chose pounds and types £15,000 a week
+   * When the offer is submitted
+   * Then the backend is asked for the euros that buys (€17,442), not fifteen thousand euros.
+   */
+  it("sends the euros a typed pound figure buys", async () => {
+    speak("GBP");
+    invoke.mockResolvedValue(response());
+    const { result } = setup();
+    open(result);
+    act(() => result.current.setRenewalWage("15000"));
+
+    await act(async () => {
+      await result.current.handleRenewalSubmit();
+    });
+
+    expect(invoke).toHaveBeenCalledWith(
+      "propose_renewal",
+      expect.objectContaining({ weeklyWage: 17_442 }),
+    );
+  });
 });
 
 describe("useContractRenewalFlow: opening", () => {
@@ -139,17 +253,12 @@ describe("useContractRenewalFlow: opening", () => {
   });
 
   /**
-   * Given a player the manager is blocked from renewing until after today
+   * Given a player the backend says refuses to talk
    * When the modal is opened
    * Then the talks are already over: terminal, said as blocked, submitting off
    */
-  it("opens already blocked while the manager's block is active", () => {
-    const player = aPlayer({
-      morale_core: {
-        renewal_state: { status: "Blocked", manager_blocked_until: "2026-09-01" },
-      },
-    } as unknown as Partial<PlayerData>);
-    const { result } = setup({ player });
+  it("opens already blocked when the backend says the talks are blocked", () => {
+    const { result } = setup({ player: aPlayer({ renewal_talks_blocked: true }) });
 
     open(result);
 
@@ -158,56 +267,23 @@ describe("useContractRenewalFlow: opening", () => {
     expect(result.current.renewalSubmitDisabled).toBe(true);
   });
 
-  const blockedUntil = (until?: string) =>
-    aPlayer({
-      morale_core: {
-        renewal_state: { status: "Blocked", manager_blocked_until: until },
-      },
-    } as unknown as Partial<PlayerData>);
-
   /**
-   * Given a block that ended before today
+   * Given a renewal state that still reads Blocked, and a backend that says talks are open
    * When the modal is opened
-   * Then the talks are open: the block is over
+   * Then the talks are open: the screen does not judge the block itself
    */
-  it("opens for talks when the manager's block ended before today", () => {
-    const { result } = setup({ player: blockedUntil("2026-07-01") });
-
-    open(result);
-
-    expect(result.current.renewalIsTerminal).toBe(false);
-  });
-
-  /**
-   * Given a block with no end date
-   * When the modal is opened
-   * Then the talks are over: an undated block is still active
-   */
-  it("opens blocked when the manager's block has no end date", () => {
-    const { result } = setup({ player: blockedUntil(undefined) });
-
-    open(result);
-
-    expect(result.current.renewalIsTerminal).toBe(true);
-  });
-
-  /**
-   * Given a block that ends today (the clock reads 1 August with a time of day)
-   * When the modal is opened
-   * Then it is still blocked: the block holds through the day it names
-   */
-  it("keeps the talks blocked through the day the block ends", () => {
+  it("opens for talks when the backend says they are not blocked", () => {
     const player = aPlayer({
+      renewal_talks_blocked: false,
       morale_core: {
-        renewal_state: { status: "Blocked", manager_blocked_until: "2026-08-01" },
+        renewal_state: { status: "Blocked", manager_blocked_until: "2099-01-01" },
       },
-    } as unknown as Partial<PlayerData>);
+    } as unknown as Partial<GamePlayerData>);
     const { result } = setup({ player });
 
     open(result);
 
-    expect(result.current.renewalIsTerminal).toBe(true);
-    expect(result.current.renewalStatusMessage).toBe("playerProfile.renewalBlocked");
+    expect(result.current.renewalIsTerminal).toBe(false);
   });
 
   async function submitOffer(result: { current: ReturnType<typeof useContractRenewalFlow> }) {

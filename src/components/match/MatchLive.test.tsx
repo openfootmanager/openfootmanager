@@ -5,6 +5,7 @@ import { ThemeProvider } from "../../context/ThemeContext";
 import type { GameStateData } from "../../store/gameStore";
 import MatchLive from "./MatchLive";
 import type { EngineTeamData, MatchEvent, MatchSnapshot, MinuteResult } from "./types";
+import { emptyTeamStats } from "../../test-utils/teamStats";
 
 const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("../../hooks/usePositionGroups", async () => {
@@ -67,9 +68,12 @@ const SNAPSHOT = {
   },
   substitutions: [],
   allows_extra_time: false,
+  home_stats: emptyTeamStats(),
+  away_stats: emptyTeamStats(),
   home_yellows: {},
   away_yellows: {},
   sent_off: [],
+  injured_off: [],
 } as unknown as MatchSnapshot;
 
 const HALF_TIME: MinuteResult = {
@@ -81,6 +85,15 @@ const HALF_TIME: MinuteResult = {
   possession: "Home",
   ball_zone: "Midfield",
   is_finished: false,
+};
+
+const ABANDONED: MatchEvent = {
+  minute: 45,
+  event_type: "MatchAbandoned",
+  side: "Away",
+  zone: "Midfield",
+  player_id: null,
+  secondary_player_id: null,
 };
 
 const GAME = { teams: [], players: [] } as unknown as GameStateData;
@@ -110,6 +123,13 @@ function renderLive(overrides: Partial<React.ComponentProps<typeof MatchLive>> =
       view.rerender(
         <ThemeProvider>
           <MatchLive {...props} importantEvents={importantEvents} />
+        </ThemeProvider>,
+      );
+    },
+    rerenderSnapshot(snapshot: MatchSnapshot) {
+      view.rerender(
+        <ThemeProvider>
+          <MatchLive {...props} snapshot={snapshot} />
         </ThemeProvider>,
       );
     },
@@ -223,6 +243,70 @@ describe("MatchLive", () => {
 
     expect(screen.getByText("1'")).toBeInTheDocument();
     expect(panel.scrollTop).toBe(480);
+  });
+
+  /**
+   * Given a match that is being played
+   * When a minute abandons it because the away side fell short
+   * Then the screen stays until the manager moves on, instead of leaving by itself
+   */
+  it("waits for the manager when the match is abandoned", async () => {
+    const abandoned: MinuteResult = {
+      ...HALF_TIME,
+      phase: "Finished",
+      is_finished: true,
+      events: [ABANDONED],
+    };
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "step_live_match" ? [abandoned] : SNAPSHOT,
+    );
+    const { onFullTime, onImportantEvent } = renderLive();
+
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    // A hand-over timer starts only once the first `act` has drawn the abandoned match.
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+
+    expect(onImportantEvent).toHaveBeenCalledWith(ABANDONED);
+    expect(onFullTime).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Given a match that has just been abandoned
+   * When the manager reads why and continues
+   * Then the match screen hands over to what follows full time
+   */
+  it("says why an abandoned match ended and moves on from there", () => {
+    const { onFullTime } = renderLive({
+      snapshot: { ...SNAPSHOT, phase: "Finished", events: [ABANDONED] },
+    });
+
+    const notice = screen.getByRole("alert");
+    expect(notice).toHaveTextContent("match.abandoned.oneShort");
+    fireEvent.click(within(notice).getByRole("button", { name: "match.continue" }));
+
+    expect(onFullTime).toHaveBeenCalledOnce();
+  });
+
+  /**
+   * Given the substitutions open when the match is abandoned
+   * When the board closes by itself
+   * Then the focus is on the notice's Continue, not on the speed control behind it.
+   */
+  it("puts the focus on Continue when an abandoned match closes the board", () => {
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "get_live_player_status" ? { players: {} } : [],
+    );
+    const { rerenderSnapshot } = renderLive();
+    const subs = screen.getByRole("button", { name: /match\.subs/ });
+    subs.focus();
+    fireEvent.click(subs);
+    expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement);
+
+    rerenderSnapshot({ ...SNAPSHOT, phase: "Finished", events: [ABANDONED] });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const notice = screen.getByRole("alert");
+    expect(within(notice).getByRole("button", { name: "match.continue" })).toHaveFocus();
   });
 
   /** Given older plays are being read, when new plays arrive, then the reading position stays put. */
@@ -658,6 +742,42 @@ describe("MatchLive", () => {
   });
 
   /**
+   * Given a match the user is playing in
+   * When the substitutions control is pressed
+   * Then the new substitutions dialog opens and asks the backend for the players' live condition.
+   */
+  it("opens the substitutions dialog and reads the players' live status", async () => {
+    invokeMock.mockImplementation(async (command: string) =>
+      command === "get_live_player_status" ? { players: {} } : [],
+    );
+    renderLive();
+
+    fireEvent.click(screen.getByRole("button", { name: /match\.subs/ }));
+
+    expect(screen.getByRole("dialog", { name: "match.substitutions" })).toBeInTheDocument();
+    expect(invokeMock).toHaveBeenCalledWith("get_live_player_status");
+  });
+
+  /**
+   * Given the engine refusing a formation change
+   * When the manager picks another formation in the sidebar
+   * Then the refusal is shown there as text, instead of nothing happening.
+   */
+  it("shows a refused formation change in the sidebar", async () => {
+    vi.useRealTimers();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "apply_match_command") throw "be.error.noActiveLiveMatch";
+      return [];
+    });
+    renderLive();
+
+    fireEvent.click(screen.getByRole("button", { name: "4-3-3" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("match.shapeNotChanged");
+  });
+
+  /**
    * Given the one-step pause at the end of extra time, where the engine refuses substitutions
    * When the match screen is shown
    * Then the substitutions control is disabled, instead of opening a panel whose every change
@@ -686,6 +806,20 @@ describe("MatchLive", () => {
 
     expect(screen.getByText("match.subsClosed")).toBeVisible();
     expect(subs).toHaveAccessibleDescription("match.subsClosed");
+  });
+
+  /**
+   * Given a match that has finished, which the screen still shows for a moment
+   * When the manager looks at the team controls
+   * Then none of them takes a change any more, and no reason about extra time is given.
+   */
+  it("closes the team controls once the match is over", () => {
+    renderLive({ snapshot: { ...SNAPSHOT, phase: "Finished" } as typeof SNAPSHOT });
+
+    for (const name of [/match\.subs/, "4-3-3", "common.playStyles.Attacking"]) {
+      expect(screen.getByRole("button", { name })).toBeDisabled();
+    }
+    expect(screen.queryByText("match.subsClosed")).toBeNull();
   });
 
   /**

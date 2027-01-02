@@ -1,5 +1,7 @@
+import { FOOT_OPTIONS, RATING_MIN, RATING_MAX } from "../../../store/generated/PackageRules";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useIdSuggestion } from "./useIdSuggestion";
 import { ImagePlus, X } from "lucide-react";
 import { useAssetPicker } from "./useAssetPicker";
 import { LabeledInput, LabeledSelect, labelClass } from "./primitives";
@@ -8,19 +10,10 @@ import { DatePicker } from "../../ui/DatePicker";
 import { Checkbox } from "../../ui/Checkbox";
 import { CountryCombobox } from "../../ui/CountryCombobox";
 import { TeamCombobox } from "../../ui/TeamCombobox";
-import {
-  POSITIONS,
-  PLAYER_ATTR_GROUPS,
-  emptyAttributes,
-  parseOptionalWhole,
-  parseRating,
-  toSlug,
-  WIRE_MAX,
-  type PlayerAttrKey,
-} from "./helpers";
+import { POSITIONS, emptyAttributes, parseOptionalWhole, parseRating, WIRE_MAX } from "./helpers";
 import type { Footedness, PlayerDef, TeamDef } from "./types";
 
-const FOOT_OPTIONS: Footedness[] = ["Right", "Left", "Both"];
+import { ATTRIBUTE_GROUPS, type PlayerAttribute } from "../../../lib/playerAttributes";
 import { PlayerPreviewCard } from "./PlayerPreviewCard";
 import { PlayerCareerFields } from "./PlayerCareerFields";
 import { PlayerContractFields } from "./PlayerContractFields";
@@ -59,7 +52,7 @@ export function PlayerForm({
   const { t } = useTranslation();
   const dobLabelId = useId();
   const [useAttributes, setUseAttributes] = useState(editing.attributes !== null);
-  const [idAutoMode, setIdAutoMode] = useState(editingIndex === null && !editing.id);
+  const suggestion = useIdSuggestion(editingIndex === null, editing, (id) => updateField("id", id));
   const {
     dataUrl: photoDataUrl,
     pick: pickPhoto,
@@ -74,7 +67,7 @@ export function PlayerForm({
   });
 
   const inputClass =
-    "w-full rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-400 transition";
+    "w-full rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-primary-400 transition";
 
   function toggleAttributes(checked: boolean) {
     setUseAttributes(checked);
@@ -88,13 +81,8 @@ export function PlayerForm({
     }
   }
 
-  function updateAttr(key: PlayerAttrKey, value: number) {
+  function updateAttr(key: PlayerAttribute, value: number) {
     updateField("attributes", { ...(editing.attributes ?? emptyAttributes()), [key]: value });
-  }
-
-  function handleNameChange(v: string) {
-    updateField("name", v);
-    if (idAutoMode) updateField("id", toSlug(v));
   }
 
   const attrs = editing.attributes ?? emptyAttributes();
@@ -111,8 +99,10 @@ export function PlayerForm({
   ) as Record<string, string>;
 
   return (
-    <div className="flex gap-6 items-start">
-      <div className="flex-1 min-w-0">
+    // The card sits beside the form only where the editor's form column (its container) fits both;
+    // in a narrow one it goes below.
+    <div className="flex flex-col gap-6 @min-[33rem]:flex-row @min-[33rem]:items-start">
+      <div className="w-full min-w-0 @min-[33rem]:w-auto @min-[33rem]:flex-1">
         <EntityFormShell
           title={editingIndex === null ? t("worldEditor.addPlayer") : t("worldEditor.editPlayer")}
           onBack={onBack}
@@ -124,12 +114,10 @@ export function PlayerForm({
           <LabeledInput
             label={t("worldEditor.playerId")}
             value={editing.id}
-            onChange={(v) => {
-              setIdAutoMode(false);
-              updateField("id", v);
-            }}
+            onChange={suggestion.edit}
             placeholder="player-001"
           />
+          {suggestion.error}
           <LabeledInput
             label={t("worldEditor.playerFirstName")}
             value={editing.firstName}
@@ -143,7 +131,7 @@ export function PlayerForm({
           <LabeledInput
             label={t("worldEditor.playerName")}
             value={editing.name}
-            onChange={handleNameChange}
+            onChange={(v) => updateField("name", v)}
             placeholder={t("worldEditor.playerDisplayNamePlaceholder")}
           />
 
@@ -294,11 +282,11 @@ export function PlayerForm({
 
           {useAttributes && (
             <div className="flex flex-col gap-3">
-              {PLAYER_ATTR_GROUPS.map(({ groupKey, keys }) => (
-                <div key={groupKey}>
-                  <p className={`${labelClass} mb-1`}>{t(`common.attrGroups.${groupKey}`)}</p>
+              {ATTRIBUTE_GROUPS.map(({ labelKey, attrs: attributes }) => (
+                <div key={labelKey}>
+                  <p className={`${labelClass} mb-1`}>{t(labelKey)}</p>
                   <div className="grid grid-cols-2 gap-2">
-                    {keys.map((key) => (
+                    {attributes.map((key) => (
                       <div key={key} className="flex flex-col gap-0.5">
                         <label className="text-[10px] font-heading uppercase tracking-wider text-gray-400 dark:text-gray-500">
                           {t(`common.attributes.${key}`)}
@@ -306,16 +294,14 @@ export function PlayerForm({
                         <div className="flex items-center gap-1.5">
                           <input
                             type="range"
-                            min={1}
-                            max={99}
-                            value={attrs[key as keyof typeof attrs]}
-                            onChange={(e) =>
-                              updateAttr(key as PlayerAttrKey, parseInt(e.target.value, 10))
-                            }
+                            min={RATING_MIN}
+                            max={RATING_MAX}
+                            value={attrs[key]}
+                            onChange={(e) => updateAttr(key, parseInt(e.target.value, 10))}
                             className="flex-1 accent-primary-500"
                           />
                           <span className="text-xs font-mono text-gray-600 dark:text-gray-300 w-5 text-right">
-                            {attrs[key as keyof typeof attrs]}
+                            {attrs[key]}
                           </span>
                         </div>
                       </div>
@@ -336,7 +322,7 @@ export function PlayerForm({
           />
         </EntityFormShell>
       </div>
-      <div className="w-64 flex-shrink-0 sticky top-0">
+      <div className="w-64 flex-shrink-0 @min-[33rem]:sticky @min-[33rem]:top-0">
         <PlayerPreviewCard
           editing={editing}
           photoDataUrl={photoDataUrl}

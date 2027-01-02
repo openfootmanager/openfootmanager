@@ -1,6 +1,6 @@
-import { routeForActiveCareer } from "../services/careerService";
+import { loadGame, routeForActiveCareer, startNewGame } from "../services/careerService";
 import { useManagerDobError } from "../hooks/useManagerDobError";
-import { Suspense, lazy, useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -16,11 +16,16 @@ import type { PackageInfo, PackageIssue } from "../components/menu/WorldSelect";
 import type { ManagerProfile } from "../components/menu/types";
 import { applyExtraTranslations } from "../lib/extraTranslations";
 import { formatAppVersion } from "../lib/appVersion";
+import { MANAGER_NAME_MAX_LENGTH, isManagerNameTooLong } from "../lib/managerName";
 import { resolveBackendError } from "../utils/backendI18n";
 import { prewarmManagerSquadPortraits } from "../services/portraitService";
 import { FolderOpen, Settings, PlusCircle, ChevronRight, Power, Package, Bug } from "lucide-react";
 import { DISCORD_INVITE_URL, GITHUB_REPO_URL } from "../lib/communityLinks";
 import { ReportBugModal } from "../components/diagnostics/ReportBugModal";
+import { EMPTY_DRAFT, type ReportDraft } from "../components/diagnostics/ReportBugModal.helpers";
+import { pendingSaveFiles } from "../services/sessionService";
+import { useMissedDaysBar } from "../components/useMissedDaysBar";
+import { SaveFileNotices } from "../components/menu/SaveFileNotices";
 import { StartupPrompts } from "../components/menu/StartupPrompts";
 import { showError } from "../lib/errorDialog";
 
@@ -191,11 +196,22 @@ export default function MainMenu() {
   >("main");
   const [showProfileConfirm, setShowProfileConfirm] = useState(false);
   const [saves, setSaves] = useState<SaveEntry[]>([]);
+  const [pending, setPending] = useState<{ unread: string[]; uncompared: string[] }>({
+    unread: [],
+    uncompared: [],
+  });
   const [isLoadingSaves, setIsLoadingSaves] = useState(false);
+  const latestListing = useRef(0);
   const [loadingSaveId, setLoadingSaveId] = useState<string | null>(null);
+  // Closing the list takes its bar away while the days go on being played.
+  const missedDays = useMissedDaysBar();
+  const pastDays = useMissedDaysBar();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isStarting, setIsStarting] = useState(false);
-  const [reportingBug, setReportingBug] = useState(false);
+  // What the bug report opens with, or null while it is closed: empty from the menu button,
+  // prefilled when the crash prompt opens it (#569).
+  const [reportDraft, setReportDraft] = useState<ReportDraft | null>(null);
+  const reportingBug = reportDraft !== null;
 
   const [profiles, setProfiles] = useState<ManagerProfile[]>([]);
   const [loadedProfile, setLoadedProfile] = useState<ManagerProfile | null>(null);
@@ -233,10 +249,9 @@ export default function MainMenu() {
   useEffect(() => {
     invoke<GameStateData>("get_active_game")
       .then((state) => {
-        const mgrName = state.manager.display_name;
         applyExtraTranslations(state.extra_translations);
         setGameState(state);
-        setGameActive(true, mgrName);
+        setGameActive(true);
         return routeForActiveCareer().then(navigate);
       })
       .catch(() => {
@@ -249,10 +264,9 @@ export default function MainMenu() {
     const unlisten = listen("game-state-changed", async () => {
       try {
         const state = await invoke<GameStateData>("get_active_game");
-        const mgrName = state.manager.display_name;
         applyExtraTranslations(state.extra_translations);
         setGameState(state);
-        setGameActive(true, mgrName);
+        setGameActive(true);
         navigate(await routeForActiveCareer());
       } catch {
         // Game not actually active — ignore
@@ -296,10 +310,10 @@ export default function MainMenu() {
       errors.firstName = t("validation.required", {
         field: t("createManager.firstName"),
       });
-    } else if (formData.firstName.length > 30) {
+    } else if (isManagerNameTooLong(formData.firstName)) {
       errors.firstName = t("validation.maxLength", {
         field: t("createManager.firstName"),
-        max: 30,
+        max: MANAGER_NAME_MAX_LENGTH,
       });
     }
 
@@ -307,10 +321,10 @@ export default function MainMenu() {
       errors.lastName = t("validation.required", {
         field: t("createManager.lastName"),
       });
-    } else if (formData.lastName.length > 30) {
+    } else if (isManagerNameTooLong(formData.lastName)) {
       errors.lastName = t("validation.maxLength", {
         field: t("createManager.lastName"),
-        max: 30,
+        max: MANAGER_NAME_MAX_LENGTH,
       });
     }
 
@@ -438,19 +452,24 @@ export default function MainMenu() {
 
     setIsStarting(true);
     try {
-      const game = await invoke<GameStateData>("start_new_game", {
-        firstName: formData.firstName,
-        lastName: formData.lastName,
-        dob: formData.dob,
-        nationality: formData.nationality,
-        startupOptions,
-        packageIds: activePackageIds.length > 0 ? activePackageIds : undefined,
-      });
+      const game = await startNewGame(
+        {
+          firstName: formData.firstName,
+          lastName: formData.lastName,
+          dob: formData.dob,
+          nationality: formData.nationality,
+          startupOptions,
+          packageIds: activePackageIds.length > 0 ? activePackageIds : undefined,
+        },
+        pastDays.show,
+      );
+      pastDays.show(null);
       applyExtraTranslations(game.extra_translations);
       setGameState(game);
       navigate("/select-team");
     } catch (error) {
       console.error("Failed to start game:", error);
+      pastDays.show(null);
       await showError(
         t("errors.title"),
         t("menu.failedStartGame", { error: resolveBackendError(error) }),
@@ -461,15 +480,39 @@ export default function MainMenu() {
   };
 
   const handleOpenLoadMenu = async () => {
+    // A save is being loaded from the list, and a new listing would wait until it is.
+    if (loadingSaveId) {
+      setMenuState("load");
+      return;
+    }
+    // Only the listing the player is waiting on changes the menu: one they closed and opened
+    // again starts another, and the first must not close the list or overwrite it (#1640).
+    const listing = ++latestListing.current;
+    const isLatest = () => listing === latestListing.current;
     setMenuState("load");
     setIsLoadingSaves(true);
     try {
       const dbSaves = await invoke<SaveEntry[]>("get_saves");
-      setSaves(dbSaves);
+      const notices = await pendingSaveFiles(dbSaves.length > 0);
+      if (isLatest()) {
+        setSaves(dbSaves);
+        setPending(notices);
+      }
     } catch (error) {
       console.error("Failed to load saves:", error);
+      // An empty list would read as "no careers"; the saves are still there (#1640). Only from
+      // the list: a listing the player has already left must not undo where they went since.
+      if (isLatest()) {
+        setMenuState((current) => (current === "load" ? "main" : current));
+      }
+      await showError(
+        t("errors.title"),
+        t("menu.loadSavesFailed", { error: resolveBackendError(error) }),
+      );
     } finally {
-      setIsLoadingSaves(false);
+      if (isLatest()) {
+        setIsLoadingSaves(false);
+      }
     }
   };
 
@@ -481,7 +524,8 @@ export default function MainMenu() {
   const handleLoadGame = async (saveId: string) => {
     setLoadingSaveId(saveId);
     try {
-      const managerName = await invoke<string>("load_game", { saveId });
+      await loadGame(saveId, missedDays.show);
+      missedDays.show(null);
       const activeGame = await invoke<GameStateData>("get_active_game");
       try {
         await prewarmManagerSquadPortraits(activeGame);
@@ -489,10 +533,11 @@ export default function MainMenu() {
         console.warn("Portrait prewarm failed during save load:", portraitError);
       }
       setGameState(activeGame);
-      setGameActive(true, managerName);
+      setGameActive(true);
       navigate(await routeForActiveCareer());
     } catch (error) {
       console.error("Failed to load game:", error);
+      missedDays.show(null);
       setLoadingSaveId(null);
       await showError(
         t("errors.title"),
@@ -625,7 +670,11 @@ export default function MainMenu() {
         <div className="bg-white dark:bg-navy-800 p-8 rounded-b-2xl shadow-xl dark:shadow-2xl border border-gray-200 dark:border-navy-600 border-t-0 transition-all duration-500">
           {/* Mounted before the load request starts, so the initial list load is announced. */}
           <div id="saves-loading-status" aria-live="polite" aria-atomic="true" className="sr-only">
-            {isLoadingSaves ? t("menu.loadingSaves") : ""}
+            {isLoadingSaves ? (
+              t("menu.loadingSaves")
+            ) : menuState === "load" ? (
+              <SaveFileNotices {...pending} />
+            ) : null}
           </div>
 
           {/* Logo */}
@@ -643,7 +692,7 @@ export default function MainMenu() {
               <button
                 type="button"
                 onClick={() => setMenuState("create")}
-                className="group flex items-center justify-between w-full p-4 bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 text-white rounded-xl transition-all duration-300 shadow-md hover:shadow-lg hover:shadow-primary-500/20"
+                className="group flex items-center justify-between w-full p-4 bg-primary-700 hover:bg-primary-800 text-on-brand rounded-xl transition-all duration-300 shadow-md hover:shadow-lg hover:shadow-primary-800/20"
               >
                 <div className="flex items-center gap-3">
                   <PlusCircle className="w-6 h-6" />
@@ -651,7 +700,7 @@ export default function MainMenu() {
                     {t("menu.newGame")}
                   </span>
                 </div>
-                <ChevronRight className="w-5 h-5 opacity-70 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                <ChevronRight className="w-5 h-5 group-hover:translate-x-0.5 transition-all" />
               </button>
 
               <button
@@ -776,6 +825,7 @@ export default function MainMenu() {
             <Suspense fallback={<MenuPanelFallback />}>
               <GenerationStep
                 isStarting={isStarting}
+                showPastDays={pastDays.connect}
                 startYear={parseCareerStartYear(formData.startYear) ?? MIN_CAREER_START_YEAR}
                 startPhase={formData.startPhase}
                 historyDepthYears={historyDepthYears}
@@ -793,7 +843,10 @@ export default function MainMenu() {
             <Suspense fallback={<MenuPanelFallback />}>
               <SavesList
                 loadingSaveId={loadingSaveId}
+                showMissedDays={missedDays.connect}
                 saves={saves}
+                unreadFiles={pending.unread}
+                uncomparedFiles={pending.uncompared}
                 isLoading={isLoadingSaves}
                 confirmDeleteId={confirmDeleteId}
                 onLoad={handleLoadGame}
@@ -836,8 +889,8 @@ export default function MainMenu() {
           type="button"
           aria-label={t("menu.reportBug")}
           title={t("menu.reportBug")}
-          onClick={() => setReportingBug(true)}
-          className="p-1.5 rounded-lg text-gray-400 dark:text-gray-600 hover:text-primary-600 dark:hover:text-primary-400 hover:bg-gray-100 dark:hover:bg-navy-700 transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-900"
+          onClick={() => setReportDraft(EMPTY_DRAFT)}
+          className="p-1.5 rounded-lg text-fg-muted hover:text-selected hover:bg-gray-100 dark:hover:bg-navy-700 transition-colors focus:outline-hidden focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-900"
         >
           <Bug className="w-5 h-5" />
         </button>
@@ -849,12 +902,14 @@ export default function MainMenu() {
       </div>
 
       <StartupPrompts
-        onReport={() => setReportingBug(true)}
+        onReport={setReportDraft}
         suspended={reportingBug}
         busy={isStarting || loadingSaveId !== null}
         onSavesCopied={handleSavesCopied}
       />
-      {reportingBug && <ReportBugModal onClose={() => setReportingBug(false)} />}
+      {reportDraft !== null && (
+        <ReportBugModal initialDraft={reportDraft} onClose={() => setReportDraft(null)} />
+      )}
     </div>
   );
 }

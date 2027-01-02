@@ -1,10 +1,12 @@
 use crate::game::Game;
+use crate::knockout_stage::KnockoutStage;
 use crate::turn::round_summary::RoundResultSummary;
-use domain::league::{CompetitionFormat, Fixture, FixtureStatus, League};
+use domain::league::{CompetitionFormat, Fixture, FixtureStatus, KnockoutRoundState, League};
 use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 /// One cup tie that was played: the shared result row, how a level score was settled, and who went through.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 pub struct CupTieResult {
     #[serde(flatten)]
     pub result: RoundResultSummary,
@@ -16,12 +18,16 @@ pub struct CupTieResult {
 
 /// What one of the user's cups played on one date. Like the league summary it is scoped to the date,
 /// so a tie moved to another day is in the summary of the day it is played.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 pub struct CupRoundSummary {
     pub competition_id: String,
     pub competition_name: String,
     /// The knockout round the matches belong to; `None` for a group-stage day.
     pub round_name: Option<String>,
+    /// The stage that round is; `None` too for a name the game never writes, which a screen then
+    /// shows as it is.
+    #[serde(default)]
+    pub round_stage: Option<KnockoutStage>,
     pub is_complete: bool,
     pub pending_fixture_count: u32,
     pub results: Vec<CupTieResult>,
@@ -65,12 +71,11 @@ fn tie_result(game: &Game, competition: &League, fixture: &Fixture) -> Option<Cu
     })
 }
 
-fn round_name_on(competition: &League, fixtures: &[&Fixture]) -> Option<String> {
+fn round_on<'a>(competition: &'a League, fixtures: &[&Fixture]) -> Option<&'a KnockoutRoundState> {
     competition
         .knockout_rounds
         .iter()
         .find(|round| fixtures.iter().any(|f| round.fixture_ids.contains(&f.id)))
-        .map(|round| round.name.clone())
 }
 
 /// The cup ties played on `date` in the cups the user's club is in; empty on a day with none,
@@ -94,10 +99,12 @@ pub fn build_cup_round_summaries(game: &Game, date: &str) -> Vec<CupRoundSummary
                 .filter_map(|fixture| tie_result(game, competition, fixture))
                 .collect();
             let pending = (fixtures.len() - results.len()) as u32;
+            let round = round_on(competition, &fixtures);
             Some(CupRoundSummary {
                 competition_id: competition.id.clone(),
                 competition_name: competition.name.clone(),
-                round_name: round_name_on(competition, &fixtures),
+                round_name: round.map(|round| round.name.clone()),
+                round_stage: round.and_then(|round| KnockoutStage::named(&round.name)),
                 is_complete: pending == 0,
                 pending_fixture_count: pending,
                 results,
@@ -110,8 +117,8 @@ pub fn build_cup_round_summaries(game: &Game, date: &str) -> Vec<CupRoundSummary
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
-    use domain::league::{FixtureCompetition, KnockoutRoundState, MatchResult};
+    use domain::date::Day;
+    use domain::league::{FixtureCompetition, MatchResult};
     use domain::manager::Manager;
 
     fn fixture(id: &str, date: &str, home: &str, away: &str, played: Option<(u8, u8)>) -> Fixture {
@@ -145,7 +152,7 @@ mod tests {
             "England".into(),
         );
         manager.hire(user_club.to_string());
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2033, 3, 8, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2033, 3, 8).unwrap().noon());
         let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
         let mut cup = League::new(
             "cup".into(),
@@ -200,6 +207,7 @@ mod tests {
         assert_eq!(summaries.len(), 1);
         let summary = &summaries[0];
         assert_eq!(summary.round_name.as_deref(), Some("Semifinal"));
+        assert_eq!(summary.round_stage, Some(KnockoutStage::Semifinal));
         assert_eq!(ids(summary), vec!["t1", "t2"]);
         assert!(summary.is_complete);
         let advancing: Vec<_> = summary
@@ -208,6 +216,23 @@ mod tests {
             .map(|r| r.advancing_team_id.as_deref())
             .collect();
         assert_eq!(advancing, vec![Some("a"), Some("d")]);
+    }
+
+    /// Given a cup round stored under a name the game never writes
+    /// When the summary is built
+    /// Then the name comes as it is stored, with no stage
+    #[test]
+    fn a_round_with_an_unknown_name_keeps_it() {
+        let mut game = game_with_cup(
+            vec![fixture("t1", "2033-03-08", "a", "b", Some((2, 1)))],
+            "a",
+        );
+        game.competitions[0].knockout_rounds[0].name = "Preliminary round".into();
+
+        let summary = &build_cup_round_summaries(&game, "2033-03-08")[0];
+
+        assert_eq!(summary.round_name.as_deref(), Some("Preliminary round"));
+        assert_eq!(summary.round_stage, None);
     }
 
     /// Given a day with no cup fixture, when the summary is built, then there is none.

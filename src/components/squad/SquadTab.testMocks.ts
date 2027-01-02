@@ -83,3 +83,22 @@ export async function ratingTiersModule() {
   const { cannedRatingTiersModule } = await import("../../test-utils/ratingTiers");
   return cannedRatingTiersModule();
 }
+
+/**
+ * A faithful stand-in for the backend's `get_players_page` on the squad: it keeps the club's
+ * players the search names, as `matches_search` does by name. Position, age and rating are the
+ * backend's own rules and are tested there.
+ */
+export function squadPageFor(
+  command: unknown,
+  args: unknown,
+  players: ReadonlyArray<{ id: string; full_name: string; match_name: string }>,
+): { items: { id: string }[]; total: number } | null {
+  if (command !== "get_players_page") return null;
+  const query = (args as { query: { search: string | null } }).query;
+  const needle = query.search?.trim().toLowerCase() ?? "";
+  const items = players
+    .filter((player) => `${player.full_name} ${player.match_name}`.toLowerCase().includes(needle))
+    .map((player) => ({ id: player.id }));
+  return { items, total: items.length };
+}

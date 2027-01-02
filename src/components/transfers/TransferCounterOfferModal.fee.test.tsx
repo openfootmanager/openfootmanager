@@ -1,9 +1,12 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import i18n, { i18nReady } from "../../i18n";
 import type { TransferOfferData } from "../../store/gameStore";
+import { useSettingsStore } from "../../store/settingsStore";
 import { createPlayer, createTeam } from "../../test-utils/factories";
+import { displayMoneyToBase } from "../../lib/valueFormatting";
+import { parseTransferFeeInput } from "./TransfersTab.helpers";
 import TransferCounterOfferModal from "./TransferCounterOfferModal";
 
 /**
@@ -30,6 +33,7 @@ beforeAll(async () => {
 });
 
 function renderDialog(counterAmount: string, activeOffer: TransferOfferData | null = OFFER) {
+  const typed = parseTransferFeeInput(counterAmount);
   render(
     <TransferCounterOfferModal
       counterTarget={{
@@ -40,6 +44,7 @@ function renderDialog(counterAmount: string, activeOffer: TransferOfferData | nu
       }}
       teams={[createTeam({ id: "team-2", name: "Buying FC" })]}
       counterAmount={counterAmount}
+      counterFee={typed === null ? null : displayMoneyToBase(typed)}
       onCounterAmountChange={vi.fn()}
       counterFeedback={null}
       activeCounterOffer={activeOffer}
@@ -134,7 +139,7 @@ describe("TransferCounterOfferModal fee check", () => {
       renderDialog(String(CURRENT_OFFER_FEE), { ...OFFER, status });
 
       expect(screen.queryByText("Counter offer must exceed current offer")).toBeNull();
-      expect(screen.getByLabelText("Counter Amount")).not.toHaveAttribute("aria-invalid");
+      expect(screen.getByLabelText(/Counter Amount/)).not.toHaveAttribute("aria-invalid");
     },
   );
 
@@ -147,6 +152,70 @@ describe("TransferCounterOfferModal fee check", () => {
     renderDialog(String(CURRENT_OFFER_FEE), null);
 
     expect(screen.queryByText("Counter offer must exceed current offer")).toBeNull();
+  });
+
+  /**
+   * Given a manager who chose pounds and types £1,000,000
+   * When the dialog echoes the amount back
+   * Then it answers with the figure typed, in pounds, not a converted one.
+   */
+  it("echoes the typed amount in the chosen currency", () => {
+    const currencies = {
+      EUR: { code: "EUR", symbol: "€", exchange_rate: 1 },
+      GBP: { code: "GBP", symbol: "£", exchange_rate: 0.86 },
+    } as const;
+    useSettingsStore.setState((state) => ({
+      settings: { ...state.settings, currency: "GBP" },
+      currency: currencies.GBP,
+      supportedCurrencies: currencies,
+    }));
+
+    try {
+      renderDialog("1000000");
+
+      expect(screen.getByText("£1,000,000")).toBeInTheDocument();
+    } finally {
+      useSettingsStore.setState((state) => ({
+        settings: { ...state.settings, currency: "EUR" },
+        currency: currencies.EUR,
+        supportedCurrencies: currencies,
+      }));
+    }
+  });
+
+  /**
+   * Given the modal, which compares the `counterFee` it is given (the flow's stored euros)
+   * When a manager who chose pounds types £1,000,000, and then £4,300,001
+   * Then the first is below the club's €5,000,000 offer (£1,000,000 is about €1,162,791), so
+   *      Submit stays disabled and the hint shows; the second is above it, so Submit opens. The
+   *      conversion itself is pinned in `useTransferCounterFlow.test.tsx`.
+   */
+  it("disables Submit while the given counter fee is not above the offer", () => {
+    const currencies = {
+      EUR: { code: "EUR", symbol: "€", exchange_rate: 1 },
+      GBP: { code: "GBP", symbol: "£", exchange_rate: 0.86 },
+    } as const;
+    useSettingsStore.setState((state) => ({
+      settings: { ...state.settings, currency: "GBP" },
+      currency: currencies.GBP,
+      supportedCurrencies: currencies,
+    }));
+
+    try {
+      const below = renderDialog("1000000");
+      expect(below).toBeDisabled();
+
+      cleanup();
+      // €5,000,000 is £4,300,000; £4,300,000 is the offer itself, and a pound more is above it.
+      const above = renderDialog("4300001");
+      expect(above).toBeEnabled();
+    } finally {
+      useSettingsStore.setState((state) => ({
+        settings: { ...state.settings, currency: "EUR" },
+        currency: currencies.EUR,
+        supportedCurrencies: currencies,
+      }));
+    }
   });
 
   /**

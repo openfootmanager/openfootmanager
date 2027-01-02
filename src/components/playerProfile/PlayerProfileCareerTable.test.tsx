@@ -161,7 +161,17 @@ const BOARD: PlayerCareer = {
     },
   ],
   totals: { appearances: 91, goals: 48, assists: 19 },
+  earlier_seasons_unrecorded: false,
 };
+
+const NO_ROWS: PlayerCareer = {
+  by_season: [],
+  by_club: [],
+  totals: { appearances: 0, goals: 0, assists: 0 },
+  earlier_seasons_unrecorded: false,
+};
+
+const EARLIER_SEASONS = "playerProfile.earlierSeasonsNotRecorded";
 
 const answered = (value: PlayerCareer | null): KnowledgeAnswer<PlayerCareer | null> => ({
   status: "answered",
@@ -346,6 +356,7 @@ describe("PlayerProfileCareerTable move lines", () => {
     by_season: lines,
     by_club: [],
     totals: { appearances: 0, goals: 0, assists: 0 },
+    earlier_seasons_unrecorded: false,
   });
 
   /**
@@ -392,7 +403,7 @@ describe("PlayerProfileCareerTable move lines", () => {
       'transferTo {"club":"New FC"}',
     );
     expect(screen.getByRole("row", { name: /careerMove\.releasedBy/ })).toHaveTextContent(
-      'releasedBy {"club":"common.unknown"}',
+      'releasedBy {"club":"common.unknownClub"}',
     );
   });
 
@@ -476,13 +487,44 @@ describe("PlayerProfileCareerTable states", () => {
 
   /** Given no career (the backend knows no such player, or he has none), then the card says so. */
   it("says so when there is no career", () => {
-    renderTable(
-      answered({ by_season: [], by_club: [], totals: { appearances: 0, goals: 0, assists: 0 } }),
-    );
+    renderTable(answered(NO_ROWS));
 
     expect(screen.getByText("playerProfile.noCareer")).toBeInTheDocument();
     expect(screen.queryByRole("table")).toBeNull();
     renderTable(answered(null));
     expect(screen.getAllByText("playerProfile.noCareer")).toHaveLength(2);
+  });
+
+  /**
+   * Given a veteran whose seasons before the world's own are not on record
+   * When his career is drawn by season, by club and as a chart
+   * Then each says so under what it shows
+   */
+  it("says that a veteran's earlier seasons are not recorded", () => {
+    renderTable(answered({ ...BOARD, earlier_seasons_unrecorded: true }));
+
+    for (const view of ["careerBySeason", "careerByClub", "careerViewChart"]) {
+      fireEvent.click(screen.getByRole("radio", { name: `playerProfile.${view}` }));
+      expect(screen.getByText(EARLIER_SEASONS)).toBeInTheDocument();
+    }
+  });
+
+  /** Given a player whose whole career is on record, then nothing is said of earlier seasons. */
+  it("says nothing of earlier seasons when none is missing", () => {
+    renderTable(answered(BOARD));
+
+    expect(screen.queryByText(EARLIER_SEASONS)).toBeNull();
+  });
+
+  /**
+   * Given a free agent of 30 with no season on record, whose earlier ones are not
+   * When his career is drawn
+   * Then it says that, and not that this is his first season
+   */
+  it("does not call an unrecorded career a first season", () => {
+    renderTable(answered({ ...NO_ROWS, earlier_seasons_unrecorded: true }));
+
+    expect(screen.getByText(EARLIER_SEASONS)).toBeInTheDocument();
+    expect(screen.queryByText("playerProfile.noCareer")).toBeNull();
   });
 });

@@ -18,6 +18,8 @@ interface Labelled {
 const STAYS_OPEN = () => {};
 
 type DialogProps = (NamedBy | Labelled) & {
+  /** `alertdialog` for one that interrupts with something that has to be answered. */
+  role?: "dialog" | "alertdialog";
   /**
    * Escape, and a backdrop click when `dismissOnBackdrop`, ask for this. A refusal is the caller's.
    * Left out for a dialog that can't be closed yet (a save in flight, with `busy`): nothing to ask.
@@ -43,6 +45,7 @@ type DialogProps = (NamedBy | Labelled) & {
  * Dialogs differ in what they show, never in how they behave for a keyboard or a screen reader.
  */
 export function Dialog({
+  role = "dialog",
   labelledBy,
   label,
   describedBy,
@@ -84,16 +87,17 @@ export function Dialog({
           onClose?.();
       }}
     >
+      {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: both roles support aria-modal; the rule can't read one that is a prop. */}
       <div
         ref={panelRef}
-        role="dialog"
+        role={role}
         aria-modal="true"
         aria-labelledby={labelledBy}
         aria-label={label}
         aria-describedby={describedBy}
         aria-busy={busy}
         tabIndex={-1}
-        className={`${surfaceClassName} border border-line shadow-2xl focus:outline-none ${className}`}
+        className={`${surfaceClassName} border border-line shadow-2xl focus:outline-hidden ${className}`}
       >
         {children}
       </div>
@@ -115,7 +119,7 @@ export function DialogCloseButton({
       onClick={onClose}
       disabled={disabled}
       aria-label={t("common.close")}
-      className="rounded-lg p-1.5 text-fg-muted transition-colors hover:bg-hover hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page disabled:opacity-50"
+      className="rounded-lg p-1.5 text-fg-muted transition-colors hover:bg-hover hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page disabled:opacity-50"
     >
       <span aria-hidden="true" className="font-heading text-body">
         ✕

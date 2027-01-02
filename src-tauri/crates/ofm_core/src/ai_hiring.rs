@@ -1,16 +1,10 @@
-use std::collections::HashMap;
-
 use crate::game::Game;
-use chrono::{Datelike, NaiveDate};
-use domain::league::FixtureStatus;
 use domain::manager::{Manager, ManagerCareerEntry};
 use domain::staff::{Staff, StaffRole};
+use std::collections::BTreeSet;
 
 pub(crate) const BASE_AI_MANAGER_SATISFACTION: i32 = 50;
 const AI_MANAGER_REPLACEMENT_DELAY_DAYS: u32 = 7;
-const USER_RIVALRY_SATISFACTION_PENALTY: i32 = 10;
-const USER_RIVALRY_LOOKBACK_DAYS: i64 = 14;
-
 /// The club's assistant manager, who steps up when an AI club falls vacant.
 ///
 /// Only ever consulted for a club that has actually fallen vacant mid-career —
@@ -93,10 +87,10 @@ fn manager_id_in_use(game: &Game, id: &str) -> bool {
 /// Invent a manager for a club that has none, leaving its staff untouched.
 fn create_generated_manager(game: &Game, team_id: &str) -> Option<Manager> {
     let team = game.teams.iter().find(|team| team.id == team_id)?;
-    let opening_year = game.clock.current_date.year().max(0) as u32;
+    let opening_year = game.clock.today().year().max(0) as u32;
 
     // The generator mints a v4 UUID, which no seed controls — and a manager id
-    // reaches `season_awards`, so leaving it random made `generate_past_world_history`
+    // reaches `season_awards`, so leaving it random made a world's past
     // non-reproducible. Derived from the club instead: stable, unique, readable.
     //
     // The id is also what seeds the person, rather than the club: a club that
@@ -115,7 +109,7 @@ fn create_generated_manager(game: &Game, team_id: &str) -> Option<Manager> {
     manager.career_history.push(ManagerCareerEntry::open(
         team.id.clone(),
         team.name.clone(),
-        game.clock.current_date.format("%Y-%m-%d").to_string(),
+        game.clock.today().to_iso(),
     ));
     Some(manager)
 }
@@ -143,6 +137,7 @@ fn create_seeded_manager(
         source_staff.date_of_birth.clone(),
         nationality,
     );
+    manager.set_known_as(source_staff.known_as.clone());
     manager.reputation = stand_in_manager_reputation(source_staff);
     manager.satisfaction = BASE_AI_MANAGER_SATISFACTION as u8;
     manager.fan_approval = 50;
@@ -151,106 +146,9 @@ fn create_seeded_manager(
     manager.career_history.push(ManagerCareerEntry::open(
         team.id.clone(),
         team.name.clone(),
-        game.clock.current_date.format("%Y-%m-%d").to_string(),
+        game.clock.today().to_iso(),
     ));
     Some(manager)
-}
-
-fn ai_manager_satisfaction(form: &[String]) -> u8 {
-    let mut satisfaction = BASE_AI_MANAGER_SATISFACTION;
-
-    for result in form {
-        match result.as_str() {
-            "W" => satisfaction += 8,
-            "D" => satisfaction += 1,
-            "L" => satisfaction -= 12,
-            _ => {}
-        }
-    }
-
-    if form.iter().rev().take(4).count() == 4
-        && form.iter().rev().take(4).all(|result| result == "L")
-    {
-        satisfaction -= 12;
-    }
-
-    satisfaction.clamp(0, 100) as u8
-}
-
-/// League dates on which each club lost to the user in the last fortnight. Built once per
-/// daily satisfaction pass so each manager only applies his own appointment cutoff.
-fn recent_defeats_to_user(game: &Game) -> HashMap<&str, Vec<&str>> {
-    let Some(user_team_id) = game.manager.team_id.as_deref() else {
-        return HashMap::new();
-    };
-    let current_date = game.clock.current_date.date_naive();
-    let mut dates: HashMap<&str, Vec<&str>> = HashMap::new();
-    for fixture in game
-        .competitions_in_play()
-        .iter()
-        .flat_map(|competition| &competition.fixtures)
-        .filter(|fixture| {
-            fixture.counts_for_league_standings()
-                && fixture.status == domain::league::FixtureStatus::Completed
-        })
-    {
-        let Some(result) = fixture.result.as_ref() else {
-            continue;
-        };
-        let (opponent_id, opponent_lost) = if fixture.home_team_id == user_team_id {
-            (
-                fixture.away_team_id.as_str(),
-                result.away_goals < result.home_goals,
-            )
-        } else if fixture.away_team_id == user_team_id {
-            (
-                fixture.home_team_id.as_str(),
-                result.home_goals < result.away_goals,
-            )
-        } else {
-            continue;
-        };
-        if !opponent_lost {
-            continue;
-        }
-        let within_lookback = NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d")
-            .ok()
-            .is_some_and(|date| {
-                (0..=USER_RIVALRY_LOOKBACK_DAYS).contains(&(current_date - date).num_days())
-            });
-        if !within_lookback {
-            continue;
-        }
-        dates
-            .entry(opponent_id)
-            .or_default()
-            .push(fixture.date.as_str());
-    }
-    dates
-}
-
-/// A defeat to the user's club in the last fortnight, if it came after the manager took charge
-/// (`since`, an ISO date): his predecessor's defeat is not his.
-fn rivalry_penalty_from(
-    defeats: &HashMap<&str, Vec<&str>>,
-    team_id: &str,
-    since: Option<&str>,
-) -> i32 {
-    let recent_loss = defeats.get(team_id).is_some_and(|dates| {
-        dates
-            .iter()
-            .any(|date| since.is_none_or(|since| !played_before_he_took_charge(date, since)))
-    });
-    if recent_loss {
-        USER_RIVALRY_SATISFACTION_PENALTY
-    } else {
-        0
-    }
-}
-
-#[cfg(test)]
-fn recent_loss_to_user_penalty(game: &Game, team_id: &str, since: Option<&str>) -> i32 {
-    rivalry_penalty_from(&recent_defeats_to_user(game), team_id, since)
 }
 
 /// The day a manager took charge of his current club: the start of his open stint there. None for
@@ -262,67 +160,21 @@ pub(crate) fn took_charge_on(manager: &Manager) -> Option<&str> {
         .map(|entry| entry.start_date.as_str())
 }
 
-/// Whether a match on `date` was played before the manager took charge on `since`. Both are ISO
-/// dates, which order as strings. A match on the day he took charge was played before it: a club
-/// appoints at the end of the day, after its matches.
-fn played_before_he_took_charge(date: &str, since: &str) -> bool {
-    date <= since
-}
-
-/// The dates of every league match each club has played through the match engine: the matches its
-/// `form` records, so the count and the form cover the same matches. `turn::post_match` writes
-/// form for league fixtures only, and only for a match the engine played, which keeps a report. A
-/// fixture settled by scoreline alone (a dormant league, a stranded fixture repaired) has no report
-/// and writes no form; nor does a cup tie. Counting either would pull one of the predecessor's
-/// results into the new manager's window.
-fn finished_match_dates(game: &Game) -> HashMap<&str, Vec<&str>> {
-    let mut dates: HashMap<&str, Vec<&str>> = HashMap::new();
-    for fixture in game
-        .competitions
-        .iter()
-        .flat_map(|competition| &competition.fixtures)
-        .filter(|fixture| {
-            fixture.status == FixtureStatus::Completed
-                && fixture.counts_for_league_standings()
-                && fixture
-                    .result
-                    .as_ref()
-                    .is_some_and(|result| result.report.is_some())
-        })
+/// Dates the spells of the managers the world seated from today, where they would begin later: it
+/// seats them on the day it is built, and a career can set the clock back from it to the start of its
+/// club's season. A spell an author dated keeps its date.
+pub(crate) fn date_appointments_by_today(game: &mut Game) {
+    let today = game.clock.today().to_iso();
+    let seated = &game.world_history.managers_seated_by_the_world;
+    for spell in game
+        .managers
+        .iter_mut()
+        .filter(|manager| seated.contains(&manager.id))
+        .flat_map(|manager| &mut manager.career_history)
+        .filter(|spell| spell.end_date.is_none() && spell.start_date > today)
     {
-        for team_id in [fixture.home_team_id.as_str(), fixture.away_team_id.as_str()] {
-            dates
-                .entry(team_id)
-                .or_default()
-                .push(fixture.date.as_str());
-        }
+        spell.start_date = today.clone();
     }
-    dates
-}
-
-/// The club's results under its current manager: its latest `form`, cut to the matches it has
-/// finished since he took charge (league matches, as form is). A manager with no open stint is judged
-/// on the whole form.
-///
-/// The board judges the manager on his own results. It used to read the club's last five whoever
-/// had played them, so the assistant who covered after a sacking inherited the run that got his
-/// predecessor sacked and was sacked in turn two days later, again and again until the club won
-/// (#1164).
-fn results_in_charge<'a>(
-    form: &'a [String],
-    club_match_dates: Option<&[&str]>,
-    since: Option<&str>,
-) -> &'a [String] {
-    let Some(since) = since else {
-        return form;
-    };
-    let matches_in_charge = club_match_dates.map_or(0, |dates| {
-        dates
-            .iter()
-            .filter(|date| !played_before_he_took_charge(date, since))
-            .count()
-    });
-    &form[form.len().saturating_sub(matches_in_charge)..]
 }
 
 fn team_has_manager_history(game: &Game, team_id: &str) -> bool {
@@ -338,33 +190,52 @@ fn team_has_manager_history(game: &Game, team_id: &str) -> bool {
         })
 }
 
+/// Gives a new manager to every club that never had one. A club whose manager has left it is not
+/// filled here: that is a vacancy, and [`process_vacant_ai_clubs`] fills it in time.
 pub fn seed_ai_managers(game: &mut Game) {
+    record_the_user(game);
+    let never_managed: Vec<String> = clubs_without_a_manager(game)
+        .into_iter()
+        .filter(|team_id| !team_has_manager_history(game, team_id))
+        .collect();
+    appoint_new_managers(game, never_managed);
+}
+
+/// Gives a new manager to every club without one, whoever has managed it before: on the day a world
+/// is built no club is between two managers. The world remembers whom it seated.
+pub(crate) fn fill_vacant_clubs(game: &mut Game) {
+    record_the_user(game);
+    let vacant = clubs_without_a_manager(game);
+    game.world_history.managers_seated_by_the_world = appoint_new_managers(game, vacant);
+}
+
+fn record_the_user(game: &mut Game) {
     if game.manager_id.is_empty() {
         game.manager_id = game.manager.id.clone();
     }
     game.sync_user_manager_record();
+}
 
-    let user_team_id = game.manager.team_id.clone();
-
-    let team_ids_to_seed: Vec<String> = game
-        .teams
+/// The clubs, other than the user's, that name no manager on record.
+fn clubs_without_a_manager(game: &Game) -> Vec<String> {
+    let user_team_id = game.manager.team_id.as_deref();
+    game.teams
         .iter()
-        .filter(|team| Some(team.id.clone()) != user_team_id)
+        .filter(|team| Some(team.id.as_str()) != user_team_id)
         .filter(|team| {
-            team.manager_id
-                .as_ref()
-                .and_then(|manager_id| {
-                    game.managers
-                        .iter()
-                        .find(|manager| &manager.id == manager_id)
-                })
-                .is_none()
+            !game
+                .managers
+                .iter()
+                .any(|manager| Some(&manager.id) == team.manager_id.as_ref())
         })
-        .filter(|team| !team_has_manager_history(game, &team.id))
         .map(|team| team.id.clone())
-        .collect();
+        .collect()
+}
 
-    for team_id in team_ids_to_seed {
+/// Gives each of these clubs a new manager, and returns their ids.
+fn appoint_new_managers(game: &mut Game, team_ids: Vec<String>) -> BTreeSet<String> {
+    let mut appointed = BTreeSet::new();
+    for team_id in team_ids {
         let Some(manager) = create_generated_manager(game, &team_id) else {
             continue;
         };
@@ -373,12 +244,14 @@ pub fn seed_ai_managers(game: &mut Game) {
         }
         crate::job_offers::expire_outstanding_job_offers_for_team(game, &team_id);
         let manager_id = manager.id.clone();
-        let started_on = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let started_on = game.clock.today().to_iso();
         game.managers.push(manager);
         crate::board_state::open_stint(game, &manager_id, &team_id, &started_on);
+        appointed.insert(manager_id);
     }
 
     game.sync_user_manager_record();
+    appointed
 }
 
 pub fn process_vacant_ai_clubs(game: &mut Game) {
@@ -430,7 +303,7 @@ pub fn process_vacant_ai_clubs(game: &mut Game) {
             .find(|team| team.id == team_id)
             .map(|team| team.name.clone())
             .unwrap_or_else(|| team_id.clone());
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
 
         if let Some(team) = game.teams.iter_mut().find(|team| team.id == team_id) {
             team.manager_id = Some(manager.id.clone());
@@ -438,66 +311,27 @@ pub fn process_vacant_ai_clubs(game: &mut Game) {
         crate::job_offers::expire_outstanding_job_offers_for_team(game, &team_id);
         game.news.push(crate::news::managerial_appointment_article(
             &manager.id,
-            &manager.full_name(),
+            &manager.display_name,
             &team_id,
             &team_name,
             &today,
         ));
         let manager_id = manager.id.clone();
         game.managers.push(manager);
-        crate::board_state::open_stint(game, &manager_id, &team_id, &today);
+        // The day's tail runs after its matches: the new manager answers from tomorrow's.
+        crate::board_state::open_stint_after_the_days_matches(game, &manager_id, &team_id, &today);
         game.vacant_team_days.remove(&team_id);
     }
 
     game.sync_user_manager_record();
 }
 
-pub fn update_ai_manager_satisfaction(game: &mut Game) {
-    let user_manager_id = if game.manager_id.is_empty() {
-        game.manager.id.clone()
-    } else {
-        game.manager_id.clone()
-    };
-
-    let match_dates = finished_match_dates(game);
-    let defeats = recent_defeats_to_user(game);
-    let judged: Vec<(usize, u8)> = game
-        .managers
-        .iter()
-        .enumerate()
-        .filter(|(_, manager)| manager.id != user_manager_id)
-        .filter_map(|(index, manager)| {
-            let team_id = manager.team_id.as_deref()?;
-            let team = game.teams.iter().find(|team| team.id == team_id)?;
-            let since = took_charge_on(manager);
-            let results = results_in_charge(
-                &team.form,
-                match_dates.get(team_id).map(Vec::as_slice),
-                since,
-            );
-            let base_satisfaction = i32::from(ai_manager_satisfaction(results));
-            let adjusted_satisfaction = (base_satisfaction
-                - rivalry_penalty_from(&defeats, team_id, since))
-            .clamp(0, 100) as u8;
-            Some((index, adjusted_satisfaction))
-        })
-        .collect();
-
-    for (index, satisfaction) in judged {
-        game.managers[index].satisfaction = satisfaction;
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{
-        BASE_AI_MANAGER_SATISFACTION, process_vacant_ai_clubs, seed_ai_managers,
-        update_ai_manager_satisfaction,
-    };
+    use super::{process_vacant_ai_clubs, seed_ai_managers};
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{TimeZone, Utc};
-    use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, MatchResult};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::message::{ActionType, InboxMessage, MessageAction, MessageContext};
     use domain::staff::{Staff, StaffAttributes, StaffRole};
@@ -551,7 +385,7 @@ mod tests {
     /// `AI_MANAGER_REPLACEMENT_DELAY_DAYS`, and it counts the current day itself —
     /// so priming the count is what makes a single call actually appoint someone.
     fn vacate_club(game: &mut Game, team_id: &str) {
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         assert!(
             crate::firing::fire_ai_manager_for_team(game, team_id, &today),
             "the fixture's club had no manager to sack"
@@ -563,7 +397,7 @@ mod tests {
     }
 
     fn make_game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Alex".to_string(),
@@ -600,86 +434,6 @@ mod tests {
             ],
             vec![],
         )
-    }
-
-    /// The club's manager took charge on `date` (his open stint's start).
-    fn in_charge_since(game: &mut Game, team_id: &str, date: &str) {
-        let manager = game
-            .managers
-            .iter_mut()
-            .find(|manager| manager.team_id.as_deref() == Some(team_id))
-            .expect("the club has a manager");
-        let stint = manager
-            .career_history
-            .iter_mut()
-            .find(|entry| entry.end_date.is_none())
-            .expect("the manager has an open stint");
-        stint.start_date = date.to_string();
-    }
-
-    /// A report as the match engine keeps one for a match it played.
-    fn engine_report() -> domain::league::CompactMatchReport {
-        let stats = domain::league::CompactTeamMatchStats {
-            possession_pct: 50,
-            shots: 10,
-            shots_on_target: 4,
-            fouls: 10,
-            corners: 5,
-            yellow_cards: 1,
-            red_cards: 0,
-        };
-        domain::league::CompactMatchReport {
-            total_minutes: 90,
-            home_stats: stats.clone(),
-            away_stats: stats,
-            events: vec![],
-        }
-    }
-
-    /// The club played a league match through the engine on `date` against a club the user does not
-    /// manage, and its form records the result ("W" or "L"), as `turn::post_match` writes form for
-    /// a league match the engine played.
-    fn finished_a_match(game: &mut Game, team_id: &str, date: &str, result: &str) {
-        if game.competitions.is_empty() {
-            game.competitions.push(League {
-                id: "league".to_string(),
-                name: "League".to_string(),
-                season: 1,
-                ..Default::default()
-            });
-        }
-        let won = result == "W";
-        game.competitions[0].fixtures.push(Fixture {
-            id: format!("{team_id}-{date}"),
-            date: date.to_string(),
-            home_team_id: team_id.to_string(),
-            away_team_id: "elsewhere".to_string(),
-            status: FixtureStatus::Completed,
-            result: Some(MatchResult {
-                home_goals: u8::from(won),
-                away_goals: u8::from(!won),
-                home_scorers: vec![],
-                away_scorers: vec![],
-                report: Some(engine_report()),
-                home_penalties: None,
-                away_penalties: None,
-            }),
-            ..Fixture::default()
-        });
-        game.teams
-            .iter_mut()
-            .find(|team| team.id == team_id)
-            .expect("the club exists")
-            .form
-            .push(result.to_string());
-    }
-
-    fn satisfaction_at(game: &Game, team_id: &str) -> u8 {
-        game.managers
-            .iter()
-            .find(|manager| manager.team_id.as_deref() == Some(team_id))
-            .expect("the club has a manager")
-            .satisfaction
     }
 
     fn on_record(game: &mut Game, id: &str) {
@@ -1004,299 +758,6 @@ mod tests {
     }
 
     #[test]
-    fn update_ai_manager_satisfaction_penalizes_heavy_losing_run() {
-        let mut game = make_game();
-        seed_ai_managers(&mut game);
-        in_charge_since(&mut game, "team2", "2026-06-01");
-        for date in ["2026-06-05", "2026-06-12", "2026-06-19", "2026-06-26"] {
-            finished_a_match(&mut game, "team2", date, "L");
-        }
-
-        update_ai_manager_satisfaction(&mut game);
-
-        let rival_manager = game
-            .managers
-            .iter()
-            .find(|manager| manager.team_id.as_deref() == Some("team2"))
-            .unwrap();
-        assert!(
-            rival_manager.satisfaction <= 10,
-            "Four straight defeats should push an AI manager into the firing zone"
-        );
-    }
-
-    #[test]
-    fn update_ai_manager_satisfaction_penalizes_recent_loss_to_user_more_heavily() {
-        let mut baseline_game = make_game();
-        seed_ai_managers(&mut baseline_game);
-        in_charge_since(&mut baseline_game, "team2", "2026-06-01");
-        finished_a_match(&mut baseline_game, "team2", "2026-06-10", "W");
-        finished_a_match(&mut baseline_game, "team2", "2026-06-20", "L");
-
-        let mut rivalry_game = baseline_game.clone();
-        rivalry_game.competitions[0].fixtures.push(Fixture {
-            id: "fixture-user-rival".to_string(),
-            matchday: 1,
-            date: "2026-07-01".to_string(),
-            home_team_id: "team2".to_string(),
-            away_team_id: "team1".to_string(),
-            status: FixtureStatus::Completed,
-            result: Some(MatchResult {
-                home_goals: 0,
-                away_goals: 1,
-                home_scorers: vec![],
-                away_scorers: vec![],
-                report: None,
-                home_penalties: None,
-                away_penalties: None,
-            }),
-            ..Fixture::default()
-        });
-
-        update_ai_manager_satisfaction(&mut baseline_game);
-        update_ai_manager_satisfaction(&mut rivalry_game);
-
-        let baseline = baseline_game
-            .managers
-            .iter()
-            .find(|manager| manager.team_id.as_deref() == Some("team2"))
-            .unwrap()
-            .satisfaction;
-        let rivalry = rivalry_game
-            .managers
-            .iter()
-            .find(|manager| manager.team_id.as_deref() == Some("team2"))
-            .unwrap()
-            .satisfaction;
-
-        assert!(
-            rivalry < baseline,
-            "A recent defeat to the user should hit AI manager satisfaction harder than the same form alone"
-        );
-    }
-
-    /// Given a club that lost its last five matches, and a manager who took charge the day after
-    ///      the fifth
-    /// When the board judges its managers, and then decides whom to warn or sack
-    /// Then he keeps the standing a new manager starts with (50), and is neither warned nor
-    ///      sacked: his predecessor's results are not his (#1164: he was sacked two days in)
-    #[test]
-    fn a_new_manager_is_not_judged_on_his_predecessors_results() {
-        let mut game = make_game();
-        seed_ai_managers(&mut game);
-        for date in [
-            "2026-06-02",
-            "2026-06-06",
-            "2026-06-10",
-            "2026-06-14",
-            "2026-06-18",
-        ] {
-            finished_a_match(&mut game, "team2", date, "L");
-        }
-        in_charge_since(&mut game, "team2", "2026-06-19");
-
-        update_ai_manager_satisfaction(&mut game);
-        crate::firing::check_manager_firing(&mut game);
-
-        let manager = game
-            .managers
-            .iter()
-            .find(|manager| manager.team_id.as_deref() == Some("team2"))
-            .expect("the club still has its manager");
-        assert_eq!(
-            (manager.satisfaction, manager.warning_stage),
-            (BASE_AI_MANAGER_SATISFACTION as u8, 0)
-        );
-    }
-
-    /// Given a club that lost its last five league matches, and a manager who took charge after
-    ///      them and has played one cup tie since
-    /// When the board judges him
-    /// Then he keeps 50: the cup tie is not in the club's form, so it does not pull one of his
-    ///      predecessor's league defeats into his window
-    #[test]
-    fn a_cup_tie_does_not_pull_a_predecessors_result_into_his_window() {
-        let mut game = make_game();
-        seed_ai_managers(&mut game);
-        for date in [
-            "2026-06-02",
-            "2026-06-06",
-            "2026-06-10",
-            "2026-06-14",
-            "2026-06-18",
-        ] {
-            finished_a_match(&mut game, "team2", date, "L");
-        }
-        in_charge_since(&mut game, "team2", "2026-06-19");
-        game.competitions[0].fixtures.push(Fixture {
-            id: "team2-cup-tie".to_string(),
-            date: "2026-06-24".to_string(),
-            home_team_id: "team2".to_string(),
-            away_team_id: "elsewhere".to_string(),
-            competition: FixtureCompetition::Cup,
-            status: FixtureStatus::Completed,
-            result: Some(MatchResult {
-                home_goals: 1,
-                away_goals: 0,
-                home_scorers: vec![],
-                away_scorers: vec![],
-                report: None,
-                home_penalties: None,
-                away_penalties: None,
-            }),
-            ..Fixture::default()
-        });
-
-        update_ai_manager_satisfaction(&mut game);
-
-        assert_eq!(
-            satisfaction_at(&game, "team2"),
-            BASE_AI_MANAGER_SATISFACTION as u8
-        );
-    }
-
-    /// Given a manager from an old save, with no open stint on record, whose club lost its last
-    ///      four league matches
-    /// When the board judges him
-    /// Then he is judged on the club's whole form, as before stints were kept: four defeats and the
-    ///      losing-run penalty take him to 0
-    #[test]
-    fn a_manager_without_an_open_stint_is_judged_on_the_whole_form() {
-        let mut game = make_game();
-        seed_ai_managers(&mut game);
-        for date in ["2026-06-05", "2026-06-12", "2026-06-19", "2026-06-26"] {
-            finished_a_match(&mut game, "team2", date, "L");
-        }
-        game.managers
-            .iter_mut()
-            .find(|manager| manager.team_id.as_deref() == Some("team2"))
-            .expect("the club has a manager")
-            .career_history
-            .clear();
-
-        update_ai_manager_satisfaction(&mut game);
-
-        assert_eq!(satisfaction_at(&game, "team2"), 0);
-    }
-
-    /// Given a club that lost its last five league matches through the engine, and a manager who took
-    ///      charge after them and whose first league match was settled by scoreline (a dormant
-    ///      league: no report, no form entry)
-    /// When the board judges him
-    /// Then he keeps 50: the settled match is not in the form, so it does not pull one of his
-    ///      predecessor's defeats into his window
-    #[test]
-    fn a_match_settled_by_scoreline_does_not_pull_a_predecessors_result_into_his_window() {
-        let mut game = make_game();
-        seed_ai_managers(&mut game);
-        for date in [
-            "2026-06-02",
-            "2026-06-06",
-            "2026-06-10",
-            "2026-06-14",
-            "2026-06-18",
-        ] {
-            finished_a_match(&mut game, "team2", date, "L");
-        }
-        in_charge_since(&mut game, "team2", "2026-06-19");
-        game.competitions[0].fixtures.push(Fixture {
-            id: "team2-settled".to_string(),
-            date: "2026-06-24".to_string(),
-            home_team_id: "team2".to_string(),
-            away_team_id: "elsewhere".to_string(),
-            status: FixtureStatus::Completed,
-            result: Some(MatchResult {
-                home_goals: 0,
-                away_goals: 1,
-                home_scorers: vec![],
-                away_scorers: vec![],
-                report: None,
-                home_penalties: None,
-                away_penalties: None,
-            }),
-            ..Fixture::default()
-        });
-
-        update_ai_manager_satisfaction(&mut game);
-
-        assert_eq!(
-            satisfaction_at(&game, "team2"),
-            BASE_AI_MANAGER_SATISFACTION as u8
-        );
-    }
-
-    /// Given a club that lost three matches under its last manager and two under the new one
-    /// When the board judges him
-    /// Then only his two count: 50 - 2×12 = 26
-    #[test]
-    fn a_manager_is_judged_on_the_matches_since_he_took_charge() {
-        let mut game = make_game();
-        seed_ai_managers(&mut game);
-        for date in ["2026-06-02", "2026-06-06", "2026-06-10"] {
-            finished_a_match(&mut game, "team2", date, "L");
-        }
-        in_charge_since(&mut game, "team2", "2026-06-12");
-        for date in ["2026-06-15", "2026-06-20"] {
-            finished_a_match(&mut game, "team2", date, "L");
-        }
-
-        update_ai_manager_satisfaction(&mut game);
-
-        assert_eq!(satisfaction_at(&game, "team2"), 26);
-    }
-
-    /// Given a club that lost a league match to the user's club a week ago, in the league's own
-    ///      record and in its mirror, before its manager took charge
-    /// When the board judges him
-    /// Then neither the defeat nor the rivalry penalty counts against him: he has played nobody
-    ///      yet and stays at 50 (counting it in his results would be 38; the penalty, 40)
-    #[test]
-    fn a_defeat_to_the_user_before_he_took_charge_is_not_his() {
-        let mut game = make_game();
-        seed_ai_managers(&mut game);
-        let defeat = Fixture {
-            id: "fixture-user-rival".to_string(),
-            matchday: 1,
-            date: "2026-06-24".to_string(),
-            home_team_id: "team2".to_string(),
-            away_team_id: "team1".to_string(),
-            status: FixtureStatus::Completed,
-            result: Some(MatchResult {
-                home_goals: 0,
-                away_goals: 1,
-                home_scorers: vec![],
-                away_scorers: vec![],
-                report: Some(engine_report()),
-                home_penalties: None,
-                away_penalties: None,
-            }),
-            ..Fixture::default()
-        };
-        let league = League {
-            id: "league-1".to_string(),
-            name: "Test League".to_string(),
-            season: 1,
-            fixtures: vec![defeat],
-            ..Default::default()
-        };
-        game.competitions = vec![league.clone()];
-        game.league = Some(league);
-        game.teams
-            .iter_mut()
-            .find(|team| team.id == "team2")
-            .expect("the club exists")
-            .form = vec!["L".to_string()];
-        in_charge_since(&mut game, "team2", "2026-06-25");
-
-        update_ai_manager_satisfaction(&mut game);
-
-        assert_eq!(
-            satisfaction_at(&game, "team2"),
-            BASE_AI_MANAGER_SATISFACTION as u8
-        );
-    }
-
-    #[test]
     fn seed_ai_managers_does_not_refill_historic_vacancy() {
         let mut game = make_game();
         seed_ai_managers(&mut game);
@@ -1376,6 +837,14 @@ mod tests {
                     && manager.team_id.as_deref() == Some("team2"))
         );
         assert!(!game.vacant_team_days.contains_key("team2"));
+        // Hired in the day's tail, after its matches: the stint answers from the next day.
+        let stint = game
+            .board
+            .stints
+            .iter()
+            .find(|stint| stint.manager_id == replacement_manager_id && stint.ended_on.is_none())
+            .expect("the replacement's stint");
+        assert!(stint.opened_after_the_days_matches);
     }
 
     #[test]
@@ -1410,6 +879,33 @@ mod tests {
                 && article.headline_key.as_deref() == Some("be.news.managerialAppointment.headline")
                 && article.body_key.as_deref() == Some("be.news.managerialAppointment.body")
         }));
+    }
+
+    /// Given a vacant club whose assistant is known by another name than his own
+    /// When he steps up to cover the post
+    /// Then the manager he becomes keeps the name he is known by, and the news uses it
+    #[test]
+    fn a_stand_in_is_named_as_he_is_known() {
+        let mut game = make_game();
+        seed_ai_managers(&mut game);
+        game.staff
+            .iter_mut()
+            .find(|member| member.id == "staff2")
+            .expect("team2 has an authored assistant")
+            .set_known_as(Some("The Deputy".to_string()));
+        vacate_club(&mut game, "team2");
+        game.news.clear();
+
+        process_vacant_ai_clubs(&mut game);
+
+        let stand_in = game
+            .managers
+            .iter()
+            .find(|manager| manager.team_id.as_deref() == Some("team2"))
+            .expect("the assistant covers the post");
+        assert_eq!(stand_in.display_name, "The Deputy");
+        assert_eq!(game.news.len(), 1);
+        assert_eq!(game.news[0].i18n_params["manager"], "The Deputy");
     }
 
     #[test]
@@ -1584,7 +1080,7 @@ mod tests {
             .map(|m| m.id.clone())
             .unwrap();
 
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         assert!(crate::firing::fire_ai_manager_for_team(
             &mut game, "team2", &today
         ));
@@ -1602,134 +1098,6 @@ mod tests {
                 .last()
                 .and_then(|e| e.end_date.as_deref()),
             Some(today.as_str())
-        );
-    }
-
-    /// An AI manager's standing from a form written as a string of results, e.g. "WDL".
-    fn standing(results: &str) -> i32 {
-        let form: Vec<String> = results.chars().map(String::from).collect();
-        i32::from(super::ai_manager_satisfaction(&form))
-    }
-
-    /// Given an AI club with no results yet, as every club is after the season's reset
-    /// When its manager's standing is worked out
-    /// Then it is the 50 they were appointed with: an empty form is not a losing run
-    #[test]
-    fn an_ai_manager_with_no_results_yet_keeps_the_standing_they_were_appointed_with() {
-        assert_eq!(standing(""), 50);
-    }
-
-    /// Given a form of one win
-    /// When the manager's standing is worked out
-    /// Then it is 8 better than with no results
-    #[test]
-    fn a_win_lifts_an_ai_managers_standing_by_eight() {
-        assert_eq!(standing("W") - standing(""), 8);
-    }
-
-    /// Given a form of one draw
-    /// When the manager's standing is worked out
-    /// Then it is 1 better than with no results
-    #[test]
-    fn a_draw_lifts_an_ai_managers_standing_by_one() {
-        assert_eq!(standing("D") - standing(""), 1);
-    }
-
-    /// Given a form of one defeat
-    /// When the manager's standing is worked out
-    /// Then it is 12 worse than with no results
-    #[test]
-    fn a_defeat_costs_an_ai_manager_twelve() {
-        assert_eq!(standing("L") - standing(""), -12);
-    }
-
-    /// Given four straight wins
-    /// When the manager's standing is worked out
-    /// Then it is 32 better than with no results: four wins, and no losing-run penalty
-    #[test]
-    fn four_straight_wins_earn_no_losing_run_penalty() {
-        assert_eq!(standing("WWWW") - standing(""), 32);
-    }
-
-    /// A completed match played on 1 July 2026, the fixture's day.
-    fn played(home: &str, away: &str, home_goals: u8, away_goals: u8) -> Fixture {
-        Fixture {
-            id: format!("{home}-v-{away}"),
-            matchday: 1,
-            date: "2026-07-01".to_string(),
-            home_team_id: home.to_string(),
-            away_team_id: away.to_string(),
-            status: FixtureStatus::Completed,
-            result: Some(MatchResult {
-                home_goals,
-                away_goals,
-                ..MatchResult::default()
-            }),
-            ..Fixture::default()
-        }
-    }
-
-    /// The AI club team2's rivalry penalty on 1 July 2026, with these matches in the league.
-    fn rivalry_penalty_with(fixtures: Vec<Fixture>) -> i32 {
-        let mut game = make_game();
-        game.league = Some(League {
-            fixtures,
-            ..Default::default()
-        });
-        super::recent_loss_to_user_penalty(&game, "team2", None)
-    }
-
-    /// The game on 1 July 2026 with a completed league match that day: the AI club, team2, away
-    /// at the user's club, team1.
-    fn rival_away_at_the_user(home_goals: u8, away_goals: u8) -> Game {
-        let mut game = make_game();
-        game.league = Some(League {
-            fixtures: vec![played("team1", "team2", home_goals, away_goals)],
-            ..Default::default()
-        });
-        game
-    }
-
-    /// Given the AI club beaten 1-0 in the user's league, which lives in competitions, while the
-    ///       legacy mirror holds a cup with no results
-    /// When its rivalry penalty is worked out
-    /// Then it is 10: a league defeat is not lost because the turn loop left a cup in the slot
-    #[test]
-    fn a_league_defeat_in_competitions_counts_when_the_mirror_is_a_cup() {
-        let mut game = rival_away_at_the_user(1, 0);
-        let league = game.league.take().expect("the helper builds a league");
-        game.competitions = vec![league];
-        let mut cup = League::new(
-            "cup1".to_string(),
-            "Cup".to_string(),
-            1,
-            &["team1".to_string(), "team2".to_string()],
-        );
-        cup.kind = domain::league::CompetitionType::Cup;
-        game.league = Some(cup);
-
-        assert_eq!(super::recent_loss_to_user_penalty(&game, "team2", None), 10);
-    }
-
-    /// Given the AI club beaten 1-0 away at the user's club today
-    /// When its rivalry penalty is worked out
-    /// Then it is 10: a defeat to the user counts away from home too
-    #[test]
-    fn an_ai_club_beaten_away_by_the_user_is_penalised() {
-        assert_eq!(
-            super::recent_loss_to_user_penalty(&rival_away_at_the_user(1, 0), "team2", None),
-            10
-        );
-    }
-
-    /// Given the AI club held 1-1 away at the user's club today
-    /// When its rivalry penalty is worked out
-    /// Then it is 0: a draw is not a defeat
-    #[test]
-    fn an_ai_club_held_to_a_draw_away_at_the_user_is_not_penalised() {
-        assert_eq!(
-            super::recent_loss_to_user_penalty(&rival_away_at_the_user(1, 1), "team2", None),
-            0
         );
     }
 
@@ -1825,44 +1193,5 @@ mod tests {
             .find(|manager| manager.id == stand_in)
             .map(|manager| manager.reputation);
         assert_eq!(reputation, Some(500));
-    }
-
-    /// Given the AI club held 1-1 at home by the user's club today
-    /// When its rivalry penalty is worked out
-    /// Then it is 0: a draw is not a defeat at home either
-    #[test]
-    fn an_ai_club_held_to_a_draw_at_home_by_the_user_is_not_penalised() {
-        assert_eq!(
-            rivalry_penalty_with(vec![played("team2", "team1", 1, 1)]),
-            0
-        );
-    }
-
-    /// Given the AI club beaten 1-0 away by the user's club today, in the cup
-    /// When its rivalry penalty is worked out
-    /// Then it is 0: only league defeats to the user count
-    #[test]
-    fn a_cup_defeat_to_the_user_carries_no_rivalry_penalty() {
-        let cup_tie = Fixture {
-            competition: domain::league::FixtureCompetition::Cup,
-            ..played("team1", "team2", 1, 0)
-        };
-
-        assert_eq!(rivalry_penalty_with(vec![cup_tie]), 0);
-    }
-
-    /// Given the AI club beaten today by a third club, once at home and once away, and never by
-    ///       the user
-    /// When its rivalry penalty is worked out
-    /// Then it is 0: only a defeat to the user's club counts
-    #[test]
-    fn a_defeat_to_another_club_carries_no_rivalry_penalty() {
-        assert_eq!(
-            rivalry_penalty_with(vec![
-                played("team2", "team3", 0, 1),
-                played("team3", "team2", 1, 0),
-            ]),
-            0
-        );
     }
 }

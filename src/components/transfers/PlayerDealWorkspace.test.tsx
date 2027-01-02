@@ -1,14 +1,22 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ratingTierClass } from "../../lib/ratingTier";
 import { NOTHING_VISIBLE } from "../../lib/playerKnowledge";
-import type { PlayerData, TeamData } from "../../store/gameStore";
+import type { PlayerData } from "../../store/gameStore";
+import { createTeam } from "../../test-utils/factories";
+import { useSettingsStore } from "../../store/settingsStore";
 import PlayerDealWorkspace from "./PlayerDealWorkspace";
 
 import { createInstance } from "i18next";
 import en from "../../i18n/locales/en.json";
 import de from "../../i18n/locales/de.json";
 import type { LoanOfferData, TransferOfferData } from "../../store/gameStore";
+
+vi.mock("../../hooks/useRatingTiers", async () => {
+  const { cannedRatingTiersModule } = await import("../../test-utils/ratingTiers");
+  return cannedRatingTiersModule();
+});
 
 const translations = createInstance();
 await translations.init({
@@ -21,36 +29,6 @@ vi.mock("react-i18next", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react-i18next")>()),
   useTranslation: () => ({ t: translations.t.bind(translations), i18n: translations }),
 }));
-
-function createTeam(overrides: Partial<TeamData> = {}): TeamData {
-  return {
-    id: "team-1",
-    name: "Alpha FC",
-    short_name: "ALP",
-    country: "GB",
-    city: "London",
-    stadium_name: "Alpha Ground",
-    stadium_capacity: 30000,
-    finance: 500000,
-    manager_id: "manager-1",
-    reputation: 50,
-    wage_budget: 50000,
-    transfer_budget: 250000,
-    season_income: 0,
-    season_expenses: 0,
-    formation: "4-4-2",
-    play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
-    founded_year: 1900,
-    colors: { primary: "#000000", secondary: "#ffffff" },
-    starting_xi_ids: [],
-    form: [],
-    history: [],
-    ...overrides,
-  };
-}
 
 function createPlayer(overrides: Partial<PlayerData> = {}): PlayerData {
   return {
@@ -112,6 +90,15 @@ function createPlayer(overrides: Partial<PlayerData> = {}): PlayerData {
 }
 
 describe("PlayerDealWorkspace", () => {
+  /** Given a scouted rating, when a deal opens, then its tone follows only the visible figure. */
+  it.each([
+    [72, "B"],
+    [79, "A"],
+  ] as const)("shows the visible deal rating %s in its tier", (ovr, tier) => {
+    render(workspace(createPlayer({ ovr: 90 }), { figures: { ...NOTHING_VISIBLE, ovr } }));
+    expect(screen.getByText(String(ovr))).toHaveClass(ratingTierClass(tier, "text"));
+  });
+
   /**
    * Given a player on €12,345 a week and a club with a €50,000 weekly wage budget
    * When the deal workspace, where an offer is decided, shows their figures
@@ -246,6 +233,50 @@ describe("PlayerDealWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * Given a manager who chose pounds and the flow's stored offer of €3,000 a week
+   * When the workspace shows the offered wage
+   * Then it converts the stored amount once (£2,580), not the display text a second time.
+   */
+  it("shows the offered wage in the chosen currency", () => {
+    const currencies = {
+      EUR: { code: "EUR", symbol: "€", exchange_rate: 1 },
+      GBP: { code: "GBP", symbol: "£", exchange_rate: 0.86 },
+    } as const;
+    useSettingsStore.setState((state) => ({
+      settings: { ...state.settings, currency: "GBP" },
+      currency: currencies.GBP,
+      supportedCurrencies: currencies,
+    }));
+
+    try {
+      render(
+        <PlayerDealWorkspace
+          player={createPlayer({ team_id: null, wage: 0 })}
+          figures={{ ovr: 60, wage: { kind: "exact", weekly: 0 } }}
+          teams={[createTeam()]}
+          myTeam={createTeam()}
+          transferWindowBlocksRegistration={false}
+          transferWindowSummary="Window open"
+          loanNoticeDetail={null}
+          selectedKind="contract"
+          offeredWage={3000}
+          onSelectKind={vi.fn()}
+          onClose={vi.fn()}
+          renderDealPanel={() => <div>Deal panel</div>}
+        />,
+      );
+
+      expect(screen.getByText("£2,580/wk")).toBeInTheDocument();
+    } finally {
+      useSettingsStore.setState((state) => ({
+        settings: { ...state.settings, currency: "EUR" },
+        currency: currencies.EUR,
+        supportedCurrencies: currencies,
+      }));
+    }
   });
 
   it("separates current wage from the offered wage so a free agent's €0 does not contradict the offer (#305)", () => {

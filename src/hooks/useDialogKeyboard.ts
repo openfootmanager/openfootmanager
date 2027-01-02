@@ -24,6 +24,24 @@ function topDialog(): Element | null {
 }
 
 /**
+ * The control Tab stops at for `element`. The browser makes one stop of a radio group: its checked
+ * radio, or the first while none is. Any other control is its own stop.
+ */
+function tabStopOf(element: Element | null, reachable: HTMLElement[]): Element | null {
+  if (!(element instanceof HTMLInputElement) || element.type !== "radio" || element.name === "") {
+    return element;
+  }
+  const group = reachable.filter(
+    (other): other is HTMLInputElement =>
+      other instanceof HTMLInputElement &&
+      other.type === "radio" &&
+      other.name === element.name &&
+      other.form === element.form,
+  );
+  return group.find((radio) => radio.checked) ?? group[0] ?? element;
+}
+
+/**
  * Escape asks to close, Tab stays inside, focus returns where it was. Shared so the dialogs cannot
  * drift apart.
  *
@@ -56,7 +74,13 @@ export function useDialogKeyboard(
       // `aria-modal` is a promise to assistive technology, not something the browser enforces: the
       // page behind the overlay stays fully tabbable. Without this, Tab walks out of the dialog
       // into controls the player cannot see.
-      const focusable = dialog.querySelectorAll<HTMLElement>(FOCUSABLE);
+      const reachable = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE));
+      // The ends of the Tab order are the first and last real tab stops. A control with
+      // `tabindex="-1"` (a roving tab group's other members, an inactive tab) holds focus once
+      // it has it, but Tab never lands on it, so it is no end of the order.
+      const focusable = reachable.filter(
+        (element) => element.tabIndex >= 0 && tabStopOf(element, reachable) === element,
+      );
       // A dialog with nothing to focus (a "Saving…" spinner) keeps the focus on itself: left to
       // the browser, Tab would move it to the page behind the overlay.
       if (focusable.length === 0) {
@@ -66,16 +90,29 @@ export function useDialogKeyboard(
       }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
+      const active = tabStopOf(document.activeElement, reachable);
       const outside = !dialog.contains(active);
-      // The panel itself and a heading take focus on open but are not Tab stops, so from either
-      // one Shift+Tab has no "first" to be on and the browser would leave for the page behind.
-      const onNonStop = !Array.from(focusable).includes(active as HTMLElement);
+      // A control Tab skips can still hold the focus (a click gave it), and so can the panel and a
+      // heading, which take focus on open. From any of them past an end of the Tab order the
+      // browser would leave for the page behind, so the ends are judged by where the focus stands
+      // in the document, not only by being on the first or last stop. The panel and a heading
+      // come before the first stop; an ancestor of the last stop is not after it.
+      const placement = outside ? 0 : (active as Element).compareDocumentPosition(last);
+      const afterLast =
+        !outside &&
+        active !== last &&
+        (placement & Node.DOCUMENT_POSITION_PRECEDING) !== 0 &&
+        (placement & Node.DOCUMENT_POSITION_CONTAINS) === 0;
+      const beforeFirst =
+        !outside &&
+        active !== first &&
+        ((active as Element).compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING) !==
+          0;
 
-      if (!event.shiftKey && (active === last || outside)) {
+      if (!event.shiftKey && (active === last || outside || afterLast)) {
         event.preventDefault();
         first.focus();
-      } else if (event.shiftKey && (active === first || outside || onNonStop)) {
+      } else if (event.shiftKey && (active === first || outside || beforeFirst)) {
         event.preventDefault();
         last.focus();
       }

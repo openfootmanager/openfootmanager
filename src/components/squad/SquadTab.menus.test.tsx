@@ -23,6 +23,8 @@ vi.mock("../../hooks/useContractWarningStages", async () => {
   return contractRiskLevelsModule();
 });
 
+vi.mock("../../hooks/useMoraleBands", () => ({ useMoraleBands: () => [] }));
+
 vi.mock("../../hooks/useRatingTiers", async () => {
   const { ratingTiersModule } = await import("./SquadTab.testMocks");
   return ratingTiersModule();
@@ -205,7 +207,8 @@ describe("SquadTab roster menus", () => {
 
   it("delegates eligible players to the youth academy from the roster context menu", async () => {
     const gameState = makeGameState();
-    gameState.players[0].date_of_birth = "2008-01-01";
+    // The squad projection's verdict: he is young enough for the academy.
+    gameState.players[0].youth_age_eligible = true;
     const updatedGameState = {
       ...gameState,
       players: gameState.players.map((player) =>

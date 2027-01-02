@@ -85,7 +85,7 @@ export function PhaseBlueprintPanel({
     <div className="divide-y divide-gray-100 dark:divide-navy-700">
       {PHASE_SECTIONS.map(([labelKey, fields]) => (
         <div key={labelKey} className="p-3 space-y-2">
-          <div className="mb-1.5 text-[11px] font-heading font-bold uppercase tracking-[0.2em] text-primary-500 dark:text-primary-400">
+          <div className="mb-1.5 text-[11px] font-heading font-bold uppercase tracking-[0.2em] text-fg-muted">
             {t(`tactics.phaseLabels.${labelKey}`)}
           </div>
           {fields.map(([field, fieldLabelKey, options]) => (

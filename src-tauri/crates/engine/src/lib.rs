@@ -10,12 +10,13 @@ pub(crate) mod test_support;
 pub mod types;
 
 // Re-export key types for convenience
-pub use engine::simulate;
 pub use engine::simulate_with_rng;
 pub use event::{EventType, MatchEvent};
 pub use live_match::{
-    LiveMatchState, MatchCommand, MatchPhase, MatchSnapshot, MinuteResult, PenaltyShootoutSnapshot,
-    SetPieceTakers, ShootoutOrderSnapshot, SubstitutionRecord,
+    FieldedPlayer, IncidentKind, LiveMatchState, MIN_PLAYERS_ON_THE_PITCH, MatchCommand,
+    MatchIncident, MatchPhase, MatchSnapshot, MinuteResult, PenaltyShootoutSnapshot,
+    REGULATION_SHOOTOUT_KICKS, SetPieceTakers, ShootoutOrderSnapshot, SubstituteArrival,
+    SubstitutionRecord, awarded_score,
 };
 pub use report::{GoalDetail, GoalSource, MatchReport, PlayerMatchStats, TeamStats};
 pub use shared::role_has_match_effect;

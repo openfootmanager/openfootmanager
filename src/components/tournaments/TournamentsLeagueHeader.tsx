@@ -3,12 +3,16 @@ import { useTranslation } from "react-i18next";
 
 import type { CompetitionProgress } from "./TournamentsTab.helpers";
 import { competitionDisplayName } from "../../lib/competitionName";
+import { usePackageAssetSrc } from "../../hooks/usePackageAssetSrc";
 import { Card, Select } from "../ui";
+import AssetImage from "../ui/AssetImage";
 import type { LeagueData, WorldCupChampionData } from "../../store/types";
 
 interface TournamentsLeagueHeaderProps {
   league: LeagueData;
-  activeCompetitions: LeagueData[];
+  /** The picker's choice. Not always `league`: both halves of a split season show one final table. */
+  selectedCompetitionId: string;
+  selectableCompetitions: LeagueData[];
   onSelectCompetition: (id: string) => void;
   participantCount: number;
   progress: CompetitionProgress;
@@ -18,13 +22,16 @@ interface TournamentsLeagueHeaderProps {
 /** The competition's name, its season so far, and the picker for switching. */
 export default function TournamentsLeagueHeader({
   league,
-  activeCompetitions,
+  selectedCompetitionId,
+  selectableCompetitions,
   onSelectCompetition,
   participantCount,
   progress,
   worldCupChampion,
 }: TournamentsLeagueHeaderProps) {
   const { t } = useTranslation();
+  const displayName = competitionDisplayName(league, t);
+  const logoSrc = usePackageAssetSrc(league.logo);
 
   const stats = [
     {
@@ -51,26 +58,31 @@ export default function TournamentsLeagueHeader({
     <Card accent="primary" className="mb-5">
       <div className="bg-gradient-to-r from-navy-700 to-navy-800 p-6 rounded-t-xl">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
-          <div className="w-14 h-14 rounded-xl bg-accent-500/20 flex items-center justify-center">
-            <Trophy className="w-7 h-7 text-accent-400" />
+          <div className="w-14 h-14 rounded-xl bg-accent-500/20 flex items-center justify-center overflow-hidden">
+            <AssetImage
+              src={logoSrc}
+              alt={t("tournaments.competitionLogoAlt", { competition: displayName })}
+              className="h-10 w-10 object-contain"
+              fallback={<Trophy className="w-7 h-7 text-accent-400" />}
+            />
           </div>
           <div className="flex-1">
             <h2 className="text-2xl font-heading font-bold text-white uppercase tracking-wider">
-              {competitionDisplayName(league, t)}
+              {displayName}
             </h2>
             <p className="text-gray-400 text-sm mt-0.5">
               {t("schedule.season", { number: league.season })} —{" "}
               {t("tournaments.nTeams", { count: participantCount })}
             </p>
           </div>
-          {activeCompetitions.length > 1 && (
+          {selectableCompetitions.length > 1 && (
             <Select
-              value={league.id}
+              value={selectedCompetitionId}
               onChange={(event) => onSelectCompetition(event.target.value)}
               variant="ghost"
               aria-label={t("common.competition")}
             >
-              {activeCompetitions.map((competition) => (
+              {selectableCompetitions.map((competition) => (
                 <option key={competition.id} value={competition.id}>
                   {competitionDisplayName(competition, t)}
                 </option>

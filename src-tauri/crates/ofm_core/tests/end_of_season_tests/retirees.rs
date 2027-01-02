@@ -65,6 +65,34 @@ fn retired_player_creates_manager_candidate_with_deterministic_id() {
     );
 }
 
+/// Given a retiree with the three seasons a new world records, and the same one with twelve
+/// When the season ends
+/// Then he starts managing with the same reputation: the record is short because the world is new
+#[test]
+fn a_short_record_does_not_lower_a_retirees_standing() {
+    let standing_after = |seasons: u32| {
+        let mut game = make_completed_season_game();
+        let mut player = make_retired_player("retiree");
+        let season = player.career[0].clone();
+        player.career = (1..=seasons)
+            .map(|year| domain::player::CareerEntry {
+                season: year,
+                ..season.clone()
+            })
+            .collect();
+        game.players.push(player);
+
+        process_end_of_season(&mut game);
+
+        let manager = game
+            .managers
+            .iter()
+            .find(|manager| manager.id == "mgr_retired_retiree");
+        manager.expect("he is on the market").reputation
+    };
+    assert_eq!(standing_after(3), standing_after(12));
+}
+
 #[test]
 fn retired_player_creates_scout_candidate_with_deterministic_id() {
     let mut game = make_completed_season_game();
@@ -127,6 +155,8 @@ fn retiree_conversion_is_idempotent() {
                 report: None,
                 home_penalties: None,
                 away_penalties: None,
+                expected_points: None,
+                unplayed: None,
             });
         }
     }
@@ -238,21 +268,23 @@ fn an_unemployed_manager_past_retirement_age_leaves_the_pool_at_season_end() {
     assert!(game.retired_managers.iter().any(|m| m.id == "veteran"));
 }
 
+/// Given a player who retires with no season on record, as a reserve of a new world or anyone in a world
+///       without a past can
+/// When the season ends
+/// Then he is on the market like any other retiree: nobody retires before 33, so he had a career
 #[test]
-fn retired_player_with_no_career_is_not_converted() {
+fn a_retiree_without_a_recorded_season_is_converted() {
     let mut game = make_completed_season_game();
-    let mut p = make_retired_player("no_career");
-    p.career.clear(); // ineligible
-    game.players.push(p);
+    let mut player = make_retired_player("unrecorded");
+    player.career.clear();
+    game.players.push(player);
 
     process_end_of_season(&mut game);
 
     assert!(
-        !game
-            .managers
+        game.managers
             .iter()
-            .any(|m| m.id == "mgr_retired_no_career"),
-        "players with no career entries must not become manager candidates"
+            .any(|manager| manager.id == "mgr_retired_unrecorded")
     );
 }
 

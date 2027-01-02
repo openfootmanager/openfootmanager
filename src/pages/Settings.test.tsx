@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -174,6 +174,7 @@ describe("Settings: the choices", () => {
     ["settings.continueToNextEvent", "continue_to_next_event", false],
     ["settings.skipShootoutPicker", "skip_shootout_picker", false],
     ["settings.autoSave", "auto_save", true],
+    ["settings.playerPortraits", "generate_player_portraits", true],
   ] as const)("draws %s as a switch named by its row", async (row, field, byDefault) => {
     const saved = !byDefault;
     answerWithSaved({ [field]: saved });
@@ -205,6 +206,29 @@ describe("Settings: online features", () => {
 });
 
 describe("Settings: updates", () => {
+  /**
+   * Given a stable build, whose backend says a switch goes to the nightly
+   * When Settings opens
+   * Then the page offers to try the nightly.
+   */
+  it("offers the channel switch", async () => {
+    const settings = invokeMock.getMockImplementation();
+    invokeMock.mockImplementation(async (command: string, args?: unknown) =>
+      command === "channel_switch_plan"
+        ? {
+            target: "nightly",
+            route: "installer",
+            download_page: "https://github.com/openfootmanager/openfootmanager/releases",
+          }
+        : settings?.(command, args),
+    );
+    renderSettings();
+
+    expect(
+      await screen.findByRole("button", { name: "channelSwitch.toNightlyAction" }),
+    ).toBeVisible();
+  });
+
   /**
    * Given a player who never chose
    * When they turn online features on
@@ -335,16 +359,158 @@ describe("Settings: copying careers from the stable build", () => {
       },
     ],
     newer: [],
+    played_since: [],
     unreadable: [],
   };
+
+  const beforeClear = { ...PLAN, copyable: [], played_since: PLAN.copyable };
+  const shared = {
+    save_id: "treble",
+    name: "Treble Season",
+    manager_name: "Ada Lovelace",
+    team_name: "London FC",
+    last_played_here: "2026-10-01T10:00:00Z",
+    last_played_there: "2026-11-01T10:00:00Z",
+  };
+  const cleared = { kept: null, failed_names: [], unread_count: 0, index_update_failed: false };
+
+  function confirmClear() {
+    fireEvent.click(screen.getByRole("button", { name: "settings.clear" }));
+    fireEvent.click(screen.getByRole("button", { name: "common.confirm" }));
+  }
+
+  /** Given a shared career, when clearing finishes, then both rows show the new lists without reopening Settings. */
+  it.each(["success", "partial", "index error", "rejection"])(
+    "refreshes both career lists after a clear ends in %s",
+    async (result) => {
+      const settings = invokeMock.getMockImplementation();
+      let deleted = false;
+      invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+        if (command === "careers_played_on_there") {
+          return { there: "stable", careers: deleted ? [] : [shared] };
+        }
+        if (command === "channel_save_copy_plan") {
+          return { from: "stable", plan: deleted ? PLAN : beforeClear };
+        }
+        if (command === "clear_all_saves") {
+          deleted = true;
+          if (result === "rejection") throw "be.error.saveIndex.writeFailed";
+          return {
+            ...cleared,
+            failed_names: result === "partial" ? ["Cup"] : [],
+            index_update_failed: result === "index error",
+          };
+        }
+        return settings?.(command, args);
+      });
+      renderSettings();
+      expect(
+        await screen.findByRole("button", { name: "channelSaveDelete.deleteLabel" }),
+      ).toBeVisible();
+      expect(screen.getByRole("button", { name: "stableSaveCopy.settingAction" })).toBeVisible();
+
+      confirmClear();
+
+      await waitFor(() => {
+        for (const command of ["channel_save_copy_plan", "careers_played_on_there"]) {
+          expect(invokeMock.mock.calls.filter(([name]) => name === command)).toHaveLength(2);
+        }
+      });
+      expect(screen.queryByRole("button", { name: "channelSaveDelete.deleteLabel" })).toBeNull();
+      expect(screen.queryByText(shared.name)).toBeNull();
+      fireEvent.click(await screen.findByRole("button", { name: "stableSaveCopy.settingAction" }));
+      const dialog = screen.getByRole("dialog", { name: "stableSaveCopy.settingsTitle" });
+      expect(
+        within(dialog).getByRole("list", { name: "stableSaveCopy.copyableHeading" }),
+      ).toHaveTextContent(shared.name);
+      expect(
+        within(dialog).queryByRole("list", { name: "stableSaveCopy.playedSinceHeading" }),
+      ).toBeNull();
+      expect(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" })).toBeEnabled();
+    },
+  );
+
+  /** Given a slow clear, when it is pending, then neither old offer can be acted on. */
+  it("takes both offers off screen until clearing finishes", async () => {
+    const settings = invokeMock.getMockImplementation();
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "careers_played_on_there") return { there: "stable", careers: [shared] };
+      if (command === "channel_save_copy_plan") return { from: "stable", plan: beforeClear };
+      if (command === "clear_all_saves") {
+        await pending;
+        return { ...cleared, failed_names: [shared.name] };
+      }
+      return settings?.(command, args);
+    });
+    renderSettings();
+    expect(await screen.findByText(shared.name)).toBeVisible();
+    expect(screen.getByRole("button", { name: "stableSaveCopy.settingAction" })).toBeVisible();
+
+    confirmClear();
+
+    expect(screen.queryByRole("button", { name: "channelSaveDelete.deleteLabel" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "stableSaveCopy.settingAction" })).toBeNull();
+    await act(async () => finish());
+    expect(await screen.findByText(shared.name)).toBeVisible();
+    expect(screen.getByRole("button", { name: "settings.clear" })).toHaveFocus();
+  });
+
+  /** Given two clears and a slow read after the first, when it replies last, then the second result wins. */
+  it("ignores a late list from an earlier clear", async () => {
+    const settings = invokeMock.getMockImplementation();
+    let clears = 0;
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "clear_all_saves") {
+        clears++;
+        return clears === 1 ? { ...cleared, failed_names: [shared.name] } : cleared;
+      }
+      if (command === "careers_played_on_there") {
+        const careers = clears < 2 ? [shared] : [];
+        if (clears === 1) await pending;
+        return { there: "stable", careers };
+      }
+      return settings?.(command, args);
+    });
+    renderSettings();
+    expect(await screen.findByText(shared.name)).toBeVisible();
+    confirmClear();
+    await waitFor(() =>
+      expect(
+        invokeMock.mock.calls.filter(([name]) => name === "careers_played_on_there"),
+      ).toHaveLength(2),
+    );
+    confirmClear();
+    expect(await screen.findByText("settings.savesCleared")).toBeVisible();
+
+    await act(async () => finish());
+
+    expect(screen.queryByText(shared.name)).toBeNull();
+    expect(
+      invokeMock.mock.calls.filter(([name]) => name === "careers_played_on_there"),
+    ).toHaveLength(3);
+  });
 
   /** The nightly: the backend has a plan for Settings, and copies when asked. */
   function answerAsNightly() {
     const settings = invokeMock.getMockImplementation();
     invokeMock.mockImplementation(async (command: string, args?: unknown) => {
-      if (command === "stable_save_copy_plan") return PLAN;
-      if (command === "copy_stable_saves") {
-        return { copied: PLAN.copyable, already_present: [], newer: [], failed: [] };
+      if (command === "channel_save_copy_plan") return { from: "stable", plan: PLAN };
+      if (command === "copy_other_channel_saves") {
+        return {
+          copied: PLAN.copyable,
+          copied_as_new: [],
+          already_present: [],
+          newer: [],
+          failed: [],
+        };
       }
       return settings?.(command, args);
     });
@@ -365,19 +531,42 @@ describe("Settings: copying careers from the stable build", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "stableSaveCopy.copy" }));
 
     expect(await screen.findByRole("dialog", { name: "stableSaveCopy.doneTitle" })).toBeVisible();
-    expect(invokeMock).toHaveBeenCalledWith("copy_stable_saves");
+    expect(invokeMock).toHaveBeenCalledWith("copy_other_channel_saves");
   });
 
   /**
-   * Given the stable build, whose backend has no plan for Settings
+   * Given the stable build, and a nightly that has saves of its own
+   * When Settings opens and the player reviews the copy
+   * Then the entry and its dialog name the nightly build as where the careers come from.
+   */
+  it("offers the nightly's careers from Settings on the stable build", async () => {
+    const settings = invokeMock.getMockImplementation();
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "channel_save_copy_plan") return { from: "nightly", plan: PLAN };
+      return settings?.(command, args);
+    });
+    renderSettings();
+
+    expect(await screen.findByText("nightlySaveCopy.settingLabel")).toBeVisible();
+    expect(screen.queryByText("stableSaveCopy.settingLabel")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "stableSaveCopy.settingAction" }));
+    expect(
+      await screen.findByRole("dialog", { name: "nightlySaveCopy.settingsTitle" }),
+    ).toHaveTextContent("nightlySaveCopy.settingsBody");
+  });
+
+  /**
+   * Given a build whose backend has no plan for Settings: the stable build before any nightly
+   * has run on this machine
    * When Settings opens
    * Then there is no entry to copy careers.
    */
-  it("has no copy entry on the stable build", async () => {
+  it("has no copy entry when there is no other build to copy from", async () => {
     renderSettings();
 
-    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("stable_save_copy_plan"));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("channel_save_copy_plan"));
     expect(screen.queryByText("stableSaveCopy.settingLabel")).toBeNull();
+    expect(screen.queryByText("nightlySaveCopy.settingLabel")).toBeNull();
   });
 });
 

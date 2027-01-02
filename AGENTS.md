@@ -86,9 +86,11 @@ frontend files 500).
 
 ### Layering and dependency direction
 - Rust crate graph, all dependency kinds: `engine: []`, `domain: []`, `ofm_core: [domain, engine]`,
-  `db: [domain, ofm_core]`, `ofm-cli: [ofm_core]`, `sim-bench: [engine]`, root app composes all.
-  New workspace member must be classified. test for leaf isolation today
-  (`src-tauri/tests/architecture.rs`); review for the full matrix until PR 4
+  `db: [domain, ofm_core]`, `ofm-cli: [ofm_core]`, `sim-bench: [engine]`, `mcp-results: []`,
+  `season-harness: [domain, ofm_core]`, `mcp-e2e: [mcp-results, db, domain, ofm_core]`,
+  root app: `[domain, engine, ofm_core, db, mcp-results]`. New workspace member must be classified.
+  test for leaf isolation today (`src-tauri/tests/architecture.rs`); review for the full matrix until
+  PR 4
 - `engine` types (`TeamData`, `PlayerData`, `TacticsConfig`) are constructed only under
   `ofm_core/src/turn/`, except for synthetic inputs in `src-tauri/crates/sim-bench/src/builder.rs`
   and `src-tauri/src/commands/sim_lab.rs` until the engine overhaul removes the old instant engine.
@@ -110,7 +112,7 @@ frontend files 500).
   An invariant that cannot be a `Result` gets `#[expect(.., reason)]` naming it. review until PR 9
   (`clippy::unwrap_used`, `expect_used`, `panic`, `allow-*-in-tests = true`)
 - No empty `catch {}` or ignored `Result`; validate before mutating live state; use
-  `mutate_active_game` for atomic writes; never hold a lock across `await`. review until PR 6 (Biome
+  `mutate_active_game_for` for atomic writes; never hold a lock across `await`. review until PR 6 (Biome
   `noEmptyBlockStatements`) + review
 - Comments explain why (invariant, unit, compatibility, removal condition), never narrate. No
   commented-out code. review

@@ -11,4 +11,9 @@ by_season: Array<CareerLine>,
 /**
  * Newest first by the last season at the club, the latest stint first among clubs that tie.
  */
-by_club: Array<CareerClubTotals>, totals: CareerTotals, };
+by_club: Array<CareerClubTotals>, totals: CareerTotals, 
+/**
+ * Whether he was playing before the first season the world has on record. His rows then start in
+ * the middle of his career, and the screen says so.
+ */
+earlier_seasons_unrecorded: boolean, };

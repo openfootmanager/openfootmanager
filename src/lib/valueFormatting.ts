@@ -1,6 +1,5 @@
 import i18n from "i18next";
 import { useSettingsStore, type AppSettings } from "../store/settingsStore";
-import { useGameStore } from "../store/gameStore";
 
 function getFormattingSettings(): {
   currency: ReturnType<typeof useSettingsStore.getState>["currency"];
@@ -13,21 +12,12 @@ function getFormattingSettings(): {
   };
 }
 
-/** Rounds the magnitude and reapplies the sign, so 25 and -25 convert to the same size. */
-function convertCurrencyValue(value: number, exchangeRate?: number): number {
-  const resolvedExchangeRate = exchangeRate ?? getFormattingSettings().currency.exchange_rate;
-  return Math.sign(value) * Math.round(Math.abs(value) * resolvedExchangeRate);
-}
-
 /**
- * Age as of the current in-game date (falls back to the real-world date when
- * no game is loaded). Previously hardcoded to `2026 - birth year`, which froze
- * every displayed age at the starting season as the game clock advanced.
+ * An age as the screens show and sort it. The backend works it out; where the date of birth could
+ * not be read this is NaN, which a sort leaves in place instead of ranking it first or last.
  */
-export function calcAge(dob: string): number {
-  const gameDate = useGameStore.getState().gameState?.clock?.current_date;
-  const asOfDate = gameDate ?? localDateIso();
-  return calcAgeOnDate(dob, asOfDate);
+export function shownAge(person: { age?: number | null }): number {
+  return person.age ?? Number.NaN;
 }
 
 /** The player's own calendar day as YYYY-MM-DD; `toISOString` is the UTC day, which near midnight is another one. */
@@ -36,49 +26,18 @@ export function localDateIso(now: Date = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-export function calcAgeOnDate(dob: string, asOfDate: string): number {
-  const birthDate = new Date(dob);
-  const currentDate = new Date(asOfDate);
-
-  if (Number.isNaN(birthDate.getTime())) {
-    // Naive year difference, mirroring the old fallback behavior
-    // (NaN in, NaN out) without re-entering calcAge.
-    return new Date().getUTCFullYear() - birthDate.getUTCFullYear();
-  }
-  if (Number.isNaN(currentDate.getTime())) {
-    // Valid DOB but unusable reference date: keep the birthday-aware
-    // logic, anchored to the real-world date.
-    return calcAgeOnDate(dob, new Date().toISOString().slice(0, 10));
-  }
-
-  let age = currentDate.getUTCFullYear() - birthDate.getUTCFullYear();
-  const birthMonth = birthDate.getUTCMonth();
-  const birthDay = birthDate.getUTCDate();
-
-  if (
-    currentDate.getUTCMonth() < birthMonth ||
-    (currentDate.getUTCMonth() === birthMonth && currentDate.getUTCDate() < birthDay)
-  ) {
-    age -= 1;
-  }
-
-  return age;
-}
-
 /**
- * Presentation only: the amount is converted by the app's own exchange rate (the game keeps one
- * display currency, chosen in settings), and Intl then places the symbol, groups the digits and
- * picks the compact units the way the player's language does.
+ * Intl places the symbol, groups the digits and picks the compact units the way the player's
+ * language does. The amount is already in the display currency; `presentMoney` converts first.
  */
-function presentMoney(
-  value: number,
+function formatInDisplayCurrency(
+  displayAmount: number,
   options: Pick<
     Intl.NumberFormatOptions,
     "notation" | "maximumFractionDigits" | "maximumSignificantDigits"
   >,
 ): string {
   const { currency, language } = getFormattingSettings();
-  const converted = convertCurrencyValue(value, currency.exchange_rate);
 
   return new Intl.NumberFormat(language, {
     style: "currency",
@@ -86,9 +45,108 @@ function presentMoney(
     currencyDisplay: "narrowSymbol",
     minimumFractionDigits: 0,
     ...options,
-  }).format(converted === 0 ? 0 : converted);
+  }).format(displayAmount === 0 ? 0 : displayAmount);
 }
 
+/**
+ * The amount in the player's chosen currency that a stored base-currency amount is worth. This is
+ * the one place a stored amount becomes a shown one; every formatter and every money input goes
+ * through it.
+ */
+export function baseMoneyToDisplay(baseAmount: number): number {
+  const { currency } = getFormattingSettings();
+  return Math.sign(baseAmount) * Math.round(Math.abs(baseAmount) * currency.exchange_rate);
+}
+
+/**
+ * The stored base-currency amount a figure in the player's chosen currency stands for. A money
+ * input shows the chosen currency, so what the player types has to come back through here before
+ * the backend sees it (#1489).
+ */
+export function displayMoneyToBase(displayAmount: number): number {
+  const { currency } = getFormattingSettings();
+  const rate = currency.exchange_rate;
+  if (!Number.isFinite(rate) || rate <= 0) {
+    return displayAmount;
+  }
+  return Math.sign(displayAmount) * Math.round(Math.abs(displayAmount) / rate);
+}
+
+/** An amount already in the chosen currency (typed into an input), shown exactly and unconverted. */
+export function formatDisplayMoney(displayAmount: number): string {
+  return formatInDisplayCurrency(displayAmount, { maximumFractionDigits: 0 });
+}
+
+/**
+ * A money input's prefilled text and the stored amount it came from. Rounding a stored amount into
+ * the display currency and back can land one unit away, so an input the manager has not touched
+ * sends the stored amount itself rather than the round trip.
+ */
+export interface PrefilledMoney {
+  text: string;
+  baseAmount: number;
+}
+
+/** The text a money input opens with, and the stored amount that text stands for. */
+export function prefillMoney(
+  baseAmount: number,
+  format: (displayAmount: number) => string,
+): PrefilledMoney {
+  return { text: format(baseMoneyToDisplay(baseAmount)), baseAmount };
+}
+
+/** The stored amount an input stands for: the prefill's own when the text is untouched. */
+export function baseAmountForInput(
+  text: string,
+  prefilled: PrefilledMoney | null,
+  parse: (text: string) => number | null,
+): number | null {
+  const typed = parse(text);
+  if (typed === null) {
+    return null;
+  }
+  if (prefilled !== null && prefilled.text === text) {
+    return prefilled.baseAmount;
+  }
+  return displayMoneyToBase(typed);
+}
+
+/** The symbol the chosen currency is written with in the player's language, for an input label. */
+export function displayCurrencySymbol(): string {
+  const { currency, language } = getFormattingSettings();
+  const part = new Intl.NumberFormat(language, {
+    style: "currency",
+    currency: currency.code,
+    currencyDisplay: "narrowSymbol",
+  })
+    .formatToParts(0)
+    .find((candidate) => candidate.type === "currency");
+  return part?.value ?? currency.code;
+}
+
+/** A display amount as a whole-number money input value. */
+export function formatWholeMoneyInput(displayAmount: number): string {
+  return String(Math.round(displayAmount));
+}
+
+/** A whole-number money input's text as a display amount, or null when it is no amount. */
+export function parseWholeMoneyInput(text: string): number | null {
+  if (text.trim() === "") {
+    return null;
+  }
+  const amount = Number(text);
+  return Number.isFinite(amount) ? amount : null;
+}
+
+function presentMoney(
+  value: number,
+  options: Pick<
+    Intl.NumberFormatOptions,
+    "notation" | "maximumFractionDigits" | "maximumSignificantDigits"
+  >,
+): string {
+  return formatInDisplayCurrency(baseMoneyToDisplay(value), options);
+}
 export function formatExactMoney(value: number): string {
   return presentMoney(value, { maximumFractionDigits: 0 });
 }
@@ -116,13 +174,34 @@ function compactFractionDigits(amount: number, language: string): number {
 }
 
 export function formatVal(value: number): string {
-  const { currency, language } = getFormattingSettings();
-  const converted = Math.abs(convertCurrencyValue(value, currency.exchange_rate));
+  const { language } = getFormattingSettings();
+  const converted = Math.abs(baseMoneyToDisplay(value));
 
   return presentMoney(value, {
     notation: "compact",
     maximumFractionDigits: compactFractionDigits(converted, language),
   });
+}
+
+/** A figure the club may see, or the range it falls in when `upTo` names the top of one. */
+export function formatFigureOrRange(
+  figure: number,
+  upTo: number | null | undefined,
+  format: (figure: number) => string,
+): string {
+  return upTo == null || upTo === figure ? format(figure) : `${format(figure)}–${format(upTo)}`;
+}
+
+/**
+ * A player's market value as the club may see it: the figure, or the range it falls in when the
+ * club does not know him (`upTo`, the wire's `market_value_to`).
+ */
+export function formatMarketValue(
+  value: number,
+  upTo: number | null | undefined,
+  format: (amount: number) => string = formatVal,
+): string {
+  return formatFigureOrRange(value, upTo, format);
 }
 
 /**
@@ -137,8 +216,7 @@ export function formatPreciseCompact(
   value: number,
   whenLossy: "exact" | "round" = "exact",
 ): string {
-  const { currency } = getFormattingSettings();
-  const converted = convertCurrencyValue(value, currency.exchange_rate);
+  const converted = baseMoneyToDisplay(value);
   const compactSaysItAll = Number(converted.toPrecision(3)) === converted;
 
   return compactSaysItAll || whenLossy === "round"
@@ -168,4 +246,12 @@ export function formatWeeklyWage(weeklyWage: number, precision: MoneyPrecision =
   return formatWeeklyAmount(
     precision === "exact" ? formatExactMoney(weeklyWage) : formatVal(weeklyWage),
   );
+}
+
+/** A weekly wage the club can tell exactly, or the range it falls in, with the unit once. */
+export function formatWeeklyWageOrRange(
+  weeklyWage: number,
+  upTo: number | null | undefined,
+): string {
+  return formatWeeklyAmount(formatFigureOrRange(weeklyWage, upTo, formatExactMoney));
 }

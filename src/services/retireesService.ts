@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { HallOfFameLegendData, PastChampionData, PlayerData } from "../store/types";
+import type { HallOfFameLegendData, PastChampionData, GamePlayerData } from "../store/types";
 
 export async function fetchHallOfFameLegends(): Promise<HallOfFameLegendData[]> {
   return invoke<HallOfFameLegendData[]>("get_hall_of_fame_legends");
@@ -10,6 +10,6 @@ export async function fetchHallOfFameChampions(): Promise<PastChampionData[]> {
   return invoke<PastChampionData[]>("get_hall_of_fame_champions");
 }
 
-export async function fetchRetiredPlayer(playerId: string): Promise<PlayerData> {
-  return invoke<PlayerData>("get_retired_player", { playerId });
+export async function fetchRetiredPlayer(playerId: string): Promise<GamePlayerData> {
+  return invoke<GamePlayerData>("get_retired_player", { playerId });
 }

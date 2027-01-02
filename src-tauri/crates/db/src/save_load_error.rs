@@ -18,6 +18,23 @@ pub enum SaveLoadError {
     /// the first table or column that disagrees, for the log; the player sees
     /// only the generic message.
     IncompatibleLayout { first_difference: String },
+    /// The disk is too full to bring the save up to this build's format. The file is as it was.
+    DiskFull,
+    /// [`Self::DiskFull`], once a copy of the save as it was had been kept.
+    DiskFullCopyKept,
+    /// The save could not be brought up to this build's format. The file is as it was, and a copy of
+    /// it was kept first (#1704).
+    UpgradeFailedCopyKept,
+    /// The save opened and then could not be read or saved again on its way to this build's format:
+    /// it is damaged, or the disk filled up. Its tables can be upgraded by then, or nothing written
+    /// yet. A copy of it as it was had been kept.
+    NotLoadedAfterUpgrade,
+    /// There is no room to keep a copy of the save, so it was not upgraded (#1704).
+    NoRoomForCopy { megabytes: u64 },
+    /// No copy of the save could be kept, so it was not upgraded.
+    CopyNotKept,
+    /// Another window or program is writing the save, so it was neither copied nor upgraded.
+    InUse,
     /// The database opens, but required game data is missing or unreadable.
     MissingData,
     /// The save's embedded world / mod definition is invalid.
@@ -41,6 +58,19 @@ impl SaveLoadError {
             SaveLoadError::IncompatibleLayout { .. } => {
                 "be.error.saveLoad.incompatibleLayout".to_string()
             }
+            SaveLoadError::DiskFull => "be.error.saveLoad.diskFull".to_string(),
+            SaveLoadError::DiskFullCopyKept => "be.error.saveLoad.diskFullCopyKept".to_string(),
+            SaveLoadError::UpgradeFailedCopyKept => {
+                "be.error.saveLoad.upgradeFailedCopyKept".to_string()
+            }
+            SaveLoadError::NotLoadedAfterUpgrade => {
+                "be.error.saveLoad.notLoadedAfterUpgrade".to_string()
+            }
+            SaveLoadError::NoRoomForCopy { megabytes } => {
+                format!("be.error.saveLoad.noRoomForCopy?megabytes={megabytes}")
+            }
+            SaveLoadError::CopyNotKept => "be.error.saveLoad.copyNotKept".to_string(),
+            SaveLoadError::InUse => "be.error.saveLoad.inUse".to_string(),
             SaveLoadError::MissingData => "be.error.saveLoad.missingData".to_string(),
             SaveLoadError::InvalidWorld => "be.error.saveLoad.invalidWorld".to_string(),
             SaveLoadError::Unknown => "be.error.saveLoad.unknown".to_string(),
@@ -78,6 +108,13 @@ mod tests {
                 first_difference: "teams.reputation".to_string(),
             }
             .i18n_key(),
+            SaveLoadError::DiskFull.i18n_key(),
+            SaveLoadError::DiskFullCopyKept.i18n_key(),
+            SaveLoadError::UpgradeFailedCopyKept.i18n_key(),
+            SaveLoadError::NotLoadedAfterUpgrade.i18n_key(),
+            SaveLoadError::NoRoomForCopy { megabytes: 566 }.i18n_key(),
+            SaveLoadError::CopyNotKept.i18n_key(),
+            SaveLoadError::InUse.i18n_key(),
             SaveLoadError::MissingData.i18n_key(),
             SaveLoadError::InvalidWorld.i18n_key(),
             SaveLoadError::Unknown.i18n_key(),

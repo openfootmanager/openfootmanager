@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 interface AssetImageProps {
   src: string | null;
@@ -8,13 +8,12 @@ interface AssetImageProps {
 }
 
 export default function AssetImage({ src, alt, className = "", fallback }: AssetImageProps) {
-  const [failed, setFailed] = useState(false);
+  // The source that failed, not a boolean: a boolean needs an effect to clear it when the source
+  // changes, and an error that lands before that effect would be undone when it ran. Comparing
+  // sources means a new one is tried and the same one stays failed, whatever the timing.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
-  useEffect(() => {
-    setFailed(false);
-  }, [src]);
-
-  if (!src || failed) {
+  if (!src || failedSrc === src) {
     return <>{fallback}</>;
   }
 
@@ -25,7 +24,7 @@ export default function AssetImage({ src, alt, className = "", fallback }: Asset
       className={className}
       loading="lazy"
       referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
+      onError={() => setFailedSrc(src)}
     />
   );
 }

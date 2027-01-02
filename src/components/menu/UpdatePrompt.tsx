@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { Download } from "lucide-react";
 
+import { useOpenDownloadPage } from "../../hooks/useOpenDownloadPage";
 import { logError } from "../../lib/logger";
 import { checkForUpdate, dismissUpdate, installUpdate } from "../../services/updateService";
 import type { UpdateOffer } from "../../store/generated/UpdateOffer";
@@ -75,13 +75,9 @@ function UpdateDialog({ offer, onClose }: { offer: UpdateOffer; onClose: () => v
   );
   const installing = step.kind === "installing";
   // The browser would not open the download page: the player is given its address instead.
-  const [pageUnopened, setPageUnopened] = useState(false);
-  const openDownloadPage = () => {
-    openUrl(offer.download_page).catch((error: unknown) => {
-      logError(`[updater] could not open the download page: ${String(error)}`);
-      setPageUnopened(true);
-    });
-  };
+  const { open: openDownloadPage, unopened: pageUnopened } = useOpenDownloadPage(
+    offer.download_page,
+  );
   // Each "Install" or "Try again" is one attempt, and starts one install, even when a development
   // build's strict mode runs effects twice.
   const [attempt, setAttempt] = useState(0);
@@ -129,7 +125,7 @@ function UpdateDialog({ offer, onClose }: { offer: UpdateOffer; onClose: () => v
           id={titleId}
           ref={headingRef}
           tabIndex={-1}
-          className="font-heading text-title font-bold uppercase tracking-label text-fg focus:outline-none"
+          className="font-heading text-title font-bold uppercase tracking-label text-fg focus:outline-hidden"
         >
           {title}
         </h2>
@@ -210,7 +206,7 @@ function ReleaseNotes({ notes, titleId }: { notes: string; titleId: string }) {
       aria-labelledby={`${titleId} ${headingId}`}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area must be reachable to be scrolled by keyboard.
       tabIndex={0}
-      className="mt-4 min-h-0 flex-1 overflow-y-auto rounded-lg bg-sunken p-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+      className="mt-4 min-h-0 flex-1 overflow-y-auto rounded-lg bg-sunken p-3 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
     >
       <h3 id={headingId} className="text-caption font-semibold text-fg-muted">
         {t("updatePrompt.notesHeading")}

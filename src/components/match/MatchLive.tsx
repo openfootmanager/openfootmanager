@@ -1,13 +1,19 @@
-import { useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { GameStateData } from "../../store/gameStore";
 import type { MatchSnapshot, MatchEvent } from "./types";
+import { AbandonedMatchNotice } from "./AbandonedMatchNotice";
+import { abandonmentOf } from "./abandonment";
 import { makeTeamFallback } from "./helpers";
+import { IncidentPrompt } from "./IncidentPrompt";
 import { useSettingsStore } from "../../store/settingsStore";
 import MatchScreenLayout from "./MatchScreenLayout";
-import { SubPanel } from "./SubPanel";
+import { LiveSubstitutionsDialog } from "./substitutions/LiveSubstitutionsDialog";
+import type { OpensOn } from "./substitutions/SubstitutionsDialog";
 import { useMatchPace } from "./useMatchPace";
 import type { MatchPace } from "./MatchSpeedControl";
 import { useCommentaryFollowing } from "./useCommentaryFollowing";
+import { useIncidents } from "./useIncidents";
+import { useJerseyNumbers } from "./useJerseyNumbers";
 import { useMatchCommands } from "./useMatchCommands";
 import { MatchScoreboard } from "./MatchScoreboard";
 import { MatchSidebar } from "./MatchSidebar";
@@ -60,14 +66,26 @@ export default function MatchLive({
     backToLive,
     onScroll: onMatchPanelScroll,
   } = useCommentaryFollowing(activePanel, importantEvents.length);
+  const incidents = useIncidents({
+    snapshot,
+    side: isSpectator ? null : userSide,
+    onSnapshotUpdate,
+    // Full time asks for the finish, which is refused too, and that leaves for the dashboard.
+    onMatchGone: onFullTime,
+  });
   const {
     showSubPanel,
     setShowSubPanel,
-    handleSubstitutions,
     handleFormationChange,
-    handleRoleChange,
     handlePlayStyleChange,
-  } = useMatchCommands({ userSide, isSpectator, onSnapshotUpdate });
+    shapeFailure,
+    formationPending,
+  } = useMatchCommands({ userSide, isSpectator, onSnapshotUpdate: incidents.takeChange });
+  const [subsOpenOn, setSubsOpenOn] = useState<OpensOn>();
+  const openSubs = (opensOn?: OpensOn) => {
+    setSubsOpenOn(opensOn);
+    setShowSubPanel(true);
+  };
 
   const homeFullTeam = gameState.teams.find((t) => t.id === snapshot.home_team.id);
   const awayFullTeam = gameState.teams.find((t) => t.id === snapshot.away_team.id);
@@ -76,18 +94,18 @@ export default function MatchLive({
   const homeTeamColor = homeFullTeam?.colors?.primary || "#10b981";
   const awayTeamColor = awayFullTeam?.colors?.primary || "#6366f1";
 
-  const playerJerseyMap = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const p of gameState.players) {
-      if (p.jersey_number != null) m.set(p.id, p.jersey_number);
-    }
-    return m;
-  }, [gameState.players]);
+  const playerJerseyMap = useJerseyNumbers(gameState.players);
 
   const isFinished = snapshot.phase === "Finished";
-  // The engine refuses substitutions from the final whistle of extra time on (#1043), so the control
-  // closes with it rather than opening a panel whose every change comes back refused.
-  const subsClosed = snapshot.phase === "ExtraTimeEnd" || snapshot.phase === "PenaltyShootout";
+  const abandonment = isFinished ? abandonmentOf(snapshot.events) : null;
+  // The engine refuses substitutions from the final whistle of extra time on (#1043) and once the
+  // match is over, so the control closes with it rather than opening a panel whose every change
+  // comes back refused. One that is already open closes too: it would hold up the hand-over.
+  const subsClosed =
+    isFinished || snapshot.phase === "ExtraTimeEnd" || snapshot.phase === "PenaltyShootout";
+
+  const subsOpen = showSubPanel && userSide !== null && !subsClosed;
+  const held = subsOpen || incidents.pending !== null;
 
   const { stepMatch, transitioning } = useMatchStepping({
     isRunning,
@@ -95,14 +113,29 @@ export default function MatchLive({
     currentMinute: snapshot.current_minute,
     phase: snapshot.phase,
     isFinished,
-    showSubPanel,
+    held,
     pause,
     onSnapshotUpdate,
+    onIncidents: incidents.report,
     onImportantEvent,
     onHalfTime,
     onFullTime,
     onPenaltyShootout,
   });
+
+  // A dialog gives the focus back to what opened it. One that the match itself opened, or that
+  // another dialog did, has nothing to give it back to, so the next thing to press takes it: the
+  // way on from an abandoned match, or else the speed control.
+  const pauseRef = useRef<HTMLButtonElement>(null);
+  const continueRef = useRef<HTMLButtonElement>(null);
+  const wasHeld = useRef(held);
+  useEffect(() => {
+    const released = wasHeld.current && !held;
+    wasHeld.current = held;
+    if (released && document.activeElement === document.body) {
+      (continueRef.current ?? pauseRef.current)?.focus();
+    }
+  }, [held]);
 
   return (
     <MatchScreenLayout
@@ -120,6 +153,17 @@ export default function MatchLive({
         />
       }
     >
+      {abandonment && (
+        <div className="shrink-0 p-4">
+          <AbandonedMatchNotice
+            abandonment={abandonment}
+            homeName={snapshot.home_team.name}
+            awayName={snapshot.away_team.name}
+            onContinue={onFullTime}
+            continueRef={continueRef}
+          />
+        </div>
+      )}
       <div className="min-h-0 flex-1 flex overflow-hidden">
         <MatchLivePanels
           activePanel={activePanel}
@@ -143,25 +187,40 @@ export default function MatchLive({
           isRunning={isRunning}
           transitioning={transitioning}
           isFinished={isFinished}
-          showSubPanel={showSubPanel}
+          held={held}
           subsClosed={subsClosed}
+          pauseRef={pauseRef}
           onTogglePause={togglePause}
           onSelectPace={selectPace}
           onStep={() => stepMatch(1)}
-          onToggleSubPanel={() => setShowSubPanel(!showSubPanel)}
+          onToggleSubPanel={() => (subsOpen ? setShowSubPanel(false) : openSubs())}
           onFormationChange={handleFormationChange}
           onPlayStyleChange={handlePlayStyleChange}
+          shapeFailure={shapeFailure}
         />
       </div>
 
-      {showSubPanel && userSide && !subsClosed && (
-        <SubPanel
+      {incidents.pending && !subsOpen && (
+        <IncidentPrompt
+          incident={incidents.pending}
+          subsClosed={subsClosed}
+          numberOf={(playerId) => playerJerseyMap.get(playerId)}
+          onOpenSubstitutions={openSubs}
+          onPutInGoal={incidents.putInGoal}
+          onPlayOn={incidents.playOn}
+        />
+      )}
+      {subsOpen && userSide && (
+        <LiveSubstitutionsDialog
           snapshot={snapshot}
           side={userSide}
-          onSubstitute={handleSubstitutions}
+          jerseyNumbers={playerJerseyMap}
+          onSnapshot={incidents.takeChange}
           onFormationChange={handleFormationChange}
           onPlayStyleChange={handlePlayStyleChange}
-          onChangeRole={handleRoleChange}
+          shapeFailure={shapeFailure}
+          formationPending={formationPending}
+          opensOn={subsOpenOn}
           onClose={() => setShowSubPanel(false)}
         />
       )}

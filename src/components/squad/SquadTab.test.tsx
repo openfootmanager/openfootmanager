@@ -25,6 +25,8 @@ vi.mock("../../hooks/useContractWarningStages", async () => {
   return contractRiskLevelsModule();
 });
 
+vi.mock("../../hooks/useMoraleBands", () => ({ useMoraleBands: () => [] }));
+
 vi.mock("../../hooks/useRatingTiers", async () => {
   const { ratingTiersModule } = await import("./SquadTab.testMocks");
   return ratingTiersModule();
@@ -132,7 +134,11 @@ describe("SquadTab", () => {
       "ascending",
     );
     fireEvent.click(screen.getByRole("button", { name: "common.ovr" }));
-    expect(onSortStateChange).toHaveBeenCalledWith({ sortKey: "ovr", sortDir: "desc" });
+    expect(onSortStateChange).toHaveBeenCalledWith({
+      sortKey: "ovr",
+      sortDir: "desc",
+      before: [{ sortKey: "pos", sortDir: "asc" }],
+    });
   });
 
   /**
@@ -559,10 +565,12 @@ describe("SquadTab", () => {
   it("names each roster filter after its visible label", async () => {
     renderSquadTab(makeGameState());
 
-    // Each <label> has to be tied to its control, or a screen reader announces three unnamed
-    // fields and these queries find nothing.
-    expect(await screen.findByRole("textbox", { name: "common.search" })).toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "squad.pos" })).toBeInTheDocument();
+    // Each control has to be named, or a screen reader announces unnamed fields and these queries
+    // find nothing. Positions are the shared chips.
+    expect(
+      await screen.findByRole("textbox", { name: "players.searchPlaceholder" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "transfers.allPositions" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "common.status" })).toBeInTheDocument();
   });
 
@@ -578,7 +586,7 @@ describe("SquadTab", () => {
     });
     expect(headerBefore).toHaveTextContent("squad.jerseyNumber");
 
-    fireEvent.change(screen.getByRole("textbox", { name: "common.search" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "players.searchPlaceholder" }), {
       target: { value: "z" },
     });
 

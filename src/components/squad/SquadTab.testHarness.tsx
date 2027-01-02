@@ -34,6 +34,10 @@ export function renderSquadTab(
   // test's business.
   mockedInvoke.mockImplementation(async (command: string) => {
     if (command === "get_squad") return gameState.players.filter((p) => p.team_id === "team1");
+    if (command === "get_players_page") {
+      const own = gameState.players.filter((p) => p.team_id === "team1");
+      return { items: own.map((p) => ({ id: p.id })), total: own.length };
+    }
     return command === "get_tactics_lineup" ? opts.lineup : undefined;
   });
 

@@ -7,7 +7,7 @@ use super::dto::{
 };
 use super::shared::{
     calculate_average, calculate_pass_accuracy, competition_label, ensure_team_exists,
-    opponent_name,
+    latest_matches, opponent_name,
 };
 
 #[derive(Debug, Clone, Default)]
@@ -25,11 +25,9 @@ struct TeamAggregate {
     fouls_committed: u32,
 }
 
-fn aggregate_team_history(records: &[TeamMatchStatsRecord]) -> Option<TeamAggregate> {
-    if records.is_empty() {
-        return None;
-    }
-
+fn aggregate_team_history<'a>(
+    records: impl Iterator<Item = TeamMatchStatsRecord<&'a str>>,
+) -> Option<TeamAggregate> {
     let mut aggregate = TeamAggregate::default();
     for record in records {
         aggregate.matches_played += 1;
@@ -45,7 +43,7 @@ fn aggregate_team_history(records: &[TeamMatchStatsRecord]) -> Option<TeamAggreg
         aggregate.fouls_committed += record.fouls_committed as u32;
     }
 
-    Some(aggregate)
+    (aggregate.matches_played > 0).then_some(aggregate)
 }
 
 fn build_team_overview(aggregate: &TeamAggregate) -> TeamStatsOverviewDto {
@@ -113,18 +111,10 @@ pub fn get_team_stats_overview_internal(
 ) -> Result<Option<TeamStatsOverviewDto>, String> {
     ensure_team_exists(state, team_id)?;
 
-    let Some(records) = state.get_stats_state(|stats| {
-        stats
-            .team_matches
-            .iter()
-            .filter(|record| record.team_id == team_id)
-            .cloned()
-            .collect::<Vec<_>>()
-    }) else {
-        return Ok(None);
-    };
-
-    Ok(aggregate_team_history(&records).map(|aggregate| build_team_overview(&aggregate)))
+    let aggregate = state
+        .get_stats_state(|stats| aggregate_team_history(stats.matches_for_team(team_id)))
+        .flatten();
+    Ok(aggregate.as_ref().map(build_team_overview))
 }
 
 pub fn get_team_match_history_internal(
@@ -134,29 +124,16 @@ pub fn get_team_match_history_internal(
 ) -> Result<Vec<TeamMatchHistoryEntryDto>, String> {
     ensure_team_exists(state, team_id)?;
 
-    let Some(mut history) = state.get_stats_state(|stats| {
-        stats
-            .team_matches
-            .iter()
-            .filter(|record| record.team_id == team_id)
-            .cloned()
+    let Some(history) = state.get_stats_state(|stats| {
+        latest_matches(stats.matches_for_team(team_id), limit, |row| row.facts())
+            .map(|record| record.into_owned())
             .collect::<Vec<_>>()
     }) else {
         return Ok(Vec::new());
     };
 
-    history.sort_by(|left, right| {
-        right
-            .date
-            .cmp(&left.date)
-            .then(right.matchday.cmp(&left.matchday))
-            .then(right.fixture_id.cmp(&left.fixture_id))
-    });
-
-    let limit = limit.unwrap_or(5);
     Ok(history
         .into_iter()
-        .take(limit)
         .map(|record| to_team_history_dto(state, &record))
         .collect())
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  collectBlankKeys,
   collectMissingKeys,
   collectOrphanKeys,
   collectUntranslatedKeys,
@@ -29,6 +30,25 @@ describe("supported languages", () => {
 });
 
 describe("locale coverage", () => {
+  /** Given each language, when resolving current morale, then exactly five distinct words exist. */
+  it.each(Object.entries(LOCALE_FILES))("has five morale levels in %s", (_code, locale) => {
+    const levels = (locale.tactics as Record<string, Record<string, string>>).moraleLevels;
+    expect(Object.keys(levels).sort()).toEqual(["good", "okay", "poor", "veryGood", "veryPoor"]);
+    expect(new Set(Object.values(levels).map((word) => word.trim())).size).toBe(5);
+  });
+
+  /** Given an old report, when read in each language, then every stored mood still resolves. */
+  it.each(Object.entries(LOCALE_FILES))("keeps saved mood words in %s", (_code, locale) => {
+    const moods = (locale.common as Record<string, Record<string, string>>).moods;
+    for (const key of ["excellent", "good", "mixed", "poor"])
+      expect(moods[key].trim()).not.toBe("");
+  });
+
+  /** Given each language, English included, when its texts are read, then none is empty or only spaces. */
+  it.each(Object.entries(LOCALE_FILES))("has no blank text in %s", (_code, locale) => {
+    expect(collectBlankKeys(locale)).toEqual([]);
+  });
+
   it("keeps every supported locale aligned with English translation keys", () => {
     const missingKeysByLocale = Object.entries(LOCALES).reduce<Record<string, string[]>>(
       (accumulator, [localeCode, translations]) => {

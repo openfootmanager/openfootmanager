@@ -2,7 +2,9 @@ import { ChevronDown, ChevronUp } from "lucide-react";
 import { Fragment, type MouseEvent, type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { SortDirection } from "../../lib/sortRows";
+import { CONTRAST_ROW } from "./contrast";
 import { isOnControl } from "./clickTarget";
+import { INSET_FOCUS_RING } from "./focusRing";
 
 export type { SortDirection };
 
@@ -27,9 +29,10 @@ export interface DataTableColumn<Row> {
   primary?: boolean;
   /**
    * Folded away in a narrow table (under 48rem), and shown in the row's details instead. Never on
-   * the first column, which carries the row's accent: there it is ignored.
+   * the first column, which carries the row's accent: there it is ignored. `always` folds it at any
+   * width, for a screen that works out itself which of its columns fit.
    */
-  drawer?: boolean;
+  drawer?: boolean | "always";
   /**
    * The cell's text wraps onto further lines and is never cut off or truncated (a club's name); the
    * row then grows past the row height. Every other cell stays on one line.
@@ -85,17 +88,24 @@ interface DataTableProps<Row> {
 }
 
 /** The cell's and the header's own controls are inset-ringed: the table scrolls inside a box. */
-const CONTROL_FOCUS =
-  "rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus";
+const CONTROL_FOCUS = `rounded ${INSET_FOCUS_RING}`;
 
 /** Hidden under the narrow breakpoint (the drawer column) and above it (the drawer itself). */
 const FOLDED = "@max-3xl:hidden";
 const UNFOLDED_ONLY = "@3xl:hidden";
 
+/** The classes of a cell that folds away, and of what stands for it in the row's details. */
+const foldedCellClass = (drawer: boolean | "always" | undefined) =>
+  drawer === "always" ? "hidden" : drawer ? FOLDED : "";
+const inDetailsClass = (drawer: boolean | "always" | undefined) =>
+  drawer === "always" ? "" : UNFOLDED_ONLY;
+
 /** Every first cell has the accent's width, transparent unless accented, so names line up. */
 const ACCENT_EDGE = "border-l-3";
+// Move the missing edge into padding so that every column still lines up.
+const IDLE_PADDING = "forced-colors:first:pl-[calc(var(--spacing)*3.5+3px)]";
 const ACCENT: Record<RowAccent | "none", string> = {
-  none: "border-l-transparent",
+  none: `border-l-transparent forced-colors:border-l-0 ${IDLE_PADDING}`,
   // A row the user has chosen (a starter in the XI): the selected role, never "positive", which
   // is a good outcome. Text-strength, 5.5:1 on a panel, so the 3px edge reads.
   selected: "border-l-selected",
@@ -165,7 +175,7 @@ function SortableHeader({
       numeric={column.numeric}
       direction={direction}
       onSort={() => onSortChange(column.key)}
-      className={`h-8 px-2 ${first ? "pl-3.5" : ""}`}
+      className={`h-8 px-2 ${first ? `pl-3.5 ${IDLE_PADDING}` : ""}`}
     />
   );
 }
@@ -252,16 +262,17 @@ export function DataTable<Row>({
                   key={column.key}
                   scope="col"
                   aria-label={column.headerLabel}
+                  title={column.headerLabel}
                   aria-sort={
                     direction ? (direction === "asc" ? "ascending" : "descending") : undefined
                   }
-                  className={`h-8 whitespace-nowrap border-b border-line-strong bg-panel text-caption first:border-l-3 first:border-l-transparent ${
+                  className={`h-8 whitespace-nowrap border-b border-line-strong bg-panel text-caption first:border-l-3 first:border-l-transparent forced-colors:first:border-l-0 ${
                     scrollsItself ? "sticky top-0 z-10" : ""
-                  } ${sortableHere ? "" : "px-2 first:pl-3.5"} ${
+                  } ${sortableHere ? "" : `px-2 first:pl-3.5 ${IDLE_PADDING}`} ${
                     column.numeric ? "text-right" : "text-left"
-                  } ${direction ? "font-semibold text-fg" : "font-medium text-fg-subtle"} ${
-                    column.drawer ? FOLDED : ""
-                  }`}
+                  } ${direction ? "font-semibold text-fg" : "font-medium text-fg-subtle"} ${foldedCellClass(
+                    column.drawer,
+                  )}`}
                 >
                   {column.sortable && onSortChange ? (
                     <SortableHeader
@@ -379,6 +390,8 @@ function DataTableRow<Row>({
   rowTestId,
 }: DataTableRowProps<Row>) {
   const { t } = useTranslation();
+  // The details, and the button that opens them, are there at every width once a column always folds.
+  const detailsClass = inDetailsClass(folded.some(({ drawer }) => drawer === "always") && "always");
   return (
     <Fragment>
       {/* A pointer convenience only: the keyboard opens the row from the name's button. */}
@@ -400,14 +413,14 @@ function DataTableRow<Row>({
               }
             : undefined
         }
-        className={`hover:bg-hover ${onOpen ? "cursor-pointer" : ""}`}
+        className={`hover:bg-hover ${onOpen ? "cursor-pointer" : ""} ${accent === "selected" ? CONTRAST_ROW : ""}`}
       >
         {columns.map((column, index) => (
           <td
             key={column.key}
-            className={`${column.wrap ? wrappingCellClass : cellClass} ${column.numeric ? "text-right tabular-nums" : ""} ${
-              column.drawer ? FOLDED : ""
-            } ${index === 0 ? `${ACCENT_EDGE} ${ACCENT[accent ?? "none"]}` : ""}`}
+            className={`${column.wrap ? wrappingCellClass : cellClass} ${column.numeric ? "text-right tabular-nums" : ""} ${foldedCellClass(
+              column.drawer,
+            )} ${index === 0 ? `${ACCENT_EDGE} ${ACCENT[accent ?? "none"]}` : ""}`}
           >
             {column.key === nameColumnKey ? (
               <span className="inline-flex min-w-0 items-center gap-1">
@@ -432,7 +445,7 @@ function DataTableRow<Row>({
                     aria-controls={detailsId}
                     aria-label={t("common.detailsFor", { name })}
                     onClick={() => onToggleDetails()}
-                    className={`${UNFOLDED_ONLY} grid h-7 w-7 shrink-0 place-items-center text-fg-muted hover:bg-sunken hover:text-fg ${CONTROL_FOCUS}`}
+                    className={`${detailsClass} grid h-7 w-7 shrink-0 place-items-center text-fg-muted hover:bg-sunken hover:text-fg ${CONTROL_FOCUS}`}
                   >
                     <ChevronDown
                       aria-hidden="true"
@@ -461,11 +474,14 @@ function DataTableRow<Row>({
       </tr>
       {/* Rendered while closed too, hidden, so the toggle's aria-controls always resolves. */}
       {folded.length > 0 ? (
-        <tr id={detailsId} hidden={!detailsOpen} className={UNFOLDED_ONLY}>
+        <tr id={detailsId} hidden={!detailsOpen} className={detailsClass}>
           <td colSpan={span} className="border-b border-line bg-sunken px-3.5 py-2.5">
             <dl className="flex flex-wrap gap-x-7 gap-y-2 text-caption">
               {folded.map((column) => (
-                <div key={column.key} className="flex flex-col gap-1">
+                <div
+                  key={column.key}
+                  className={`flex flex-col gap-1 ${inDetailsClass(column.drawer)}`}
+                >
                   <dt className="text-fg-subtle">{column.headerLabel ?? column.header}</dt>
                   <dd>{column.cell(row)}</dd>
                 </div>

@@ -135,6 +135,18 @@ describe("useFetchedSquad", () => {
     expect(result.current[0]?.[0]?.condition_status).toEqual(tiring);
   });
 
+  // Given a player the backend says is young enough for the academy, when a game mutation
+  // returns him without that verdict, then it stays until the backend answers again.
+  it("keeps the academy age verdict through a mutation", async () => {
+    mockedGetSquad.mockResolvedValue([{ id: "p1", youth_age_eligible: true } as PlayerData]);
+    const { result } = renderHook(() => useFetchedSquad("team1", "2026-08-01", {}));
+    await waitFor(() => expect(result.current[0]?.[0]?.youth_age_eligible).toBe(true));
+
+    act(() => result.current[1]([{ id: "p1", training_focus: "Recovery" } as PlayerData]));
+
+    expect(result.current[0]?.[0]?.youth_age_eligible).toBe(true);
+  });
+
   // Given a cached called-up youth, when a Game mutation omits projection fields,
   // then he stays visible until the fresh backend response revokes his call-up.
   it("preserves call-up metadata until the backend refresh replaces it", async () => {

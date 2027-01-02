@@ -25,7 +25,7 @@ it yet: S4a, S5 and S6 wire it in. Layers, lowest first: friendly, league, domes
 | national_team_fixtures_are_ignored | A national-team fixture shares a date with a club match | Reconciled | Neither moves; nations never enter club occupancy |
 | a_postponed_match_may_land_after_the_last_round | The only free day lies after the league's last round | Reconciled | The match lands there |
 | a_final_round_match_that_clashes_moves_alone | A final round with one clash | Reconciled | The round is not moved as a block |
-| a_dormant_cup_draw_displaces_an_active_league_fixture | A cup tie of a dormant competition and an active league match clash | Reconciled | The league match moves |
+| an_unfollowed_cup_draw_displaces_a_followed_league_fixture | A cup tie of a competition nobody follows and a followed league match clash | Reconciled | The league match moves |
 | a_shadow_date_is_never_a_displacement_target | A knockout whose next round is undrawn | A league match must move | It never lands on a date the next round could claim for the clubs still in |
 | a_shadow_alone_never_moves_a_fixture | A league match on a date a cup draw could claim, with no firm clash | Reconciled | It stays |
 | an_eliminated_club_frees_its_shadow_dates | A cup semifinal; one league match of a survivor and one of an eliminated club must move | Reconciled | Only the survivor avoids the final's dates |

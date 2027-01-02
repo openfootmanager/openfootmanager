@@ -97,7 +97,7 @@ pub struct GroupState {
     pub standings: Vec<StandingEntry>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(default)]
 pub struct KnockoutRoundState {
     pub id: String,
@@ -140,7 +140,7 @@ pub enum BerthRule {
     PlayoffWinner { from: u32, to: u32 },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct League {
     pub id: String,
@@ -182,6 +182,10 @@ pub struct League {
     /// Durable authoring identity and edition provenance. Absent in legacy saves.
     #[serde(default)]
     pub calendar: Option<crate::competition_calendar::CalendarMetadata>,
+    /// The competition's badge, relative to the asset root: an authored package
+    /// logo, or `None` for a generated competition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
 }
 
 fn default_season_start_month() -> u8 {
@@ -216,6 +220,7 @@ impl Default for League {
             season_start_day: default_season_start_day(),
             name_key: None,
             calendar: None,
+            logo: None,
         }
     }
 }
@@ -241,7 +246,7 @@ pub struct TransferRumour {
     pub team_name: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Hash, Default, TS)]
 pub enum FixtureCompetition {
     #[default]
     League,
@@ -373,6 +378,8 @@ pub struct MatchResult {
     pub away_goals: u8,
     pub home_scorers: Vec<GoalEvent>,
     pub away_scorers: Vec<GoalEvent>,
+    /// The match's statistics and events. The game sent to a screen has it for the user's own
+    /// matches only: ask `get_match_report` for another match's.
     #[serde(default)]
     pub report: Option<CompactMatchReport>,
     /// Penalty-shootout score when a knockout tie is level after extra time.
@@ -382,27 +389,218 @@ pub struct MatchResult {
     pub home_penalties: Option<u8>,
     #[serde(default)]
     pub away_penalties: Option<u8>,
+    /// What each side was expected to take from this league match, frozen at kick-off, and whose
+    /// appointment each side's result counts for (#1509). `None` for a match nobody is judged on:
+    /// a cup tie, a result from before this existed, or a club that could not be rated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub expected_points: Option<ExpectedPoints>,
+    /// Why a club match has a score and no `report`. `None` for a match that was played, and for
+    /// a score from before this was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub unplayed: Option<UnplayedReason>,
+}
+
+/// Why a match was given a score without being played.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+pub enum UnplayedReason {
+    /// Its day had passed when the career began. Only saves from before 0.4.0 hold it: such a match
+    /// is played now.
+    BeforeTheCareer,
+    /// Its day went by in the career without it, and a load of the save settled it. Only saves from
+    /// before 0.4.0 hold it: a load plays such a match now.
+    MissedDay,
+    /// A side could not field the seven players a match needs.
+    NoSideToField,
+}
+
+/// The league points each side of one match was expected to take at kick-off, and the board stint
+/// each side's result is judged for. A side with no stint (no manager in post at kick-off) is
+/// judged for nobody.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+pub struct ExpectedPoints {
+    pub home: f64,
+    pub away: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub home_stint: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub away_stint: Option<u64>,
+}
+
+/// The stored name of the event that ends a match because its side has too few players left on the
+/// pitch to play on. One of each side when both do.
+pub const MATCH_ABANDONED_EVENT: &str = "MatchAbandoned";
+
+/// How a match ended before its time: which sides had too few players left, and when.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Abandonment {
+    pub minute: u8,
+    pub home_fell_short: bool,
+    pub away_fell_short: bool,
 }
 
 impl MatchResult {
+    /// How the match was abandoned, read from its stored events. `None` for a match played to its
+    /// end, and for one not played at all (`unplayed`).
+    pub fn abandonment(&self) -> Option<Abandonment> {
+        let events = &self.report.as_ref()?.events;
+        let fell_short = |side: &str| {
+            events
+                .iter()
+                .find(|event| event.event_type == MATCH_ABANDONED_EVENT && event.side == side)
+        };
+        let (home, away) = (fell_short("Home"), fell_short("Away"));
+        Some(Abandonment {
+            minute: home.or(away)?.minute,
+            home_fell_short: home.is_some(),
+            away_fell_short: away.is_some(),
+        })
+    }
+
     /// Whether the home side advances from a knockout tie: the penalty
     /// shootout decides it when the tie went to one, otherwise the goals do
     /// (a level result with no shootout still favours home, as before).
     pub fn advancing_is_home(&self) -> bool {
-        match (self.home_penalties, self.away_penalties) {
-            // A shootout only decides a tie that was level after regulation (and
-            // extra time). Guarding on equal goals keeps a malformed or
-            // mis-deserialized result — penalties set on a non-level score — from
-            // flipping the rightful winner.
-            (Some(home), Some(away)) if self.home_goals == self.away_goals => home >= away,
-            _ => self.home_goals >= self.away_goals,
-        }
+        let (home, away) = deciding_score(
+            (self.home_goals, self.away_goals),
+            (self.home_penalties, self.away_penalties),
+        );
+        home >= away
+    }
+}
+
+/// The score that says who won a match, home side first: the shootout's when the goals are level
+/// and there was one, the goals otherwise.
+///
+/// Guarding on equal goals keeps a malformed or mis-deserialized result, with penalties on a score
+/// that is not level, from flipping the rightful winner.
+pub fn deciding_score(goals: (u8, u8), penalties: (Option<u8>, Option<u8>)) -> (u8, u8) {
+    match penalties {
+        (Some(home), Some(away)) if goals.0 == goals.1 => (home, away),
+        _ => goals,
     }
 }
 
 #[cfg(test)]
 mod match_result_tests {
-    use super::MatchResult;
+    use super::{
+        Abandonment, CompactMatchEvent, CompactMatchReport, ExpectedPoints, MATCH_ABANDONED_EVENT,
+        MatchResult,
+    };
+
+    fn result_with_events(events: &[(u8, &str, &str)]) -> MatchResult {
+        MatchResult {
+            report: Some(CompactMatchReport {
+                events: events
+                    .iter()
+                    .map(|(minute, event_type, side)| CompactMatchEvent {
+                        minute: *minute,
+                        event_type: event_type.to_string(),
+                        side: side.to_string(),
+                        player_id: None,
+                        secondary_player_id: None,
+                    })
+                    .collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    /// A result whose events are a red card for the away side in the 71st minute and the end of the
+    /// match in the same one, recorded against each of `short_sides`.
+    fn result_ended_by(short_sides: &[&str]) -> MatchResult {
+        let mut events = vec![(71u8, "RedCard", "Away")];
+        events.extend(
+            short_sides
+                .iter()
+                .map(|side| (71, MATCH_ABANDONED_EVENT, *side)),
+        );
+        result_with_events(&events)
+    }
+
+    /// Given a match abandoned because its away side ran out of players,
+    /// When it is asked how it was abandoned,
+    /// Then it says the away side fell short, and when.
+    #[test]
+    fn a_result_says_which_side_ended_it_early() {
+        assert_eq!(
+            result_ended_by(&["Away"]).abandonment(),
+            Some(Abandonment {
+                minute: 71,
+                home_fell_short: false,
+                away_fell_short: true,
+            })
+        );
+    }
+
+    /// Given a match abandoned because both sides ran out of players,
+    /// When it is asked how it was abandoned,
+    /// Then it says both fell short, and when.
+    #[test]
+    fn a_result_says_when_both_sides_ended_it_early() {
+        assert_eq!(
+            result_ended_by(&["Home", "Away"]).abandonment(),
+            Some(Abandonment {
+                minute: 71,
+                home_fell_short: true,
+                away_fell_short: true,
+            })
+        );
+    }
+
+    /// Given a match with a red card that was played to its end,
+    /// When it is asked how it was abandoned,
+    /// Then it was not.
+    #[test]
+    fn a_match_played_to_its_end_was_not_abandoned() {
+        assert_eq!(result_ended_by(&[]).abandonment(), None);
+    }
+
+    /// Given a result with no match report,
+    /// When it is asked how it was abandoned,
+    /// Then it was not, as far as anybody can say.
+    #[test]
+    fn a_result_without_a_report_was_not_abandoned() {
+        assert_eq!(MatchResult::default().abandonment(), None);
+    }
+
+    /// Given a result saved before expected points were recorded
+    /// When it is read back
+    /// Then it loads with none, so it is never judged
+    #[test]
+    fn a_result_saved_without_expected_points_reads_as_unjudged() {
+        let old = r#"{"home_goals":2,"away_goals":1,"home_scorers":[],"away_scorers":[]}"#;
+
+        let result: MatchResult = serde_json::from_str(old).unwrap();
+
+        assert_eq!(result.expected_points, None);
+    }
+
+    /// Given a result with expected points and both sides' stints
+    /// When it is written and read back
+    /// Then every value comes back as it was
+    #[test]
+    fn a_result_with_expected_points_reads_back_whole() {
+        let result = MatchResult {
+            home_goals: 1,
+            expected_points: Some(ExpectedPoints {
+                home: 1.625,
+                away: 1.125,
+                home_stint: Some(7),
+                away_stint: Some(12),
+            }),
+            ..Default::default()
+        };
+
+        let read: MatchResult =
+            serde_json::from_str(&serde_json::to_string(&result).unwrap()).unwrap();
+
+        assert_eq!(read.expected_points, result.expected_points);
+    }
 
     fn result(home: u8, away: u8, pens: Option<(u8, u8)>) -> MatchResult {
         MatchResult {
@@ -440,7 +638,7 @@ pub struct GoalEvent {
     pub minute: u8,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, TS)]
 pub struct CompactMatchReport {
     pub total_minutes: u8,
     pub home_stats: CompactTeamMatchStats,
@@ -448,7 +646,7 @@ pub struct CompactMatchReport {
     pub events: Vec<CompactMatchEvent>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, TS)]
 pub struct CompactTeamMatchStats {
     pub possession_pct: u8,
     pub shots: u16,
@@ -480,6 +678,16 @@ pub struct StandingEntry {
     pub points: u32,
 }
 
+/// The league points a side takes from a match it scored `scored` in and conceded `conceded`: 3
+/// for a win, 1 for a draw, none for a defeat. The one rule the table and the board both read.
+pub fn league_points(scored: u8, conceded: u8) -> u32 {
+    match scored.cmp(&conceded) {
+        std::cmp::Ordering::Greater => 3,
+        std::cmp::Ordering::Equal => 1,
+        std::cmp::Ordering::Less => 0,
+    }
+}
+
 impl StandingEntry {
     pub fn new(team_id: String) -> Self {
         Self {
@@ -502,14 +710,11 @@ impl StandingEntry {
         self.played += 1;
         self.goals_for += goals_for as u32;
         self.goals_against += goals_against as u32;
-        if goals_for > goals_against {
-            self.won += 1;
-            self.points += 3;
-        } else if goals_for == goals_against {
-            self.drawn += 1;
-            self.points += 1;
-        } else {
-            self.lost += 1;
+        self.points += league_points(goals_for, goals_against);
+        match goals_for.cmp(&goals_against) {
+            std::cmp::Ordering::Greater => self.won += 1,
+            std::cmp::Ordering::Equal => self.drawn += 1,
+            std::cmp::Ordering::Less => self.lost += 1,
         }
     }
 }
@@ -582,6 +787,7 @@ impl League {
             season_start_day: default_season_start_day(),
             name_key: None,
             calendar: None,
+            logo: None,
         }
     }
 
@@ -597,18 +803,37 @@ impl League {
     pub fn sorted_standings(&self) -> Vec<StandingEntry> {
         sort_standings(self.standings.clone())
     }
+
+    /// The league with its own table and each group's in table order, for a copy a screen shows.
+    /// Never for the one the game keeps: its order is what separates clubs level on everything.
+    pub fn with_tables_in_order(mut self) -> League {
+        self.standings = sort_standings(self.standings);
+        for group in &mut self.groups {
+            group.standings = sort_standings(std::mem::take(&mut group.standings));
+        }
+        self
+    }
 }
 
 /// Orders a table: points, then goal difference, then goals scored. The one ordering of a league
 /// table, for a live table and for a snapshot of one alike.
 pub fn sort_standings(mut standings: Vec<StandingEntry>) -> Vec<StandingEntry> {
-    standings.sort_by(|a, b| {
-        b.points
-            .cmp(&a.points)
-            .then(b.goal_difference().cmp(&a.goal_difference()))
-            .then(b.goals_for.cmp(&a.goals_for))
-    });
+    standings.sort_by(table_order);
     standings
+}
+
+/// The same table as [`sort_standings`] gives, its rows borrowed.
+pub fn standings_in_order(standings: &[StandingEntry]) -> Vec<&StandingEntry> {
+    let mut rows: Vec<_> = standings.iter().collect();
+    rows.sort_by(|a, b| table_order(a, b));
+    rows
+}
+
+fn table_order(a: &StandingEntry, b: &StandingEntry) -> std::cmp::Ordering {
+    b.points
+        .cmp(&a.points)
+        .then(b.goal_difference().cmp(&a.goal_difference()))
+        .then(b.goals_for.cmp(&a.goals_for))
 }
 
 impl Default for Fixture {
@@ -631,6 +856,24 @@ impl Default for Fixture {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given a win, a draw and a defeat, each by any score
+    /// When each is worth its league points
+    /// Then a win is worth 3, a draw 1 and a defeat none
+    #[test]
+    fn a_win_is_worth_three_points_a_draw_one_and_a_defeat_none() {
+        assert_eq!(
+            [
+                super::league_points(1, 0),
+                super::league_points(5, 2),
+                super::league_points(0, 0),
+                super::league_points(3, 3),
+                super::league_points(0, 1),
+                super::league_points(2, 4),
+            ],
+            [3, 3, 1, 1, 0, 0]
+        );
+    }
 
     /// Given a fixture of each competition kind
     /// When it is asked whether it is competitive
@@ -803,6 +1046,83 @@ mod tests {
             ["best_difference", "more_goals", "fewer_goals", "lowest"]
         );
     }
+
+    fn order_of(standings: Vec<StandingEntry>) -> Vec<String> {
+        sort_standings(standings)
+            .into_iter()
+            .map(|entry| entry.team_id)
+            .collect()
+    }
+
+    /// Given two clubs level on points, when the table is sorted, then the better goal difference
+    /// leads although the other scored more.
+    #[test]
+    fn a_tie_on_points_goes_to_the_goal_difference() {
+        let table = vec![entry("scored_more", 1, 9, 7), entry("better", 1, 4, 1)];
+        assert_eq!(order_of(table), ["better", "scored_more"]);
+    }
+
+    /// Given two clubs level on points and goal difference, when the table is sorted, then the one
+    /// that scored more leads.
+    #[test]
+    fn a_tie_on_goal_difference_goes_to_the_goals_scored() {
+        let table = vec![entry("fewer", 1, 2, 1), entry("more", 1, 5, 4)];
+        assert_eq!(order_of(table), ["more", "fewer"]);
+    }
+
+    /// Given clubs level on everything, when the table is sorted, then they keep the order they
+    /// came in, whichever that was: no name or id decides it.
+    #[test]
+    fn clubs_level_on_everything_keep_the_order_they_came_in() {
+        let level = |team| entry(team, 1, 2, 1);
+        assert_eq!(
+            order_of(vec![level("b"), level("c"), level("a")]),
+            ["b", "c", "a"]
+        );
+        assert_eq!(
+            order_of(vec![level("a"), level("b"), level("c")]),
+            ["a", "b", "c"]
+        );
+    }
+
+    /// Given a table with a leader, a tie on points and two clubs level on everything, when it is
+    /// read without being copied, then its rows are in the order the sorted copy has.
+    #[test]
+    fn the_borrowed_table_is_in_the_order_of_the_sorted_one() {
+        let table = vec![
+            entry("level_b", 1, 1, 0),
+            entry("level_a", 1, 1, 0),
+            entry("better", 1, 4, 1),
+            entry("leader", 2, 1, 0),
+        ];
+
+        let borrowed: Vec<_> = standings_in_order(&table)
+            .into_iter()
+            .map(|entry| entry.team_id.clone())
+            .collect();
+
+        assert_eq!(borrowed, ["leader", "better", "level_b", "level_a"]);
+        assert_eq!(borrowed, order_of(table));
+    }
+
+    /// Given a league and a group stored out of order, when its tables are put in order, then both
+    /// are.
+    #[test]
+    fn a_league_put_in_order_has_its_groups_in_order_too() {
+        let league = League {
+            standings: vec![entry("second", 1, 1, 0), entry("first", 2, 1, 0)],
+            groups: vec![GroupState {
+                standings: vec![entry("runner_up", 1, 1, 0), entry("winner", 2, 1, 0)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+
+        let league = league.with_tables_in_order();
+
+        assert_eq!(league.standings[0].team_id, "first");
+        assert_eq!(league.groups[0].standings[0].team_id, "winner");
+    }
 }
 
 #[cfg(test)]
@@ -844,5 +1164,28 @@ mod postponement_tests {
             "postponement": { "reason": "CupTie" }
         }));
         assert!(loaded.is_err());
+    }
+}
+
+#[cfg(test)]
+mod competition_logo_tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Given a competition saved before logos were stored
+    /// When it is loaded and serialised again
+    /// Then it has no logo and the old key set is unchanged: the field stays absent, not null.
+    #[test]
+    fn a_save_without_a_competition_logo_keeps_loading() {
+        let loaded: League = serde_json::from_value(json!({
+            "id": "eng-d1",
+            "name": "First Division",
+            "participant_ids": ["a", "b"],
+        }))
+        .expect("an old save loads");
+
+        assert_eq!(loaded.logo, None);
+        let serialised = serde_json::to_value(&loaded).unwrap();
+        assert!(serialised.get("logo").is_none());
     }
 }

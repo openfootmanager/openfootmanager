@@ -16,6 +16,7 @@ import {
 import { translatePositionLabel } from "../squad/SquadTab.helpers";
 import { Card, CardBody, CardHeader } from "../ui";
 import { naturalPositionOf } from "../../lib/positions";
+import { SUNKEN_FOCUS_RING } from "../ui/focusRing";
 
 interface ScoutingAssignmentsListProps {
   assignments: ScoutingAssignment[];
@@ -53,9 +54,7 @@ export default function ScoutingAssignmentsList({
               return null;
             }
 
-            const team = player.team_id
-              ? getTeamName(teams, player.team_id)
-              : t("common.freeAgent");
+            const team = getTeamName(teams, player.team_id, t);
             const contextItems = [];
 
             if (onSelectPlayer) {
@@ -76,7 +75,7 @@ export default function ScoutingAssignmentsList({
                   <button
                     type="button"
                     onClick={() => onSelectPlayer?.(player.id)}
-                    className="font-heading font-bold text-sm text-gray-800 dark:text-gray-100 hover:text-primary-500 transition-colors truncate block"
+                    className={`font-heading font-bold text-sm text-gray-800 dark:text-gray-100 hover:text-selected transition-colors truncate block rounded-sm ${SUNKEN_FOCUS_RING}`}
                   >
                     {player.full_name}
                   </button>

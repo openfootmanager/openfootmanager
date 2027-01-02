@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { JSX } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GameStateData, PlayerData, TeamData } from "../../store/gameStore";
 import {
@@ -8,7 +8,9 @@ import {
   offerFreeAgentContract,
   previewFreeAgentContractImpact,
 } from "../../services/freeAgentService";
+import type { FreeAgentOpeningOfferCommandResponse } from "../../store/generated/FreeAgentOpeningOfferCommandResponse";
 import { resolveBackendError } from "../../utils/backendI18n";
+import { useSettingsStore } from "../../store/settingsStore";
 import { useFreeAgentContractFlow } from "./useFreeAgentContractFlow";
 import { createSeasonContext } from "../../test-utils/factories";
 
@@ -28,6 +30,30 @@ const mockedGetFreeAgentOpeningOffer = vi.mocked(getFreeAgentOpeningOffer);
 const mockedOfferFreeAgentContract = vi.mocked(offerFreeAgentContract);
 const mockedPreviewFreeAgentContractImpact = vi.mocked(previewFreeAgentContractImpact);
 const mockedResolveBackendError = vi.mocked(resolveBackendError);
+
+const CURRENCIES = {
+  EUR: { code: "EUR", symbol: "€", exchange_rate: 1 },
+  GBP: { code: "GBP", symbol: "£", exchange_rate: 0.86 },
+} as const;
+
+function speak(currency: "EUR" | "GBP"): void {
+  useSettingsStore.setState((state) => ({
+    settings: { ...state.settings, currency },
+    currency: CURRENCIES[currency],
+    supportedCurrencies: CURRENCIES,
+  }));
+}
+
+afterEach(() => speak("EUR"));
+
+/** The backend's answer for a player it knows to ask exactly the wage talks open at. */
+function opensAt(weeklyWage: number, contractYears: number): FreeAgentOpeningOfferCommandResponse {
+  return {
+    weekly_wage: weeklyWage,
+    contract_years: contractYears,
+    expected_wage: { from: weeklyWage, to: null },
+  };
+}
 
 function createTeam(overrides: Partial<TeamData> = {}): TeamData {
   return {
@@ -184,6 +210,8 @@ function HookHarness({
     contractError,
     contractWage,
     setContractWage,
+    contractExpectedWage,
+    offeredBaseWage,
     contractLength,
     setContractLength,
     openFreeAgentContract,
@@ -199,6 +227,8 @@ function HookHarness({
         Open other
       </button>
       <output aria-label="Error">{contractError ?? ""}</output>
+      <output aria-label="expected-wage">{JSON.stringify(contractExpectedWage)}</output>
+      <output aria-label="base-wage">{offeredBaseWage ?? "none"}</output>
       <label htmlFor="wage">Wage</label>
       <input
         id="wage"
@@ -221,7 +251,7 @@ function HookHarness({
 describe("useFreeAgentContractFlow", () => {
   beforeEach(() => {
     mockedGetFreeAgentOpeningOffer.mockReset();
-    mockedGetFreeAgentOpeningOffer.mockResolvedValue({ weekly_wage: 3000, contract_years: 3 });
+    mockedGetFreeAgentOpeningOffer.mockResolvedValue(opensAt(3000, 3));
     mockedOfferFreeAgentContract.mockReset();
     mockedPreviewFreeAgentContractImpact.mockReset();
     mockedResolveBackendError.mockClear();
@@ -241,6 +271,119 @@ describe("useFreeAgentContractFlow", () => {
     });
   });
 
+  /**
+   * Given a manager who chose pounds and a club that opens at €3,004 a week (a figure £2,583 does
+   *       not convert back to: that round trip loses a euro)
+   * When the modal opens and is submitted untouched
+   * Then it reads £2,583, the wage the summary would show is the stored €3,004, and the offer
+   *      sent is the club's own €3,004 rather than the €3,003 a round trip of the display figure
+   *      would send.
+   */
+  it("opens at the opening offer in pounds and sends the stored euros", async () => {
+    speak("GBP");
+    const target = createPlayer();
+    const gameState = createGameState([target]);
+    mockedGetFreeAgentOpeningOffer.mockResolvedValue(opensAt(3_004, 3));
+    mockedOfferFreeAgentContract.mockResolvedValue({
+      outcome: "accepted",
+      game: gameState,
+      suggested_wage: null,
+      suggested_years: null,
+      session_status: "agreed",
+      is_terminal: true,
+    });
+
+    render(<HookHarness gameState={gameState} target={target} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Wage")).toHaveValue("2583");
+    });
+    expect(screen.getByLabelText("base-wage")).toHaveTextContent("3004");
+
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+    await waitFor(() => {
+      expect(mockedOfferFreeAgentContract).toHaveBeenCalledWith(target.id, 3_004, 3);
+    });
+  });
+
+  /**
+   * Given a manager who chose pounds and types £4,000 a week
+   * When the offer is submitted
+   * Then the backend is asked for the euros that buys (€4,651).
+   */
+  it("sends the euros a typed pound figure buys", async () => {
+    speak("GBP");
+    const target = createPlayer();
+    const gameState = createGameState([target]);
+    mockedOfferFreeAgentContract.mockResolvedValue({
+      outcome: "accepted",
+      game: gameState,
+      suggested_wage: null,
+      suggested_years: null,
+      session_status: "agreed",
+      is_terminal: true,
+    });
+
+    render(<HookHarness gameState={gameState} target={target} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    await waitFor(() => {
+      expect(screen.getByLabelText("Wage")).toHaveValue("2580");
+    });
+    fireEvent.change(screen.getByLabelText("Wage"), { target: { value: "4000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+    await waitFor(() => {
+      expect(mockedOfferFreeAgentContract).toHaveBeenCalledWith(target.id, 4_651, 3);
+    });
+  });
+
+  /**
+   * Given a manager who chose pounds and a club that counters at €12,004 a week
+   * When the counter fills the field and it is submitted untouched
+   * Then the field reads £10,323 and the offer sent back is the club's own €12,004, not the
+   *      €12,003 a round trip of the display figure would send.
+   */
+  it("keeps a counter-offer suggestion in pounds and sends it back exactly", async () => {
+    speak("GBP");
+    const target = createPlayer();
+    const gameState = createGameState([target]);
+    mockedOfferFreeAgentContract.mockResolvedValueOnce({
+      outcome: "counter_offer",
+      game: gameState,
+      suggested_wage: 12_004,
+      suggested_years: 3,
+      session_status: "open",
+      is_terminal: false,
+    });
+
+    render(<HookHarness gameState={gameState} target={target} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    await waitFor(() => {
+      expect(screen.getByLabelText("Wage")).toHaveValue("2580");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Wage")).toHaveValue("10323");
+    });
+
+    mockedOfferFreeAgentContract.mockResolvedValue({
+      outcome: "accepted",
+      game: gameState,
+      suggested_wage: null,
+      suggested_years: null,
+      session_status: "agreed",
+      is_terminal: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+    await waitFor(() => {
+      expect(mockedOfferFreeAgentContract).toHaveBeenLastCalledWith(target.id, 12_004, 3);
+    });
+  });
+
   it("does not submit when the computed wage is invalid", async () => {
     const target = createPlayer();
     const gameState = createGameState([target]);
@@ -256,6 +399,32 @@ describe("useFreeAgentContractFlow", () => {
     fireEvent.change(screen.getByLabelText("Wage"), {
       target: { value: "abc" },
     });
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+    await waitFor(() => {
+      expect(mockedOfferFreeAgentContract).not.toHaveBeenCalled();
+    });
+  });
+
+  /**
+   * Given a manager who chose pounds and types a figure that rounds to no euros
+   * When the offer is submitted
+   * Then nothing is sent: a wage of nothing was never made invalid by the currency change, and
+   *      the flow's own guard refuses it as firmly as the disabled button does.
+   */
+  it("does not submit a wage that converts to nothing", async () => {
+    speak("GBP");
+    const target = createPlayer();
+    const gameState = createGameState([target]);
+
+    render(<HookHarness gameState={gameState} target={target} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Wage")).toHaveValue("2580");
+    });
+
+    fireEvent.change(screen.getByLabelText("Wage"), { target: { value: "0.4" } });
     fireEvent.click(screen.getByRole("button", { name: "Submit" }));
 
     await waitFor(() => {
@@ -292,6 +461,41 @@ describe("useFreeAgentContractFlow", () => {
     });
   });
 
+  /**
+   * Given talks with a free agent and a wage he could be paid
+   * When the manager offers five years, the longest the backend takes
+   * Then the offer is sent
+   */
+  it("submits an offer of five years", async () => {
+    const target = createPlayer();
+    const gameState = createGameState([target]);
+    mockedOfferFreeAgentContract.mockResolvedValue({
+      outcome: "accepted",
+      game: gameState,
+      suggested_wage: null,
+      suggested_years: null,
+      session_status: "agreed",
+      is_terminal: true,
+      feedback: null,
+    });
+
+    render(<HookHarness gameState={gameState} target={target} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    fireEvent.change(screen.getByLabelText("Wage"), { target: { value: "4000" } });
+    fireEvent.change(screen.getByLabelText("Years"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+    await waitFor(() => {
+      expect(mockedOfferFreeAgentContract).toHaveBeenCalledWith(target.id, 4000, 5);
+    });
+  });
+
+  /**
+   * Given talks with a free agent and a wage he could be paid
+   * When the manager offers six years
+   * Then nothing is sent: the length alone stops it
+   */
   it("does not submit offers longer than five years", async () => {
     const target = createPlayer();
     const gameState = createGameState([target]);
@@ -299,6 +503,7 @@ describe("useFreeAgentContractFlow", () => {
     render(<HookHarness gameState={gameState} target={target} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    fireEvent.change(screen.getByLabelText("Wage"), { target: { value: "4000" } });
     fireEvent.change(screen.getByLabelText("Years"), {
       target: { value: "6" },
     });
@@ -316,7 +521,7 @@ describe("useFreeAgentContractFlow", () => {
   it("opens talks on the backend's opening offer", async () => {
     const target = createPlayer();
     const gameState = createGameState([target]);
-    mockedGetFreeAgentOpeningOffer.mockResolvedValue({ weekly_wage: 7000, contract_years: 4 });
+    mockedGetFreeAgentOpeningOffer.mockResolvedValue(opensAt(7000, 4));
 
     render(<HookHarness gameState={gameState} target={target} />);
 
@@ -329,13 +534,60 @@ describe("useFreeAgentContractFlow", () => {
     expect(mockedGetFreeAgentOpeningOffer).toHaveBeenCalledWith(target.id);
   });
 
+  // Given a stranger the backend says would ask between 5,500 and 8,000, and whose talks open at
+  // 6,750
+  // When the manager opens talks with him
+  // Then the range comes with the offer
+  it("carries the range the player would ask in beside the offer", async () => {
+    const target = createPlayer();
+    mockedGetFreeAgentOpeningOffer.mockResolvedValue({
+      ...opensAt(6_750, 3),
+      expected_wage: { from: 5_500, to: 8_000 },
+    });
+
+    render(<HookHarness gameState={createGameState([target])} target={target} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("expected-wage")).toHaveTextContent('{"from":5500,"to":8000}');
+    });
+    expect(screen.getByLabelText("Wage")).toHaveValue("6750");
+  });
+
+  // Given talks open with one player, whose expected wage shows, and a second player whose answer has
+  // not arrived
+  // When the manager opens talks with the second
+  // Then the first's expected wage is gone
+  it("drops the expected wage of the player talked to before", async () => {
+    const first = createPlayer({ id: "first" });
+    const second = createPlayer({ id: "second" });
+    mockedGetFreeAgentOpeningOffer.mockImplementation((playerId) =>
+      playerId === "first" ? Promise.resolve(opensAt(6_500, 3)) : new Promise(() => {}),
+    );
+    render(
+      <HookHarness
+        gameState={createGameState([first, second])}
+        target={first}
+        otherTarget={second}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    await waitFor(() => {
+      expect(screen.getByLabelText("expected-wage")).toHaveTextContent('{"from":6500,"to":null}');
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Open other" }));
+
+    expect(screen.getByLabelText("expected-wage").textContent).toBe("null");
+  });
+
   // Given the manager types a wage before the opening offer arrives
   // When the offer arrives
   // Then his wage stands, and only the length he left empty takes the offer's
   it("keeps a wage typed before the opening offer arrives", async () => {
     const target = createPlayer();
     const gameState = createGameState([target]);
-    let answer: (offer: { weekly_wage: number; contract_years: number }) => void = () => {};
+    let answer: (offer: FreeAgentOpeningOfferCommandResponse) => void = () => {};
     mockedGetFreeAgentOpeningOffer.mockImplementation(
       () =>
         new Promise((resolve) => {
@@ -348,7 +600,7 @@ describe("useFreeAgentContractFlow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     fireEvent.change(screen.getByLabelText("Wage"), { target: { value: "4500" } });
     await act(async () => {
-      answer({ weekly_wage: 7000, contract_years: 4 });
+      answer(opensAt(7000, 4));
     });
 
     expect(screen.getByLabelText("Wage")).toHaveValue("4500");
@@ -386,7 +638,7 @@ describe("useFreeAgentContractFlow", () => {
     const first = createPlayer({ id: "first" });
     const second = createPlayer({ id: "second" });
     const gameState = createGameState([first, second]);
-    type Answer = (offer: { weekly_wage: number; contract_years: number }) => void;
+    type Answer = (offer: FreeAgentOpeningOfferCommandResponse) => void;
     const answers = new Map<string, Answer>();
     mockedGetFreeAgentOpeningOffer.mockImplementation(
       (playerId) =>
@@ -400,10 +652,10 @@ describe("useFreeAgentContractFlow", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     fireEvent.click(screen.getByRole("button", { name: "Open other" }));
     await act(async () => {
-      answers.get("first")?.({ weekly_wage: 9000, contract_years: 5 });
+      answers.get("first")?.(opensAt(9000, 5));
     });
     await act(async () => {
-      answers.get("second")?.({ weekly_wage: 5000, contract_years: 2 });
+      answers.get("second")?.(opensAt(5000, 2));
     });
 
     expect(screen.getByLabelText("Wage")).toHaveValue("5000");

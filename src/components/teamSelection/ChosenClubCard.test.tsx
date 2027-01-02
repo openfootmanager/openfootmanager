@@ -14,8 +14,10 @@ vi.mock("../../utils/backendI18n", () => ({
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => {} },
   useTranslation: () => ({
-    t: (key: string, params?: Record<string, unknown>) =>
-      params?.amount !== undefined ? `${key}:${params.amount}` : key,
+    t: (key: string, params?: Record<string, unknown>) => {
+      if (params?.amount !== undefined) return `${key}:${params.amount}`;
+      return key;
+    },
     i18n: { language: "en" },
   }),
 }));
@@ -73,7 +75,11 @@ const FACTS: ClubSquadRatings = {
     { player_id: "p2", name: "J. Berg", position: "CenterBack", ovr: 77 },
   ],
   reputation_key: "teamSelect.repStrong",
-  opening_expectation: { target_position: 3, label_key: "teamSelect.expectations.continental" },
+  opening_expectation: {
+    target_position: 3,
+    points_floor: 66,
+    label_key: "teamSelect.expectations.continental",
+  },
 };
 const AGES: Record<string, number> = { p1: 29 };
 
@@ -97,6 +103,25 @@ describe("ChosenClubCard", () => {
     expect(screen.getByText("teamSelect.card.emptyTitle")).toBeInTheDocument();
     expect(screen.getByText("teamSelect.card.emptyHint")).toBeInTheDocument();
     expect(screen.queryByText("teamSelect.card.transferBudget")).toBeNull();
+  });
+
+  /**
+   * Given a chosen club, in a column shorter than its card
+   * When the card is drawn
+   * Then the column can't squeeze it, so it scrolls and nothing of the card is cut off
+   */
+  it("keeps its whole height in a short window", () => {
+    render(
+      <ChosenClubCard
+        team={TEAM}
+        average={74}
+        facts={FACTS}
+        competitions={[]}
+        ageOf={() => null}
+      />,
+    );
+
+    expect(screen.getByRole("article").parentElement).toHaveClass("shrink-0");
   });
 
   /**
@@ -136,7 +161,7 @@ describe("ChosenClubCard", () => {
   /**
    * Given a club chosen and the backend's facts for it
    * When the card is drawn
-   * Then it shows the reputation word and the board's opening expectation the backend names, its
+   * Then it shows the reputation word the backend names, its
    *      budgets (the wage budget already weekly, its unit stated once), balance and stadium, its
    *      key players and the competitions it contests, all the backend's.
    */
@@ -156,10 +181,7 @@ describe("ChosenClubCard", () => {
     expect(screen.getAllByTitle(/common\.overallRating/).length).toBeGreaterThan(0);
     expect(screen.getByText("teamSelect.card.founded")).toBeInTheDocument();
     expect(screen.getByText("North Road · 18,400")).toBeInTheDocument();
-    // The word and the expectation are the keys the backend names, translated here and judged nowhere.
-    expect(screen.getByText("teamSelect.card.boardExpects").nextSibling).toHaveTextContent(
-      "teamSelect.expectations.continental",
-    );
+    // The word is the key the backend names, translated here and judged nowhere.
     expect(screen.getByText("teamSelect.reputation").nextSibling).toHaveTextContent(
       "teamSelect.repStrong",
     );
@@ -172,6 +194,45 @@ describe("ChosenClubCard", () => {
     expect(screen.getByRole("list", { name: "teamSelect.competitions" })).toHaveTextContent(
       "First DivisionSwedish Cup",
     );
+  });
+
+  function drawWithBoardPreview(team: typeof TEAM | null) {
+    render(
+      <ChosenClubCard
+        team={team}
+        average={74}
+        facts={FACTS}
+        competitions={[]}
+        ageOf={() => null}
+        boardPreview={<p>5th or better</p>}
+      />,
+    );
+  }
+
+  /**
+   * Given a chosen club and what its board would ask (the page's own part)
+   * When the card is drawn
+   * Then it stands between the club's budgets and its key players
+   */
+  it("holds what the club's board would ask", () => {
+    drawWithBoardPreview(TEAM);
+
+    const asked = screen.getByText("5th or better");
+    const budgets = screen.getByText("teamSelect.card.wageBudget");
+    expect(budgets.compareDocumentPosition(asked)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const keyPlayers = screen.getByRole("heading", { name: "teamSelect.keyPlayers" });
+    expect(asked.compareDocumentPosition(keyPlayers)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  /**
+   * Given no chosen club
+   * When the card is drawn
+   * Then it shows nothing a board would ask
+   */
+  it("shows no board on the empty card", () => {
+    drawWithBoardPreview(null);
+
+    expect(screen.queryByText("5th or better")).toBeNull();
   });
 
   /**
@@ -239,7 +300,6 @@ describe("ChosenClubCard", () => {
     );
 
     expect(screen.queryByTitle(/common\.overallRating/)).toBeNull();
-    expect(screen.getByText("teamSelect.card.boardExpects").nextSibling).toHaveTextContent("—");
     expect(screen.getByText("teamSelect.reputation").nextSibling).toHaveTextContent("—");
     expect(screen.getByText("teamSelect.card.transferBudget").nextSibling).toHaveTextContent("—");
     expect(screen.getByText("teamSelect.card.stadium").nextSibling).toHaveTextContent("—");
