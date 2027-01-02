@@ -116,7 +116,7 @@ in `docs/ARCHITECTURE.md`.
 
 97 tools are available across 15 categories. Use the built-in `help_list_categories` and `help_find_tool` tools to discover tools at runtime.
 
-> **Adding a new tool?** Follow the checklist in `src-tauri/src/mcp_server/tools.rs` at `tool_catalog()`: register the route, add to the catalog, add the implementation, emit `game-state-changed` if it mutates state, update competition-mode disabled list if needed, update this document, and add the tool to the E2E client in `src-tauri/crates/mcp-e2e/src/tools.rs`.
+> **Adding a new tool?** Follow the checklist in `src-tauri/src/mcp_server/tools/mod.rs` at `tool_catalog()`: register the route, add to the catalog, add the implementation, emit `game-state-changed` if it mutates state, update competition-mode disabled list if needed, update this document, and add the tool to the E2E client in `src-tauri/crates/mcp-e2e/src/tools.rs`.
 
 ### Results
 
@@ -551,7 +551,7 @@ src-tauri/src/mcp_server/
 ├── transport.rs     # Which HTTP requests the server takes, and how it stops
 ├── context.rs       # McpContext (shared state holder)
 ├── server.rs        # OfmMcpHandler (ServerHandler trait impl)
-├── tools.rs         # ToolRouter builder with macro-based registration
+├── tools/           # Route registration, parameter readers, schemas and help catalog
 ├── tools_impl/      # Tool implementations by category
 │   ├── mod.rs       # Module re-exports
 │   ├── helpers.rs   # Shared helpers (require_game, user_team, etc.)

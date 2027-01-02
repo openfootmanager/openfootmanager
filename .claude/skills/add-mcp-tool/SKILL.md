@@ -1,6 +1,6 @@
 ---
 name: add-mcp-tool
-description: Add a tool to the MCP server that lets AI agents play OpenFoot Manager. Follows the seven-step checklist in tools.rs — route registration, catalog entry, implementation in the right tools_impl module, game-state-changed emission, competition-mode gating, the docs/MCP_SERVER.md tables, and the end-to-end client.
+description: Add a tool to the MCP server that lets AI agents play OpenFoot Manager. Follows the seven-step checklist in tools/mod.rs for route registration, catalog entry, implementation in the right tools_impl module, game-state-changed emission, competition-mode gating, the docs/MCP_SERVER.md tables, and the end-to-end client.
 when_to_use: Adding or changing an MCP tool, exposing an existing Tauri command to agents, or when a tool exists but help_find_tool cannot see it.
 argument-hint: "[tool name and what it does]"
 allowed-tools: Read, Edit, Write, Grep, Glob, Bash(cargo build*), Bash(cargo test*), Bash(cargo clippy*)
@@ -12,11 +12,11 @@ The MCP server (`src-tauri/src/mcp_server/`, behind the `mcp` Cargo feature) let
 the game over JSON-RPC. It is used for agent competitions — see `docs/MCP_SERVER.md`.
 
 The authoritative checklist lives in the code, at `tool_catalog()` in
-`src-tauri/src/mcp_server/tools.rs`. Read it; this skill expands on it.
+`src-tauri/src/mcp_server/tools/mod.rs`. Read it; this skill expands on it.
 
 **The router and the catalog are two separate lists that must stay in sync.** `help_find_tool`
 searches only the catalog, so a tool registered in the router but missing from the catalog works
-if an agent guesses its name and is otherwise invisible. The `tools.rs` tests
+if an agent guesses its name and is otherwise invisible. The `tools/tests.rs` tests
 `every_routed_tool_is_in_the_catalog`, `every_catalogued_tool_has_a_route`, duplicate-name and
 registration-parser checks enforce this when run with `--lib --features mcp`; they are not
 executed by a default-feature test run.
@@ -44,7 +44,7 @@ position, age, and condition only for other teams unless the player has been sco
 
 ## 2. Register the route
 
-In `build_tool_router()` in `tools.rs`. Three macros cover most cases:
+In `build_tool_router()` in `tools/mod.rs`. Three macros cover most cases:
 
 - `real_tool!` — no parameters
 - `id_tool!` — one required string parameter (the schema key and the impl function's second
@@ -83,7 +83,7 @@ Stale counts are how this document rots.
 ## 7. Add it to the end-to-end client
 
 Add its `CATALOG` entry and its typed method in `src-tauri/crates/mcp-e2e/src/tools.rs`. A test in
-`tools.rs` compares that list with the server's tools.
+`tools/tests.rs` compares that list with the server's tools.
 
 ---
 
