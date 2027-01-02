@@ -126,7 +126,7 @@ pub fn hire_manager(game: &mut Game, team_id: &str, date: &str) -> Result<String
     }
     let team_name = team.name.clone();
     let manager_id = game.manager.id.clone();
-    let manager_name = game.manager.full_name();
+    let manager_name = game.manager.display_name.clone();
 
     // Assign manager to team
     game.manager.hire(team_id.to_string());
@@ -858,6 +858,20 @@ mod tests {
 
         let team = game.teams.iter().find(|t| t.id == "team2").unwrap();
         assert!(team.slot_positions.is_empty());
+    }
+
+    /// Given a manager known as Gaffer
+    /// When a club appoints them
+    /// Then the news of the appointment calls them Gaffer, as every other article does
+    #[test]
+    fn the_news_of_an_appointment_uses_the_name_the_manager_is_known_by() {
+        let mut game = make_game(10, false);
+        game.manager.set_known_as(Some("Gaffer".to_string()));
+
+        hire_manager(&mut game, "team2", "2026-11-01").unwrap();
+
+        let appointment = game.news.last().unwrap();
+        assert_eq!(appointment.i18n_params["manager"], "Gaffer");
     }
 
     #[test]

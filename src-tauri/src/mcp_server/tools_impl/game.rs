@@ -1132,6 +1132,7 @@ mod tests {
         let app = app_choosing_a_club(Some("another-save".to_string()));
         let mut game = make_bootstrap_test_game();
         game.manager.first_name = "Robin".to_string();
+        game.manager.refresh_display_name();
         game.manager.hire("team2".to_string());
         let stats = sample_stats_state();
         let mut player = stats.player_matches().next().unwrap().into_owned();
