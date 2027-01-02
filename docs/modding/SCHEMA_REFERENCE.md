@@ -575,7 +575,7 @@ Competitions are the most complex entity. A competition defines a league, cup, o
 | `qualifiersPerGroup` | integer | `2` | _(GroupAndKnockout only)_ Clubs advancing from each group. |
 | `bestThirdQualifiers` | integer | `0` | _(GroupAndKnockout only)_ How many of the best clubs placed just below the automatic places also advance. With `qualifiersPerGroup` `2` they are the best third-placed clubs, like in the 2026 World Cup; with `1`, the best runners-up. |
 
-A `LeagueTable` must finish before its next season starts. It plays one round a week, so it has room for 53 rounds; the opening half of a split season can play more often (see `calendar`), down to a round every three days, and has room for 122. One leg takes one round fewer than the number of clubs, or as many rounds as clubs when that number is odd. Validation refuses a longer league and names the most legs it can have. For a selector it counts the clubs the selector finds.
+A `LeagueTable` must finish before its next season starts. It plays one round a week, so it has room for 53 rounds; the opening half of a split season can play more often (see `calendar`), down to a round every three days, and has room for 122. One leg takes one round fewer than the number of clubs, or as many rounds as clubs when that number is odd. Validation refuses a longer league and names the most legs it can have. For a selector it counts the clubs the selector finds; in a patch, whose base can change them, it does so only with the base (`ofm-cli validate <patch> --base <base>`) and when a career starts.
 
 | Clubs | Most `legs` |
 |-------|-------------|

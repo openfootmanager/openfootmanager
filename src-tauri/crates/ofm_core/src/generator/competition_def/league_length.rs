@@ -70,8 +70,9 @@ pub(super) fn validate(
 mod tests {
     use super::*;
     use crate::generator::{
-        DefinitionSources, PackageError, TeamDef, WorldPackage, build_explicit_competition,
-        build_world_from_package, validate_package,
+        DefinitionSources, PackageError, TeamDef, WorldMetaDef, WorldPackage,
+        build_explicit_competition, build_world_from_package, merge_world_packages,
+        validate_package,
     };
     use crate::schedule::{LEAGUE_MATCHDAY_GAP_DAYS, build_round_robin_fixtures_with};
     use domain::date::Day;
@@ -192,6 +193,59 @@ mod tests {
         assert_eq!(param(&found[0], "maxLegs"), Some("2"));
         let found = check(4);
         assert!(found.is_empty(), "{found:?}");
+    }
+
+    /// A patch of twenty-eight clubs with one league of two legs, which takes them from
+    /// `participants`: one leg too many.
+    fn patch_with_a_long_league(participants: serde_json::Value) -> WorldPackage {
+        let mut patch = package_of(28);
+        patch.meta = Some(WorldMetaDef {
+            id: "package-a".into(),
+            name: "Package A".into(),
+            version: "1.0.0".into(),
+            license: "CC0-1.0".into(),
+            package_type: "patch".into(),
+            ..WorldMetaDef::default()
+        });
+        patch.competitions.push(
+            serde_json::from_value(json!({
+                "id": "league-a", "name": "League A", "type": "League", "scope": "Domestic",
+                "format": {"kind": "LeagueTable"}, "participants": participants
+            }))
+            .expect("a competition"),
+        );
+        patch
+    }
+
+    /// Given a patch whose league takes every club of a country, with one club too many of its own
+    /// When the patch is checked by itself and then as the whole world
+    /// Then only the world is refused: until then a base could change which clubs the league finds.
+    #[test]
+    fn a_patch_selector_is_judged_in_the_merged_world() {
+        let patch = || {
+            patch_with_a_long_league(
+                json!({"selector": {"kind": "allInCountry", "country": "ENG"}}),
+            )
+        };
+
+        let found = validate_package(&patch());
+        assert!(found.is_empty(), "{found:?}");
+        let (_, found) = merge_world_packages(vec![patch()]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].code, TOO_MANY_LEGS);
+    }
+
+    /// Given a patch whose league lists its clubs
+    /// When the patch is checked by itself
+    /// Then the length is refused at once: no base changes a written list.
+    #[test]
+    fn a_patch_list_is_judged_by_itself() {
+        let patch = patch_with_a_long_league(json!({"explicit": club_ids(28)}));
+
+        let found = validate_package(&patch);
+
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].code, TOO_MANY_LEGS);
     }
 
     /// Given twenty-eight clubs and no legs written, so two: 54 rounds

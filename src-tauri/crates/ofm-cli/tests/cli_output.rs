@@ -613,6 +613,92 @@ fn stronger_clubs(name: &str) -> PathBuf {
     base
 }
 
+fn write_clubs(dir: &Path, country: &str, clubs: usize) {
+    let teams: Vec<_> = (0..clubs)
+        .map(|number| {
+            serde_json::json!({
+                "id":format!("{country}-{number}"),"name":format!("{country} {number}"),
+                "city":"City","country":country,
+                "colors":{"primary":"#000000","secondary":"#ffffff"}
+            })
+        })
+        .collect();
+    write(
+        dir,
+        &format!("{country}.json"),
+        &serde_json::json!({"schema":"team","items":teams}).to_string(),
+    );
+}
+
+/// A patch with one league for every club of Europe, two legs, and so many clubs in two countries.
+fn european_league_patch(name: &str, english: usize, french: usize) -> PathBuf {
+    let patch = scratch(name);
+    write(&patch, "package.json", PATCH_MANIFEST);
+    write_clubs(&patch, "ENG", english);
+    write_clubs(&patch, "FR", french);
+    league(&patch, "european", 0, &[], None);
+    set_selector(
+        &patch,
+        "european",
+        serde_json::json!({"kind":"allInRegion","region":"europe"}),
+    );
+    patch
+}
+
+/// Given a patch whose league finds twenty-eight clubs, one too many for two legs, and a base that
+/// puts two of them in another region, when the patch is checked on the base, then it passes.
+#[test]
+fn a_base_that_shortens_a_patch_league_makes_it_valid() {
+    let patch = european_league_patch("long-league-alone", 26, 2);
+    let base = scratch("moves-a-country");
+    write(&base, "package.json", BASE_MANIFEST);
+    write(
+        &base,
+        "country.json",
+        r#"{"schema":"country","id":"FR","name":"France","confederation":"asia"}"#,
+    );
+
+    let result = validate(&patch, &[&base]);
+
+    assert!(result.status.success(), "{}", stdout(&result));
+}
+
+/// Given a patch whose league fits by itself and a base with more clubs for it, when the patch is
+/// checked on the base, then the league is refused for all the clubs it finds there.
+#[test]
+fn a_base_that_lengthens_a_patch_league_makes_it_invalid() {
+    let patch = european_league_patch("short-league-alone", 20, 0);
+    let base = scratch("adds-clubs");
+    write(&base, "package.json", BASE_MANIFEST);
+    write_clubs(&base, "FR", 8);
+
+    let result = validate(&patch, &[&base]);
+
+    let printed = stdout(&result);
+    assert_eq!(result.status.code(), Some(1), "{printed}");
+    assert!(printed.contains("tooManyLeagueLegs"), "{printed}");
+    assert!(printed.contains("clubs=28"), "{printed}");
+}
+
+/// Given a patch whose cup sends three of each group on, with five clubs of its own, too few for
+/// its two groups, when a base brings two more, then the patch is valid on it.
+#[test]
+fn a_base_can_fill_the_groups_of_a_patch_cup() {
+    let patch = scratch("half-filled-groups");
+    write(&patch, "package.json", PATCH_MANIFEST);
+    write_clubs(&patch, "ENG", 5);
+    write(
+        &patch,
+        "cup.json",
+        r#"{"schema":"competition","id":"cup","name":"Cup","type":"Cup","scope":"Domestic","format":{"kind":"GroupAndKnockout","groupSize":4,"qualifiersPerGroup":3},"participants":{"selector":{"kind":"allInCountry","country":"ENG"}}}"#,
+    );
+    let base = stronger_clubs("fills-the-groups");
+
+    let result = validate(&patch, &[&base]);
+
+    assert!(result.status.success(), "{}", stdout(&result));
+}
+
 /// Given two leagues share a club but feed different divisions, when the author validates,
 /// then the CLI prints both league ids and the club in a warning and exits successfully.
 #[test]

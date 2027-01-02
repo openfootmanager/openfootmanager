@@ -842,6 +842,11 @@ pub(super) fn definition_findings(
         return (errors, warnings);
     };
     validate_feeder_rosters(file, participants, &divisions, &mut errors, &mut warnings);
+    if is_patch {
+        // A base can add clubs to a selector or take them away, so only the merged world has the
+        // field that plays. An explicit list is already whole and was checked by validate_format.
+        return (errors, warnings);
+    }
     for (index, competition) in file.competitions.iter().enumerate() {
         if competition.participants.selector.is_none() {
             continue; // Explicit lists were checked by validate_format.
