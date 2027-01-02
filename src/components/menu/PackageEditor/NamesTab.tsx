@@ -1,5 +1,6 @@
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { EntityListShell, EntityRow } from "./shared";
+import { EntityListShell, EntityRow, EntityRowList } from "./shared";
 import type { NamesDefinition } from "./types";
 
 interface NamesTabProps {
@@ -13,30 +14,40 @@ interface NamesTabProps {
 
 export function NamesTab({ names, onAdd, onEdit, onDelete, selectedKey, onSelect }: NamesTabProps) {
   const { t } = useTranslation();
-  const poolKeys = Object.keys(names.pools);
+  const rows = useMemo(
+    () => Object.entries(names.pools).map(([key, pool], i) => ({ key, pool, i })),
+    [names.pools],
+  );
   return (
     <EntityListShell
       addLabel={t("worldEditor.addPool")}
       onAdd={onAdd}
       emptyLabel={t("worldEditor.noPools")}
-      isEmpty={poolKeys.length === 0}
+      isEmpty={rows.length === 0}
     >
-      {poolKeys.map((key) => {
-        const pool = names.pools[key];
-        return (
+      <EntityRowList
+        rows={rows}
+        itemKey={({ key }) => key}
+        label={t("worldEditor.sectionNames")}
+        selectedIndex={rows.findIndex(({ key }) => key === selectedKey)}
+        onSelect={onSelect ? (i) => onSelect(rows[i].key) : undefined}
+        renderRow={({ key, pool }) => (
           <EntityRow
-            key={key}
             title={key}
-            subtitle={`${pool.first_names.length} first · ${pool.last_names.length} last`}
+            subtitle={t("worldEditor.poolNameCounts", {
+              first: pool.first_names.length,
+              last: pool.last_names.length,
+            })}
             onEdit={() => onEdit(key)}
             onDelete={() => onDelete(key)}
             editLabel={t("worldEditor.editPool")}
             deleteLabel={t("worldEditor.deletePool")}
+            inVirtualList
             isSelected={selectedKey === key}
             onClick={onSelect ? () => onSelect(key) : undefined}
           />
-        );
-      })}
+        )}
+      />
     </EntityListShell>
   );
 }

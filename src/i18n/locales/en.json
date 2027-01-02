@@ -4711,6 +4711,7 @@
     "poolKey": "Country",
     "poolFirstNames": "First Names",
     "poolLastNames": "Last Names",
+    "poolNameCounts": "{{first}} first · {{last}} last",
     "poolAddName": "Add name",
     "poolNamePlaceholder": "Type a name…",
     "savePool": "Save Pool",

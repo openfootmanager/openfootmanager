@@ -4711,6 +4711,7 @@
     "poolKey": "Negara",
     "poolFirstNames": "Nama Depan",
     "poolLastNames": "Nama Belakang",
+    "poolNameCounts": "Depan: {{first}} · Belakang: {{last}}",
     "poolAddName": "Tambah nama",
     "poolNamePlaceholder": "Ketik nama…",
     "savePool": "Simpan Kumpulan Nama",
