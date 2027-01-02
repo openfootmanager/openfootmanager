@@ -175,31 +175,91 @@ fn the_docs_list_every_tool_once_under_its_category() {
     assert_eq!(in_docs, in_catalog);
 }
 
-/// Given the router source
-/// When every `Err(..) =>` arm in it is read
-/// Then each one builds its result through `err_result` or `Failure`, never by hand, so a
-/// refusal always carries its key.
+/// Given an inline match with a stray result, when checked, then its bad arm is reported.
+#[test]
+fn an_inline_error_cannot_bypass_the_builder() {
+    let source = "match input { Ok(v) => v, Err(e) => Ok(other(e)) }";
+    assert_eq!(invalid_error_arms(source), ["Ok(other(e))"]);
+}
+
+/// Given a guarded refusal, when it builds its own result, then the guard cannot hide the error.
+#[test]
+fn a_guarded_error_cannot_bypass_the_builder() {
+    let source = "match input { Err(e) if ready => Ok(other(e)), _ => Ok(value) }";
+    assert_eq!(invalid_error_arms(source), ["Ok(other(e))"]);
+}
+
+/// Given a macro with an error arm, when it returns a structured refusal, then the check accepts it.
+#[test]
+fn a_parameter_macro_can_return_a_structured_refusal() {
+    let source = "macro_rules! read { () => { match input { Err(e) => return Ok(e) } } }";
+    assert!(invalid_error_arms(source).is_empty());
+}
+
+/// Given a macro with a line break before the arrow, when it bypasses the builder,
+/// then its error arm is still reported.
+#[test]
+fn a_split_error_arm_in_a_macro_cannot_bypass_the_builder() {
+    let source = "macro_rules! read { () => { match input { Err(e)
+        => Ok(other(e)) } } }";
+    assert_eq!(invalid_error_arms(source), ["Ok(other(e))"]);
+}
+
+// Rust's syntax visitor treats the inside of parameter! as opaque. Walking token
+// groups also covers the macro definition and keeps nested commas inside their calls.
+fn invalid_error_arms(source: &str) -> Vec<String> {
+    use proc_macro2::{TokenStream, TokenTree};
+
+    fn inspect(stream: TokenStream, offenders: &mut Vec<String>) {
+        let tokens: Vec<_> = stream.into_iter().collect();
+        for (index, token) in tokens.iter().enumerate() {
+            if let TokenTree::Group(group) = token {
+                inspect(group.stream(), offenders);
+            }
+            if !matches!(token, TokenTree::Ident(name) if name == "Err") {
+                continue;
+            }
+            let [TokenTree::Group(_), rest @ ..] = &tokens[index + 1..] else {
+                continue;
+            };
+            let arm: String = rest
+                .iter()
+                .take_while(|token| !matches!(token, TokenTree::Punct(p) if p.as_char() == ','))
+                .map(ToString::to_string)
+                .collect::<String>()
+                .split_whitespace()
+                .collect();
+            let Some((_, result)) = arm.split_once("=>") else {
+                continue;
+            };
+            if !(result.starts_with("Ok(err_result(")
+                || result == "returnOk(e)"
+                || result.contains("Failure::"))
+            {
+                offenders.push(result.to_owned());
+            }
+        }
+    }
+
+    let mut offenders = Vec::new();
+    inspect(source.parse().expect("valid Rust tokens"), &mut offenders);
+    offenders
+}
+
+/// Given all router files, when a handler refuses a call, then its error keeps the structured key.
 #[test]
 fn every_error_arm_routes_through_the_one_builder() {
-    let sources = source();
-    let offenders: Vec<&str> = sources
-        .lines()
-        .map(str::trim)
-        .filter(|line| line.starts_with("Err(") && line.contains("=>"))
-        .filter(|line| {
-            let result = line
-                .split_once("=>")
-                .map_or("", |(_, result)| result.trim());
-            !(result.starts_with("Ok(err_result(")
-                || result.starts_with("return Ok(e)")
-                || result.contains("Failure::"))
-        })
-        .collect();
-
+    let mut offenders = Vec::new();
+    for (path, source) in server_sources() {
+        if path.starts_with("tools") {
+            for result in invalid_error_arms(&source) {
+                offenders.push(format!("{}: {result}", path.display()));
+            }
+        }
+    }
     assert!(
         offenders.is_empty(),
-        "error arms that do not go through `err_result` or `Failure`:\n{}",
-        offenders.join("\n")
+        "error arms outside the builder: {offenders:?}"
     );
 }
 
@@ -261,15 +321,6 @@ fn server_sources() -> Vec<(std::path::PathBuf, String)> {
     let mut found = Vec::new();
     collect(&root, &root, &mut found);
     found
-}
-
-fn source() -> String {
-    server_sources()
-        .into_iter()
-        .filter(|(path, _)| path.starts_with("tools"))
-        .map(|(_, text)| text)
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 fn config() -> McpConfig {
@@ -343,6 +394,28 @@ fn router_registrations_are_all_recognised() {
     );
 }
 
+/// Given the files under tools, when an area is added, then the module tree includes its file.
+#[test]
+fn every_tool_source_is_part_of_the_module_tree() {
+    let mut modules = BTreeSet::new();
+    for item in syn::parse_file(include_str!("mod.rs")).unwrap().items {
+        if let syn::Item::Mod(module) = item {
+            modules.insert(module.ident.to_string());
+        }
+    }
+    assert!(modules.contains("registrar"));
+    for (path, _) in server_sources() {
+        if path.parent() == Some(std::path::Path::new("tools")) {
+            let name = path.file_stem().unwrap().to_str().unwrap();
+            assert!(
+                name == "mod" || modules.contains(name),
+                "unlinked {}",
+                path.display()
+            );
+        }
+    }
+}
+
 /// Given every file on disk, when the router is built, then every declaration runs once
 /// and all insertions go through the same loop.
 #[test]
@@ -389,6 +462,34 @@ fn disabling_each_tool_removes_only_that_tool() {
         let mut expected = all.clone();
         expected.retain(|other| other.name != tool.name);
         assert_eq!(filtered.list_all(), expected, "{}", tool.name);
+    }
+}
+
+/// Given a competition and an extra disabled tool, when listed, then both restrictions apply.
+#[test]
+fn competition_and_explicit_restrictions_hide_all_named_tools() {
+    let config = crate::mcp_server::config::parse_mcp_config_from_iter([
+        "--mcp-port",
+        "4321",
+        "--mcp-mode",
+        "competition",
+        "--mcp-auto-start",
+        "world.json",
+        "--mcp-disable-tools",
+        "ping",
+    ])
+    .unwrap()
+    .unwrap();
+    let router = build_tool_router(&config, &config.hidden_tools());
+
+    assert!(router.has_route("info_fixtures"));
+    for hidden in [
+        "game_new",
+        "info_match_report",
+        "dev_full_game_state",
+        "ping",
+    ] {
+        assert!(!router.has_route(hidden), "{hidden}");
     }
 }
 
