@@ -57,6 +57,44 @@ describe("IssueList", () => {
     expect(screen.getByText(/nmae.*name.*Entries affected: 1/)).toBeInTheDocument();
   });
 
+  /** Given values the game does not know in a club, in many players and in the manifest, when the
+   * warnings render, then each shows what was written, what is used and what is accepted. */
+  it("shows an unknown value with what is used instead and the accepted values", () => {
+    const foot = { field: "footedness", value: "R", used: "Right", accepted: "Left, Right, Both" };
+    const issues: PackageIssue[] = [
+      {
+        code: "be.warning.package.unknownValue",
+        file: "teams.json",
+        params: {
+          field: "kitPattern",
+          value: "Checks",
+          used: "Solid",
+          accepted: "Solid, Stripes",
+          id: "alpha-fc",
+        },
+      },
+      {
+        code: "be.warning.package.unknownValueGroup",
+        file: "players.json",
+        params: { ...foot, entities: "11" },
+      },
+      {
+        code: "be.warning.package.unknownPackageType",
+        file: "package.json",
+        params: { field: "packageType", value: "Patch", accepted: "database, patch, assets" },
+      },
+    ];
+    render(<IssueList issues={issues} severity="warning" />);
+
+    expect(
+      screen.getByText(/"Checks".*"kitPattern".*"alpha-fc".*"Solid".*: Solid, Stripes\./),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/"R".*"footedness".*"Right".*: Left, Right, Both\..*: 11\./),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/"Patch".*: database, patch, assets\./)).toBeInTheDocument();
+  });
+
   // Given a warning from the package (#830)
   // When the list renders it as a warning
   // Then it shows the file and the translated message with its params, under the warnings heading.
