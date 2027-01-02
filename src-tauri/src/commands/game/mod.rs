@@ -372,7 +372,11 @@ pub(crate) fn get_saves_internal(
             SaveEntryView {
                 game_date: progress.as_ref().map(|p| p.game_date.clone()),
                 days_elapsed: progress.map(|p| p.days_elapsed),
-                entry,
+                // The screen needs the names, while only the index tracks the lookup.
+                entry: SaveEntry {
+                    names_known: false,
+                    ..entry
+                },
             }
         })
         .collect())
@@ -520,6 +524,29 @@ pub(crate) mod testkit;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod save_list_tests {
+    /// Given a save whose names are recorded in the index
+    /// When the list is sent to the screen
+    /// Then the screen receives the names without the index flag.
+    #[test]
+    fn only_the_index_records_whether_names_are_known() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut saves = db::save_manager::SaveManager::init(dir.path()).unwrap();
+        saves
+            .create_save(&super::testkit::make_bootstrap_test_game(), "Career A")
+            .unwrap();
+
+        let views = super::get_saves_internal(&mut saves).unwrap();
+        let view = serde_json::to_value(&views[0]).unwrap();
+        let index = serde_json::to_value(&saves.list_saves()[0]).unwrap();
+        assert_eq!(index["names_known"], true);
+        assert!(view.get("names_known").is_none());
+        assert_eq!(view["manager_name"], index["manager_name"]);
+        assert_eq!(view["team_name"], index["team_name"]);
+    }
+}
 
 #[cfg(test)]
 mod load_tests;

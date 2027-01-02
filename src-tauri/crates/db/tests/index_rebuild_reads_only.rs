@@ -262,6 +262,7 @@ fn listing_a_save_with_an_unknown_column_leaves_the_column_alone() {
         .expect("the index reads")
         .expect("the rebuild wrote an index");
     index.saves[0].team_name.clear();
+    index.saves[0].names_known = false;
     db::save_index::write_index(&index_path, &index).expect("the index is written");
 
     assert_eq!(list().len(), 1);
