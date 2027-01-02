@@ -1,5 +1,5 @@
 use crate::stats::BenchStats;
-use crate::targets::{Provenance, Verdict, REDS_BAND, YELLOWS_BAND};
+use crate::targets::{Provenance, Verdict, GOALS_PER_GAME, REDS_BAND, YELLOWS_BAND};
 
 pub struct RunConfig<'a> {
     pub home_name: &'a str,
@@ -23,7 +23,7 @@ pub fn generate_html(stats: &BenchStats, cfg: &RunConfig, verdicts: &[Verdict]) 
 
     // Sections
     let setup_html = setup_section(cfg);
-    let results_html = results_section(stats, cfg);
+    let results_html = results_section(stats, verdicts);
     let goals_hist_html = goals_histogram(stats);
     let scoreline_html = scoreline_heatmap(stats);
     let shooting_html = shooting_section(stats, xg, goals_vs_xg);
@@ -350,7 +350,7 @@ fn setup_section(cfg: &RunConfig) -> String {
     )
 }
 
-fn results_section(stats: &BenchStats, _cfg: &RunConfig) -> String {
+fn results_section(stats: &BenchStats, verdicts: &[Verdict]) -> String {
     let hw = stats.home_win_pct();
     let dp = stats.draw_pct();
     let aw = stats.away_win_pct();
@@ -386,6 +386,10 @@ fn results_section(stats: &BenchStats, _cfg: &RunConfig) -> String {
 
     // Key numbers
     let gpg = stats.gpg();
+    let goals_class = verdicts
+        .iter()
+        .find(|verdict| verdict.label == GOALS_PER_GAME)
+        .map_or("", |verdict| if verdict.inside { "ok" } else { "bad" });
     let cs_h = stats.clean_sheet_home_pct();
     let btts = stats.btts_pct();
 
@@ -410,10 +414,7 @@ fn results_section(stats: &BenchStats, _cfg: &RunConfig) -> String {
     <span class="stat-value">{:.1}%</span>
   </div>
 </div>"#,
-        range_class(gpg, 2.3, 3.0),
-        gpg,
-        cs_h,
-        btts,
+        goals_class, gpg, cs_h, btts,
     )
 }
 
@@ -914,6 +915,30 @@ mod tests {
             !html.contains("Off target"),
             "no band in this table can be judged"
         );
+    }
+
+    fn goals_panel(total_goals: u32) -> String {
+        let stats = BenchStats {
+            games: 100,
+            total_goals,
+            ..BenchStats::default()
+        };
+        let verdicts = crate::targets::evaluate(&stats).unwrap();
+        super::results_section(&stats, &verdicts)
+    }
+
+    /// Given 305 goals in 100 games, When the results are printed,
+    /// Then 3.05 is inside the measured league range.
+    #[test]
+    fn the_results_panel_accepts_three_point_zero_five_goals_a_game() {
+        assert!(goals_panel(305).contains(r#"<span class="stat-value ok">3.05</span>"#));
+    }
+
+    /// Given 255 goals in 100 games, When the results are printed,
+    /// Then 2.55 is below the unrounded lower limit.
+    #[test]
+    fn the_results_panel_rejects_a_rate_just_below_the_league_range() {
+        assert!(goals_panel(255).contains(r#"<span class="stat-value bad">2.55</span>"#));
     }
 
     /// Given a run at 4.2 yellows and 0.20 reds a game, inside the Big Five's cited range,

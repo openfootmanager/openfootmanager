@@ -45,7 +45,10 @@
 //! with them. The limit is 16 in each world: room for another seed, and well under the fewest without
 //! the rules. The clubs are counted on the last day before the rollover.
 //!
-//! Twenty seasons of 440 clubs take about forty minutes a seed in release mode, so the three tests
+//! They also say whether matches still have goals in them late in a career (#1739): goals a league
+//! match, in each world and each season on its own.
+//!
+//! Twenty seasons of 440 clubs take about forty minutes a seed in release mode, so the tests
 //! share the worlds, are `#[ignore]`d and run in the nightly workflow (`harness-nightly` in
 //! `nightly-e2e.yml`, its own step), not on a pull request:
 //!
@@ -54,9 +57,11 @@
 use std::ops::RangeInclusive;
 use std::sync::LazyLock;
 
+use ofm_core::game::Game;
 use season_harness::debt::{DebtLog, DebtSeason};
 use season_harness::distribution::{DistributionLog, DistributionReport, distribution_report};
-use season_harness::driver::{RunOptions, run_seasons};
+use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
+use season_harness::played::PlayedMatches;
 use season_harness::worlds::WorldSpec;
 
 const SEEDS: [u64; 2] = [1, 2];
@@ -94,7 +99,45 @@ const MIN_FREE_AGENTS_PER_CLUB: usize = 2;
 /// See the module comment.
 const MAX_CLUBS_BELOW_ZERO: usize = 16;
 
+/// With the change of #1739, seeds 1 and 2 ran from 2.54 (season 12) to 3.13 (season 1) over twenty
+/// seasons; before it they fell to 2.2. The real leagues the engine is calibrated on have 2.55 to
+/// 3.12. About a tenth more at either end leaves room for other seeds and for a changed rule
+/// elsewhere, and is still clear of the old late seasons.
+const LEAGUE_GOALS_PER_MATCH: RangeInclusive<f64> = 2.40..=3.25;
+/// A season with fewer league matches than this for each club has lost some of its divisions, and
+/// the rate of the others says nothing about the world. A full one has nineteen, 38 for two clubs, and
+/// the shortest, the first, had eighteen.
+const MIN_LEAGUE_MATCHES_PER_CLUB: usize = 15;
 const SEASONS: usize = 20;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct LeagueScoring {
+    matches: u32,
+    goals: u32,
+}
+
+#[derive(Default)]
+struct GoalLog {
+    played: PlayedMatches,
+    seasons: Vec<LeagueScoring>,
+}
+
+impl SeasonObserver for GoalLog {
+    fn on_before_rollover(&mut self, game: &Game, _season: u32) {
+        let mut scoring = LeagueScoring::default();
+        for fixture in self.played.since_last(game) {
+            // A match awarded because a side had no players was never played.
+            if fixture.counts_for_league_standings()
+                && let Some(result) = &fixture.result
+                && result.unplayed.is_none()
+            {
+                scoring.matches += 1;
+                scoring.goals += u32::from(result.home_goals) + u32::from(result.away_goals);
+            }
+        }
+        self.seasons.push(scoring);
+    }
+}
 
 /// One world after its twenty seasons.
 struct Settled {
@@ -103,6 +146,7 @@ struct Settled {
     after_each_season: Vec<DistributionReport>,
     /// How many computer clubs each season left below zero.
     clubs_below_zero: Vec<usize>,
+    scoring: Vec<LeagueScoring>,
 }
 
 impl Settled {
@@ -112,6 +156,28 @@ impl Settled {
             .iter()
             .map(|Band { season, .. }| (*season, self.after_each_season[season - 1]))
             .collect()
+    }
+
+    fn scoring_outside_the_band(&self) -> Vec<String> {
+        let mut outside = Vec::new();
+        for season in 1..=SEASONS {
+            let label = format!("seed {} season {season}", self.seed);
+            let scoring = self.scoring.get(season - 1).copied().unwrap_or_default();
+            if (scoring.matches as usize) < self.clubs * MIN_LEAGUE_MATCHES_PER_CLUB {
+                outside.push(format!("{label}: only {} league matches", scoring.matches));
+                continue;
+            }
+            let rate = f64::from(scoring.goals) / f64::from(scoring.matches);
+            let line = format!(
+                "{label}: {rate:.3} goals per league match ({} in {})",
+                scoring.goals, scoring.matches
+            );
+            eprintln!("{line}");
+            if !LEAGUE_GOALS_PER_MATCH.contains(&rate) {
+                outside.push(format!("{line}, expected {LEAGUE_GOALS_PER_MATCH:?}"));
+            }
+        }
+        outside
     }
 
     /// The seasons that ended with too few free agents, as a line for each.
@@ -152,8 +218,8 @@ fn worlds_deep_in_debt(worlds: &[Settled]) -> Vec<String> {
         .collect()
 }
 
-/// The worlds, played once for all three tests and at the same time: one after the other they come close
-/// to the nightly job's time limit.
+/// The tests share these worlds. Playing the seeds one after the other would
+/// come close to the nightly job's time limit.
 static WORLDS: LazyLock<Vec<Settled>> = LazyLock::new(|| {
     std::thread::scope(|scope| {
         let playing = SEEDS.map(|seed| scope.spawn(move || settle(seed)));
@@ -208,10 +274,13 @@ fn checkpoints_outside_the_band(worlds: &[Vec<(usize, DistributionReport)>]) -> 
 fn settle(seed: u64) -> Settled {
     let mut game = WorldSpec::shipped(seed).build().expect("the world builds");
     eprintln!("seed {seed} opening: {:?}", distribution_report(&game));
-    let mut logs = (DistributionLog::default(), DebtLog::default());
+    let mut logs = (
+        (DistributionLog::default(), DebtLog::default()),
+        GoalLog::default(),
+    );
     run_seasons(&mut game, RunOptions::seasons(SEASONS as u32), &mut logs)
         .expect("the seasons play");
-    let (distribution, debt) = logs;
+    let ((distribution, debt), goals) = logs;
 
     let world = Settled {
         seed,
@@ -222,6 +291,7 @@ fn settle(seed: u64) -> Settled {
             .iter()
             .map(DebtSeason::clubs_below_zero)
             .collect(),
+        scoring: goals.seasons,
     };
     for (season, report) in world.checkpoints() {
         eprintln!(
@@ -309,9 +379,222 @@ fn few_computer_clubs_are_in_debt_after_twenty_seasons() {
     );
 }
 
+/// Given the shipped world on each seed, When twenty seasons are played,
+/// Then every season stays in range for league goals per match on its own.
+#[test]
+#[ignore = "nightly tier: twenty seasons of the shipped world"]
+fn league_scoring_holds_up_in_every_season() {
+    let outside: Vec<_> = WORLDS
+        .iter()
+        .flat_map(Settled::scoring_outside_the_band)
+        .collect();
+    assert!(
+        outside.is_empty(),
+        "league scoring outside the band:\n{}",
+        outside.join("\n")
+    );
+}
+
 #[cfg(test)]
 mod gate {
     use super::*;
+
+    use domain::edition_archive::CompletedEdition;
+    use domain::league::{
+        Fixture, FixtureCompetition, FixtureStatus, League, MatchResult, UnplayedReason,
+    };
+
+    fn played(
+        id: &str,
+        competition: FixtureCompetition,
+        home_goals: u8,
+        away_goals: u8,
+    ) -> Fixture {
+        Fixture {
+            id: id.into(),
+            date: "2099-01-01".into(),
+            competition,
+            status: FixtureStatus::Completed,
+            result: Some(MatchResult {
+                home_goals,
+                away_goals,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    /// Given a running division and one already archived, When the next season adds a result,
+    /// Then both divisions count and each match belongs to exactly one season.
+    #[test]
+    fn each_divisions_matches_count_once_even_after_archiving() {
+        let mut game = WorldSpec::gate(1).build().unwrap();
+        let mut first = League::new("first".into(), "First".into(), 2099, &[]);
+        first.fixtures = vec![
+            played("one", FixtureCompetition::League, 2, 1),
+            played("two", FixtureCompetition::League, 0, 0),
+        ];
+        game.competitions = vec![
+            first,
+            League::new("second".into(), "Second".into(), 2100, &[]),
+        ];
+        game.edition_archive = vec![CompletedEdition {
+            competition_id: "second".into(),
+            season: 2099,
+            completed_on: "2099-01-02".into(),
+            champion_id: String::new(),
+            participant_ids: vec![],
+            standings: vec![],
+            groups: vec![],
+            knockout_rounds: vec![],
+            fixtures: vec![played("three", FixtureCompetition::League, 4, 2)],
+        }]
+        .into();
+        let mut log = GoalLog::default();
+
+        log.on_before_rollover(&game, 1);
+        game.competitions[1]
+            .fixtures
+            .push(played("four", FixtureCompetition::League, 1, 1));
+        log.on_before_rollover(&game, 2);
+
+        assert_eq!(
+            log.seasons,
+            [
+                LeagueScoring {
+                    matches: 3,
+                    goals: 9
+                },
+                LeagueScoring {
+                    matches: 1,
+                    goals: 2
+                }
+            ]
+        );
+    }
+
+    /// Given a league calendar with a friendly and a cup tie, When its goals are counted,
+    /// Then only the league result contributes to either total.
+    #[test]
+    fn friendlies_and_cups_do_not_count_towards_league_scoring() {
+        let mut game = WorldSpec::gate(1).build().unwrap();
+        let mut league = League::new("first".into(), "First".into(), 2099, &[]);
+        league.fixtures = vec![
+            played("friendly", FixtureCompetition::Friendly, 8, 1),
+            played("cup", FixtureCompetition::Cup, 4, 5),
+            played("league", FixtureCompetition::League, 1, 2),
+        ];
+        game.competitions = vec![league];
+        game.edition_archive = Default::default();
+        let mut log = GoalLog::default();
+
+        log.on_before_rollover(&game, 1);
+
+        assert_eq!(
+            log.seasons,
+            [LeagueScoring {
+                matches: 1,
+                goals: 3
+            }]
+        );
+    }
+
+    /// Given a match played and one awarded because a side had no players,
+    /// When the goals are counted, Then the award is no match.
+    #[test]
+    fn a_match_awarded_without_being_played_does_not_count() {
+        let mut game = WorldSpec::gate(1).build().unwrap();
+        let mut league = League::new("first".into(), "First".into(), 2099, &[]);
+        let mut awarded = played("awarded", FixtureCompetition::League, 3, 0);
+        awarded.result.as_mut().unwrap().unplayed = Some(UnplayedReason::NoSideToField);
+        league.fixtures = vec![awarded, played("played", FixtureCompetition::League, 1, 1)];
+        game.competitions = vec![league];
+        game.edition_archive = Default::default();
+        let mut log = GoalLog::default();
+
+        log.on_before_rollover(&game, 1);
+
+        assert_eq!(
+            log.seasons,
+            [LeagueScoring {
+                matches: 1,
+                goals: 2
+            }]
+        );
+    }
+
+    fn scoring_world() -> Settled {
+        Settled {
+            seed: 7,
+            clubs: 440,
+            after_each_season: Vec::new(),
+            clubs_below_zero: Vec::new(),
+            scoring: vec![
+                LeagueScoring {
+                    matches: 8_000,
+                    goals: 22_000
+                };
+                20
+            ],
+        }
+    }
+
+    /// Given one poor season between good ones, When the career is checked,
+    /// Then the old scoring rate fails and names the seed and season.
+    #[test]
+    fn a_single_season_back_at_two_point_two_goals_is_named() {
+        let mut world = scoring_world();
+        world.scoring[11].goals = 17_600;
+
+        let outside = world.scoring_outside_the_band();
+        assert_eq!(outside.len(), 1);
+        assert!(
+            outside[0].starts_with("seed 7 season 12: 2.200"),
+            "{outside:?}"
+        );
+    }
+
+    /// Given a sharp rise in the last season, When the career is checked,
+    /// Then the last season is named.
+    #[test]
+    fn too_many_goals_in_the_twentieth_season_are_noticed() {
+        let mut world = scoring_world();
+        world.scoring[19].goals = 28_000;
+
+        let outside = world.scoring_outside_the_band();
+        assert_eq!(outside.len(), 1);
+        assert!(
+            outside[0].starts_with("seed 7 season 20: 3.500"),
+            "{outside:?}"
+        );
+    }
+
+    /// Given a season that counted one division at a normal rate, When the career is checked,
+    /// Then it fails all the same: the other divisions' matches are missing.
+    #[test]
+    fn a_season_that_lost_most_of_its_matches_is_named() {
+        let mut world = scoring_world();
+        world.scoring[0] = LeagueScoring {
+            matches: 380,
+            goals: 1_045,
+        };
+
+        assert_eq!(
+            world.scoring_outside_the_band(),
+            ["seed 7 season 1: only 380 league matches"]
+        );
+    }
+
+    /// Given the measured extremes with room for another seed, When each season is checked,
+    /// Then both ends of the range are accepted.
+    #[test]
+    fn both_ends_of_the_scoring_range_are_included() {
+        let mut world = scoring_world();
+        world.scoring[0].goals = 26_000;
+        world.scoring[11].goals = 19_200;
+
+        assert!(world.scoring_outside_the_band().is_empty());
+    }
 
     /// A season end whose seniors with a club read `s` and `a`. Among everyone, and by potential, it
     /// reads zero, which no limit allows: a check that read those shares would always fail.
@@ -345,6 +628,7 @@ mod gate {
         Settled {
             seed: 1,
             clubs: 440,
+            scoring: Vec::new(),
             after_each_season: after_each_season
                 .iter()
                 .map(|&free_agents| DistributionReport {
@@ -365,6 +649,7 @@ mod gate {
             clubs: 440,
             after_each_season: Vec::new(),
             clubs_below_zero,
+            scoring: Vec::new(),
         }
     }
 

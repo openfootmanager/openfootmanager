@@ -46,6 +46,16 @@ http://localhost:3001/mcp
 
 The endpoint speaks JSON-RPC 2.0 over Server-Sent Events. Any MCP-compatible client library works (e.g. `rmcp` in Rust, the `@modelcontextprotocol/sdk` in TypeScript, or raw HTTP).
 
+### Stopping the game
+
+With the server running, Ctrl-C (SIGINT) or SIGTERM on Unix asks the game to quit.
+The server closes event streams and waits up to three seconds for clients to disconnect.
+The game then waits for any save in progress, including its checksum and index update,
+before asking Tauri to exit. A slow save can take longer than three seconds.
+There is no prompt or extra save. Unsaved changes are lost.
+
+If the port is already in use, the game logs the error and keeps running without the server.
+
 ---
 
 ## CLI Arguments
