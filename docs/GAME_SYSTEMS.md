@@ -219,6 +219,8 @@ Morale runs from 0 to 100, and 50 is neutral. The rules for a change are in `ofm
 
 **Morale fades.** Every Monday, the players of a club that played a competitive match in the last seven days go a tenth of the way back to 50. A club without a match takes that step only on the first Monday of a month, so a squad keeps most of what it built up over the summer. Time doesn't lift a player with an unresolved issue: the manager has to deal with it.
 
+**Playing time.** A promise of playing time covers the club's next 3 matches. An appearance in one of them keeps it. If there is none, the promise is broken and leaves a grievance of severity 75. A grievance of 75 or more blocks every gain of morale, and one of 50 or more halves it. Each match the player plays eases a grievance over playing time: by 25 if he plays at least 45 minutes, by 10 if he plays less. A player complains of being left out only when he has appeared in under 30% of at least 5 matches played since he joined the club.
+
 ---
 
 ## Staff System

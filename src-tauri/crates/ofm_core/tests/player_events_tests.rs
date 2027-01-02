@@ -1160,8 +1160,32 @@ fn promise_time_records_a_playing_time_promise() {
         player.morale_core.pending_promise,
         Some(PlayerPromise {
             kind: PlayerPromiseKind::PlayingTime,
-            matches_remaining: 1,
+            matches_remaining: 3,
         })
+    );
+}
+
+/// Given a player who complains of his place on the bench
+/// When the manager promises him a chance
+/// Then the answer says how many matches the promise covers, the number the promise itself holds
+#[test]
+fn the_answer_to_a_promise_says_how_many_matches_it_covers() {
+    let mut game = make_game();
+    inject_player_message(&mut game, "bench_complaint_p_fwd0", "p_fwd0", "respond");
+
+    let effect = player_events::apply_player_response(
+        &mut game,
+        "bench_complaint_p_fwd0",
+        "respond",
+        "promise_chance",
+    )
+    .expect("the complaint can be answered");
+
+    let player = game.players.iter().find(|p| p.id == "p_fwd0").unwrap();
+    let promise = player.morale_core.pending_promise.as_ref().unwrap();
+    assert_eq!(
+        effect.i18n_params.get("matches"),
+        Some(&promise.matches_remaining.to_string())
     );
 }
 

@@ -3725,7 +3725,7 @@
               "positive": "Oyuncu biraz daha iyi hissediyor. Moral {{delta}}",
               "negative": "Oyuncu buna inanmıyor. Moral {{delta}}"
             },
-            "promiseTime": "Oyuncu verilen sözle rahatladı. Moral {{delta}}. Yakında ilk 11'de başlamayı bekleyecek.",
+            "promiseTime": "Oyuncu verilen sözle rahatladı. Moral {{delta}}. Önümüzdeki {{matches}} maçın birinde oynamayı bekliyor.",
             "workHarder": {
               "positive": "Oyuncu meydan okumayı kabul ediyor. Moral {{delta}}",
               "negative": "Oyuncu sert yaklaşıma gücendi. Moral {{delta}}"
@@ -3736,7 +3736,7 @@
               "positive": "Oyuncu istemeye istemeye kabul ediyor. Moral {{delta}}",
               "negative": "Oyuncu ikna olmadı. Moral {{delta}}"
             },
-            "promiseChance": "Oyuncu bu fırsat için heyecanlı. Moral {{delta}}. Gelecek maçta ilk 11'de başlamayı bekliyor.",
+            "promiseChance": "Oyuncu bu fırsat için heyecanlı. Moral {{delta}}. Önümüzdeki {{matches}} maçın birinde oynamayı bekliyor.",
             "proveYourself": {
               "positive": "Oyuncu değerini kanıtlamak için ateşlendi. Moral {{delta}}",
               "negative": "Oyuncu dışlanmış ve aşağılanmış hissediyor. Moral {{delta}}"
