@@ -591,7 +591,8 @@ the menu.
 **Load Game:**
 1. `get_saves` → `SaveManager::load_saves` → the listed saves, with any new file in `saves/` checked.
    `SaveManager::save_progress` adds each one's in-game date and days played, read from two columns of
-   its file over a read-only connection: listing never upgrades a save
+   its file over a read-only connection: listing never upgrades a save. A save whose file can't be
+   read just then is listed without them
 2. `load_game(id)` → `SaveManager::load_career_with_progress(id)`:
    - Opens `saves/<id>.db`, and upgrades its schema after keeping a copy
    - Validates schema version
