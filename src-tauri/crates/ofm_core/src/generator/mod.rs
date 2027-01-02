@@ -1313,9 +1313,6 @@ fn filler_club_defs(
     defs
 }
 
-/// The id of the league made for a package with clubs and no competitions.
-const FALLBACK_LEAGUE_ID: &str = "ofm-fallback-league";
-
 /// How many times each pair may meet in that league: once or twice. Any other number is ignored.
 pub const FALLBACK_LEAGUE_LEGS: [u8; 2] = [1, 2];
 
@@ -1336,7 +1333,7 @@ fn build_fallback_competition(
         .unwrap_or(CompetitionScope::Domestic);
 
     CompetitionDefinition {
-        id: FALLBACK_LEAGUE_ID.to_string(),
+        id: "ofm-fallback-league".to_string(),
         // A custom name is used verbatim; otherwise keep the localized default
         // name (driven by name_key, with `name` as the raw fallback).
         name: custom_name

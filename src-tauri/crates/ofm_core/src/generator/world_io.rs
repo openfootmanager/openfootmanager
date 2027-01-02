@@ -204,13 +204,18 @@ const COMPETITION_DEFINITIONS_INVALID_ERROR: &str = "be.error.competitionDef.inv
 
 /// Reject a world whose embedded competition definitions don't validate, so a
 /// broken definition file never loads half-applied.
+///
+/// A league too long for a year is let through. What an author writes is checked for that as a
+/// package, and the league made up for a package without one takes every club it has, whatever
+/// their number: there is nothing for its author to correct.
 fn validate_embedded_definitions(
     world: &WorldData,
     basis: super::ReputationBasis<'_>,
 ) -> Result<(), String> {
     if let Some(file) = &world.competition_definitions
         && !super::competition_def::validate_definitions_for_world_ranked(file, world, basis)
-            .is_empty()
+            .iter()
+            .all(super::competition_def::is_too_long)
     {
         return Err(COMPETITION_DEFINITIONS_INVALID_ERROR.to_string());
     }

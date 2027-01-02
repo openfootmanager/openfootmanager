@@ -24,6 +24,7 @@ mod pending_feeders;
 mod selector_fields;
 mod shared_clubs;
 
+pub(super) use league_length::is_too_long;
 pub use selector_fields::SelectorField;
 
 // Qualification berths live in `domain` so the runtime `League` can carry them;

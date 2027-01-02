@@ -3,7 +3,6 @@
 use domain::league::CompetitionFormat;
 
 use super::{CompetitionDefinition, DefinitionError, clamped_season_day};
-use crate::generator::FALLBACK_LEAGUE_ID;
 use crate::schedule::{matchday_gap, round_robin_matchdays};
 
 const TOO_MANY_LEGS: &str = "be.error.package.tooManyLeagueLegs";
@@ -35,11 +34,7 @@ pub(super) fn validate(
     clubs: usize,
     errors: &mut Vec<DefinitionError>,
 ) {
-    // The fallback league takes every club of the package whatever their number. Its author wrote no
-    // league to correct, and a package without competitions has to stay playable.
-    if competition.format.kind != CompetitionFormat::LeagueTable
-        || competition.id == FALLBACK_LEAGUE_ID
-    {
+    if competition.format.kind != CompetitionFormat::LeagueTable {
         return;
     }
     let legs = competition.format.league_table_legs();
@@ -66,13 +61,18 @@ pub(super) fn validate(
     });
 }
 
+/// Whether `error` says a league cannot end within a year.
+pub(in crate::generator) fn is_too_long(error: &DefinitionError) -> bool {
+    [TOO_MANY_LEGS, TOO_MANY_CLUBS].contains(&error.code.as_str())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::generator::{
         DefinitionSources, PackageError, TeamDef, WorldMetaDef, WorldPackage,
-        build_explicit_competition, build_world_from_package, merge_world_packages,
-        validate_package,
+        build_explicit_competition, build_world_from_package, export_world_to_json,
+        load_world_from_json, merge_world_packages, validate_package,
     };
     use crate::schedule::{LEAGUE_MATCHDAY_GAP_DAYS, build_round_robin_fixtures_with};
     use domain::date::Day;
@@ -329,9 +329,30 @@ mod tests {
         assert!(found.is_empty(), "{found:?}");
     }
 
+    /// Given an authored league with the id the game gives the one it makes up, and 255 legs
+    /// When the package is checked
+    /// Then it is refused as under any other id.
+    #[test]
+    fn no_id_excuses_a_league_from_its_length() {
+        let mut package = package_of(4);
+        package.competitions.push(
+            serde_json::from_value(json!({
+                "id": "ofm-fallback-league", "name": "League A", "type": "League",
+                "scope": "Domestic", "format": {"kind": "LeagueTable", "legs": 255},
+                "participants": {"explicit": club_ids(4)}
+            }))
+            .expect("a competition"),
+        );
+
+        let found = validate_package(&package);
+
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].code, TOO_MANY_LEGS);
+    }
+
     /// Given a package of twenty-eight clubs and no competition, which the game puts in one league
-    /// When a world is built from it
-    /// Then it builds: a league the author did not write is not refused.
+    /// When a world is built from it, exported and loaded again
+    /// Then both work: a league the author did not write is not refused.
     #[test]
     fn a_package_without_competitions_still_builds_however_many_clubs_it_has() {
         let sources = DefinitionSources::embedded_only();
@@ -339,6 +360,8 @@ mod tests {
         let world = build_world_from_package(&package_of(28), Some(2031), &sources)
             .expect("the package builds");
 
+        let exported = export_world_to_json(&world).expect("the world exports");
+        let world = load_world_from_json(&exported).expect("the exported world loads");
         let leagues = world.competition_definitions.expect("a made-up league");
         let clubs = leagues.competitions[0].participants.explicit.as_ref();
         assert_eq!(clubs.map(Vec::len), Some(28));
