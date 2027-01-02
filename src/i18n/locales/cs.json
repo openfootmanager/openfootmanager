@@ -4981,7 +4981,10 @@
     "copyCodeFor": "Kopírovat kód {{code}}",
     "codeCopied": "Zkopírováno",
     "onlineOff": "Online funkce jsou vypnuté, takže hra toto hlášení sama odeslat nemůže. Uložte ho do souboru nebo ho otevřete na GitHubu, případně zapněte online funkce a odešlete ho odsud.",
-    "turnOnline": "Zapnout online funkce pro odeslání tohoto hlášení"
+    "turnOnline": "Zapnout online funkce pro odeslání tohoto hlášení",
+    "serverUnavailable": "Hra teď toto hlášení nemůže odeslat: server pro hlášení není dostupný nebo hlášení nepřijímá. Můžete ho uložit do souboru a otevřít GitHub, nebo to zkusit znovu.",
+    "serverChecking": "Ověřuje se server pro hlášení…",
+    "serverStillUnavailable": "Hlášení stále nelze odeslat."
   },
   "crashPrompt": {
     "title": "Hra se neočekávaně ukončila",

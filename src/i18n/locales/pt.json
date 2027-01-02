@@ -4981,7 +4981,10 @@
     "copyCodeFor": "Copiar o código {{code}}",
     "codeCopied": "Copiado",
     "onlineOff": "As funcionalidades online estão desligadas, por isso o jogo não consegue enviar este relatório sozinho. Guarda-o num ficheiro ou abre-o no GitHub, ou liga as funcionalidades online para o enviar daqui.",
-    "turnOnline": "Ligar as funcionalidades online para enviar este relatório"
+    "turnOnline": "Ligar as funcionalidades online para enviar este relatório",
+    "serverUnavailable": "O jogo não consegue enviar este relatório neste momento: não é possível contactar o servidor de relatórios ou este não está a aceitar relatórios. Podes guardá-lo num ficheiro e abrir o GitHub, ou tentar novamente.",
+    "serverChecking": "A verificar o servidor de relatórios…",
+    "serverStillUnavailable": "Continua a não ser possível enviar o relatório."
   },
   "crashPrompt": {
     "title": "O jogo fechou inesperadamente",

@@ -4981,7 +4981,10 @@
     "copyCodeFor": "Code {{code}} kopieren",
     "codeCopied": "Kopiert",
     "onlineOff": "Online-Funktionen sind aus, deshalb kann das Spiel diesen Bericht nicht selbst senden. Speichere ihn als Datei oder öffne ihn auf GitHub – oder schalte die Online-Funktionen ein, um ihn von hier zu senden.",
-    "turnOnline": "Online-Funktionen einschalten, um diesen Bericht zu senden"
+    "turnOnline": "Online-Funktionen einschalten, um diesen Bericht zu senden",
+    "serverUnavailable": "Das Spiel kann diesen Bericht gerade nicht senden: Der Berichtsserver ist nicht erreichbar oder nimmt keine Berichte an. Du kannst ihn als Datei speichern und GitHub öffnen oder es erneut versuchen.",
+    "serverChecking": "Der Berichtsserver wird geprüft …",
+    "serverStillUnavailable": "Der Bericht kann weiterhin nicht gesendet werden."
   },
   "crashPrompt": {
     "title": "Das Spiel wurde unerwartet beendet",

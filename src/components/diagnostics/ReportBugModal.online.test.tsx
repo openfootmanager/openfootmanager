@@ -170,3 +170,165 @@ describe("ReportBugModal with online features off", () => {
     expect(consent).toHaveFocus();
   });
 });
+
+describe("ReportBugModal when the report server does not say it takes reports", () => {
+  beforeEach(() => {
+    useSettingsStore.setState(freshStore, true);
+    useSettingsStore.setState({ settings: { ...freshStore.settings, online_features: true } });
+    invoke.mockReset().mockResolvedValue(undefined);
+    collectDiagnostics.mockReset().mockResolvedValue(DIAGNOSTICS);
+    reportUploadAvailable.mockReset().mockResolvedValue(false);
+  });
+
+  const consentBox = () => screen.queryByRole("checkbox", { name: /reportBug\.consentLabel/ });
+  const tryAgain = () => screen.getByRole("button", { name: "common.retry" });
+
+  /** The next question to the server, answered when the test chooses. */
+  function holdNextAnswer() {
+    let answer: (available: boolean) => void = () => {};
+    reportUploadAvailable.mockReturnValueOnce(
+      new Promise<boolean>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    return (available: boolean) =>
+      act(async () => {
+        answer(available);
+      });
+  }
+
+  /**
+   * Given online features on, and a report server that can't be reached or takes no reports
+   * When the player reaches the preview
+   * Then a line says why the game can't send the report, next to a button to try again that it
+   *      describes, and there is no Send and no consent box.
+   */
+  it("says why the report can't be sent when the server answers no", async () => {
+    await reachPreview();
+
+    expect(await screen.findByText("reportBug.serverUnavailable")).toBeInTheDocument();
+    expect(tryAgain()).toBeEnabled();
+    expect(tryAgain()).toHaveAccessibleDescription("reportBug.serverUnavailable");
+    expect(screen.queryByText("reportBug.onlineOff")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "reportBug.send" })).not.toBeInTheDocument();
+    expect(consentBox()).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given online features on, and a question to the report server that fails outright
+   * When the player reaches the preview
+   * Then the same line says the game can't send the report.
+   */
+  it("says why the report can't be sent when the question itself fails", async () => {
+    reportUploadAvailable.mockRejectedValue(new Error("no backend"));
+    await reachPreview();
+
+    expect(await screen.findByText("reportBug.serverUnavailable")).toBeInTheDocument();
+  });
+
+  /**
+   * Given online features on, and a report server that has not answered yet
+   * When the player reaches the preview
+   * Then nothing says the server can't be reached, until it answers no.
+   */
+  it("says nothing about the server while its answer is open", async () => {
+    const answer = holdNextAnswer();
+    await reachPreview();
+
+    expect(reportUploadAvailable).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("reportBug.serverUnavailable")).not.toBeInTheDocument();
+
+    await answer(false);
+    expect(screen.getByText("reportBug.serverUnavailable")).toBeInTheDocument();
+  });
+
+  /**
+   * Given online features off on the preview
+   * When the player turns them on there, and the report server has not answered yet
+   * Then nothing says the server can't be reached: being offline was not its answer.
+   */
+  it("says nothing about the server right after online features are turned on", async () => {
+    useSettingsStore.setState({ settings: { ...freshStore.settings, online_features: false } });
+    const answer = holdNextAnswer();
+    await reachPreview();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "reportBug.turnOnline" }));
+    });
+    expect(reportUploadAvailable).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("reportBug.serverUnavailable")).not.toBeInTheDocument();
+
+    await answer(false);
+    expect(screen.getByText("reportBug.serverUnavailable")).toBeInTheDocument();
+  });
+
+  /**
+   * Given the line that says the report can't be sent, and a keyboard player on "try again"
+   * When they press it, and the report server now says it takes reports
+   * Then the button is off and the dialog says it is checking, with the focus on the heading,
+   *      and then the line goes, the consent box appears unticked with the focus on it, and Send
+   *      still waits for the tick.
+   */
+  it("leads to the consent box when trying again gets a yes", async () => {
+    await reachPreview();
+    await screen.findByText("reportBug.serverUnavailable");
+    const answer = holdNextAnswer();
+    tryAgain().focus();
+
+    fireEvent.click(tryAgain());
+
+    expect(tryAgain()).toBeDisabled();
+    expect(screen.getByText("reportBug.serverChecking")).toBeInTheDocument();
+    expect(screen.getByText("reportBug.serverUnavailable")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "reportBug.previewTitle" })).toHaveFocus();
+
+    await answer(true);
+    await waitFor(() => expect(consentBox()).toHaveFocus());
+    expect(consentBox()).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "reportBug.send" })).toBeDisabled();
+    expect(screen.queryByText("reportBug.serverUnavailable")).not.toBeInTheDocument();
+    expect(reportUploadAvailable).toHaveBeenCalledTimes(2);
+  });
+
+  /**
+   * Given the line that says the report can't be sent, with nothing to announce yet
+   * When the player tries again, and the answer is still no
+   * Then the line stays as it was, the same status region says once that the report still can't
+   *      be sent, and the button can be pressed again.
+   */
+  it("keeps the line and says so when trying again still gets a no", async () => {
+    await reachPreview();
+    await screen.findByText("reportBug.serverUnavailable");
+    await waitFor(() =>
+      expect(screen.queryByText("reportBug.previewReading")).not.toBeInTheDocument(),
+    );
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+    const answer = holdNextAnswer();
+
+    fireEvent.click(tryAgain());
+    expect(status).toHaveTextContent("reportBug.serverChecking");
+
+    await answer(false);
+    expect(screen.getByText("reportBug.serverUnavailable")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status).toHaveTextContent(/^reportBug\.serverStillUnavailable$/);
+    expect(tryAgain()).toBeEnabled();
+    expect(consentBox()).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given online features off
+   * When the player reaches the preview
+   * Then the line about online features is the only one, and the report server is never asked.
+   */
+  it("never asks the server, nor speaks of it, with online features off", async () => {
+    useSettingsStore.setState({ settings: { ...freshStore.settings, online_features: false } });
+    await reachPreview();
+
+    expect(screen.getByText("reportBug.onlineOff")).toBeInTheDocument();
+    expect(screen.queryByText("reportBug.serverUnavailable")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "common.retry" })).not.toBeInTheDocument();
+    expect(reportUploadAvailable).not.toHaveBeenCalled();
+  });
+});

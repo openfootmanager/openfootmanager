@@ -4981,7 +4981,10 @@
     "copyCodeFor": "复制编号 {{code}}",
     "codeCopied": "已复制",
     "onlineOff": "在线功能已关闭，因此游戏无法自行发送这份报告。你可以把它保存为文件或在 GitHub 上打开，也可以开启在线功能后从这里发送。",
-    "turnOnline": "开启在线功能以发送这份报告"
+    "turnOnline": "开启在线功能以发送这份报告",
+    "serverUnavailable": "游戏目前无法发送这份报告：无法连接到报告服务器，或服务器暂不接收报告。你可以把它保存为文件并打开 GitHub，也可以重试。",
+    "serverChecking": "正在检查报告服务器…",
+    "serverStillUnavailable": "报告仍然无法发送。"
   },
   "crashPrompt": {
     "title": "游戏意外关闭",

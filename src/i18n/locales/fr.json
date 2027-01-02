@@ -4981,7 +4981,10 @@
     "copyCodeFor": "Copier le code {{code}}",
     "codeCopied": "Copié",
     "onlineOff": "Les fonctionnalités en ligne sont désactivées : le jeu ne peut donc pas envoyer ce rapport lui-même. Enregistrez-le dans un fichier ou ouvrez-le sur GitHub, ou activez les fonctionnalités en ligne pour l'envoyer d'ici.",
-    "turnOnline": "Activer les fonctionnalités en ligne pour envoyer ce rapport"
+    "turnOnline": "Activer les fonctionnalités en ligne pour envoyer ce rapport",
+    "serverUnavailable": "Le jeu ne peut pas envoyer ce rapport pour l'instant : le serveur de rapports est injoignable ou n'accepte pas de rapports. Vous pouvez l'enregistrer dans un fichier et ouvrir GitHub, ou réessayer.",
+    "serverChecking": "Vérification du serveur de rapports…",
+    "serverStillUnavailable": "Le rapport ne peut toujours pas être envoyé."
   },
   "crashPrompt": {
     "title": "Le jeu s'est fermé de façon inattendue",
