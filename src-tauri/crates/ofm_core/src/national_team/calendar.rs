@@ -496,6 +496,26 @@ mod tests {
         }
     }
 
+    /// Given one nation playing on the 5th and another with nothing that day
+    /// When a date from the 5th on is looked for between the two, whichever is at home
+    /// Then it is a later one, with the rest both are owed
+    #[test]
+    fn a_match_waits_for_the_busy_side_at_home_or_away() {
+        let teams = ["busy", "opponent", "free"].map(|id| nation(id, &[]));
+        let mut bookings = Bookings::new(&teams);
+        bookings.book("busy", "opponent", day(5));
+
+        for (home, away) in [("busy", "free"), ("free", "busy")] {
+            let date = bookings
+                .next_date(home, away, day(5), &BTreeSet::new())
+                .expect("a later day is free");
+            assert!(
+                date > day(5) && !too_close(date, day(5)),
+                "{home} v {away} on {date}"
+            );
+        }
+    }
+
     /// Given two entries for one nation, each with its own player
     /// When the nation plays on the 5th
     /// Then the players of both entries are booked

@@ -1267,6 +1267,33 @@ mod emergency_keeper_tests {
 }
 
 #[cfg(test)]
+mod picked_player_tests {
+    use super::snap_from_squad;
+    use crate::test_support::player;
+    use crate::types::Position;
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+    use std::collections::HashSet;
+
+    /// Given a goalkeeper with one trait,
+    /// When he is picked for an action,
+    /// Then he has that trait there, and no other.
+    #[test]
+    fn a_picked_player_keeps_his_traits() {
+        let mut keeper = player("keeper", Position::Goalkeeper);
+        keeper.traits = vec!["SafeHands".to_string()];
+        let side = [keeper];
+        let mut rng = StdRng::seed_from_u64(1);
+
+        let picked = snap_from_squad(&side, &HashSet::new(), Position::Goalkeeper, &mut rng)
+            .expect("the keeper is on the pitch");
+
+        assert!(picked.has_trait("SafeHands"));
+        assert!(!picked.has_trait("CatReflexes"));
+    }
+}
+
+#[cfg(test)]
 mod forward_press_factor_tests {
     use super::forward_press_factor;
     use crate::test_support::{player, same};
