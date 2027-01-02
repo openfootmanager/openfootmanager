@@ -8,6 +8,7 @@ use serde::Deserialize;
 use serde::Serialize;
 use serde::de::{self, DeserializeOwned, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde_json::{Map, Value};
+use serde_yaml::{Mapping, Value as YamlValue};
 
 use super::competition_def::CompetitionDefinition;
 use super::definitions::{NamePool, NamesDefinition, TeamDef};
@@ -569,6 +570,19 @@ impl Collection<'_> {
     }
 }
 
+/// The schema belongs to the file. All other fields of a single entity belong
+/// to its first item, including fields this version does not know.
+fn take_entity_items(file: &mut Mapping) -> Vec<YamlValue> {
+    if let Some(YamlValue::Sequence(items)) = file.get_mut("items") {
+        return std::mem::take(items);
+    }
+    let mut first = std::mem::take(file);
+    if let Some(schema) = first.shift_remove("schema") {
+        file.insert("schema".into(), schema);
+    }
+    vec![YamlValue::Mapping(first)]
+}
+
 /// The items of the file at `path` that do not read as a `T`, as written. The loader skipped them
 /// (and reported each), so the editor never held them, and rewriting their file from what it held
 /// would delete them.
@@ -597,16 +611,13 @@ fn unreadable_items<T: DeserializeOwned>(
     if candidates.is_empty() {
         return Ok(Vec::new());
     }
-    let Some(document) = std::fs::read_to_string(path)
+    let Some(mut document) = std::fs::read_to_string(path)
         .ok()
-        .and_then(|text| parse_definition_str::<serde_yaml::Value>(&text).ok())
+        .and_then(|text| parse_definition_str::<Mapping>(&text).ok())
     else {
         return Ok(Vec::new());
     };
-    let items: Vec<serde_yaml::Value> = match document.get("items") {
-        Some(serde_yaml::Value::Sequence(items)) => items.clone(),
-        _ => vec![document],
-    };
+    let items = take_entity_items(&mut document);
     candidates
         .into_iter()
         .filter_map(|index| items.get(index))
@@ -846,6 +857,30 @@ mod tests {
         assert_eq!(
             layout,
             vec![("teams/fc-a.json".to_string(), "fc-a".to_string())]
+        );
+    }
+
+    /// Given a single player the editor cannot read, when it saves the players,
+    /// then the file keeps its schema and the item keeps only the player's fields.
+    #[test]
+    fn a_single_unreadable_player_keeps_the_schema_outside_the_item() {
+        let dir = package_dir(&[
+            ("package.json", MANIFEST),
+            (
+                "players/a.json",
+                r#"{"schema":"player","id":"a","name":5,"extra":7}"#,
+            ),
+        ]);
+        let package = edited(&dir, |_| {});
+        assert!(package.players.as_ref().unwrap().is_empty());
+
+        save_package_files(&dir, &package).unwrap();
+        let saved = std::fs::read_to_string(dir.join("players/a.json")).unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+
+        assert_eq!(
+            serde_json::from_str::<Value>(&saved).unwrap(),
+            json!({"schema":"player","items":[{"id":"a","name":5,"extra":7}]})
         );
     }
 
