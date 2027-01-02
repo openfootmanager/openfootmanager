@@ -178,14 +178,13 @@ impl<'a> MatchContext<'a> {
     }
 }
 
-/// Pick a random player from a side, preferring a given position, and return
-/// a snapshot so we don't hold a borrow on the context.
-fn snap_player<R: Rng>(
-    ctx: &MatchContext,
+/// Borrow from the team so the context can still record events and cards.
+fn snap_player<'a, R: Rng>(
+    ctx: &MatchContext<'a>,
     side: Side,
     preferred: Position,
     rng: &mut R,
-) -> PlayerSnap {
+) -> PlayerSnap<'a> {
     let team = ctx.team(side);
     crate::shared::snap_from_squad(&team.players, &ctx.sent_off, preferred, rng)
         .unwrap_or_else(PlayerSnap::nobody)

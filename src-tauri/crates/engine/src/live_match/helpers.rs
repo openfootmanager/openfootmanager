@@ -12,6 +12,37 @@ const SHORT_HANDED_COST: f64 = 0.7;
 
 use super::{LiveMatchState, SetPieceTakers};
 
+/// Only the teams stay borrowed after a draw. A card can then take a player
+/// off the pitch while the injury draw still needs the player who was fouled.
+pub(super) struct Teams<'a> {
+    pub(super) home: &'a TeamData,
+    pub(super) away: &'a TeamData,
+}
+
+impl<'a> Teams<'a> {
+    pub(super) fn new(home: &'a TeamData, away: &'a TeamData) -> Self {
+        Self { home, away }
+    }
+
+    pub(super) fn team(&self, side: Side) -> &'a TeamData {
+        match side {
+            Side::Home => self.home,
+            Side::Away => self.away,
+        }
+    }
+
+    pub(super) fn snap_player<R: Rng>(
+        &self,
+        side: Side,
+        preferred: Position,
+        off_the_pitch: &std::collections::HashSet<String>,
+        rng: &mut R,
+    ) -> PlayerSnap<'a> {
+        crate::shared::snap_from_squad(&self.team(side).players, off_the_pitch, preferred, rng)
+            .unwrap_or_else(PlayerSnap::nobody)
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Stamina system
 // ---------------------------------------------------------------------------
@@ -48,10 +79,10 @@ impl LiveMatchState {
     }
 
     /// Adjust a skill value based on the player's current in-match condition.
-    pub(super) fn condition_adjusted_skill(&self, player: &PlayerSnap, base_skill: f64) -> f64 {
+    pub(super) fn condition_adjusted_skill(&self, player: &PlayerSnap<'_>, base_skill: f64) -> f64 {
         let condition = self
             .player_conditions
-            .get(&player.id)
+            .get(player.id)
             .copied()
             .unwrap_or(50.0);
         // Out of position, he plays like a weaker player (`PlayerData::line_familiarity`), and a
@@ -65,18 +96,7 @@ impl LiveMatchState {
     // Player selection helpers
     // -----------------------------------------------------------------------
 
-    pub(super) fn snap_player<R: Rng>(
-        &self,
-        side: Side,
-        preferred: Position,
-        rng: &mut R,
-    ) -> PlayerSnap {
-        let team = self.team_ref(side);
-        crate::shared::snap_from_squad(&team.players, &self.off_the_pitch, preferred, rng)
-            .unwrap_or_else(PlayerSnap::nobody)
-    }
-
-    pub(super) fn snap_player_by_id(&self, player_id: &str, side: Side) -> PlayerSnap {
+    pub(super) fn snap_player_by_id(&self, player_id: &str, side: Side) -> PlayerSnap<'_> {
         let team = self.team_ref(side);
         team.players
             .iter()
@@ -87,14 +107,14 @@ impl LiveMatchState {
     }
 
     /// The goalkeeper a shot or a penalty against `side` meets.
-    pub(super) fn goalkeeper_facing<R: Rng>(&self, side: Side, rng: &mut R) -> PlayerSnap {
+    pub(super) fn goalkeeper_facing<R: Rng>(&self, side: Side, rng: &mut R) -> PlayerSnap<'_> {
         // There is one goalkeeper to choose from. The draw is kept because every later draw of a
         // seeded match follows it.
         let _ = rng.random_range(0..1usize);
         self.pick_goalkeeper(side)
     }
 
-    pub(super) fn pick_goalkeeper(&self, side: Side) -> PlayerSnap {
+    pub(super) fn pick_goalkeeper(&self, side: Side) -> PlayerSnap<'_> {
         match self.keeper_on_the_pitch(side) {
             Some(keeper) if self.is_a_stand_in(&keeper.id) => PlayerSnap::standing_in(keeper),
             Some(keeper) => PlayerSnap::from(keeper),
@@ -167,10 +187,7 @@ impl LiveMatchState {
     // -----------------------------------------------------------------------
 
     pub(super) fn team_ref(&self, side: Side) -> &TeamData {
-        match side {
-            Side::Home => &self.home,
-            Side::Away => &self.away,
-        }
+        Teams::new(&self.home, &self.away).team(side)
     }
 
     pub(super) fn team_mut(&mut self, side: Side) -> &mut TeamData {
@@ -681,7 +698,6 @@ mod short_handed_line_tests {
         let mut home = side("h");
         home.players[1].condition = 50;
         home.players[1].line_familiarity[1] = 0.9;
-        let defender = crate::shared::PlayerSnap::from(&home.players[1]);
         let state = LiveMatchState::new(
             home,
             side("a"),
@@ -690,6 +706,7 @@ mod short_handed_line_tests {
             vec![],
             false,
         );
+        let defender = crate::shared::PlayerSnap::from(&state.home.players[1]);
         let skill = state.condition_adjusted_skill(&defender, 70.0);
         assert!((skill - 70.0 * 0.8 * 0.9).abs() < 1e-9, "{skill}");
     }

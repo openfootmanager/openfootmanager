@@ -62,18 +62,18 @@ fn resolve_buildup<R: Rng>(
     if rng.random_range(0.0..1.0f64) < success_chance {
         ctx.emit(
             MatchEvent::new(minute, EventType::PassCompleted, att_side, ball_zone)
-                .with_player(&passer.id),
+                .with_player(passer.id),
         );
         ctx.ball_zone = Zone::Midfield;
     } else {
         let interceptor = snap_player(ctx, def_side, Position::Midfielder, rng);
         ctx.emit(
             MatchEvent::new(minute, EventType::PassIntercepted, att_side, ball_zone)
-                .with_player(&passer.id),
+                .with_player(passer.id),
         );
         ctx.emit(
             MatchEvent::new(minute, EventType::Interception, def_side, ball_zone)
-                .with_player(&interceptor.id),
+                .with_player(interceptor.id),
         );
         ctx.possession = def_side;
     }
@@ -126,14 +126,14 @@ fn resolve_midfield<R: Rng>(
     if rng.random_range(0.0..1.0f64) < success {
         ctx.emit(
             MatchEvent::new(minute, EventType::PassCompleted, att_side, Zone::Midfield)
-                .with_player(&attacker.id),
+                .with_player(attacker.id),
         );
         ctx.ball_zone = Zone::attacking_third(att_side);
     } else {
         if rng.random_range(0.0..1.0f64) < 0.6 {
             ctx.emit(
                 MatchEvent::new(minute, EventType::Tackle, def_side, Zone::Midfield)
-                    .with_player(&defender.id),
+                    .with_player(defender.id),
             );
             let foul_mod = tactics_foul_modifier(&ctx.team(def_side).tactics);
             let fouled = maybe_foul(
@@ -155,7 +155,7 @@ fn resolve_midfield<R: Rng>(
         } else {
             ctx.emit(
                 MatchEvent::new(minute, EventType::Interception, def_side, Zone::Midfield)
-                    .with_player(&defender.id),
+                    .with_player(defender.id),
             );
         }
         ctx.possession = def_side;
@@ -202,11 +202,11 @@ fn resolve_attacking_third<R: Rng>(
 
     if rng.random_range(0.0..1.0f64) < success {
         ctx.emit(
-            MatchEvent::new(minute, EventType::Dribble, att_side, zone).with_player(&attacker.id),
+            MatchEvent::new(minute, EventType::Dribble, att_side, zone).with_player(attacker.id),
         );
         if rng.random_range(0.0..1.0f64) < cross_prob {
             ctx.emit(
-                MatchEvent::new(minute, EventType::Cross, att_side, zone).with_player(&attacker.id),
+                MatchEvent::new(minute, EventType::Cross, att_side, zone).with_player(attacker.id),
             );
             let header = snap_player(ctx, att_side, Position::Forward, rng);
             let def_header = snap_player(ctx, def_side, Position::Defender, rng);
@@ -219,7 +219,7 @@ fn resolve_attacking_third<R: Rng>(
             } else {
                 ctx.emit(
                     MatchEvent::new(minute, EventType::Clearance, def_side, zone)
-                        .with_player(&def_header.id),
+                        .with_player(def_header.id),
                 );
                 ctx.possession = def_side;
                 ctx.ball_zone = Zone::defensive_third(att_side);
@@ -232,12 +232,11 @@ fn resolve_attacking_third<R: Rng>(
         let fouled = if is_tackle {
             ctx.emit(
                 MatchEvent::new(minute, EventType::DribbleTackled, att_side, zone)
-                    .with_player(&attacker.id)
-                    .with_secondary(&defender.id),
+                    .with_player(attacker.id)
+                    .with_secondary(defender.id),
             );
             ctx.emit(
-                MatchEvent::new(minute, EventType::Tackle, def_side, zone)
-                    .with_player(&defender.id),
+                MatchEvent::new(minute, EventType::Tackle, def_side, zone).with_player(defender.id),
             );
             maybe_foul(
                 ctx,
@@ -252,7 +251,7 @@ fn resolve_attacking_third<R: Rng>(
         } else {
             ctx.emit(
                 MatchEvent::new(minute, EventType::Clearance, def_side, zone)
-                    .with_player(&defender.id),
+                    .with_player(defender.id),
             );
             false
         };
@@ -288,8 +287,8 @@ fn box_foul_stops_shot<R: Rng>(
         let fouled = snap_player(ctx, att_side, Position::Forward, rng);
         ctx.emit(
             MatchEvent::new(minute, EventType::Foul, def_side, zone)
-                .with_player(&fouler.id)
-                .with_secondary(&fouled.id),
+                .with_player(fouler.id)
+                .with_secondary(fouled.id),
         );
         let is_penalty = rng.random_range(0.0..1.0f64) < ctx.config.penalty_probability;
         if is_penalty {
@@ -301,7 +300,7 @@ fn box_foul_stops_shot<R: Rng>(
             ));
         }
         // The card comes before the kick: whoever it sends off is not there for it.
-        fouls::maybe_card(ctx, minute, def_side, &fouler.id, zone, rng);
+        fouls::maybe_card(ctx, minute, def_side, fouler.id, zone, rng);
         if is_penalty {
             fouls::resolve_penalty(ctx, minute, att_side, rng);
             ctx.ball_zone = Zone::Midfield;
@@ -321,7 +320,7 @@ fn resolve_shot<R: Rng>(ctx: &mut MatchContext, minute: u8, att_side: Side, rng:
     }
     let squad = &ctx.team(att_side).players;
     let shooter = pick_shooter(squad, &ctx.sent_off, rng).unwrap_or_else(PlayerSnap::nobody);
-    let assister = pick_assister(squad, &ctx.sent_off, &shooter.id, rng);
+    let assister = pick_assister(squad, &ctx.sent_off, shooter.id, rng);
     let goalkeeper = snap_player(ctx, def_side, Position::Goalkeeper, rng);
 
     let att_cond = if att_side == Side::Home {
@@ -352,7 +351,7 @@ fn resolve_shot<R: Rng>(ctx: &mut MatchContext, minute: u8, att_side: Side, rng:
         if rng.random_range(0.0..1.0f64) < 0.4 {
             ctx.emit(
                 MatchEvent::new(minute, EventType::ShotBlocked, att_side, zone)
-                    .with_player(&shooter.id),
+                    .with_player(shooter.id),
             );
             // Blocked shot: ball stays in area, defender clears to midfield
             ctx.possession = def_side;
@@ -360,7 +359,7 @@ fn resolve_shot<R: Rng>(ctx: &mut MatchContext, minute: u8, att_side: Side, rng:
         } else {
             ctx.emit(
                 MatchEvent::new(minute, EventType::ShotOffTarget, att_side, zone)
-                    .with_player(&shooter.id),
+                    .with_player(shooter.id),
             );
             ctx.emit(MatchEvent::new(minute, EventType::GoalKick, def_side, zone));
             ctx.possession = def_side;
@@ -376,7 +375,7 @@ fn resolve_shot<R: Rng>(ctx: &mut MatchContext, minute: u8, att_side: Side, rng:
 
     if rng.random_range(0.0..1.0f64) < conversion {
         let mut goal =
-            MatchEvent::new(minute, EventType::Goal, att_side, zone).with_player(&shooter.id);
+            MatchEvent::new(minute, EventType::Goal, att_side, zone).with_player(shooter.id);
         if let Some(assister) = &assister {
             goal = goal.with_secondary(assister);
         }
