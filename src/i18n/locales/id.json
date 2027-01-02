@@ -4326,7 +4326,8 @@
         "unknownFieldSuggestion": "Game tidak mengenal kolom \"{{field}}\", sehingga kolom itu diabaikan. Apakah maksud Anda \"{{suggestion}}\"? Jumlah entri yang terpengaruh: {{entities}}.",
         "unknownPackageType": "Game tidak mengenal jenis paket \"{{value}}\", sehingga paket ini mungkin tidak diperlakukan seperti yang Anda maksud. Nilai yang diterima: {{accepted}}.",
         "unknownValue": "Game tidak mengenal nilai \"{{value}}\" pada \"{{field}}\" untuk \"{{id}}\", sehingga \"{{used}}\" yang dipakai. Nilai yang diterima: {{accepted}}.",
-        "unknownValueGroup": "Game tidak mengenal nilai \"{{value}}\" pada \"{{field}}\", sehingga \"{{used}}\" yang dipakai. Nilai yang diterima: {{accepted}}. Jumlah entri yang terpengaruh: {{entities}}."
+        "unknownValueGroup": "Game tidak mengenal nilai \"{{value}}\" pada \"{{field}}\", sehingga \"{{used}}\" yang dipakai. Nilai yang diterima: {{accepted}}. Jumlah entri yang terpengaruh: {{entities}}.",
+        "selectorFieldIgnored": "Kompetisi \"{{id}}\" memilih klubnya dengan aturan \"{{kind}}\", yang tidak memakai \"{{field}}\", sehingga nilai itu tidak mengubah apa pun. Hapus nilai itu, atau pilih aturan yang memakainya."
       }
     }
   },
@@ -4747,6 +4748,7 @@
     "competitionSelectorRegion": "Wilayah",
     "competitionSelectorCount": "Jumlah",
     "competitionSelectorSource": "Kompetisi Sumber",
+    "competitionSelectorExclude": "Kecualikan Klub Dari",
     "saveCompetition": "Simpan Kompetisi",
     "competitionFormats": {
       "LeagueTable": "Tabel Liga",

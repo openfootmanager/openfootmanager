@@ -621,12 +621,14 @@ with [`validate --base`](INSTALLING_PACKAGES.md#multiple-packages-and-merging).
 }
 ```
 
-| Selector Kind | Description | Required fields |
-|---------------|-------------|-----------------|
-| `"topByReputation"` | Top N clubs by reputation in a country | `country`, `count` (≥ 2) |
-| `"allInCountry"` | All clubs from a country | `country` |
-| `"allInRegion"` | All clubs from a region | `region` |
-| `"championsOf"` | Top N finishers of another competition | `sourceCompetition`, optionally `count` |
+| Selector Kind | Description | Fields it uses |
+|---------------|-------------|----------------|
+| `"topByReputation"` | Top N clubs by reputation in a country | `country`, `count` (≥ 2), optionally `excludeCompetitions` |
+| `"allInCountry"` | All clubs from a country | `country`, optionally `excludeCompetitions` |
+| `"allInRegion"` | All clubs from a region | `region`, optionally `excludeCompetitions` |
+| `"championsOf"` | Top N finishers of another competition, or all its clubs without a `count` | `sourceCompetition`, optionally `count` |
+
+A kind picks the same clubs whatever the other fields say. Validation warns about each one that is filled in, with `selectorFieldIgnored`.
 
 ### `berths`
 

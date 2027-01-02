@@ -168,6 +168,8 @@ The game ignores unrecognized fields. They produce warnings and the package stil
 
 The `unknownValue` warning names a club's `playStyle` or `kitPattern`, or a player's `footedness`, whose text is not one the game accepts. The spelling must match exactly, so `"balanced"` and `""` are reported too. The warning gives the value written, the one the game uses instead and every accepted value. A field left out gets no warning. When more than ten entries of a file carry the same value, `unknownValueGroup` gives their number instead of naming each. A `packageType` outside `database`, `patch` and `assets` gets `unknownPackageType`. None of these stops the package from loading or packing.
 
+The `selectorFieldIgnored` warning names a field of a competition's `selector` that its `kind` does not use, such as `count` with `allInCountry`. The clubs are picked as if it were not there. The [table of selector kinds](SCHEMA_REFERENCE.md#participants) lists the fields each kind uses.
+
 In a bulk file, `fieldOutsideItems` reports an ignored key beside `items` separately, without counting it as an entry. Move a misplaced field into the entry it belongs to. A names file can still supply top-level `pools` alongside `items`.
 
 ```bash

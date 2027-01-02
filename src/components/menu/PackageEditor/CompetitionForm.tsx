@@ -6,18 +6,17 @@ import { ImagePlus, X } from "lucide-react";
 import { LabeledInput, LabeledSelect, labelClass, inputClass } from "./primitives";
 import { useAssetPicker } from "./useAssetPicker";
 import { Select } from "../../ui/Select";
-import { CountryCombobox } from "../../ui/CountryCombobox";
 import { EntityFormShell } from "./shared";
 import { CompetitionPreviewCard } from "./CompetitionPreviewCard";
+import { ParticipantSelectorFields } from "./ParticipantSelectorFields";
 import { TeamAddPicker } from "./TeamAddPicker";
 import {
   COMPETITION_FORMATS,
   COMPETITION_SCOPES,
   COMPETITION_TYPES,
-  SELECTOR_KINDS,
   buildParticipantSpec,
 } from "./helpers";
-import type { CompetitionDef, SelectorKind, SelectorSpec } from "./types";
+import type { CompetitionDef, SelectorSpec } from "./types";
 
 import type { CompetitionField } from "../../../services/packageEditorService";
 
@@ -117,11 +116,6 @@ export function CompetitionForm({
     }
   }
 
-  const selectorNeedsCountry =
-    selector.kind === "allInCountry" || selector.kind === "topByReputation";
-  const selectorNeedsRegion = selector.kind === "allInRegion";
-  const selectorNeedsSource = selector.kind === "championsOf";
-
   const competitionTypeLabels: Record<string, string> = {
     League: t("teamSelect.kinds.League"),
     Cup: t("teamSelect.kinds.Cup"),
@@ -142,13 +136,6 @@ export function CompetitionForm({
     LeagueTable: t("worldEditor.competitionFormats.LeagueTable"),
     Knockout: t("worldEditor.competitionFormats.Knockout"),
     GroupAndKnockout: t("worldEditor.competitionFormats.GroupAndKnockout"),
-  };
-
-  const selectorKindLabels: Record<string, string> = {
-    topByReputation: t("worldEditor.selectorKinds.topByReputation"),
-    allInCountry: t("worldEditor.selectorKinds.allInCountry"),
-    allInRegion: t("worldEditor.selectorKinds.allInRegion"),
-    championsOf: t("worldEditor.selectorKinds.championsOf"),
   };
 
   return (
@@ -368,69 +355,15 @@ export function CompetitionForm({
           )}
 
           {participantMode === "selector" && (
-            <div className="flex flex-col gap-3">
-              <LabeledSelect
-                label={t("worldEditor.competitionSelectorKind")}
-                value={selector.kind}
-                options={SELECTOR_KINDS}
-                optionLabels={selectorKindLabels}
-                onChange={(v) => updateSelector({ kind: v as SelectorKind })}
-                help={t("worldEditor.help.selectorKind")}
-              />
-              {selectorNeedsCountry && (
-                <CountryCombobox
-                  label={t("worldEditor.competitionSelectorCountry")}
-                  customCodes={teamCountries}
-                  value={selector.country ?? ""}
-                  onChange={(country) => updateSelector({ country: country || undefined })}
-                />
+            <ParticipantSelectorFields
+              selector={selector}
+              countryCodes={teamCountries}
+              confederations={confederations}
+              otherCompetitions={field.competitions.filter(
+                ({ id }, index) => id && index !== editingIndex && id !== editing.id,
               )}
-              {selectorNeedsRegion && (
-                <div className="flex flex-col gap-1">
-                  <label className={labelClass}>{t("worldEditor.competitionSelectorRegion")}</label>
-                  {confederations.length > 0 ? (
-                    <Select
-                      value={selector.region ?? ""}
-                      onChange={(e) => updateSelector({ region: e.target.value || undefined })}
-                      fullWidth
-                    >
-                      <option value="">—</option>
-                      {confederations.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name} ({c.id})
-                        </option>
-                      ))}
-                    </Select>
-                  ) : (
-                    <input
-                      type="text"
-                      aria-label={t("worldEditor.competitionSelectorRegion")}
-                      value={selector.region ?? ""}
-                      onChange={(e) => updateSelector({ region: e.target.value || undefined })}
-                      placeholder="europe"
-                      className={inputClass}
-                    />
-                  )}
-                </div>
-              )}
-              {(selectorNeedsCountry || selectorNeedsRegion) && (
-                <LabeledInput
-                  label={t("worldEditor.competitionSelectorCount")}
-                  value={selector.count?.toString() ?? ""}
-                  type="number"
-                  onChange={(v) => updateSelector({ count: v ? parseInt(v, 10) : undefined })}
-                />
-              )}
-              {selectorNeedsSource && (
-                <LabeledInput
-                  label={t("worldEditor.competitionSelectorSource")}
-                  value={selector.sourceCompetition ?? ""}
-                  onChange={(v) => updateSelector({ sourceCompetition: v || undefined })}
-                  placeholder="premier-league"
-                  help={t("worldEditor.help.selectorSource")}
-                />
-              )}
-            </div>
+              onChange={updateSelector}
+            />
           )}
 
           {projectDir && (

@@ -4326,7 +4326,8 @@
         "unknownFieldSuggestion": "Le jeu ne connaît pas le champ « {{field}} » et l’ignore. Vouliez-vous dire « {{suggestion}} » ? Entrées concernées : {{entities}}.",
         "unknownPackageType": "Le jeu ne connaît pas le type de paquet « {{value}} » et risque de ne pas traiter ce paquet comme vous l’attendez. Valeurs acceptées : {{accepted}}.",
         "unknownValue": "Le jeu ne connaît pas la valeur « {{value}} » dans « {{field}} » pour « {{id}} » et utilise « {{used}} ». Valeurs acceptées : {{accepted}}.",
-        "unknownValueGroup": "Le jeu ne connaît pas la valeur « {{value}} » dans « {{field}} » et utilise « {{used}} ». Valeurs acceptées : {{accepted}}. Entrées concernées : {{entities}}."
+        "unknownValueGroup": "Le jeu ne connaît pas la valeur « {{value}} » dans « {{field}} » et utilise « {{used}} ». Valeurs acceptées : {{accepted}}. Entrées concernées : {{entities}}.",
+        "selectorFieldIgnored": "La compétition « {{id}} » choisit ses clubs avec la règle « {{kind}} », qui n’utilise pas « {{field}} » : cette valeur ne change rien. Supprimez-la ou choisissez une règle qui l’utilise."
       }
     }
   },
@@ -4747,6 +4748,7 @@
     "competitionSelectorRegion": "Région",
     "competitionSelectorCount": "Nombre",
     "competitionSelectorSource": "Compétition source",
+    "competitionSelectorExclude": "Exclure les clubs de",
     "saveCompetition": "Enregistrer la Compétition",
     "competitionFormats": {
       "LeagueTable": "Championnat",

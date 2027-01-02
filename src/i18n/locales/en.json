@@ -4326,7 +4326,8 @@
         "unknownFieldSuggestion": "The game does not know the field \"{{field}}\", so it ignores it. Did you mean \"{{suggestion}}\"? Entries affected: {{entities}}.",
         "unknownPackageType": "The game does not know the package type \"{{value}}\", so it may not treat this package as you intended. Accepted values: {{accepted}}.",
         "unknownValue": "The game does not know the value \"{{value}}\" in \"{{field}}\" for \"{{id}}\", so it uses \"{{used}}\". Accepted values: {{accepted}}.",
-        "unknownValueGroup": "The game does not know the value \"{{value}}\" in \"{{field}}\", so it uses \"{{used}}\". Accepted values: {{accepted}}. Entries affected: {{entities}}."
+        "unknownValueGroup": "The game does not know the value \"{{value}}\" in \"{{field}}\", so it uses \"{{used}}\". Accepted values: {{accepted}}. Entries affected: {{entities}}.",
+        "selectorFieldIgnored": "Competition \"{{id}}\" picks its clubs with the \"{{kind}}\" rule, which does not use \"{{field}}\", so that value changes nothing. Remove it, or pick a rule that uses it."
       }
     }
   },
@@ -4747,6 +4748,7 @@
     "competitionSelectorRegion": "Region",
     "competitionSelectorCount": "Count",
     "competitionSelectorSource": "Source Competition",
+    "competitionSelectorExclude": "Leave Out Clubs From",
     "saveCompetition": "Save Competition",
     "competitionFormats": {
       "LeagueTable": "League Table",

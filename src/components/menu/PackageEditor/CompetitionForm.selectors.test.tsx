@@ -5,7 +5,7 @@ import selectors from "../../../../src-tauri/crates/ofm_core/src/generator/testd
 import { countryName } from "../../../lib/countries";
 import { CompetitionForm } from "./CompetitionForm";
 import { emptyCompetition, emptyTeam } from "./helpers";
-import type { CompetitionDef } from "./types";
+import type { CompetitionDef, SelectorSpec } from "./types";
 
 vi.mock("../../../services/nationsService", () => ({
   getNationCodes: async () => ["BR", "TR", "ENG"],
@@ -22,12 +22,12 @@ function choose(name: string, option: string) {
   fireEvent.click(screen.getByRole("option", { name: option }));
 }
 
-function renderSelector(saved?: string) {
+function renderSelector(saved?: SelectorSpec, others: CompetitionDef[] = []) {
   const save = vi.fn();
   function Host() {
     const [editing, setEditing] = useState<CompetitionDef>(() => {
       const draft = emptyCompetition();
-      if (saved) draft.participants = { selector: { kind: "allInCountry", country: saved } };
+      if (saved) draft.participants = { selector: saved };
       return { ...draft, id: "target", name: "Target" };
     });
     return (
@@ -40,7 +40,7 @@ function renderSelector(saved?: string) {
           teams: [{ ...emptyTeam(), id: "team-a", country: saved ? "ZZ" : "BR" }],
           countries: [],
           confederations: [],
-          competitions: [editing],
+          competitions: [editing, ...others],
         }}
         onBack={vi.fn()}
         onSave={() => save(editing.participants)}
@@ -56,7 +56,7 @@ function renderSelector(saved?: string) {
 /** Given a saved custom country, when a patch selects a different base
  * country by code, then both the local choices and the new code are usable. */
 it("shows and saves selector countries outside the catalog", async () => {
-  const save = renderSelector("OLD");
+  const save = renderSelector({ kind: "allInCountry", country: "OLD" });
   const label = "worldEditor.competitionSelectorCountry";
   const trigger = screen.getByRole("button", { name: /worldEditor.competitionSelectorCountry/ });
   expect(trigger).toHaveTextContent("OLD");
@@ -73,7 +73,7 @@ it("shows and saves selector countries outside the catalog", async () => {
 /** Given a custom code that also matches a catalog entry, when searching
  * by code, then the author can still select the exact code from the base. */
 it("allows a base country code that is a prefix of a catalog code", async () => {
-  const save = renderSelector("OLD");
+  const save = renderSelector({ kind: "allInCountry", country: "OLD" });
   fireEvent.click(screen.getByRole("button", { name: /worldEditor.competitionSelectorCountry/ }));
   const input = await screen.findByRole("combobox", {
     name: "worldEditor.competitionSelectorCountry",
@@ -108,4 +108,55 @@ it.each(selectors)("the editor can author every valid selector ($kind)", async (
   }
   fireEvent.click(screen.getByRole("button", { name: "worldEditor.saveCompetition" }));
   expect(save).toHaveBeenCalledWith({ selector });
+});
+
+/** Given a selector of each kind, when its controls are shown, then the count and the exclusions are
+ * there only for the kinds the game reads them for. */
+it.each([
+  { kind: "topByReputation", hasCount: true, hasExclusions: true },
+  { kind: "allInCountry", hasCount: false, hasExclusions: true },
+  { kind: "allInRegion", hasCount: false, hasExclusions: true },
+  { kind: "championsOf", hasCount: true, hasExclusions: false },
+] as const)("shows the controls $kind reads", ({ kind, hasCount, hasExclusions }) => {
+  renderSelector({ kind }, [{ ...emptyCompetition(), id: "cup-a", name: "Cup A" }]);
+
+  const count = screen.queryByRole("spinbutton", { name: "worldEditor.competitionSelectorCount" });
+  const exclusions = screen.queryByRole("group", {
+    name: "worldEditor.competitionSelectorExclude",
+  });
+  expect(count !== null).toBe(hasCount);
+  expect(exclusions !== null).toBe(hasExclusions);
+});
+
+/** Given a count the package gives to a kind that ignores it, when the author changes the country
+ * and saves, then the count is still in the selector. */
+it("keeps a value the kind does not read", async () => {
+  const save = renderSelector({ kind: "allInCountry", country: "OLD", count: 4 });
+  fireEvent.click(screen.getByRole("button", { name: /worldEditor.competitionSelectorCountry/ }));
+  fireEvent.click(await screen.findByRole("option", { name: "ZZ" }));
+  fireEvent.click(screen.getByRole("button", { name: "worldEditor.saveCompetition" }));
+
+  expect(save).toHaveBeenCalledWith({
+    selector: { kind: "allInCountry", country: "ZZ", count: 4 },
+  });
+});
+
+/** Given a selector that leaves out a competition of its base, when the author ticks one of the
+ * package's own and then unticks the first, then only the ticked one is saved. */
+it("leaves out the clubs of the ticked competitions", () => {
+  const save = renderSelector(
+    { kind: "allInCountry", country: "TR", excludeCompetitions: ["base-cup"] },
+    [{ ...emptyCompetition(), id: "cup-a", name: "Cup A" }],
+  );
+  const base = screen.getByRole("checkbox", { name: "base-cup" });
+  expect(base).toBeChecked();
+  expect(screen.queryByRole("checkbox", { name: "Target" })).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("checkbox", { name: "Cup A" }));
+  fireEvent.click(base);
+  fireEvent.click(screen.getByRole("button", { name: "worldEditor.saveCompetition" }));
+
+  expect(save).toHaveBeenCalledWith({
+    selector: { kind: "allInCountry", country: "TR", excludeCompetitions: ["cup-a"] },
+  });
 });

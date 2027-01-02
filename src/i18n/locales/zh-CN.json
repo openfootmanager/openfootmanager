@@ -4326,7 +4326,8 @@
         "unknownFieldSuggestion": "游戏无法识别字段“{{field}}”，因此会忽略它。您是不是想写“{{suggestion}}”？受影响的条目数：{{entities}}。",
         "unknownPackageType": "游戏无法识别包类型“{{value}}”，因此可能不会按您的预期处理此包。可用的值：{{accepted}}。",
         "unknownValue": "游戏无法识别“{{id}}”的“{{field}}”中的值“{{value}}”，因此会使用“{{used}}”。可用的值：{{accepted}}。",
-        "unknownValueGroup": "游戏无法识别“{{field}}”中的值“{{value}}”，因此会使用“{{used}}”。可用的值：{{accepted}}。受影响的条目数：{{entities}}。"
+        "unknownValueGroup": "游戏无法识别“{{field}}”中的值“{{value}}”，因此会使用“{{used}}”。可用的值：{{accepted}}。受影响的条目数：{{entities}}。",
+        "selectorFieldIgnored": "赛事“{{id}}”按规则“{{kind}}”选择俱乐部，该规则不使用“{{field}}”，因此这个值不起作用。请将其删除，或选择会使用它的规则。"
       }
     }
   },
@@ -4747,6 +4748,7 @@
     "competitionSelectorRegion": "地区",
     "competitionSelectorCount": "数量",
     "competitionSelectorSource": "来源赛事",
+    "competitionSelectorExclude": "排除以下赛事的俱乐部",
     "saveCompetition": "保存赛事",
     "competitionFormats": {
       "LeagueTable": "联赛",

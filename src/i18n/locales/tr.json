@@ -4326,7 +4326,8 @@
         "unknownFieldSuggestion": "Oyun \"{{field}}\" alanını tanımıyor, bu yüzden yok sayıyor. Demek istediğiniz \"{{suggestion}}\" olabilir mi? Etkilenen kayıt sayısı: {{entities}}.",
         "unknownPackageType": "Oyun \"{{value}}\" paket türünü tanımıyor, bu yüzden bu pakete istediğiniz gibi davranmayabilir. Kabul edilen değerler: {{accepted}}.",
         "unknownValue": "Oyun \"{{id}}\" için \"{{field}}\" alanındaki \"{{value}}\" değerini tanımıyor, bu yüzden \"{{used}}\" kullanıyor. Kabul edilen değerler: {{accepted}}.",
-        "unknownValueGroup": "Oyun \"{{field}}\" alanındaki \"{{value}}\" değerini tanımıyor, bu yüzden \"{{used}}\" kullanıyor. Kabul edilen değerler: {{accepted}}. Etkilenen kayıt sayısı: {{entities}}."
+        "unknownValueGroup": "Oyun \"{{field}}\" alanındaki \"{{value}}\" değerini tanımıyor, bu yüzden \"{{used}}\" kullanıyor. Kabul edilen değerler: {{accepted}}. Etkilenen kayıt sayısı: {{entities}}.",
+        "selectorFieldIgnored": "\"{{id}}\" turnuvası kulüplerini \"{{field}}\" alanını kullanmayan \"{{kind}}\" kuralıyla seçiyor, bu yüzden o değer hiçbir şeyi değiştirmiyor. Değeri kaldırın veya onu kullanan bir kural seçin."
       }
     }
   },
@@ -4747,6 +4748,7 @@
     "competitionSelectorRegion": "Bölge",
     "competitionSelectorCount": "Sayı",
     "competitionSelectorSource": "Kaynak Turnuva",
+    "competitionSelectorExclude": "Kulüpleri hariç tutulacak turnuvalar",
     "saveCompetition": "Turnuvayı Kaydet",
     "competitionFormats": {
       "LeagueTable": "Lig Usulü",

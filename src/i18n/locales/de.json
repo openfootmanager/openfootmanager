@@ -4326,7 +4326,8 @@
         "unknownFieldSuggestion": "Das Spiel kennt das Feld „{{field}}“ nicht und ignoriert es. Meintest du „{{suggestion}}“? Betroffene Einträge: {{entities}}.",
         "unknownPackageType": "Das Spiel kennt den Pakettyp „{{value}}“ nicht und behandelt dieses Paket daher möglicherweise anders, als du es vorgesehen hast. Zulässige Werte: {{accepted}}.",
         "unknownValue": "Das Spiel kennt den Wert „{{value}}“ im Feld „{{field}}“ von „{{id}}“ nicht und verwendet „{{used}}“. Zulässige Werte: {{accepted}}.",
-        "unknownValueGroup": "Das Spiel kennt den Wert „{{value}}“ im Feld „{{field}}“ nicht und verwendet „{{used}}“. Zulässige Werte: {{accepted}}. Betroffene Einträge: {{entities}}."
+        "unknownValueGroup": "Das Spiel kennt den Wert „{{value}}“ im Feld „{{field}}“ nicht und verwendet „{{used}}“. Zulässige Werte: {{accepted}}. Betroffene Einträge: {{entities}}.",
+        "selectorFieldIgnored": "Der Wettbewerb „{{id}}“ wählt seine Vereine mit der Regel „{{kind}}“, die „{{field}}“ nicht verwendet. Dieser Wert ändert also nichts. Entferne ihn oder wähle eine Regel, die ihn verwendet."
       }
     }
   },
@@ -4747,6 +4748,7 @@
     "competitionSelectorRegion": "Region",
     "competitionSelectorCount": "Anzahl",
     "competitionSelectorSource": "Quellwettbewerb",
+    "competitionSelectorExclude": "Vereine auslassen aus",
     "saveCompetition": "Wettbewerb speichern",
     "competitionFormats": {
       "LeagueTable": "Ligatabelle",

@@ -4326,7 +4326,8 @@
         "unknownFieldSuggestion": "El juego no conoce el campo «{{field}}», así que lo ignora. ¿Querías decir «{{suggestion}}»? Entradas afectadas: {{entities}}.",
         "unknownPackageType": "El juego no conoce el tipo de paquete «{{value}}», así que puede que no trate este paquete como esperas. Valores admitidos: {{accepted}}.",
         "unknownValue": "El juego no conoce el valor «{{value}}» en «{{field}}» de «{{id}}», así que usa «{{used}}». Valores admitidos: {{accepted}}.",
-        "unknownValueGroup": "El juego no conoce el valor «{{value}}» en «{{field}}», así que usa «{{used}}». Valores admitidos: {{accepted}}. Entradas afectadas: {{entities}}."
+        "unknownValueGroup": "El juego no conoce el valor «{{value}}» en «{{field}}», así que usa «{{used}}». Valores admitidos: {{accepted}}. Entradas afectadas: {{entities}}.",
+        "selectorFieldIgnored": "La competición «{{id}}» elige sus clubes con la regla «{{kind}}», que no usa «{{field}}», así que ese valor no cambia nada. Quítalo o elige una regla que lo use."
       }
     }
   },
@@ -4747,6 +4748,7 @@
     "competitionSelectorRegion": "Región",
     "competitionSelectorCount": "Cantidad",
     "competitionSelectorSource": "Competición fuente",
+    "competitionSelectorExclude": "Excluir clubes de",
     "saveCompetition": "Guardar Competición",
     "competitionFormats": {
       "LeagueTable": "Liga",

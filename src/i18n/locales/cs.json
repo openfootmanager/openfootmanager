@@ -4326,7 +4326,8 @@
         "unknownFieldSuggestion": "Hra pole „{{field}}“ nezná, proto ho ignoruje. Měli jste na mysli „{{suggestion}}“? Počet dotčených položek: {{entities}}.",
         "unknownPackageType": "Hra nezná typ balíčku „{{value}}“, takže s balíčkem nemusí zacházet tak, jak zamýšlíte. Povolené hodnoty: {{accepted}}.",
         "unknownValue": "Hra nezná hodnotu „{{value}}“ v poli „{{field}}“ u „{{id}}“, proto použije „{{used}}“. Povolené hodnoty: {{accepted}}.",
-        "unknownValueGroup": "Hra nezná hodnotu „{{value}}“ v poli „{{field}}“, proto použije „{{used}}“. Povolené hodnoty: {{accepted}}. Počet dotčených položek: {{entities}}."
+        "unknownValueGroup": "Hra nezná hodnotu „{{value}}“ v poli „{{field}}“, proto použije „{{used}}“. Povolené hodnoty: {{accepted}}. Počet dotčených položek: {{entities}}.",
+        "selectorFieldIgnored": "Soutěž „{{id}}“ vybírá kluby pravidlem „{{kind}}“, které nepoužívá „{{field}}“, takže tato hodnota nic nemění. Odstraňte ji, nebo zvolte pravidlo, které ji používá."
       }
     }
   },
@@ -4747,6 +4748,7 @@
     "competitionSelectorRegion": "Region",
     "competitionSelectorCount": "Počet",
     "competitionSelectorSource": "Zdrojová soutěž",
+    "competitionSelectorExclude": "Vynechat kluby ze soutěží",
     "saveCompetition": "Uložit soutěž",
     "competitionFormats": {
       "LeagueTable": "Ligová tabulka",

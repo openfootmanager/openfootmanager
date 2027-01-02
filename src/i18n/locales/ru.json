@@ -4326,7 +4326,8 @@
         "unknownFieldSuggestion": "Игра не знает поле «{{field}}» и игнорирует его. Возможно, вы имели в виду «{{suggestion}}»? Затронуто записей: {{entities}}.",
         "unknownPackageType": "Игра не знает тип пакета «{{value}}» и может обработать этот пакет не так, как вы задумали. Допустимые значения: {{accepted}}.",
         "unknownValue": "Игра не знает значение «{{value}}» поля «{{field}}» у «{{id}}» и использует «{{used}}». Допустимые значения: {{accepted}}.",
-        "unknownValueGroup": "Игра не знает значение «{{value}}» поля «{{field}}» и использует «{{used}}». Допустимые значения: {{accepted}}. Затронуто записей: {{entities}}."
+        "unknownValueGroup": "Игра не знает значение «{{value}}» поля «{{field}}» и использует «{{used}}». Допустимые значения: {{accepted}}. Затронуто записей: {{entities}}.",
+        "selectorFieldIgnored": "Турнир «{{id}}» отбирает клубы по правилу «{{kind}}», которое не использует «{{field}}», поэтому это значение ничего не меняет. Удалите его или выберите правило, которое его использует."
       }
     }
   },
@@ -4747,6 +4748,7 @@
     "competitionSelectorRegion": "Регион",
     "competitionSelectorCount": "Количество",
     "competitionSelectorSource": "Исходное соревнование",
+    "competitionSelectorExclude": "Исключить клубы из",
     "saveCompetition": "Сохранить соревнование",
     "competitionFormats": {
       "LeagueTable": "Лига",

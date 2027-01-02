@@ -21,7 +21,10 @@ use crate::world::ladder::{LadderTable, parallel_groups, same_division};
 
 mod league_length;
 mod pending_feeders;
+mod selector_fields;
 mod shared_clubs;
+
+pub use selector_fields::SelectorField;
 
 // Qualification berths live in `domain` so the runtime `League` can carry them;
 // re-export here so authored definitions and `ofm_core::generator` consumers
@@ -200,27 +203,6 @@ pub enum SelectorKind {
     AllInRegion,
     /// Top `count` finishers of another competition (continental qualification).
     ChampionsOf,
-}
-
-impl SelectorSpec {
-    // championsOf ranks its source directly, without filtering out other tables.
-    fn effective_exclusions(&self) -> &[String] {
-        match self.kind {
-            SelectorKind::ChampionsOf => &[],
-            SelectorKind::TopByReputation
-            | SelectorKind::AllInCountry
-            | SelectorKind::AllInRegion => &self.exclude_competitions,
-        }
-    }
-
-    fn participant_limit(&self) -> usize {
-        match self.kind {
-            SelectorKind::TopByReputation | SelectorKind::ChampionsOf => {
-                self.count.map_or(usize::MAX, |count| count as usize)
-            }
-            SelectorKind::AllInCountry | SelectorKind::AllInRegion => usize::MAX,
-        }
-    }
 }
 
 /// A single validation problem. `code` is an i18n key; `params` fills its

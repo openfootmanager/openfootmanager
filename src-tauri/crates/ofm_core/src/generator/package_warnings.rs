@@ -9,6 +9,7 @@
 //! already an error, `unknownCountry`.)
 
 mod authoring;
+mod selector_fields;
 mod unknown_values;
 
 use std::collections::HashSet;
@@ -47,6 +48,7 @@ fn with_package_advice(
     warnings.extend(club_warnings);
     warnings.extend(super::unknown_fields::unknown_field_warnings(package));
     warnings.extend(unknown_values::warnings(package));
+    warnings.extend(selector_fields::warnings(package));
     warnings.extend(authoring::warnings(package));
     warnings
 }

@@ -241,7 +241,11 @@ Choose a selector kind and its parameters:
 - `topByReputation` — Top N clubs by reputation in a country; set Country and Count.
 - `allInCountry` — All clubs from a country; set Country.
 - `allInRegion` — All clubs from a region; set Region.
-- `championsOf` — Winners or top finishers of another competition; set Source Competition.
+- `championsOf` — Winners or top finishers of another competition; set Source Competition, and Count to limit how many.
+
+The first three kinds can also leave out the clubs of other competitions: tick them under
+**Leave Out Clubs From**. The form shows only what the chosen kind uses. A value the package has
+in another field is kept, and a warning says that it changes nothing.
 
 For a complete field reference including berths, season timing, and all selector parameters, see [SCHEMA_REFERENCE.md](SCHEMA_REFERENCE.md).
 

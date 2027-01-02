@@ -95,6 +95,19 @@ describe("IssueList", () => {
     expect(screen.getByText(/"Patch".*: database, patch, assets\./)).toBeInTheDocument();
   });
 
+  /** Given a count on a selector that takes every club of a country, when the warning renders, then
+   * it names the competition, the rule and the field that changes nothing. */
+  it("shows a selector field its kind ignores", () => {
+    const ignored: PackageIssue = {
+      code: "be.warning.package.selectorFieldIgnored",
+      file: "cup.json",
+      params: { id: "cup-a", field: "count", kind: "allInCountry" },
+    };
+    render(<IssueList issues={[ignored]} severity="warning" />);
+
+    expect(screen.getByText(/"cup-a".*"allInCountry".*"count"/)).toBeInTheDocument();
+  });
+
   // Given a warning from the package (#830)
   // When the list renders it as a warning
   // Then it shows the file and the translated message with its params, under the warnings heading.

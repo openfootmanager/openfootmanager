@@ -326,11 +326,14 @@ const SCHEMA_COMPETITION: &str = r##"// Competition entity — place inside comp
   "participants": {
     "selector": {
       "kind": "topByReputation", // "topByReputation" | "allInCountry" | "allInRegion" | "championsOf"
+      // A field the kind does not use changes nothing, and validation warns about it.
       "country": "ENG",          // required for topByReputation / allInCountry
-      "count": 20                // number of teams to select
+      "count": 20                // most clubs to take: required for topByReputation (2 or more),
+                                 //   optional for championsOf
       // "region": "europe",     // required for allInRegion
-      // "excludeCompetitions": ["eng-premier-league"], // leaves out clubs already in these
-      // "sourceCompetition": "eng-championship" // required for ChampionsOf
+      // "excludeCompetitions": ["eng-premier-league"], // leaves out clubs already in these:
+      //   optional for topByReputation / allInCountry / allInRegion
+      // "sourceCompetition": "eng-championship" // required for championsOf
     }
     // OR fixed list:
     // "explicit": ["club-a", "club-b", "club-c"]
@@ -950,6 +953,7 @@ mod tests {
     use super::*;
     use ofm_core::generator::package_warnings;
     use ofm_core::generator::schema_field_paths;
+    use ofm_core::generator::SelectorKind;
     use std::collections::BTreeSet;
 
     /// The #457 reproduction at the command boundary.
@@ -1927,6 +1931,51 @@ mod tests {
                 .collect();
 
             assert_eq!(documented, accepted, "{field}");
+        }
+    }
+
+    /// Given each selector kind
+    /// When an author looks up its fields in SCHEMA_REFERENCE.md
+    /// Then its row names exactly the fields the game reads for it.
+    #[test]
+    fn the_schema_reference_gives_each_selector_kind_the_fields_it_reads() {
+        let section = reference_section(CoreEntityKind::Competition);
+        for kind in SelectorKind::ALL {
+            let prefix = format!("| `\"{}\"` |", kind.name());
+            let row = section
+                .lines()
+                .find(|line| line.starts_with(&prefix))
+                .unwrap_or_else(|| panic!("no row for {kind:?}"));
+            let fields = row.split('|').nth(3).expect("the column of fields");
+
+            let documented: BTreeSet<&str> = code_spans(fields).collect();
+            let read: BTreeSet<&str> = kind.fields().iter().map(|field| field.name()).collect();
+            assert_eq!(documented, read, "{kind:?}");
+        }
+    }
+
+    /// Given each field of a selector in `ofm-cli schema competition`
+    /// When its comment names the kinds it is for
+    /// Then they are exactly the kinds that read it.
+    #[test]
+    fn the_annotated_schema_gives_each_selector_field_the_kinds_that_read_it() {
+        let (_, selector) = SCHEMA_COMPETITION
+            .split_once("\"selector\": {")
+            .expect("the selector");
+        for field in SelectorKind::ALL.iter().flat_map(|kind| kind.fields()) {
+            let (_, after) = selector
+                .split_once(&format!("\"{}\": ", field.name()))
+                .unwrap_or_else(|| panic!("{field:?} is not shown"));
+            // The comment runs to the next line that shows a field.
+            let comment = after.split("\": ").next().unwrap_or_default();
+
+            for kind in SelectorKind::ALL {
+                assert_eq!(
+                    comment.contains(kind.name()),
+                    kind.fields().contains(field),
+                    "{field:?} {kind:?}"
+                );
+            }
         }
     }
 
