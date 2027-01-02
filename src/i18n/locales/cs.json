@@ -3725,7 +3725,7 @@
               "positive": "Hráč se cítí o něco lépe. Morálka {{delta}}",
               "negative": "Hráč tomu nevěří. Morálka {{delta}}"
             },
-            "promiseTime": "Hráče příslib uklidnil. Morálka {{delta}}. Bude očekávat, že brzy nastoupí v základu.",
+            "promiseTime": "Hráče příslib uklidnil. Morálka {{delta}}. Očekává, že nastoupí v jednom z příštích {{matches}} zápasů.",
             "workHarder": {
               "positive": "Hráč výzvu přijímá. Morálka {{delta}}",
               "negative": "Hráče přístup tvrdé ruky urazil. Morálka {{delta}}"
@@ -3736,7 +3736,7 @@
               "positive": "Hráč to neochotně přijímá. Morálka {{delta}}",
               "negative": "Hráč není přesvědčen. Morálka {{delta}}"
             },
-            "promiseChance": "Hráč se na tuto příležitost těší. Morálka {{delta}}. Očekává, že v příštím zápase nastoupí v základu.",
+            "promiseChance": "Hráč se na tuto příležitost těší. Morálka {{delta}}. Očekává, že nastoupí v jednom z příštích {{matches}} zápasů.",
             "proveYourself": {
               "positive": "Hráč je nažhavený dokázat své kvality. Morálka {{delta}}",
               "negative": "Hráč se cítí odmítnutý a uražený. Morálka {{delta}}"

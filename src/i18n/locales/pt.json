@@ -3725,7 +3725,7 @@
               "positive": "O jogador sente-se um pouco melhor. Moral {{delta}}",
               "negative": "O jogador não acredita nisso. Moral {{delta}}"
             },
-            "promiseTime": "O jogador fica tranquilo com a promessa. Moral {{delta}}. Vai esperar ser titular em breve.",
+            "promiseTime": "O jogador fica tranquilo com a promessa. Moral {{delta}}. Espera jogar num dos próximos {{matches}} jogos.",
             "workHarder": {
               "positive": "O jogador aceita o desafio. Moral {{delta}}",
               "negative": "O jogador sente-se ofendido pela dureza. Moral {{delta}}"
@@ -3736,7 +3736,7 @@
               "positive": "O jogador aceita a custo. Moral {{delta}}",
               "negative": "O jogador não fica convencido. Moral {{delta}}"
             },
-            "promiseChance": "O jogador entusiasma-se com a oportunidade. Moral {{delta}}. Espera ser titular no próximo jogo.",
+            "promiseChance": "O jogador entusiasma-se com a oportunidade. Moral {{delta}}. Espera jogar num dos próximos {{matches}} jogos.",
             "proveYourself": {
               "positive": "O jogador fica motivado para provar o seu valor. Moral {{delta}}",
               "negative": "O jogador sente-se descartado e insultado. Moral {{delta}}"

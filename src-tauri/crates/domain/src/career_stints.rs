@@ -149,6 +149,13 @@ impl SeasonStints {
         self.stats_at_arrival = now;
     }
 
+    /// The appearances of this season he made for the club he is with now.
+    pub fn appearances_since_arrival(&self, stats: &PlayerSeasonStats) -> u32 {
+        StintTally::of(stats)
+            .since(self.stats_at_arrival)
+            .appearances
+    }
+
     /// The season's career rows: the clubs he left, then the club he is with now for what he did
     /// since he arrived. A club he never appeared for has no row.
     pub fn career_entries(

@@ -3725,7 +3725,7 @@
               "positive": "Player feels a bit better. Morale {{delta}}",
               "negative": "Player doesn't buy it. Morale {{delta}}"
             },
-            "promiseTime": "Player is reassured by the promise. Morale {{delta}}. They'll expect to start soon.",
+            "promiseTime": "Player is reassured by the promise. Morale {{delta}}. They'll expect to play in one of the next {{matches}} matches.",
             "workHarder": {
               "positive": "Player accepts the challenge. Morale {{delta}}",
               "negative": "Player is offended by the tough love. Morale {{delta}}"
@@ -3736,7 +3736,7 @@
               "positive": "Player grudgingly accepts. Morale {{delta}}",
               "negative": "Player isn't convinced. Morale {{delta}}"
             },
-            "promiseChance": "Player is excited about the opportunity. Morale {{delta}}. They expect to start next match.",
+            "promiseChance": "Player is excited about the opportunity. Morale {{delta}}. They'll expect to play in one of the next {{matches}} matches.",
             "proveYourself": {
               "positive": "Player is fired up to prove their worth. Morale {{delta}}",
               "negative": "Player feels dismissed and insulted. Morale {{delta}}"

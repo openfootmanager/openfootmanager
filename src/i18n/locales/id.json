@@ -3725,7 +3725,7 @@
               "positive": "Pemain merasa sedikit lebih baik. Moral {{delta}}",
               "negative": "Pemain tidak mempercayainya. Moral {{delta}}"
             },
-            "promiseTime": "Pemain merasa tenang dengan janji tersebut. Moral {{delta}}. Mereka akan berharap menjadi starter segera.",
+            "promiseTime": "Pemain merasa tenang dengan janji tersebut. Moral {{delta}}. Mereka berharap bermain di salah satu dari {{matches}} pertandingan berikutnya.",
             "workHarder": {
               "positive": "Pemain menerima tantangan. Moral {{delta}}",
               "negative": "Pemain tersinggung dengan pendekatan tegas tersebut. Moral {{delta}}"
@@ -3736,7 +3736,7 @@
               "positive": "Pemain menerima dengan enggan. Moral {{delta}}",
               "negative": "Pemain tidak yakin. Moral {{delta}}"
             },
-            "promiseChance": "Pemain antusias dengan kesempatan itu. Moral {{delta}}. Mereka berharap menjadi starter di pertandingan berikutnya.",
+            "promiseChance": "Pemain antusias dengan kesempatan itu. Moral {{delta}}. Mereka berharap bermain di salah satu dari {{matches}} pertandingan berikutnya.",
             "proveYourself": {
               "positive": "Pemain termotivasi untuk membuktikan kemampuannya. Moral {{delta}}",
               "negative": "Pemain merasa diabaikan dan tersinggung. Moral {{delta}}"

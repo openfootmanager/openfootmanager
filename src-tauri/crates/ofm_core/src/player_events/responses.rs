@@ -403,22 +403,19 @@ fn update_recent_treatment(player: &mut Player, action_key: &str) {
     }
 }
 
+/// How many of his club's matches a promise of playing time covers. One was too few: a
+/// manager who left him out of a single match had already broken his word.
+const PLAYING_TIME_PROMISE_MATCHES: u8 = 3;
+
 fn implied_promise(message_id: &str, option_id: &str) -> Option<PlayerPromise> {
-    if message_id.starts_with("morale_talk_") && option_id == "promise_time" {
-        return Some(PlayerPromise {
-            kind: PlayerPromiseKind::PlayingTime,
-            matches_remaining: 1,
-        });
-    }
+    let promises_playing_time = (message_id.starts_with("morale_talk_")
+        && option_id == "promise_time")
+        || (message_id.starts_with("bench_complaint_") && option_id == "promise_chance");
 
-    if message_id.starts_with("bench_complaint_") && option_id == "promise_chance" {
-        return Some(PlayerPromise {
-            kind: PlayerPromiseKind::PlayingTime,
-            matches_remaining: 1,
-        });
-    }
-
-    None
+    promises_playing_time.then_some(PlayerPromise {
+        kind: PlayerPromiseKind::PlayingTime,
+        matches_remaining: PLAYING_TIME_PROMISE_MATCHES,
+    })
 }
 
 fn should_apply_talk_cooldown(message_id: &str) -> bool {
@@ -608,6 +605,9 @@ pub fn apply_player_response(
         update_recent_treatment(player, &action_key);
 
         if let Some(promise) = implied_promise(message_id, option_id) {
+            outcome
+                .i18n_params
+                .insert("matches".to_string(), promise.matches_remaining.to_string());
             player.morale_core.pending_promise = Some(promise);
         }
 

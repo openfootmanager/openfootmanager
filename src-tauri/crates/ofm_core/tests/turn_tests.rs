@@ -30,6 +30,8 @@ mod live_match_day;
 mod match_injuries;
 #[path = "turn_tests/own_forfeit.rs"]
 mod own_forfeit;
+#[path = "turn_tests/playing_time_issue.rs"]
+mod playing_time_issue;
 #[path = "turn_tests/post_match_reactions.rs"]
 mod post_match_reactions;
 #[path = "turn_tests/squad_floor.rs"]

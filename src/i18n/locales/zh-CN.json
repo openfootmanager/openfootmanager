@@ -3725,7 +3725,7 @@
               "positive": "球员感觉好了一些。士气{{delta}}",
               "negative": "球员并不买账。士气{{delta}}"
             },
-            "promiseTime": "球员因您的承诺而安心。士气{{delta}}。他们将期待很快首发。",
+            "promiseTime": "球员因您的承诺而安心。士气{{delta}}。他们期待在接下来的{{matches}}场比赛中至少出场一次。",
             "workHarder": {
               "positive": "球员接受挑战。士气{{delta}}",
               "negative": "球员对严厉鞭策感到被冒犯。士气{{delta}}"
@@ -3736,7 +3736,7 @@
               "positive": "球员勉强接受。士气{{delta}}",
               "negative": "球员并不信服。士气{{delta}}"
             },
-            "promiseChance": "球员对机会感到兴奋。士气{{delta}}。他们期待下场首发。",
+            "promiseChance": "球员对机会感到兴奋。士气{{delta}}。他们期待在接下来的{{matches}}场比赛中至少出场一次。",
             "proveYourself": {
               "positive": "球员斗志昂扬,要证明自己的价值。士气{{delta}}",
               "negative": "球员感到被轻视和侮辱。士气{{delta}}"

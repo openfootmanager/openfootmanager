@@ -154,6 +154,26 @@ pub fn generate_contract_concern_messages(game: &mut Game, apply_morale_pressure
     crate::inbox::emit_all(game, new_messages);
 }
 
+/// How many matches a player's club has to play with him in the squad before he can complain of
+/// being left out.
+const MATCHES_BEFORE_A_BENCH_COMPLAINT: usize = 5;
+
+/// Whether the player has appeared in under three in ten of the matches his club played with him in
+/// the squad, and there were enough of them to judge. `match_days` are the days, `YYYY-MM-DD`, of
+/// the matches the club has played this season. One played the day he joined, or before, is not a
+/// match he was left out of.
+fn is_left_out(player: &domain::player::Player, match_days: &[&str]) -> bool {
+    let stints = &player.season_stints;
+    let played_with_him = match stints.since.as_deref() {
+        Some(joined) => match_days.iter().filter(|day| **day > joined).count(),
+        None => match_days.len(),
+    };
+    let appearances = stints.appearances_since_arrival(&player.stats);
+
+    played_with_him >= MATCHES_BEFORE_A_BENCH_COMPLAINT
+        && f64::from(appearances) < 0.3 * played_with_him as f64
+}
+
 /// Check all player-related events and generate inbox messages.
 /// Called once per day from process_day().
 pub fn check_player_events(game: &mut Game) {
@@ -223,7 +243,7 @@ pub fn check_player_events(game: &mut Game) {
     // Players with zero appearances but decent OVR complain occasionally.
     // Uses appearances count (reliable) instead of unreliable scorer-only tracking.
     {
-        let user_matches_played = game
+        let match_days: Vec<&str> = game
             .competitions_in_play()
             .iter()
             .flat_map(|competition| competition.fixtures.iter())
@@ -231,10 +251,10 @@ pub fn check_player_events(game: &mut Game) {
                 f.status == domain::league::FixtureStatus::Completed
                     && (f.home_team_id == user_team_id || f.away_team_id == user_team_id)
             })
-            .count();
+            .map(|f| f.date.as_str())
+            .collect();
 
-        // Only start bench complaints after 5 team matches have been played
-        if user_matches_played >= 5 {
+        if match_days.len() >= MATCHES_BEFORE_A_BENCH_COMPLAINT {
             for player in game.players.iter() {
                 if new_messages.len() + today_message_count >= daily_cap {
                     break;
@@ -263,14 +283,9 @@ pub fn check_player_events(game: &mut Game) {
 
                 // Player must have decent OVR, low morale, and few appearances
                 // relative to team matches. 10% daily chance to avoid flooding.
-                let app_ratio = if user_matches_played > 0 {
-                    player.stats.appearances as f64 / user_matches_played as f64
-                } else {
-                    1.0
-                };
                 if ovr >= 55
                     && player.morale < 50
-                    && app_ratio < 0.3
+                    && is_left_out(player, &match_days)
                     && rng.random_range(0..10) == 0
                 {
                     new_messages.push(bench_complaint_message(

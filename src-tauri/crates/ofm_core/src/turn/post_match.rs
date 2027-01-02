@@ -222,6 +222,7 @@ pub(super) fn apply_match_report_in<F>(
         apply_player_stats(game, report, &participants, fixture_index, club_ids);
     }
     resolve_post_match_promises(game, report, &both_clubs);
+    ease_playing_time_issues(game, report, &both_clubs);
 
     // Deplete stamina for players who played, scaled by minutes on pitch
     deplete_match_stamina(game, &home_club, home_team_id, report);
@@ -642,6 +643,43 @@ fn resolve_post_match_promises(
                     });
                 }
             }
+        }
+    }
+}
+
+/// What playing half a match takes off the severity of a grievance over playing time: the one a
+/// broken promise leaves, 75, is over after three of them.
+const EASED_BY_HALF_A_MATCH: u8 = 25;
+/// What a shorter appearance takes off it.
+const EASED_BY_A_SHORT_APPEARANCE: u8 = 10;
+const HALF_A_MATCH_MINUTES: u8 = 45;
+
+/// A player with a grievance over playing time is won round by being played. Without this only a
+/// promise kept could end it, and each of the two messages that let the manager make one comes at
+/// most once a season, so a regular could stay unhappy all year over minutes he was getting.
+fn ease_playing_time_issues(game: &mut Game, report: &engine::MatchReport, both_clubs: &[usize]) {
+    for &position in both_clubs {
+        let player = &mut game.players[position];
+        let Some(played) = report.player_stats.get(&player.id) else {
+            continue;
+        };
+        let Some(issue) = player
+            .morale_core
+            .unresolved_issue
+            .as_mut()
+            .filter(|issue| issue.category == PlayerIssueCategory::PlayingTime)
+        else {
+            continue;
+        };
+
+        let eased_by = if played.minutes_played >= HALF_A_MATCH_MINUTES {
+            EASED_BY_HALF_A_MATCH
+        } else {
+            EASED_BY_A_SHORT_APPEARANCE
+        };
+        issue.severity = issue.severity.saturating_sub(eased_by);
+        if issue.severity == 0 {
+            player.morale_core.unresolved_issue = None;
         }
     }
 }

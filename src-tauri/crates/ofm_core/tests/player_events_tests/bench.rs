@@ -95,6 +95,39 @@ fn a_squad_player_with_thirty_percent_of_appearances_does_not_complain() {
     assert_eq!(days_with(&game, "bench_complaint_"), 0);
 }
 
+/// `benched_forward_with`, and he joined the club on `day` with `appearances` behind him elsewhere.
+fn joined_on(mut game: Game, day: &str, appearances: u32) -> Game {
+    let player = game.players.iter_mut().find(|p| p.id == "p_fwd0").unwrap();
+    player.season_stints.since = Some(day.to_string());
+    player.season_stints.stats_at_arrival.appearances = appearances;
+    game
+}
+
+/// Given the benched forward, who joined on the day of the club's tenth match of the season
+/// When days of player events go by
+/// Then he never complains: he can't have been left out of matches played before he came
+#[test]
+fn a_new_signing_does_not_complain_of_matches_played_before_he_came() {
+    let game = benched_forward_with(completed(10, "team1", "team2"), 0);
+
+    let game = joined_on(game, "2025-06-10", 0);
+
+    assert_eq!(days_with(&game, "bench_complaint_"), 0);
+}
+
+/// Given the benched forward, who joined after the club's fifth match with five appearances for
+///       his old club, and has sat out the five matches since
+/// When days of player events go by
+/// Then he complains on some of them: what he played elsewhere is not playing here
+#[test]
+fn a_signing_left_out_since_he_came_complains_whatever_he_played_elsewhere() {
+    let game = benched_forward_with(completed(10, "team1", "team2"), 5);
+
+    let game = joined_on(game, "2025-06-05", 5);
+
+    assert!(days_with(&game, "bench_complaint_") > 0);
+}
+
 /// Given the benched forward, five completed cup ties in competitions, and a domestic league
 ///       mirror with no completed matches
 /// When days of player events go by
