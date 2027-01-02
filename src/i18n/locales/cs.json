@@ -4320,7 +4320,10 @@
         "assetScanIncomplete": "Nebylo možné vypsat všechny soubory v {{asset}}, takže nemusí být nahlášeny všechny nepoužité prostředky.",
         "fieldOutsideItems": "Hra ignoruje pole „{{field}}“ mimo seznam „items“. Pokud pole patří k některé položce, přesuňte ho do ní.",
         "unknownField": "Hra pole „{{field}}“ nezná, proto ho ignoruje. Opravte jeho název, nebo ho odstraňte. Počet dotčených položek: {{entities}}.",
-        "unknownFieldSuggestion": "Hra pole „{{field}}“ nezná, proto ho ignoruje. Měli jste na mysli „{{suggestion}}“? Počet dotčených položek: {{entities}}."
+        "unknownFieldSuggestion": "Hra pole „{{field}}“ nezná, proto ho ignoruje. Měli jste na mysli „{{suggestion}}“? Počet dotčených položek: {{entities}}.",
+        "unknownPackageType": "Hra nezná typ balíčku „{{value}}“, takže s balíčkem nemusí zacházet tak, jak zamýšlíte. Povolené hodnoty: {{accepted}}.",
+        "unknownValue": "Hra nezná hodnotu „{{value}}“ v poli „{{field}}“ u „{{id}}“, proto použije „{{used}}“. Povolené hodnoty: {{accepted}}.",
+        "unknownValueGroup": "Hra nezná hodnotu „{{value}}“ v poli „{{field}}“, proto použije „{{used}}“. Povolené hodnoty: {{accepted}}. Počet dotčených položek: {{entities}}."
       }
     }
   },

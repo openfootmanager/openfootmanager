@@ -4320,7 +4320,10 @@
         "assetScanIncomplete": "Não foi possível listar todos os arquivos em {{asset}}, então pode ser que nem todos os recursos não utilizados sejam reportados.",
         "fieldOutsideItems": "O jogo ignora \"{{field}}\" fora de \"items\". Se o campo pertence a um registro, mova-o para esse registro.",
         "unknownField": "O jogo não conhece o campo \"{{field}}\", então o ignora. Corrija o nome ou remova o campo. Registros afetados: {{entities}}.",
-        "unknownFieldSuggestion": "O jogo não conhece o campo \"{{field}}\", então o ignora. Você quis dizer \"{{suggestion}}\"? Registros afetados: {{entities}}."
+        "unknownFieldSuggestion": "O jogo não conhece o campo \"{{field}}\", então o ignora. Você quis dizer \"{{suggestion}}\"? Registros afetados: {{entities}}.",
+        "unknownPackageType": "O jogo não conhece o tipo de pacote \"{{value}}\", então talvez não trate este pacote como você espera. Valores aceitos: {{accepted}}.",
+        "unknownValue": "O jogo não conhece o valor \"{{value}}\" em \"{{field}}\" de \"{{id}}\", então usa \"{{used}}\". Valores aceitos: {{accepted}}.",
+        "unknownValueGroup": "O jogo não conhece o valor \"{{value}}\" em \"{{field}}\", então usa \"{{used}}\". Valores aceitos: {{accepted}}. Registros afetados: {{entities}}."
       }
     }
   },

@@ -554,9 +554,8 @@ mod tests {
         //
         // Note what this can and cannot see. It catches a bad value in any field
         // backed by an enum — `Position`, `StaffRole`, `CoachingSpecialization`,
-        // the competition type/scope/format. It cannot catch one in a field typed
-        // as `String`, so `playStyle`, `kitPattern`, `footedness` and
-        // `packageType` still rely on their annotated reference text being right.
+        // the competition type/scope/format. A field typed as `String` takes any
+        // text: `the_templates_use_only_values_the_game_knows` covers those.
         for kind in EntityKind::ALL {
             let value = entity_template(*kind, Some("Sample Name"));
             let parsed = match kind {
@@ -579,6 +578,24 @@ mod tests {
                     kind.schema_name()
                 )
             });
+        }
+    }
+
+    /// Given the template of each entity with a text field that takes a fixed list of values
+    /// When its value is looked up in that list
+    /// Then the list has it: `add` never writes a file the checker warns about.
+    #[test]
+    fn the_templates_use_only_values_the_game_knows() {
+        use crate::generator::{footedness_names, kit_pattern_names, play_style_names};
+        for (kind, field, accepted) in [
+            (EntityKind::Team, "playStyle", play_style_names()),
+            (EntityKind::Team, "kitPattern", kit_pattern_names()),
+            (EntityKind::Player, "footedness", footedness_names()),
+            (EntityKind::World, "packageType", PACKAGE_TYPES.to_vec()),
+        ] {
+            let template = entity_template(kind, None);
+            let value = template[field].as_str().unwrap_or_default();
+            assert!(accepted.contains(&value), "{field}: {value:?}");
         }
     }
 

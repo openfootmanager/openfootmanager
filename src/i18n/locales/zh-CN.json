@@ -4320,7 +4320,10 @@
         "assetScanIncomplete": "无法列出 {{asset}} 下的全部文件，因此未被使用的资源可能无法全部报告。",
         "fieldOutsideItems": "游戏会忽略“items”之外的字段“{{field}}”。如果该字段属于某个条目，请将它移入该条目。",
         "unknownField": "游戏无法识别字段“{{field}}”，因此会忽略它。请更正字段名或删除该字段。受影响的条目数：{{entities}}。",
-        "unknownFieldSuggestion": "游戏无法识别字段“{{field}}”，因此会忽略它。您是不是想写“{{suggestion}}”？受影响的条目数：{{entities}}。"
+        "unknownFieldSuggestion": "游戏无法识别字段“{{field}}”，因此会忽略它。您是不是想写“{{suggestion}}”？受影响的条目数：{{entities}}。",
+        "unknownPackageType": "游戏无法识别包类型“{{value}}”，因此可能不会按您的预期处理此包。可用的值：{{accepted}}。",
+        "unknownValue": "游戏无法识别“{{id}}”的“{{field}}”中的值“{{value}}”，因此会使用“{{used}}”。可用的值：{{accepted}}。",
+        "unknownValueGroup": "游戏无法识别“{{field}}”中的值“{{value}}”，因此会使用“{{used}}”。可用的值：{{accepted}}。受影响的条目数：{{entities}}。"
       }
     }
   },

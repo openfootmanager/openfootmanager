@@ -4320,7 +4320,10 @@
         "assetScanIncomplete": "{{asset}} altındaki tüm dosyalar listelenemedi, bu nedenle kullanılmayan varlıkların tümü bildirilmeyebilir.",
         "fieldOutsideItems": "Oyun, \"items\" listesinin dışındaki \"{{field}}\" alanını yok sayar. Alan bir kayda aitse onu ilgili kaydın içine taşıyın.",
         "unknownField": "Oyun \"{{field}}\" alanını tanımıyor, bu yüzden yok sayıyor. Adını düzeltin ya da alanı kaldırın. Etkilenen kayıt sayısı: {{entities}}.",
-        "unknownFieldSuggestion": "Oyun \"{{field}}\" alanını tanımıyor, bu yüzden yok sayıyor. Demek istediğiniz \"{{suggestion}}\" olabilir mi? Etkilenen kayıt sayısı: {{entities}}."
+        "unknownFieldSuggestion": "Oyun \"{{field}}\" alanını tanımıyor, bu yüzden yok sayıyor. Demek istediğiniz \"{{suggestion}}\" olabilir mi? Etkilenen kayıt sayısı: {{entities}}.",
+        "unknownPackageType": "Oyun \"{{value}}\" paket türünü tanımıyor, bu yüzden bu pakete istediğiniz gibi davranmayabilir. Kabul edilen değerler: {{accepted}}.",
+        "unknownValue": "Oyun \"{{id}}\" için \"{{field}}\" alanındaki \"{{value}}\" değerini tanımıyor, bu yüzden \"{{used}}\" kullanıyor. Kabul edilen değerler: {{accepted}}.",
+        "unknownValueGroup": "Oyun \"{{field}}\" alanındaki \"{{value}}\" değerini tanımıyor, bu yüzden \"{{used}}\" kullanıyor. Kabul edilen değerler: {{accepted}}. Etkilenen kayıt sayısı: {{entities}}."
       }
     }
   },

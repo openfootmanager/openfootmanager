@@ -4320,7 +4320,10 @@
         "assetScanIncomplete": "Non è stato possibile elencare tutti i file in {{asset}}, quindi potrebbe non essere segnalato l'intero contenuto inutilizzato.",
         "fieldOutsideItems": "Il gioco ignora «{{field}}» al di fuori di «items». Se il campo appartiene a una voce, spostalo al suo interno.",
         "unknownField": "Il gioco non conosce il campo «{{field}}», quindi lo ignora. Correggi il nome oppure rimuovi il campo. Voci interessate: {{entities}}.",
-        "unknownFieldSuggestion": "Il gioco non conosce il campo «{{field}}», quindi lo ignora. Intendevi «{{suggestion}}»? Voci interessate: {{entities}}."
+        "unknownFieldSuggestion": "Il gioco non conosce il campo «{{field}}», quindi lo ignora. Intendevi «{{suggestion}}»? Voci interessate: {{entities}}.",
+        "unknownPackageType": "Il gioco non conosce il tipo di pacchetto «{{value}}», quindi potrebbe non trattare questo pacchetto come vorresti. Valori ammessi: {{accepted}}.",
+        "unknownValue": "Il gioco non conosce il valore «{{value}}» in «{{field}}» per «{{id}}», quindi usa «{{used}}». Valori ammessi: {{accepted}}.",
+        "unknownValueGroup": "Il gioco non conosce il valore «{{value}}» in «{{field}}», quindi usa «{{used}}». Valori ammessi: {{accepted}}. Voci interessate: {{entities}}."
       }
     }
   },
