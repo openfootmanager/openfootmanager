@@ -16,7 +16,7 @@ use super::file_format::parse_definition_str;
 use super::package::{
     ConfederationDef, CountryDef, PlayerDef, StaffDef, WorldMetaDef, collect_data_files,
 };
-use super::scaffold::{EntityKind, manifest_json, names_json};
+use super::scaffold::{EntityKind, entity_template, manifest_json, names_json};
 
 /// What the package editor saves. A collection that is `None` was not sent: its files are left
 /// exactly as they are on disk. `Some(vec![])` is a collection the author emptied, and is written
@@ -120,8 +120,58 @@ pub fn save_package_files(dir: &Path, edited: &EditedPackage) -> Result<SaveOutc
         plan.add("names", names_files(dir, names, &layout)?);
     }
     let outcome = plan.outcome();
-    write_all(plan.pending)?;
+    write_all(plan.pending, FileFormat::Json)?;
     Ok(outcome)
+}
+
+/// Append a starter entry without passing the author's fields through a typed
+/// definition. Both formats use an ordered mapping so an append keeps key order.
+pub fn append_package_entity(
+    path: &Path,
+    kind: EntityKind,
+    name: Option<&str>,
+) -> Result<(), String> {
+    let target = path.display();
+    let text = std::fs::read_to_string(path)
+        .map_err(|error| format!("Failed to read {target}: {error}"))?;
+    let extension = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or_default();
+    let (mut file, format) = match extension.to_ascii_lowercase().as_str() {
+        "yaml" | "yml" => (
+            serde_yaml::from_str::<Mapping>(&text)
+                .map_err(|error| format!("Failed to parse YAML in {target}: {error}"))?,
+            FileFormat::Yaml,
+        ),
+        _ => (
+            serde_json::from_str::<Mapping>(&text)
+                .map_err(|error| format!("Failed to parse JSON in {target}: {error}"))?,
+            FileFormat::Json,
+        ),
+    };
+    let expected = kind.schema_name();
+    let schema = file
+        .get("schema")
+        .and_then(YamlValue::as_str)
+        .ok_or_else(|| format!("Missing or invalid 'schema' in {target}"))?;
+    if schema != expected {
+        return Err(format!(
+            "Cannot append '{expected}' to {target}: its schema is '{schema}'"
+        ));
+    }
+    if !matches!(file.get("items"), None | Some(YamlValue::Sequence(_))) {
+        return Err(format!("'items' is not an array in {target}"));
+    }
+    let mut items = take_entity_items(&mut file);
+    let entry = serde_yaml::to_value(entity_template(kind, name)).map_err(|e| e.to_string())?;
+    items.push(entry);
+    file.insert("items".into(), YamlValue::Sequence(items));
+    let pending = Pending {
+        path: path.to_path_buf(),
+        contents: file,
+    };
+    write_all(vec![pending], format).map_err(|error| format!("Failed to write {target}: {error}"))
 }
 
 /// The files a save will write, and the collections they belong to.
@@ -146,9 +196,9 @@ impl SavePlan {
 }
 
 /// A file the save will write: where, and what.
-struct Pending {
+struct Pending<T = Value> {
     path: PathBuf,
-    contents: Value,
+    contents: T,
 }
 
 impl Pending {
@@ -169,6 +219,12 @@ fn staging_path(target: &Path) -> PathBuf {
     PathBuf::from(name)
 }
 
+#[derive(Clone, Copy)]
+enum FileFormat {
+    Json,
+    Yaml,
+}
+
 /// Write `pending` as a set: stage every file, then rename each into place. If staging fails, the
 /// files staged so far are removed and no target has changed. (A rename that fails after that,
 /// which only the filesystem can cause, leaves the files before it renamed.)
@@ -177,11 +233,11 @@ fn staging_path(target: &Path) -> PathBuf {
 /// next file is staged and never waits for the renames. (Every file's value already exists by then:
 /// the plan is built whole before staging starts, so this does not lower the peak, only how long
 /// each tree is held after its own file is on disk.)
-fn write_all(pending: Vec<Pending>) -> Result<(), String> {
+fn write_all<T: Serialize>(pending: Vec<Pending<T>>, format: FileFormat) -> Result<(), String> {
     let mut targets: Vec<PathBuf> = Vec::new();
     for file in pending {
         let target = file.path.clone();
-        if let Err(failure) = stage(file) {
+        if let Err(failure) = stage(file, format) {
             // The half-written file of this one included, but only if this save created it: a
             // `.tmp` that was already there and could not be overwritten is somebody else's. The
             // error returned is the write's, not a cleanup's.
@@ -222,7 +278,7 @@ fn discard_staged(target: &Path) {
 
 /// Write one file's contents beside its target, straight to disk rather than through a string the
 /// size of the file, and drop the value.
-fn stage(file: Pending) -> Result<(), StageFailure> {
+fn stage<T: Serialize>(file: Pending<T>, format: FileFormat) -> Result<(), StageFailure> {
     let not_created = |error: String| StageFailure {
         error,
         created: false,
@@ -239,7 +295,13 @@ fn stage(file: Pending) -> Result<(), StageFailure> {
     let out =
         std::fs::File::create(staging_path(&file.path)).map_err(|e| not_created(e.to_string()))?;
     let mut out = std::io::BufWriter::new(out);
-    serde_json::to_writer_pretty(&mut out, &file.contents).map_err(|e| created(e.to_string()))?;
+    match format {
+        FileFormat::Yaml => {
+            serde_yaml::to_writer(&mut out, &file.contents).map_err(|e| created(e.to_string()))?
+        }
+        FileFormat::Json => serde_json::to_writer_pretty(&mut out, &file.contents)
+            .map_err(|e| created(e.to_string()))?,
+    }
     std::io::Write::flush(&mut out).map_err(|e| created(e.to_string()))
 }
 
@@ -575,6 +637,10 @@ impl Collection<'_> {
 fn take_entity_items(file: &mut Mapping) -> Vec<YamlValue> {
     if let Some(YamlValue::Sequence(items)) = file.get_mut("items") {
         return std::mem::take(items);
+    }
+    // The loader reads the file's own pools last, so they win for a repeated country.
+    if file.get("schema").and_then(YamlValue::as_str) == Some(EntityKind::Names.schema_name()) {
+        return Vec::new();
     }
     let mut first = std::mem::take(file);
     if let Some(schema) = first.shift_remove("schema") {

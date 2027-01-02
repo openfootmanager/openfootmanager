@@ -33,7 +33,7 @@ pub use package::{
     read_package_manifest_from_ofm, validate_manifest, validate_package, validate_package_stack,
     validate_references,
 };
-pub use package_save::{EditedPackage, save_package_files};
+pub use package_save::{EditedPackage, append_package_entity, save_package_files};
 pub use package_stack::{StackCheck, check_world_package_on_bases, stack_check};
 pub use package_warnings::{orphaned_asset_warnings, package_warnings};
 pub use scaffold::{
