@@ -1078,7 +1078,16 @@ fn build_package_club(
     let mut authored_ids = HashSet::new();
     let mut authored_shirt_ids = HashSet::new();
     for def in authored {
-        let authored_player = generate_player_from_def(def, &team.id, opening_year, names_def, rng);
+        let mut authored_player =
+            generate_player_from_def(def, &team.id, opening_year, names_def, rng);
+        generation::names::tell_unnamed_apart(
+            &mut authored_player,
+            def,
+            &players,
+            authored,
+            names_def,
+            rng,
+        );
         if authored_player::authors_a_contract(def) {
             authored_ids.insert(authored_player.id.clone());
         }
@@ -2235,6 +2244,55 @@ mod tests {
             &mut rng,
         );
         players
+    }
+
+    /// Given two forwards their author left without a name, and a pool where one surname in ten is
+    ///       Rossi,
+    /// when their club's squad is filled, ten times over,
+    /// then no two players of the club share a surname.
+    #[test]
+    fn players_an_author_left_unnamed_are_told_apart_too() {
+        let mut last_names = vec!["Rossi".to_string(); 20];
+        last_names.extend((0..180).map(|index| format!("Bianchi{index}")));
+        let pool = definitions::NamePool {
+            first_names: vec!["Marco".to_string()],
+            last_names,
+        };
+        let names = NamesDefinition {
+            version: 1,
+            description: String::new(),
+            pools: [("IT".to_string(), pool)].into(),
+        };
+        let unnamed = [0, 1].map(|index| {
+            let mut def = authored_player(index, Position::Forward);
+            def.first_name.clear();
+            def.last_name.clear();
+            def
+        });
+        let tdef = test_team_def();
+
+        for seed in 0..10 {
+            let (_, players, _) = build_package_club(
+                &PackageClubInput {
+                    def: &tdef,
+                    authored: &unnamed.each_ref(),
+                    anonymous: None,
+                },
+                &ClubStandards::undivided(&reputation_scale_of(std::slice::from_ref(&tdef))),
+                generation::names::nationality_distribution(),
+                TEST_OPENING_YEAR,
+                &names,
+                &mut StdRng::seed_from_u64(seed),
+            );
+
+            let mut seen = HashSet::new();
+            let twice: Vec<_> = players
+                .iter()
+                .filter(|player| !seen.insert(&player.match_name))
+                .map(|player| &player.match_name)
+                .collect();
+            assert!(twice.is_empty(), "seed {seed}: {twice:?}");
+        }
     }
 
     /// Given an author's goalkeeper called ROSSI, and a pool where one surname in four is Rossi,

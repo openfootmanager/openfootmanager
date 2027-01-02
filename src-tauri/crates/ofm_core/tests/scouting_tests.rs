@@ -1231,6 +1231,35 @@ fn a_youth_scouts_prospects_are_the_same_from_the_same_seed() {
     assert_ne!(report, youth_report_after_scouting(&save, 8));
 }
 
+/// Given a scout who would report a youngster with the surname of a player of the club
+/// When he comes back
+/// Then the youngster in his report has another surname.
+#[test]
+fn a_youth_report_has_no_youngster_with_a_team_mates_surname() {
+    let surnames = |save: &Game| -> Vec<String> {
+        let mut game = save.clone();
+        complete_scouting(&mut game);
+        let prospects = game
+            .messages
+            .iter()
+            .find_map(|message| message.context.youth_prospects.as_ref());
+        prospects
+            .expect("a youth report")
+            .iter()
+            .map(|prospect| prospect.match_name.clone())
+            .collect()
+    };
+    let mut save = game_with_a_scout_abroad();
+    let taken = surnames(&save)[0].clone();
+    let team_mate = save
+        .players
+        .iter_mut()
+        .find(|player| player.team_id.as_deref() == Some("team1"));
+    team_mate.expect("a player of the club").match_name = taken.clone();
+
+    assert!(!surnames(&save).contains(&taken));
+}
+
 /// Given the same save and the same order to a scout, given twice,
 /// When the assignment is created,
 /// Then it has the same id both times — what the scout later finds is keyed by it, and a

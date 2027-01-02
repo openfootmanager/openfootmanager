@@ -133,6 +133,24 @@ pub(in crate::generator) fn tell_apart(
     surnames.insert(as_told_apart(&player.match_name));
 }
 
+/// [`tell_apart`] for a player his author left without a name, among the players of his `club` so far
+/// and the surnames in `authored`. One the author named is left as he is.
+pub(in crate::generator) fn tell_unnamed_apart(
+    player: &mut Player,
+    def: &PlayerDef,
+    club: &[Player],
+    authored: &[&PlayerDef],
+    names_def: &NamesDefinition,
+    rng: &mut impl Rng,
+) {
+    if written_name(def).is_some() {
+        return;
+    }
+    let mut surnames = authored_surnames(authored);
+    surnames.extend(club.iter().map(|one| as_told_apart(&one.match_name)));
+    tell_apart(player, &mut surnames, names_def, rng);
+}
+
 /// [`tell_apart`] for youngsters a career brings to a club: from its players, those out on loan
 /// included, from the youngsters its manager has still to decide about, and from each other.
 pub(crate) fn tell_apart_from_team_mates<'a>(
