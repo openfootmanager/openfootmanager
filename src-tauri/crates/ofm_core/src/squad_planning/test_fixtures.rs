@@ -7,6 +7,7 @@ use domain::team::Team;
 
 use crate::clock::GameClock;
 use crate::game::Game;
+use crate::leaving_the_game::FREE_AGENTS_KEPT_PER_CLUB;
 use crate::test_support::uniform_attributes;
 
 pub(crate) const TODAY: (i32, u32, u32) = (2026, 8, 3);
@@ -72,6 +73,16 @@ pub(crate) fn aged(years: i32, mut player: Player) -> Player {
 pub(crate) fn waiting_for(days: i64, mut agent: Player) -> Player {
     agent.free_since = Some(today().add_days(-days).to_iso());
     agent
+}
+
+/// Adds as many free agents as the market keeps for its clubs, so that anyone else who has waited too
+/// long can retire. They are marked as a package's, so they never leave for waiting themselves.
+pub(crate) fn fill_the_market(game: &mut Game) {
+    for n in 0..game.teams.len() * FREE_AGENTS_KEPT_PER_CLUB {
+        let mut spare = free_agent(&format!("spare{n}"), Position::Midfielder, 40);
+        spare.protected_from_leaving = true;
+        game.players.push(spare);
+    }
 }
 
 /// Has `player`'s club agree to sell him to `buyer` when the window opens.

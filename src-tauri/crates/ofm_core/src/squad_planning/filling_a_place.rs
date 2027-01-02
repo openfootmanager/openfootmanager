@@ -203,7 +203,7 @@ fn best_academy_player(
     books
         .clubs()
         .registered(&game.players, team_id)
-        .filter(|(_, player)| player.squad_role == SquadRole::Youth)
+        .filter(|(_, player)| player.squad_role == SquadRole::Youth && books.may_promote(player))
         .filter(|(_, player)| player.position.to_group_position() == *group)
         .filter(|(_, player)| is_at_least(youngest, player, today))
         .max_by(|(_, left), (_, right)| {
@@ -522,6 +522,171 @@ mod tests {
         game
     }
 
+    fn season_ending_in_may() -> Game {
+        use domain::league::{Fixture, FixtureStatus, League};
+
+        let mut game = lower_club_with_a_gap();
+        game.clock.advance_days(241);
+        let keeper = game
+            .players
+            .iter_mut()
+            .find(|p| p.id == "released")
+            .unwrap();
+        keeper.date_of_birth = "2006-06-01".into();
+        game.competitions.push(League {
+            id: "home".into(),
+            participant_ids: vec!["user".into(), "ai".into()],
+            fixtures: vec![
+                Fixture {
+                    date: game.clock.today().to_iso(),
+                    home_team_id: "ai".into(),
+                    away_team_id: "user".into(),
+                    status: FixtureStatus::Scheduled,
+                    ..Default::default()
+                },
+                Fixture {
+                    date: "2027-05-31".into(),
+                    home_team_id: "user".into(),
+                    away_team_id: "ai".into(),
+                    status: FixtureStatus::Scheduled,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        });
+        game.sync_legacy_league();
+        game
+    }
+
+    /// Given a keeper turning 21 in June after the May finish,
+    /// when the only league moves into simulation, then both markets leave him in the academy.
+    #[test]
+    fn simulating_the_league_does_not_make_a_keeper_available_early() {
+        let mut game = season_ending_in_may();
+        let market = |game: &Game| {
+            who_can_be_signed(
+                game,
+                &game.teams[1],
+                &Position::Goalkeeper,
+                0,
+                &PlanningBooks::of(game),
+            )
+        };
+        let watched = market(&game);
+        assert!(watched.is_empty());
+
+        game.league = Some(std::mem::take(&mut game.competitions[0]));
+
+        assert_eq!(market(&game), watched);
+    }
+
+    /// Given another country finishing in July,
+    /// when the manager's league is simulated, then its May finish still decides the academy deadline.
+    #[test]
+    fn simulation_does_not_hand_the_academy_deadline_to_another_country() {
+        let mut game = season_ending_in_may();
+        let mut other = game.competitions[0].clone();
+        other.id = "abroad".into();
+        other.participant_ids = vec!["big".into(), "rival".into()];
+        other.fixtures.truncate(1);
+        other.fixtures[0].home_team_id = "big".into();
+        other.fixtures[0].away_team_id = "rival".into();
+        other.fixtures[0].date = "2027-07-01".into();
+        game.competitions.push(other);
+        game.league = Some(std::mem::take(&mut game.competitions[0]));
+
+        assert_eq!(
+            PlanningBooks::of(&game)
+                .academy_leavers(&game)
+                .ends_on
+                .to_iso(),
+            "2027-05-31"
+        );
+    }
+
+    fn emergency_with_another_clubs_match(status: domain::league::FixtureStatus) -> Game {
+        use domain::league::{CompetitionType, Fixture, FixtureCompetition, League};
+
+        let mut game = lower_club_with_a_gap();
+        game.players.retain(|p| p.id != "ai_Goalkeeper1");
+        assert!(crate::squad_floor::a_kick_off_may_bring_someone_in(
+            &game, "ai"
+        ));
+        game.competitions.push(League {
+            id: "cup".into(),
+            kind: CompetitionType::Cup,
+            fixtures: vec![Fixture {
+                date: game.clock.today().to_iso(),
+                home_team_id: "user".into(),
+                away_team_id: "big".into(),
+                competition: FixtureCompetition::Cup,
+                status,
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        game
+    }
+
+    /// Given the keeper's club is playing the manager's club today,
+    /// when another club needs a keeper at kick-off, then he stays with his club.
+    #[test]
+    fn a_live_opponent_keeps_its_academy_keeper() {
+        let mut game = emergency_with_another_clubs_match(domain::league::FixtureStatus::Scheduled);
+        game.sync_legacy_league();
+
+        crate::squad_floor::restore_minimum_squad(&mut game, "ai");
+
+        assert_eq!(found(&game, "released").team_id.as_deref(), Some("big"));
+    }
+
+    /// Given the keeper's club has played in the competition being simulated,
+    /// when a later match needs a keeper, then he cannot play for a second club today.
+    #[test]
+    fn a_club_that_already_played_today_keeps_its_academy_keeper() {
+        let mut game = emergency_with_another_clubs_match(domain::league::FixtureStatus::Completed);
+        game.league = Some(std::mem::take(&mut game.competitions[0]));
+
+        crate::squad_floor::restore_minimum_squad(&mut game, "ai");
+
+        assert_eq!(found(&game, "released").team_id.as_deref(), Some("big"));
+    }
+
+    /// Given a keeper whose club finished its cup match on the lower club's review day,
+    /// when the lower club plans after the matches, then it can sign him.
+    #[test]
+    fn a_weekly_review_can_sign_a_keeper_after_his_match() {
+        let mut game = emergency_with_another_clubs_match(domain::league::FixtureStatus::Completed);
+        game.clock.advance_days(i64::from(review_day()));
+        game.competitions[0].fixtures[0].date = game.clock.today().to_iso();
+
+        apply_ai_squad_planning(&mut game, review_day());
+
+        assert_eq!(found(&game, "released").team_id.as_deref(), Some("ai"));
+    }
+
+    /// Given a keeper who turns 21 on the day his club plays and the world turns a year older,
+    /// when the clubs have their last chance to sign him, then he stays in the game as a senior.
+    #[test]
+    fn a_match_on_the_years_last_day_does_not_cost_a_keeper_his_last_chance() {
+        use crate::end_of_season::{RunAt, run_the_worlds_year};
+
+        let mut game = emergency_with_another_clubs_match(domain::league::FixtureStatus::Completed);
+        let keeper = game
+            .players
+            .iter_mut()
+            .find(|p| p.id == "released")
+            .unwrap();
+        keeper.date_of_birth = "2005-08-03".into();
+        let today = game.clock.today();
+
+        run_the_worlds_year(&mut game, today, 2026, RunAt::SeasonEnd);
+
+        let signed = found(&game, "released");
+        assert_eq!(signed.team_id.as_deref(), Some("ai"));
+        assert_eq!(signed.squad_role, SquadRole::Senior);
+    }
+
     /// Given a lower club with a gap in goal and another computer club's youngster in his last academy
     ///       season, better than its weakest keeper
     /// When it fills the gap
@@ -589,6 +754,18 @@ mod tests {
         assert!(may(&game));
         game.teams[1].reputation = 901;
         assert!(!may(&game));
+    }
+
+    /// Given the same lower club, and the youngster's club with a match today
+    /// When it is asked whether a kick-off may bring someone in
+    /// Then it may: he stays with his club today, and can come on another day
+    #[test]
+    fn a_kick_off_may_bring_a_youngster_whose_club_plays_today() {
+        let game = emergency_with_another_clubs_match(domain::league::FixtureStatus::Scheduled);
+
+        assert!(crate::squad_floor::a_kick_off_may_bring_someone_in(
+            &game, "ai"
+        ));
     }
 
     /// Given the same gap and youngster at a club that is not among the lowest third

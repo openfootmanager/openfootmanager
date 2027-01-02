@@ -922,6 +922,9 @@ waiting. A free agent of 33 or more has the review of his age first, like everyo
 heeds neither his waiting time nor his nation. If it leaves him in the game he still goes once he has
 waited too long.
 
+No free agent retires for waiting while there are four or fewer free agents for each club in the world.
+When there are more, the longest waiting go until four for each club are left.
+
 Nobody of either kind goes who would leave his nation with fewer than 18 players. The longest waiting
 free agents go first, then the oldest youngsters, until it has 18. Whoever stays is judged again the next
 year; a youngster stays in the academy until then.

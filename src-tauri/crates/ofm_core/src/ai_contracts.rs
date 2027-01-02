@@ -55,23 +55,30 @@ pub(crate) fn apply_ai_contract_decisions(game: &mut Game, weekday_num: u32) {
         // The club's bill and who stays are found for the first verdict and again after a renewal
         // changes them, not for every player refused.
         let mut facts = None;
-        for player_index in contracts_running_down(game, &team_id, &books, current_date) {
-            if keeps(&squad, &team_id, &game.players[player_index], current_date) {
-                renew(game, &team, player_index, current_date, &books, &mut facts);
+        let mut waiting = contracts_running_down(game, &team_id, &books, current_date, &squad);
+        while !waiting.is_empty() {
+            let player_index = waiting.remove(0);
+            if keeps(&squad, &team_id, &game.players[player_index], current_date)
+                && renew(game, &team, player_index, current_date, &books, &mut facts)
+            {
+                // He may have taken the place the next one was needed for.
+                let club = books.club(&team_id);
+                order_renewals(game, &team_id, club, squad.counts, &mut waiting);
             }
         }
     }
 }
 
 /// Where the players stand whose contracts with `team_id` are running down, those it has lent out
-/// included, in the order of `game.players`.
+/// included.
 fn contracts_running_down(
     game: &Game,
     team_id: &str,
     books: &ClubBooks,
     current_date: Day,
+    squad: &SeniorSquad,
 ) -> Vec<usize> {
-    books
+    let mut contracts: Vec<_> = books
         .club(team_id)
         .iter()
         .copied()
@@ -81,7 +88,41 @@ fn contracts_running_down(
                 && player.contract_end().is_some()
                 && remaining_contract_days(player, current_date) <= RENEWAL_HORIZON_DAYS
         })
-        .collect()
+        .collect();
+    order_renewals(
+        game,
+        team_id,
+        books.club(team_id),
+        squad.counts,
+        &mut contracts,
+    );
+    contracts
+}
+
+/// Each renewal spends room the next one may need, so protect the squad
+/// minimum first, then depth, then the strongest players. Equal claims go by id. Asked again after
+/// each renewal: of two keepers for one place, only the first is needed for it.
+pub(crate) fn order_renewals(
+    game: &Game,
+    team_id: &str,
+    club: &[usize],
+    seniors: [usize; 4],
+    contracts: &mut [usize],
+) {
+    use std::cmp::Reverse;
+
+    if contracts.len() > 1 {
+        let staying = crate::squad_floor::StayingSeniors::of(game, team_id, club);
+        contracts.sort_unstable_by_key(|&index| {
+            let player = &game.players[index];
+            (
+                !staying.club_needs_him(team_id, player),
+                !needed_for_depth(seniors, team_id, player),
+                Reverse(player.ovr),
+                player.id.as_str(),
+            )
+        });
+    }
 }
 
 /// What a club's review asks of the seniors registered to it, counted as the floor counts them.
@@ -139,7 +180,7 @@ fn squad_median_ovr(game: &Game, team_id: &str, books: &ClubBooks) -> u8 {
 
 /// Offer what the player expects, if the board allows the wage, and if he
 /// takes it put it into effect. Where the board does not, he may stay for less
-/// ([`wage_he_settles_for`]).
+/// ([`wage_he_settles_for`]). Returns whether he has a new contract.
 fn renew(
     game: &mut Game,
     team: &Team,
@@ -147,10 +188,10 @@ fn renew(
     current_date: Day,
     books: &ClubBooks,
     facts: &mut Option<ClubWageFacts>,
-) {
+) -> bool {
     let player = &game.players[player_index];
     let Some(contract_years) = expected_renewal_years(player, current_date) else {
-        return;
+        return false;
     };
     let offer = RenewalOffer {
         weekly_wage: renewal_ask(player, team, current_date),
@@ -164,12 +205,12 @@ fn renew(
         wage_he_settles_for(club, team, player, ask, current_date)
     };
     let Some(agreed_wage) = agreed_wage else {
-        return;
+        return false;
     };
     // Judged at what he asks: whether he will stay at all, before what he settles for.
     let outcome = evaluate_renewal_offer(player, team, current_date, &offer);
     if outcome.decision != RenewalDecision::Accepted {
-        return;
+        return false;
     }
     let round = next_renewal_round(player, None);
     // His new terms change the club's bill and who stays.
@@ -187,7 +228,9 @@ fn renew(
             team.id,
             game.players[player_index].id
         );
+        return false;
     }
+    true
 }
 
 #[cfg(test)]
@@ -492,13 +535,29 @@ mod tests {
         assert_eq!(renewed_keepers(&game, &before), 2);
     }
 
-    /// Given the same club and its four equal keepers
-    /// When its review day comes
-    /// Then it renews the first two in the list: the club takes its contracts in the order its
-    ///      players are listed
+    /// Given four expiring keepers and money for only the two the board allows,
+    /// when the best keeper is listed last, then he and the best remaining tie by id stay.
     #[test]
-    fn of_equal_keepers_the_first_in_the_list_are_renewed() {
-        let game = club_whose_keepers_all_expire(4);
+    fn the_best_keeper_is_renewed_even_when_listed_last() {
+        let mut game = club_whose_keepers_all_expire(4);
+        game.players
+            .iter_mut()
+            .find(|p| p.id == "expiring_gk3")
+            .unwrap()
+            .ovr = 85;
+
+        assert_eq!(
+            keepers_renewed_on_review_day(game),
+            ["expiring_gk0", "expiring_gk3"]
+        );
+    }
+
+    /// Given four equal keepers listed in reverse,
+    /// when the club renews two, then the lowest ids win the tie.
+    #[test]
+    fn equal_keepers_are_renewed_by_id() {
+        let mut game = club_whose_keepers_all_expire(4);
+        game.players.reverse();
 
         assert_eq!(
             keepers_renewed_on_review_day(game),
@@ -506,18 +565,117 @@ mod tests {
         );
     }
 
-    /// Given the same club with its players listed the other way round
-    /// When its review day comes
-    /// Then it renews the two keepers who were last before
+    /// Given two players needed for depth but only the keeper needed for the minimum,
+    /// when both ask for the last rise, then the better forward settles for his old wage.
     #[test]
-    fn listed_the_other_way_round_the_other_keepers_are_renewed() {
-        let mut game = club_whose_keepers_all_expire(4);
-        game.players.reverse();
+    fn the_squad_minimum_comes_before_cover() {
+        use crate::squad_planning::test_fixtures::found;
+        let mut game = world();
+        game.players.retain(|p| {
+            !matches!(
+                p.id.as_str(),
+                "ai_Goalkeeper1" | "ai_Goalkeeper2" | "ai_Forward2" | "ai_Forward3"
+            )
+        });
+        let defender = game
+            .players
+            .iter_mut()
+            .find(|p| p.id == "ai_Defender0")
+            .unwrap();
+        defender.stage_wage(90_000);
+        game.players
+            .push(player("forward", "ai", Position::Forward, 75, 27, 6));
+        game.players
+            .push(player("keeper", "ai", Position::Goalkeeper, 50, 27, 6));
+        game.teams[1].wage_budget = 100_000;
+        assert_eq!(crate::finances::calc_wages(&game, "ai"), 106_000);
 
+        apply_ai_contract_decisions(&mut game, review_day());
+
+        assert_eq!(found(&game, "keeper").wage(), 8_000);
+        assert_eq!(found(&game, "forward").contract_end(), Some("2029-06-30"));
+        assert_eq!(found(&game, "forward").wage(), 1_000);
+    }
+
+    /// Given a club one keeper and one defender short of the minimum once the season ends, with two
+    /// expiring keepers better than its expiring defender and room for two rises,
+    /// when it renews all three, then the rises go to the best keeper and the defender.
+    #[test]
+    fn two_keepers_do_not_both_claim_the_one_place_the_minimum_lacks() {
+        use crate::squad_planning::test_fixtures::found;
+        let mut game = world();
+        game.players.retain(|p| {
+            !matches!(
+                p.id.as_str(),
+                "ai_Goalkeeper1"
+                    | "ai_Goalkeeper2"
+                    | "ai_Defender3"
+                    | "ai_Defender4"
+                    | "ai_Defender5"
+            )
+        });
+        for n in 0..5 {
+            let id = format!("cover{n}");
+            game.players
+                .push(player(&id, "ai", Position::Midfielder, 60, 26, 1_000));
+        }
+        for (id, position, ovr) in [
+            ("best_keeper", Position::Goalkeeper, 70),
+            ("second_keeper", Position::Goalkeeper, 65),
+            ("defender", Position::Defender, 50),
+        ] {
+            game.players.push(player(id, "ai", position, ovr, 27, 6));
+        }
+        let ask = |id: &str| renewal_ask(found(&game, id), &game.teams[1], today());
+        let (keepers_ask, defenders_ask) = (ask("best_keeper"), ask("defender"));
+        // The wage limit is 110% of the budget: today's bill and the two rises, no more.
+        let both_rises = i64::from(keepers_ask) + i64::from(defenders_ask) - 2_000;
+        game.teams[1].wage_budget =
+            (crate::finances::calc_wages(&game, "ai") + both_rises) * 100 / 110 + 1;
+
+        apply_ai_contract_decisions(&mut game, review_day());
+
+        let wage = |id: &str| found(&game, id).wage();
         assert_eq!(
-            keepers_renewed_on_review_day(game),
-            ["expiring_gk2", "expiring_gk3"]
+            (wage("best_keeper"), wage("defender")),
+            (keepers_ask, defenders_ask)
         );
+        // Rounding the budget up leaves room for a coin or two.
+        assert!((1_000..1_010).contains(&wage("second_keeper")));
+    }
+
+    /// Given room for one rise, a spare star forward and a third keeper needed for depth,
+    /// when the club reviews both lists, then the keeper gets the rise in either order.
+    #[test]
+    fn the_keeper_needed_for_depth_gets_the_rise_in_either_order() {
+        use crate::squad_planning::test_fixtures::found;
+        let mut game = world();
+        game.players.retain(|p| p.id != "ai_Goalkeeper2");
+        let defender = game
+            .players
+            .iter_mut()
+            .find(|p| p.id == "ai_Defender0")
+            .unwrap();
+        defender.stage_wage(87_000);
+        game.players
+            .push(player("forward", "ai", Position::Forward, 75, 27, 6));
+        game.players
+            .push(player("keeper", "ai", Position::Goalkeeper, 50, 27, 6));
+        game.teams[1].wage_budget = 100_000;
+        assert_eq!(crate::finances::calc_wages(&game, "ai"), 106_000);
+        let mut reversed = game.clone();
+        reversed.players.reverse();
+
+        let wages = |game: &mut Game| {
+            apply_ai_contract_decisions(game, review_day());
+            let keeper = found(game, "keeper");
+            let forward = found(game, "forward");
+            assert_eq!(keeper.contract_end(), Some("2029-06-30"));
+            assert_eq!(forward.contract_end(), Some("2029-06-30"));
+            (keeper.wage(), forward.wage())
+        };
+        assert_eq!(wages(&mut game), (5_000, 1_000));
+        assert_eq!(wages(&mut reversed), (5_000, 1_000));
     }
 
     /// Which of the four keepers of [`club_whose_keepers_all_expire`] have a longer contract after
