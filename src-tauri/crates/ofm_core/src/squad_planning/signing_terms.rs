@@ -8,12 +8,13 @@ use crate::contract_wage_policy::ClubWageFacts;
 use crate::contracts::{MINIMUM_DEFAULT_WAGE, expected_wage};
 use crate::without_a_club::days_without_a_club;
 
-/// How long a free agent waits before he joins a club that is over its wage budget for the least
-/// anyone is paid. A club within its budget still pays him what he asks.
+/// How long a free agent waits before he joins a club that can't pay what he asks for the least
+/// anyone is paid. A club that can still pays him his ask.
 const DAYS_TO_THE_MINIMUM_WAGE: i64 = 365;
 
 /// The wage `player` takes from `team`, before the board is asked, or None when the club may not
-/// offer him enough: over its wage budget it signs only for the least anyone is paid.
+/// offer him enough: one that doesn't pay what he asks ([`ClubWageFacts::pays_what_he_asks`]) signs
+/// only for the least anyone is paid.
 pub(super) fn wage_he_takes(
     club: &ClubWageFacts,
     team: &Team,
@@ -22,10 +23,26 @@ pub(super) fn wage_he_takes(
 ) -> Option<u32> {
     let least = MINIMUM_DEFAULT_WAGE as u32;
     let ask = expected_wage(player, team, today);
-    if !club.over_budget(team) || ask <= least {
+    if ask <= least || club.pays_what_he_asks(team, player, ask) {
         return Some(ask);
     }
-    (days_without_a_club(player, today) >= DAYS_TO_THE_MINIMUM_WAGE).then_some(least)
+    has_come_down_to_the_minimum(player, today).then_some(least)
+}
+
+/// The least anyone is paid, if `player` would join `team` for it.
+pub(super) fn minimum_he_joins_for(
+    _club: &ClubWageFacts,
+    team: &Team,
+    player: &Player,
+    today: Day,
+) -> Option<u32> {
+    let least = MINIMUM_DEFAULT_WAGE as u32;
+    (has_come_down_to_the_minimum(player, today) || expected_wage(player, team, today) <= least)
+        .then_some(least)
+}
+
+fn has_come_down_to_the_minimum(player: &Player, today: Day) -> bool {
+    days_without_a_club(player, today) >= DAYS_TO_THE_MINIMUM_WAGE
 }
 
 /// The wage `player` joins `team` for, or None when he and the board cannot both agree to one.
@@ -36,7 +53,7 @@ pub(super) fn wage_to_join(
     today: Day,
 ) -> Option<u32> {
     wage_he_takes(club, team, player, today)
-        .filter(|&wage| club.verdict(team, player, wage).permits())
+        .filter(|&wage| club.may_fill_a_place(team, player, wage))
 }
 
 /// What a club that would be below the squad floor without `player` pays him: what he asks, however
@@ -106,6 +123,49 @@ mod tests {
 
         assert_eq!(found(&game, "asks_much").team_id, None);
         assert_eq!(found(&game, "waited_364_days").team_id, None);
+    }
+
+    /// "ai" with a gap in goal and `cash` in the bank, a wage budget of its bill and `room` more, and a
+    /// keeper of 68 without a club for a year, who asks for more than 10,000.
+    fn club_with_room_for(room: i64, cash: i64) -> Game {
+        let mut game = world();
+        game.players.retain(|p| p.id != "ai_Goalkeeper2");
+        let paid = game.players.iter_mut().find(|p| p.id == "ai_Defender0");
+        paid.unwrap().stage_wage(1_000_000);
+        game.teams[1].wage_budget = crate::finances::calc_wages(&game, "ai") + room;
+        game.teams[1].finance = cash;
+        let keeper = free_agent("waited_a_year", Position::Goalkeeper, 68);
+        game.players.push(waiting_for(365, keeper));
+        game
+    }
+
+    /// The wage the keeper who waited a year joins for, when the club plans its squad.
+    fn wage_he_joins_for(mut game: Game) -> Option<u32> {
+        apply_ai_squad_planning(&mut game, review_day());
+        let keeper = found(&game, "waited_a_year");
+        keeper.team_id.is_some().then(|| keeper.wage())
+    }
+
+    /// Given clubs far past their budget with a gap in goal, and a keeper who would join for 500
+    /// When they plan their squads
+    /// Then the one in debt signs him, for the place of a player it could not pay, and the one out of
+    ///      debt, which lets nobody go that way, is refused
+    #[test]
+    fn a_club_in_debt_past_its_budget_fills_a_place_for_500() {
+        assert_eq!(
+            [-1, 0].map(|cash| wage_he_joins_for(club_with_room_for(-500_000, cash))),
+            [Some(500), None]
+        );
+    }
+
+    /// Given a club in debt with room for 5,000 within its budget, and one with room for 100,000
+    /// When each signs the keeper who waited a year
+    /// Then the first pays 500, since his ask does not fit, and the second what he asks
+    #[test]
+    fn a_club_in_debt_pays_an_ask_only_within_its_budget() {
+        assert_eq!(wage_he_joins_for(club_with_room_for(5_000, -1)), Some(500));
+        let paid = wage_he_joins_for(club_with_room_for(100_000, -1));
+        assert!(paid.is_some_and(|wage| wage > 10_000), "{paid:?}");
     }
 
     /// Given a club within its budget and a keeper of 68 without a club for a year

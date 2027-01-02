@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use domain::contract_ledger::ContractSource;
 use domain::finance::CashKind;
-use domain::league::{CompetitionScope, CompetitionType};
+use domain::league::{CompetitionScope, CompetitionType, League};
 use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::game::Game;
 
@@ -194,6 +194,12 @@ fn completed_transfers(game: &Game) -> HashMap<&str, Transfers> {
     transfers
 }
 
+/// The tier the calendar gives a division, None for one that has none.
+pub(crate) fn division_tier(division: &League) -> Option<u32> {
+    let identity = division.calendar.as_ref()?.season.division.as_ref()?;
+    (identity.tier > 0).then_some(identity.tier)
+}
+
 /// Every club, with its division and deals before rollover.
 pub fn membership(game: &Game) -> Membership {
     let mut transfers = completed_transfers(game);
@@ -224,16 +230,11 @@ pub fn membership(game: &Game) -> Membership {
         } else {
             ClubGroup::AiElsewhere
         };
-        let division_tier = division
-            .and_then(|league| league.calendar.as_ref())
-            .and_then(|calendar| calendar.season.division.as_ref())
-            .map(|identity| identity.tier)
-            .filter(|tier| *tier > 0);
         members.push(Member {
             club_id: team_id.clone(),
             group,
             division_priority: division.map_or(u32::MAX, |league| league.priority),
-            division_tier,
+            division_tier: division.and_then(division_tier),
             transfers: transfers.remove(team_id.as_str()).unwrap_or_default(),
         });
     }
@@ -383,7 +384,6 @@ mod tests {
     use super::*;
     use domain::contract_ledger::ContractRecord;
     use domain::date::Day;
-    use domain::league::League;
     use domain::manager::Manager;
     use domain::player::{ActiveLoan, Player, PlayerMovementEntry, PlayerMovementKind, Position};
     use domain::team::Team;
