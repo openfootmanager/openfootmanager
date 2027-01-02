@@ -5,7 +5,7 @@ use domain::date::Day;
 use domain::player::{Player, Position};
 use domain::team::Team;
 
-use super::{MINIMUM_DEFAULT_WAGE, remaining_contract_days, renewal_ask};
+use super::{MINIMUM_DEFAULT_WAGE, RENEWAL_HORIZON_DAYS, remaining_contract_days, renewal_ask};
 use crate::ai_contracts::{give_a_new_contract, order_renewals};
 use crate::club_books::ClubBooks;
 use crate::contract_wage_policy::ClubWageFacts;
@@ -120,9 +120,10 @@ fn weakest_of(game: &Game, group: &Position, undecided: &[usize]) -> Option<usiz
         })
 }
 
-/// Whether `team` is at its squad minimum next week without the player at `leaver`, if the rest of
-/// `undecided` stay. It may not be although somebody has just signed: a loan that ends this week
-/// leaves a place too, and the new man has filled that one.
+/// Whether `team` keeps its squad minimum without the player at `leaver`, if the rest of `undecided`
+/// stay. It may not although somebody has just signed: a borrowed player leaves a place too when his
+/// loan ends, and the new man has filled that one. So only a loan that lasts as long as a renewal is
+/// planned ahead counts.
 fn can_do_without(
     game: &Game,
     team: &Team,
@@ -130,13 +131,17 @@ fn can_do_without(
     undecided: &[usize],
     books: &ClubBooks,
 ) -> bool {
-    let end = last_day_before_the_next_review(game.clock.today());
-    let may_stay: Vec<usize> = books
-        .club(&team.id)
-        .iter()
-        .copied()
-        .filter(|index| undecided.contains(index) || stays_past(&game.players[*index], end))
-        .collect();
+    let today = game.clock.today();
+    let stays = |index: &usize| {
+        let player = &game.players[*index];
+        let day = if player.active_loan.is_some() {
+            today.add_days(RENEWAL_HORIZON_DAYS)
+        } else {
+            last_day_before_the_next_review(today)
+        };
+        undecided.contains(index) || stays_past(player, day)
+    };
+    let may_stay: Vec<usize> = books.club(&team.id).iter().copied().filter(stays).collect();
     let seniors = senior_counts_among(game, &team.id, &may_stay);
     !club_needs_him_given(seniors, &team.id, &game.players[leaver])
 }
@@ -917,6 +922,28 @@ mod tests {
 
         assert_eq!(keepers_of(&game, "ai"), ["keeper", "free"]);
         assert!(squad_shortfall(&game, "ai").is_empty());
+    }
+
+    /// Given a club in debt whose only keeper of its own is at his last review, two keepers borrowed for
+    ///       nine more days, and a free keeper,
+    /// when it reviews its contracts, then its own keeper stays beside the new one: in nine days the
+    /// two borrowed ones are gone.
+    #[test]
+    fn keepers_borrowed_for_another_week_do_not_let_the_only_other_one_go() {
+        let mut game = club_in_debt_short_without_him(6, 365);
+        game.players.retain(|p| p.id != "ai_Goalkeeper0");
+        for id in ["first", "second"] {
+            let mut loan = player(id, "user", Position::Goalkeeper, 60, 26, 1_000);
+            lend(&mut loan, "ai", today().add_days(9));
+            game.players.push(loan);
+        }
+
+        apply_ai_contract_decisions(&mut game, review_day());
+        finish_loans_and_contracts(&mut game);
+
+        for id in ["keeper", "free_keeper"] {
+            assert_eq!(found(&game, id).team_id.as_deref(), Some("ai"), "{id}");
+        }
     }
 
     /// "ai", in debt, has lent "lent" to a solvent club and can pay his rise, all of which falls on the
