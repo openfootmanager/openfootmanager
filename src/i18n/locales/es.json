@@ -473,6 +473,10 @@
     }
   },
   "youthAcademy": {
+    "shortlistTitle": "Preselección juvenil",
+    "shortlistHint": "Los jóvenes que has preseleccionado, hasta que los fiches o los descartes.",
+    "shortlistNone": "No hay jóvenes en tu preselección.",
+    "shortlistReport": "Informe",
     "title": "Cantera",
     "playersUnder21": "{{count}} jugadores ≤21",
     "recoveryTitle": "Desarrolla tu cantera",

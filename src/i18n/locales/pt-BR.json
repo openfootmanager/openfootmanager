@@ -473,6 +473,10 @@
     }
   },
   "youthAcademy": {
+    "shortlistTitle": "Pré-lista da base",
+    "shortlistHint": "Os jovens que você pré-selecionou, até contratá-los ou descartá-los.",
+    "shortlistNone": "Nenhum jovem na sua pré-lista.",
+    "shortlistReport": "Relatório",
     "title": "Base",
     "playersUnder21": "{{count}} jogadores ≤21",
     "recoveryTitle": "Monte sua base",

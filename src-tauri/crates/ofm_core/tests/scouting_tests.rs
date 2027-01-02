@@ -1231,6 +1231,35 @@ fn a_youth_scouts_prospects_are_the_same_from_the_same_seed() {
     assert_ne!(report, youth_report_after_scouting(&save, 8));
 }
 
+/// Given a scout who would report a youngster with the surname of a player of the club
+/// When he comes back
+/// Then the youngster in his report has another surname.
+#[test]
+fn a_youth_report_has_no_youngster_with_a_team_mates_surname() {
+    let surnames = |save: &Game| -> Vec<String> {
+        let mut game = save.clone();
+        complete_scouting(&mut game);
+        let prospects = game
+            .messages
+            .iter()
+            .find_map(|message| message.context.youth_prospects.as_ref());
+        prospects
+            .expect("a youth report")
+            .iter()
+            .map(|prospect| prospect.match_name.clone())
+            .collect()
+    };
+    let mut save = game_with_a_scout_abroad();
+    let taken = surnames(&save)[0].clone();
+    let team_mate = save
+        .players
+        .iter_mut()
+        .find(|player| player.team_id.as_deref() == Some("team1"));
+    team_mate.expect("a player of the club").match_name = taken.clone();
+
+    assert!(!surnames(&save).contains(&taken));
+}
+
 /// Given the same save and the same order to a scout, given twice,
 /// When the assignment is created,
 /// Then it has the same id both times — what the scout later finds is keyed by it, and a
@@ -1448,6 +1477,89 @@ fn shortlisting_a_prospect_keeps_the_scouts_opinion() {
         report_opinion_of(&game, &shortlist_id, &prospect_id),
         Some(before)
     );
+}
+
+/// Given a youngster signed from his report, who then moves to a club that pays him 37,951
+/// When the report's wages are asked
+/// Then his is still the range of the offer in the report, and his value is as he is now
+#[test]
+fn a_youngster_who_moved_on_does_not_tell_his_new_clubs_pay() {
+    use domain::contract_ledger::{ContractRecord, ContractSource};
+    use domain::player::{PlayerMovementEntry, PlayerMovementKind};
+    use ofm_core::player_knowledge::{youth_prospect_values, youth_prospect_wages};
+    let (mut game, message_id, action_id, prospect_id) = youth_report_with_a_prospect();
+    let offer = youth_prospect_wages(&game, &message_id)[&prospect_id];
+    apply_youth_recruitment_response(&mut game, &message_id, &action_id, "sign").unwrap();
+    let player = game.players.iter_mut().find(|one| one.id == prospect_id);
+    let player = player.expect("he signed");
+    player.team_id = Some("team2".into());
+    player.market_value = 2_380_517;
+    player
+        .record_movement(PlayerMovementEntry {
+            from_team_id: Some("team1".into()),
+            to_team_id: Some("team2".into()),
+            contract: Some(ContractRecord {
+                start: Some("2025-07-01".into()),
+                end: Some("2028-06-30".into()),
+                weekly_wage: 37_951,
+                source: ContractSource::Transfer,
+            }),
+            ..PlayerMovementEntry::new("2025-07-01", PlayerMovementKind::PermanentTransfer)
+        })
+        .unwrap();
+
+    assert_eq!(
+        youth_prospect_wages(&game, &message_id)[&prospect_id],
+        offer
+    );
+    let value = youth_prospect_values(&game, &message_id)[&prospect_id];
+    assert_eq!(value.from, 2_380_517);
+}
+
+/// Given a youth report's prospect, put on the shortlist
+/// When the shortlist's wages are asked, and he is then signed from it
+/// Then the range holds the wage he signs on, and his entry is answered
+#[test]
+fn a_shortlisted_prospects_wage_range_holds_what_he_signs_on() {
+    let (mut game, message_id, action_id, prospect_id) = youth_report_with_a_prospect();
+    apply_youth_recruitment_response(&mut game, &message_id, &action_id, "shortlist").unwrap();
+    let shortlist_id = format!("youth-shortlist-{prospect_id}");
+    let wage = ofm_core::player_knowledge::youth_prospect_wages(&game, &shortlist_id)[&prospect_id];
+
+    apply_youth_recruitment_response(&mut game, &shortlist_id, &action_id, "sign").unwrap();
+
+    let signed = game.players.iter().find(|player| player.id == prospect_id);
+    let agreed = signed.expect("he signed").wage();
+    assert!(agreed > 0);
+    assert!(wage.from <= agreed && wage.to.is_some_and(|top| agreed < top));
+    assert!(
+        message(&game, &shortlist_id)
+            .actions
+            .iter()
+            .all(|action| action.resolved)
+    );
+}
+
+/// Given a shortlisted prospect whose own offer has run out, and was far under his worth
+/// When the shortlist's wages are asked, and he is then signed
+/// Then the range holds the club's standard wage he signs on, not the offer that ran out
+#[test]
+fn a_prospect_signed_late_is_on_a_wage_inside_his_range() {
+    let (mut game, message_id, action_id, prospect_id) = youth_report_with_a_prospect();
+    apply_youth_recruitment_response(&mut game, &message_id, &action_id, "shortlist").unwrap();
+    let shortlist_id = format!("youth-shortlist-{prospect_id}");
+    let letter = game.messages.iter_mut().find(|one| one.id == shortlist_id);
+    let prospects = letter.unwrap().context.youth_prospects.as_mut().unwrap();
+    prospects[0].stage_wage(20);
+    prospects[0].stage_contract_end(Some("2020-06-30".to_string()));
+    let wage = ofm_core::player_knowledge::youth_prospect_wages(&game, &shortlist_id)[&prospect_id];
+
+    apply_youth_recruitment_response(&mut game, &shortlist_id, &action_id, "sign").unwrap();
+
+    let signed = game.players.iter().find(|player| player.id == prospect_id);
+    let agreed = signed.expect("he signed").wage();
+    assert!(agreed > 20, "he signed on standard terms: {agreed}");
+    assert!(wage.from <= agreed && wage.to.is_some_and(|top| agreed < top));
 }
 
 /// Given a youth report written before reports carried an opinion (its context has none)

@@ -473,6 +473,10 @@
     }
   },
   "youthAcademy": {
+    "shortlistTitle": "Youth shortlist",
+    "shortlistHint": "The youngsters you have shortlisted, until you sign or discard them.",
+    "shortlistNone": "No youngsters on your shortlist.",
+    "shortlistReport": "Report",
     "title": "Youth Academy",
     "playersUnder21": "{{count}} academy players",
     "recoveryTitle": "Build your academy",

@@ -473,6 +473,10 @@
     }
   },
   "youthAcademy": {
+    "shortlistTitle": "Jugend-Shortlist",
+    "shortlistHint": "Die Talente, die du auf die Shortlist gesetzt hast, bis du sie verpflichtest oder verwirfst.",
+    "shortlistNone": "Kein Talent auf der Shortlist.",
+    "shortlistReport": "Bericht",
     "title": "Jugendakademie",
     "playersUnder21": "{{count}} Spieler ≤21",
     "recoveryTitle": "Akademie aufbauen",

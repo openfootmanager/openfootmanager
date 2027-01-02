@@ -115,7 +115,7 @@ fn fill_roles(
         Some(context) => context,
         None => {
             embedded = create_staff_generator_context();
-            (&embedded.0, embedded.1.as_slice())
+            (embedded.0, embedded.1.as_slice())
         }
     };
     let fallback_seed = teams
@@ -535,7 +535,7 @@ mod tests {
                         role.clone(),
                         &countries[0],
                         2026,
-                        &names,
+                        names,
                         &mut club_rng,
                         500,
                     )

@@ -191,6 +191,8 @@ export default function DashboardTabContent({ viewModel }: DashboardTabContentPr
   } else if (activeTab === "Youth") {
     content = (
       <YouthAcademyTab
+        // A career loaded over this one, as an MCP agent can, opens its academy afresh.
+        key={gameState.career_token}
         gameState={gameState}
         onGameUpdate={onGameUpdate}
         onSelectPlayer={onSelectPlayer}
