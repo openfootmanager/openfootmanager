@@ -18,6 +18,7 @@ use domain::date::Day;
 use domain::manager::Manager;
 use domain::player::{Position, SquadRole};
 use ofm_core::clock::GameClock;
+use ofm_core::finances::{CashKind, PostRequest, post_all};
 use ofm_core::game::Game;
 use ofm_core::generator::{
     DefinitionSources, WorldGenConfig, generate_world_data_seeded_with,
@@ -132,13 +133,29 @@ fn census(game: &Game, before: &HashSet<String>, season_end: &str) -> Census {
     }
 }
 
+/// Posted, since a balance written past the journal no longer matches it, and as a loan fee: the one
+/// kind that counts neither as a club's earnings nor as its season's income or spending.
+fn put_back_the_balances(game: &mut Game, balances: &[i64]) {
+    let today = game.clock.today();
+    let corrections: Vec<PostRequest> = game
+        .teams
+        .iter()
+        .zip(balances)
+        .map(|(team, balance)| {
+            let missing = balance - team.finance;
+            PostRequest::new(&team.id, missing, CashKind::LoanFee, today)
+        })
+        .collect();
+    post_all(game, &corrections).expect("every club is in the game");
+}
+
 /// Play `years` seasons — every day, then the world's yearly work —
 /// and fail on the first AI club found below the floor at a season's end.
 /// Returns the census at each season's end.
 ///
 /// Only the first season has a league, so no club earns what a real season brings: gates, prizes,
-/// broadcast money. Each season therefore starts with the balances the world opened with. Left to
-/// pay wages out of nothing, every club would be in debt from the second season on and keep a
+/// broadcast money. Every club therefore ends each day with the balance the world opened with. Left
+/// to pay wages out of nothing, every club would be in debt from the second season on and keep a
 /// squad by the rules for clubs in debt, which is no world this could say anything about.
 fn play_seasons(game: &mut Game, years: u32, label: &str) -> Vec<Census> {
     let opening_balances: Vec<i64> = game.teams.iter().map(|team| team.finance).collect();
@@ -146,6 +163,7 @@ fn play_seasons(game: &mut Game, years: u32, label: &str) -> Vec<Census> {
     for year in 0..years {
         for _ in 0..365 {
             turn::process_day(game);
+            put_back_the_balances(game, &opening_balances);
         }
         let today = game.clock.today();
         let before: HashSet<String> = game.players.iter().map(|p| p.id.clone()).collect();
@@ -163,9 +181,6 @@ fn play_seasons(game: &mut Game, years: u32, label: &str) -> Vec<Census> {
             );
         }
         censuses.push(census(game, &before, &today.to_iso()));
-        for (team, &balance) in game.teams.iter_mut().zip(&opening_balances) {
-            team.finance = balance;
-        }
     }
     censuses
 }
