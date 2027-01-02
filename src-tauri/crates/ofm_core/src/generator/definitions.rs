@@ -379,8 +379,13 @@ pub(super) fn nations_definition(sources: &DefinitionSources) -> NationsDefiniti
 /// ones generated later in a career. Closing that means carrying the resolved
 /// definitions on the game rather than re-reading them, which is follow-up work
 /// tracked with the rest of the data-driven epic.
-pub(super) fn default_names_definition() -> NamesDefinition {
-    names_definition(&DefinitionSources::embedded_only())
+///
+/// Read once: the pools are large, and a career asks for them at every youngster and every national
+/// squad.
+pub(super) fn default_names_definition() -> &'static NamesDefinition {
+    static NAMES: std::sync::LazyLock<NamesDefinition> =
+        std::sync::LazyLock::new(|| names_definition(&DefinitionSources::embedded_only()));
+    &NAMES
 }
 
 /// Serialisable world database — can be saved to / loaded from JSON.
@@ -573,11 +578,7 @@ mod tests {
         let sources = DefinitionSources::embedded_only();
 
         let names = names_definition(&sources);
-        assert_eq!(
-            names.pools.len(),
-            17,
-            "the shipped name pools moved out of Rust unchanged"
-        );
+        assert_eq!(names.pools.len(), 48, "every shipped name pool is there");
 
         let nations = nations_definition(&sources);
         assert_eq!(nations.nations.len(), 16, "the shipped generation nations");
@@ -769,7 +770,7 @@ mod tests {
 
         let def = names_definition(&DefinitionSources::searching([dir.clone()]));
 
-        assert_eq!(def.pools.len(), 17, "the shipped pools");
+        assert_eq!(def.pools.len(), 48, "the shipped pools");
 
         std::fs::remove_dir_all(&dir).ok();
     }
@@ -791,7 +792,7 @@ mod tests {
 
         assert_eq!(
             def.pools.len(),
-            17,
+            48,
             "a file with no well-formed code key falls back to the shipped pools"
         );
 
@@ -815,7 +816,7 @@ mod tests {
         assert!(def.pools.contains_key("BR"), "the usable override is kept");
         assert_ne!(
             def.pools.len(),
-            17,
+            48,
             "and it is the override, not the shipped set"
         );
 

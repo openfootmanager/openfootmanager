@@ -8,7 +8,12 @@ import type { PackageDiagnostics } from "../services/packageEditorService";
 import WorldEditor from "./WorldEditor";
 import { i18nReady } from "../i18n";
 import { ThemeContext } from "../context/ThemeContext";
-import { emptyMeta, emptyNamesDefinition } from "../components/menu/PackageEditor/helpers";
+import {
+  emptyMeta,
+  emptyNamesDefinition,
+  emptyTeam,
+} from "../components/menu/PackageEditor/helpers";
+import type { TeamDef } from "../components/menu/PackageEditor/types";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
@@ -32,11 +37,13 @@ function recentProject({
   validationError,
   validationResult,
   saved = [],
+  teams = [],
 }: {
   id?: string;
   validationError?: string;
   validationResult?: PackageDiagnostics;
   saved?: string[];
+  teams?: TeamDef[];
 } = {}) {
   localStorage.setItem(recentKey, JSON.stringify([{ path, name: "Old world", openedAt: "old" }]));
   vi.mocked(invoke).mockImplementation(async (command) => {
@@ -65,7 +72,7 @@ function recentProject({
         meta: { ...emptyMeta(), id, name: "Old world" },
         confederations: [],
         countries: [],
-        teams: [],
+        teams,
         players: [],
         staff: [],
         names: emptyNamesDefinition(),
@@ -148,6 +155,34 @@ it.each([
     expect(invoke).toHaveBeenCalledWith(`export_${collection}_csv`, {
       [collection]: [],
       output: "/chosen.csv",
+    });
+  });
+});
+
+/** Given a club whose play style and kit pattern the game does not know, when the author changes its
+ * city and saves, then the file keeps both as they were written. */
+it("keeps a club's unknown play style and kit pattern when it is edited and saved", async () => {
+  const club = { ...emptyTeam(), id: "alpha-fc", name: "Alpha FC", city: "Alpha", country: "ENG" };
+  const page = recentProject({
+    saved: ["teams"],
+    teams: [{ ...club, playStyle: "Pressing", kitPattern: "Checks" }],
+  });
+  render(page());
+  fireEvent.click(await screen.findByRole("button", { name: /worldEditor.home.openNamed/ }));
+  fireEvent.click(await screen.findByRole("button", { name: /worldEditor.sectionTeams/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "worldEditor.editTeam" }));
+  fireEvent.change(await screen.findByRole("textbox", { name: "worldEditor.teamCity" }), {
+    target: { value: "Beta" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "worldEditor.saveTeam" }));
+
+  await waitFor(() => {
+    expect(invoke).toHaveBeenCalledWith("save_package_project", {
+      request: expect.objectContaining({
+        teams: [
+          expect.objectContaining({ city: "Beta", playStyle: "Pressing", kitPattern: "Checks" }),
+        ],
+      }),
     });
   });
 });

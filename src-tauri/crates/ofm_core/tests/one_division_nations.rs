@@ -15,7 +15,11 @@ const OPENING_YEAR: u32 = 2026;
 ///
 /// And again after #1739, which gives every club a first goalkeeper in his prime. With him drawn like
 /// any other senior it is still 2_104_923_493_688_498_485, and without the stretch it is the same.
-const ONE_DIVISION_NATIONS: u64 = 12_403_576_092_880_487_064;
+///
+/// Recorded again with the larger name pools, which move every draw after a name. With the old pools,
+/// and no second name or lending nation, the value is still the one recorded after #1739,
+/// 12_403_576_092_880_487_064.
+const ONE_DIVISION_NATIONS: u64 = 8_401_924_008_150_700_350;
 
 /// FNV-1a, whose answer does not depend on the toolchain.
 fn fnv1a(bytes: &[u8]) -> u64 {

@@ -473,6 +473,10 @@
     }
   },
   "youthAcademy": {
+    "shortlistTitle": "Jugend-Shortlist",
+    "shortlistHint": "Die Talente, die du auf die Shortlist gesetzt hast, bis du sie verpflichtest oder verwirfst.",
+    "shortlistNone": "Kein Talent auf der Shortlist.",
+    "shortlistReport": "Bericht",
     "title": "Jugendakademie",
     "playersUnder21": "{{count}} Spieler ≤21",
     "recoveryTitle": "Akademie aufbauen",
@@ -4325,7 +4329,10 @@
         "assetScanIncomplete": "Nicht alle Dateien unter {{asset}} konnten aufgelistet werden, daher werden möglicherweise nicht alle ungenutzten Dateien gemeldet.",
         "fieldOutsideItems": "Das Spiel ignoriert „{{field}}“ außerhalb von „items“. Gehört das Feld zu einem Eintrag, verschiebe es in diesen Eintrag.",
         "unknownField": "Das Spiel kennt das Feld „{{field}}“ nicht und ignoriert es. Korrigiere den Namen oder entferne das Feld. Betroffene Einträge: {{entities}}.",
-        "unknownFieldSuggestion": "Das Spiel kennt das Feld „{{field}}“ nicht und ignoriert es. Meintest du „{{suggestion}}“? Betroffene Einträge: {{entities}}."
+        "unknownFieldSuggestion": "Das Spiel kennt das Feld „{{field}}“ nicht und ignoriert es. Meintest du „{{suggestion}}“? Betroffene Einträge: {{entities}}.",
+        "unknownPackageType": "Das Spiel kennt den Pakettyp „{{value}}“ nicht und behandelt dieses Paket daher möglicherweise anders, als du es vorgesehen hast. Zulässige Werte: {{accepted}}.",
+        "unknownValue": "Das Spiel kennt den Wert „{{value}}“ im Feld „{{field}}“ von „{{id}}“ nicht und verwendet „{{used}}“. Zulässige Werte: {{accepted}}.",
+        "unknownValueGroup": "Das Spiel kennt den Wert „{{value}}“ im Feld „{{field}}“ nicht und verwendet „{{used}}“. Zulässige Werte: {{accepted}}. Betroffene Einträge: {{entities}}."
       }
     }
   },

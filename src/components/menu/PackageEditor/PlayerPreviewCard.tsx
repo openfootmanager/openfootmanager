@@ -1,4 +1,4 @@
-import { RATING_MAX } from "../../../store/generated/PackageRules";
+import { FOOT_OPTIONS, RATING_MAX } from "../../../store/generated/PackageRules";
 import { useRatingTiers } from "../../../hooks/useRatingTiers";
 import { ratingTierClass } from "../../../lib/ratingTier";
 import { localDateIso } from "../../../lib/valueFormatting";
@@ -227,7 +227,9 @@ export function PlayerPreviewCard({
             <p>
               {t("worldEditor.playerFoot")}:{" "}
               <span className="text-gray-700 dark:text-gray-200">
-                {t(`common.footedness.${editing.footedness}`)}
+                {FOOT_OPTIONS.some((foot) => foot === editing.footedness)
+                  ? t(`common.footedness.${editing.footedness}`)
+                  : editing.footedness}
               </span>
             </p>
           )}

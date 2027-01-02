@@ -112,10 +112,13 @@ fn tournament_plan(game: &Game, first_day: Day) -> calendar_reconcile::Plan {
             knockout_dates::fixture_not_before(competition, &fixture.id, from, first_day, |id| {
                 settled.get(&(competition.id.as_str(), id)).copied()
             });
-        let blocked = bookings.blocked(&fixture.home_team_id, &fixture.away_team_id);
         let full_days = full_calendar_days(competition, &fixture.id, &per_day);
-        let Some(to) = knockout_dates::knockout_round_date(earliest, None, 0, &full_days, &blocked)
-        else {
+        let Some(to) = bookings.next_date(
+            &fixture.home_team_id,
+            &fixture.away_team_id,
+            earliest,
+            &full_days,
+        ) else {
             log::error!(
                 "national tournament fixture {} has no legal calendar date",
                 fixture.id

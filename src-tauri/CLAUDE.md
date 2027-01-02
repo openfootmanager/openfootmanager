@@ -94,7 +94,8 @@ AI agents. It calls the same `_internal` functions the Tauri commands call — *
 copy of the logic. When you add a command that an agent should be able to use, factor the body
 into an `_internal` function and have both call it.
 
-Adding an MCP tool has its own checklist, in `src/mcp_server/tools.rs` at `tool_catalog()` and in
+Put the route, its schema and the help entry in the same area file under `src/mcp_server/tools/`.
+See the checklist at `tool_catalog()` in `src/mcp_server/tools/mod.rs` and
 [`../docs/MCP_SERVER.md`](../docs/MCP_SERVER.md). Use `/add-mcp-tool`.
 
 ### Wire types are generated
@@ -170,7 +171,7 @@ Conventions:
   they stay English. The boundary: an MCP function that
   propagates an error from a shared `application::` service which also backs a Tauri command (as
   `tools_impl/live_match.rs` does with `application::live_match::*`) must keep the `be.error.*` key,
-  because the UI shows it. Errors private to the MCP module go to the agent via `tools.rs::err_result`
+  because the UI shows it. Errors private to the MCP module go to the agent via `tools::err_result`
   and may be English. Same for `ofm-cli`, whose reader
   is a modder at a terminal. Root [`../CLAUDE.md`](../CLAUDE.md) rule 2 has the full table.
 - **Randomness comes from a kept seed** (#597). The day path draws from `Game::rng_for` /

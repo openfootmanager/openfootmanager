@@ -9,6 +9,7 @@ import {
   getVisibleWage,
   getYouthProspectOpinions,
   getYouthProspectValues,
+  getYouthProspectWages,
   reassignYouthScouting,
   sendScout,
   startYouthScouting,
@@ -159,6 +160,21 @@ describe("scoutingService", () => {
 
     await expect(getYouthProspectValues("youth-scout-1")).resolves.toEqual(values);
     expect(mockedInvoke).toHaveBeenCalledWith("get_youth_prospect_values", {
+      messageId: "youth-scout-1",
+    });
+  });
+
+  /**
+   * Given a youth report on a prospect who would earn between 2,000 and 3,000 a week
+   * When the academy's shortlist asks for its prospects' wages
+   * Then the command is called with the report's id and the answer comes back as it is
+   */
+  it("asks the backend for the wages of a youth report's prospects", async () => {
+    const wages = { "prospect-1": { from: 2_000, to: 3_000 } };
+    mockedInvoke.mockResolvedValueOnce(wages);
+
+    await expect(getYouthProspectWages("youth-scout-1")).resolves.toEqual(wages);
+    expect(mockedInvoke).toHaveBeenCalledWith("get_youth_prospect_wages", {
       messageId: "youth-scout-1",
     });
   });

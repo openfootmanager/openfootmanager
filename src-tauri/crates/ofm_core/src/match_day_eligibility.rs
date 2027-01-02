@@ -33,10 +33,11 @@ pub(crate) fn positions_by_club(players: &[Player]) -> HashMap<String, Vec<usize
     let mut by_club: HashMap<String, Vec<usize>> = HashMap::new();
     for (position, player) in players.iter().enumerate() {
         if let Some(team_id) = player.team_id.as_deref() {
-            by_club
-                .entry(team_id.to_string())
-                .or_default()
-                .push(position);
+            if let Some(positions) = by_club.get_mut(team_id) {
+                positions.push(position);
+            } else {
+                by_club.insert(team_id.to_string(), vec![position]);
+            }
         }
     }
     by_club

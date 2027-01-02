@@ -105,7 +105,7 @@ fn youth_recruit(
         &nationality,
         current_year,
         PlayerRoll::for_academy(team.reputation, age, reputations),
-        &names_def,
+        names_def,
         rng,
     );
     player.squad_role = SquadRole::Youth;
@@ -191,7 +191,7 @@ mod tests {
                     "ENG",
                     YEAR,
                     PlayerRoll::for_intake(Some(AGE)),
-                    &names,
+                    names,
                     &mut rng,
                 );
                 (recruit.potential, recruit.ovr)

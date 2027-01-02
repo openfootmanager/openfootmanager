@@ -747,6 +747,58 @@ describe("YouthAcademyTab", () => {
     expect(screen.getByText("Rising Star").closest("tr")).toBeNull();
   });
 
+  /**
+   * Given a youngster on the shortlist
+   * When he is signed from the academy
+   * Then he leaves the shortlist for the academy's own, without a refetch.
+   */
+  it("moves a shortlisted youngster among the academy players once signed", async () => {
+    const found = createPlayer({ id: "found", full_name: "New Star", team_id: null });
+    const action = {
+      id: "prospect:found",
+      label: "New Star",
+      action_type: { ChooseOption: { options: [] } },
+      resolved: false,
+    };
+    const message = {
+      id: "youth-shortlist-1",
+      sender: "Ann",
+      date: "2026-08-01",
+      actions: [action],
+    };
+    const gameState = {
+      ...createGameState([]),
+      messages: [{ ...message, context: { youth_prospects: [found] } }],
+    } as unknown as GameStateData;
+    const signed = createPlayer({
+      id: "found",
+      full_name: "New Star",
+      date_of_birth: "2010-01-01",
+      squad_role: "Youth",
+    });
+    const updated = { ...gameState, players: [signed], messages: [] };
+    mockedInvoke.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "get_squad") return [];
+      if (command === "get_staff") return makeEmptyStaffSlice();
+      if (command === "get_youth_prospect_opinions") return {};
+      if (command === "resolve_message_action") return { game: updated };
+      return squadPageFor(command, args, [signed]);
+    });
+    const tab = (game: GameStateData) => (
+      <YouthAcademyTab gameState={game} onGameUpdate={onGameUpdate} onSelectPlayer={vi.fn()} />
+    );
+    const onGameUpdate = vi.fn((game: GameStateData) => rerender(tab(game)));
+    const { rerender } = render(tab(gameState));
+
+    const shortlist = () => screen.queryByRole("table", { name: "youthAcademy.shortlistTitle" });
+    expect(shortlist()).toHaveTextContent("New Star");
+    fireEvent.click(screen.getByRole("button", { name: /option\.sign\.label: New Star/ }));
+
+    await waitFor(() => expect(onGameUpdate).toHaveBeenCalledWith(updated));
+    await waitFor(() => expect(screen.getByText("New Star")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: /option\.sign\.label/ })).toBeNull();
+  });
+
   it("promotes youth academy players through the context menu", async () => {
     const youthPlayer = createPlayer({
       id: "player-young",

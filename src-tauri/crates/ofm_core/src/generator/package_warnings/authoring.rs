@@ -10,7 +10,7 @@ fn standard_color(value: &str) -> bool {
 }
 
 // Keep individual names for repairs, but bound the diagnostic list for bulk imports.
-const INDIVIDUAL_LIMIT: usize = 10;
+pub(super) const INDIVIDUAL_LIMIT: usize = 10;
 type RatingGroups = std::collections::BTreeMap<(String, String), (usize, Vec<String>)>;
 
 fn record_rating(

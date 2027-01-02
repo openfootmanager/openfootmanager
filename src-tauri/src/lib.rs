@@ -90,6 +90,7 @@ macro_rules! app_commands {
             get_player_career,
             get_youth_prospect_opinions,
             get_youth_prospect_values,
+            get_youth_prospect_wages,
             get_position_ratings,
             get_familiarity,
             get_tactics_lineup,

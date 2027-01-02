@@ -120,11 +120,14 @@ ofm-cli add player "Luis Figo" --dir my-league --format yaml
 |------|---------|-------------|
 | `--dir <path>` | `.` (current directory) | Package directory |
 | `--append-to <file>` | _(create new file)_ | Append the entry to an existing file in the entity subdirectory instead of creating a new file |
-| `--format <fmt>` | `json` | Output format: `json` or `yaml` |
+| `--format <fmt>` | `json` | Format for new files, either `json` or `yaml` |
 
 **Notes:**
 - Without `--append-to`, a new file is created in the entity's subdirectory named after the slug (e.g. `teams/fc-lisbon.json`)
-- With `--append-to`, the entry is appended to `<entity-dir>/<file>` (the file name is relative to the entity subdirectory)
+- Use a filename such as `--append-to squad.yaml` for a file in the entity's subdirectory. If the file's `schema` is missing or names a different kind, the command leaves the file unchanged.
+- The command keeps the file's JSON or YAML format and key order. It rewrites spacing and drops YAML comments.
+- If the file holds one entity, its fields move into the first entry of `items` and the new entry comes second. The file keeps `schema` at the top. If `items` already exists, the new entry goes at the end.
+- A `names` file keeps its own `pools` at the top. The loader reads those pools after the entries in `items`, so the top-level pool wins if both give names for the same country.
 - `world` is not a valid entity type for `add` — use `new` to create or edit `package.json` directly
 - All fields default to documented placeholder values; edit the file afterward
 
@@ -165,6 +168,8 @@ the first is named, the second gets a warning. A link also ships under its
 own name, so using its target alone leaves the link unused.
 
 The game ignores unrecognized fields. They produce warnings and the package still loads, validates and packs. Each warning names the file, the field, how many entries carry it and, for a likely typo, the suggested spelling. A dot separates nested fields. A literal dot in a key appears as `\.`.
+
+The `unknownValue` warning names a club's `playStyle` or `kitPattern`, or a player's `footedness`, whose text is not one the game accepts. The spelling must match exactly, so `"balanced"` and `""` are reported too. The warning gives the value written, the one the game uses instead and every accepted value. A field left out gets no warning. When more than ten entries of a file carry the same value, `unknownValueGroup` gives their number instead of naming each. A `packageType` outside `database`, `patch` and `assets` gets `unknownPackageType`. None of these stops the package from loading or packing.
 
 In a bulk file, `fieldOutsideItems` reports an ignored key beside `items` separately, without counting it as an entry. Move a misplaced field into the entry it belongs to. A names file can still supply top-level `pools` alongside `items`.
 

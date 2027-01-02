@@ -63,8 +63,10 @@ Controls the first and last names used when generating players and staff.
 - Codes should be uppercase short nationality codes. Most use ISO 3166-1 alpha-2 (for example `"ES"`, `"BR"`), but football nations may use project-owned codes such as `"ENG"`, `"SCO"`, `"WAL"`, and `"NIR"`.
 - Legacy `"GB"` pools are still accepted and used as a fallback for British football nations when a dedicated pool is missing.
 - You can add as many or as few nationalities as you like.
-- The generator picks names from the pool matching the player's nationality. If a nationality has no pool entry, a random pool is used as fallback.
-- More names = more variety. The default pools have 20 first names and 20 last names each.
+- The generator picks names from the pool matching the player's nationality. If a nationality has no pool entry it borrows a similar nation's (Austria from Germany, Paraguay from Argentina), and failing that a random pool of its confederation, or any pool if there is none.
+- More names = more variety. A name listed several times is drawn that much more often: that is how the default pools make Rossi commoner than Maldini.
+- The generator tries to give the players of one club different surnames, capitals apart. After 12 tries it keeps a repeated one, so a small pool still works. Names an author wrote are never changed.
+- The 48 default pools have up to 300 first names and 300 last names each. They come from [Wikidata](https://www.wikidata.org) (CC0): first names and surnames, counted apart, of footballers born since 1960.
 
 ---
 

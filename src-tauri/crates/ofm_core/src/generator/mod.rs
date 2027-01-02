@@ -5,6 +5,7 @@ pub mod definitions;
 mod division_spread;
 pub mod file_format;
 mod generation;
+mod listed_values;
 pub mod package;
 mod package_save;
 mod package_stack;
@@ -23,6 +24,8 @@ pub use competition_def::*;
 pub use definitions::*;
 pub use file_format::{load_definition_file, parse_definition_str};
 pub use generation::ability::ReputationScale;
+pub(crate) use generation::names::tell_apart_from_team_mates;
+pub use listed_values::{footedness_names, kit_pattern_names, play_style_names};
 pub use package::{
     ConfederationDef, ConflictSeverity, CountryDef, MAX_ARCHIVE_BYTES, PackageError, PackageInfo,
     PackageLock, PlayerCareerEntryDef, PlayerDef, RESERVED_PACKAGE_ID, StackConflict, StaffDef,
@@ -33,7 +36,7 @@ pub use package::{
     read_package_manifest_from_ofm, validate_manifest, validate_package, validate_package_stack,
     validate_references,
 };
-pub use package_save::{EditedPackage, save_package_files};
+pub use package_save::{EditedPackage, append_package_entity, save_package_files};
 pub use package_stack::{StackCheck, check_world_package_on_bases, stack_check};
 pub use package_warnings::{orphaned_asset_warnings, package_warnings};
 pub use scaffold::{
@@ -72,7 +75,8 @@ use generation::slots::{
     MIN_PLAYERS_PER_GROUP, SQUAD_SLOTS, senior_slot, senior_slot_for, youth_slots_for_target,
 };
 use generation::staff::{generate_random_staff_from_def, generate_random_unemployed_manager};
-use generation::{generate_player_from_def, generate_random_player_from_def, play_style_from_str};
+use generation::{generate_player_from_def, generate_random_player_from_def};
+use listed_values::{read_kit_pattern, read_play_style};
 
 const MAX_OPENING_EXPIRING_CONTRACTS: usize = 2;
 const DEFAULT_TEAM_REPUTATION_RANGE: [u32; 2] = [300, 900];
@@ -316,7 +320,7 @@ pub fn generate_national_team_player(
         &nationality,
         opening_year,
         PlayerRoll::for_national_pool(),
-        &names_def,
+        names_def,
         rng,
     );
     let mut agent = as_free_agent(player);
@@ -392,7 +396,7 @@ pub(crate) fn team_local_nationality(team: &Team) -> &str {
     }
 }
 
-fn create_staff_generator_context() -> (definitions::NamesDefinition, Vec<String>) {
+fn create_staff_generator_context() -> (&'static definitions::NamesDefinition, Vec<String>) {
     let names_def = default_names_definition();
     (
         names_def,
@@ -424,7 +428,7 @@ fn generate_missing_team_staff(
                 role.clone(),
                 &nationality,
                 opening_year,
-                &names_def,
+                names_def,
                 rng,
                 team.reputation,
             ));
@@ -454,7 +458,7 @@ pub(crate) fn generated_manager_for(
     manager_id: &str,
     opening_year: u32,
 ) -> domain::manager::Manager {
-    static CONTEXT: std::sync::OnceLock<(definitions::NamesDefinition, Vec<String>)> =
+    static CONTEXT: std::sync::OnceLock<(&'static definitions::NamesDefinition, Vec<String>)> =
         std::sync::OnceLock::new();
     let (names_def, country_codes) = CONTEXT.get_or_init(create_staff_generator_context);
 
@@ -623,7 +627,7 @@ pub fn replenish_manager_market(game: &mut crate::game::Game) {
             };
             let mgr = generation::staff::generate_random_unemployed_manager(
                 &nationality,
-                &names_def,
+                names_def,
                 market_year,
                 &mut rng,
             );
@@ -741,16 +745,14 @@ fn build_team_with_identity(
         primary: tdef.colors.primary.clone(),
         secondary: tdef.colors.secondary.clone(),
     };
-    team.play_style = play_style_from_str(&tdef.play_style);
+    team.play_style = read_play_style(&tdef.play_style);
     // A club's tactics are its style expressed in the nine dials the engine
     // actually reads. Set here rather than left at the neutral default, which is
     // where every club in every save had been sitting: see `ai_tactics`.
     team.tactics_phase = crate::ai_tactics::blueprint_for(&team.play_style);
     team.media.logo = tdef.logo.clone();
-    if let Some(ref pattern_str) = tdef.kit_pattern
-        && let Ok(pattern) = pattern_str.parse()
-    {
-        team.kit_pattern = pattern;
+    if let Some(pattern) = &tdef.kit_pattern {
+        team.kit_pattern = read_kit_pattern(pattern);
     }
     team
 }
@@ -811,32 +813,44 @@ fn build_club(
     names_def: &NamesDefinition,
     rng: &mut impl rand::Rng,
 ) -> (domain::team::Team, Vec<Player>, Vec<Staff>) {
+    let input = PackageClubInput {
+        def: tdef,
+        authored: &[],
+        anonymous: None,
+    };
     let (mut team, players, staff) = build_club_with_identity(
-        tdef,
+        &input,
         standards,
         country_codes,
         opening_year,
         names_def,
-        None,
         rng,
     );
     restamp_opening_wage_envelopes(&mut team, &players, &staff);
     (team, players, staff)
 }
 
+/// The club with a full generated squad. The players authored for it are not in it yet, but nobody
+/// generated has the surname of one of them.
 fn build_club_with_identity(
-    tdef: &TeamDef,
+    input: &PackageClubInput<'_>,
     standards: &ClubStandards<'_>,
     country_codes: &[String],
     opening_year: u32,
     names_def: &NamesDefinition,
-    anonymous: Option<&AnonymousClub>,
     rng: &mut impl rand::Rng,
 ) -> (domain::team::Team, Vec<Player>, Vec<Staff>) {
-    let mut team = build_team_with_identity(tdef, anonymous, rng);
+    let mut team = build_team_with_identity(input.def, input.anonymous.as_ref(), rng);
     let roll = PlayerRoll::for_club(team.reputation, standards);
-    let (mut players, staff) =
-        draw_squad_and_staff(&team, country_codes, opening_year, names_def, roll, rng);
+    let (mut players, staff) = draw_squad_and_staff(
+        &team,
+        country_codes,
+        opening_year,
+        names_def,
+        roll,
+        generation::names::authored_surnames(input.authored),
+        rng,
+    );
     let slot = senior_slot_for(&Position::Goalkeeper);
     if let Some(keeper) = players.get_mut(slot) {
         generation::put_keeper_in_his_prime(keeper, slot, opening_year, roll, names_def);
@@ -856,6 +870,7 @@ fn draw_squad_and_staff(
     opening_year: u32,
     names_def: &NamesDefinition,
     roll: PlayerRoll,
+    mut surnames: HashSet<String>,
     rng: &mut impl rand::Rng,
 ) -> (Vec<Player>, Vec<Staff>) {
     let mut team_players = Vec::with_capacity(GENERATED_CLUB_PLAYERS);
@@ -870,6 +885,7 @@ fn draw_squad_and_staff(
             names_def,
             rng,
         );
+        generation::names::tell_apart(&mut player, &mut surnames, names_def, rng);
         if rng.random_range(0..100) < 12 {
             player.transfer_listed = true;
         } else if rng.random_range(0..100) < 8 {
@@ -908,6 +924,7 @@ fn draw_squad_and_staff(
         names_def,
         rng,
     );
+    generation::names::tell_apart(&mut academy_keeper, &mut surnames, names_def, rng);
     academy_keeper.squad_role = domain::player::SquadRole::Youth;
     academy_keeper.jersey_number = crate::roster::jersey_among(
         team_players
@@ -1044,15 +1061,13 @@ fn build_package_club(
     names_def: &NamesDefinition,
     rng: &mut impl rand::Rng,
 ) -> (domain::team::Team, Vec<Player>, Vec<Staff>) {
-    let tdef = input.def;
     let authored = input.authored;
     let (mut team, mut players, staff) = build_club_with_identity(
-        tdef,
+        input,
         standards,
         country_codes,
         opening_year,
         names_def,
-        input.anonymous.as_ref(),
         rng,
     );
     if authored.is_empty() {
@@ -1063,7 +1078,16 @@ fn build_package_club(
     let mut authored_ids = HashSet::new();
     let mut authored_shirt_ids = HashSet::new();
     for def in authored {
-        let authored_player = generate_player_from_def(def, &team.id, opening_year, names_def, rng);
+        let mut authored_player =
+            generate_player_from_def(def, &team.id, opening_year, names_def, rng);
+        generation::names::tell_unnamed_apart(
+            &mut authored_player,
+            def,
+            &players,
+            authored,
+            names_def,
+            rng,
+        );
         if authored_player::authors_a_contract(def) {
             authored_ids.insert(authored_player.id.clone());
         }
@@ -1817,6 +1841,34 @@ mod tests {
         .expect("team def should deserialize")
     }
 
+    /// Given clubs whose style and kit are written as the game's own, and one written otherwise
+    /// When they are built
+    /// Then the game's own are used, and the other club is balanced in a plain shirt.
+    #[test]
+    fn a_style_or_kit_the_game_does_not_know_builds_the_default_club() {
+        use domain::team::{KitPattern, PlayStyle};
+        for (style, kit, expected) in [
+            (
+                "HighPress",
+                "Hoops",
+                (PlayStyle::HighPress, KitPattern::Hoops),
+            ),
+            (
+                "Pressing",
+                "hoops",
+                (PlayStyle::Balanced, KitPattern::Solid),
+            ),
+        ] {
+            let mut tdef = test_team_def();
+            tdef.play_style = style.to_string();
+            tdef.kit_pattern = Some(kit.to_string());
+
+            let team = build_team(&tdef, &mut StdRng::seed_from_u64(7));
+
+            assert_eq!((team.play_style, team.kit_pattern), expected);
+        }
+    }
+
     /// A club whose reputation is pinned to a single value — one rating typed into
     /// both the min and max boxes in the world editor, or a bulk import mapping a
     /// single club rating onto both bounds — must still build. `[640, 640]` reached
@@ -1922,9 +1974,6 @@ mod tests {
         build_test_package_club_in_year(authored, TEST_OPENING_YEAR)
     }
 
-    static OPENING_NAMES: std::sync::LazyLock<NamesDefinition> =
-        std::sync::LazyLock::new(default_names_definition);
-
     fn opening_club(rng: &mut StdRng) -> (Vec<Player>, Vec<Staff>) {
         let def = test_team_def();
         let (_, players, staff) = build_club(
@@ -1932,7 +1981,7 @@ mod tests {
             &ClubStandards::undivided(&reputation_scale_of(std::slice::from_ref(&def))),
             generation::names::nationality_distribution(),
             TEST_OPENING_YEAR,
-            &OPENING_NAMES,
+            default_names_definition(),
             rng,
         );
         (players, staff)
@@ -1946,8 +1995,9 @@ mod tests {
             &team,
             generation::names::nationality_distribution(),
             TEST_OPENING_YEAR,
-            &OPENING_NAMES,
+            default_names_definition(),
             PlayerRoll::for_club(team.reputation, &ClubStandards::undivided(&scale)),
+            HashSet::new(),
             rng,
         );
         normalize_generated_team(
@@ -2068,7 +2118,7 @@ mod tests {
             &authored,
             &authored.club,
             TEST_OPENING_YEAR,
-            &OPENING_NAMES,
+            default_names_definition(),
             &mut rng,
         );
         expected.jersey_number = Some(1);
@@ -2190,10 +2240,102 @@ mod tests {
             &ClubStandards::undivided(&reputation_scale_of(std::slice::from_ref(&tdef))),
             country_codes,
             opening_year,
-            &names_def,
+            names_def,
             &mut rng,
         );
         players
+    }
+
+    /// Given two forwards their author left without a name, and a pool where one surname in ten is
+    ///       Rossi,
+    /// when their club's squad is filled, ten times over,
+    /// then no two players of the club share a surname.
+    #[test]
+    fn players_an_author_left_unnamed_are_told_apart_too() {
+        let mut last_names = vec!["Rossi".to_string(); 20];
+        last_names.extend((0..180).map(|index| format!("Bianchi{index}")));
+        let pool = definitions::NamePool {
+            first_names: vec!["Marco".to_string()],
+            last_names,
+        };
+        let names = NamesDefinition {
+            version: 1,
+            description: String::new(),
+            pools: [("IT".to_string(), pool)].into(),
+        };
+        let unnamed = [0, 1].map(|index| {
+            let mut def = authored_player(index, Position::Forward);
+            def.first_name.clear();
+            def.last_name.clear();
+            def
+        });
+        let tdef = test_team_def();
+
+        for seed in 0..10 {
+            let (_, players, _) = build_package_club(
+                &PackageClubInput {
+                    def: &tdef,
+                    authored: &unnamed.each_ref(),
+                    anonymous: None,
+                },
+                &ClubStandards::undivided(&reputation_scale_of(std::slice::from_ref(&tdef))),
+                generation::names::nationality_distribution(),
+                TEST_OPENING_YEAR,
+                &names,
+                &mut StdRng::seed_from_u64(seed),
+            );
+
+            let mut seen = HashSet::new();
+            let twice: Vec<_> = players
+                .iter()
+                .filter(|player| !seen.insert(&player.match_name))
+                .map(|player| &player.match_name)
+                .collect();
+            assert!(twice.is_empty(), "seed {seed}: {twice:?}");
+        }
+    }
+
+    /// Given an author's goalkeeper called ROSSI, and a pool where one surname in four is Rossi,
+    /// when his club's squad is filled, ten times over,
+    /// then he keeps his name and nobody generated has it, whatever its capitals.
+    #[test]
+    fn a_generated_player_steps_aside_for_an_authored_surname() {
+        let mut last_names = vec!["Rossi".to_string(); 20];
+        last_names.extend((0..60).map(|index| format!("Bianchi{index}")));
+        let pool = definitions::NamePool {
+            first_names: vec!["Marco".to_string()],
+            last_names,
+        };
+        let names = NamesDefinition {
+            version: 1,
+            description: String::new(),
+            pools: [("IT".to_string(), pool)].into(),
+        };
+        let mut keeper = authored_player(0, Position::Goalkeeper);
+        keeper.last_name = "ROSSI".to_string();
+        let tdef = test_team_def();
+
+        for seed in 0..10 {
+            let (_, players, _) = build_package_club(
+                &PackageClubInput {
+                    def: &tdef,
+                    authored: &[&keeper],
+                    anonymous: None,
+                },
+                &ClubStandards::undivided(&reputation_scale_of(std::slice::from_ref(&tdef))),
+                generation::names::nationality_distribution(),
+                TEST_OPENING_YEAR,
+                &names,
+                &mut StdRng::seed_from_u64(seed),
+            );
+
+            let rossis: Vec<_> = players
+                .iter()
+                .filter(|player| player.match_name.to_lowercase() == "rossi")
+                .map(|player| &*player.full_name)
+                .collect();
+            assert_eq!(rossis, ["Test ROSSI"], "seed {seed}");
+        }
     }
 
     /// The package club of `authored`, of reputation 700, in a division of standing `division`.
@@ -2213,7 +2355,7 @@ mod tests {
             },
             generation::names::nationality_distribution(),
             TEST_OPENING_YEAR,
-            &default_names_definition(),
+            default_names_definition(),
             &mut StdRng::seed_from_u64(42),
         );
         players
@@ -2375,7 +2517,7 @@ mod tests {
             &ClubStandards::undivided(&reputations),
             country_codes,
             TEST_OPENING_YEAR,
-            &names_def,
+            names_def,
             &mut generated_rng,
         );
         let generated_forwards: Vec<u8> = generated
@@ -2668,7 +2810,7 @@ mod tests {
                 &ClubStandards::undivided(&reputation_scale_of(std::slice::from_ref(&tdef))),
                 country_codes,
                 opening_year,
-                &names_def,
+                names_def,
                 &mut rng,
             );
 
@@ -3093,73 +3235,43 @@ mod tests {
         let mut rng = crate::seed::rng_from_u64(597);
         let names_def = default_names_definition();
         // Known nationality (ISO alpha-2)
-        let (first, last) = pick_name_from_def("ES", &names_def, &mut rng);
+        let (first, last) = pick_name_from_def("ES", names_def, &mut rng);
         assert!(!first.is_empty());
         assert!(!last.is_empty());
         // Football identity falls back to GB pool if a dedicated pool does not exist yet.
-        let (eng_first, eng_last) = pick_name_from_def("ENG", &names_def, &mut rng);
+        let (eng_first, eng_last) = pick_name_from_def("ENG", names_def, &mut rng);
         assert!(!eng_first.is_empty());
         assert!(!eng_last.is_empty());
         // Unknown code falls back to any pool
-        let (first2, last2) = pick_name_from_def("ZZ", &names_def, &mut rng);
+        let (first2, last2) = pick_name_from_def("ZZ", names_def, &mut rng);
         assert!(!first2.is_empty());
         assert!(!last2.is_empty());
     }
 
-    /// The fallback used to take `pools.keys().min()` — the lexicographically
-    /// smallest key, which with the shipped pools is always `AR`. Every one of the
-    /// ~190 nationalities without a pool of its own was therefore given Argentine
-    /// names, deterministically.
-    #[test]
-    fn an_unpooled_nationality_is_not_pinned_to_one_pool() {
-        let names_def = default_names_definition();
-        // Only the AR-exclusive names, because half of AR's first names also
-        // appear in European pools (Federico, Lucas, Sergio …). Asserting "no
-        // Argentine name at all" would fail on those shared entries and prove
-        // nothing about which pool was chosen.
-        let others: std::collections::HashSet<&String> = names_def
-            .pools
-            .iter()
-            .filter(|(code, _)| *code != "AR")
-            .flat_map(|(_, pool)| pool.first_names.iter())
-            .collect();
-        let ar_only: std::collections::HashSet<&String> = names_def.pools["AR"]
-            .first_names
-            .iter()
-            .filter(|name| !others.contains(*name))
-            .collect();
-        assert!(!ar_only.is_empty(), "the AR pool must have exclusive names");
-        let mut rng = StdRng::seed_from_u64(5);
-
-        let drawn: Vec<String> = (0..64)
-            .map(|_| pick_name_from_def("PL", &names_def, &mut rng).0)
-            .collect();
-
-        assert!(
-            !drawn.iter().any(|name| ar_only.contains(name)),
-            "a Polish player drew an Argentine-only name: {drawn:?}"
-        );
-    }
-
-    /// The region preference has to be shown working on a nationality whose region
-    /// is *not* `europe`: `region_for_code` answers `europe` for anything it does
-    /// not recognise, so a European test case cannot tell a successful lookup
-    /// apart from everything falling to the default. Uruguay is South American and
-    /// unpooled, and `AR`/`BR` are the only South American pools shipped.
+    /// The region preference has to be shown working on a nationality whose region is *not*
+    /// `europe`: `region_for_code` answers `europe` for anything it does not recognise, so a
+    /// European test case cannot tell a successful lookup apart from everything falling to the
+    /// default.
     #[test]
     fn the_name_fallback_resolves_a_non_default_region() {
-        let names_def = default_names_definition();
-        let south_american: std::collections::HashSet<&String> = ["AR", "BR"]
-            .iter()
-            .flat_map(|code| names_def.pools[*code].first_names.iter())
-            .collect();
+        let pool = |first: &str| definitions::NamePool {
+            first_names: vec![first.to_string()],
+            last_names: vec!["Silva".to_string()],
+        };
+        let names_def = definitions::NamesDefinition {
+            version: 1,
+            description: String::new(),
+            pools: [("AR", "Ezequiel"), ("BR", "Joao"), ("SE", "Erik")]
+                .map(|(code, first)| (code.to_string(), pool(first)))
+                .into(),
+        };
         let mut rng = StdRng::seed_from_u64(17);
 
         for _ in 0..64 {
             let (first, _) = pick_name_from_def("UY", &names_def, &mut rng);
             assert!(
-                south_american.contains(&first),
-                "Uruguay should borrow from a South American pool, drew {first}"
+                ["Ezequiel", "Joao"].contains(&&*first),
+                "Uruguay should borrow from South America, drew {first}"
             );
         }
     }
