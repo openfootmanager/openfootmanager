@@ -31,6 +31,19 @@ fn generated_contract_end(opening_year: u32, years: u32) -> Option<Day> {
     contract_end_after(start, years)
 }
 
+/// How many years a contract nobody wrote runs: the older the player, the shorter. Every player
+/// a new world is made of asks here, whether the game made him up or a package left his contract
+/// out. Whatever his age it draws once, so an age alone never moves the players drawn after him.
+fn roll_contract_years(age: u32, rng: &mut impl Rng) -> u32 {
+    match age {
+        ..=21 => rng.random_range(3..6),
+        22..=27 => rng.random_range(2..5),
+        28..=31 => rng.random_range(2..4),
+        _ if rng.random_range(0..100) < 40 => 1,
+        _ => 2,
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Helper functions for world generation
 // ---------------------------------------------------------------------------
@@ -121,18 +134,7 @@ pub(super) fn generate_random_player_from_def(
     let market_value =
         crate::contracts::player_worth(approx_ovr, i32::try_from(age).unwrap_or(i32::MAX));
     let wage = crate::contracts::weekly_wage_for_worth(market_value);
-    let contract_years = if age <= 21 {
-        rng.random_range(3..6)
-    } else if age <= 27 {
-        rng.random_range(2..5)
-    } else if age <= 31 {
-        rng.random_range(2..4)
-    } else if rng.random_range(0..100) < 40 {
-        1
-    } else {
-        2
-    };
-    let contract_end = generated_contract_end(opening_year, contract_years);
+    let contract_end = generated_contract_end(opening_year, roll_contract_years(age, rng));
 
     let mut player = Player::new(
         p_id,
@@ -309,13 +311,9 @@ pub(super) fn generate_player_from_def(
     let wage = def
         .wage
         .unwrap_or_else(|| crate::contracts::weekly_wage_for_worth(market_value));
-    // Rolled whether or not a contract was authored, so a package that authors none
-    // draws exactly the random numbers it always did and generates the same players.
-    let contract_years = if age <= 27 {
-        rng.random_range(2..6)
-    } else {
-        rng.random_range(1..4)
-    };
+    // Rolled whether or not a contract was authored, so writing one for a player leaves
+    // everyone generated after him the same.
+    let contract_years = roll_contract_years(age, rng);
     let rolled_end = generated_contract_end(opening_year, contract_years);
     // Validation is what tells an author their contract cannot be resolved. Generation
     // never panics on one and falls back to the roll, as it would for no contract.
@@ -416,7 +414,7 @@ mod fixtures {
 
 #[cfg(test)]
 mod tests {
-    use super::fixtures::generate_from_json;
+    use super::fixtures::{generate_from_json, generate_from_json_drawing_from};
     use super::*;
 
     /// Given an opening year at the edge of the calendar, when rolling a contract, then an impossible end is absent.
@@ -432,6 +430,64 @@ mod tests {
             generated_contract_end(2026, 2).unwrap().to_iso(),
             "2028-06-30"
         );
+    }
+
+    /// Given players the game makes up and package players whose contract nobody wrote, on both
+    ///       sides of every age where the length changes,
+    /// When many of each are generated,
+    /// Then both get the same contract lengths for their age.
+    #[test]
+    fn package_and_made_up_players_of_one_age_get_the_same_contract_lengths() {
+        const OPENING_YEAR: u32 = 2026;
+        let names = crate::generator::definitions::default_names_definition();
+        let mut rng = crate::seed::rng_from_u64(594);
+        let years_of = |player: &Player| {
+            let end = player.contract_end().expect("a contract was rolled");
+            end[..4].parse::<u32>().expect("a year") - OPENING_YEAR
+        };
+
+        for (age, lengths) in [
+            (17, vec![3, 4, 5]),
+            (21, vec![3, 4, 5]),
+            (22, vec![2, 3, 4]),
+            (27, vec![2, 3, 4]),
+            (28, vec![2, 3]),
+            (31, vec![2, 3]),
+            (32, vec![1, 2]),
+            (38, vec![1, 2]),
+        ] {
+            let mut made_up = std::collections::BTreeSet::new();
+            let mut from_package = std::collections::BTreeSet::new();
+            for _ in 0..100 {
+                let roll = PlayerRoll {
+                    age: Some(age),
+                    ..PlayerRoll::default()
+                };
+                made_up.insert(years_of(&generate_random_player_from_def(
+                    "club",
+                    10,
+                    "ENG",
+                    OPENING_YEAR,
+                    roll,
+                    &names,
+                    &mut rng,
+                )));
+                from_package.insert(years_of(&generate_from_json_drawing_from(
+                    striker_json(serde_json::json!({
+                        "dateOfBirth": format!("{}-05-01", OPENING_YEAR - age),
+                    })),
+                    OPENING_YEAR,
+                    &mut rng,
+                )));
+            }
+
+            assert_eq!(Vec::from_iter(made_up), lengths, "made up, aged {age}");
+            assert_eq!(
+                Vec::from_iter(from_package),
+                lengths,
+                "from a package, aged {age}"
+            );
+        }
     }
 
     /// Given a slot kept for a youngster and one that is not, and an age the caller has fixed,
@@ -641,7 +697,7 @@ mod tests {
     }
 
     /// A start alone is half an interval. Rather than invent an end date, the engine
-    /// rolls a length the way it always has, counted from the author's start, so the
+    /// rolls a length for his age, counted from the author's start, so the
     /// interval is whole and the start is the author's.
     /// Given a player whose new contract length is agreed
     /// When the real signing or generation entry point completes
