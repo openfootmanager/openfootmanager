@@ -36,7 +36,7 @@ impl OfmMcpHandler {
             config,
         });
 
-        let tool_router = crate::mcp_server::tools::build_tool_router(&context, &disabled);
+        let tool_router = crate::mcp_server::tools::build_tool_router(&context.config, &disabled);
 
         Self {
             context,
