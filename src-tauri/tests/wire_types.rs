@@ -72,6 +72,8 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<ofm_core::slices::final_table::FinalTableView>();
     // `get_custom_tactic_differences` returns it; nothing in `Game` reaches it.
     visitor.visit::<ofm_core::custom_tactics::TacticDifferences>();
+    // `get_saves` returns a list of it; nothing in `Game` reaches it.
+    visitor.visit::<openfootmanager_lib::SaveEntryView>();
     // `channel_save_copy_offer` and `channel_save_copy_plan` return it, and
     // `answer_channel_save_copy_offer` the report (#583).
     visitor.visit::<openfootmanager_lib::ChannelSaveCopyOffer>();

@@ -10,6 +10,7 @@
     "exitGame": "退出游戏",
     "noSaves": "未找到存档。",
     "loadingSaves": "正在加载存档...",
+    "saveProgress": "已过{{days}}天",
     "deleteConfirm": "删除 <strong>{{name}}</strong>？",
     "deleteKeptToo": "更新前为它保留的副本也会一并删除（{{size}}）。",
     "deleteKeptTooUnknown": "如果有更新前为它保留的副本，也会一并删除。",

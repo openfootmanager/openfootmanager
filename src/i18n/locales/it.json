@@ -10,6 +10,7 @@
     "exitGame": "Esci dal gioco",
     "noSaves": "Nessun salvataggio trovato.",
     "loadingSaves": "Caricamento salvataggi...",
+    "saveProgress": "Giorno {{days}}",
     "deleteConfirm": "Eliminare <strong>{{name}}</strong>?",
     "deleteKeptToo": "Vengono eliminate anche le sue copie conservate prima di un aggiornamento ({{size}}).",
     "deleteKeptTooUnknown": "Se ne esistono copie conservate prima di un aggiornamento, vengono eliminate anche quelle.",

@@ -1,27 +1,17 @@
 import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDate } from "../../lib/helpers";
+import type { SaveEntryView } from "../../store/generated/SaveEntryView";
 import { saveDisplayName } from "../../utils/backendI18n";
-import { AlertTriangle, Play, Clock, Trash2, X } from "lucide-react";
+import { AlertTriangle, CalendarDays, Play, Clock, Trash2, X } from "lucide-react";
 import { Spinner } from "../ui";
 import MissedDaysBar, { type ShowMissedDays } from "../MissedDaysBar";
 import { SaveFileNotices } from "./SaveFileNotices";
 import { KeptCopiesNotice } from "./KeptCopiesNotice";
 import { useKeptCopies } from "./useKeptCopies";
 
-interface SaveEntry {
-  id: string;
-  name: string;
-  manager_name: string;
-  team_name: string;
-  db_filename: string;
-  checksum: string;
-  created_at: string;
-  last_played_at: string;
-}
-
 interface SavesListProps {
-  saves: SaveEntry[];
+  saves: SaveEntryView[];
   /** Save files the listing could not read just now, named rather than left out (#1640). */
   unreadFiles?: string[];
   uncomparedFiles?: string[];
@@ -145,6 +135,14 @@ export default function SavesList({
                         <span>{formatDate(save.last_played_at, i18n.language)}</span>
                       </div>
                     </div>
+                    {save.game_date && save.days_elapsed !== null ? (
+                      <div className="flex items-center gap-1 w-full text-body text-fg-muted">
+                        <CalendarDays className="w-3 h-3" aria-hidden="true" />
+                        <span>{formatDate(save.game_date, i18n.language)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{t("menu.saveProgress", { days: save.days_elapsed })}</span>
+                      </div>
+                    ) : null}
                   </button>
                   <button
                     type="button"
@@ -177,7 +175,7 @@ function DeleteQuestion({
   onDelete,
   onCancel,
 }: {
-  save: SaveEntry;
+  save: SaveEntryView;
   isBusy: boolean;
   onDelete: () => void;
   onCancel: () => void;

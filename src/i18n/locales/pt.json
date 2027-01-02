@@ -10,6 +10,7 @@
     "exitGame": "Sair do jogo",
     "noSaves": "Nenhum jogo guardado encontrado.",
     "loadingSaves": "A carregar jogos...",
+    "saveProgress": "Dia {{days}}",
     "deleteConfirm": "Eliminar <strong>{{name}}</strong>?",
     "deleteKeptToo": "As suas cópias guardadas antes de uma atualização também são eliminadas ({{size}}).",
     "deleteKeptTooUnknown": "Se houver cópias guardadas antes de uma atualização, também são eliminadas.",

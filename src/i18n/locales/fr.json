@@ -10,6 +10,7 @@
     "exitGame": "Quitter le jeu",
     "noSaves": "Aucune sauvegarde trouvée.",
     "loadingSaves": "Chargement des sauvegardes...",
+    "saveProgress": "Jour {{days}}",
     "deleteConfirm": "Supprimer <strong>{{name}}</strong> ?",
     "deleteKeptToo": "Ses copies gardées avant une mise à jour sont supprimées aussi ({{size}}).",
     "deleteKeptTooUnknown": "S'il en existe des copies gardées avant une mise à jour, elles sont supprimées aussi.",
