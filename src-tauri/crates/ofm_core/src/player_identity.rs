@@ -67,6 +67,22 @@ pub fn upgrade_player_identity(player: &mut Player, assigned_slot: Option<&Posit
     upgrade_identity(player, assigned_slot, IdentitySource::World)
 }
 
+/// A package has no starting eleven. Settle the position while an explicit Right
+/// can still be told apart from the default, before the career sees the player.
+pub(crate) fn apply_authored_foot(player: &mut Player, foot: Footedness) {
+    if needs_identity_upgrade(player) {
+        (player.natural_position, player.alternate_positions) = infer_positions(player, None);
+    }
+    player.footedness = foot;
+    player.weak_foot = infer_weak_foot(player, &player.alternate_positions, foot);
+}
+
+fn infer_positions(player: &Player, assigned_slot: Option<&Position>) -> (Position, Vec<Position>) {
+    let natural = infer_natural_position(player, assigned_slot);
+    let alternates = infer_alternate_positions(player, &natural, assigned_slot);
+    (natural, alternates)
+}
+
 fn upgrade_identity(
     player: &mut Player,
     assigned_slot: Option<&Position>,
@@ -80,8 +96,7 @@ fn upgrade_identity(
         return false;
     }
 
-    let natural_position = infer_natural_position(player, assigned_slot);
-    let alternate_positions = infer_alternate_positions(player, &natural_position, assigned_slot);
+    let (natural_position, alternate_positions) = infer_positions(player, assigned_slot);
     // Zero marks missing feet in old JSON. SQLite added the columns with playable defaults.
     let missing_feet = source == IdentitySource::BeforeFeet || player.weak_foot == 0;
     // A legacy outfielder can load with a keeper's natural position.

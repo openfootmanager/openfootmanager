@@ -3291,6 +3291,60 @@ mod tests {
         );
     }
 
+    /// Given general outfield positions with written feet, When the career opens and is reloaded,
+    /// Then each player has his usual exact position and a weak rating based on the written foot.
+    #[test]
+    fn general_outfield_positions_become_specific_without_replacing_written_feet() {
+        check_package_feet(
+            serde_json::json!([
+                {"id": "back-0", "position": "Defender", "footedness": "Right"},
+                {"id": "mid-0", "position": "Midfielder", "footedness": "Both"},
+                {"id": "forward-0", "position": "Forward", "footedness": "Left"}
+            ]),
+            |game| {
+                for (id, position, foot, weak) in [
+                    ("back-0", Position::LeftBack, Footedness::Right, 4),
+                    ("mid-0", Position::CentralMidfielder, Footedness::Both, 5),
+                    ("forward-0", Position::Striker, Footedness::Left, 4),
+                ] {
+                    let player = package_player(game, id);
+                    assert_eq!(player.natural_position, position, "{id}");
+                    assert_eq!((player.footedness, player.weak_foot), (foot, weak), "{id}");
+                }
+            },
+        );
+    }
+
+    /// Given a two-footed specialist without a weak rating, When the career opens and is reloaded,
+    /// Then both feet are rated equally.
+    #[test]
+    fn a_two_footed_specialist_gets_the_top_weak_foot_rating() {
+        check_package_feet(
+            serde_json::json!([
+                {"id": "back-1", "position": "LeftBack", "footedness": "Both"}
+            ]),
+            |game| {
+                let player = package_player(game, "back-1");
+                assert_eq!((player.footedness, player.weak_foot), (Footedness::Both, 5));
+            },
+        );
+    }
+
+    /// Given an exact position and a written weak rating, When the career opens and is reloaded,
+    /// Then the written rating takes priority over the one his attributes would give him.
+    #[test]
+    fn a_written_weak_foot_survives_opening_and_reload() {
+        check_package_feet(
+            serde_json::json!([
+                {"id": "back-1", "position": "LeftBack", "footedness": "Left", "weakFoot": 1}
+            ]),
+            |game| {
+                let player = package_player(game, "back-1");
+                assert_eq!((player.footedness, player.weak_foot), (Footedness::Left, 1));
+            },
+        );
+    }
+
     /// Given no written feet, When the career opens and is reloaded,
     /// Then the keeper's id and the defender's side still decide their feet.
     #[test]
