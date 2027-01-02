@@ -16,8 +16,7 @@ fn changing_tables(file: &CompetitionDefinitionFile, resolved: bool) -> HashSet<
             if !resolved
                 || selector.kind != SelectorKind::ChampionsOf
                 || selector
-                    .source_competition
-                    .as_deref()
+                    .effective_source()
                     .is_some_and(|id| changing.contains(id))
             {
                 changing.insert(table.id.as_str());

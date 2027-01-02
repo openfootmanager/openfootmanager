@@ -1035,14 +1035,14 @@ fn validate_selector(
                 &competition.id,
             )),
         },
-        SelectorKind::ChampionsOf => match &selector.source_competition {
-            Some(source) if known_ids.contains(source.as_str()) => {}
+        SelectorKind::ChampionsOf => match selector.effective_source() {
+            Some(source) if known_ids.contains(source) => {}
             Some(source) => errors.push(
                 DefinitionError::new(
                     "be.error.competitionDef.unknownSourceCompetition",
                     &competition.id,
                 )
-                .with("source", source.clone()),
+                .with("source", source),
             ),
             None => errors.push(DefinitionError::new(
                 "be.error.competitionDef.selectorMissingSource",
@@ -1051,7 +1051,7 @@ fn validate_selector(
         },
     }
 
-    for excluded in &selector.exclude_competitions {
+    for excluded in selector.effective_exclusions() {
         if !known_ids.contains(excluded.as_str()) {
             errors.push(
                 DefinitionError::new(
@@ -1070,10 +1070,9 @@ fn detect_selector_cycles(file: &CompetitionDefinitionFile, errors: &mut Vec<Def
     let mut dependencies: HashMap<&str, &str> = HashMap::new();
     for competition in &file.competitions {
         if let Some(selector) = &competition.participants.selector
-            && selector.kind == SelectorKind::ChampionsOf
-            && let Some(source) = &selector.source_competition
+            && let Some(source) = selector.effective_source()
         {
-            dependencies.insert(competition.id.as_str(), source.as_str());
+            dependencies.insert(competition.id.as_str(), source);
         }
     }
 
@@ -1190,10 +1189,8 @@ fn reassign_competition_id(competition: &mut League, new_id: &str) {
 fn dependency_ids(def: &CompetitionDefinition) -> Vec<String> {
     let mut deps = Vec::new();
     if let Some(selector) = &def.participants.selector {
-        if let Some(source) = &selector.source_competition {
-            deps.push(source.clone());
-        }
-        deps.extend(selector.exclude_competitions.iter().cloned());
+        deps.extend(selector.effective_source().map(str::to_string));
+        deps.extend(selector.effective_exclusions().iter().cloned());
     }
     deps
 }
@@ -1265,9 +1262,9 @@ fn resolve_participants(
             // are played, continental fields are re-qualified from real domestic
             // standings at rollover (see
             // `end_of_season::continental_qualified_entrants`).
-            let source = selector.source_competition.clone().unwrap_or_default();
+            let source = selector.effective_source().unwrap_or_default();
             let mut clubs: Vec<&FieldClub> = resolved
-                .get(&source)
+                .get(source)
                 .map(|ids| {
                     ids.iter()
                         .filter_map(|id| field.clubs.iter().find(|team| &team.id == id))

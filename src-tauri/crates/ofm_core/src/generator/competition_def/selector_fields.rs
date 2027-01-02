@@ -66,6 +66,14 @@ impl SelectorKind {
 }
 
 impl SelectorSpec {
+    /// The competition the clubs come from, when the kind takes them from one.
+    pub(super) fn effective_source(&self) -> Option<&str> {
+        self.source_competition
+            .as_deref()
+            .filter(|_| self.kind.reads(SelectorField::SourceCompetition))
+    }
+
+    /// The competitions whose clubs are left out, when the kind leaves any out.
     pub(super) fn effective_exclusions(&self) -> &[String] {
         if self.kind.reads(SelectorField::ExcludeCompetitions) {
             &self.exclude_competitions
@@ -108,7 +116,7 @@ impl SelectorSpec {
 mod tests {
     use super::super::{
         CompetitionDefinitionFile, CompetitionField, FieldClub, ReputationBasis,
-        resolve_definition_participants,
+        resolve_definition_participants, validate_definitions_for_field,
     };
     use super::*;
     use crate::generator::WorldRegionDefinition;
@@ -126,13 +134,15 @@ mod tests {
         }
     }
 
-    /// Three nations of three clubs, the nations in two regions.
+    /// Three nations of three clubs, the nations in two regions. No two clubs are equally strong, and
+    /// every English club is stronger than every French one, and those than the Brazilian.
     fn field() -> CompetitionField {
-        let clubs = ["ENG", "FR", "BR"].into_iter().flat_map(|nation| {
+        let clubs = [("ENG", 900), ("FR", 800), ("BR", 700)];
+        let clubs = clubs.into_iter().flat_map(|(nation, strongest)| {
             (1..=3).map(move |number| FieldClub {
                 id: format!("{nation}-{number}"),
                 nation: nation.to_string(),
-                reputation: 900 - number,
+                reputation: strongest - number,
                 anonymous: false,
             })
         });
@@ -150,55 +160,149 @@ mod tests {
         )
     }
 
+    fn competition(id: &str, participants: serde_json::Value) -> serde_json::Value {
+        json!({
+            "id": id, "name": id, "type": "League", "scope": "Domestic",
+            "format": {"kind": "LeagueTable"}, "participants": participants
+        })
+    }
+
+    fn definitions(competitions: Vec<serde_json::Value>) -> CompetitionDefinitionFile {
+        serde_json::from_value(json!({"competitions": competitions})).expect("a definition file")
+    }
+
     /// The clubs `selector` picks, beside two leagues it may name.
-    fn picked(selector: &SelectorSpec) -> Vec<String> {
-        let competition = |id: &str, participants: serde_json::Value| {
-            json!({
-                "id": id, "name": id, "type": "League", "scope": "Domestic",
-                "format": {"kind": "LeagueTable"}, "participants": participants
-            })
-        };
-        let file: CompetitionDefinitionFile = serde_json::from_value(json!({"competitions": [
+    fn picked(selector: serde_json::Value) -> Vec<String> {
+        let file = definitions(vec![
             competition("first", json!({"explicit": ["ENG-1", "FR-1", "BR-1"]})),
             competition("second", json!({"explicit": ["ENG-2", "FR-2", "BR-2"]})),
             competition("target", json!({"selector": selector})),
-        ]}))
-        .expect("a definition file");
+        ]);
         let mut clubs = resolve_definition_participants(&file, &field(), ReputationBasis::Stored);
         clubs.remove("target").expect("the target was resolved")
     }
 
-    /// Given each kind with every field filled in
-    /// When one field at a time gets another value
-    /// Then the clubs picked change exactly for the fields the kind says it reads.
+    /// Given selectors for the strongest of a country, with and without a number and exclusions,
+    ///       that also carry a region and a source
+    /// When each is resolved
+    /// Then only the country, the number and the exclusions decide the clubs.
     #[test]
-    fn a_kind_reads_exactly_the_fields_it_lists() {
-        for kind in SelectorKind::ALL {
-            for field in [
-                SelectorField::Country,
-                SelectorField::Region,
-                SelectorField::Count,
-                SelectorField::ExcludeCompetitions,
-                SelectorField::SourceCompetition,
-            ] {
-                let mut changed = complete(kind);
-                match field {
-                    SelectorField::Country => changed.country = Some("FR".into()),
-                    SelectorField::Region => changed.region = Some("south-america".into()),
-                    SelectorField::Count => changed.count = Some(1),
-                    SelectorField::ExcludeCompetitions => changed.exclude_competitions.clear(),
-                    SelectorField::SourceCompetition => {
-                        changed.source_competition = Some("second".into());
-                    }
-                }
+    fn the_strongest_of_a_country_obey_the_number_and_the_exclusions() {
+        let pick = |count: Option<u32>, excluded: &[&str]| {
+            picked(json!({
+                "kind": "topByReputation", "country": "ENG", "count": count,
+                "excludeCompetitions": excluded, "region": "south-america",
+                "sourceCompetition": "second"
+            }))
+        };
 
-                assert_eq!(
-                    picked(&changed) != picked(&complete(kind)),
-                    kind.fields().contains(&field),
-                    "{kind:?} {field:?}"
-                );
-            }
-        }
+        assert_eq!(pick(Some(2), &[]), ["ENG-1", "ENG-2"]);
+        assert_eq!(pick(None, &[]), ["ENG-1", "ENG-2", "ENG-3"]);
+        assert_eq!(pick(Some(1), &["first"]), ["ENG-2"]);
+    }
+
+    /// Given selectors for every club of a country that also carry a number, a region and a source
+    /// When each is resolved, with an exclusion and without
+    /// Then only the country and the exclusion decide the clubs.
+    #[test]
+    fn every_club_of_a_country_is_picked_whatever_the_number() {
+        let pick = |excluded: &[&str]| {
+            picked(json!({
+                "kind": "allInCountry", "country": "FR", "excludeCompetitions": excluded,
+                "count": 1, "region": "south-america", "sourceCompetition": "second"
+            }))
+        };
+
+        assert_eq!(pick(&[]), ["FR-1", "FR-2", "FR-3"]);
+        assert_eq!(pick(&["first"]), ["FR-2", "FR-3"]);
+    }
+
+    /// Given selectors for every club of a region that also carry a number, a country and a source
+    /// When each is resolved, with an exclusion and without
+    /// Then only the region and the exclusion decide the clubs.
+    #[test]
+    fn every_club_of_a_region_is_picked_whatever_the_number() {
+        let pick = |excluded: &[&str]| {
+            picked(json!({
+                "kind": "allInRegion", "region": "europe", "excludeCompetitions": excluded,
+                "count": 1, "country": "BR", "sourceCompetition": "second"
+            }))
+        };
+
+        assert_eq!(
+            pick(&[]),
+            ["ENG-1", "ENG-2", "ENG-3", "FR-1", "FR-2", "FR-3"]
+        );
+        assert_eq!(pick(&["first"]), ["ENG-2", "ENG-3", "FR-2", "FR-3"]);
+    }
+
+    /// Given selectors for the best of another competition that also exclude it and carry a country
+    ///       and a region
+    /// When each is resolved, with a number and without
+    /// Then only the source and the number decide the clubs.
+    #[test]
+    fn the_best_of_a_competition_obey_the_source_and_the_number() {
+        let pick = |source: &str, count: Option<u32>| {
+            picked(json!({
+                "kind": "championsOf", "sourceCompetition": source, "count": count,
+                "excludeCompetitions": ["first"], "country": "BR", "region": "south-america"
+            }))
+        };
+
+        assert_eq!(pick("first", Some(2)), ["ENG-1", "FR-1"]);
+        assert_eq!(pick("first", None), ["ENG-1", "FR-1", "BR-1"]);
+        assert_eq!(pick("second", Some(1)), ["ENG-2"]);
+    }
+
+    /// Given a cup for the best of a league, whose own selector still names the cup as a source its
+    ///       kind does not read
+    /// When the clubs of both are resolved
+    /// Then the cup gets the league's clubs: neither waits for the other.
+    #[test]
+    fn an_ignored_source_makes_no_dependency() {
+        let file = definitions(vec![
+            competition(
+                "cup-a",
+                json!({"selector": {"kind": "championsOf", "sourceCompetition": "league-b"}}),
+            ),
+            competition(
+                "league-b",
+                json!({"selector": {
+                    "kind": "allInCountry", "country": "ENG", "sourceCompetition": "cup-a"
+                }}),
+            ),
+        ]);
+
+        let clubs = resolve_definition_participants(&file, &field(), ReputationBasis::Stored);
+
+        assert_eq!(clubs["cup-a"], ["ENG-1", "ENG-2", "ENG-3"]);
+    }
+
+    /// Given selectors whose ignored fields name a country, a region and competitions nobody defines
+    /// When the definitions are validated
+    /// Then nothing is refused: those fields change nothing.
+    #[test]
+    fn an_ignored_field_is_never_an_error() {
+        let file = definitions(vec![
+            competition(
+                "league-a",
+                json!({"selector": {
+                    "kind": "allInCountry", "country": "ENG", "count": 0, "region": "deleted",
+                    "sourceCompetition": "deleted"
+                }}),
+            ),
+            competition(
+                "cup-b",
+                json!({"selector": {
+                    "kind": "championsOf", "sourceCompetition": "league-a", "country": "deleted",
+                    "region": "deleted", "excludeCompetitions": ["deleted"]
+                }}),
+            ),
+        ]);
+
+        let errors = validate_definitions_for_field(&file, &field(), ReputationBasis::Stored);
+
+        assert!(errors.is_empty(), "{errors:?}");
     }
 
     /// Given the list of every kind and an exhaustive numbering of the enum's variants
