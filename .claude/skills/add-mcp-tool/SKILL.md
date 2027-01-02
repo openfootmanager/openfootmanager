@@ -1,6 +1,6 @@
 ---
 name: add-mcp-tool
-description: Add a tool to the MCP server that lets AI agents play OpenFoot Manager. Follows the seven-step checklist in tools/mod.rs for route registration, catalog entry, implementation in the right tools_impl module, game-state-changed emission, competition-mode gating, the docs/MCP_SERVER.md tables, and the end-to-end client.
+description: Add an MCP tool to OpenFoot Manager. Follow the checklist at tool_catalog() in tools/mod.rs, including registration, help, visibility, documentation and the end-to-end client.
 when_to_use: Adding or changing an MCP tool, exposing an existing Tauri command to agents, or when a tool exists but help_find_tool cannot see it.
 argument-hint: "[tool name and what it does]"
 allowed-tools: Read, Edit, Write, Grep, Glob, Bash(cargo build*), Bash(cargo test*), Bash(cargo clippy*)
@@ -11,15 +11,13 @@ allowed-tools: Read, Edit, Write, Grep, Glob, Bash(cargo build*), Bash(cargo tes
 The MCP server (`src-tauri/src/mcp_server/`, behind the `mcp` Cargo feature) lets AI agents play
 the game over JSON-RPC. It is used for agent competitions — see `docs/MCP_SERVER.md`.
 
-The authoritative checklist lives in the code, at `tool_catalog()` in
-`src-tauri/src/mcp_server/tools/mod.rs`. Read it; this skill expands on it.
+Follow the checklist at `tool_catalog()` in `src-tauri/src/mcp_server/tools/mod.rs`.
+The paths below start in `src-tauri/src/mcp_server/` unless they give a repository path.
 
-**The router and the catalog are two separate lists that must stay in sync.** `help_find_tool`
-searches only the catalog, so a tool registered in the router but missing from the catalog works
-if an agent guesses its name and is otherwise invisible. The `tools/tests.rs` tests
-`every_routed_tool_is_in_the_catalog`, `every_catalogued_tool_has_a_route`, duplicate-name and
-registration-parser checks enforce this when run with `--lib --features mcp`; they are not
-executed by a default-feature test run.
+`help_find_tool` searches the catalog. A route without an entry can only be called by someone
+who already knows its name. The tests in `tools/tests.rs` compare the router with the catalog
+in both directions, check duplicate names before insertion and look for missed registrations
+in every area. Run them with `--lib --features mcp`.
 
 ---
 
@@ -44,23 +42,26 @@ position, age, and condition only for other teams unless the player has been sco
 
 ## 2. Register the route
 
-In `build_tool_router()` in `tools/mod.rs`. Three macros cover most cases:
+Use the matching area file under `tools/`. For example, a tool implemented in
+`tools_impl/squad.rs` belongs in `tools/squad.rs`. Add a call in the relevant registration
+function. Give the tool name as a string literal.
 
-- `real_tool!` — no parameters
-- `id_tool!` — one required string parameter (the schema key and the impl function's second
-  parameter name must match)
-- `custom_tool!` — custom JSON schema plus custom extraction
+- Use `routes.simple` for a tool with no parameters.
+- Use `routes.id` for one required string. Pass the same key the schema requires.
+- Use `routes.custom` for other inputs. Keep tool-specific schemas in the area file.
+  Use `tools/schema.rs` for shared builders and `tools/params.rs` for parameter readers.
+  Return a reader's refusal unchanged. Send backend errors through `err_result`.
 
-Every registration is wrapped in a `disabled.contains(…)` check, which is how mode restrictions
-and `--mcp-disable-tools` work.
+`tools/registrar.rs` finishes each call through `complete`. The router checks the registered
+name against the disabled list once for all three forms. If you add a registration function,
+call it from `registrations()` in `tools/mod.rs` without moving existing calls.
 
 ## 3. Add the catalog entry
 
-`tool_catalog()` in the same file: `(name, description, category)`. Use an existing category
-string exactly — a typo creates a phantom category in `help_list_categories`.
-
-The description is what an agent reads when deciding whether to call the tool. Say what it does
-*and* when to use it.
+Add `(name, description, category)` to the same area's `CATALOG` or its matching category
+slice. Spell the category exactly as it appears in help. Describe what the tool does and
+when to use it. For a new area, declare its module and include its slice in `tool_catalog()`.
+Keep the order of existing slices because it sets the order in `help_list_categories`.
 
 ## 4. Emit `game-state-changed` if it mutates
 
@@ -124,8 +125,8 @@ curl -X POST http://localhost:3001/mcp -H "Content-Type: application/json" \
 ## Checklist
 
 - [ ] Implementation in the right `tools_impl/` module, calling the shared `_internal` function
-- [ ] Route registered in `build_tool_router()`
-- [ ] Entry added to `tool_catalog()` with an existing category string
+- [ ] Route registered in the matching `tools/` area
+- [ ] Help entry added in that same file with the correct category
 - [ ] `game-state-changed` emitted if and only if the tool mutates state
 - [ ] Competition-mode gating decided; `config.rs` `disabled_tools()` updated if needed
 - [ ] Information-visibility limits respected for other teams' players

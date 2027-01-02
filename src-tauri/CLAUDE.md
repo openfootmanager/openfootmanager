@@ -94,7 +94,8 @@ AI agents. It calls the same `_internal` functions the Tauri commands call — *
 copy of the logic. When you add a command that an agent should be able to use, factor the body
 into an `_internal` function and have both call it.
 
-Adding an MCP tool has its own checklist, in `src/mcp_server/tools/mod.rs` at `tool_catalog()` and in
+Put the route, its schema and the help entry in the same area file under `src/mcp_server/tools/`.
+See the checklist at `tool_catalog()` in `src/mcp_server/tools/mod.rs` and
 [`../docs/MCP_SERVER.md`](../docs/MCP_SERVER.md). Use `/add-mcp-tool`.
 
 ### Wire types are generated
