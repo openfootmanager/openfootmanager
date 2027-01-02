@@ -9,7 +9,11 @@ import { emptyNamesDefinition } from "./helpers";
 import type { NamesDefinition } from "./types";
 
 vi.mock("react-i18next", () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
+  useTranslation: () => ({
+    t: (key: string, values?: Record<string, number>) =>
+      values ? `${key} ${values.first}/${values.last}` : key,
+    i18n: { language: "en" },
+  }),
 }));
 
 function namesWith(...poolKeys: string[]): NamesDefinition {
@@ -71,6 +75,23 @@ describe("NamesTab", () => {
       expect(screen.getByRole("button", { name: "worldEditor.addPool" })).toHaveFocus();
     },
   );
+
+  /**
+   * Given a pool with two first names and three last names
+   * When the list is shown
+   * Then the row says so with a translated text
+   */
+  it("shows how many first and last names a pool has", () => {
+    const names = namesWith("alpha");
+    names.pools.alpha = {
+      first_names: ["Ana", "Rui"],
+      last_names: ["Alves", "Costa", "Dias"],
+    };
+    render(tab(names));
+
+    const pool = screen.getByRole("group", { name: "alpha" });
+    expect(within(pool).getByText("worldEditor.poolNameCounts 2/3")).toBeInTheDocument();
+  });
 
   /**
    * Given three name pools, the second of them open

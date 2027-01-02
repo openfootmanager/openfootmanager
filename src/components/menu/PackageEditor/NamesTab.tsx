@@ -34,7 +34,10 @@ export function NamesTab({ names, onAdd, onEdit, onDelete, selectedKey, onSelect
         renderRow={({ key, pool }) => (
           <EntityRow
             title={key}
-            subtitle={`${pool.first_names.length} first · ${pool.last_names.length} last`}
+            subtitle={t("worldEditor.poolNameCounts", {
+              first: pool.first_names.length,
+              last: pool.last_names.length,
+            })}
             onEdit={() => onEdit(key)}
             onDelete={() => onDelete(key)}
             editLabel={t("worldEditor.editPool")}

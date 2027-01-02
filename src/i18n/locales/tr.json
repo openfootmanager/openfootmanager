@@ -4711,6 +4711,7 @@
     "poolKey": "Ülke",
     "poolFirstNames": "Adlar",
     "poolLastNames": "Soyadlar",
+    "poolNameCounts": "Adlar: {{first}} · Soyadlar: {{last}}",
     "poolAddName": "İsim ekle",
     "poolNamePlaceholder": "Bir isim yazın…",
     "savePool": "Havuzu Kaydet",
