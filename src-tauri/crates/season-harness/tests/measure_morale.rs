@@ -111,8 +111,16 @@ struct TableAgainstMorale {
 impl TableAgainstMorale {
     fn read_finishes(&mut self, game: &Game) {
         let mut morale = None;
+        let opening = game.clock.start_date.day().to_iso();
         for competition in editions(game) {
-            if !competition.is_finished_league()
+            // Morale is only known from the opening day on, so it says nothing about a league that
+            // was over by then.
+            let played_in_the_career = competition
+                .fixtures
+                .iter()
+                .any(|fixture| fixture.date >= opening);
+            if !played_in_the_career
+                || !competition.is_finished_league()
                 || !self
                     .seen
                     .insert((competition.id.to_owned(), competition.season))
@@ -175,6 +183,7 @@ mod support;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ofm_core::clock::GameClock;
     use ofm_core::generator::generate_national_team_player;
     use ofm_core::seed::rng_from_u64;
 
@@ -196,5 +205,22 @@ mod tests {
         table.on_before_rollover(&game, 2);
 
         assert_eq!(table.pairs, [(75.0, 1.5)]);
+    }
+
+    /// Given a league whose last match was the day before the career began
+    /// When its table is read
+    /// Then it isn't paired with the morale of a later day
+    #[test]
+    fn a_league_over_before_the_career_is_not_paired() {
+        let mut game = support::renewed_league();
+        game.clock = GameClock::new("2026-09-03T00:00:00Z".parse().unwrap());
+        let mut player = generate_national_team_player("ENG", 0, 2026, &mut rng_from_u64(1));
+        player.team_id = Some("alpha".into());
+        game.players.push(player);
+        let mut table = TableAgainstMorale::default();
+
+        table.on_day_end(&game, 1, 1);
+
+        assert_eq!(table.pairs, []);
     }
 }
