@@ -5,7 +5,7 @@ use rusqlite::{Connection, OpenFlags};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use domain::player::{Player, Position};
 use ofm_core::game::Game;
@@ -674,6 +674,9 @@ impl SaveManager {
         }
         // Read-only: listing saves must never migrate or write a save file.
         let conn = Connection::open_with_flags(&db_path, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+        // A save another window is writing is listed without its dates this once: the wait, five
+        // seconds unless told otherwise, would be for each such save with the saves locked.
+        conn.busy_timeout(Duration::ZERO).ok()?;
         // Only the two date columns: a save written before a later game_meta migration
         // (such as board_json) still lists its progress, and no future migration can hide it.
         let (start_raw, game_date) = conn
@@ -1618,6 +1621,30 @@ mod tests {
 
         assert_eq!(file_names_in(dir.path()), before);
         assert_eq!(progress, None);
+    }
+
+    /// Given a save another window is writing
+    /// When its progress is read
+    /// Then there is none for now, at once: the whole list waits behind this read.
+    #[test]
+    fn save_progress_does_not_wait_for_a_save_being_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut sm = SaveManager::init(dir.path()).unwrap();
+        let save_id = sm.create_save(&sample_game(), "Career").unwrap();
+        let other_window = Connection::open(sm.save_db_path(&save_id).unwrap()).unwrap();
+        other_window.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        let asked = Instant::now();
+
+        let progress = sm.save_progress(&save_id);
+
+        assert_eq!(progress, None);
+        assert!(
+            asked.elapsed() < Duration::from_secs(4),
+            "it waited for the other window: {:?}",
+            asked.elapsed()
+        );
+        other_window.execute_batch("ROLLBACK").unwrap();
+        assert!(sm.save_progress(&save_id).is_some());
     }
 
     fn sample_game() -> Game {
