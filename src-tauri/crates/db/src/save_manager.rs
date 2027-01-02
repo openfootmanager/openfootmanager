@@ -2536,6 +2536,28 @@ mod tests {
         assert_eq!(list_with_checks(&mut restarted, 0), entry);
     }
 
+    /// Given a lost index and a career whose manager can't be found in its file
+    /// When the list is rebuilt, and the file holds him again after a restart
+    /// Then the rebuilt list has no names, and the next visit reads them.
+    #[test]
+    fn a_rebuild_leaves_names_it_can_not_read_for_later() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut writer = SaveManager::init(dir.path()).unwrap();
+        let id = writer.create_save(&listed_career(), "Career A").unwrap();
+        let file = writer.save_db_path(&id).unwrap();
+        let change = |sql: &str| Connection::open(&file).unwrap().execute(sql, []).unwrap();
+        change("UPDATE game_meta SET manager_id = '-' || manager_id");
+        fs::remove_file(dir.path().join("save_index.json")).unwrap();
+        let mut saves = SaveManager::init(dir.path()).unwrap();
+        let rebuilt = saves.load_saves().unwrap();
+        assert_eq!(rebuilt.len(), 1);
+        assert!(rebuilt[0].team_name.is_empty());
+
+        change("UPDATE game_meta SET manager_id = substr(manager_id, 2)");
+        let mut restarted = SaveManager::init(dir.path()).unwrap();
+        assert_eq!(list_with_checks(&mut restarted, 1).team_name, "Alpha FC");
+    }
+
     fn clubless_career() -> Game {
         let mut game = listed_career();
         game.manager.fire("2026-07-01");
