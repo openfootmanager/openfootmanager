@@ -89,18 +89,10 @@ fn resolve_midfield<R: Rng>(
     let attacker = snap_player(ctx, att_side, Position::Midfielder, rng);
     let defender = snap_player(ctx, def_side, Position::Midfielder, rng);
 
-    let att_rating = (attacker.dribbling as f64
-        + attacker.passing as f64
-        + attacker.vision as f64
-        + attacker.teamwork as f64)
-        / 4.0
-        * trait_bonus(&attacker, TraitContext::Midfield);
-    let def_rating = (defender.tackling as f64
-        + defender.positioning as f64
-        + defender.decisions as f64
-        + defender.teamwork as f64)
-        / 4.0
-        * trait_bonus(&defender, TraitContext::Tackling);
+    let att_rating =
+        attacker.midfield_duel_on_the_ball() * trait_bonus(&attacker, TraitContext::Midfield);
+    let def_rating =
+        defender.midfield_duel_off_the_ball() * trait_bonus(&defender, TraitContext::Tackling);
 
     let att_mod = play_style_modifier(
         ctx.team(att_side).play_style,
@@ -173,18 +165,10 @@ fn resolve_attacking_third<R: Rng>(
     let attacker = snap_player(ctx, att_side, Position::Forward, rng);
     let defender = snap_player(ctx, def_side, Position::Defender, rng);
 
-    let att_rating = (attacker.dribbling as f64
-        + attacker.pace as f64
-        + attacker.agility as f64
-        + attacker.composure as f64)
-        / 4.0
-        * trait_bonus(&attacker, TraitContext::Dribbling);
-    let def_rating = (defender.defending as f64
-        + defender.tackling as f64
-        + defender.positioning as f64
-        + defender.aerial as f64)
-        / 4.0
-        * trait_bonus(&defender, TraitContext::Tackling);
+    let att_rating =
+        attacker.final_third_duel_on_the_ball() * trait_bonus(&attacker, TraitContext::Dribbling);
+    let def_rating =
+        defender.final_third_duel_off_the_ball() * trait_bonus(&defender, TraitContext::Tackling);
 
     let att_mod = play_style_modifier(ctx.team(att_side).play_style, PlayStylePhase::Attack, true)
         * role_modifier(Position::Forward, attacker.role, PlayStylePhase::Attack);

@@ -187,13 +187,17 @@ A player's overall rating (OVR) is the mean of the 11 core outfield attributes (
 
 ### Effective Rating
 
+A duel in midfield or in the attacking third reads four skills of each player (`PlayerSnap` in `shared.rs`). What they are worth is their mean to the fourth power, and the player with the ball wins with chance `a / (a + d)`. So a difference in skill counts for more than it says: with everything else equal, an 80 beats a 70 in 63% of duels and a 75 beats a 70 in 57%. Both engines share the rule (`shared::duel_strength`).
+
+MEASURED_HERE
+
 In the live engine a player brings his attributes to a duel scaled by his **condition** (0–100, `shared::condition_factor`), his familiarity with his line and his morale (`shared::rating_factor`):
 
 ```
-skill × (0.6 + 0.4 × condition / 100) × familiarity × morale
+strength × (0.6 + 0.4 × condition / 100) × familiarity × morale
 ```
 
-A tired player (condition 50) plays at 80% of his skill. The morale factor is a few percent either way and never leaves `MORALE_FACTOR_RANGE` (0.9 to 1.1). The instant engine has one condition for the whole side, and only its shots read it.
+In a duel the strength is the fourth power above, and elsewhere it is the skill itself. These factors, the traits, the play style and the home ground multiply the strength and are not raised to the fourth power. A tired player (condition 50) plays at 80% of his strength. The morale factor is a few percent either way and never leaves `MORALE_FACTOR_RANGE` (0.9 to 1.1). The instant engine has one condition for the whole side, and only its shots read it.
 
 ---
 

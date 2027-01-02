@@ -135,6 +135,31 @@ impl<'a> PlayerSnap<'a> {
         self.traits.iter().any(|t| t == name)
     }
 
+    /// His strength with the ball in a midfield duel ([`duel_strength`]).
+    pub(crate) fn midfield_duel_on_the_ball(&self) -> f64 {
+        duel_strength([self.dribbling, self.passing, self.vision, self.teamwork])
+    }
+
+    /// His strength against the man with the ball in a midfield duel.
+    pub(crate) fn midfield_duel_off_the_ball(&self) -> f64 {
+        duel_strength([
+            self.tackling,
+            self.positioning,
+            self.decisions,
+            self.teamwork,
+        ])
+    }
+
+    /// His strength with the ball in a duel in the attacking third.
+    pub(crate) fn final_third_duel_on_the_ball(&self) -> f64 {
+        duel_strength([self.dribbling, self.pace, self.agility, self.composure])
+    }
+
+    /// His strength against the man with the ball in a duel in the attacking third.
+    pub(crate) fn final_third_duel_off_the_ball(&self) -> f64 {
+        duel_strength([self.defending, self.tackling, self.positioning, self.aerial])
+    }
+
     pub(crate) fn penalty_skill(&self) -> f64 {
         (f64::from(self.shooting) + f64::from(self.composure)) / 2.0
     }
@@ -143,6 +168,18 @@ impl<'a> PlayerSnap<'a> {
         let keeper_skill = (f64::from(keeper.positioning) + f64::from(keeper.decisions)) / 2.0;
         (0.75 + (self.penalty_skill() - keeper_skill) / 300.0).clamp(0.55, 0.92)
     }
+}
+
+/// What a player's four skills for a duel are worth in it: their mean to the fourth power.
+///
+/// A duel is won with chance `a / (a + d)`, so only the ratio of the two strengths counts. With the
+/// plain mean an 80 beat a 70 in 53% of duels, and a strong club took too few points from a weak one
+/// (#1525). With the fourth power he wins 63%. Condition, familiarity, mood, traits, tactics and the
+/// home ground multiply this strength afterwards, so they weigh what they always did.
+fn duel_strength(skills: [u8; 4]) -> f64 {
+    let mean = skills.map(f64::from).iter().sum::<f64>() / 4.0;
+    let squared = mean * mean;
+    squared * squared
 }
 
 /// Only a stand-in needs naming on a save. Keeping the usual event unchanged
