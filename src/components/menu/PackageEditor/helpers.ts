@@ -40,7 +40,7 @@ export function choicesIncludingWritten(
 /** The label for a value, or what the package says when it has none. A name every object inherits,
  * such as `constructor`, is no label. */
 export function labelOrWritten(labels: Record<string, string>, written: string): string {
-  return Object.prototype.hasOwnProperty.call(labels, written) ? labels[written] : written;
+  return Object.keys(labels).includes(written) ? labels[written] : written;
 }
 
 // Position badge colours live in src/lib/positionColors.ts, shared with the
