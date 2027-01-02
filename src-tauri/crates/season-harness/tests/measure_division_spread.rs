@@ -26,9 +26,9 @@
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use domain::league::{FixtureCompetition, FixtureStatus, League};
+use domain::league::{FixtureCompetition, FixtureStatus, League, standings_in_order};
 use ofm_core::club_rating::{Availability, club_ovr};
-use ofm_core::end_of_season::{EndOfSeasonSummary, is_league_complete};
+use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::finances::wage_bills_by_club;
 use ofm_core::game::Game;
 use ofm_core::schedule::generate_league;
@@ -37,6 +37,7 @@ use season_harness::distribution::distribution_report;
 use season_harness::divisions::divisions;
 use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
 use season_harness::economy::squad_sizes;
+use season_harness::played::{Edition, editions};
 use season_harness::reputation::reputation_report;
 use season_harness::worlds::{Scope, WorldSpec};
 
@@ -86,13 +87,28 @@ fn rating(game: &Game, club: &str) -> String {
 /// Whether the whole of `league`'s season lies between `rated_on`, the day the clubs were last
 /// rated, and now. The seasons measured are England's, and another league can be in the middle of
 /// its own when one ends, or have begun before the ratings it would be held against.
-fn was_played_since(league: &League, rated_on: &str) -> bool {
-    is_league_complete(league)
+fn was_played_since(league: Edition<'_>, rated_on: &str) -> bool {
+    league.is_finished_league()
         && league
             .fixtures
             .iter()
             .filter(|fixture| fixture.counts_for_league_standings())
             .all(|fixture| fixture.date.as_str() >= rated_on)
+}
+
+fn tables_since<'a>(
+    game: &'a Game,
+    rated_on: &'a str,
+) -> impl Iterator<Item = (Edition<'a>, String, u32)> {
+    let divisions = divisions(game);
+    editions(game)
+        .filter(move |league| was_played_since(*league, rated_on))
+        .filter_map(move |league| {
+            let division = divisions
+                .iter()
+                .find(|division| division.league.id == league.id)?;
+            Some((league, division.nation.clone(), division.tier))
+        })
 }
 
 /// One world's rows, `season` being the one about to start.
@@ -156,11 +172,8 @@ impl SpreadRows {
     }
 
     fn print_tables(&self, game: &Game, season: u32) {
-        for division in divisions(game) {
-            if !was_played_since(division.league, &self.rated_on) {
-                continue;
-            }
-            for (index, entry) in division.league.sorted_standings().iter().enumerate() {
+        for (league, nation, tier) in tables_since(game, &self.rated_on) {
+            for (index, entry) in standings_in_order(league.standings).into_iter().enumerate() {
                 let ovr = self
                     .opened_with
                     .get(&entry.team_id)
@@ -169,8 +182,8 @@ impl SpreadRows {
                     "DIVISION_SEASON world={} seed={} season={season} nation={} tier={} club={} ovr={ovr} points={} games={} position={}",
                     self.world,
                     self.seed,
-                    division.nation,
-                    division.tier,
+                    nation,
+                    tier,
                     entry.team_id,
                     entry.points,
                     entry.played,
@@ -253,7 +266,7 @@ const OPENING_DAY: &str = "2033-07-01";
 /// Then it counts.
 #[test]
 fn a_season_played_since_the_ratings_counts() {
-    assert!(was_played_since(&finished_league(), OPENING_DAY));
+    assert!(was_played_since((&finished_league()).into(), OPENING_DAY));
 }
 
 /// Given a league with one match still to play,
@@ -264,7 +277,7 @@ fn a_season_still_being_played_does_not_count() {
     let mut league = finished_league();
     league.fixtures[0].status = FixtureStatus::Scheduled;
 
-    assert!(!was_played_since(&league, OPENING_DAY));
+    assert!(!was_played_since((&league).into(), OPENING_DAY));
 }
 
 /// Given a finished league whose first match was played the day before its clubs were rated,
@@ -275,7 +288,7 @@ fn a_season_begun_before_the_ratings_does_not_count() {
     let mut league = finished_league();
     league.fixtures[0].date = "2033-06-30".to_string();
 
-    assert!(!was_played_since(&league, OPENING_DAY));
+    assert!(!was_played_since((&league).into(), OPENING_DAY));
 }
 
 /// Given a finished league with a friendly on its list from before the ratings,
@@ -289,5 +302,43 @@ fn a_friendly_before_the_ratings_does_not_stop_a_season_counting() {
     friendly.date = "2033-06-30".to_string();
     league.fixtures.push(friendly);
 
-    assert!(was_played_since(&league, OPENING_DAY));
+    assert!(was_played_since((&league).into(), OPENING_DAY));
+}
+
+#[cfg(test)]
+mod support;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use domain::team::Team;
+
+    /// Given a league archived before the user's rollover
+    /// When the opening ratings are renewed after the final match
+    /// Then the finished table belongs to the first set of ratings alone.
+    #[test]
+    fn an_archived_table_counts_only_for_the_ratings_it_opened_with() {
+        let mut game = support::renewed_league();
+        game.competitions[0].country_id = Some("PT".into());
+        game.teams = ["alpha", "beta"]
+            .map(|club| {
+                Team::new(
+                    club.into(),
+                    club.into(),
+                    club.into(),
+                    "PT".into(),
+                    "Town".into(),
+                    "Ground".into(),
+                    1000,
+                )
+            })
+            .into();
+        let seasons: Vec<_> = tables_since(&game, "2026-09-01")
+            .map(|(edition, nation, tier)| {
+                (edition.season, nation, tier, edition.standings[0].points)
+            })
+            .collect();
+        assert_eq!(seasons, [(2026, "PT".to_string(), 1, 4)]);
+        assert_eq!(tables_since(&game, "2026-09-03").count(), 0);
+    }
 }
