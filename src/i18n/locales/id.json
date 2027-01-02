@@ -10,7 +10,7 @@
     "exitGame": "Keluar Permainan",
     "noSaves": "Tidak ada permainan tersimpan.",
     "loadingSaves": "Memuat simpanan...",
-    "saveProgress": "Hari ke-{{days}}",
+    "saveProgress": "{{days}} hari berlalu",
     "deleteConfirm": "Hapus <strong>{{name}}</strong>?",
     "deleteKeptToo": "Salinannya dari sebelum pembaruan juga dihapus ({{size}}).",
     "deleteKeptTooUnknown": "Jika ada salinannya dari sebelum pembaruan, salinan itu juga dihapus.",

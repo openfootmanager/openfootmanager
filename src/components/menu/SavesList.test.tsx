@@ -327,17 +327,45 @@ describe("SavesList", () => {
   });
 
   /**
-   * Given a save that reports its in-game date and how many days have passed
-   * When the Load Game list renders it
-   * Then the in-game date and the day count are shown, distinct from the wall-clock last-played stamp.
+   * Given a save whose career started on 1 July and has reached 15 August
+   * When the Load Game list renders it in English
+   * Then it shows that day, day first, and the 45 days that have passed
    */
   it("shows a save's in-game date and days elapsed", () => {
     renderList([save({ game_date: "2026-08-15T00:00:00Z", days_elapsed: 45 })]);
 
-    // en renders as en-GB (day-month-year), so the date reads "15 August 2026".
-    // days_elapsed is 0-based, so 45 days elapsed is the 46th day of the career.
     expect(screen.getByText("15 August 2026")).toBeInTheDocument();
-    expect(screen.getByText("Day 46")).toBeInTheDocument();
+    expect(screen.getByText("Day 45")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a career saved on its opening day, so no day has passed
+   * When the Load Game list renders it
+   * Then it says so, and does not hide the row for a zero
+   */
+  it("shows a career on its opening day as day 0", () => {
+    renderList([save({ game_date: "2026-07-01T00:00:00+00:00", days_elapsed: 0 })]);
+
+    expect(screen.getByText("1 July 2026")).toBeInTheDocument();
+    expect(screen.getByText("Day 0")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a career on its opening day, and a language whose short form for a day is an ordinal
+   * When the Load Game list renders it in that language
+   * Then it counts the days that have passed: there is no "zeroth day" of a career
+   */
+  it.each([
+    ["cs", "Uplynulo dní: 0"],
+    ["tr", "0 gün geçti"],
+    ["id", "0 hari berlalu"],
+    ["zh-CN", "已过0天"],
+  ])("counts the days that have passed in %s", async (language, text) => {
+    await i18n.changeLanguage(language);
+
+    renderList([save({ game_date: "2026-07-01T00:00:00+00:00", days_elapsed: 0 })]);
+
+    expect(screen.getByText(text)).toBeInTheDocument();
   });
 
   /**
@@ -348,8 +376,7 @@ describe("SavesList", () => {
   it("hides the in-game time row when a save has no game date", () => {
     renderList([save({ game_date: null, days_elapsed: null })]);
 
-    // Any day label is absent, so a regression that rendered the row with a
-    // zero fallback ("Day 1") would fail here rather than slip past "Day 45".
+    // Any day label: a row that fell back to zero would read "Day 0".
     expect(screen.queryByText(/Day \d/)).not.toBeInTheDocument();
     expect(screen.queryByText(/15 August 2026/)).not.toBeInTheDocument();
   });

@@ -28,13 +28,8 @@ pub struct SaveList {
 /// dash when the save's database could not be read for progress.
 fn in_game_cell(save: &SaveSummary) -> String {
     match (&save.game_date, save.days_elapsed) {
-        // Day 1 on the opening day: days_elapsed is 0-based, so add one.
         (Some(date), Some(days)) => {
-            format!(
-                "{} (day {})",
-                date.get(..10).unwrap_or(date.as_str()),
-                days + 1
-            )
+            format!("{} (day {days})", date.get(..10).unwrap_or(date.as_str()))
         }
         _ => "\u{2014}".to_string(),
     }
@@ -268,7 +263,7 @@ mod tests {
 
     /// Given a save whose database could be read, so it has an in-game date and day count
     /// When the save list is rendered as text
-    /// Then the In-Game column shows the calendar date and the day of the career (1-based).
+    /// Then the In-Game column shows the calendar date and the days since the career started.
     #[test]
     fn the_in_game_column_shows_the_date_and_day_for_a_readable_save() {
         let list = SaveList {
@@ -284,8 +279,7 @@ mod tests {
         let text = list.to_string();
 
         assert!(text.contains("In-Game"), "{text}");
-        // 45 days elapsed is the 46th day of the career.
-        assert!(text.contains("2026-08-15 (day 46)"), "{text}");
+        assert!(text.contains("2026-08-15 (day 45)"), "{text}");
     }
 
     /// Given a save whose database could not be read, so it has no in-game progress
