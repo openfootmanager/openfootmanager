@@ -298,6 +298,13 @@ fn stage<T: Serialize>(file: Pending<T>, format: FileFormat) -> Result<(), Stage
         std::fs::remove_file(&staged).map_err(blocked)?;
     }
     let out = std::fs::File::create_new(&staged).map_err(blocked)?;
+    // The staging file replaces the target, so it takes over who may read and write it. Elsewhere
+    // the only such setting is read-only, and a read-only staging file could not be cleaned up.
+    #[cfg(unix)]
+    if let Ok(target) = std::fs::metadata(&file.path) {
+        out.set_permissions(target.permissions())
+            .map_err(|e| created(e.to_string()))?;
+    }
     let mut out = std::io::BufWriter::new(out);
     match format {
         FileFormat::Yaml => {
@@ -1213,6 +1220,33 @@ mod tests {
             assert_eq!(left, Vec::<&str>::new());
             assert_eq!(files.map(Result::unwrap), ["a", "b"]);
         }
+    }
+
+    /// Given a clubs file the author shares with a group
+    /// When the package is saved with a club renamed
+    /// Then the file changes and the group may still write it.
+    #[cfg(unix)]
+    #[test]
+    fn a_save_keeps_who_may_write_a_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = package_dir(&[
+            ("package.json", MANIFEST),
+            ("teams/teams.json", &team_file(&["fc-a"])),
+        ]);
+        let teams = dir.join("teams/teams.json");
+        std::fs::set_permissions(&teams, std::fs::Permissions::from_mode(0o664)).unwrap();
+        let package = edited(&dir, |package| {
+            package.teams.as_mut().expect("teams sent")[0].name = "Renamed".to_string();
+        });
+
+        let result = save_package_files(&dir, &package);
+        let saved = std::fs::read_to_string(&teams);
+        let mode = std::fs::metadata(&teams).map(|file| file.permissions().mode() & 0o777);
+        std::fs::remove_dir_all(&dir).ok();
+
+        assert!(result.is_ok(), "the save succeeds");
+        assert!(saved.unwrap().contains("Renamed"));
+        assert_eq!(mode.unwrap(), 0o664);
     }
 
     /// Given a package holding a link to a file outside it, where the clubs file is staged
