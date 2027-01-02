@@ -3179,7 +3179,7 @@
         "unknownCompetition": "\"{{field}}\" fa riferimento a una competizione sconosciuta \"{{id}}\".",
         "unknownRegion": "\"{{field}}\" fa riferimento a una regione sconosciuta \"{{id}}\".",
         "tooManyLeagueLegs": "Il campionato «{{name}}» non può finire entro un anno: {{clubs}} club, una giornata a settimana, volte in cui ogni coppia si affronta: {{legs}}. Il massimo possibile è {{maxLegs}}.",
-        "tooManyLeagueClubs": "Il campionato «{{name}}» non può finire entro un anno con {{clubs}} club, nemmeno a girone unico. Il numero massimo di club è {{maxClubs}}.",
+        "tooManyLeagueClubs": "Il campionato «{{name}}» non può finire entro un anno con {{clubs}} club, neanche se ogni coppia si affronta una sola volta. Il numero massimo di club è {{maxClubs}}.",
         "reversedRange": "La squadra \"{{team}}\" ha un {{field}} invertito (min > max).",
         "outOfRange": "La squadra \"{{team}}\" ha valori {{field}} fuori intervallo (reputazione 0–1000, finanze ≥ 0).",
         "potentialOutOfRange": "\"{{entity}}\" ha un potenziale di {{potential}}. Il potenziale deve essere compreso tra 1 e 99.",

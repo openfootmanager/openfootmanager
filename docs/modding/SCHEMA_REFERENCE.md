@@ -586,7 +586,7 @@ A `LeagueTable` must finish before its next season starts. It plays one round a 
 | 27 | 1 |
 | 54 | 1 |
 
-More than 54 clubs do not fit in one league table, whatever its `legs`.
+At one round a week, more than 54 clubs do not fit in one league table, whatever its `legs`.
 
 ### `participants`
 

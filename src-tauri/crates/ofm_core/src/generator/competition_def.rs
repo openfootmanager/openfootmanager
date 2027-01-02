@@ -834,8 +834,10 @@ pub(super) fn definition_findings(
 ) -> (Vec<DefinitionError>, Vec<DefinitionError>) {
     let mut errors = validate_entries(file, &WorldValidationContext::from_field(field));
     let mut warnings = Vec::new();
+    // A league too long for a year still has its clubs, so the checks that need them go on.
     let participants = errors
-        .is_empty()
+        .iter()
+        .all(is_too_long)
         .then(|| resolve_definition_participants(file, field, basis));
     let divisions = receiving_tables(file, participants.as_ref());
     detect_duplicate_tier_priorities(file, &divisions, is_patch, &mut errors);
