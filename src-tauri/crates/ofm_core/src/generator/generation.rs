@@ -17,6 +17,7 @@ use rand::{Rng, RngExt};
 use super::authored_player::{is_valid_date_of_birth, opening_day, resolve_authored_contract};
 use super::definitions::NamesDefinition;
 use crate::contracts::{contract_end_after, iso};
+use crate::player_identity::{apply_authored_foot, foot_from_id};
 use crate::player_rating::{
     generate_potential, move_attributes_to, natural_ovr, ovr_from_attributes,
     refresh_player_derived, roll_growth_headroom,
@@ -157,6 +158,9 @@ pub(super) fn generate_random_player_from_def(
     );
 
     player.jersey_number = jersey_number_for_slot(index);
+    if is_gk {
+        player.footedness = foot_from_id(&player.id);
+    }
 
     player
 }
@@ -182,6 +186,7 @@ pub(super) fn put_keeper_in_his_prime(
         &mut rng,
     );
     prime.id = std::mem::take(&mut keeper.id);
+    prime.footedness = keeper.footedness;
     prime.match_name = std::mem::take(&mut keeper.match_name);
     prime.full_name = std::mem::take(&mut keeper.full_name);
     prime.condition = keeper.condition;
@@ -232,14 +237,16 @@ fn resolve_birth(
 pub(super) const DEFAULT_AUTHORED_OVERALL: u8 = 65;
 
 fn apply_authored_profile(player: &mut Player, def: &super::package::PlayerDef) {
+    if !def.alternate_positions.is_empty() {
+        player.alternate_positions = def.alternate_positions.clone();
+    }
     if let Some(foot) = &def.footedness {
-        player.footedness = super::listed_values::read_footedness(foot);
+        apply_authored_foot(player, super::listed_values::read_footedness(foot));
+    } else if player.position == Position::Goalkeeper {
+        player.footedness = foot_from_id(&player.id);
     }
     if let Some(weak_foot) = def.weak_foot {
         player.weak_foot = weak_foot;
-    }
-    if !def.alternate_positions.is_empty() {
-        player.alternate_positions = def.alternate_positions.clone();
     }
     // A club the package does not define has no id, so the domain's empty-string
     // convention for "no team" stands in; the name is what the profile shows.
@@ -337,18 +344,12 @@ pub(super) fn generate_player_from_def(
     player.stage_contract_end(authored_contract.end.or(rolled_end).map(iso));
     player.condition = def.condition.unwrap_or_else(|| rng.random_range(75..100));
     player.morale = def.morale.unwrap_or_else(|| rng.random_range(40..76));
-    apply_authored_profile(&mut player, def);
-
-    let temp_ovr = {
-        use crate::player_rating::natural_ovr;
-        natural_ovr(&player).round() as u8
-    };
-    // An authored ceiling is the author's to set; only roll one when they did
-    // not. `refresh_player_derived` then leaves a non-zero potential alone,
-    // floored at current ovr — so nothing further is needed to make it stick.
+    // The potential roll uses the original position even when a written foot
+    // lets us settle a more specific position before the career opens.
     player.potential = def
         .potential
-        .unwrap_or_else(|| generate_potential(temp_ovr, age, rng));
+        .unwrap_or_else(|| generate_potential(natural_ovr(&player).round() as u8, age, rng));
+    apply_authored_profile(&mut player, def);
     refresh_player_derived(
         &mut player,
         domain::age::season_midpoint(current_year as i32),
@@ -530,6 +531,32 @@ mod tests {
             "{:?}",
             player.date_of_birth
         );
+    }
+
+    /// Given the same young defender and seed, When only his preferred foot is written,
+    /// Then the position, ratings and next draw match the usual career upgrade.
+    #[test]
+    fn writing_a_foot_leaves_the_position_ratings_and_next_draw_alone() {
+        let mut attributes = crate::test_support::uniform_attributes(60);
+        attributes.pace = 85;
+        attributes.stamina = 85;
+        let mut def = serde_json::json!({
+            "id": "back-0", "name": "Player A", "nationality": "ENG",
+            "position": "Defender", "age": 17, "attributes": attributes
+        });
+        let mut baseline = crate::seed::rng_from_u64(1924);
+        let mut rng = crate::seed::rng_from_u64(1924);
+        let mut ordinary = generate_from_json_drawing_from(def.clone(), 2027, &mut baseline);
+        let group_rating = ordinary.ovr;
+        crate::player_identity::upgrade_player_identity(&mut ordinary, None);
+        assert_ne!(ordinary.ovr, group_rating);
+        def["footedness"] = serde_json::json!("Both");
+        let written = generate_from_json_drawing_from(def, 2027, &mut rng);
+        assert_eq!(written.natural_position, ordinary.natural_position);
+        assert_eq!(written.alternate_positions, ordinary.alternate_positions);
+        assert_eq!(written.ovr, ordinary.ovr);
+        assert_eq!(written.potential, ordinary.potential);
+        assert_eq!(rng.next_u64(), baseline.next_u64());
     }
 
     /// An authored ceiling is the author's to set.

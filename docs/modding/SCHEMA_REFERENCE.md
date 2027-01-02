@@ -213,7 +213,7 @@ retires when he is old. There is nothing to set for this.
 | `club` | string | no | `""` | Team `id` this player starts at. Must match an existing team. |
 | `nationality` | string | no | `""` | Country `id` (ISO alpha-2 or football code). Example: `"ENG"`, `"ES"`. |
 | `position` | string | no | `"Goalkeeper"` | Player position. See [Position Values](#position-values). |
-| `footedness` | string or null | no | `"Right"` | Preferred foot. One of: `"Left"`, `"Right"`, `"Both"`. Any other value is read as `"Right"` with an [`unknownValue` warning](CLI_REFERENCE.md#ofm-cli-validate-path). |
+| `footedness` | string or null | no | Depends on position | Preferred foot, for any position. One of: `"Left"`, `"Right"`, `"Both"`. Any other value is read as `"Right"` with an [`unknownValue` warning](CLI_REFERENCE.md#ofm-cli-validate-path). See [Identity fields](#identity-fields) for a player without one. |
 | `dateOfBirth` | string or null | no | `null` | ISO 8601 date: `"YYYY-MM-DD"`. Example: `"1990-05-15"`. |
 | `age` | integer or null | no | `null` | Player age at world generation start. Used if `dateOfBirth` is absent. |
 | `youth` | boolean | no | `false` | If `true`, the player joins the club's youth/academy squad instead of the first team. |
@@ -283,13 +283,15 @@ he never asks for less than 75% of the wage he is on when he renews.
 
 ### Identity fields
 
-`weakFoot` and `alternatePositions` are only kept for a player with a **specific** `position`.
-`Goalkeeper`, `Defender`, `Midfielder` and `Forward` are general groups, and the game re-works a
-general-group player's weak foot and alternate positions from their attributes when a career opens
-(and for a goalkeeper, who has no more specific form, on every load), which would overwrite what you
-wrote. Package validation reports this rather than letting the values be silently discarded; choose
-a specific position such as `CentralMidfielder` or `Striker`. `alternatePositions` must also be specific, must not repeat the player's own position,
-and must not list a position twice.
+The player keeps the `footedness` you write, even if the game picks a more specific position.
+For example, a `Defender` with `"footedness": "Right"` can become a right-footed left-back.
+If you leave it out, the game uses the keeper's id for a `Goalkeeper`, the player's side or id
+for a `Defender`, `Midfielder` or `Forward`, and `"Right"` for a specific outfield position.
+
+To set `weakFoot` or `alternatePositions`, choose a **specific outfield position** such as
+`CentralMidfielder` or `Striker`. A written `weakFoot` takes priority. If you write `"Both"`
+and leave out `weakFoot`, the player gets 5. Each alternate must be a different specific
+outfield position and may appear only once.
 
 ### `careerHistory` — career history
 

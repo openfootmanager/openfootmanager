@@ -88,7 +88,7 @@ pub struct PlayerDef {
     /// Optional path to a profile photo, relative to the package root.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub photo: Option<String>,
-    /// Preferred foot ("Left", "Right", "Both"). Defaults to "Right" if omitted.
+    /// Preferred foot ("Left", "Right", "Both"). Without one, the game picks a foot for a general position.
     #[serde(default)]
     pub footedness: Option<String>,
     /// If true, the player belongs to the club's youth / academy squad rather than the first team.
@@ -119,8 +119,7 @@ pub struct PlayerDef {
     /// when omitted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<u64>,
-    /// Weak-foot skill, 1 to 5. Only kept for a player with a specific `position`:
-    /// a general group (`Midfielder`, `Forward`, …) has it re-inferred when a career opens.
+    /// Weak-foot skill, 1 to 5. General positions get a rating from the game.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weak_foot: Option<u8>,
     /// Other positions the player can cover. Same restriction as `weakFoot`.

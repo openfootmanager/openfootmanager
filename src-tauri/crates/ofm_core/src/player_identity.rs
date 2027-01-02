@@ -3,8 +3,15 @@ use crate::player_rating::{natural_ovr, refresh_player_derived, team_slots};
 use domain::player::{Footedness, Player, Position, default_weak_foot};
 use std::collections::HashMap;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum IdentitySource {
+    World,
+    Save,
+    BeforeFeet,
+}
+
 pub fn upgrade_game_player_identities(game: &mut Game) -> bool {
-    upgrade_game_identities(game, false)
+    upgrade_game_identities(game, IdentitySource::World)
 }
 
 /// Rates every player who has no rating yet (a save from before ratings existed, a world file that
@@ -22,7 +29,8 @@ pub fn rate_unrated_players(game: &mut Game) -> usize {
 
 /// Backfills weak foot for saves created before the field existed.
 pub fn backfill_game_player_weak_feet(game: &mut Game) -> bool {
-    let mut changed = upgrade_game_player_identities(game);
+    // The migration filled both columns with defaults, even for two-footed keepers.
+    let mut changed = upgrade_game_identities(game, IdentitySource::BeforeFeet);
     for player in &mut game.players {
         let weak_foot = infer_weak_foot(player, &player.alternate_positions, player.footedness);
         if player.weak_foot != weak_foot {
@@ -35,27 +43,17 @@ pub fn backfill_game_player_weak_feet(game: &mut Game) -> bool {
 
 /// A saved weak foot is authoritative, even when other identity fields need upgrading.
 pub fn upgrade_loaded_player_identities(game: &mut Game) -> bool {
-    upgrade_game_identities(game, true)
+    upgrade_game_identities(game, IdentitySource::Save)
 }
 
-fn upgrade_game_identities(game: &mut Game, preserve_weak_foot: bool) -> bool {
+fn upgrade_game_identities(game: &mut Game, source: IdentitySource) -> bool {
     let slot_map = build_assigned_slot_map(game);
     let mut changed = false;
 
     let on = game.clock.today();
 
     for player in &mut game.players {
-        // Zero marks a field absent from an old save, not a playable weak-foot rating.
-        let missing_weak_foot = preserve_weak_foot && player.weak_foot == 0;
-        if missing_weak_foot {
-            player.weak_foot = default_weak_foot();
-            changed = true;
-        }
-        if upgrade_identity(
-            player,
-            slot_map.get(&player.id),
-            preserve_weak_foot && !missing_weak_foot,
-        ) {
+        if upgrade_identity(player, slot_map.get(&player.id), source) {
             changed = true;
             // The upgrade re-rated him, and the wonderkid tag is a function of his rating.
             crate::player_rating::reconcile_wonderkid_trait(player, on);
@@ -66,22 +64,48 @@ fn upgrade_game_identities(game: &mut Game, preserve_weak_foot: bool) -> bool {
 }
 
 pub fn upgrade_player_identity(player: &mut Player, assigned_slot: Option<&Position>) -> bool {
-    upgrade_identity(player, assigned_slot, false)
+    upgrade_identity(player, assigned_slot, IdentitySource::World)
+}
+
+/// A package has no starting eleven. Settle the position while an explicit Right
+/// can still be told apart from the default, before the career sees the player.
+pub(crate) fn apply_authored_foot(player: &mut Player, foot: Footedness) {
+    if needs_identity_upgrade(player) {
+        (player.natural_position, player.alternate_positions) = infer_positions(player, None);
+    }
+    player.footedness = foot;
+    player.weak_foot = infer_weak_foot(player, &player.alternate_positions, foot);
+}
+
+fn infer_positions(player: &Player, assigned_slot: Option<&Position>) -> (Position, Vec<Position>) {
+    let natural = infer_natural_position(player, assigned_slot);
+    let alternates = infer_alternate_positions(player, &natural, assigned_slot);
+    (natural, alternates)
 }
 
 fn upgrade_identity(
     player: &mut Player,
     assigned_slot: Option<&Position>,
-    preserve_weak_foot: bool,
+    source: IdentitySource,
 ) -> bool {
     if !needs_identity_upgrade(player) {
+        if player.weak_foot == 0 {
+            player.weak_foot = default_weak_foot();
+            return true;
+        }
         return false;
     }
 
-    let natural_position = infer_natural_position(player, assigned_slot);
-    let alternate_positions = infer_alternate_positions(player, &natural_position, assigned_slot);
-    let footedness = infer_footedness(player, &natural_position, assigned_slot);
-    let weak_foot = if preserve_weak_foot {
+    let (natural_position, alternate_positions) = infer_positions(player, assigned_slot);
+    // Zero marks missing feet in old JSON. SQLite added the columns with playable defaults.
+    let missing_feet = source == IdentitySource::BeforeFeet || player.weak_foot == 0;
+    // A legacy outfielder can load with a keeper's natural position.
+    let footedness = if !missing_feet && player.position == Position::Goalkeeper {
+        player.footedness
+    } else {
+        infer_footedness(player, &natural_position, assigned_slot)
+    };
+    let weak_foot = if source == IdentitySource::Save && !missing_feet {
         player.weak_foot
     } else {
         infer_weak_foot(player, &alternate_positions, footedness)
@@ -360,7 +384,11 @@ fn infer_footedness(
         return side_foot;
     }
 
-    let hash = stable_hash(&player.id);
+    foot_from_id(&player.id)
+}
+
+pub(crate) fn foot_from_id(id: &str) -> Footedness {
+    let hash = stable_hash(id);
     if hash.is_multiple_of(20) {
         Footedness::Both
     } else if hash.is_multiple_of(5) {
