@@ -4,6 +4,7 @@ import { CheckCircle2, Info, XCircle, Globe, ImagePlus, X } from "lucide-react";
 import { InlineHelp, LabeledInput, LabeledSelect, labelClass, inputClass } from "./primitives";
 import { useAssetPicker } from "./useAssetPicker";
 import { COMPETITION_SCOPES, PACKAGE_TYPES, labelOrWritten, mergeFallbackLeague } from "./helpers";
+import { FALLBACK_LEAGUE_LEGS } from "../../../store/generated/PackageRules";
 import type { CompetitionScope, FallbackLeagueConfig, WorldMetaDef } from "./types";
 
 // Sentinel for "leave it to the engine" in the optional fallback-league selects.
@@ -161,10 +162,13 @@ export function MetadataForm({
     International: t("teamSelect.scopes.International"),
   };
 
+  const legsLabels: Record<(typeof FALLBACK_LEAGUE_LEGS)[number], string> = {
+    1: t("worldEditor.legsSingle"),
+    2: t("worldEditor.legsDouble"),
+  };
   const fallbackLegsLabels: Record<string, string> = {
     [ENGINE_DEFAULT]: t("worldEditor.fallbackLeagueDefault"),
-    "1": t("worldEditor.legsSingle"),
-    "2": t("worldEditor.legsDouble"),
+    ...legsLabels,
   };
 
   return (
@@ -307,7 +311,7 @@ export function MetadataForm({
           <LabeledSelect
             label={t("worldEditor.fallbackLeagueLegs")}
             value={fallbackLeague.legs ? String(fallbackLeague.legs) : ENGINE_DEFAULT}
-            options={[ENGINE_DEFAULT, "1", "2"]}
+            options={[ENGINE_DEFAULT, ...FALLBACK_LEAGUE_LEGS.map(String)]}
             optionLabels={fallbackLegsLabels}
             onChange={(v) => setFallbackLeague({ legs: v === ENGINE_DEFAULT ? null : Number(v) })}
           />

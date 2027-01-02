@@ -12,6 +12,18 @@ pub enum CompetitionType {
     FriendlyCup,
 }
 
+impl CompetitionType {
+    /// Every competition type. A new variant breaks the exhaustive match in this list's test until it is in both.
+    pub const ALL: [CompetitionType; 6] = [
+        CompetitionType::League,
+        CompetitionType::Cup,
+        CompetitionType::ContinentalClub,
+        CompetitionType::InternationalClub,
+        CompetitionType::InternationalNation,
+        CompetitionType::FriendlyCup,
+    ];
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, TS)]
 pub enum CompetitionScope {
     #[default]
@@ -21,12 +33,31 @@ pub enum CompetitionScope {
     International,
 }
 
+impl CompetitionScope {
+    /// Every competition scope. A new variant breaks the exhaustive match in this list's test until it is in both.
+    pub const ALL: [CompetitionScope; 4] = [
+        CompetitionScope::Domestic,
+        CompetitionScope::Regional,
+        CompetitionScope::Continental,
+        CompetitionScope::International,
+    ];
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, TS)]
 pub enum CompetitionFormat {
     #[default]
     LeagueTable,
     Knockout,
     GroupAndKnockout,
+}
+
+impl CompetitionFormat {
+    /// Every competition format. A new variant breaks the exhaustive match in this list's test until it is in both.
+    pub const ALL: [CompetitionFormat; 3] = [
+        CompetitionFormat::LeagueTable,
+        CompetitionFormat::Knockout,
+        CompetitionFormat::GroupAndKnockout,
+    ];
 }
 
 /// Smallest supported group; authored values below this are rejected.
@@ -856,6 +887,64 @@ impl Default for Fixture {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Given the list of every competition type and an exhaustive numbering of the enum's variants
+    /// When the list is checked against it
+    /// Then it has one entry per number, in order.
+    #[test]
+    fn competition_type_all_lists_every_variant_once() {
+        fn number(value: &CompetitionType) -> usize {
+            match value {
+                CompetitionType::League => 0,
+                CompetitionType::Cup => 1,
+                CompetitionType::ContinentalClub => 2,
+                CompetitionType::InternationalClub => 3,
+                CompetitionType::InternationalNation => 4,
+                CompetitionType::FriendlyCup => 5,
+            }
+        }
+
+        let numbers: Vec<usize> = CompetitionType::ALL.iter().map(number).collect();
+
+        assert_eq!(numbers, vec![0, 1, 2, 3, 4, 5]);
+    }
+
+    /// Given the list of every competition scope and an exhaustive numbering of the enum's variants
+    /// When the list is checked against it
+    /// Then it has one entry per number, in order.
+    #[test]
+    fn competition_scope_all_lists_every_variant_once() {
+        fn number(value: &CompetitionScope) -> usize {
+            match value {
+                CompetitionScope::Domestic => 0,
+                CompetitionScope::Regional => 1,
+                CompetitionScope::Continental => 2,
+                CompetitionScope::International => 3,
+            }
+        }
+
+        let numbers: Vec<usize> = CompetitionScope::ALL.iter().map(number).collect();
+
+        assert_eq!(numbers, vec![0, 1, 2, 3]);
+    }
+
+    /// Given the list of every competition format and an exhaustive numbering of the enum's variants
+    /// When the list is checked against it
+    /// Then it has one entry per number, in order.
+    #[test]
+    fn competition_format_all_lists_every_variant_once() {
+        fn number(value: &CompetitionFormat) -> usize {
+            match value {
+                CompetitionFormat::LeagueTable => 0,
+                CompetitionFormat::Knockout => 1,
+                CompetitionFormat::GroupAndKnockout => 2,
+            }
+        }
+
+        let numbers: Vec<usize> = CompetitionFormat::ALL.iter().map(number).collect();
+
+        assert_eq!(numbers, vec![0, 1, 2]);
+    }
 
     /// Given a win, a draw and a defeat, each by any score
     /// When each is worth its league points

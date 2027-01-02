@@ -108,8 +108,8 @@ When a `database` package defines teams but no competitions, the engine synthesi
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `name` | string or null | localized "Default League" | Display name, used verbatim. |
-| `legs` | integer or null | `2` | Rounds each pair plays: `1` (single) or `2` (double round-robin). Other values are ignored. |
-| `scope` | string or null | `"Domestic"` | One of `"Domestic"`, `"Regional"`, `"Continental"`, `"International"`. |
+| `legs` | integer or null | `2` | How many times each pair meets. One of: `1`, `2`. Other values are ignored. |
+| `scope` | string or null | `"Domestic"` | One of: `"Domestic"`, `"Regional"`, `"Continental"`, `"International"`. |
 
 If you define your own competitions, this object is ignored.
 
@@ -389,8 +389,8 @@ Defines a non-playing staff member (manager assistant, coach, scout, or physio).
 | `lastName` | string | no | `""` | Last name. |
 | `club` | string | no | `""` | Team `id` this staff member belongs to. Empty = unattached / free agent. |
 | `nationality` | string | no | `""` | Country `id` (ISO alpha-2 or football code). |
-| `role` | string | no | `"Coach"` | One of `"AssistantManager"`, `"Coach"`, `"Scout"`, `"Physio"`. |
-| `specialization` | string or null | no | `null` | Coaching focus (coaches only): `"Fitness"`, `"Technique"`, `"Tactics"`, `"Defending"`, `"Attacking"`, `"GoalKeeping"`, `"Youth"`. |
+| `role` | string | no | `"Coach"` | One of: `"AssistantManager"`, `"Coach"`, `"Scout"`, `"Physio"`. |
+| `specialization` | string or null | no | `null` | Coaching focus (coaches only). One of: `"Fitness"`, `"Technique"`, `"Tactics"`, `"Defending"`, `"Attacking"`, `"GoalKeeping"`, `"Youth"`. |
 | `dateOfBirth` | string or null | no | `null` | ISO 8601 date: `"YYYY-MM-DD"`. |
 | `age` | integer or null | no | `null` | Age at world generation start. Used if `dateOfBirth` is absent. |
 | `knownAs` | string or null | no | `null` | What they are called when it differs from their name, for example `"Cafu"` for Marcos Evangelista. `firstName` and `lastName` stay the real name; the game shows `knownAs` wherever a staff name is drawn. |
@@ -567,7 +567,7 @@ Competitions are the most complex entity. A competition defines a league, cup, o
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
-| `kind` | string | — | `"LeagueTable"`, `"Knockout"`, or `"GroupAndKnockout"` |
+| `kind` | string | — | One of: `"LeagueTable"`, `"Knockout"`, `"GroupAndKnockout"`. |
 | `legs` | integer | `2` | _(LeagueTable / groups phase only)_ How many times each pair of clubs meets. `1` = once, `2` = home and away. Three or more are allowed while the league fits in a year; see below. |
 | `groupSize` | integer | `4` | _(GroupAndKnockout only)_ Maximum clubs per group. Uneven fields are balanced across groups. |
 | `qualifiersPerGroup` | integer | `2` | _(GroupAndKnockout only)_ Clubs advancing from each group. |

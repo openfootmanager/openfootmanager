@@ -26,7 +26,11 @@ pub use definitions::*;
 pub use file_format::{load_definition_file, parse_definition_str};
 pub use game_version::{VERSION_TOO_OLD, required_game_version};
 pub use generation::ability::ReputationScale;
-pub use listed_values::{footedness_names, kit_pattern_names, play_style_names};
+pub use listed_values::{
+    coaching_specialization_names, competition_format_names, competition_scope_names,
+    competition_type_names, footedness_names, kit_pattern_names, play_style_names, position_names,
+    staff_role_names,
+};
 pub use package::{
     ConfederationDef, ConflictSeverity, CountryDef, MAX_ARCHIVE_BYTES, PackageError, PackageInfo,
     PackageLock, PlayerCareerEntryDef, PlayerDef, RESERVED_PACKAGE_ID, StackConflict, StaffDef,
@@ -1312,6 +1316,9 @@ fn filler_club_defs(
 /// The id of the league made for a package with clubs and no competitions.
 const FALLBACK_LEAGUE_ID: &str = "ofm-fallback-league";
 
+/// How many times each pair may meet in that league: once or twice. Any other number is ignored.
+pub const FALLBACK_LEAGUE_LEGS: [u8; 2] = [1, 2];
+
 /// Synthesise the fallback league played over `team_ids` when a database package
 /// declares teams but no competitions. Author overrides (`cfg`) tune the name,
 /// legs, and scope; each falls back to the built-in default when unset.
@@ -1320,10 +1327,9 @@ fn build_fallback_competition(
     team_ids: Vec<String>,
 ) -> CompetitionDefinition {
     let custom_name = cfg.and_then(|c| c.name.clone()).filter(|n| !n.is_empty());
-    // Only 1 (single) or 2 (double round-robin) are meaningful; ignore others.
     let legs = cfg
         .and_then(|c| c.legs)
-        .filter(|&l| l == 1 || l == 2)
+        .filter(|legs| FALLBACK_LEAGUE_LEGS.contains(legs))
         .unwrap_or(2);
     let scope = cfg
         .and_then(|c| c.scope.clone())

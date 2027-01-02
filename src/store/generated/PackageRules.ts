@@ -16,6 +16,7 @@ export const SELECTOR_KIND_FIELDS = {
   allInRegion: ["region", "excludeCompetitions"],
   championsOf: ["sourceCompetition", "count"],
 } as const;
+export const FALLBACK_LEAGUE_LEGS = [1, 2] as const;
 export const WIRE_MAX = { u8: 255, u32: 4294967295, safe: 9007199254740991 } as const;
 export const RATING_MIN = 1;
 export const RATING_MAX = 99;

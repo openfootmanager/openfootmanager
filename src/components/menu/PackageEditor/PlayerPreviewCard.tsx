@@ -1,4 +1,5 @@
 import { FOOT_OPTIONS, RATING_MAX } from "../../../store/generated/PackageRules";
+import { usePositionTable } from "../../../hooks/usePositionGroups";
 import { useRatingTiers } from "../../../hooks/useRatingTiers";
 import { ratingTierClass } from "../../../lib/ratingTier";
 import { localDateIso } from "../../../lib/valueFormatting";
@@ -9,21 +10,15 @@ import { GeneratedAvatar } from "../../ui/GeneratedAvatar";
 import { GeneratedCrest } from "../../ui/GeneratedCrest";
 import { ATTRIBUTE_GROUPS } from "../../../lib/playerAttributes";
 import { POSITION_COLOR } from "./helpers";
-import type { PlayerAttributesDef, PlayerDef, Position, TeamDef } from "./types";
+import type { PlayerAttributesDef, PlayerDef, TeamDef } from "./types";
 import { useAssetDataUrl } from "../../../hooks/useAssetDataUrl";
 
-function estimateAttributesFromOvr(overall: number, position: Position): PlayerAttributesDef {
+/** `line` is the group the position belongs to, from the backend's position table. */
+function estimateAttributesFromOvr(overall: number, line: string): PlayerAttributesDef {
   const b = Math.max(30, Math.min(97, overall));
-  const isGK = position === "Goalkeeper";
-  const isDef = [
-    "Defender",
-    "CenterBack",
-    "RightBack",
-    "LeftBack",
-    "RightWingBack",
-    "LeftWingBack",
-  ].includes(position);
-  const isFwd = ["Forward", "Striker", "RightWinger", "LeftWinger"].includes(position);
+  const isGK = line === "Goalkeeper";
+  const isDef = line === "Defender";
+  const isFwd = line === "Forward";
   return {
     pace: b,
     stamina: b,
@@ -61,6 +56,7 @@ export function PlayerPreviewCard({
   projectDir,
 }: PlayerPreviewCardProps) {
   const tierOf = useRatingTiers();
+  const positions = usePositionTable();
   const { t } = useTranslation();
 
   const displayName =
@@ -82,7 +78,9 @@ export function PlayerPreviewCard({
   const overall = authoredOverall(editing);
   const displayAttrs =
     editing.attributes ??
-    (overall !== null ? estimateAttributesFromOvr(overall, editing.position) : null);
+    (overall !== null
+      ? estimateAttributesFromOvr(overall, positions.groupOf(editing.position))
+      : null);
 
   return (
     <div className="rounded-2xl border border-gray-200 dark:border-navy-600 overflow-hidden bg-white dark:bg-navy-700 shadow-sm select-none">
