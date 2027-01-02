@@ -975,16 +975,18 @@ mod tests {
         assert_eq!(screen.followed_competition_ids, [suggested.as_str()]);
         let chosen = game_select_team(Arc::clone(&app.ctx), clubs[0].clone()).unwrap();
 
+        let own = world.competitions[0].id.clone();
         let choice = ofm_core::career::CareerScope {
             regions: Some(vec!["asia".into(), "europe".into()]),
-            competitions: Some(vec![world.competitions[0].id.clone(), suggested]),
+            competitions: Some(vec![own.clone(), suggested.clone()]),
         };
         ofm_core::career::begin_career(&mut screen, &clubs[0], choice, Default::default()).unwrap();
-        for game in [app.game(), app.saved_game(&chosen.save_id)] {
-            assert_eq!(game.followed_region_ids, screen.followed_region_ids);
+        let expected = std::collections::BTreeSet::from([own, suggested]);
+        for game in [screen, app.game(), app.saved_game(&chosen.save_id)] {
+            assert_eq!(game.followed_region_ids, ["asia", "europe"]);
             assert_eq!(
-                game.followed_competition_ids,
-                screen.followed_competition_ids
+                std::collections::BTreeSet::from_iter(game.followed_competition_ids),
+                expected
             );
         }
     }
