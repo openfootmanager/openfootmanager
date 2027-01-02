@@ -1081,6 +1081,7 @@ mod tests {
             );
             player.potential = 80;
             player.market_value = 2_380_517;
+            player.stage_contract(None, Some("2029-06-30".into()), 2_380);
             player
         };
         let mut game = ofm_core::game::Game::new(
@@ -1178,18 +1179,24 @@ mod tests {
         );
     }
 
-    /// Given a youth report on two prospects, and an id that names no message
+    /// Given a youth report on two prospects offered 2,380 a week, and an id that names no message
     /// When the youth prospect wages adapter reads each
-    /// Then the report gives a range for both prospects and the other id nothing
+    /// Then each prospect's wage is the range it falls in, and the other id gives nothing
     #[test]
     fn the_youth_prospect_wages_adapter_sends_a_range_by_prospect() {
         let state = StateManager::new();
         state.set_game(game_with_a_youth_report());
 
-        let wages = get_youth_prospect_wages_internal(&state, "youth-scout-1").unwrap();
+        let wages = serde_json::to_value(
+            get_youth_prospect_wages_internal(&state, "youth-scout-1").unwrap(),
+        )
+        .unwrap();
 
-        assert_eq!(wages.len(), 2);
-        assert!(wages.values().all(|wage| wage.to.is_some()));
+        let range = serde_json::json!({ "from": 2_000, "to": 3_000 });
+        assert_eq!(
+            wages,
+            serde_json::json!({ "judged": range, "unjudged": range })
+        );
         assert!(get_youth_prospect_wages_internal(&state, "nothing")
             .unwrap()
             .is_empty());

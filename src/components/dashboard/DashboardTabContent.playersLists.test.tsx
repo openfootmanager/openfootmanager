@@ -13,6 +13,7 @@ function List({ gameState }: { gameState: GameStateData }) {
 }
 vi.mock("../players/PlayersListTab", () => ({ default: List }));
 vi.mock("../scouting/ScoutingTab", () => ({ default: List }));
+vi.mock("../youthAcademy/YouthAcademyTab", () => ({ default: List }));
 
 /** The dashboard's content on `activeTab`, in the career of this token. */
 function content(activeTab: string, careerToken: number) {
@@ -39,14 +40,17 @@ function content(activeTab: string, careerToken: number) {
 
 describe("DashboardTabContent player lists", () => {
   /**
-   * Given the Players or the Scouting tab open in one career
+   * Given the Players, the Scouting or the Youth tab open in one career
    * When another career is loaded over it
    * Then the tab opens afresh.
    */
-  it.each(["Players", "Scouting"])("opens the %s tab afresh for another career", async (tab) => {
-    const { rerender } = render(content(tab, 1));
-    await screen.findByText("Opened in career 1");
-    rerender(content(tab, 2));
-    await screen.findByText("Opened in career 2");
-  });
+  it.each(["Players", "Scouting", "Youth"])(
+    "opens the %s tab afresh for another career",
+    async (tab) => {
+      const { rerender } = render(content(tab, 1));
+      await screen.findByText("Opened in career 1");
+      rerender(content(tab, 2));
+      await screen.findByText("Opened in career 2");
+    },
+  );
 });

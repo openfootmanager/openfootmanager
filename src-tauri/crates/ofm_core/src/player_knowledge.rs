@@ -645,12 +645,13 @@ pub fn youth_prospect_opinions(game: &Game, message_id: &str) -> HashMap<String,
 /// is not a youth report.
 pub fn youth_prospect_values(game: &Game, message_id: &str) -> HashMap<String, VisibleValue> {
     let view = KnowledgeView::of(game);
-    of_youth_prospects(game, message_id, |player| view.of_player(player).value)
+    of_youth_prospects(game, message_id, |_, now| view.of_player(now).value)
 }
 
 /// The weekly wage of each prospect in the youth scouting report `message_id`, by prospect id, for
-/// a list of youngsters: the range of what he would sign on today until he joins the club, his exact
-/// wage from then on. Empty for a message that is not a youth report.
+/// a list of youngsters: the range of what he would sign on today, or his exact wage while he is the
+/// club's own. One who has moved on keeps the range of the report's offer: what another club pays him
+/// is not ours to know. Empty for a message that is not a youth report.
 pub fn youth_prospect_wages(game: &Game, message_id: &str) -> HashMap<String, VisibleExpectedWage> {
     let view = KnowledgeView::of(game);
     let club = game
@@ -658,25 +659,25 @@ pub fn youth_prospect_wages(game: &Game, message_id: &str) -> HashMap<String, Vi
         .iter()
         .find(|team| Some(&team.id) == game.manager.team_id.as_ref());
     let today = game.clock.today();
-    of_youth_prospects(game, message_id, |player| match view.knowledge(player) {
+    of_youth_prospects(game, message_id, |found, now| match view.knowledge(now) {
         PlayerKnowledge::Own => VisibleExpectedWage {
-            from: player.wage(),
+            from: now.wage(),
             to: None,
         },
         _ => {
             let terms =
-                club.and_then(|team| crate::scouting::recruitment_terms(player, team, today));
-            VisibleExpectedWage::range(terms.map_or(player.wage(), |(wage, _)| wage))
+                club.and_then(|team| crate::scouting::recruitment_terms(found, team, today));
+            VisibleExpectedWage::range(terms.map_or(found.wage(), |(wage, _)| wage))
         }
     })
 }
 
-/// What `tell` says of each prospect in the youth report `message_id`, as he is now if he has joined
-/// a club since.
+/// What `tell` says of each prospect in the youth report `message_id`, from his record in the report
+/// and from the one he has now, which is the same until he joins a club.
 fn of_youth_prospects<T>(
     game: &Game,
     message_id: &str,
-    tell: impl Fn(&Player) -> T,
+    tell: impl Fn(&Player, &Player) -> T,
 ) -> HashMap<String, T> {
     game.messages
         .iter()
@@ -686,7 +687,7 @@ fn of_youth_prospects<T>(
         .flatten()
         .map(|prospect| {
             let now = game.players.iter().find(|player| player.id == prospect.id);
-            (prospect.id.clone(), tell(now.unwrap_or(prospect)))
+            (prospect.id.clone(), tell(prospect, now.unwrap_or(prospect)))
         })
         .collect()
 }

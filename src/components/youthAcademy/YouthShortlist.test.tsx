@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import en from "../../i18n/locales/en.json";
 import type { GameStateData, MessageData } from "../../store/gameStore";
 import type { PotentialOpinion } from "../../store/generated/PotentialOpinion";
+import { useSettingsStore } from "../../store/settingsStore";
 import { createPlayer } from "../../test-utils/factories";
 import YouthShortlist from "./YouthShortlist";
 
@@ -64,6 +65,8 @@ const OPINION: PotentialOpinion = {
   wonderkid: false,
 };
 
+const OPINION_WORDS = en.playerProfile.potentialOpinion.bandA;
+
 const after = { messages: [] } as unknown as GameStateData;
 
 function renderList(messages: MessageData[]) {
@@ -77,8 +80,15 @@ function renderList(messages: MessageData[]) {
   return onGameUpdate;
 }
 
+function setListView(view: "table" | "cards") {
+  useSettingsStore.setState({
+    settings: { ...useSettingsStore.getState().settings, list_view: view },
+  });
+}
+
 describe("YouthShortlist", () => {
   beforeEach(() => {
+    setListView("table");
     invokeMock.mockReset();
     invokeMock.mockImplementation(async (command: string) =>
       command === "get_youth_prospect_opinions" ? { Rossi: OPINION } : { game: after },
@@ -102,6 +112,8 @@ describe("YouthShortlist", () => {
     expect(rows[0]).toHaveTextContent("Rossi");
     expect(rows[1]).toHaveTextContent("Bianchi");
     expect(await within(rows[0]).findByText("Potential 76–84")).toBeInTheDocument();
+    expect(rows[0]).toHaveTextContent(OPINION_WORDS);
+    expect(rows[0]).not.toHaveTextContent(en.playerProfile.scoutReportOutOfDate);
     expect(rows[0]).toHaveTextContent(/Ann Scout/);
     expect(within(rows[0]).getByText("16")).toBeInTheDocument();
     expect(rows[0]).not.toHaveTextContent("91");
@@ -123,6 +135,79 @@ describe("YouthShortlist", () => {
     expect(await screen.findAllByText(/2,000–.*3,000/)).not.toHaveLength(0);
     expect(await screen.findAllByText(/300K–.*500K/)).not.toHaveLength(0);
     expect(screen.getByRole("table")).not.toHaveTextContent(/2,380|2\.4K|412/);
+  });
+
+  /**
+   * Given a youngster whose report is from before the last season end
+   * When the list is shown
+   * Then the scout's opinion is marked as out of date, as in his letter.
+   */
+  it("says when the scout's report is out of date", async () => {
+    invokeMock.mockResolvedValue({
+      Rossi: { ...OPINION, source: { ...OPINION.source, current: false } },
+    });
+    renderList([report("youth-shortlist-2", "2026-09-01", ["Rossi"])]);
+
+    expect(await screen.findByText(t("playerProfile.scoutReportOutOfDate"))).toBeInTheDocument();
+  });
+
+  /**
+   * Given two youngsters, each in his own letter
+   * When the list is shown, the folded columns included
+   * Then the backend is asked once a letter for the opinion, the wage and the value.
+   */
+  it("asks for each figure once a letter", async () => {
+    renderList([
+      report("youth-shortlist-1", "2026-07-01", ["Bianchi"]),
+      report("youth-shortlist-2", "2026-09-01", ["Rossi"]),
+    ]);
+
+    await screen.findByText("Potential 76–84");
+    const asked = invokeMock.mock.calls.map(([command, args]) => `${command} ${args.messageId}`);
+    expect(asked.sort()).toEqual(
+      ["opinions", "values", "wages"].flatMap((figure) => [
+        `get_youth_prospect_${figure} youth-shortlist-1`,
+        `get_youth_prospect_${figure} youth-shortlist-2`,
+      ]),
+    );
+  });
+
+  /**
+   * Given the lists of the game set to cards
+   * When the shortlist is shown
+   * Then the youngster is a card with the same figures, and can be answered for from it.
+   */
+  it("shows cards when the lists are set to cards", async () => {
+    setListView("cards");
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "get_youth_prospect_opinions") return { Rossi: OPINION };
+      if (command === "get_youth_prospect_wages") return { Rossi: { from: 2_000, to: 3_000 } };
+      if (command === "get_youth_prospect_values") return { Rossi: { from: 300_000, to: 500_000 } };
+      return { game: after };
+    });
+    const onGameUpdate = renderList([report("youth-shortlist-2", "2026-09-01", ["Rossi"])]);
+
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    const card = screen.getByRole("listitem");
+    expect(await within(card).findByText("Potential 76–84")).toBeInTheDocument();
+    expect(card).toHaveTextContent(/2,000–.*3,000/);
+    expect(card).toHaveTextContent(/300K–.*500K/);
+    expect(card).toHaveTextContent(/Ann Scout/);
+    expect(card).not.toHaveTextContent(/63|91/);
+
+    fireEvent.click(within(card).getByRole("button", { name: "Sign to academy: Rossi" }));
+    await waitFor(() => expect(onGameUpdate).toHaveBeenCalledWith(after));
+  });
+
+  /**
+   * Given the lists of the game set to cards, and nobody on the shortlist
+   * When the academy is opened
+   * Then the list says so.
+   */
+  it("says in cards too that nobody is on the shortlist", () => {
+    setListView("cards");
+    renderList([]);
+    expect(screen.getByText("No youngsters on your shortlist.")).toBeInTheDocument();
   });
 
   /**

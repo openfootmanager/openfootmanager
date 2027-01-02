@@ -1450,6 +1450,43 @@ fn shortlisting_a_prospect_keeps_the_scouts_opinion() {
     );
 }
 
+/// Given a youngster signed from his report, who then moves to a club that pays him 37,951
+/// When the report's wages are asked
+/// Then his is still the range of the offer in the report, and his value is as he is now
+#[test]
+fn a_youngster_who_moved_on_does_not_tell_his_new_clubs_pay() {
+    use domain::contract_ledger::{ContractRecord, ContractSource};
+    use domain::player::{PlayerMovementEntry, PlayerMovementKind};
+    use ofm_core::player_knowledge::{youth_prospect_values, youth_prospect_wages};
+    let (mut game, message_id, action_id, prospect_id) = youth_report_with_a_prospect();
+    let offer = youth_prospect_wages(&game, &message_id)[&prospect_id];
+    apply_youth_recruitment_response(&mut game, &message_id, &action_id, "sign").unwrap();
+    let player = game.players.iter_mut().find(|one| one.id == prospect_id);
+    let player = player.expect("he signed");
+    player.team_id = Some("team2".into());
+    player.market_value = 2_380_517;
+    player
+        .record_movement(PlayerMovementEntry {
+            from_team_id: Some("team1".into()),
+            to_team_id: Some("team2".into()),
+            contract: Some(ContractRecord {
+                start: Some("2025-07-01".into()),
+                end: Some("2028-06-30".into()),
+                weekly_wage: 37_951,
+                source: ContractSource::Transfer,
+            }),
+            ..PlayerMovementEntry::new("2025-07-01", PlayerMovementKind::PermanentTransfer)
+        })
+        .unwrap();
+
+    assert_eq!(
+        youth_prospect_wages(&game, &message_id)[&prospect_id],
+        offer
+    );
+    let value = youth_prospect_values(&game, &message_id)[&prospect_id];
+    assert_eq!(value.from, 2_380_517);
+}
+
 /// Given a youth report's prospect, put on the shortlist
 /// When the shortlist's wages are asked, and he is then signed from it
 /// Then the range holds the wage he signs on, and his entry is answered

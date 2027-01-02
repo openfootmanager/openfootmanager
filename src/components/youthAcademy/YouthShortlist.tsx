@@ -3,9 +3,8 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useYouthProspectOpinions } from "../../hooks/useYouthProspectOpinions";
-import { useYouthProspectValues } from "../../hooks/useYouthProspectValues";
-import { useYouthProspectWages } from "../../hooks/useYouthProspectWages";
+import { useListView } from "../../hooks/useListView";
+import { useShortlistFigures } from "../../hooks/useShortlistFigures";
 import { formatDate } from "../../lib/dateFormatting";
 import { formatMarketValue, formatWeeklyWageOrRange, shownAge } from "../../lib/helpers";
 import { gameKnowledgeRevision } from "../../lib/playerKnowledge";
@@ -13,11 +12,13 @@ import { naturalPositionOf } from "../../lib/positions";
 import { ratingTierClass } from "../../lib/ratingTier";
 import { resolveMessageAction } from "../../services/inboxService";
 import type { GameStateData } from "../../store/gameStore";
+import type { PotentialOpinion } from "../../store/generated/PotentialOpinion";
 import { resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 import { bandWords } from "../playerProfile/PlayerProfilePotentialOpinion";
-import { Button, Card, CardBody, CardHeader, CountryFlag, DataTable } from "../ui";
+import { Badge, Button, Card, CardBody, CardHeader, CountryFlag, DataTable } from "../ui";
 import { type ShortlistedYouth, shortlistedYouths } from "./youthShortlist.model";
+import YouthShortlistCards from "./YouthShortlistCards";
 
 interface YouthShortlistProps {
   gameState: GameStateData;
@@ -29,7 +30,12 @@ export default function YouthShortlist({ gameState, onGameUpdate }: YouthShortli
   const [deciding, setDeciding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const youths = useMemo(() => shortlistedYouths(gameState.messages ?? []), [gameState.messages]);
-  const revision = gameKnowledgeRevision(gameState);
+  // The switch is on the prospects' list below: one choice for every list.
+  const [view] = useListView();
+  const { opinions, wages, values } = useShortlistFigures(
+    youths.map(({ messageId }) => messageId),
+    gameKnowledgeRevision(gameState),
+  );
 
   const decide = async (youth: ShortlistedYouth, option: "sign" | "discard") => {
     setDeciding(true);
@@ -53,7 +59,7 @@ export default function YouthShortlist({ gameState, onGameUpdate }: YouthShortli
             key={option}
             type="button"
             size="sm"
-            variant={option === "sign" ? "primary" : "outline"}
+            variant={option === "sign" ? "outline" : "ghost"}
             disabled={deciding}
             aria-label={`${label}: ${youth.player.full_name}`}
             onClick={() => {
@@ -67,6 +73,77 @@ export default function YouthShortlist({ gameState, onGameUpdate }: YouthShortli
     </div>
   );
 
+  const opinionOf = ({ player }: ShortlistedYouth) => <Opinion opinion={opinions[player.id]} />;
+  const reportOf = ({ scout, date }: ShortlistedYouth) =>
+    `${scout} · ${formatDate(date, i18n.language)}`;
+  const wageOf = ({ player }: ShortlistedYouth) => {
+    const wage = wages[player.id];
+    return wage ? formatWeeklyWageOrRange(wage.from, wage.to) : "–";
+  };
+  const worthOf = ({ player }: ShortlistedYouth) => {
+    const value = values[player.id];
+    return value ? formatMarketValue(value.from, value.to) : "–";
+  };
+
+  const table = (
+    <DataTable
+      label={t("youthAcademy.shortlistTitle")}
+      rows={youths}
+      rowKey={(youth) => youth.player.id}
+      rowName={(youth) => youth.player.full_name}
+      empty={t("youthAcademy.shortlistNone")}
+      primaryAside={({ player }) => (
+        <CountryFlag code={player.nationality} locale={i18n.language} />
+      )}
+      columns={[
+        {
+          key: "name",
+          header: t("youthAcademy.player"),
+          primary: true,
+          cell: ({ player }) => player.full_name,
+        },
+        {
+          key: "position",
+          header: t("youthAcademy.pos"),
+          cell: ({ player }) => <PlayerPositionBadge position={naturalPositionOf(player)} />,
+        },
+        {
+          key: "age",
+          header: t("youthAcademy.age"),
+          numeric: true,
+          cell: ({ age }) => shownAge({ age }),
+        },
+        {
+          key: "opinion",
+          header: t("playerProfile.potentialOpinion.scoutsOpinion"),
+          wrap: true,
+          cell: opinionOf,
+        },
+        {
+          key: "report",
+          header: t("youthAcademy.shortlistReport"),
+          drawer: "always",
+          cell: reportOf,
+        },
+        {
+          key: "wage",
+          header: t("finances.wagePerWeek"),
+          numeric: true,
+          drawer: true,
+          cell: wageOf,
+        },
+        {
+          key: "value",
+          header: t("finances.marketValue"),
+          numeric: true,
+          drawer: "always",
+          cell: worthOf,
+        },
+      ]}
+      rowAction={{ header: t("common.actions"), cell: decisions }}
+    />
+  );
+
   return (
     <Card>
       <CardHeader>{t("youthAcademy.shortlistTitle")}</CardHeader>
@@ -77,72 +154,28 @@ export default function YouthShortlist({ gameState, onGameUpdate }: YouthShortli
             {error}
           </p>
         ) : null}
-        <DataTable
-          label={t("youthAcademy.shortlistTitle")}
-          rows={youths}
-          rowKey={(youth) => youth.player.id}
-          rowName={(youth) => youth.player.full_name}
-          empty={t("youthAcademy.shortlistNone")}
-          primaryAside={({ player }) => (
-            <CountryFlag code={player.nationality} locale={i18n.language} />
-          )}
-          columns={[
-            {
-              key: "name",
-              header: t("youthAcademy.player"),
-              primary: true,
-              cell: ({ player }) => player.full_name,
-            },
-            {
-              key: "position",
-              header: t("youthAcademy.pos"),
-              cell: ({ player }) => <PlayerPositionBadge position={naturalPositionOf(player)} />,
-            },
-            {
-              key: "age",
-              header: t("youthAcademy.age"),
-              numeric: true,
-              cell: ({ age }) => shownAge({ age }),
-            },
-            {
-              key: "opinion",
-              header: t("playerProfile.potentialOpinion.scoutsOpinion"),
-              wrap: true,
-              cell: (youth) => <Opinion youth={youth} revision={revision} />,
-            },
-            {
-              key: "report",
-              header: t("youthAcademy.shortlistReport"),
-              drawer: "always",
-              cell: ({ scout, date }) => `${scout} · ${formatDate(date, i18n.language)}`,
-            },
-            {
-              key: "wage",
-              header: t("finances.wagePerWeek"),
-              numeric: true,
-              drawer: true,
-              cell: (youth) => <Wage youth={youth} revision={revision} />,
-            },
-            {
-              key: "value",
-              header: t("finances.marketValue"),
-              numeric: true,
-              drawer: "always",
-              cell: (youth) => <Value youth={youth} revision={revision} />,
-            },
-          ]}
-          rowAction={{ header: t("common.actions"), cell: decisions }}
-        />
+        {view === "cards" ? (
+          <YouthShortlistCards
+            youths={youths}
+            opinionOf={opinionOf}
+            reportOf={reportOf}
+            wageOf={wageOf}
+            worthOf={worthOf}
+            decisionsFor={decisions}
+          />
+        ) : (
+          table
+        )}
       </CardBody>
     </Card>
   );
 }
 
-/** What the scout thinks he could become, in words and as a range. */
-function Opinion({ youth, revision }: { youth: ShortlistedYouth; revision: string }) {
+/** What the scout thinks he could become, in words and as a range, and whether that is old news. */
+function Opinion({ opinion }: { opinion: PotentialOpinion | undefined }) {
   const { t } = useTranslation();
-  const opinion = useYouthProspectOpinions(youth.messageId, revision)[youth.player.id];
   if (!opinion) return <span className="text-fg-muted">–</span>;
+  const { source } = opinion;
   return (
     <>
       <span className={`font-semibold ${ratingTierClass(opinion.band, "text")}`}>
@@ -151,18 +184,11 @@ function Opinion({ youth, revision }: { youth: ShortlistedYouth; revision: strin
       <span className="ml-2 text-caption tabular-nums text-fg-muted">
         {t("playerProfile.potentialOpinion.range", { low: opinion.low, high: opinion.high })}
       </span>
+      {source.kind === "scout" && !source.current ? (
+        <Badge variant="accent" className="ml-2">
+          {t("playerProfile.scoutReportOutOfDate")}
+        </Badge>
+      ) : null}
     </>
   );
-}
-
-/** What he would be paid, as the range the club may see. */
-function Wage({ youth, revision }: { youth: ShortlistedYouth; revision: string }) {
-  const wage = useYouthProspectWages(youth.messageId, revision)[youth.player.id];
-  return <>{wage ? formatWeeklyWageOrRange(wage.from, wage.to) : "–"}</>;
-}
-
-/** What he is worth, as the range the club may see. */
-function Value({ youth, revision }: { youth: ShortlistedYouth; revision: string }) {
-  const value = useYouthProspectValues(youth.messageId, revision)[youth.player.id];
-  return <>{value ? formatMarketValue(value.from, value.to) : "–"}</>;
 }
