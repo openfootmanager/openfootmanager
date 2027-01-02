@@ -135,7 +135,13 @@ fn census(game: &Game, before: &HashSet<String>, season_end: &str) -> Census {
 /// Play `years` seasons — every day, then the world's yearly work —
 /// and fail on the first AI club found below the floor at a season's end.
 /// Returns the census at each season's end.
+///
+/// Only the first season has a league, so no club earns what a real season brings: gates, prizes,
+/// broadcast money. Each season therefore starts with the balances the world opened with. Left to
+/// pay wages out of nothing, every club would be in debt from the second season on and keep a
+/// squad by the rules for clubs in debt, which is no world this could say anything about.
 fn play_seasons(game: &mut Game, years: u32, label: &str) -> Vec<Census> {
+    let opening_balances: Vec<i64> = game.teams.iter().map(|team| team.finance).collect();
     let mut censuses: Vec<Census> = Vec::new();
     for year in 0..years {
         for _ in 0..365 {
@@ -157,6 +163,9 @@ fn play_seasons(game: &mut Game, years: u32, label: &str) -> Vec<Census> {
             );
         }
         censuses.push(census(game, &before, &today.to_iso()));
+        for (team, &balance) in game.teams.iter_mut().zip(&opening_balances) {
+            team.finance = balance;
+        }
     }
     censuses
 }
