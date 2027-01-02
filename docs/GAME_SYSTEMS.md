@@ -809,7 +809,7 @@ Another club can sign the free agent first, and then the club keeps its own play
 While a club in debt is sure of the squad floor until its next review, its planning pays no free agent
 more than fits the budget, except the 500 above.
 
-The nightly `settled_distribution` fails when more than ten of the 440 computer clubs are below zero
+The nightly `settled_distribution` fails when more than sixteen of the 439 computer clubs are below zero
 after twenty seasons. `season_harness::debt` and `tests/measure_economy.rs` measure how clubs get into
 debt and out of it.
 
