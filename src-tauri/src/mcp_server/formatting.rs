@@ -613,7 +613,7 @@ mod tests {
 
     /// The wrapper renders a key exactly once.
     ///
-    /// `err_result` (`tools.rs`) already calls `translate_error` on its way out, so a tool that
+    /// `err_result` (`tools/mod.rs`) already calls `translate_error` on its way out, so a tool that
     /// translated its own errors handed the wrapper a finished sentence, which fell through to the
     /// `_` arm and came back wearing an "Error: " prefix. The prefix is what a reader sees when the
     /// rule is broken again.
@@ -656,7 +656,7 @@ mod tests {
     /// hold: revert every call site and they both still pass, because `translate_error` itself is
     /// unchanged. What went wrong was never the function — it was 57 call sites invoking it before
     /// the wrapper did. So the check is on the layering: `tools_impl` returns keys, and
-    /// `err_result` in `tools.rs` is the only place one becomes a sentence.
+    /// `err_result` in `tools/mod.rs` is the only place one becomes a sentence.
     #[test]
     fn no_tool_renders_its_own_errors() {
         let offenders: Vec<String> = tool_sources()

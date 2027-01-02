@@ -11,8 +11,8 @@
 # tested and mutated (#883, #927). A command with logic of its own stays in.
 
 src/lib.rs run  the app's entry point; no test starts the Tauri app (#883, #905, #927)
-src/mcp_server/tools.rs tool_catalog  a static table of tool names and descriptions (#905)
-src/mcp_server/tools.rs build_tool_router  wires tools into rmcp's router; mcp-e2e covers it end to end (#905)
+src/mcp_server/tools/mod.rs tool_catalog  a static table of tool names and descriptions (#905)
+src/mcp_server/tools/mod.rs build_tool_router  wires tools into rmcp's router; mcp-e2e covers it end to end (#905)
 crates/sim-bench/src/terminal.rs print_report  writes the benchmark report to stdout (#1001)
 crates/sim-bench/src/terminal.rs metric  writes one report line to stdout (#1001)
 crates/sim-bench/src/main.rs main  the benchmark binary's entry point (#1001)
