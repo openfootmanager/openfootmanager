@@ -1,8 +1,13 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import TacticsTab from "./TacticsTab";
+import { resetConditionBandsCache } from "../../hooks/useConditionBands";
+import { resetMoraleBandsCache } from "../../hooks/useMoraleBands";
 import { resetTacticsLineupCache } from "../../hooks/useTacticsLineupProjection";
+import { i18nReady } from "../../i18n";
+import { cannedConditionStatus } from "../../test-utils/conditionBands";
+import { cannedMoraleBands } from "../../test-utils/moraleBands";
 import {
   familiarityState,
   focusableIn,
@@ -72,6 +77,22 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 const mockedInvoke = vi.mocked(invoke);
 
+function answerPitchRequests(
+  state: ReturnType<typeof makeGameState>,
+  { bandsReady, lineup }: { bandsReady?: Promise<void>; lineup?: () => unknown } = {},
+) {
+  mockedInvoke.mockImplementation(async (command: string) => {
+    if (command === "get_squad") return state.players.filter((p) => p.team_id === "team1");
+    if (command === "get_condition_bands") {
+      if (bandsReady) await bandsReady;
+      return Array.from({ length: 101 }, (_, condition) => cannedConditionStatus(condition));
+    }
+    if (command === "get_morale_bands") return cannedMoraleBands;
+    if (command === "get_tactics_lineup" && lineup) return lineup();
+    return state;
+  });
+}
+
 /** The Tactics screen's pitch: what it shows, what it says in words, and that it has no controls. */
 /** A 4-4-2's slots, as the backend lists them: the only positions its lineup can name for one. */
 const FOUR_FOUR_TWO = [
@@ -89,16 +110,86 @@ const FOUR_FOUR_TWO = [
 ];
 
 describe("TacticsTab pitch", () => {
+  beforeAll(async () => {
+    await i18nReady;
+  });
+
   beforeEach(() => {
     localStorage.clear();
     resetTacticsLineupCache();
+    resetConditionBandsCache();
+    resetMoraleBandsCache();
     mockedInvoke.mockReset();
-    const defaultGameState = makeGameState();
-    const defaultRoster = defaultGameState.players.filter((p) => p.team_id === "team1");
-    mockedInvoke.mockImplementation(async (command: string) => {
-      if (command === "get_squad") return defaultRoster;
-      return defaultGameState;
+    answerPitchRequests(makeGameState());
+  });
+
+  /** Given a keeper at 80 morale, when his row loads, then the table names the backend's highest level. */
+  it("shows the keeper's morale level alongside the pitch", async () => {
+    render(
+      <TacticsTab gameState={makeGameState()} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />,
+    );
+
+    await waitFor(() => {
+      const row = within(screen.getByTestId("xi-row-gk1"));
+      expect(row.getByRole("img", { name: "80 · Very Good" })).toHaveClass("text-tone-top");
     });
+  });
+
+  /**
+   * Given a keeper at 30% condition, which the backend calls exhausted
+   * When the pitch is drawn
+   * Then the bar on the keeper's token is filled in that band's tone.
+   */
+  it("fills a token's condition bar in the backend's band", async () => {
+    const state = makeGameState();
+    state.players = state.players.map((player) =>
+      player.id === "gk1" ? { ...player, condition: 30 } : player,
+    );
+    answerPitchRequests(state);
+
+    render(<TacticsTab gameState={state} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
+
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId("pitch-player-gk1")).getByTestId("pitch-token-condition-fill"),
+      ).toHaveClass("bg-tone-low-solid"),
+    );
+  });
+
+  /**
+   * Given a keeper at 85%, light high-contrast mode and a delayed condition table
+   * When the keeper's token appears and the table then arrives
+   * Then the neutral fill on chrome gives way to the fresh band's fill.
+   */
+  it("keeps the keeper's bar visible while a high-contrast pitch waits for bands", async () => {
+    const state = makeGameState();
+    state.players = state.players.map((player) =>
+      player.id === "gk1" ? { ...player, condition: 85 } : player,
+    );
+    let releaseBands = () => {};
+    const bandsReady = new Promise<void>((resolve) => {
+      releaseBands = resolve;
+    });
+    answerPitchRequests(state, { bandsReady });
+
+    const root = document.documentElement;
+    const originalClasses = root.className;
+    try {
+      root.classList.remove("dark");
+      root.classList.add("high-contrast");
+      render(<TacticsTab gameState={state} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
+      await screen.findByTestId("pitch-player-gk1");
+      const fill = () =>
+        within(screen.getByTestId("pitch-player-gk1")).getByTestId("pitch-token-condition-fill");
+      expect(fill()).toHaveStyle({ width: "85%" });
+      expect(fill().parentElement).toHaveClass("bg-chrome");
+      expect(fill()).toHaveClass("bg-chrome-fg-muted");
+
+      await act(async () => releaseBands());
+      expect(fill()).toHaveClass("bg-tone-good-solid");
+    } finally {
+      root.className = originalClasses;
+    }
   });
 
   /** Given a tactics pitch token, when its player name is hovered,
@@ -168,10 +259,7 @@ describe("TacticsTab pitch", () => {
   it("says an empty slot is empty, with its position", async () => {
     const gameState = makeGameState();
     gameState.teams[0].starting_xi_ids = gameState.teams[0].starting_xi_ids.slice(0, 10);
-    mockedInvoke.mockImplementation(async (command: string) => {
-      if (command === "get_squad") return gameState.players.filter((p) => p.team_id === "team1");
-      return gameState;
-    });
+    answerPitchRequests(gameState);
 
     render(<TacticsTab gameState={gameState} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
     await act(async () => {});
@@ -203,10 +291,7 @@ describe("TacticsTab pitch", () => {
       free_kick_taker: null,
       corner_taker: null,
     };
-    mockedInvoke.mockImplementation(async (command: string) => {
-      if (command === "get_squad") return gameState.players.filter((p) => p.team_id === "team1");
-      return gameState;
-    });
+    answerPitchRequests(gameState);
 
     render(<TacticsTab gameState={gameState} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
     await act(async () => {});
@@ -403,10 +488,7 @@ describe("TacticsTab pitch", () => {
     );
     // Override so get_squad returns the modified players (d5 with Midfielder
     // position), ensuring the natural position display is tested post-fetch.
-    mockedInvoke.mockImplementation(async (command: string) => {
-      if (command === "get_squad") return gameState.players.filter((p) => p.team_id === "team1");
-      return gameState;
-    });
+    answerPitchRequests(gameState);
 
     render(<TacticsTab gameState={gameState} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
 
@@ -426,25 +508,20 @@ describe("TacticsTab pitch", () => {
    */
   it("shows the eleven the backend says the match will field", async () => {
     const gameState = makeGameState();
-    const roster = gameState.players.filter((p) => p.team_id === "team1");
     const eleven = ["gk1", "d1", "d2", "d3", "d4", "m1", "m2", "m3", "m4", "f1", "d5"];
-    mockedInvoke.mockImplementation(async (command: string) => {
-      if (command === "get_squad") return roster;
-      if (command === "get_tactics_lineup") {
-        return {
-          formation: "4-4-2",
-          eleven: eleven.map((player_id, slot) => ({
-            position: FOUR_FOUR_TWO[slot],
-            player_id,
-            role: "Standard",
-            familiarity: "natural",
-          })),
-          slot_positions: FOUR_FOUR_TWO,
-          substitutes: ["f2"],
-          reserves: [],
-        };
-      }
-      return gameState;
+    answerPitchRequests(gameState, {
+      lineup: () => ({
+        formation: "4-4-2",
+        eleven: eleven.map((player_id, slot) => ({
+          position: FOUR_FOUR_TWO[slot],
+          player_id,
+          role: "Standard",
+          familiarity: "natural",
+        })),
+        slot_positions: FOUR_FOUR_TWO,
+        substitutes: ["f2"],
+        reserves: [],
+      }),
     });
 
     render(<TacticsTab gameState={gameState} onSelectPlayer={vi.fn()} onGameUpdate={vi.fn()} />);
@@ -464,7 +541,6 @@ describe("TacticsTab pitch", () => {
    */
   it("shows a swap on the pitch before the backend's next answer arrives", async () => {
     const gameState = makeGameState();
-    const roster = gameState.players.filter((p) => p.team_id === "team1");
     const saved = gameState.teams[0].starting_xi_ids ?? [];
     const lineup = {
       formation: "4-4-2",
@@ -479,13 +555,11 @@ describe("TacticsTab pitch", () => {
       reserves: [],
     };
     let lineupAsks = 0;
-    mockedInvoke.mockImplementation(async (command: string) => {
-      if (command === "get_squad") return roster;
-      if (command === "get_tactics_lineup") {
+    answerPitchRequests(gameState, {
+      lineup: () => {
         lineupAsks += 1;
         return lineupAsks === 1 ? lineup : new Promise(() => {});
-      }
-      return gameState;
+      },
     });
 
     const { rerender } = render(

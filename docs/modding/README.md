@@ -6,7 +6,8 @@ OpenFoot Manager supports community-created content through the `.ofm` package f
 
 ## What is a `.ofm` Package?
 
-A `.ofm` file is a standard ZIP archive containing JSON or YAML data files and optional image assets. When installed, the game reads these files and makes your content available as a playable world.
+A `.ofm` file is a standard ZIP archive containing JSON or YAML data files and optional image assets.
+You can [combine packages](INSTALLING_PACKAGES.md#multiple-packages-and-merging) when you start a career.
 
 A package has three types:
 
@@ -14,7 +15,7 @@ A package has three types:
 |------|----------|
 | `database` | A complete world — leagues, teams, players, competitions |
 | `patch` | Partial overlay on top of another world (roster updates, additions) |
-| `assets` | Art-only — team logos, kit colors, without changing gameplay data |
+| `assets` | Artwork such as team logos. Any records it defines merge alongside databases. |
 
 ---
 
@@ -32,7 +33,9 @@ confederations
 names (name pools keyed by country code, for random player name generation)
 ```
 
-The loader validates all cross-references. If a team references `country: "XYZ"` and no country with `id: "XYZ"` exists in the package **or** in the built-in catalog, validation fails with a clear error message.
+If a team gives a country code, it must match a country in the package or the
+built-in catalog. A patch can refer to clubs from its base. The game checks
+those references after merging.
 
 ### Built-in Catalog
 

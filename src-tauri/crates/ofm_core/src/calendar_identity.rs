@@ -1,17 +1,17 @@
 //! Durable calendar identity, separate from scheduling and edition renewal.
 
 use crate::generator::CompetitionDefinition;
-use chrono::{DateTime, Datelike, NaiveDate, Utc};
 use domain::competition_calendar::{CalendarMetadata, EditionBasis, SeasonPhase};
+use domain::date::Day;
 use domain::league::{CompetitionFormat, CompetitionScope, League};
 
 pub(crate) fn invalid_definition_calendar(def: &CompetitionDefinition) -> bool {
     let Some(calendar) = &def.calendar else {
         return false;
     };
-    let invalid_end = calendar.window_end.is_some_and(|end| {
-        NaiveDate::from_ymd_opt(2000, end.month.into(), end.day.into()).is_none()
-    });
+    let invalid_end = calendar
+        .window_end
+        .is_some_and(|end| Day::from_ymd(2000, end.month.into(), end.day.into()).is_none());
     let invalid_division = calendar.division.as_ref().is_some_and(|division| {
         division.family_id.trim().is_empty()
             || division.tier == 0
@@ -49,7 +49,7 @@ fn generated_edition_basis(season: u32, opener_year: i32) -> EditionBasis {
 
 /// Existing writers can convert a saved counter to a calendar-year label. Record
 /// their positive generation event without altering their scheduling decisions.
-pub(crate) fn record_regenerated_calendar(league: &mut League, start: DateTime<Utc>) {
+pub(crate) fn record_regenerated_calendar(league: &mut League, start: Day) {
     if let Some(calendar) = &mut league.calendar {
         calendar.edition_basis = generated_edition_basis(league.season, start.year());
     }
@@ -58,7 +58,7 @@ pub(crate) fn record_regenerated_calendar(league: &mut League, start: DateTime<U
 pub(crate) fn attach_definition_calendar(
     league: &mut League,
     def: &CompetitionDefinition,
-    start: DateTime<Utc>,
+    start: Day,
 ) {
     league.calendar = Some(CalendarMetadata {
         definition_id: def.id.clone(),
@@ -123,26 +123,23 @@ fn verified_ordinal_basis(league: &League) -> Option<EditionBasis> {
         .fixtures
         .iter()
         .filter(|fixture| fixture.is_competitive())
-        .map(|fixture| NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d"))
-        .collect::<Result<Vec<_>, _>>()
-        .ok()?;
+        .map(|fixture| Day::parse_lenient(&fixture.date))
+        .collect::<Option<Vec<_>>>()?;
     let opener = dates.into_iter().min()?;
     // Reject invalid authored values rather than treating their broad runtime clamp
     // as provenance. A valid leap-day opener uses the existing calendar helper.
-    NaiveDate::from_ymd_opt(
+    Day::from_ymd(
         2000,
         league.season_start_month.into(),
         league.season_start_day.into(),
     )?;
-    let year_start = NaiveDate::from_ymd_opt(opener.year(), 1, 1)?
-        .and_hms_opt(0, 0, 0)?
-        .and_utc();
+    let year_start = Day::from_ymd(opener.year(), 1, 1)?.midnight();
     let authored = crate::generator::next_season_start(
         year_start,
         league.season_start_month,
         league.season_start_day,
     )
-    .date_naive();
+    .day();
     (opener == authored).then_some(EditionBasis::LegacyOrdinal {
         season_at_opener: league.season,
         opener_year: opener.year(),
@@ -152,7 +149,7 @@ fn verified_ordinal_basis(league: &League) -> Option<EditionBasis> {
 #[cfg(test)]
 mod tests {
     use crate::generator::{CompetitionDefinition, build_explicit_competition};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::League;
     use serde_json::{Value, json};
 
@@ -168,12 +165,8 @@ mod tests {
         .unwrap()
     }
     fn build(def: &CompetitionDefinition, season: u32) -> League {
-        build_explicit_competition(
-            def,
-            season,
-            Utc.with_ymd_and_hms(2033, 2, 1, 0, 0, 0).unwrap(),
-        )
-        .unwrap()
+        build_explicit_competition(def, season, Day::from_ymd(2033, 2, 1).unwrap().midnight())
+            .unwrap()
     }
     fn metadata() -> Value {
         json!({"definition_id":"authored","edition_basis":{"kind":"calendarYear"},
@@ -253,7 +246,7 @@ mod tests {
             let cup = build_explicit_competition(
                 &def,
                 2033,
-                Utc.with_ymd_and_hms(2033, 3, 8, 0, 0, 0).unwrap(),
+                Day::from_ymd(2033, 3, 8).unwrap().midnight(),
             )
             .unwrap();
             assert_eq!(
@@ -275,7 +268,7 @@ mod tests {
         let mut def = definition("LeagueTable");
         def.season_start_day = Some(29);
         let start = crate::generator::next_season_start(
-            Utc.with_ymd_and_hms(2033, 1, 1, 0, 0, 0).unwrap(),
+            Day::from_ymd(2033, 1, 1).unwrap().midnight(),
             2,
             29,
         );
@@ -412,7 +405,7 @@ mod tests {
             &file,
             &world,
             2033,
-            Utc.with_ymd_and_hms(2033, 7, 1, 0, 0, 0).unwrap(),
+            Day::from_ymd(2033, 7, 1).unwrap().midnight(),
         );
         assert_eq!(leagues.len(), 1);
         assert_eq!(
@@ -432,22 +425,24 @@ mod tests {
                     def.calendar = None;
                     def.r#type = domain::league::CompetitionType::Cup;
                 }
-                let start = Utc.with_ymd_and_hms(2030, 2, 1, 0, 0, 0).unwrap();
+                let start = Day::from_ymd(2030, 2, 1).unwrap().midnight();
                 let mut league = build_explicit_competition(&def, 5, start).unwrap();
                 let before = serde_json::to_value(&league).unwrap()["calendar"].clone();
                 assert_eq!(
                     before["edition_basis"],
                     json!({"kind":"legacyOrdinal","season_at_opener":5,"opener_year":2030})
                 );
-                let next = Utc.with_ymd_and_hms(2031, 2, 1, 0, 0, 0).unwrap();
+                let next = Day::from_ymd(2031, 2, 1).unwrap().midnight();
                 match kind {
-                    "LeagueTable" => {
-                        crate::schedule::regenerate_league_for_season(&mut league, season, next)
-                    }
+                    "LeagueTable" => crate::schedule::regenerate_league_for_season(
+                        &mut league,
+                        season,
+                        next.day(),
+                    ),
                     "Knockout" => {
                         crate::schedule::regenerate_knockout_for_season(&mut league, season, next)
                     }
-                    _ => crate::group_stage::regenerate_for_season(&mut league, season, next),
+                    _ => crate::group_stage::regenerate_for_season(&mut league, season, next.day()),
                 }
                 let after = serde_json::to_value(&league).unwrap()["calendar"].clone();
                 assert_eq!(league.season, season);

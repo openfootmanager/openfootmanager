@@ -3,11 +3,13 @@ import { useTranslation } from "react-i18next";
 import { type ReactNode, useMemo } from "react";
 
 import type { GameStateData, ManagerData, TeamData } from "../../store/gameStore";
+import { careerWinRate } from "../../lib/winRate";
 import { countryName } from "../../lib/countries";
 import { useListView } from "../../hooks/useListView";
 import { Badge, Card, CardBody, CardHeader, CountryFlag, ViewSwitch } from "../ui";
 import { managersDirectory } from "./managerRows";
 import ManagersTables from "./ManagersTables";
+import { PANEL_FOCUS_RING } from "../ui/focusRing";
 
 interface ManagersWorldTabProps {
   gameState: GameStateData;
@@ -26,15 +28,6 @@ interface ManagerEntry {
 }
 
 type DirectoryEntry = VacancyEntry | ManagerEntry;
-
-function winRateLabel(manager: ManagerData): string {
-  const matches = manager.career_stats.matches_managed;
-  if (matches === 0) {
-    return "0%";
-  }
-
-  return `${Math.round((manager.career_stats.wins / matches) * 100)}%`;
-}
 
 function managerEntries(gameState: GameStateData): ManagerEntry[] {
   const managers = gameState.managers ?? [gameState.manager];
@@ -97,7 +90,7 @@ export default function ManagersWorldTab({ gameState, onSelectTeam }: ManagersWo
       <Card accent="primary">
         <CardBody className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
           <div>
-            <p className="text-xs font-heading font-bold uppercase tracking-[0.25em] text-primary-500">
+            <p className="text-xs font-heading font-bold uppercase tracking-[0.25em] text-fg-muted">
               {t("managersWorld.title")}
             </p>
             <h2 className="text-2xl font-heading font-bold uppercase tracking-wide text-gray-900 dark:text-gray-100">
@@ -203,7 +196,7 @@ export default function ManagersWorldTab({ gameState, onSelectTeam }: ManagersWo
                         <button
                           type="button"
                           onClick={() => onSelectTeam?.(team.id)}
-                          className="mt-2 text-left text-xl font-heading font-bold uppercase tracking-wide text-primary-500 transition-colors hover:text-primary-400"
+                          className={`mt-2 text-left text-xl font-heading font-bold uppercase tracking-wide text-selected transition-colors hover:text-fg rounded-sm ${PANEL_FOCUS_RING}`}
                         >
                           {team.name}
                         </button>
@@ -232,7 +225,7 @@ export default function ManagersWorldTab({ gameState, onSelectTeam }: ManagersWo
                     <StatTile
                       icon={<Briefcase className="h-4 w-4" />}
                       label={t("managersWorld.winRate")}
-                      value={winRateLabel(manager)}
+                      value={careerWinRate(manager.career_stats)}
                     />
                   </div>
                 </CardBody>
@@ -253,7 +246,7 @@ interface StatTileProps {
 
 function StatTile({ icon, label, value }: StatTileProps) {
   return (
-    <div className="rounded-lg bg-gray-50 p-3 dark:bg-navy-800/70">
+    <div role="group" aria-label={label} className="rounded-lg bg-gray-50 p-3 dark:bg-navy-800/70">
       <div className="mb-2 flex items-center gap-2 text-gray-400 dark:text-gray-500">
         {icon}
         <span className="text-[11px] font-heading font-bold uppercase tracking-[0.18em]">

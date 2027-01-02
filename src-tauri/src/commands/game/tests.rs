@@ -46,7 +46,7 @@ fn perf_baseline() {
     let build = t.elapsed();
 
     let competitions = game.competitions.len();
-    let active = game.active_competition_ids.len();
+    let followed = game.followed_competition_ids.len();
 
     const DAYS: u32 = 30;
     let t = Instant::now();
@@ -56,7 +56,7 @@ fn perf_baseline() {
     let days = t.elapsed();
 
     eprintln!(
-        "PERF teams={teams} players={players} competitions={competitions} active_competition_ids={active}"
+        "PERF teams={teams} players={players} competitions={competitions} followed_competition_ids={followed}"
     );
     eprintln!("PERF world-gen         = {gen:?}");
     eprintln!("PERF build-game        = {build:?}  (foundations + history)");
@@ -86,18 +86,18 @@ fn historical_snapshot_startup_preserves_league_news_history_and_stats() {
     let (game, stats_state) = build_game_from_world_data(clock, manager, &startup_options, world);
 
     assert_eq!(
-        game.clock.start_date.to_rfc3339(),
+        game.clock.start_date.to_rfc3339_offset(),
         "2031-07-01T00:00:00+00:00"
     );
     assert_eq!(
-        game.clock.current_date.to_rfc3339(),
+        game.clock.now().to_rfc3339_offset(),
         "2031-11-20T00:00:00+00:00"
     );
     assert_eq!(game.league.as_ref().map(|league| league.season), Some(2031));
     assert_eq!(game.news.len(), 1);
     assert_eq!(game.world_history.season_awards.len(), 1);
-    assert_eq!(stats_state.team_matches.len(), 1);
-    assert_eq!(stats_state.player_matches.len(), 1);
+    assert_eq!(stats_state.team_matches().len(), 1);
+    assert_eq!(stats_state.player_matches().len(), 1);
     assert!(game
         .managers
         .iter()
@@ -116,7 +116,7 @@ fn imported_roster_baseline_bootstrap_backfills_staff_market_and_opening_youth()
     let startup_options = StartupOptions {
         start_year: 2032,
         start_phase: StartPhase::SeasonStart,
-        history_depth_years: DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
+        history_depth_years: 0,
     };
     let mut world = make_imported_baseline_world_without_staff();
     ofm_core::generator::normalize_imported_world_for_career_start(
@@ -127,7 +127,7 @@ fn imported_roster_baseline_bootstrap_backfills_staff_market_and_opening_youth()
 
     let (game, stats_state) = build_game_from_world_data(clock, manager, &startup_options, world);
 
-    assert!(stats_state.team_matches.is_empty());
+    assert!(stats_state.team_matches().next().is_none());
     assert_eq!(
         game.staff
             .iter()
@@ -179,7 +179,7 @@ fn imported_roster_baseline_bootstrap_allows_ai_manager_seeding_without_imported
     let startup_options = StartupOptions {
         start_year: 2032,
         start_phase: StartPhase::SeasonStart,
-        history_depth_years: DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
+        history_depth_years: 0,
     };
     let mut world = make_imported_baseline_world_without_staff();
     ofm_core::generator::normalize_imported_world_for_career_start(
@@ -238,7 +238,7 @@ fn game_from(world: ofm_core::generator::WorldData) -> ofm_core::game::Game {
     let startup_options = StartupOptions {
         start_year: 2032,
         start_phase: StartPhase::SeasonStart,
-        history_depth_years: DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
+        history_depth_years: 0,
     };
     let clock = game_clock_for_world(&startup_options, &world.metadata).unwrap();
     let manager = domain::manager::Manager::new(
@@ -366,7 +366,7 @@ fn imported_historical_snapshot_preserves_state_while_backfilling_staff() {
     );
     assert_eq!(game.news.len(), original_news_len);
     assert_eq!(game.world_history.season_awards.len(), original_awards);
-    assert_eq!(stats_state.team_matches.len(), 1);
+    assert_eq!(stats_state.team_matches().len(), 1);
     assert_eq!(
         game.staff
             .iter()
@@ -399,7 +399,7 @@ fn embedded_competition_definitions_replace_the_auto_built_competitions() {
     let startup_options = StartupOptions {
         start_year: 2032,
         start_phase: StartPhase::MidSeason,
-        history_depth_years: DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
+        history_depth_years: 0,
     };
     let mut world = make_historical_snapshot_world();
     let team_ids: Vec<String> = world.teams.iter().map(|t| t.id.clone()).collect();
@@ -474,8 +474,8 @@ fn beginning_a_career_preserves_an_imported_snapshot() {
         begin_career(&mut game, "team1", CareerScope::default(), stats_state).unwrap();
 
     assert_eq!(game.league.as_ref().map(|league| league.season), Some(2031));
-    assert_eq!(updated_stats.team_matches.len(), 1);
-    assert_eq!(updated_stats.player_matches.len(), 1);
+    assert_eq!(updated_stats.team_matches().len(), 1);
+    assert_eq!(updated_stats.player_matches().len(), 1);
     assert_eq!(
         game.teams
             .iter()
@@ -640,6 +640,7 @@ fn cup_fields_of_a_career_from(
         &options,
         world,
         ofm_core::generator::ReputationBasis::Authored(&authored),
+        &mut |_| {},
     );
     let mut cups: Vec<(String, Vec<String>)> = game
         .competitions
@@ -685,8 +686,9 @@ fn a_package_career_keeps_the_cups_it_was_validated_with_on_every_roll_and_after
         .unwrap();
         (world, authored)
     };
-    let by_directory =
-        || super::load_world_data(Some(dir.to_string_lossy().as_ref()), &sources).unwrap();
+    let by_directory = || {
+        super::load_world_data(Some(dir.to_string_lossy().as_ref()), Some(2031), &sources).unwrap()
+    };
 
     for (route, load) in [
         ("package id", &by_id as &dyn Fn() -> _),
@@ -750,7 +752,7 @@ fn a_package_career_records_the_seed_its_world_was_built_from() {
         "/../docs/modding/examples/classic-sixteen"
     );
     let sources = ofm_core::generator::DefinitionSources::embedded_only();
-    let load = || super::load_world_data_from_package(dir, &sources).unwrap();
+    let load = || super::load_world_data_from_package(dir, Some(2031), &sources).unwrap();
 
     let (world, authored) = load();
     let seed = world
@@ -775,6 +777,7 @@ fn a_package_career_records_the_seed_its_world_was_built_from() {
         &options,
         world,
         ofm_core::generator::ReputationBasis::Authored(&authored),
+        &mut |_| {},
     );
 
     assert_eq!(game.seed, seed);
@@ -801,6 +804,7 @@ fn select_team_hands_the_screen_the_installed_careers_token() {
         "team1",
         super::CareerScope::default(),
         |_| Ok(()),
+        |_| {},
     )
     .unwrap();
 
@@ -866,4 +870,30 @@ fn save_game_for_a_replaced_career_is_refused_and_writes_nothing() {
 
     assert_eq!(refused, Err("be.error.careerChanged".to_string()));
     assert_ne!(app.saved_game().manager.first_name, "Renamed");
+}
+
+/// Given two saves, one of which has lost its database file
+/// When the save list is read
+/// Then both are listed, the healthy one with its in-game progress and the other without.
+#[test]
+fn get_saves_lists_every_save_and_only_the_readable_ones_carry_progress() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut sm = db::save_manager::SaveManager::init(dir.path()).unwrap();
+    let healthy = sm
+        .create_save(&make_bootstrap_test_game(), "Healthy")
+        .unwrap();
+    let broken = sm
+        .create_save(&make_bootstrap_test_game(), "Broken")
+        .unwrap();
+    std::fs::remove_file(sm.save_db_path(&broken).unwrap()).unwrap();
+
+    let saves = super::get_saves_internal(&mut sm).unwrap();
+
+    assert_eq!(saves.len(), 2);
+    let healthy_view = saves.iter().find(|s| s.entry.id == healthy).unwrap();
+    assert!(healthy_view.game_date.is_some());
+    assert!(healthy_view.days_elapsed.is_some());
+    let broken_view = saves.iter().find(|s| s.entry.id == broken).unwrap();
+    assert!(broken_view.game_date.is_none());
+    assert!(broken_view.days_elapsed.is_none());
 }

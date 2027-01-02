@@ -5,7 +5,7 @@ import { Search } from "lucide-react";
 import { EntityListFooter, EntityListShell, EntityRow, EntityRowList } from "./shared";
 import { buildTeamNameMap } from "./entityList.helpers";
 import type { StaffDef, TeamDef } from "./types";
-import { entityRowKey } from "./helpers";
+import { entityRowKey, repeatedIds } from "./helpers";
 
 const ROLE_COLOR: Record<string, string> = {
   AssistantManager: "bg-purple-600",
@@ -46,6 +46,7 @@ export function StaffTab({
   const [query, setQuery] = useState("");
 
   const teamNames = useMemo(() => buildTeamNameMap(teams), [teams]);
+  const repeated = useMemo(() => repeatedIds(staff), [staff]);
   const rows = useMemo(() => staff.map((s, i) => ({ s, i })), [staff]);
   const filtered = useMemo(() => {
     const q = foldForSearch(query.trim());
@@ -85,7 +86,7 @@ export function StaffTab({
               onChange={(e) => handleQueryChange(e.target.value)}
               aria-label={t("worldEditor.searchStaff")}
               placeholder={t("worldEditor.searchStaff")}
-              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary-400 transition"
+              className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-hidden focus:ring-2 focus:ring-primary-400 transition"
             />
           </div>
         )
@@ -94,7 +95,7 @@ export function StaffTab({
     >
       <EntityRowList
         rows={filtered}
-        itemKey={({ s: member }) => entityRowKey(member)}
+        itemKey={({ s: member }) => entityRowKey(member, repeated)}
         label={t("worldEditor.sectionStaff")}
         selectedIndex={selectedIndex}
         resetKey={query}
@@ -126,6 +127,7 @@ export function StaffTab({
               duplicateLabel={t("worldEditor.duplicateEntity")}
               editLabel={t("worldEditor.editStaff")}
               deleteLabel={t("worldEditor.deleteStaff")}
+              inVirtualList
               isSelected={selectedIndex === i}
               onClick={onSelect ? () => onSelect(i) : undefined}
             />

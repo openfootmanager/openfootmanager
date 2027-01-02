@@ -1,8 +1,17 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { i18nReady } from "../../i18n";
 import type { PlayerData } from "../../store/gameStore";
 import type { TacticsLineup } from "../../store/generated/TacticsLineup";
 import TacticsPlayerTable from "./TacticsPlayerTable";
+
+beforeAll(async () => {
+  await i18nReady;
+});
+
+vi.mock("../../hooks/useMoraleBands", () => ({
+  useMoraleBands: () => ({ 70: { label_key: "tactics.moraleLevels.poor", tone: "low" } }),
+}));
 
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
@@ -106,6 +115,12 @@ function renderTable(overrides: Partial<Parameters<typeof TacticsPlayerTable>[0]
 }
 
 describe("TacticsPlayerTable", () => {
+  /** Given a supplied grade for 70, when the lineup opens, then the numeric cells name that grade. */
+  it("names the supplied morale level", () => {
+    renderTable();
+    expect(screen.getAllByRole("img", { name: "70 · Poor" })[0]).toHaveClass("text-tone-low");
+  });
+
   /**
    * Given the table
    * When it is drawn
@@ -355,4 +370,15 @@ describe("TacticsPlayerTable", () => {
     expect(screen.getByTestId("xi-row-st")).toHaveAttribute("data-accent", "selected");
     expect(screen.getByTestId("xi-player-st")).toHaveAttribute("aria-pressed", "true");
   });
+});
+
+/** Given a starter and a substitute for comparison, when drawn, then both choices are pressed. */
+it("marks both sides of a proposed swap", () => {
+  renderTable({ selectedPlayerId: "st", comparePlayerId: "sub1" });
+  const first = screen.getByRole("button", { name: /ST/, pressed: true });
+  expect(first.closest("tr")).toHaveClass("forced-colors:outline-2");
+  const compared = screen.getByRole("button", { name: /SUB1/, pressed: true });
+  const other = screen.getByRole("button", { name: /SUB2/, pressed: false });
+  expect(compared.closest("tr")).toHaveClass("forced-colors:outline-2");
+  expect(other.closest("tr")).not.toHaveClass("forced-colors:outline-2");
 });

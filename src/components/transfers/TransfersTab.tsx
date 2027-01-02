@@ -1,3 +1,4 @@
+import PlayerListAlert from "../players/PlayerListAlert";
 import { Card, CardBody } from "../ui";
 import { TrendingUp, ShoppingCart, Handshake } from "lucide-react";
 import type { TransfersTabProps } from "./TransfersTab.types";
@@ -39,39 +40,10 @@ export default function TransfersTab(props: TransfersTabProps) {
       {/* Filters */}
       <TransfersMarketFilters state={state} />
 
-      {marketError && isScoutingView ? (
-        <p
-          role="alert"
-          className="mb-4 text-xs font-heading font-bold uppercase tracking-wider text-red-500"
-        >
-          {marketError}
-        </p>
-      ) : null}
-      {scoutError && isScoutingView ? (
-        <p
-          role="alert"
-          className="mb-4 text-xs font-heading font-bold uppercase tracking-wider text-red-500"
-        >
-          {scoutError}
-        </p>
-      ) : null}
-      {listingError && view === "my_list" ? (
-        <p
-          role="alert"
-          className="mb-4 text-xs font-heading font-bold uppercase tracking-wider text-red-500"
-        >
-          {listingError}
-        </p>
-      ) : null}
-
-      {responseError && view === "offers" ? (
-        <p
-          role="alert"
-          className="mb-4 text-xs font-heading font-bold uppercase tracking-wider text-red-500"
-        >
-          {responseError}
-        </p>
-      ) : null}
+      {marketError && <PlayerListAlert message={marketError} onRetry={state.refetchMarket} />}
+      {scoutError && isScoutingView && <PlayerListAlert message={scoutError} />}
+      {listingError && view === "my_list" && <PlayerListAlert message={listingError} />}
+      {responseError && view === "offers" && <PlayerListAlert message={responseError} />}
 
       {/* Content */}
       {view === "my_list" && marketLoaded && filteredList.length === 0 && (

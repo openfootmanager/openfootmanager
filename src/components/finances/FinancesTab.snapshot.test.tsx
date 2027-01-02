@@ -106,6 +106,85 @@ describe("FinancesTab team guard", () => {
     expect(await screen.findByText("Facilities")).toBeInTheDocument();
   });
 });
+
+describe("FinancesTab sponsor pitch", () => {
+  beforeEach(() => {
+    mockedInvoke.mockReset();
+  });
+
+  /** The finances of a club whose pitch the backend would refuse with `reason`. */
+  function openRefusedPitch(reason: string) {
+    mockedInvoke.mockResolvedValueOnce(
+      wireSnapshot({}, { sponsor_pitch_refusal: `be.error.finance.${reason}` }),
+    );
+    return renderFinances(<FinancesTab gameState={createGameState()} />);
+  }
+
+  /**
+   * Given a club that has a sponsor, so the backend would refuse a pitch for it
+   * When the finances open
+   * Then the sponsor in place is the reason shown, and the button is off
+   */
+  it("says a sponsor in place is why the club cannot pitch", async () => {
+    await openRefusedPitch("sponsorPitchActiveSponsor");
+
+    expect(screen.getByText("An active sponsorship is already in place.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pitch Sponsor" })).toBeDisabled();
+  });
+
+  /**
+   * Given a club that has an offer to answer, so the backend would refuse a pitch for it
+   * When the finances open
+   * Then the offer is the reason shown, and the button is off
+   */
+  it("says an offer to answer is why the club cannot pitch", async () => {
+    await openRefusedPitch("sponsorPitchPendingOffer");
+
+    expect(screen.getByText("Review the pending offer first.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pitch Sponsor" })).toBeDisabled();
+  });
+
+  /**
+   * Given a club that is not short of money, so the backend would refuse a pitch for it
+   * When the finances open
+   * Then that is the reason shown, and the button is off
+   */
+  it("says a club in good health cannot pitch", async () => {
+    await openRefusedPitch("sponsorPitchUnavailable");
+
+    expect(
+      screen.getByText("Sponsor pitches are reserved for clubs under wage or cash pressure."),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pitch Sponsor" })).toBeDisabled();
+  });
+
+  /**
+   * Given a club that has already pitched today, so the backend would refuse another pitch
+   * When the finances open
+   * Then today's pitch is the reason shown, and the button is off
+   */
+  it("says today's pitch is why the club cannot pitch again", async () => {
+    await openRefusedPitch("sponsorPitchAlreadyAttemptedToday");
+
+    expect(screen.getByText("Sponsors were already pitched today.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pitch Sponsor" })).toBeDisabled();
+  });
+
+  /**
+   * Given a club that cannot pitch because it has a sponsor
+   * When the game changes and the new figures are still on their way
+   * Then the reason stays on the screen
+   */
+  it("keeps the reason while the figures are renewed", async () => {
+    const view = await openRefusedPitch("sponsorPitchActiveSponsor");
+    mockedInvoke.mockImplementation(() => pendingPromise());
+
+    view.rerender(<FinancesTab gameState={createGameState()} />);
+
+    expect(screen.getByText("An active sponsorship is already in place.")).toBeInTheDocument();
+  });
+});
+
 describe("FinancesTab backend snapshot", () => {
   beforeEach(() => {
     mockedInvoke.mockReset();
@@ -440,4 +519,25 @@ it("refreshes commitments when a fresh slim career state has the same finance ke
   expect(screen.getByText("€300K")).toBeInTheDocument();
   view.rerender(<FinancesTab gameState={{ ...gameState }} />);
   expect(await screen.findByText("€220K")).toBeInTheDocument();
+});
+
+/** Given a negative limit covered by sales, when a refresh starts, then the card hides the old amount and disables both moves. */
+it("shows available sale proceeds only while the reallocation snapshot is current", async () => {
+  riskLevels.current = {};
+  mockedInvoke.mockReset();
+  mockedInvoke
+    .mockResolvedValueOnce(wireSnapshot({ available_transfer_budget: 164500 }))
+    .mockImplementation(() => pendingPromise());
+  const gameState = createGameState({ transfer_budget: -35500 }, [], []);
+  const view = await renderFinances(<FinancesTab gameState={gameState} />);
+  const room = () =>
+    screen.getAllByText("finances.availableTransferBudget").find((label) => label.tagName === "DT")
+      ?.nextElementSibling;
+  expect(room()).toHaveTextContent("€164,500");
+
+  view.rerender(<FinancesTab gameState={{ ...gameState }} />);
+
+  expect(room()).toHaveTextContent("–");
+  expect(screen.getByRole("button", { name: "Raise wage budget" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Raise transfer budget" })).toBeDisabled();
 });

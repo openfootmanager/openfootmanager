@@ -35,7 +35,7 @@ impl fmt::Display for ToolSearch {
         if self.tools.is_empty() {
             return write!(
                 f,
-                "## Tool Search: '{}'\n\nNo tools found matching your query. Try `help_list_categories`.",
+                "## Tool Search: '{}'\n\nNo tools found matching your query.",
                 self.query
             );
         }

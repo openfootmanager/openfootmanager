@@ -1,5 +1,5 @@
 //! The expectation each league match kicks off with reaches its stored result and its boards by
-//! every route a match is played: the turn's sweep of an active competition, and the user's
+//! every route a match is played: the turn's sweep of a competition, and the user's
 //! unwatched match (#1509). The watched match's route is pinned in the app's `finish_live_match`
 //! tests.
 
@@ -67,7 +67,7 @@ fn satisfaction_of(game: &Game, manager_id: &str) -> u8 {
         .expect("the manager")
 }
 
-/// Given an active league whose round has a match between two AI clubs, each manager on an open
+/// Given a league whose round has a match between two AI clubs, each manager on an open
 ///       board stint with the board at 50
 /// When the day is played
 /// Then that match's stored result keeps the expectation it kicked off with, naming both stints,

@@ -22,7 +22,7 @@ const ROW_GRID =
   "grid grid-cols-[1.5rem_2rem_3.5rem_minmax(0,1fr)_2.25rem_2.25rem_5rem] items-center gap-2 px-3";
 
 const FOCUS_RING =
-  "focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel";
+  "focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel";
 
 type OrderStep = "lifted" | "moved" | "dropped" | "putBack";
 

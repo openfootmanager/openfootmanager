@@ -1,9 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import type { FixtureData, LeagueData } from "../../store/gameStore";
+import type { LeagueData } from "../../store/gameStore";
 import CompetitionsOverview from "./CompetitionsOverview";
-import { getCompetitionStatus } from "./CompetitionsOverview";
 
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
@@ -17,123 +16,65 @@ vi.mock("react-i18next", () => ({
       if (key === "tournaments.competitions.phaseClosing") return "Closing tournament";
       if (key === "schedule.season") return `Season ${options?.number}`;
       if (key === "tournaments.competitions.statusNotStarted") return "Not started";
+      if (key === "tournaments.competitions.statusInProgress") return "In progress";
+      if (key === "tournaments.competitions.statusCompleted") return "Completed";
       return key;
     },
   }),
 }));
 
-function fixture(
-  status: "Scheduled" | "Completed",
-  competition: FixtureData["competition"] = "League",
-  competitive = true,
-): FixtureData {
-  return {
-    competitive,
-    advancing_team_id: null,
-    id: `f-${Math.random()}`,
-    matchday: 1,
-    date: "2026-08-01",
-    home_team_id: "t1",
-    away_team_id: "t2",
-    competition,
-    status,
-    result:
-      status === "Completed"
-        ? { home_goals: 1, away_goals: 0, home_scorers: [], away_scorers: [] }
-        : null,
-  };
-}
-
-describe("getCompetitionStatus", () => {
-  it("returns notStarted when there are no competitive fixtures", () => {
-    expect(
-      getCompetitionStatus({
-        fixtures: [],
-        id: "c1",
-        name: "X",
-        season: 1,
-        standings: [],
-      } as never),
-    ).toBe("notStarted");
-  });
-
-  it("returns notStarted when all competitive fixtures are scheduled", () => {
-    expect(
-      getCompetitionStatus({
-        fixtures: [fixture("Scheduled"), fixture("Scheduled")],
-        id: "c1",
-        name: "X",
-        season: 1,
-        standings: [],
-      } as never),
-    ).toBe("notStarted");
-  });
-
-  it("returns inProgress when some but not all competitive fixtures are completed", () => {
-    expect(
-      getCompetitionStatus({
-        fixtures: [fixture("Completed"), fixture("Scheduled")],
-        id: "c1",
-        name: "X",
-        season: 1,
-        standings: [],
-      } as never),
-    ).toBe("inProgress");
-  });
-
-  it("returns completed when all competitive fixtures are completed", () => {
-    expect(
-      getCompetitionStatus({
-        fixtures: [fixture("Completed"), fixture("Completed")],
-        id: "c1",
-        name: "X",
-        season: 1,
-        standings: [],
-      } as never),
-    ).toBe("completed");
-  });
-
-  it("ignores Friendly fixtures when determining status", () => {
-    // Only a Friendly is present — no competitive fixtures → notStarted
-    expect(
-      getCompetitionStatus({
-        fixtures: [fixture("Completed", "Friendly", false)],
-        id: "c1",
-        name: "X",
-        season: 1,
-        standings: [],
-      } as never),
-    ).toBe("notStarted");
-  });
-
-  it("ignores FriendlyCup fixtures when determining status", () => {
-    // A friendly cup is not competitive either (the backend says so on the fixture)
-    expect(
-      getCompetitionStatus({
-        fixtures: [fixture("Completed", "FriendlyCup", false), fixture("Scheduled")],
-        id: "c1",
-        name: "X",
-        season: 1,
-        standings: [],
-      } as never),
-    ).toBe("notStarted");
-  });
-
-  it("ignores PreseasonTournament fixtures when determining status", () => {
-    // Preseason completed + one real scheduled → notStarted (preseason not counted)
-    expect(
-      getCompetitionStatus({
-        fixtures: [fixture("Completed", "PreseasonTournament", false), fixture("Scheduled")],
-        id: "c1",
-        name: "X",
-        season: 1,
-        standings: [],
-      } as never),
-    ).toBe("notStarted");
-  });
-});
-
 describe("CompetitionsOverview", () => {
+  /**
+   * Given a friendly cup whose only tie is played, so that it has no competitive match at all, and
+   *       which the backend says is finished; and others it says have not started and are running
+   * When the list renders
+   * Then each row says what the backend says, and the friendly cup is not "not started"
+   */
+  it("says where each competition stands as the backend does, friendly cups too", () => {
+    const competition = (
+      id: string,
+      edition_status: LeagueData["edition_status"],
+      fixtures: LeagueData["fixtures"] = [],
+    ): LeagueData => ({
+      id,
+      name: id,
+      season: 2026,
+      scope: "Domestic",
+      participant_ids: [],
+      standings: [],
+      fixtures,
+      edition_status,
+    });
+    const playedFriendlyTie: LeagueData["fixtures"][number] = {
+      competitive: false,
+      advancing_team_id: "t1",
+      id: "tie",
+      matchday: 1,
+      date: "2026-07-10",
+      home_team_id: "t1",
+      away_team_id: "t2",
+      competition: "FriendlyCup",
+      status: "Completed",
+      result: { home_goals: 1, away_goals: 0, home_scorers: [], away_scorers: [] },
+    };
+
+    render(
+      <CompetitionsOverview
+        competitions={[
+          competition("Summer Cup", "finished", [playedFriendlyTie]),
+          competition("National Cup", "not_started"),
+          competition("First Division", "running"),
+        ]}
+        userTeamId={null}
+        onSelect={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: /Summer Cup.*Completed/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /National Cup.*Not started/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /First Division.*In progress/ })).toBeInTheDocument();
+  });
+
   /**
    * Given opening and closing competitions in the same tier
    * When their rows render

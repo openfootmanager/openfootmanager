@@ -1,11 +1,14 @@
+import { FOOT_OPTIONS, RATING_MAX } from "../../../store/generated/PackageRules";
 import { useRatingTiers } from "../../../hooks/useRatingTiers";
 import { ratingTierClass } from "../../../lib/ratingTier";
-import { calcAgeOnDate, localDateIso } from "../../../lib/valueFormatting";
+import { localDateIso } from "../../../lib/valueFormatting";
+import { ageFromBirth, authoredOverall } from "./PlayersTab.helpers";
 import { User } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { GeneratedAvatar } from "../../ui/GeneratedAvatar";
 import { GeneratedCrest } from "../../ui/GeneratedCrest";
-import { POSITION_COLOR, PLAYER_ATTR_GROUPS } from "./helpers";
+import { ATTRIBUTE_GROUPS } from "../../../lib/playerAttributes";
+import { POSITION_COLOR } from "./helpers";
 import type { PlayerAttributesDef, PlayerDef, Position, TeamDef } from "./types";
 import { useAssetDataUrl } from "../../../hooks/useAssetDataUrl";
 
@@ -44,13 +47,6 @@ function estimateAttributesFromOvr(overall: number, position: Position): PlayerA
   };
 }
 
-/** The editor has no game clock, so the age is as of the real date: "age today". */
-function ageToday(dob: string | null): number | null {
-  if (!dob || Number.isNaN(new Date(dob).getTime())) return null;
-  const age = calcAgeOnDate(dob, localDateIso());
-  return age < 0 ? null : age;
-}
-
 interface PlayerPreviewCardProps {
   editing: PlayerDef;
   photoDataUrl: string | null;
@@ -75,19 +71,18 @@ export function PlayerPreviewCard({
   });
   const posColor = POSITION_COLOR[editing.position] ?? "bg-gray-500";
 
-  const age = ageToday(editing.dateOfBirth);
+  // Beside the date, so from the date alone: the written age is the one a career opens with.
+  const age = ageFromBirth(editing.dateOfBirth, localDateIso());
   const initials = displayName ? displayName.slice(0, 2).toUpperCase() : "?";
 
   const club = teams?.find((t) => t.id === editing.club);
   const clubName = club?.name ?? editing.club;
   const clubLogoUrl = useAssetDataUrl(club?.logo, projectDir);
 
+  const overall = authoredOverall(editing);
   const displayAttrs =
     editing.attributes ??
-    (editing.overall !== null
-      ? estimateAttributesFromOvr(editing.overall, editing.position)
-      : null);
-  const isEstimated = !editing.attributes && editing.overall !== null;
+    (overall !== null ? estimateAttributesFromOvr(overall, editing.position) : null);
 
   return (
     <div className="rounded-2xl border border-gray-200 dark:border-navy-600 overflow-hidden bg-white dark:bg-navy-700 shadow-sm select-none">
@@ -126,40 +121,36 @@ export function PlayerPreviewCard({
 
       <div className="p-3 flex flex-col gap-2.5">
         {/* Overall rating badge */}
-        {editing.overall !== null && (
+        {overall !== null && (
           <div className="flex items-baseline gap-1.5">
             <span className="text-[10px] uppercase tracking-wide text-gray-400">
               {t("common.ovr")}
             </span>
             <span
-              className={`text-2xl font-heading font-black leading-none ${ratingTierClass(tierOf(editing.overall), "text")}`}
+              className={`text-2xl font-heading font-black leading-none ${ratingTierClass(tierOf(overall), "text")}`}
             >
-              {editing.overall}
+              {overall}
             </span>
-            {isEstimated && (
-              <span className="text-[10px] text-gray-400 italic">
-                {t("worldEditor.estimatedRating")}
-              </span>
-            )}
+            <span className="text-[10px] text-gray-400 italic">
+              {t("worldEditor.estimatedRating")}
+            </span>
           </div>
         )}
 
         {/* Full attribute breakdown */}
         {displayAttrs && (
           <div className="flex flex-col gap-2">
-            {PLAYER_ATTR_GROUPS.map(({ groupKey, keys }) => {
-              const anySet = keys.some((k) => displayAttrs[k as keyof typeof displayAttrs] != null);
+            {ATTRIBUTE_GROUPS.map(({ labelKey, attrs }) => {
+              const anySet = attrs.some((attribute) => displayAttrs[attribute] != null);
               if (!anySet) return null;
               return (
-                <div key={groupKey}>
+                <div key={labelKey}>
                   <p className="text-[10px] font-heading font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-1">
-                    {t(`common.attrGroups.${groupKey}`)}
+                    {t(labelKey)}
                   </p>
                   <div className="grid grid-cols-2 gap-x-3 gap-y-0.5">
-                    {keys.map((key) => {
-                      const val = displayAttrs[key as keyof typeof displayAttrs] as
-                        | number
-                        | undefined;
+                    {attrs.map((key) => {
+                      const val = displayAttrs[key];
                       if (val == null) return null;
                       const label = t(`common.attributes.${key}`).slice(0, 3).toUpperCase();
                       return (
@@ -170,7 +161,7 @@ export function PlayerPreviewCard({
                           <div className="flex-1 h-1 bg-gray-100 dark:bg-navy-600 rounded-full overflow-hidden">
                             <div
                               className={`h-full rounded-full ${ratingTierClass(tierOf(val), "bar")}`}
-                              style={{ width: `${(val / 99) * 100}%` }}
+                              style={{ width: `${(val / RATING_MAX) * 100}%` }}
                             />
                           </div>
                           <span className="w-5 text-right text-[10px] font-bold tabular-nums text-gray-700 dark:text-gray-200 flex-shrink-0">
@@ -236,7 +227,9 @@ export function PlayerPreviewCard({
             <p>
               {t("worldEditor.playerFoot")}:{" "}
               <span className="text-gray-700 dark:text-gray-200">
-                {t(`common.footedness.${editing.footedness}`)}
+                {FOOT_OPTIONS.some((foot) => foot === editing.footedness)
+                  ? t(`common.footedness.${editing.footedness}`)
+                  : editing.footedness}
               </span>
             </p>
           )}

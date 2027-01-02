@@ -4,12 +4,27 @@ import type { GamePlayerData, ScoutingAssignment, StaffData } from "../../store/
 import { countryName } from "../../lib/countries";
 import { Badge, Card, CardBody, CardHeader, CountryFlag, ProgressBar } from "../ui";
 import { Eye } from "lucide-react";
-import { scoutAssignmentCount, scoutMaxSlots } from "./ScoutingTab.helpers";
+import { MAX_ASSIGNMENTS_PER_SCOUT } from "../../store/generated/GameRules";
+import { scoutAssignmentCount } from "./ScoutingTab.helpers";
 
 interface ScoutingScoutDetailsCardProps {
   scouts: StaffData[];
   assignments: ScoutingAssignment[];
   players: GamePlayerData[];
+}
+
+function JudgingScore({ label, value }: { label: string; value: number }) {
+  return (
+    <div>
+      <p className="text-[10px] text-gray-400 dark:text-gray-500 font-heading uppercase">{label}</p>
+      <div className="forced-colors:flex forced-colors:items-center forced-colors:gap-2">
+        <ProgressBar value={value} label={label} className="forced-colors:flex-1" />
+        <span aria-hidden="true" className="hidden text-caption tabular-nums forced-colors:inline">
+          {value}
+        </span>
+      </div>
+    </div>
+  );
 }
 
 export default function ScoutingScoutDetailsCard({
@@ -30,8 +45,7 @@ export default function ScoutingScoutDetailsCard({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {scouts.map((scout) => {
             const count = scoutAssignmentCount(assignments, scout.id);
-            const maxSlots = scoutMaxSlots(scout.attributes.judgingAbility);
-            const isFull = count >= maxSlots;
+            const isFull = count >= MAX_ASSIGNMENTS_PER_SCOUT;
             const scoutAssignments = assignments.filter(
               (assignment) => assignment.scout_id === scout.id,
             );
@@ -59,26 +73,18 @@ export default function ScoutingScoutDetailsCard({
                     </div>
                   </div>
                   <Badge variant={isFull ? "accent" : "success"} size="sm">
-                    {count}/{maxSlots} {t("scouting.slots")}
+                    {count}/{MAX_ASSIGNMENTS_PER_SCOUT} {t("scouting.slots")}
                   </Badge>
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-2">
-                  <div>
-                    <p className="text-[10px] text-gray-400 dark:text-gray-500 font-heading uppercase">
-                      {t("scouting.judgingAbility")}
-                    </p>
-                    <ProgressBar value={scout.attributes.judgingAbility} variant="auto" size="sm" />
-                  </div>
-                  <div>
-                    <p className="text-[10px] text-gray-400 dark:text-gray-500 font-heading uppercase">
-                      {t("scouting.judgingPotential")}
-                    </p>
-                    <ProgressBar
-                      value={scout.attributes.judgingPotential}
-                      variant="auto"
-                      size="sm"
-                    />
-                  </div>
+                  <JudgingScore
+                    label={t("scouting.judgingAbility")}
+                    value={scout.attributes.judgingAbility}
+                  />
+                  <JudgingScore
+                    label={t("scouting.judgingPotential")}
+                    value={scout.attributes.judgingPotential}
+                  />
                 </div>
                 {scoutAssignments.length > 0 && (
                   <div className="mt-2 flex flex-col gap-1">

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Check, ChevronDown } from "lucide-react";
 import type { CountryFlag as CountryFlagType } from "./CountryFlag";
 import { Spinner } from "./Spinner";
+import { listboxOptionContrast } from "./contrast";
 
 type NationalityOption = { code: string; name: string };
 
@@ -35,9 +36,17 @@ interface CountryComboboxProps {
   value: string;
   onChange: (code: string) => void;
   placeholder?: string;
+  /** A package may also refer to codes defined by a base outside the catalog. */
+  customCodes?: readonly string[];
 }
 
-export function CountryCombobox({ label, value, onChange, placeholder }: CountryComboboxProps) {
+export function CountryCombobox({
+  label,
+  value,
+  onChange,
+  placeholder,
+  customCodes,
+}: CountryComboboxProps) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
   const labelId = useId();
@@ -120,15 +129,26 @@ export function CountryCombobox({ label, value, onChange, placeholder }: Country
 
   const normSearch = normaliseSearch(search);
   const options = useMemo(() => resources?.allNationalities(locale) ?? [], [resources, locale]);
-  const filtered = useMemo(
-    () =>
-      options.filter(
-        (e) =>
-          normaliseSearch(e.name).includes(normSearch) ||
-          normaliseSearch(e.code).includes(normSearch),
-      ),
-    [options, normSearch],
-  );
+  const filtered = useMemo(() => {
+    const matches = options.filter(
+      (e) =>
+        normaliseSearch(e.name).includes(normSearch) ||
+        normaliseSearch(e.code).includes(normSearch),
+    );
+    if (customCodes) {
+      const known = new Set(options.map((entry) => entry.code));
+      for (const code of new Set([...customCodes, value])) {
+        if (code && !known.has(code) && normaliseSearch(code).includes(normSearch)) {
+          matches.push({ code, name: code });
+        }
+      }
+      const typed = search.trim();
+      if (typed && !matches.some((entry) => entry.code === typed || entry.name === typed)) {
+        matches.push({ code: typed, name: typed });
+      }
+    }
+    return matches;
+  }, [options, normSearch, customCodes, value, search]);
 
   const selectedLabel = value ? (resources?.countryName(value, locale) ?? value) : null;
 
@@ -204,7 +224,7 @@ export function CountryCombobox({ label, value, onChange, placeholder }: Country
           onClick={(e) => {
             if (e.detail === 0) isOpen ? close() : open();
           }}
-          className="w-full rounded-lg border border-line bg-panel px-3 py-2 text-body text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page min-h-[38px]"
+          className="w-full rounded-lg border border-line bg-panel px-3 py-2 text-body text-left transition focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page min-h-[38px]"
         >
           {selectedLabel ? (
             <span className="flex items-center gap-2 text-fg">
@@ -248,7 +268,7 @@ export function CountryCombobox({ label, value, onChange, placeholder }: Country
                       setActiveIndex(0);
                     }}
                     onKeyDown={handleSearchKeyDown}
-                    className="w-full rounded-md border border-line bg-sunken px-3 py-1.5 text-body text-fg outline-none placeholder:text-fg-subtle focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+                    className="w-full rounded-md border border-line bg-sunken px-3 py-1.5 text-body text-fg focus:outline-hidden placeholder:text-fg-subtle focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
                   />
                 </div>
                 <div className="max-h-48 overflow-y-auto overscroll-contain">
@@ -293,7 +313,7 @@ export function CountryCombobox({ label, value, onChange, placeholder }: Country
                           value === entry.code
                             ? "bg-selected-tint text-selected"
                             : "text-fg hover:bg-hover"
-                        } ${index === active ? "ring-2 ring-inset ring-focus" : ""}`}
+                        } ${index === active ? "ring-2 ring-inset ring-focus" : ""} ${listboxOptionContrast(index === active)}`}
                       >
                         <span className="flex items-center gap-2">
                           <resources.CountryFlag

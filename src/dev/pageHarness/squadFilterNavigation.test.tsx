@@ -106,7 +106,9 @@ async function returnWithFitFilter() {
   return { ...squad, rows, filteredRows, unfilteredRows, resolve, reject };
 }
 
-describe("Squad filter navigation", () => {
+// Each test mounts the whole page, which `openSquad` alone may wait ten seconds for: the default
+// five for a test would end it first on a loaded runner.
+describe("Squad filter navigation", { timeout: 30_000 }, () => {
   /**
    * Given the Squad roster is narrowed by name, position and status
    * When the manager visits the remaining player's profile and goes back

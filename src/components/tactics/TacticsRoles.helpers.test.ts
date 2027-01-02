@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { AutoSetPieces } from "../../services/squadService";
+import type { AutoSetPieces } from "../../store/generated/AutoSetPieces";
 import type { PlayerData, TeamMatchRolesData } from "../../store/gameStore";
 import {
   EMPTY_MATCH_ROLES,
@@ -15,6 +15,10 @@ const backend: AutoSetPieces = {
   penalty_taker: "b",
   free_kick_taker: "c",
   corner_taker: "a",
+  captain_ranking: [],
+  penalty_ranking: [],
+  free_kick_ranking: [],
+  corner_ranking: [],
 };
 
 describe("resolveEffectiveMatchRoles", () => {

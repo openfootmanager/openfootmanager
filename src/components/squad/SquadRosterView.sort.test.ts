@@ -3,6 +3,11 @@ import { describe, expect, it } from "vitest";
 import type { PlayerData } from "../../store/gameStore";
 import { createPlayer } from "../../test-utils/factories";
 import { sortSquadRoster } from "./SquadRosterView.sort";
+import {
+  DEFAULT_SQUAD_LIST_SORT_STATE,
+  nextSquadSort,
+  type SquadListSortState,
+} from "./SquadRosterView.state";
 
 /** Positions in the order the pitch reads them: keeper, defence, midfield, attack. */
 const POSITION_RANK: Record<string, number> = {
@@ -89,6 +94,21 @@ describe("sortSquadRoster", () => {
   });
 
   /**
+   * Given three players whose ages run against their birth dates
+   * When the roster is sorted by age, up and then down
+   * Then the order is that of the ages the backend sent
+   */
+  it("sorts by the age the backend sends", () => {
+    const players = [
+      player("thirty", { age: 30, date_of_birth: "2005-01-01" }),
+      player("eighteen", { age: 18, date_of_birth: "1990-01-01" }),
+      player("twenty-four", { age: 24, date_of_birth: "1999-01-01" }),
+    ];
+    expect(sorted(players, "age", "asc")).toEqual(["eighteen", "twenty-four", "thirty"]);
+    expect(sorted(players, "age", "desc")).toEqual(["thirty", "twenty-four", "eighteen"]);
+  });
+
+  /**
    * Given a starting forward, two starting defenders of 60 and 80, and a bench keeper
    * When the roster is sorted by position (the default view)
    * Then the starters come first; among them the defence comes before the attack, and the stronger
@@ -108,5 +128,29 @@ describe("sortSquadRoster", () => {
       "forward",
       "bench-keeper",
     ]);
+  });
+
+  /**
+   * Given fast players of 85 and a slower one, with different dribbling
+   * When the roster is sorted by dribbling, then by pace, then by pace the other way round
+   * Then the fastest come first with the best dribblers ahead among them, and still so among the
+   *      equally fast when the slowest come first.
+   */
+  it("leaves players level in a column in the order of the column sorted by before", () => {
+    const withSkills = (id: string, pace: number, dribbling: number) =>
+      player(id, { attributes: { ...player(id).attributes, pace, dribbling } });
+    const players = [
+      withSkills("fast-poor", 85, 40),
+      withSkills("slow-best", 60, 90),
+      withSkills("fast-good", 85, 80),
+    ];
+    const order = (sort: SquadListSortState) =>
+      sortSquadRoster(players, sort, { isStarter: () => false, positionRankOf: () => 0 }, "en").map(
+        ({ id }) => id,
+      );
+
+    const byPace = nextSquadSort(nextSquadSort(DEFAULT_SQUAD_LIST_SORT_STATE, "dribbling"), "pace");
+    expect(order(byPace)).toEqual(["fast-good", "fast-poor", "slow-best"]);
+    expect(order(nextSquadSort(byPace, "pace"))).toEqual(["slow-best", "fast-good", "fast-poor"]);
   });
 });

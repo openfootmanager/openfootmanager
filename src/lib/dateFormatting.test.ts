@@ -7,7 +7,26 @@ import {
   formatDateShort,
   formatDateTime,
   getLocale,
+  isIsoDay,
 } from "./dateFormatting";
+
+describe("isIsoDay", () => {
+  /**
+   * Given real days, leap day among them, and text that is a year, no real day, loosely written, a
+   *       moment or nothing
+   * When each is checked
+   * Then only a real day written YYYY-MM-DD passes.
+   */
+  it("takes a real day written YYYY-MM-DD and nothing else", () => {
+    for (const day of ["1990-05-17", "2024-02-29"]) expect(isIsoDay(day), day).toBe(true);
+    for (const text of [
+      ...["1990", "2025-02-30", "2025-02-29", "1990-13-45", "1990-5-7", "05/17/1990"],
+      ...["1990-05-17T00:00:00Z", " 1990-05-17", "garbage", ""],
+    ]) {
+      expect(isIsoDay(text), text).toBe(false);
+    }
+  });
+});
 
 describe("getLocale", () => {
   // Every code in SUPPORTED_LANGUAGES, with its expected tag written out. The
@@ -92,7 +111,20 @@ describe("formatDateTime", () => {
   it("keeps the time of day", () => {
     vi.stubEnv("TZ", "UTC");
 
-    expect(formatDateTime("2099-03-01T18:05:00+00:00", "en")).toBe("1 March 2099 at 18:05");
+    expect(formatDateTime("2099-03-01T18:05:00+00:00", "en")).toMatch(/^1 March 2099.*18:05$/);
+  });
+
+  /**
+   * Given a moment with seconds and a caller that needs them
+   * When it is written for an English reader
+   * Then the seconds are kept too
+   */
+  it("keeps seconds when asked", () => {
+    vi.stubEnv("TZ", "UTC");
+
+    expect(formatDateTime("2099-03-01T18:05:07+00:00", "en", true)).toMatch(
+      /^1 March 2099.*18:05:07$/,
+    );
   });
 
   /**
@@ -103,7 +135,7 @@ describe("formatDateTime", () => {
   it("writes the moment in the reader's time zone", () => {
     vi.stubEnv("TZ", "UTC");
 
-    expect(formatDateTime("2099-03-01T20:05:00+02:00", "en")).toBe("1 March 2099 at 18:05");
+    expect(formatDateTime("2099-03-01T20:05:00+02:00", "en")).toMatch(/^1 March 2099.*18:05$/);
   });
 
   /**

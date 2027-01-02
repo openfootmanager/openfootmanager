@@ -8,8 +8,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{TimeZone, Utc};
-use domain::league::{CompetitionFormat, League};
+use domain::date::Day;
+use domain::league::{
+    CompetitionFormat, CompetitionType, FixtureStatus, League, MatchResult, UnplayedReason,
+};
 use domain::manager::Manager;
 
 use ofm_core::clock::GameClock;
@@ -96,9 +98,68 @@ fn assert_one_league_per_club(game: &Game, sizes: &BTreeMap<String, usize>, labe
     assert!(violations.is_empty(), "{label}: {violations:#?}");
 }
 
-/// A catch-up draws from a generator it is handed; these tests do not care which.
+/// Matches are settled with a generator handed over; these tests do not care which.
 fn game_seeded_rng(n: u64) -> impl rand::Rng {
     ofm_core::seed::rng_for_seed(n, "world-tests", "2100-01-01")
+}
+
+/// Gives every match of `competition` before `day` a score of one goal to nil, the rounds a cup
+/// draws from them included. The clubs of these worlds have no players, so the match engine could
+/// only forfeit their matches, and it is the rollover that is under test.
+fn decide_matches_before(competition: &mut League, day: Day, rng: &mut impl rand::Rng) {
+    use rand::RngExt;
+    let eve = day.previous_day().expect("a day before it");
+    while let Some(index) = competition
+        .fixtures
+        .iter()
+        .position(|fixture| ofm_core::matchday::is_stranded(fixture, eve))
+    {
+        let home_wins = rng.random_bool(0.5);
+        let (home_goals, away_goals) = (u8::from(home_wins), u8::from(!home_wins));
+        let fixture = &mut competition.fixtures[index];
+        fixture.status = FixtureStatus::Completed;
+        fixture.result = Some(MatchResult {
+            home_goals,
+            away_goals,
+            unplayed: Some(UnplayedReason::BeforeTheCareer),
+            ..Default::default()
+        });
+        if fixture.counts_for_league_standings() {
+            for (club, scored, conceded) in [
+                (&fixture.home_team_id, home_goals, away_goals),
+                (&fixture.away_team_id, away_goals, home_goals),
+            ] {
+                if let Some(entry) = competition
+                    .standings
+                    .iter_mut()
+                    .find(|entry| entry.team_id == *club)
+                {
+                    entry.record_result(scored, conceded);
+                }
+            }
+        }
+        ofm_core::group_stage::process_completed_fixture(competition, index);
+        ofm_core::schedule::advance_knockout_competition_round(competition);
+    }
+}
+
+/// Given a new world, some of whose competitions began before the day it opens
+/// When it is built
+/// Then no club match has a score: those dated before that day are left to be played
+#[test]
+fn building_a_world_gives_no_club_match_a_score() {
+    let game = production_world(2035, "eng-00");
+    let opening = game.clock.today().to_iso();
+
+    let club_matches: Vec<_> = game
+        .competitions
+        .iter()
+        .filter(|competition| competition.kind != CompetitionType::InternationalNation)
+        .flat_map(|competition| &competition.fixtures)
+        .collect();
+
+    assert!(club_matches.iter().any(|fixture| fixture.date < opening));
+    assert!(club_matches.iter().all(|fixture| fixture.result.is_none()));
 }
 
 #[test]
@@ -106,8 +167,8 @@ fn a_generated_world_promotes_and_relegates_for_three_seasons_running() {
     let mut game = production_world(2035, "eng-00");
     let (regions, competitions) =
         resolve_simulation_scope(&game, "eng-00", None, None).expect("a valid scope");
-    game.active_region_ids = regions;
-    game.active_competition_ids = competitions;
+    game.followed_region_ids = regions;
+    game.followed_competition_ids = competitions;
     let sizes = division_sizes(&game);
     let mut previous: BTreeMap<String, BTreeSet<String>> = game
         .competitions
@@ -117,11 +178,10 @@ fn a_generated_world_promotes_and_relegates_for_three_seasons_running() {
         .collect();
 
     for rollover in 1..=3 {
-        let far_future = Utc.with_ymd_and_hms(2100, 1, 1, 0, 0, 0).unwrap();
-        let players = game.players.clone();
+        let far_future = Day::from_ymd(2100, 1, 1).unwrap();
         for competition in game.competitions.iter_mut() {
             let mut rng = game_seeded_rng(rollover);
-            ofm_core::catchup::simulate_past_fixtures(competition, &players, far_future, &mut rng);
+            decide_matches_before(competition, far_future, &mut rng);
         }
         let last_match_day = game
             .competitions
@@ -134,14 +194,10 @@ fn a_generated_world_promotes_and_relegates_for_three_seasons_running() {
             .fixtures
             .iter()
             .filter(|fixture| fixture.counts_for_league_standings())
-            .filter_map(|fixture| chrono::NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").ok())
+            .filter_map(|fixture| Day::parse_lenient(&fixture.date))
             .max()
             .expect("a played season");
-        game.clock.current_date = Utc.from_utc_datetime(
-            &last_match_day
-                .and_hms_opt(0, 0, 0)
-                .expect("midnight is a valid time"),
-        ) + chrono::Duration::days(1);
+        game.clock.current_date = last_match_day.add_days(1).midnight();
 
         ofm_core::end_of_season::process_end_of_season(&mut game);
 
@@ -160,7 +216,7 @@ fn a_generated_world_promotes_and_relegates_for_three_seasons_running() {
             })
             .expect("the user is registered somewhere");
         assert!(
-            game.active_competition_ids.contains(&user_division.id),
+            game.followed_competition_ids.contains(&user_division.id),
             "{label}: the user's division {} is out of scope",
             user_division.id
         );
@@ -199,8 +255,8 @@ fn a_brazilian_career_promotes_and_relegates_every_season() {
     let mut game = production_world(2035, "br-00");
     let (regions, competitions) =
         resolve_simulation_scope(&game, "br-00", None, None).expect("a valid scope");
-    game.active_region_ids = regions;
-    game.active_competition_ids = competitions;
+    game.followed_region_ids = regions;
+    game.followed_competition_ids = competitions;
 
     for rollover in 1..=3 {
         let user_last = game
@@ -214,29 +270,24 @@ fn a_brazilian_career_promotes_and_relegates_every_season() {
             .fixtures
             .iter()
             .filter(|fixture| fixture.counts_for_league_standings())
-            .filter_map(|fixture| chrono::NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").ok())
+            .filter_map(|fixture| Day::parse_lenient(&fixture.date))
             .max()
             .expect("a scheduled season");
 
         // Advance in steps the way a player does, until the game itself
         // says the season is over. If the gate let the rollover through
         // while Série B was mid-season, this would stop at the first step.
-        let mut cutoff = Utc.from_utc_datetime(
-            &user_last
-                .and_hms_opt(0, 0, 0)
-                .expect("midnight is a valid time"),
-        ) + chrono::Duration::days(1);
+        let mut cutoff = user_last.add_days(1);
         for _ in 0..40 {
-            let players = game.players.clone();
             for competition in game.competitions.iter_mut() {
                 let mut rng = game_seeded_rng(0);
-                ofm_core::catchup::simulate_past_fixtures(competition, &players, cutoff, &mut rng);
+                decide_matches_before(competition, cutoff, &mut rng);
             }
-            game.clock.current_date = cutoff;
+            game.clock.current_date = cutoff.midnight();
             if ofm_core::end_of_season::is_season_complete(&game) {
                 break;
             }
-            cutoff += chrono::Duration::days(14);
+            cutoff = cutoff.add_days(14);
         }
         assert!(
             ofm_core::end_of_season::is_season_complete(&game),
@@ -276,43 +327,43 @@ fn league_of<'a>(game: &'a Game, team_id: &str) -> &'a League {
 ///       competition it plays in reaches South America (the test world's shared continental cup
 ///       takes the top clubs only), so Brazil's league and Brazil's region are both outside it
 /// When the manager takes a job at a Brazilian club
-/// Then the new club's league is in the active scope, as it would be had the career begun there:
-///      its competition and its region both enter it (#1569)
+/// Then the new club's league is followed, as it would be had the career begun there: its
+///      competition and its region both are (#1569)
 #[test]
 fn a_job_in_another_region_brings_the_new_clubs_league_into_scope() {
     let mut game = production_world(2035, "eng-39");
     let (regions, competitions) =
         resolve_simulation_scope(&game, "eng-39", None, None).expect("a valid scope");
-    game.active_region_ids = regions;
-    game.active_competition_ids = competitions;
+    game.followed_region_ids = regions;
+    game.followed_competition_ids = competitions;
     let brazil = league_of(&game, "br-00")
         .region_id
         .clone()
         .expect("a generated league names its region");
     assert!(
-        !game.active_region_ids.contains(&brazil),
+        !game.followed_region_ids.contains(&brazil),
         "Brazil's region {brazil} starts outside the career's scope: {:?}",
-        game.active_region_ids
+        game.followed_region_ids
     );
 
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
     ofm_core::job_offers::switch_manager_team(&mut game, "br-00", &date).expect("br-00 is vacant");
 
-    assert!(game.competition_in_active_scope(league_of(&game, "br-00")));
+    assert!(game.follows_competition(league_of(&game, "br-00")));
 }
 
 /// Given the same English career, and the Brazilian club's league listing it in its table but not
 ///       among its participants (a club `resolve_simulation_scope` counts as the league's own)
 /// When the manager takes a job at that club
-/// Then the league is in the active scope: a job decides which competitions are the club's by the
+/// Then the league is followed: a job decides which competitions are the club's by the
 ///      rule a career's start does
 #[test]
 fn a_job_brings_in_a_league_that_lists_the_club_only_in_its_table() {
     let mut game = production_world(2035, "eng-39");
     let (regions, competitions) =
         resolve_simulation_scope(&game, "eng-39", None, None).expect("a valid scope");
-    game.active_region_ids = regions;
-    game.active_competition_ids = competitions;
+    game.followed_region_ids = regions;
+    game.followed_competition_ids = competitions;
     let brazil_league = league_of(&game, "br-00").id.clone();
     let league = game
         .competitions
@@ -328,10 +379,10 @@ fn a_job_brings_in_a_league_that_lists_the_club_only_in_its_table() {
         "the club is still in the league's table"
     );
 
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
     ofm_core::job_offers::switch_manager_team(&mut game, "br-00", &date).expect("br-00 is vacant");
 
-    assert!(game.competition_in_active_scope(by_competition_id(&game, &brazil_league)));
+    assert!(game.follows_competition(by_competition_id(&game, &brazil_league)));
 }
 
 /// Given a career whose scope filters nothing (both lists empty: every competition and region is
@@ -341,13 +392,13 @@ fn a_job_brings_in_a_league_that_lists_the_club_only_in_its_table() {
 #[test]
 fn a_job_leaves_a_scope_that_filters_nothing_as_it_was() {
     let mut game = production_world(2035, "eng-00");
-    game.active_region_ids.clear();
-    game.active_competition_ids.clear();
+    game.followed_region_ids.clear();
+    game.followed_competition_ids.clear();
 
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
     ofm_core::job_offers::switch_manager_team(&mut game, "br-00", &date).expect("br-00 is vacant");
 
-    assert!(game.active_region_ids.is_empty() && game.active_competition_ids.is_empty());
+    assert!(game.followed_region_ids.is_empty() && game.followed_competition_ids.is_empty());
 }
 
 fn by_competition_id<'a>(game: &'a Game, id: &str) -> &'a League {

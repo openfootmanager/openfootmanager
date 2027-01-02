@@ -48,6 +48,23 @@ function renderTeam(overrides: Partial<TeamDef>) {
   );
 }
 
+/** Given an identified club with blank details and a short colour,
+ * when editing it, then the author can save and keep the original text. */
+it("lets the backend warn about blank club details and nonstandard colours", () => {
+  renderTeam({
+    id: "fc",
+    name: "",
+    city: "",
+    country: "",
+    colors: { primary: "#abc", secondary: "#aBcD09" },
+  });
+  expect(screen.getByRole("button", { name: "worldEditor.saveTeam" })).toBeEnabled();
+  expect(screen.getByRole("textbox", { name: "worldEditor.teamPrimaryColor" })).toHaveValue("#abc");
+  const picker = { selector: 'input[type="color"]' };
+  expect(screen.getByLabelText("worldEditor.teamPrimaryColor", picker)).toHaveValue("#000000");
+  expect(screen.getByLabelText("worldEditor.teamSecondaryColor", picker)).toHaveValue("#abcd09");
+});
+
 describe("TeamForm club range guidance", () => {
   it("reads a reputation range on the 0-1000 scale", () => {
     // 92 looks elite on a 0-100 scale and is actually below amateur. The
@@ -77,4 +94,32 @@ describe("TeamForm club range guidance", () => {
     expect(screen.queryByText(/of 1000/)).not.toBeInTheDocument();
     expect(screen.queryByText(/transfer budget/)).not.toBeInTheDocument();
   });
+});
+
+/** Given a club whose play style the game does not know, when editing it, then the field shows the
+ * author's own text rather than a style they did not write. */
+it("shows a play style the game does not know as it is written", () => {
+  renderTeam({ playStyle: "Pressing" });
+  expect(screen.getByRole("combobox", { name: "worldEditor.teamPlayStyle" })).toHaveTextContent(
+    /^Pressing$/,
+  );
+});
+
+/** Given a club whose kit pattern the game does not know, when editing it, then the author's own
+ * text is the chosen pattern and Solid is not. */
+it("shows a kit pattern the game does not know as it is written", () => {
+  renderTeam({ kitPattern: "Checks" });
+  expect(screen.getByRole("button", { name: "Checks", pressed: true })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Solid", pressed: false })).toBeInTheDocument();
+});
+
+/** Given no authored kit pattern, when editing the team, then Solid is the visible default. */
+it("marks the default kit pattern as chosen", () => {
+  renderTeam({ kitPattern: null });
+  expect(screen.getByRole("button", { name: "Solid", pressed: true })).toHaveClass(
+    "forced-colors:bg-[Highlight]",
+  );
+  expect(screen.getByRole("button", { name: "Stripes", pressed: false })).toHaveClass(
+    "forced-colors:bg-[ButtonFace]",
+  );
 });

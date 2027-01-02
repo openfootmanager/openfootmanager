@@ -10,7 +10,9 @@ import type { LeagueData, WorldCupChampionData } from "../../store/types";
 
 interface TournamentsLeagueHeaderProps {
   league: LeagueData;
-  activeCompetitions: LeagueData[];
+  /** The picker's choice. Not always `league`: both halves of a split season show one final table. */
+  selectedCompetitionId: string;
+  selectableCompetitions: LeagueData[];
   onSelectCompetition: (id: string) => void;
   participantCount: number;
   progress: CompetitionProgress;
@@ -20,7 +22,8 @@ interface TournamentsLeagueHeaderProps {
 /** The competition's name, its season so far, and the picker for switching. */
 export default function TournamentsLeagueHeader({
   league,
-  activeCompetitions,
+  selectedCompetitionId,
+  selectableCompetitions,
   onSelectCompetition,
   participantCount,
   progress,
@@ -72,14 +75,14 @@ export default function TournamentsLeagueHeader({
               {t("tournaments.nTeams", { count: participantCount })}
             </p>
           </div>
-          {activeCompetitions.length > 1 && (
+          {selectableCompetitions.length > 1 && (
             <Select
-              value={league.id}
+              value={selectedCompetitionId}
               onChange={(event) => onSelectCompetition(event.target.value)}
               variant="ghost"
               aria-label={t("common.competition")}
             >
-              {activeCompetitions.map((competition) => (
+              {selectableCompetitions.map((competition) => (
                 <option key={competition.id} value={competition.id}>
                   {competitionDisplayName(competition, t)}
                 </option>

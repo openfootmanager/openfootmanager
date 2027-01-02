@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { GameStateData } from "../store/gameStore";
 import NextMatchDisplay from "./NextMatchDisplay";
-import { createSeasonContext } from "../test-utils/factories";
+import { createSeasonContext, defaultTeamTraining } from "../test-utils/factories";
 
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
@@ -57,9 +57,7 @@ function createGameState(): GameStateData {
         season_expenses: 0,
         formation: "4-3-3",
         play_style: "Possession",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1899,
         colors: { primary: "#A50044", secondary: "#004D98" },
         starting_xi_ids: [],
@@ -83,9 +81,7 @@ function createGameState(): GameStateData {
         season_expenses: 0,
         formation: "4-2-3-1",
         play_style: "Balanced",
-        training_focus: "General",
-        training_intensity: "Balanced",
-        training_schedule: "Balanced",
+        ...defaultTeamTraining,
         founded_year: 1900,
         colors: { primary: "#DC052D", secondary: "#FFFFFF" },
         starting_xi_ids: [],
@@ -127,6 +123,7 @@ const seasonContext: NonNullable<GameStateData["season_context"]> = {
   season_complete: false,
   season_start: "2026-08-01",
   season_end: "2027-05-31",
+  season_over_by_new_year: false,
   days_until_season_start: null,
   transfer_window: {
     status: "Closed",
@@ -212,7 +209,7 @@ describe("NextMatchDisplay", () => {
         standings: [],
       },
     ];
-    state.active_competition_ids = ["cup-2026"];
+    state.followed_competition_ids = ["cup-2026"];
 
     render(<NextMatchDisplay gameState={state} />);
 

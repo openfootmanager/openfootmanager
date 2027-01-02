@@ -113,6 +113,23 @@ pub fn slugify(name: &str) -> String {
         .join("-")
 }
 
+/// An editor draft can still have an unusable id. The caller supplies the
+/// fallback stem it would use for a project without a manifest.
+pub fn default_archive_name(id: Option<&str>, fallback: &str) -> String {
+    let stem = id
+        .filter(|id| super::package::is_valid_package_id(id))
+        .unwrap_or(fallback);
+    format!("{stem}.ofm")
+}
+
+pub const PACKAGE_TYPES: [&str; 3] = ["database", "patch", "assets"];
+pub const NEW_PACKAGE_LICENSE: &str = "CC0-1.0";
+pub const NEW_PACKAGE_MIN_VERSION: &str = "0.3.0";
+
+pub fn current_package_year() -> i32 {
+    domain::date::Day::in_local_time(std::time::SystemTime::now()).year()
+}
+
 /// Metadata for a brand-new package.
 ///
 /// The one place that decides what a package starts out as. The editor's New
@@ -123,6 +140,7 @@ pub fn new_package_meta(
     author: &str,
     version: &str,
     package_type: &str,
+    year: i32,
 ) -> WorldMetaDef {
     WorldMetaDef {
         id: slugify(name),
@@ -130,7 +148,9 @@ pub fn new_package_meta(
         version: version.to_string(),
         author: author.to_string(),
         package_type: package_type.to_string(),
-        license: "CC-BY-4.0".to_string(),
+        license: NEW_PACKAGE_LICENSE.to_string(),
+        game_min_version: NEW_PACKAGE_MIN_VERSION.to_string(),
+        base_year: Some(year),
         format_version: super::package::SUPPORTED_PACKAGE_FORMAT_VERSION,
         ..WorldMetaDef::default()
     }
@@ -194,7 +214,8 @@ pub fn entity_template(kind: EntityKind, name: Option<&str>) -> Value {
 
     match kind {
         EntityKind::World => {
-            let mut meta = new_package_meta(display, "", "1.0.0", "database");
+            let mut meta =
+                new_package_meta(display, "", "1.0.0", "database", current_package_year());
             meta.id = slug;
             // An internal invariant: `WorldMetaDef` is a plain struct of plain
             // fields. Swallowing a failure here would emit a manifest with no
@@ -533,9 +554,8 @@ mod tests {
         //
         // Note what this can and cannot see. It catches a bad value in any field
         // backed by an enum — `Position`, `StaffRole`, `CoachingSpecialization`,
-        // the competition type/scope/format. It cannot catch one in a field typed
-        // as `String`, so `playStyle`, `kitPattern`, `footedness` and
-        // `packageType` still rely on their annotated reference text being right.
+        // the competition type/scope/format. A field typed as `String` takes any
+        // text: `the_templates_use_only_values_the_game_knows` covers those.
         for kind in EntityKind::ALL {
             let value = entity_template(*kind, Some("Sample Name"));
             let parsed = match kind {
@@ -558,6 +578,24 @@ mod tests {
                     kind.schema_name()
                 )
             });
+        }
+    }
+
+    /// Given the template of each entity with a text field that takes a fixed list of values
+    /// When its value is looked up in that list
+    /// Then the list has it: `add` never writes a file the checker warns about.
+    #[test]
+    fn the_templates_use_only_values_the_game_knows() {
+        use crate::generator::{footedness_names, kit_pattern_names, play_style_names};
+        for (kind, field, accepted) in [
+            (EntityKind::Team, "playStyle", play_style_names()),
+            (EntityKind::Team, "kitPattern", kit_pattern_names()),
+            (EntityKind::Player, "footedness", footedness_names()),
+            (EntityKind::World, "packageType", PACKAGE_TYPES.to_vec()),
+        ] {
+            let template = entity_template(kind, None);
+            let value = template[field].as_str().unwrap_or_default();
+            assert!(accepted.contains(&value), "{field}: {value:?}");
         }
     }
 
@@ -676,13 +714,23 @@ mod tests {
         assert_eq!(manifest["schema"], json!("world"));
     }
 
+    /// Given a creation year, when starting a package, then the manifest
+    /// records that year and the agreed license and game requirement.
+    #[test]
+    fn new_packages_use_the_supplied_year_and_release_defaults() {
+        let meta = new_package_meta("League", "", "1.0.0", "database", 2042);
+        assert_eq!(meta.license, "CC0-1.0");
+        assert_eq!(meta.game_min_version, "0.3.0");
+        assert_eq!(meta.base_year, Some(2042));
+    }
+
     #[test]
     fn a_scaffolded_package_loads_clean() {
         // The strongest statement available: whatever we write, our own loader
         // accepts without a single complaint. A skeleton that needs repairing
         // before it validates is not a usable starting point.
         let dir = std::env::temp_dir().join(format!("ofm-scaffold-{}", uuid::Uuid::new_v4()));
-        let meta = new_package_meta("Sample Package", "Author", "1.0.0", "database");
+        let meta = new_package_meta("Sample Package", "Author", "1.0.0", "database", 2037);
         scaffold_package(&dir, &meta).expect("scaffolding succeeds");
 
         let (package, errors) = crate::generator::load_world_package(&dir);

@@ -23,7 +23,7 @@ potential: number | null, attributes: PlayerAttributes | null,
  */
 photo?: string | null, 
 /**
- * Preferred foot ("Left", "Right", "Both"). Defaults to "Right" if omitted.
+ * Preferred foot ("Left", "Right", "Both"). Without one, the game picks a foot for a general position.
  */
 footedness: string | null, 
 /**
@@ -55,12 +55,13 @@ contractLength?: number | null,
  */
 wage?: number | null, 
 /**
- * Market value, in the game's money. Sized from ability and age when omitted.
+ * Market value, in the game's money, on the day the career opens. From then on it moves in
+ * proportion to what the player's rating and age make him worth. Sized from ability and age
+ * when omitted.
  */
 value?: number | null, 
 /**
- * Weak-foot skill, 1 to 5. Only kept for a player with a specific `position`:
- * a general group (`Midfielder`, `Forward`, …) has it re-inferred when a career opens.
+ * Weak-foot skill, 1 to 5. General positions get a rating from the game.
  */
 weakFoot?: number | null, 
 /**

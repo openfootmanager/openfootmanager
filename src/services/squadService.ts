@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 
 import type { GameStateData, PlayerData, TeamMatchRolesData } from "../store/gameStore";
+import type { AutoSetPieces } from "../store/generated/AutoSetPieces";
+import type { MoraleStatus } from "../store/generated/MoraleStatus";
 import type { PlayerTier } from "../store/generated/PlayerTier";
 import type {
   ConditionStatus,
@@ -17,6 +19,15 @@ export type RatingTier = PlayerTier;
 /** The tier of every rating from 0 to 99, indexed by rating: the backend's one rule, no game needed. */
 export async function getRatingTiers(): Promise<RatingTier[]> {
   return invoke<RatingTier[]>("get_rating_tiers");
+}
+
+/** The band of every condition from 0 to 100, indexed by condition: the backend's one rule. */
+export async function getConditionBands(): Promise<ConditionStatus[]> {
+  return invoke<ConditionStatus[]>("get_condition_bands");
+}
+
+export async function getMoraleBands(): Promise<MoraleStatus[]> {
+  return invoke<MoraleStatus[]>("get_morale_bands");
 }
 
 export async function getSquad(teamId: string): Promise<PlayerData[]> {
@@ -36,12 +47,16 @@ export interface SquadFitness {
   players: number;
   /** Null when there is no healthy first-team player to average. */
   average_condition: number | null;
+  /** Rounded first-team morale, including injured seniors. */
+  average_morale: number | null;
   /** The band of the rounded average, to paint it with; null with no average. */
   average_status: ConditionStatus | null;
   /** Players below 40, the critical ones among them. */
   exhausted_count: number;
   /** Players below 25. */
   critical_count: number;
+  /** What the staff say about these figures, as loudly as their inbox message; null for nothing. */
+  warning: "Warning" | "Critical" | null;
   /** Every player of the club by id, the injured and the academy included. */
   statuses: Record<string, ConditionStatus>;
 }
@@ -51,14 +66,10 @@ export async function getSquadFitness(): Promise<SquadFitness | null> {
   return invoke<SquadFitness | null>("get_squad_fitness");
 }
 
-/** The takers the match would use for these players when none are assigned, as the backend picks them. */
-export interface AutoSetPieces {
-  captain: string | null;
-  penalty_taker: string | null;
-  free_kick_taker: string | null;
-  corner_taker: string | null;
-}
-
+/**
+ * The takers the match would use for these players when none are assigned, and the order the backend
+ * puts the players in for each job.
+ */
 export async function autoSelectSetPieces(playerIds: string[]): Promise<AutoSetPieces> {
   return invoke<AutoSetPieces>("auto_select_set_pieces", { playerIds });
 }
@@ -75,6 +86,14 @@ export async function setPlayerSquadRole(
 
 export async function setStartingXi(playerIds: string[]): Promise<GameStateData> {
   return invokeForCareer<GameStateData>("set_starting_xi", { playerIds });
+}
+
+/**
+ * Sends a starter to the bench. The backend picks who takes his slot, by the rule the match uses,
+ * and saves the eleven.
+ */
+export async function benchStarter(playerId: string): Promise<GameStateData> {
+  return invokeForCareer<GameStateData>("bench_starter", { playerId });
 }
 
 /** Moves one slot of the formation to another position of its line (`set_slot_position`). */

@@ -1,6 +1,6 @@
 use super::indices::StandingByTeam;
 use super::{TeamCard, TeamCardColors, TeamCardManager, TeamCardMedia, TeamCardTeam, TeamStanding};
-use crate::player_knowledge::KnowledgeView;
+use crate::player_knowledge::{KnowledgeView, VisibleValue};
 use domain::league::StandingEntry;
 use domain::manager::Manager;
 use domain::player::Player;
@@ -19,7 +19,8 @@ pub(super) fn project_card(
         .map(Vec::as_slice)
         .unwrap_or(&[]);
     let roster_size = roster.len();
-    let total_value: u64 = roster.iter().map(|p| p.market_value).sum();
+    // Of the values the club may see: an exact total would tell an unknown squad's worth.
+    let total_value: VisibleValue = roster.iter().map(|p| view.of_player(p).value).sum();
     // The rating of a squad the club does not know is withheld, never made from the few players
     // it has scouted (maintainer, L2c).
     let club_ovr = view
@@ -27,8 +28,8 @@ pub(super) fn project_card(
         .then(|| crate::club_rating::displayed_squad_ovr(roster, &team.formation))
         .flatten();
 
-    let (league_pos, standing) = match standing_by_team.get(team.id.as_str()) {
-        Some((pos, entry)) => (*pos, Some(project_standing(entry))),
+    let (league_pos, standing) = match standing_by_team.get(team.id.as_str()).cloned() {
+        Some((pos, standing)) => (pos, Some(standing)),
         None => (0, None),
     };
 
@@ -36,7 +37,8 @@ pub(super) fn project_card(
         team: project_team_data(team),
         roster_size,
         club_ovr,
-        total_value,
+        total_value: total_value.from,
+        total_value_to: total_value.to,
         league_pos,
         standing,
         form: team.form.clone(),

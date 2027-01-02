@@ -75,7 +75,7 @@ export default function PlayerCard({
               <button
                 type="button"
                 onClick={onSelectTeam}
-                className="rounded-sm hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+                className="rounded-sm hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
               >
                 {teamName}
               </button>

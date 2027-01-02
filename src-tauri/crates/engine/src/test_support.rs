@@ -1,7 +1,12 @@
 //! Players and sides for the engine's unit tests that pin an exact figure: every attribute is
 //! the same, so a figure moves only by what a test changes.
 
-use crate::types::{PlayStyle, PlayerData, PlayerRole, Position, TacticsConfig, TeamData};
+use rand::Rng;
+
+use crate::live_match::{LiveMatchState, MinuteResult};
+use crate::types::{
+    MatchConfig, PlayStyle, PlayerData, PlayerRole, Position, Side, TacticsConfig, TeamData,
+};
 
 pub(crate) fn player(id: &str, position: Position) -> PlayerData {
     PlayerData {
@@ -60,7 +65,54 @@ pub(crate) fn full_side(prefix: &str) -> TeamData {
     }
 }
 
+/// Both forwards shoot at 70. The first is calmer and the second makes better decisions.
+pub(crate) fn side_with_two_penalty_takers() -> TeamData {
+    let mut home = full_side("h");
+    home.players[9].composure = 90;
+    home.players[9].decisions = 30;
+    home.players[10].composure = 30;
+    home.players[10].decisions = 90;
+    home
+}
+
 /// Whether two figures are the same to within rounding.
 pub(crate) fn same(left: f64, right: f64) -> bool {
     (left - right).abs() < 1e-9
+}
+
+/// Equal sides with plenty of shots on target and no cards to change the eleven.
+pub(crate) fn keeper_match_config() -> MatchConfig {
+    MatchConfig {
+        home_advantage: 1.0,
+        fatigue_per_minute: 0.0,
+        stoppage_time_max: 0,
+        foul_probability: 0.0,
+        yellow_card_probability: 0.0,
+        penalty_probability: 1.0,
+        shot_accuracy_base: 0.75,
+        ..MatchConfig::default()
+    }
+}
+
+/// Every foul in the box gives a penalty and a red card, and there are no others.
+pub(crate) fn box_fouls_see_red() -> MatchConfig {
+    MatchConfig {
+        yellow_card_probability: 10.0,
+        red_card_probability: 1.0,
+        ..keeper_match_config()
+    }
+}
+
+/// Plays a minute of a match nobody manages, after putting an outfielder in goal for a side whose
+/// keeper is off. The twin of `play_minute` in `tests/play`, which cannot reach this crate's own
+/// tests.
+pub(crate) fn play_minute<R: Rng>(state: &mut LiveMatchState, rng: &mut R) -> MinuteResult {
+    for side in [Side::Home, Side::Away] {
+        if state.needs_a_keeper(side)
+            && let Some(order) = state.order_a_stand_in(side)
+        {
+            state.apply_command(order).unwrap();
+        }
+    }
+    state.step_minute(rng).unwrap()
 }

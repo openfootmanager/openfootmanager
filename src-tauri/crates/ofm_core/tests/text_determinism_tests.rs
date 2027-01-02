@@ -135,6 +135,7 @@ fn a_match_report_is_worded_the_same_way_each_time() {
                 goals: 0,
                 scorers: &[],
             },
+            abandonment: None,
         })
     });
 }

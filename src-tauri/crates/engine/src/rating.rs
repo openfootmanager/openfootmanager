@@ -31,16 +31,18 @@ struct Appearance {
 impl MatchReport {
     /// Rates everyone who played. `home` and `away` must list every player of
     /// that side, including those substituted off, so each is judged by his
-    /// own position and side.
+    /// own position and side. The match is judged as it was played: goals awarded afterwards were
+    /// nobody's doing.
     pub fn assign_ratings(&mut self, home: &[&PlayerData], away: &[&PlayerData]) {
-        let home_result = match self.home_goals.cmp(&self.away_goals) {
+        let (home_goals, away_goals) = (self.home_stats.goals, self.away_stats.goals);
+        let home_result = match home_goals.cmp(&away_goals) {
             std::cmp::Ordering::Greater => 0.3,
             std::cmp::Ordering::Less => -0.3,
             std::cmp::Ordering::Equal => 0.0,
         };
         let sides = [
-            (home, home_result, self.away_goals == 0),
-            (away, -home_result, self.home_goals == 0),
+            (home, home_result, away_goals == 0),
+            (away, -home_result, home_goals == 0),
         ];
         let appearances: HashMap<&str, Appearance> = sides
             .into_iter()
@@ -95,7 +97,7 @@ fn rate(stats: &PlayerMatchStats, appearance: &Appearance) -> f32 {
 
 /// What a player in this role does unprompted over a full match, measured with
 /// the `rating_tests` distribution probe. The engine's actors are
-/// position-specific (only forwards shoot, only midfielders assist), so without
+/// position-specific (forwards take most shots, midfielders nearly every assist), so without
 /// this a forward averages a point above a defender for doing his job.
 /// Re-measure when the engine's event mix changes.
 fn typical_work(position: Position) -> f32 {

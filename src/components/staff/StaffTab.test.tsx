@@ -752,6 +752,27 @@ describe("StaffTab as a table", () => {
   });
 
   /**
+   * Given the club's three staff, the same birth date on each and ages from the backend
+   * When the table is sorted by age
+   * Then each row shows the age that was sent, and the order is theirs
+   */
+  it("shows and sorts by the age the backend sends", async () => {
+    const ages: Record<string, number> = { coach: 51, physio: 44, scout: 63 };
+    renderClub(clubOfThree().map((member) => ({ ...member, age: ages[member.id] })));
+    await waitFor(() => expect(staffOrder()).toHaveLength(3));
+
+    const sortByAge = screen.getByRole("button", { name: "Age" });
+    fireEvent.click(sortByAge);
+    const first = staffOrder();
+    fireEvent.click(sortByAge);
+
+    const byAge = ["Pat Physio", "Cara Coach", "Sam Scout"];
+    expect([first, staffOrder()]).toContainEqual(byAge);
+    expect([first, staffOrder()]).toContainEqual([...byAge].reverse());
+    expect(screen.getByRole("cell", { name: "63" })).toBeInTheDocument();
+  });
+
+  /**
    * Given the club's physio, whom the backend tiers S among physios, and its scout, the rest
    * When the table is drawn
    * Then each row's rating is painted in the tone of the tier the backend sent, with the tier in

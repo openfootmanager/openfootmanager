@@ -5,20 +5,20 @@
 //! (1.5 s against 70 ms for 440 clubs, measured 4 Nov 2026), so saving every day would make every
 //! Continue wait. It runs on the advance's worker thread, never the webview's.
 
-use chrono::{Datelike, NaiveDate};
 use db::save_manager::SaveManager;
+use domain::date::Day;
 use ofm_core::state::{Career, StateManager};
 use std::sync::Mutex;
 
 /// Whether the game moved from `before` into a later ISO week by `after`.
-pub(crate) fn crossed_into_new_week(before: NaiveDate, after: NaiveDate) -> bool {
+pub(crate) fn crossed_into_new_week(before: Day, after: Day) -> bool {
     after > before && after.iso_week() != before.iso_week()
 }
 
 /// The active game's date, read before an advance so [`save_if_a_new_week`] can tell whether the
 /// advance crossed a week.
-pub(crate) fn game_date(state: &StateManager) -> Option<NaiveDate> {
-    state.get_game(|game| game.clock.current_date.date_naive())
+pub(crate) fn game_date(state: &StateManager) -> Option<Day> {
+    state.get_game(|game| game.clock.today())
 }
 
 /// The key the screen shows when a weekly save was due and could not be written.
@@ -50,16 +50,6 @@ impl AutoSave {
     pub(crate) fn error(self) -> Option<String> {
         (self == Self::Failed).then(|| AUTO_SAVE_FAILED.to_string())
     }
-
-    /// Adds the error, if any, to an advance's JSON response as `auto_save_error`.
-    pub(crate) fn note_on(self, response: &mut serde_json::Value) {
-        if let (Some(error), Some(object)) = (self.error(), response.as_object_mut()) {
-            object.insert(
-                "auto_save_error".to_string(),
-                serde_json::Value::String(error),
-            );
-        }
-    }
 }
 
 /// Saves the active career when the advance that began on `before` has crossed into a new week
@@ -71,7 +61,7 @@ pub(crate) fn save_if_a_new_week(
     state: &StateManager,
     saves: &Mutex<SaveManager>,
     enabled: impl FnOnce() -> bool,
-    before: Option<NaiveDate>,
+    before: Option<Day>,
     career: Career,
 ) -> AutoSave {
     let (Some(before), Some(after)) = (before, game_date(state)) else {
@@ -80,6 +70,7 @@ pub(crate) fn save_if_a_new_week(
     if !crossed_into_new_week(before, after) || !enabled() {
         return AutoSave::Skipped;
     }
+    let after = after.to_iso();
     let Ok(mut save_manager) = saves.lock() else {
         log::error!("[auto-save] failed on {after}: the save manager is unavailable");
         return AutoSave::Failed;
@@ -103,14 +94,19 @@ pub(crate) fn save_if_a_new_week(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
     use domain::manager::Manager;
     use domain::team::Team;
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
 
-    fn day(text: &str) -> NaiveDate {
-        NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap()
+    /// Given a clock moved back across Monday, when the week is checked, then no save is due.
+    #[test]
+    fn rewinding_across_a_week_does_not_trigger_a_save() {
+        assert!(!crossed_into_new_week(day("2026-08-17"), day("2026-08-16")));
+    }
+
+    fn day(text: &str) -> Day {
+        Day::parse_lenient(text).unwrap()
     }
 
     /// Given a Sunday and the Monday after it, when the advance is checked, then it crossed a week.
@@ -136,10 +132,7 @@ mod tests {
     fn saved_career_on(
         date: (i32, u32, u32),
     ) -> (tempfile::TempDir, StateManager, Mutex<SaveManager>, String) {
-        let clock = GameClock::new(
-            Utc.with_ymd_and_hms(date.0, date.1, date.2, 12, 0, 0)
-                .unwrap(),
-        );
+        let clock = GameClock::new(Day::from_ymd(date.0, date.1, date.2).unwrap().noon());
         let mut manager = Manager::new(
             "manager".into(),
             "Pat".into(),
@@ -173,15 +166,14 @@ mod tests {
             .unwrap();
     }
 
-    fn saved_date(saves: &Mutex<SaveManager>, save_id: &str) -> NaiveDate {
+    fn saved_date(saves: &Mutex<SaveManager>, save_id: &str) -> Day {
         saves
             .lock()
             .unwrap()
             .load_game(save_id)
             .unwrap()
             .clock
-            .current_date
-            .date_naive()
+            .today()
     }
 
     /// Given a saved career on a Sunday with Auto-Save on; when a day's advance brings Monday;
@@ -242,9 +234,6 @@ mod tests {
 
         assert_eq!(outcome, AutoSave::Failed);
         assert_eq!(outcome.error().as_deref(), Some(AUTO_SAVE_FAILED));
-        let mut response = serde_json::json!({ "action": "advanced" });
-        outcome.note_on(&mut response);
-        assert_eq!(response["auto_save_error"], AUTO_SAVE_FAILED);
     }
 
     /// Given a career that was never saved; when the week turns; then nothing is saved and the
@@ -260,5 +249,30 @@ mod tests {
             save_if_a_new_week(&state, &saves, || true, before, Career::Active),
             AutoSave::Skipped
         );
+    }
+
+    fn turns_the_week(before: &str, after: &str) -> bool {
+        crossed_into_new_week(day(before), day(after))
+    }
+
+    /// Given a week that runs across New Year; when the year changes within it; then nothing is
+    /// saved.
+    #[test]
+    fn a_calendar_year_change_alone_does_not_trigger_a_weekly_save() {
+        assert!(!turns_the_week("2020-12-31", "2021-01-01"));
+        assert!(!turns_the_week("2024-12-30", "2025-01-05"));
+    }
+
+    /// Given the last day of week 53; when Monday of week 1 comes; then the career is saved.
+    #[test]
+    fn the_first_monday_after_week_53_triggers_a_weekly_save() {
+        assert!(turns_the_week("2021-01-03", "2021-01-04"));
+    }
+
+    /// Given two days in a week 1, a year apart; when the later one is reached; then the career is
+    /// saved, though the week's number and the calendar year are the same.
+    #[test]
+    fn the_same_week_number_a_year_later_triggers_a_weekly_save() {
+        assert!(turns_the_week("2024-01-01", "2024-12-30"));
     }
 }

@@ -8,11 +8,11 @@ pub(crate) use tournaments::{
 
 use super::INTERNATIONAL_FRIENDLY_COMPETITION_ID;
 use crate::{
-    calendar_booking::{MIN_GAP_DAYS, too_close},
+    calendar_booking::{rest_horizon, too_close},
     game::Game,
     knockout_dates::knockout_round_date,
 };
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::{
     league::{
         CompetitionType, Fixture, FixtureCompetition, FixtureStatus, Postponement, RescheduleReason,
@@ -20,80 +20,116 @@ use domain::{
     national_team::NationalTeam,
 };
 use rand::Rng;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 
 #[cfg(test)]
 std::thread_local! {
     static BOOKINGS_BUILT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    static BOOKED_DATES: std::cell::RefCell<BTreeSet<NaiveDate>> = const { std::cell::RefCell::new(BTreeSet::new()) };
+    static BOOKED_DATES: std::cell::RefCell<BTreeSet<Day>> = const { std::cell::RefCell::new(BTreeSet::new()) };
 }
 
-/// The dates each nation and each called-up player is already playing. A calendar is settled
-/// several times a day with hundreds of matches on it, so this borrows every id from the game and
-/// finds a squad by its nation's id. The maps are only looked things up in, never walked.
+// Most players have one call-up. Only a shared player needs a list.
+struct CallUps<'a> {
+    first: &'a str,
+    others: Vec<&'a str>,
+}
+
+impl<'a> CallUps<'a> {
+    fn nations(&self) -> impl Iterator<Item = &'a str> {
+        std::iter::once(self.first).chain(self.others.iter().copied())
+    }
+}
+
+/// A nation needs one calendar, including the matches of any player it shares.
 struct Bookings<'a> {
-    squads: HashMap<&'a str, Vec<&'a str>>,
-    nations: HashMap<&'a str, BTreeSet<NaiveDate>>,
-    players: HashMap<&'a str, BTreeSet<NaiveDate>>,
+    call_ups: HashMap<&'a str, CallUps<'a>>,
+    shared_with: HashMap<&'a str, BTreeSet<&'a str>>,
+    nations: HashMap<&'a str, BTreeSet<Day>>,
 }
 
 impl<'a> Bookings<'a> {
     fn new(teams: &'a [NationalTeam]) -> Self {
         #[cfg(test)]
         BOOKINGS_BUILT.with(|count| count.set(count.get() + 1));
-        let mut squads: HashMap<&str, Vec<&str>> = HashMap::new();
+        let count = teams.iter().map(|team| team.squad_player_ids.len()).sum();
+        let mut call_ups: HashMap<&str, CallUps<'a>> = HashMap::with_capacity(count);
+        let mut shared_with: HashMap<&str, BTreeSet<&str>> = HashMap::new();
         for team in teams {
-            squads
-                .entry(&team.id)
-                .or_default()
-                .extend(team.squad_player_ids.iter().map(String::as_str));
+            let nation = team.id.as_str();
+            for player in &team.squad_player_ids {
+                call_ups
+                    .entry(player.as_str())
+                    .and_modify(|squads| {
+                        for other in squads.nations() {
+                            shared_with.entry(nation).or_default().insert(other);
+                            shared_with.entry(other).or_default().insert(nation);
+                        }
+                        squads.others.push(nation);
+                    })
+                    .or_insert(CallUps {
+                        first: nation,
+                        others: Vec::new(),
+                    });
+            }
         }
         Self {
-            squads,
+            call_ups,
+            shared_with,
             nations: HashMap::new(),
-            players: HashMap::new(),
         }
     }
 
-    fn book(&mut self, home: &'a str, away: &'a str, date: NaiveDate) {
+    fn book(&mut self, home: &'a str, away: &'a str, date: Day) {
         self.book_days(home, &[date]);
         self.book_days(away, &[date]);
     }
 
     /// Books a nation and everyone it has called up on each of `days`.
-    fn book_days(&mut self, nation: &'a str, days: &[NaiveDate]) {
+    fn book_days(&mut self, nation: &'a str, days: &[Day]) {
         #[cfg(test)]
         BOOKED_DATES.with(|dates| dates.borrow_mut().extend(days));
         self.nations.entry(nation).or_default().extend(days);
-        for &player in self.squads.get(nation).into_iter().flatten() {
-            self.players.entry(player).or_default().extend(days);
+        for &other in self.shared_with.get(nation).into_iter().flatten() {
+            self.nations.entry(other).or_default().extend(days);
         }
     }
 
-    fn book_player(&mut self, player_id: &'a str, date: NaiveDate) {
+    fn book_player(&mut self, player_id: &str, date: Day) {
+        let Some(squads) = self.call_ups.get(player_id) else {
+            return;
+        };
         #[cfg(test)]
         BOOKED_DATES.with(|dates| {
             dates.borrow_mut().insert(date);
         });
-        self.players.entry(player_id).or_default().insert(date);
+        // His club appearance does not involve the rest of his national squad.
+        for nation in squads.nations() {
+            self.nations.entry(nation).or_default().insert(date);
+        }
     }
 
-    fn blocked(&self, home: &str, away: &str) -> BTreeSet<NaiveDate> {
+    fn blocked(&self, home: &str, away: &str) -> BTreeSet<Day> {
         let mut blocked = BTreeSet::new();
         for nation in [home, away] {
             blocked.extend(self.nations.get(nation).into_iter().flatten());
-            for player in self.squads.get(nation).into_iter().flatten() {
-                blocked.extend(self.players.get(player).into_iter().flatten());
-            }
         }
         blocked
     }
 
-    fn is_free(&self, nation: &str, date: NaiveDate) -> bool {
+    fn is_free(&self, nation: &str, date: Day) -> bool {
         !self
-            .blocked(nation, nation)
-            .iter()
+            .nations
+            .get(nation)
+            .into_iter()
+            .flatten()
             .any(|other| too_close(date, *other))
+    }
+
+    fn next_date(&self, home: &str, away: &str, first: Day, full: &BTreeSet<Day>) -> Option<Day> {
+        if !full.contains(&first) && self.is_free(home, first) && self.is_free(away, first) {
+            return Some(first);
+        }
+        knockout_round_date(first, None, 0, full, &self.blocked(home, away))
     }
 }
 
@@ -110,21 +146,21 @@ pub(super) fn draw_friendlies(
 ) -> Vec<(usize, Fixture)> {
     let mut bookings = Bookings::new(teams);
     for fixture in teams.iter().flat_map(|team| &team.fixtures) {
-        if let Ok(date) = NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d") {
+        if let Some(date) = Day::parse_lenient(&fixture.date) {
             bookings.book(&fixture.home_team_id, &fixture.away_team_id, date);
         }
         // A postponed match still fills its original window; it must never be drawn twice.
         if let Some(original) = fixture
             .postponement
             .as_ref()
-            .and_then(|p| NaiveDate::parse_from_str(&p.original_date, "%Y-%m-%d").ok())
+            .and_then(|p| Day::parse_lenient(&p.original_date))
         {
             bookings.book(&fixture.home_team_id, &fixture.away_team_id, original);
         }
     }
     let mut drawn = Vec::new();
     for (window, date_text) in window_dates.iter().enumerate() {
-        let Ok(date) = NaiveDate::parse_from_str(date_text, "%Y-%m-%d") else {
+        let Some(date) = Day::parse_lenient(date_text) else {
             continue;
         };
         let mut eligible: Vec<_> = teams
@@ -167,10 +203,8 @@ pub(super) fn draw_friendlies(
     drawn
 }
 
-fn tournament_bookings(game: &Game, first_day: NaiveDate) -> Bookings<'_> {
-    let horizon = first_day
-        .checked_sub_days(chrono::Days::new(MIN_GAP_DAYS as u64))
-        .unwrap_or(first_day);
+fn tournament_bookings(game: &Game, first_day: Day) -> Bookings<'_> {
+    let horizon = rest_horizon(first_day);
     let mut bookings = immutable_bookings(game, first_day);
     for competition in game
         .competitions
@@ -182,7 +216,7 @@ fn tournament_bookings(game: &Game, first_day: NaiveDate) -> Bookings<'_> {
             .iter()
             .filter(|f| f.status == FixtureStatus::Scheduled)
         {
-            if let Ok(date) = NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d")
+            if let Some(date) = Day::parse_lenient(&fixture.date)
                 && date >= horizon
             {
                 bookings.book(&fixture.home_team_id, &fixture.away_team_id, date);
@@ -190,10 +224,7 @@ fn tournament_bookings(game: &Game, first_day: NaiveDate) -> Bookings<'_> {
         }
         // Reserve the finals' undrawn rounds too; a friendly must not claim their future dates.
         if let Some((first, last)) = crate::world_cup::finals_period(competition) {
-            let first = first.max(horizon);
-            let days: Vec<NaiveDate> = (0..=(last - first).num_days())
-                .map(|offset| first + chrono::Duration::days(offset))
-                .collect();
+            let days: Vec<Day> = super::finals_days(first.max(horizon), last).collect();
             for nation in &competition.participant_ids {
                 bookings.book_days(nation, &days);
             }
@@ -202,10 +233,8 @@ fn tournament_bookings(game: &Game, first_day: NaiveDate) -> Bookings<'_> {
     bookings
 }
 
-fn immutable_bookings(game: &Game, first_day: NaiveDate) -> Bookings<'_> {
-    let horizon = first_day
-        .checked_sub_days(chrono::Days::new(MIN_GAP_DAYS as u64))
-        .unwrap_or(first_day);
+fn immutable_bookings(game: &Game, first_day: Day) -> Bookings<'_> {
+    let horizon = rest_horizon(first_day);
     let mut bookings = Bookings::new(&game.national_teams);
     for fixture in game
         .competitions
@@ -215,7 +244,7 @@ fn immutable_bookings(game: &Game, first_day: NaiveDate) -> Bookings<'_> {
         .chain(game.national_teams.iter().flat_map(|n| &n.fixtures))
         .filter(|f| f.status != FixtureStatus::Scheduled)
     {
-        if let Ok(date) = NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d")
+        if let Some(date) = Day::parse_lenient(&fixture.date)
             && date >= horizon
         {
             bookings.book(&fixture.home_team_id, &fixture.away_team_id, date);
@@ -228,55 +257,9 @@ fn immutable_bookings(game: &Game, first_day: NaiveDate) -> Bookings<'_> {
 /// Club fixtures are immutable once started. Without full XI snapshots here, reserve the
 /// called-up clubmates conservatively, including clubs from recent recorded moves. Unplayed
 /// club fixtures still yield to international duty.
-fn book_immutable_club_appearances<'a>(
-    game: &'a Game,
-    first_day: NaiveDate,
-    bookings: &mut Bookings<'a>,
-) {
-    let horizon = first_day
-        .checked_sub_days(chrono::Days::new(MIN_GAP_DAYS as u64))
-        .unwrap_or(first_day);
-    let since = horizon.to_string();
-    let through = first_day
-        .max(game.clock.current_date.date_naive())
-        .to_string();
-    let called_up: BTreeSet<_> = game
-        .national_teams
-        .iter()
-        .flat_map(|nation| nation.squad_player_ids.iter().map(String::as_str))
-        .collect();
-    let mut players_by_club: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for player in game
-        .players
-        .iter()
-        .filter(|player| called_up.contains(player.id.as_str()))
-    {
-        let clubs: BTreeSet<_> = player
-            .team_id
-            .as_deref()
-            .into_iter()
-            .chain(
-                player
-                    .movement_history
-                    .iter()
-                    .filter(|movement| {
-                        movement.date.as_str() >= since.as_str()
-                            && movement.date.as_str() <= through.as_str()
-                    })
-                    .flat_map(|movement| {
-                        [
-                            movement.from_team_id.as_deref(),
-                            movement.to_team_id.as_deref(),
-                        ]
-                        .into_iter()
-                        .flatten()
-                    }),
-            )
-            .collect();
-        for club in clubs {
-            players_by_club.entry(club).or_default().push(&player.id);
-        }
-    }
+fn book_immutable_club_appearances(game: &Game, first_day: Day, bookings: &mut Bookings<'_>) {
+    let horizon = rest_horizon(first_day);
+    let mut club_days: HashMap<&str, Vec<Day>> = HashMap::new();
     for fixture in game
         .competitions
         .iter()
@@ -284,15 +267,39 @@ fn book_immutable_club_appearances<'a>(
         .flat_map(|competition| &competition.fixtures)
         .filter(|fixture| fixture.status != FixtureStatus::Scheduled)
     {
-        let Ok(date) = NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d") else {
+        let Some(date) = Day::parse_lenient(&fixture.date) else {
             continue;
         };
         if date < horizon {
             continue;
         }
         for club in [&fixture.home_team_id, &fixture.away_team_id] {
-            for player in players_by_club.get(club.as_str()).into_iter().flatten() {
-                bookings.book_player(player, date);
+            club_days.entry(club).or_default().push(date);
+        }
+    }
+    if club_days.is_empty() {
+        return;
+    }
+    let since = horizon.to_iso();
+    let through = first_day.max(game.clock.today()).to_iso();
+    for player in &game.players {
+        if !bookings.call_ups.contains_key(player.id.as_str()) {
+            continue;
+        }
+        let recent_clubs = player
+            .movement_history
+            .iter()
+            .filter(|movement| movement.date >= since && movement.date <= through)
+            .flat_map(|movement| {
+                [
+                    movement.from_team_id.as_deref(),
+                    movement.to_team_id.as_deref(),
+                ]
+            })
+            .flatten();
+        for club in player.team_id.as_deref().into_iter().chain(recent_clubs) {
+            for &date in club_days.get(club).into_iter().flatten() {
+                bookings.book_player(&player.id, date);
             }
         }
     }
@@ -300,7 +307,7 @@ fn book_immutable_club_appearances<'a>(
 
 /// A friendly gives way to a tournament or an earlier published friendly, retaining its identity.
 /// Planning is read-only; applying it afterwards avoids invalidating the bookings while settling.
-pub(crate) fn settle_friendlies(game: &mut Game, first_day: NaiveDate) -> usize {
+pub(crate) fn settle_friendlies(game: &mut Game, first_day: Day) -> usize {
     let moves = friendly_moves(game, first_day);
     let moved = moves.len();
     for (team_index, fixture_index, date) in moves {
@@ -311,12 +318,12 @@ pub(crate) fn settle_friendlies(game: &mut Game, first_day: NaiveDate) -> usize 
                 reason: RescheduleReason::InternationalWindow,
             });
         }
-        fixture.date = date.to_string();
+        fixture.date = date.to_iso();
     }
     moved
 }
 
-fn friendly_moves(game: &Game, first_day: NaiveDate) -> Vec<(usize, usize, NaiveDate)> {
+fn friendly_moves(game: &Game, first_day: Day) -> Vec<(usize, usize, Day)> {
     let mut scheduled: Vec<_> = game
         .national_teams
         .iter()
@@ -337,13 +344,15 @@ fn friendly_moves(game: &Game, first_day: NaiveDate) -> Vec<(usize, usize, Naive
     scheduled.sort_by_key(|(_, _, fixture)| (&fixture.date, &fixture.id));
     let mut moves = Vec::new();
     for (team_index, fixture_index, fixture) in scheduled {
-        let Ok(original) = NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d") else {
+        let Some(original) = Day::parse_lenient(&fixture.date) else {
             continue;
         };
-        let blocked = bookings.blocked(&fixture.home_team_id, &fixture.away_team_id);
-        let Some(date) =
-            knockout_round_date(original.max(first_day), None, 0, &BTreeSet::new(), &blocked)
-        else {
+        let Some(date) = bookings.next_date(
+            &fixture.home_team_id,
+            &fixture.away_team_id,
+            original.max(first_day),
+            &BTreeSet::new(),
+        ) else {
             log::error!(
                 "national friendly {} has no legal date inside the calendar search",
                 fixture.id
@@ -362,12 +371,12 @@ fn friendly_moves(game: &Game, first_day: NaiveDate) -> Vec<(usize, usize, Naive
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+
     use domain::league::{CompetitionScope, League, MatchResult};
     use domain::manager::Manager;
 
-    fn day(day: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(2031, 6, day).unwrap()
+    fn day(day: u32) -> Day {
+        Day::from_ymd(2031, 6, day).unwrap()
     }
 
     fn fixture(id: &str, date: &str, status: FixtureStatus) -> Fixture {
@@ -386,7 +395,7 @@ mod tests {
     }
 
     fn game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2031, 6, 10, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2031, 6, 10).unwrap().noon());
         let manager = Manager::new(
             "manager".into(),
             "A".into(),
@@ -433,6 +442,41 @@ mod tests {
         assert_eq!(bookings.blocked("d", "d"), BTreeSet::new());
     }
 
+    /// Given three nations sharing one player and a fourth sharing only his teammate,
+    /// when the player's club plays, then only his own three nations must rest.
+    #[test]
+    fn a_club_match_blocks_all_and_only_the_nations_that_called_its_player() {
+        let mut game = game();
+        game.national_teams = vec![
+            nation("a", &["one"]),
+            nation("b", &["one", "two"]),
+            nation("c", &["one"]),
+            nation("d", &["two"]),
+        ];
+        game.players.push(crate::test_support::rated_player(
+            "one",
+            "alpha",
+            domain::player::Position::Forward,
+            70,
+        ));
+        let mut league = League::new("league".into(), "League".into(), 2031, &[]);
+        league.fixtures.push(Fixture {
+            home_team_id: "alpha".into(),
+            away_team_id: "beta".into(),
+            date: day(9).to_iso(),
+            status: FixtureStatus::Completed,
+            ..Default::default()
+        });
+        game.competitions.push(league);
+
+        let bookings = immutable_bookings(&game, day(10));
+
+        for id in ["a", "b", "c"] {
+            assert!(!bookings.is_free(id, day(11)), "{id}");
+        }
+        assert!(bookings.is_free("d", day(11)));
+    }
+
     /// Given two nations that have called nobody up, playing on the 5th
     /// When each is asked about in turn, at home and away
     /// Then both are blocked that day, whichever side they are on
@@ -448,6 +492,26 @@ mod tests {
                 bookings.blocked(home, away),
                 BTreeSet::from([day(5)]),
                 "{home} v {away}"
+            );
+        }
+    }
+
+    /// Given one nation playing on the 5th and another with nothing that day
+    /// When a date from the 5th on is looked for between the two, whichever is at home
+    /// Then it is a later one, with the rest both are owed
+    #[test]
+    fn a_match_waits_for_the_busy_side_at_home_or_away() {
+        let teams = ["busy", "opponent", "free"].map(|id| nation(id, &[]));
+        let mut bookings = Bookings::new(&teams);
+        bookings.book("busy", "opponent", day(5));
+
+        for (home, away) in [("busy", "free"), ("free", "busy")] {
+            let date = bookings
+                .next_date(home, away, day(5), &BTreeSet::new())
+                .expect("a later day is free");
+            assert!(
+                date > day(5) && !too_close(date, day(5)),
+                "{home} v {away} on {date}"
             );
         }
     }
@@ -553,11 +617,11 @@ mod tests {
             "the upcoming friendly is actually settled"
         );
         assert!(
-            !dates.contains(&NaiveDate::from_ymd_opt(2020, 1, 1).unwrap()),
+            !dates.contains(&Day::from_ymd(2020, 1, 1).unwrap()),
             "old friendly history must not build bookings"
         );
         assert!(
-            !dates.contains(&NaiveDate::from_ymd_opt(2019, 6, 1).unwrap()),
+            !dates.contains(&Day::from_ymd(2019, 6, 1).unwrap()),
             "old tournament history must not build bookings"
         );
         assert_eq!(game.national_teams[0].fixtures.len(), 4);

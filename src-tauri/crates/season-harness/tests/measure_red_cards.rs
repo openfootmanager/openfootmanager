@@ -10,9 +10,10 @@
 //! and van Tuijl (2018, World Cup matches) found the sanctioned side's rate falls and the other
 //! side's rises.
 
-use domain::league::{CompactMatchReport, CompetitionType, MatchResult};
+use domain::league::{CompactMatchReport, MatchResult};
 use ofm_core::game::Game;
 use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
+use season_harness::played::PlayedMatches;
 use season_harness::worlds::{Scope, WorldSpec};
 
 const MINUTES: usize = 131;
@@ -35,6 +36,7 @@ fn points(scored: u8, conceded: u8) -> u32 {
 
 #[derive(Default)]
 struct Watch {
+    played: PlayedMatches,
     matches: u64,
     dismissals: u64,
     matches_with_one: u64,
@@ -136,12 +138,7 @@ impl Watch {
 
 impl SeasonObserver for Watch {
     fn on_before_rollover(&mut self, game: &Game, _season: u32) {
-        for fixture in game
-            .competitions
-            .iter()
-            .filter(|competition| competition.kind != CompetitionType::InternationalNation)
-            .flat_map(|competition| &competition.fixtures)
-        {
+        for fixture in self.played.since_last(game) {
             let Some(result) = fixture.result.as_ref() else {
                 continue;
             };

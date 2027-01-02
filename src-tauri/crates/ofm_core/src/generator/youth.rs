@@ -88,9 +88,9 @@ fn youth_recruit(
     use domain::player::SquadRole;
 
     let names_def = default_names_definition();
-    let country_codes = generation::nationality_distribution();
+    let country_codes = generation::names::nationality_distribution();
     let nationality = nationality_override
-        .map(generation::canonicalize_generated_nationality)
+        .map(generation::names::canonicalize_generated_nationality)
         .unwrap_or_else(|| {
             // `team_local_nationality`, not `team.country`: a club carries both a
             // location and a football identity, and where they differ the
@@ -105,7 +105,7 @@ fn youth_recruit(
         &nationality,
         current_year,
         PlayerRoll::for_academy(team.reputation, age, reputations),
-        &names_def,
+        names_def,
         rng,
     );
     player.squad_role = SquadRole::Youth;
@@ -191,7 +191,7 @@ mod tests {
                     "ENG",
                     YEAR,
                     PlayerRoll::for_intake(Some(AGE)),
-                    &names,
+                    names,
                     &mut rng,
                 );
                 (recruit.potential, recruit.ovr)

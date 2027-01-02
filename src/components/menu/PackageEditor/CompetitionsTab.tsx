@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useAssetDataUrl } from "../../../hooks/useAssetDataUrl";
 import { EntityListShell, EntityRow, EntityRowList } from "./shared";
 import type { CompetitionDef } from "./types";
-import { entityRowKey } from "./helpers";
+import { entityRowKey, repeatedIds } from "./helpers";
 
 interface CompetitionsTabProps {
   competitions: CompetitionDef[];
@@ -48,6 +48,7 @@ export function CompetitionsTab({
   onSelect,
 }: CompetitionsTabProps) {
   const { t } = useTranslation();
+  const repeated = useMemo(() => repeatedIds(competitions), [competitions]);
   const rows = useMemo(() => competitions.map((comp, i) => ({ comp, i })), [competitions]);
   return (
     <EntityListShell
@@ -58,7 +59,7 @@ export function CompetitionsTab({
     >
       <EntityRowList
         rows={rows}
-        itemKey={({ comp }) => entityRowKey(comp)}
+        itemKey={({ comp }) => entityRowKey(comp, repeated)}
         label={t("worldEditor.sectionCompetitions")}
         selectedIndex={selectedIndex}
         onSelect={onSelect}
@@ -76,6 +77,7 @@ export function CompetitionsTab({
             duplicateLabel={t("worldEditor.duplicateEntity")}
             editLabel={t("worldEditor.editCompetition")}
             deleteLabel={t("worldEditor.deleteCompetition")}
+            inVirtualList
             isSelected={selectedIndex === i}
             onClick={onSelect ? () => onSelect(i) : undefined}
           />

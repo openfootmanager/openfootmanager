@@ -90,6 +90,23 @@ describe("PlayerProfileContractTimeline", () => {
   });
 
   /**
+   * Given a contract whose wage is unknown and one that pays nothing
+   * When the card is drawn with its wages
+   * Then the unknown one's bar has no wage on it, and the other's says zero
+   */
+  it("puts no wage on the bar of a contract whose wage is unknown", () => {
+    renderTimeline([
+      row({ key: "b", start: "2031-07-01", end: "2033-06-30", weeklyWage: 0, inForce: true }),
+      row({ key: "a", weeklyWage: null }),
+    ]);
+
+    // Oldest first.
+    const [unknown, unpaid] = screen.getAllByTitle(/North FC/);
+    expect(unknown).toBeEmptyDOMElement();
+    expect(unpaid).toHaveTextContent("€0");
+  });
+
+  /**
    * Given a contract from a save made before starts were recorded
    * When the card is drawn
    * Then its bar is open at the start (no left border), so it does not claim a date it lacks

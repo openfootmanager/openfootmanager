@@ -1,5 +1,5 @@
 import { AlertTriangle, Lock } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { countryName } from "../../lib/countries";
@@ -7,8 +7,9 @@ import { competitionDisplayName } from "../../lib/competitionName";
 import { buildRegionLabel } from "../../lib/teamRegions";
 import type { LeagueData, TeamData, WorldRegionData } from "../../store/gameStore";
 import { Button, Checkbox, Dialog, DialogCloseButton, Select, Switch } from "../ui";
+import { domesticLeagueByClub, listedCountry } from "./clubCountry";
 import {
-  activeRegionIds,
+  followedRegionIds,
   clubsInRegions,
   competitionRequiredRegions,
   competitionState,
@@ -21,10 +22,10 @@ import {
 
 interface SimulationDialogProps {
   regions: readonly WorldRegionData[];
-  /** Every competition of the world, in the order to list them. */
+  /** The competitions the player can choose to follow. */
   competitions: readonly LeagueData[];
   teams: readonly TeamData[];
-  /** The chosen club's competitions: always simulated, so locked. None until a club is chosen. */
+  /** The chosen club's competitions: always followed, so locked. None until a club is chosen. */
   yourCompetitions: readonly LeagueData[];
   /** The settings as they stand: the draft starts here, and Cancel leaves them so. */
   initial: ScopeDraft;
@@ -48,8 +49,8 @@ function LockChip({ lock, id }: { lock: RegionLock; id: string }) {
 }
 
 /**
- * What the world simulates (team selection A, the approved dialog): where the career starts, the
- * regions simulated and the competitions, in a dialog the player applies or cancels. The home
+ * What the player follows (team selection A, the approved dialog): where the career starts, the
+ * regions and the competitions followed, in a dialog the player applies or cancels. The home
  * region and the regions the chosen club's competitions need are locked on; a competition whose
  * region is off is blocked and says which region it needs, with a button to add it. Everything is
  * a draft until Apply, so Cancel (the close button, Escape, the footer) leaves the settings as they
@@ -75,9 +76,13 @@ export default function SimulationDialog({
   const [focusCompetitionId, setFocusCompetitionId] = useState<string | null>(null);
 
   const locks = lockedRegions(draft.homeRegionId, yourCompetitions);
-  const active = new Set(activeRegionIds(draft, locks));
+  const followedRegions = new Set(followedRegionIds(draft, locks));
   const yourIds = new Set(yourCompetitions.map((competition) => competition.id));
-  const enabledCount = enabledCompetitionIds(competitions, draft, yourIds, active).length;
+  const enabledCount = enabledCompetitionIds(competitions, draft, yourIds, followedRegions).length;
+  const clubCountries = useMemo(() => {
+    const leagueByClub = domesticLeagueByClub(competitions);
+    return teams.map((team) => listedCountry(team, leagueByClub));
+  }, [competitions, teams]);
   const homeRegion = regions.find((region) => region.id === draft.homeRegionId);
   // Every region the simulation can need has a switch: the world's regions, and any a competition
   // needs, a lock names or the draft switched on that no club is in. Without one, such a region
@@ -117,6 +122,22 @@ export default function SimulationDialog({
 
   function setRegionOn(regionId: string, on: boolean) {
     setDraft((current) => ({ ...current, regions: { ...current.regions, [regionId]: on } }));
+  }
+
+  /**
+   * A competition switched on brings its regions: the one it is in can be on only because it is
+   * home, and a club picked elsewhere afterwards would drop the competition without a word.
+   */
+  function toggleCompetition(competition: LeagueData) {
+    setDraft((current) => {
+      const on = current.competitions[competition.id] !== true;
+      const needed = on ? competitionRequiredRegions(competition) : [];
+      return {
+        ...current,
+        regions: { ...current.regions, ...Object.fromEntries(needed.map((id) => [id, true])) },
+        competitions: { ...current.competitions, [competition.id]: on },
+      };
+    });
   }
 
   function addMissingRegions(competition: LeagueData, regionIds: readonly string[]) {
@@ -209,7 +230,7 @@ export default function SimulationDialog({
                     <Switch
                       labelledBy={nameId}
                       describedBy={lock ? `${nameId}-lock` : undefined}
-                      checked={active.has(region.id)}
+                      checked={followedRegions.has(region.id)}
                       disabled={lock !== undefined}
                       onChange={(on) => setRegionOn(region.id, on)}
                     />
@@ -224,7 +245,7 @@ export default function SimulationDialog({
                               countries: region.country_codes
                                 .map((code) => countryName(code, i18n.language))
                                 .join(", "),
-                              clubs: clubsInRegions(regions, new Set([region.id]), teams),
+                              clubs: clubsInRegions(regions, new Set([region.id]), clubCountries),
                             })}
                       </span>
                     </span>
@@ -243,7 +264,7 @@ export default function SimulationDialog({
           <div className="min-h-0 flex-1 overflow-auto border-t border-line">
             {groupCompetitions(competitions).map((group) => {
               const states = group.competitions.map((competition) =>
-                competitionState(competition, draft, yourIds, active),
+                competitionState(competition, draft, yourIds, followedRegions),
               );
               const groupId = `${idBase}-group-${group.scope}`;
               const groupName = t(`teamSelect.scopes.${group.scope}`, {
@@ -283,15 +304,7 @@ export default function SimulationDialog({
                             disabled={state.yours || state.blocked}
                             aria-label={t("teamSelect.scope.simulate", { name })}
                             aria-describedby={state.yours || state.blocked ? reasonId : undefined}
-                            onChange={() =>
-                              setDraft((current) => ({
-                                ...current,
-                                competitions: {
-                                  ...current.competitions,
-                                  [competition.id]: current.competitions[competition.id] !== true,
-                                },
-                              }))
-                            }
+                            onChange={() => toggleCompetition(competition)}
                           />
                           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                             <span className="flex flex-wrap items-center gap-2">
@@ -320,7 +333,7 @@ export default function SimulationDialog({
                                   onClick={() =>
                                     addMissingRegions(competition, state.missingRegionIds)
                                   }
-                                  className="rounded-sm font-semibold text-selected underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                                  className="rounded-sm font-semibold text-selected underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
                                 >
                                   {t("teamSelect.scope.add", { regions: missing })}
                                 </button>
@@ -341,10 +354,15 @@ export default function SimulationDialog({
       <div className="flex shrink-0 flex-wrap items-center gap-3 border-t border-line bg-sunken px-6 py-3">
         <p className="flex min-w-0 flex-col">
           <span className="font-semibold tabular-nums">
-            {t("teamSelect.scope.summary", { regions: active.size, competitions: enabledCount })}
+            {t("teamSelect.scope.summary", {
+              regions: followedRegions.size,
+              competitions: enabledCount,
+            })}
           </span>
           <span className="text-caption text-fg-subtle">
-            {t("teamSelect.scope.clubs", { clubs: clubsInRegions(regions, active, teams) })}
+            {t("teamSelect.scope.clubs", {
+              clubs: clubsInRegions(regions, followedRegions, clubCountries),
+            })}
           </span>
           {enabledCount === 0 ? (
             <span id={needOneId} className="text-caption text-warning">

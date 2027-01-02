@@ -178,20 +178,19 @@ const FOOTBALL_IDENTITIES: Record<string, FootballIdentityDefinition> = {
   },
 };
 
-const ALIAS_TO_CODE = Object.values(FOOTBALL_IDENTITIES).reduce<Record<string, string>>(
-  (map, identity) => {
-    for (const alias of identity.aliases) {
-      map[alias] = identity.code;
-    }
-    return map;
-  },
-  {
-    british: "GB",
-    uk: "GB",
-    "united kingdom": "GB",
-    "great britain": "GB",
-  },
-);
+/**
+ * Other names for a nation, by lower-case name. A `Map`, not an object: a nationality is whatever
+ * text a package holds, and an object also answers to the names it inherits ("constructor").
+ */
+const ALIAS_TO_CODE = new Map<string, string>([
+  ["british", "GB"],
+  ["uk", "GB"],
+  ["united kingdom", "GB"],
+  ["great britain", "GB"],
+  ...Object.values(FOOTBALL_IDENTITIES).flatMap(({ aliases, code }) =>
+    aliases.map((alias): [string, string] => [alias, code]),
+  ),
+]);
 
 /**
  * The country-name pack for a language code, e.g. `pt-BR` -> `pt`, `zh-CN` -> `zh`.
@@ -340,33 +339,33 @@ export function resolveCountryFlagCode(value: string): string | null {
 
 /**
  * Map from old demonym-style nationality strings to ISO alpha-2 codes.
- * Used for backward compatibility with older save files.
+ * Used for backward compatibility with older save files. A `Map` for the reason above.
  */
-const DEMONYM_TO_CODE: Record<string, string> = {
-  English: "ENG",
-  British: "GB",
-  Scottish: "SCO",
-  Welsh: "WAL",
-  Irish: "IE",
-  "Northern Irish": "NIR",
-  Spanish: "ES",
-  German: "DE",
-  French: "FR",
-  Italian: "IT",
-  Dutch: "NL",
-  Portuguese: "PT",
-  Brazilian: "BR",
-  Argentine: "AR",
-  Colombian: "CO",
-  Belgian: "BE",
-  Swedish: "SE",
-  Norwegian: "NO",
-  Danish: "DK",
-  Croatian: "HR",
-  Serbian: "RS",
-  Swiss: "CH",
-  Austrian: "AT",
-};
+const DEMONYM_TO_CODE = new Map<string, string>([
+  ["English", "ENG"],
+  ["British", "GB"],
+  ["Scottish", "SCO"],
+  ["Welsh", "WAL"],
+  ["Irish", "IE"],
+  ["Northern Irish", "NIR"],
+  ["Spanish", "ES"],
+  ["German", "DE"],
+  ["French", "FR"],
+  ["Italian", "IT"],
+  ["Dutch", "NL"],
+  ["Portuguese", "PT"],
+  ["Brazilian", "BR"],
+  ["Argentine", "AR"],
+  ["Colombian", "CO"],
+  ["Belgian", "BE"],
+  ["Swedish", "SE"],
+  ["Norwegian", "NO"],
+  ["Danish", "DK"],
+  ["Croatian", "HR"],
+  ["Serbian", "RS"],
+  ["Swiss", "CH"],
+  ["Austrian", "AT"],
+]);
 
 /**
  * Normalise a nationality value: if it's already an alpha-2 code, return it;
@@ -379,10 +378,10 @@ export function normaliseNationality(value: string): string {
   if (getFootballIdentity(upper)) return upper;
   // Already a valid 2-letter code?
   if (upper.length === 2 && countries.isValid(upper)) return upper;
-  const alias = ALIAS_TO_CODE[trimmed.toLowerCase()];
+  const alias = ALIAS_TO_CODE.get(trimmed.toLowerCase());
   if (alias) return alias;
   // Try demonym map
-  const demonymCode = DEMONYM_TO_CODE[trimmed];
+  const demonymCode = DEMONYM_TO_CODE.get(trimmed);
   if (demonymCode) return demonymCode;
 
   if (/^[A-Za-z]{3}$/.test(trimmed)) {
@@ -441,8 +440,8 @@ export function englishCountryTable(): {
 
   return {
     codes: sorted(codes),
-    aliases: sorted(ALIAS_TO_CODE),
-    demonyms: sorted(DEMONYM_TO_CODE),
+    aliases: sorted(Object.fromEntries(ALIAS_TO_CODE)),
+    demonyms: sorted(Object.fromEntries(DEMONYM_TO_CODE)),
     names: sorted(names),
   };
 }

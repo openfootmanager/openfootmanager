@@ -9,6 +9,11 @@ function team(id: string, name: string): TeamDef {
 }
 
 describe("buildTeamNameMap", () => {
+  /** Given a whitespace-only name, when another list looks up the club, then it gets the id. */
+  it("resolves a blank club name to its id", () => {
+    expect(buildTeamNameMap([team("fc", "  ")]).get("fc")).toBe("fc");
+  });
+
   it("resolves a club id to its display name", () => {
     const names = buildTeamNameMap([team("nsfc", "Northshire FC"), team("hav", "Havenport")]);
 

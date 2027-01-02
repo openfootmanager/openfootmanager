@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -189,6 +189,30 @@ describe("PlayerListFilters", () => {
   });
 
   /**
+   * Given the refinement panel open over what comes after the chips
+   * When focus moves on within the panel, is lost to another window, and then goes past the chips
+   * Then only the last closes the panel, and focus stays where it went.
+   */
+  it("closes the refinement when focus moves past the position chips", () => {
+    renderFilters();
+    render(<button type="button">after</button>);
+    fireEvent.click(screen.getByRole("button", { name: "common.positionGroups.Forward" }));
+    const panel = () => screen.queryByRole("group", { name: /transfers.refinePositionGroup/ });
+
+    screen.getByRole("button", { name: "common.positions.Striker" }).focus();
+    screen.getByRole("button", { name: "common.positions.LeftWinger" }).focus();
+    expect(panel()).toBeInTheDocument();
+
+    fireEvent.blur(screen.getByRole("button", { name: "common.positions.LeftWinger" }));
+    expect(panel()).toBeInTheDocument();
+
+    const after = screen.getByRole("button", { name: "after" });
+    act(() => after.focus());
+    expect(panel()).not.toBeInTheDocument();
+    expect(after).toHaveFocus();
+  });
+
+  /**
    * Given the range inputs
    * When a minimum age is typed and then cleared
    * Then it is reported as a number, then as null.
@@ -219,6 +243,86 @@ describe("PlayerListFilters", () => {
 
     fireEvent.change(screen.getByLabelText("players.filterOvrMax"), { target: { value: "1e3" } });
     expect(onChange).toHaveBeenLastCalledWith({ ovr_max: 100 });
+  });
+
+  /**
+   * Given a screen that offers the value range
+   * When a minimum and then a maximum value are typed
+   * Then each is reported as typed, in the box that names the player's currency.
+   */
+  it("reports the value bounds as typed", () => {
+    const onChange = renderFilters({}, { showValue: true });
+
+    fireEvent.change(screen.getByRole("spinbutton", { name: "players.filterValueMin (€)" }), {
+      target: { value: "1500000" },
+    });
+    expect(onChange).toHaveBeenLastCalledWith({ value_min: 1_500_000 });
+
+    fireEvent.change(screen.getByRole("spinbutton", { name: "players.filterValueMax (€)" }), {
+      target: { value: "3000000" },
+    });
+    expect(onChange).toHaveBeenLastCalledWith({ value_max: 3_000_000 });
+  });
+
+  /**
+   * Given a screen that offers the value range
+   * When a figure longer than the backend can read as a whole number is typed in either box
+   * Then it is held at the longest one it can, so the page request still goes through.
+   */
+  it.each([
+    ["players.filterValueMin (€)", "value_min"],
+    ["players.filterValueMax (€)", "value_max"],
+  ])("holds %s at a figure the backend can read", (name, bound) => {
+    const onChange = renderFilters({}, { showValue: true });
+
+    fireEvent.change(screen.getByRole("spinbutton", { name }), { target: { value: "1e30" } });
+
+    expect(onChange).toHaveBeenLastCalledWith({ [bound]: Number.MAX_SAFE_INTEGER });
+  });
+
+  /**
+   * Given a maximum already set, for age and for value
+   * When a higher minimum is typed for each
+   * Then only the minimum is reported both times: neither range corrects the other end.
+   */
+  it("leaves the other end alone when the minimum goes above the maximum", () => {
+    const onChange = renderFilters({ age_max: 20, value_max: 5 }, { showValue: true });
+
+    fireEvent.change(screen.getByLabelText("players.filterAgeMin"), { target: { value: "30" } });
+    expect(onChange).toHaveBeenLastCalledWith({ age_min: 30 });
+
+    fireEvent.change(screen.getByRole("spinbutton", { name: "players.filterValueMin (€)" }), {
+      target: { value: "9" },
+    });
+    expect(onChange).toHaveBeenLastCalledWith({ value_min: 9 });
+  });
+
+  /**
+   * Given an age and a value already typed
+   * When the filters are drawn
+   * Then each box still has its name beside it: a number alone does not say what it bounds.
+   */
+  it("keeps each range box's name in sight once a number is typed", () => {
+    renderFilters({ age_min: 21, value_min: 5 }, { showValue: true });
+
+    for (const name of ["players.filterAgeMin", "players.filterValueMin (€)"]) {
+      const label = screen.getByText(name);
+      expect(label).toBeVisible();
+      expect(label).toHaveAttribute("for", screen.getByRole("spinbutton", { name }).id);
+    }
+  });
+
+  /**
+   * Given a screen that does not ask for the value range, as the squad does not
+   * When the filters are drawn
+   * Then there is no value box: the screen would ignore what is typed in it.
+   */
+  it("offers no value range unless asked", () => {
+    renderFilters();
+
+    expect(
+      screen.queryByRole("spinbutton", { name: /^players\.filterValue/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("reports an emptied range bound as null", () => {
@@ -282,4 +386,126 @@ describe("PlayerListFilters", () => {
       positionTableState.arrived = true;
     }
   });
+
+  /**
+   * Given a screen that does not fold its ranges, as the game's lists do not
+   * When the filters are drawn
+   * Then the boxes are there outright and there is no Filters button.
+   */
+  it("shows the ranges outright unless the screen folds them", () => {
+    renderFilters();
+
+    expect(screen.getByRole("spinbutton", { name: "players.filterAgeMin" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^players\.filters/ })).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given folded ranges, the value range among them
+   * When Filters is pressed, then pressed again
+   * Then the boxes come and go together and the button says which.
+   */
+  it("keeps folded ranges behind the Filters button", () => {
+    renderFilters({}, { foldRanges: true, showValue: true });
+    const button = screen.getByRole("button", { name: "players.filters" });
+    const boxes = () => [
+      screen.queryByRole("spinbutton", { name: "players.filterAgeMin" }),
+      screen.queryByRole("spinbutton", { name: "players.filterValueMin (€)" }),
+    ];
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(boxes()).toEqual([null, null]);
+
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(boxes()).not.toContain(null);
+
+    fireEvent.click(button);
+    expect(boxes()).toEqual([null, null]);
+  });
+
+  /**
+   * Given two folded bounds set, one of them a value bound
+   * When the boxes are hidden
+   * Then the button counts them and is drawn as on, so a short list is not taken for missing players.
+   */
+  it("says on the closed Filters button how many bounds are set", () => {
+    renderFilters({ age_min: 18, value_max: 5 }, { foldRanges: true });
+
+    expect(screen.getByRole("button", { name: "players.filters (2)" })).toHaveClass(
+      "bg-selected-fill",
+    );
+  });
+
+  /**
+   * Given folded ranges with nothing set
+   * When the filters are drawn
+   * Then the Filters button shows no count and is not drawn as on.
+   */
+  it("leaves the Filters button plain while no bound is set", () => {
+    renderFilters({ search: "a" }, { foldRanges: true });
+
+    expect(screen.getByRole("button", { name: "players.filters" })).not.toHaveClass(
+      "bg-selected-fill",
+    );
+  });
+
+  /**
+   * Given a screen with a position choice of its own
+   * When it is pressed
+   * Then the screen hears that it was chosen.
+   */
+  it("offers a screen's own position choice beside the groups", () => {
+    const choose = vi.fn();
+    renderFilters({}, { positionChoice: { label: "no exact", pressed: false, onChange: choose } });
+    const button = screen.getByRole("button", { name: "no exact" });
+    expect(button).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(button);
+
+    expect(choose).toHaveBeenCalledWith(true);
+  });
+
+  /**
+   * Given the screen's own position choice chosen
+   * When All is pressed
+   * Then All was not shown as chosen, and the choice is dropped with the groups.
+   */
+  it("drops the screen's own position choice with All", () => {
+    const choose = vi.fn();
+    const onChange = renderFilters(
+      {},
+      { positionChoice: { label: "no exact", pressed: true, onChange: choose } },
+    );
+    const all = screen.getByRole("button", { name: "transfers.allPositions" });
+    expect(all).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(all);
+
+    expect(choose).toHaveBeenCalledWith(false);
+    expect(onChange).toHaveBeenCalledWith({ positions: [] });
+  });
+
+  /**
+   * Given folded ranges
+   * When they are opened
+   * Then the boxes come next after their button, before the position chips, so Tab reaches them.
+   */
+  it("puts the opened boxes straight after the Filters button", () => {
+    renderFilters({}, { foldRanges: true, trailing: <button type="button">export</button> });
+    fireEvent.click(screen.getByRole("button", { name: "players.filters" }));
+
+    const box = screen.getByRole("spinbutton", { name: "players.filterAgeMin" });
+    const all = screen.getByRole("button", { name: "transfers.allPositions" });
+    expect(box.compareDocumentPosition(all) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+/** Given just centre backs, when the groups render, then the mixed chip keeps its count legible. */
+it("highlights a partially chosen position group", () => {
+  renderFilters({ positions: [{ exact: "CenterBack" }] });
+  const group = screen.getByRole("button", { name: /positionGroupPartialSelection/ });
+  expect(group).toHaveAttribute("aria-pressed", "mixed");
+  expect(group).toHaveClass("forced-colors:bg-[Highlight]", "forced-colors:**:text-inherit!");
+  expect(
+    screen.getByRole("button", { name: "transfers.allPositions", pressed: false }),
+  ).toHaveClass("forced-colors:bg-[ButtonFace]");
 });

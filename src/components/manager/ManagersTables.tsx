@@ -10,6 +10,7 @@ import {
 } from "../../lib/sortRows";
 import { CountryFlag, DataTable, type DataTableColumn } from "../ui";
 import type { ManagerRow, ManagersDirectory, VacancyRow } from "./managerRows";
+import { INSET_FOCUS_RING } from "../ui/focusRing";
 
 type ManagerSortKey = "name" | "club" | "reputation" | "matches" | "trophies";
 
@@ -43,7 +44,7 @@ function ClubButton({ name, onOpen }: { name: string; onOpen: () => void }) {
     <button
       type="button"
       onClick={onOpen}
-      className="rounded-sm text-left hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+      className={`rounded-sm text-left hover:underline ${INSET_FOCUS_RING}`}
     >
       {name}
     </button>

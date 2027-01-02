@@ -244,7 +244,7 @@ describe("DataTable", () => {
 
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     const details = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
-    expect(details).not.toBeNull();
+    expect(details).toBeVisible();
     expect(details).toHaveTextContent("Morale");
     expect(details).toHaveTextContent("72");
   });
@@ -267,6 +267,41 @@ describe("DataTable", () => {
     fireEvent.click(screen.getByRole("button", { name: "Anderson" }));
     expect(onOpen).toHaveBeenCalledWith(PLAYERS[0]);
     expect(screen.getByRole("button", { name: "common.detailsFor:Anderson" })).toBeInTheDocument();
+  });
+
+  /**
+   * Given a column that folds in a narrow window and one that always does
+   * When a row's details are open
+   * Then in a wide window the details are still there for the second, and leave out the first, which
+   *      the table shows.
+   */
+  it("keeps the details at any width for a column that always folds", () => {
+    renderTable({
+      columns: [
+        ...COLUMNS,
+        { key: "pace", header: "Pac", headerLabel: "Pace", cell: () => 91, drawer: "always" },
+      ],
+    });
+    const toggle = screen.getByRole("button", { name: "common.detailsFor:Anderson" });
+    const details = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(details).not.toBeVisible();
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(details).toBeVisible();
+    expect(details).toHaveTextContent("Pace91");
+    for (const shown of [toggle, details]) expect(shown).not.toHaveClass("@3xl:hidden");
+    expect(within(details as HTMLElement).getByText("Pace").parentElement).not.toHaveClass(
+      "@3xl:hidden",
+    );
+    expect(within(details as HTMLElement).getByText("Morale").parentElement).toHaveClass(
+      "@3xl:hidden",
+    );
+    expect(screen.getByRole("columnheader", { name: "Pace" })).toHaveClass("hidden");
+    const row = within(screen.getByRole("row", { name: /Anderson/ }));
+    expect(row.getByRole("cell", { name: "91" })).toHaveClass("hidden");
   });
 
   /** Given no folded columns, then rows have no details button. */
@@ -447,4 +482,21 @@ describe("DataTable", () => {
     expect(flag.closest("button")).toBeNull();
     expect(within(row).getByRole("button", { name: "Anderson" })).toBeInTheDocument();
   });
+});
+
+/** Given a starter and a reserve, when the table paints their edges, then only the starter stands out. */
+it("marks the chosen row without forcing colours on its contents", () => {
+  renderTable({ rowAccent: (player) => (player.starter ? "selected" : null) });
+  const starter = screen.getByRole("row", { name: /Anderson/ });
+  const reserve = screen.getByRole("row", { name: /Navarro/ });
+  expect(starter).toHaveClass("forced-colors:outline-2", "forced-colors:-outline-offset-2");
+  expect(starter).not.toHaveClass("forced-colors:forced-color-adjust-none");
+  expect(reserve).not.toHaveClass("forced-colors:outline-2");
+  expect(screen.getByRole("cell", { name: /Navarro/ })).toHaveClass(
+    "forced-colors:border-l-0",
+    "forced-colors:first:pl-[calc(var(--spacing)*3.5+3px)]",
+  );
+  expect(screen.getByRole("columnheader", { name: "Name" })).toHaveClass(
+    "forced-colors:first:border-l-0",
+  );
 });

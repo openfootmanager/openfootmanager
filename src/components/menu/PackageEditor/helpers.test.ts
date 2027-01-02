@@ -4,7 +4,8 @@ import { LOCALE_FILES, localeValue } from "../../../i18n/i18nTestHelpers";
 import {
   PLAY_STYLES,
   buildParticipantSpec,
-  normalizePlayStyle,
+  choicesIncludingWritten,
+  labelOrWritten,
   emptyCompetition,
   emptyConfederation,
   emptyCountry,
@@ -16,11 +17,11 @@ import {
   WIRE_MAX,
   emptyTeam,
   entityRowKey,
+  repeatedIds,
   makeRange,
   mergeFallbackLeague,
   parsePoolText,
   parseRangeBound,
-  toSlug,
 } from "./helpers";
 import type { SelectorSpec } from "./types";
 
@@ -128,8 +129,8 @@ describe("emptyMeta", () => {
     expect(emptyMeta().formatVersion).toBe(1);
   });
 
-  it("defaults defaultActiveRegions to an empty array", () => {
-    expect(emptyMeta().defaultActiveRegions).toEqual([]);
+  it("defaults defaultFollowedRegions to an empty array", () => {
+    expect(emptyMeta().defaultFollowedRegions).toEqual([]);
   });
 
   it("returns a new object on each call (not a shared reference)", () => {
@@ -430,6 +431,23 @@ describe("entityRowKey", () => {
   });
 
   /**
+   * Given two records that share an id and one with an id of its own
+   * When their rows are keyed with the list's repeated ids, and again once one twin is gone
+   * Then the twins have different keys, the other is keyed by its id, and the twin that is left
+   *      keeps the key it had, so its row is not drawn anew under the user
+   */
+  it("gives records that share an id distinct keys that outlast their twin", () => {
+    const records = [{ id: "twin" }, { id: "twin" }, { id: "own" }];
+    const repeated = repeatedIds(records);
+
+    const [first, second, own] = records.map((record) => entityRowKey(record, repeated));
+
+    expect(first).not.toBe(second);
+    expect(own).toBe(entityRowKey({ id: "own" }));
+    expect(entityRowKey(records[1], repeatedIds(records.slice(1)))).toBe(second);
+  });
+
+  /**
    * Given a blank-id record in a list
    * When rows are inserted or removed above it (an undo) and it is keyed again
    * Then it keeps the key it had: the key follows the record, not its index
@@ -445,14 +463,14 @@ describe("entityRowKey", () => {
   });
 
   /**
-   * Given a generated id
-   * When it is compared with a blank-id fallback key
-   * Then they cannot collide: toSlug strips everything outside [a-z0-9-], so no generated id can
-   *      begin with the fallback's "#"
+   * Given a blank-id record's fallback key
+   * When an author enters that same text as another record's id
+   * Then the two rows still have different keys.
    */
-  it("cannot collide with a generated id", () => {
-    expect(entityRowKey({ id: "" }).startsWith("#")).toBe(true);
-    expect(toSlug("#row-0")).not.toContain("#");
+  it("cannot collide with an id an author enters", () => {
+    const fallback = entityRowKey({ id: "" });
+
+    expect(entityRowKey({ id: fallback })).not.toBe(fallback);
   });
 });
 
@@ -483,19 +501,20 @@ describe("PLAY_STYLES", () => {
       }
     }
   });
+});
 
-  it("normalizes a legacy play style that is no longer offered", () => {
-    // Packages authored before "Pressing" was removed still carry it. Binding
-    // an unlisted value to the select leaves it blank and saves the invalid
-    // value straight back, so it has to be coerced on the way in.
-    expect(normalizePlayStyle("Pressing")).toBe("Balanced");
-    expect(normalizePlayStyle("")).toBe("Balanced");
-    expect(normalizePlayStyle("nonsense")).toBe("Balanced");
-  });
+/** Given a picker's choices, when the package holds one of them, then only the choices are offered. */
+it("offers only the picker's own choices for a value it has", () => {
+  expect(choicesIncludingWritten(PLAY_STYLES, "Counter")).toEqual(PLAY_STYLES);
+});
 
-  it("leaves a supported play style untouched", () => {
-    for (const style of PLAY_STYLES) {
-      expect(normalizePlayStyle(style)).toBe(style);
-    }
-  });
+/** Given a picker's choices, when the package holds another text, then that text is offered last. */
+it("offers the author's own text beside the picker's choices", () => {
+  expect(choicesIncludingWritten(PLAY_STYLES, "Pressing")).toEqual([...PLAY_STYLES, "Pressing"]);
+});
+
+/** Given a picker's labels, when the package holds a name every object inherits, then the author's
+ * own text is shown. */
+it.each(["__proto__", "constructor", "toString"])("shows %s as it is written", (written) => {
+  expect(labelOrWritten({ Right: "Right foot" }, written)).toBe(written);
 });

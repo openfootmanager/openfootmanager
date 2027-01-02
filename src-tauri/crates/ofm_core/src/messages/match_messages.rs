@@ -1,6 +1,8 @@
 use super::{action, params};
+use domain::league::Abandonment;
 use domain::message::*;
 use rand::RngExt;
+use std::cmp::Ordering;
 
 pub fn pre_match_message(
     fixture_id: &str,
@@ -154,4 +156,128 @@ pub fn match_result_message(
         },
     )
     .with_sender_i18n("be.sender.matchReporter", "be.role.pressOfficer")
+}
+
+/// The assistant manager's word that a match of `user_team_id` was not played, because one side, or
+/// both, could not field seven players (#806, #1843). `awarded` is the match with the score it was given, which says
+/// which side was short: the one that lost, or both when neither won.
+pub fn match_forfeited_message(
+    fixture_id: &str,
+    awarded: ContextMatchResult,
+    user_team_id: &str,
+    date: &str,
+) -> InboxMessage {
+    let (our_goals, their_goals) = if awarded.home_team_id == user_team_id {
+        (awarded.home_goals, awarded.away_goals)
+    } else {
+        (awarded.away_goals, awarded.home_goals)
+    };
+    let keys = match our_goals.cmp(&their_goals) {
+        Ordering::Less => (
+            "be.msg.matchForfeited.subject.us",
+            "be.msg.matchForfeited.body.us",
+        ),
+        Ordering::Greater => (
+            "be.msg.matchForfeited.subject.opponent",
+            "be.msg.matchForfeited.body.opponent",
+        ),
+        Ordering::Equal => (
+            "be.msg.matchForfeited.subject.neither",
+            "be.msg.matchForfeited.body.neither",
+        ),
+    };
+    short_side_message(
+        format!("forfeit_{fixture_id}"),
+        keys,
+        fixture_id,
+        awarded,
+        user_team_id,
+        date,
+    )
+}
+
+/// The assistant manager's word that a match of `user_team_id` ended early, because one side, or
+/// both, had too few players left on the pitch (#1843). `abandonment` says which, as the score
+/// cannot: a match both sides fell short in keeps the score it had.
+pub fn match_abandoned_message(
+    fixture_id: &str,
+    awarded: ContextMatchResult,
+    abandonment: Abandonment,
+    user_team_id: &str,
+    date: &str,
+) -> InboxMessage {
+    let we_fell_short = if awarded.home_team_id == user_team_id {
+        abandonment.home_fell_short
+    } else {
+        abandonment.away_fell_short
+    };
+    let body_key = if abandonment.home_fell_short && abandonment.away_fell_short {
+        "be.msg.matchAbandoned.body.both"
+    } else if we_fell_short {
+        "be.msg.matchAbandoned.body.us"
+    } else {
+        "be.msg.matchAbandoned.body.opponent"
+    };
+    let mut message = short_side_message(
+        format!("abandoned_{fixture_id}"),
+        ("be.msg.matchAbandoned.subject", body_key),
+        fixture_id,
+        awarded,
+        user_team_id,
+        date,
+    );
+    message
+        .i18n_params
+        .insert("minute".to_string(), abandonment.minute.to_string());
+    message
+}
+
+/// The message `id` about a match a side did not have the players to start or to finish, with the
+/// subject and the body of `keys`.
+fn short_side_message(
+    id: String,
+    (subject_key, body_key): (&str, &str),
+    fixture_id: &str,
+    awarded: ContextMatchResult,
+    user_team_id: &str,
+    date: &str,
+) -> InboxMessage {
+    let opponent = if awarded.home_team_id == user_team_id {
+        awarded.away_team_name.as_str()
+    } else {
+        awarded.home_team_name.as_str()
+    };
+    let texts = params(&[
+        ("home", awarded.home_team_name.as_str()),
+        ("away", awarded.away_team_name.as_str()),
+        ("homeGoals", &awarded.home_goals.to_string()),
+        ("awayGoals", &awarded.away_goals.to_string()),
+        ("opponent", opponent),
+    ]);
+
+    InboxMessage::new(
+        id,
+        String::new(),
+        String::new(),
+        String::new(),
+        date.to_string(),
+    )
+    .with_category(MessageCategory::MatchResult)
+    .with_priority(MessagePriority::High)
+    .with_sender_role("")
+    .with_action(action(
+        "view_standings",
+        "",
+        "be.msg.matchResult.actionStandings",
+        ActionType::NavigateTo {
+            route: "/dashboard?tab=Schedule".to_string(),
+        },
+    ))
+    .with_context(MessageContext {
+        fixture_id: Some(fixture_id.to_string()),
+        match_result: Some(awarded),
+        ..Default::default()
+    })
+    .with_i18n(subject_key, body_key, texts)
+    .with_sender_i18n("be.sender.assistantManager", "be.role.assistantManager")
 }

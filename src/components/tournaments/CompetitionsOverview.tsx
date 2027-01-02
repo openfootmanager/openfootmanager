@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Trophy, Users } from "lucide-react";
+import type { EditionStatus } from "../../store/generated/EditionStatus";
 import type { LeagueData } from "../../store/types";
-import { getCompetitiveFixtures } from "../../lib/fixtures";
 import { competitionDisplayName } from "../../lib/competitionName";
 import { Card, CardHeader, CardBody, Badge } from "../ui";
 
@@ -20,17 +20,14 @@ export const SCOPE_ORDER: CompetitionScope[] = [
   "International",
 ];
 
-export function getCompetitionStatus(comp: LeagueData): "notStarted" | "inProgress" | "completed" {
-  const competitive = getCompetitiveFixtures(comp.fixtures);
-  if (competitive.length === 0) return "notStarted";
-  let completed = 0;
-  for (const f of competitive) {
-    if (f.status === "Completed") completed++;
-  }
-  if (completed === 0) return "notStarted";
-  if (completed >= competitive.length) return "completed";
-  return "inProgress";
-}
+const STATUS_BADGES: Record<
+  EditionStatus,
+  { variant: "neutral" | "primary" | "accent"; labelKey: string }
+> = {
+  not_started: { variant: "neutral", labelKey: "tournaments.competitions.statusNotStarted" },
+  running: { variant: "primary", labelKey: "tournaments.competitions.statusInProgress" },
+  finished: { variant: "accent", labelKey: "tournaments.competitions.statusCompleted" },
+};
 
 export default function CompetitionsOverview({ competitions, userTeamId, onSelect }: Props) {
   const { t } = useTranslation();
@@ -72,7 +69,7 @@ export default function CompetitionsOverview({ competitions, userTeamId, onSelec
             </div>
             <div className="divide-y divide-gray-100 dark:divide-navy-600">
               {comps.map((comp) => {
-                const status = getCompetitionStatus(comp);
+                const status = comp.edition_status && STATUS_BADGES[comp.edition_status];
                 const isParticipating =
                   userTeamId != null && (comp.participant_ids?.includes(userTeamId) ?? false);
 
@@ -103,22 +100,11 @@ export default function CompetitionsOverview({ competitions, userTeamId, onSelec
                         {t("schedule.season", { number: comp.season })}
                       </p>
                     </div>
-                    <Badge
-                      variant={
-                        status === "completed"
-                          ? "accent"
-                          : status === "inProgress"
-                            ? "primary"
-                            : "neutral"
-                      }
-                      size="sm"
-                    >
-                      {status === "notStarted"
-                        ? t("tournaments.competitions.statusNotStarted")
-                        : status === "inProgress"
-                          ? t("tournaments.competitions.statusInProgress")
-                          : t("tournaments.competitions.statusCompleted")}
-                    </Badge>
+                    {status && (
+                      <Badge variant={status.variant} size="sm">
+                        {t(status.labelKey)}
+                      </Badge>
+                    )}
                   </button>
                 );
               })}

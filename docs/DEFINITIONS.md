@@ -63,8 +63,10 @@ Controls the first and last names used when generating players and staff.
 - Codes should be uppercase short nationality codes. Most use ISO 3166-1 alpha-2 (for example `"ES"`, `"BR"`), but football nations may use project-owned codes such as `"ENG"`, `"SCO"`, `"WAL"`, and `"NIR"`.
 - Legacy `"GB"` pools are still accepted and used as a fallback for British football nations when a dedicated pool is missing.
 - You can add as many or as few nationalities as you like.
-- The generator picks names from the pool matching the player's nationality. If a nationality has no pool entry, a random pool is used as fallback.
-- More names = more variety. The default pools have 20 first names and 20 last names each.
+- The generator picks names from the pool matching the player's nationality. If a nationality has no pool entry it borrows a similar nation's (Austria from Germany, Paraguay from Argentina), and failing that a random pool of its confederation, or any pool if there is none.
+- More names = more variety. A name listed several times is drawn that much more often: that is how the default pools make Rossi commoner than Maldini.
+- The generator tries to give the players of one club different surnames, capitals apart. After 12 tries it keeps a repeated one, so a small pool still works. Names an author wrote are never changed.
+- The 48 default pools have up to 300 first names and 300 last names each. They come from [Wikidata](https://www.wikidata.org) (CC0): first names and surnames, counted apart, of footballers born since 1960.
 
 ---
 
@@ -268,10 +270,10 @@ list of problems. Nothing loads half-broken.
 | `name` | `string` | Yes | Display name (shown as-is; not translated). |
 | `type` | `string` | Yes | `League`, `Cup`, `ContinentalClub`, `InternationalClub`, `InternationalNation`, or `FriendlyCup`. |
 | `scope` | `string` | Yes | `Domestic`, `Regional`, `Continental`, or `International`. |
-| `countryId` | `string` | No | Country code. Competitions sharing a `countryId` form a promotion/relegation pyramid, ordered by `priority` (lower = higher division). Adjacent tiers swap by default. A domestic league that is the primary `PositionRange` berth target is filled from its feeders instead, and is not chained into the linear ladder. Two or more feeders sharing one target also leave the ladder as a set, so a tier below them needs its own berths into the groups to have a promotion path; a sole feeder keeps its ladder edge. A tier that shares its priority with a berth target or a sibling feeder is off the ladder too: nothing orders the two, so neither is promoted or relegated except through berths. |
+| `countryId` | `string` | No | Country code. Competitions sharing a `countryId` form a promotion/relegation pyramid, ordered by `priority` (lower = higher division). Adjacent tiers swap by default. A domestic league that is the primary `PositionRange` berth target is filled from its feeders instead, and is not chained into the linear ladder. Two or more feeders sharing one target also leave the ladder as a set, so a tier below them needs its own berths into the groups to have a promotion path; a sole feeder keeps its ladder edge. A tier tied with a berth target or a sibling feeder also skips automatic swaps. |
 | `regionId` | `string` | No | Region id this competition belongs to. |
-| `requiredRegionIds` | `string[]` | No | Regions that must be active for this competition to be simulated. |
-| `priority` | `number` | No | Sort order in lists; also the tier within a country pyramid. |
+| `requiredRegionIds` | `string[]` | No | Regions that must be followed for this competition to be followed. It is played either way. A continental club competition that no berth leads into also fills its places from these regions, or from every region that some competition has as its `regionId` when the list is empty. Only leagues and cups with one of those regions as their own `regionId` count. |
+| `priority` | `number` | No | Sort order in lists and tier within a country pyramid. When two divisions share a priority, their `positionRange` berths decide which is higher: a division that sends its first place to another sits below it, and one that sends its last place without its first sits above it. A lone berth for middle places goes up. When the berths don't settle it, the competition whose id sorts first is higher. |
 | `format` | `object` | Yes | See **Format**. |
 | `participants` | `object` | Yes | See **Participants**. |
 
@@ -341,7 +343,7 @@ may hold one entity, or many of the same type under an `items` array.
 
 | `schema` | Purpose | Key fields |
 | --- | --- | --- |
-| `world` | Package metadata (at most one) | `name`, `description`, `defaultActiveRegions`, `defaultActiveCompetitions`, `baseYear` |
+| `world` | Package metadata (at most one) | `name`, `description`, `defaultFollowedRegions`, `defaultFollowedCompetitions`, `baseYear` |
 | `confederation` | A region/confederation | `id` (region id), `name` |
 | `country` | A country in a confederation | `id` (country code), `name`, `confederation` (a confederation id) |
 | `team` | A club | `id`, `name`, `city`, `country` (a country id), `colors`, optional `shortName`, `stadiumName`, `reputationRange`, `financeRange` |

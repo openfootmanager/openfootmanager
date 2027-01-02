@@ -1,12 +1,19 @@
 import { foldForPickerSearch } from "../../lib/searchText";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertCircle, Check, ChevronDown } from "lucide-react";
+import { AlertCircle, ChevronDown } from "lucide-react";
 import type { CountryFlag } from "../ui/CountryFlag";
+import { PANEL_FOCUS_RING } from "../ui/focusRing";
 import { Spinner } from "../ui/Spinner";
 import type { CreateManagerFormData } from "./CreateManagerForm";
+import { NationalityListbox, type NationalityOption } from "./NationalityListbox";
 
-type NationalityOption = { code: string; name: string };
+const FIELD_ID = "create-manager-field-nationality";
+const LABEL_ID = `${FIELD_ID}-label`;
+const TRIGGER_ID = `${FIELD_ID}-trigger`;
+const LISTBOX_ID = `${FIELD_ID}-listbox`;
+const ERROR_ID = `${FIELD_ID}-error`;
+const VALUE_ID = `${FIELD_ID}-value`;
 
 type CountryResources = {
   allNationalities: (locale?: string) => NationalityOption[];
@@ -44,6 +51,38 @@ async function loadCountryResources(): Promise<CountryResources> {
   return countryResourcesPromise;
 }
 
+/** Closes the open list when the player presses, or moves the focus, outside the field. */
+function useCloseOnLeave(
+  fieldRef: React.RefObject<HTMLDivElement | null>,
+  isOpen: boolean,
+  setIsOpen: (isOpen: boolean) => void,
+): void {
+  useEffect(() => {
+    const field = fieldRef.current;
+    if (!isOpen || !field) {
+      return;
+    }
+
+    const handleOutside = (event: Event) => {
+      const targetNode = event.target instanceof Node ? event.target : null;
+      const eventPath = typeof event.composedPath === "function" ? event.composedPath() : [];
+      const isInside =
+        eventPath.includes(field) || (targetNode ? field.contains(targetNode) : false);
+
+      if (!isInside) {
+        setIsOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("focusin", handleOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("focusin", handleOutside);
+    };
+  }, [fieldRef, isOpen, setIsOpen]);
+}
+
 export default function CreateManagerNationalityField({
   nationality,
   error,
@@ -53,33 +92,13 @@ export default function CreateManagerNationalityField({
 }: CreateManagerNationalityFieldProps) {
   const { t } = useTranslation();
   const nationalityRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [searchValue, setSearchValue] = useState("");
   const [resources, setResources] = useState<CountryResources | null>(null);
   const [isLoadingResources, setIsLoadingResources] = useState(false);
 
-  useEffect(() => {
-    if (!isOpen || !nationalityRef.current) {
-      return;
-    }
-
-    const nationalityElement = nationalityRef.current;
-
-    const handleClickOutside = (event: MouseEvent) => {
-      const targetNode = event.target instanceof Node ? event.target : null;
-      const eventPath = typeof event.composedPath === "function" ? event.composedPath() : [];
-      const clickedInside =
-        eventPath.includes(nationalityElement) ||
-        (targetNode ? nationalityElement.contains(targetNode) : false);
-
-      if (!clickedInside) {
-        setIsOpen(false);
-      }
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [isOpen]);
+  useCloseOnLeave(nationalityRef, isOpen, setIsOpen);
 
   useEffect(() => {
     if (!resources && (isOpen || nationality)) {
@@ -129,33 +148,62 @@ export default function CreateManagerNationalityField({
     : isOpen
       ? "border-primary-500 ring-2 ring-primary-500/20"
       : "border-gray-300 dark:border-navy-600";
-  const triggerClassName = `w-full rounded-lg border bg-gray-50 p-3 text-left transition-all dark:bg-navy-900 ${triggerBorderClassName}`;
+  const triggerClassName = `w-full rounded-lg border bg-gray-50 p-3 text-left transition-all dark:bg-navy-900 ${PANEL_FOCUS_RING} ${triggerBorderClassName}`;
+
+  // The open list holds the focus, so closing it without this would drop the focus to the page.
+  // A press or a Tab out of the field closes it directly: the focus belongs where the player went.
+  const closeDropdown = () => {
+    setIsOpen(false);
+    setSearchValue("");
+    triggerRef.current?.focus();
+  };
 
   const toggleDropdown = () => {
-    if (!isOpen && !resources) {
+    if (isOpen) {
+      closeDropdown();
+      return;
+    }
+
+    if (!resources) {
       void ensureCountryResources();
     }
 
-    setIsOpen((open) => !open);
+    setIsOpen(true);
     setSearchValue("");
   };
 
   return (
-    <div
-      id="create-manager-field-nationality"
-      ref={nationalityRef}
-      className={isOpen ? "relative z-50" : undefined}
-    >
-      <label className="mb-1.5 block text-xs font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+    <div id={FIELD_ID} ref={nationalityRef} className={isOpen ? "relative z-50" : undefined}>
+      <label
+        id={LABEL_ID}
+        htmlFor={TRIGGER_ID}
+        className="mb-1.5 block text-xs font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400"
+      >
         {t("createManager.countryOfOrigin")}
       </label>
       <div className="relative">
         <button
           type="button"
+          id={TRIGGER_ID}
+          ref={triggerRef}
+          // The label and the chosen country: "Country of origin, Spain".
+          aria-labelledby={`${LABEL_ID} ${VALUE_ID}`}
+          aria-describedby={error ? ERROR_ID : undefined}
+          aria-haspopup="listbox"
+          aria-expanded={isOpen}
+          // While the countries load there is a spinner and no listbox to point at.
+          aria-controls={isOpen && resources ? LISTBOX_ID : undefined}
           onMouseDown={(event) => {
             event.preventDefault();
             event.stopPropagation();
             toggleDropdown();
+          }}
+          // The focus stays here while the countries load, before there is a search field.
+          onKeyDown={(event) => {
+            if (isOpen && event.key === "Escape") {
+              event.preventDefault();
+              closeDropdown();
+            }
           }}
           onClick={(event) => {
             if (event.detail === 0) {
@@ -165,6 +213,7 @@ export default function CreateManagerNationalityField({
           className={triggerClassName}
         >
           <span
+            id={VALUE_ID}
             className={
               nationality ? "text-gray-900 dark:text-white" : "text-gray-400 dark:text-gray-500"
             }
@@ -172,7 +221,12 @@ export default function CreateManagerNationalityField({
             {selectedNationalityLabel ? (
               <span className="flex items-center gap-2">
                 {Flag ? (
-                  <Flag code={nationality} locale={locale} className="text-lg leading-none" />
+                  <Flag
+                    code={nationality}
+                    locale={locale}
+                    decorative
+                    className="text-lg leading-none"
+                  />
                 ) : null}
                 <span>{selectedNationalityLabel}</span>
               </span>
@@ -188,59 +242,22 @@ export default function CreateManagerNationalityField({
         {isOpen ? (
           <div className="absolute bottom-full left-0 right-0 z-50 mb-1 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-xl dark:border-navy-600 dark:bg-navy-700">
             {resources ? (
-              <>
-                <div className="border-b border-gray-100 p-2 dark:border-navy-600">
-                  <input
-                    type="text"
-                    // biome-ignore lint/a11y/noAutofocus: the search field only exists while the nationality dropdown is open.
-                    autoFocus
-                    placeholder={t("createManager.searchNationalities")}
-                    value={searchValue}
-                    onChange={(event) => setSearchValue(event.target.value)}
-                    className="w-full rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900 outline-none transition-colors placeholder:text-gray-400 focus:border-primary-500 dark:border-navy-600 dark:bg-navy-800 dark:text-white dark:placeholder:text-gray-500"
-                  />
-                </div>
-
-                <div className="max-h-[min(20rem,calc(100vh-9rem))] overflow-y-auto overscroll-contain">
-                  {filteredNationalities.length === 0 ? (
-                    <p className="px-3 py-2 text-xs text-gray-400 dark:text-gray-500">
-                      {t("menu.noResults")}
-                    </p>
-                  ) : (
-                    filteredNationalities.map((entry) => (
-                      <button
-                        key={entry.code}
-                        type="button"
-                        onMouseDown={(event) => {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          onChange(entry.code);
-                          onClearError();
-                          setIsOpen(false);
-                          setSearchValue("");
-                        }}
-                        className={`flex w-full items-center justify-between px-3 py-2 text-left text-sm transition-colors ${
-                          nationality === entry.code
-                            ? "bg-primary-50 text-primary-600 dark:bg-primary-500/10 dark:text-primary-400"
-                            : "text-gray-700 hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-navy-600"
-                        }`}
-                      >
-                        <span className="flex items-center gap-2">
-                          <resources.CountryFlag
-                            code={entry.code}
-                            locale={locale}
-                            className="text-lg leading-none"
-                          />
-                          <span>{entry.name}</span>
-                        </span>
-                        {nationality === entry.code ? (
-                          <Check className="h-4 w-4 text-primary-500" />
-                        ) : null}
-                      </button>
-                    ))
-                  )}
-                </div>
-              </>
+              <NationalityListbox
+                id={LISTBOX_ID}
+                label={t("createManager.countryOfOrigin")}
+                options={filteredNationalities}
+                nationality={nationality}
+                locale={locale}
+                Flag={resources.CountryFlag}
+                searchValue={searchValue}
+                onSearch={setSearchValue}
+                onPick={(code) => {
+                  onChange(code);
+                  onClearError();
+                  closeDropdown();
+                }}
+                onClose={closeDropdown}
+              />
             ) : (
               <div className="flex min-h-24 items-center justify-center p-3">
                 <Spinner className="h-6 w-6 border-2 border-primary-500" />
@@ -251,7 +268,7 @@ export default function CreateManagerNationalityField({
       </div>
 
       {error ? (
-        <p className="mt-1 flex items-center gap-1 text-xs text-red-500">
+        <p id={ERROR_ID} className="mt-1 flex items-center gap-1 text-xs text-red-500">
           <AlertCircle className="h-3 w-3" />
           {error}
         </p>

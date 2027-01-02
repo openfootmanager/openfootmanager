@@ -3,11 +3,11 @@ import { ratingTierClass } from "../../lib/ratingTier";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { MatchSnapshot, EnginePlayerData } from "./types";
-import { Badge } from "../ui";
+import { Badge, toneTextClass } from "../ui";
 import { ArrowUpDown, AlertTriangle, Wand2 } from "lucide-react";
 import ContextMenu from "../ContextMenu";
 import { translatePositionAbbreviation } from "../squad/SquadTab.helpers";
-import { condColor } from "../../lib/playerConditionDisplay";
+import { useConditionBands } from "../../hooks/useConditionBands";
 import { sortByPositionGroup } from "./sortByPositionGroup";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import { parseColor } from "../../lib/colorContrast";
@@ -80,7 +80,7 @@ export function starterBadgeStyle(userColor: string): Record<string, string | nu
 
   return {
     backgroundColor: `${normalizedHex}30`,
-    color: normalizedHex,
+    color: "var(--color-fg)",
     borderColor: `${normalizedHex}55`,
     borderWidth: 1,
     borderStyle: "solid",
@@ -158,6 +158,7 @@ export default function PreMatchLineup({
   showStartingList = true,
 }: PreMatchLineupProps) {
   const tierOf = useRatingTiers();
+  const conditionOf = useConditionBands();
   const { t } = useTranslation();
   const positionTable = usePositionTable();
   const positions = positionTable.lines();
@@ -192,7 +193,7 @@ export default function PreMatchLineup({
                   {translatePositionAbbreviation(t, pos)}
                 </span>
                 <span
-                  className={`flex items-center gap-1 text-sm font-heading font-bold tabular-nums ${ok ? "text-primary-700 dark:text-primary-400" : "text-amber-600 dark:text-amber-400"}`}
+                  className={`flex items-center gap-1 text-sm font-heading font-bold tabular-nums ${ok ? "text-positive" : "text-amber-600 dark:text-amber-400"}`}
                 >
                   {actual}/{needed}
                   {!ok && <AlertTriangle className="w-3 h-3 text-amber-600 dark:text-amber-400" />}
@@ -204,10 +205,9 @@ export default function PreMatchLineup({
         <button
           type="button"
           onClick={onAutoSelect}
-          // Until the table arrives there are no lines to pick from, and the pick would ignore position.
-          disabled={isAutoSelecting || !positionTable.loaded}
+          disabled={isAutoSelecting}
           className={`flex w-full items-center justify-center gap-2 px-4 py-2 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all ${
-            isAutoSelecting || !positionTable.loaded
+            isAutoSelecting
               ? "bg-gray-200 dark:bg-navy-700 text-gray-600 dark:text-gray-400 cursor-wait"
               : "bg-accent-100 text-accent-700 hover:bg-accent-200 dark:bg-accent-500/20 dark:text-accent-300 dark:hover:bg-accent-500/30"
           }`}
@@ -292,6 +292,7 @@ export default function PreMatchLineup({
                       type="button"
                       key={p.id}
                       data-testid={`pre-match-starter-${p.id}`}
+                      aria-pressed={isSelected}
                       onClick={() => onSelectStarter(isSelected ? null : p.id)}
                       className={`flex items-center gap-2 py-1.5 px-2 rounded w-full text-left transition-all ${
                         isSelected
@@ -310,7 +311,7 @@ export default function PreMatchLineup({
                         {p.name}
                       </span>
                       {isSelected && (
-                        <ArrowUpDown className="w-3.5 h-3.5 text-primary-400 flex-shrink-0" />
+                        <ArrowUpDown className="w-3.5 h-3.5 text-selected flex-shrink-0" />
                       )}
                       <div className="flex items-center gap-0">
                         <span
@@ -328,7 +329,7 @@ export default function PreMatchLineup({
                         ))}
                       </div>
                       <span
-                        className={`text-xs tabular-nums w-8 text-right ${condColor(p.condition)}`}
+                        className={`text-xs tabular-nums w-8 text-right ${toneTextClass(conditionOf(p.condition))}`}
                       >
                         {Math.round(p.condition)}%
                       </span>
@@ -426,7 +427,7 @@ export default function PreMatchLineup({
                     {posOvr}
                   </span>
                   <span
-                    className={`shrink-0 text-xs tabular-nums w-8 text-right ${condColor(bp.condition)}`}
+                    className={`shrink-0 text-xs tabular-nums w-8 text-right ${toneTextClass(conditionOf(bp.condition))}`}
                   >
                     {Math.round(bp.condition)}%
                   </span>

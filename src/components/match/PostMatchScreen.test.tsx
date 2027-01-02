@@ -1,10 +1,17 @@
+import { invoke } from "@tauri-apps/api/core";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import { i18nReady } from "../../i18n";
 import PostMatchScreen, { computeGoalSources } from "./PostMatchScreen";
 import { makeGameState, makeSnapshot } from "./matchScreenFixtures";
 import type { MatchEvent } from "./types";
 import { ThemeProvider } from "../../context/ThemeContext";
+
+beforeAll(async () => {
+  await i18nReady;
+});
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -23,6 +30,10 @@ Object.defineProperty(window, "matchMedia", {
     dispatchEvent: vi.fn(),
   })),
 });
+
+vi.mock("../../hooks/useMoraleBands", () => ({
+  useMoraleBands: () => ({ 82: { label_key: "tactics.moraleLevels.poor", tone: "low" } }),
+}));
 
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
@@ -76,6 +87,30 @@ vi.mock("react-i18next", () => ({
 }));
 
 describe("PostMatchScreen", (): void => {
+  /** Given a completed match, when a tone is refused, then the manager sees the reason and can retry. */
+  it("shows the reason for refusing the post match tone", async () => {
+    await i18nReady;
+    render(
+      <ThemeProvider>
+        <PostMatchScreen
+          snapshot={makeSnapshot()}
+          gameState={makeGameState()}
+          userSide="Home"
+          userResult="win"
+          isSpectator={false}
+          importantEvents={[]}
+          onContinue={vi.fn()}
+          onFinish={vi.fn()}
+        />
+      </ThemeProvider>,
+    );
+    vi.mocked(invoke).mockRejectedValueOnce("be.error.teamTalk.unknownTone");
+    fireEvent.click(screen.getByRole("button", { name: /match\.teamTalkOptions\.calm\.label/ }));
+    fireEvent.click(screen.getByRole("button", { name: "match.deliverTeamTalk" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unknown team talk tone");
+    expect(screen.getByRole("button", { name: "match.deliverTeamTalk" })).toBeEnabled();
+  });
+
   it("renders the Team Talk tab by default for a manager", (): void => {
     render(
       <ThemeProvider>
@@ -83,6 +118,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={makeSnapshot()}
           gameState={makeGameState()}
           userSide="Home"
+          userResult="win"
           isSpectator={false}
           importantEvents={[]}
           onContinue={() => {}}
@@ -122,6 +158,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={snapshot}
           gameState={makeGameState()}
           userSide="Home"
+          userResult="win"
           isSpectator={false}
           importantEvents={[]}
           onContinue={() => {}}
@@ -161,6 +198,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={snapshot}
           gameState={makeGameState()}
           userSide="Home"
+          userResult="win"
           isSpectator={false}
           importantEvents={[]}
           onContinue={() => {}}
@@ -183,6 +221,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={makeSnapshot()}
           gameState={makeGameState()}
           userSide="Home"
+          userResult="win"
           isSpectator={false}
           importantEvents={[]}
           onContinue={() => {}}
@@ -195,6 +234,36 @@ describe("PostMatchScreen", (): void => {
 
     expect(screen.getByText("match.scorers")).toBeInTheDocument();
     expect(screen.getByText("match.quickStats")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a match abandoned in minute 71 because the away side fell short
+   * When the post-match screen opens
+   * Then it says so where it would say full time, and the key events name what happened
+   */
+  it("says why an abandoned match ended", (): void => {
+    const ending = { ...makeEvent("MatchAbandoned", "Away"), minute: 71, player_id: null };
+    render(
+      <ThemeProvider>
+        <PostMatchScreen
+          snapshot={{ ...makeSnapshot(), events: [ending] }}
+          gameState={makeGameState()}
+          userSide="Home"
+          userResult="win"
+          isSpectator={false}
+          importantEvents={[ending]}
+          onContinue={() => {}}
+          onFinish={() => {}}
+        />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByText("match.abandoned.oneShort:Beta FC")).toBeInTheDocument();
+    expect(screen.queryByText("match.fullTime")).toBeNull();
+
+    fireEvent.click(screen.getByRole("tab", { name: "match.matchReport" }));
+    const eventsCard = screen.getByText("match.matchEvents").parentElement as HTMLElement;
+    expect(within(eventsCard).getByText("match.eventTypes.MatchAbandoned")).toBeInTheDocument();
   });
 
   /**
@@ -214,6 +283,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={snapshot}
           gameState={gameState}
           userSide="Home"
+          userResult="win"
           isSpectator={false}
           importantEvents={[{ ...makeEvent("Goal", "Away"), minute: 37 }]}
           onContinue={() => {}}
@@ -236,6 +306,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={makeSnapshot()}
           gameState={makeGameState()}
           userSide={null}
+          userResult={null}
           isSpectator={true}
           importantEvents={[]}
           onContinue={() => {}}
@@ -256,6 +327,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={makeSnapshot()}
           gameState={makeGameState()}
           userSide="Home"
+          userResult="win"
           isSpectator={false}
           importantEvents={[]}
           onContinue={onContinue}
@@ -278,6 +350,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={makeSnapshot()}
           gameState={makeGameState()}
           userSide={null}
+          userResult={null}
           isSpectator={true}
           importantEvents={[]}
           onContinue={onContinue}
@@ -293,8 +366,8 @@ describe("PostMatchScreen", (): void => {
 
   it("resolves a level score via the shootout and shows the pens score", (): void => {
     // Regression: shootout kicks used to be folded into the match score, so a
-    // 1-1 tie won on penalties displayed as 5-4 and the verdict came from the
-    // inflated score. Now the score stays level and the shootout decides.
+    // 1-1 tie won on penalties displayed as 5-4. The score stays level, and the
+    // backend's answer says who won.
     const snapshot = {
       ...makeSnapshot(),
       home_score: 1,
@@ -313,6 +386,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={snapshot}
           gameState={makeGameState()}
           userSide="Home"
+          userResult="win"
           isSpectator={false}
           importantEvents={[]}
           onContinue={() => {}}
@@ -338,6 +412,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={snapshot}
           gameState={makeGameState()}
           userSide="Home"
+          userResult="draw"
           isSpectator={false}
           importantEvents={[]}
           onContinue={() => {}}
@@ -349,6 +424,33 @@ describe("PostMatchScreen", (): void => {
     expect(screen.getByText("match.draw")).toBeInTheDocument();
     expect(screen.queryByText("match.victory")).not.toBeInTheDocument();
     expect(screen.queryByText(/match\.pen \d/)).not.toBeInTheDocument();
+  });
+
+  /**
+   * Given a watched match between two other clubs, won 2-1 by the home side, so that the backend
+   *       has no result to give for the user
+   * When the post-match screen opens
+   * Then its header takes no side: it is not coloured as the away side's defeat
+   */
+  it("takes no side in a match between two other clubs", (): void => {
+    render(
+      <ThemeProvider>
+        <PostMatchScreen
+          snapshot={makeSnapshot()}
+          gameState={makeGameState()}
+          userSide={null}
+          userResult={null}
+          isSpectator={true}
+          importantEvents={[]}
+          onContinue={() => {}}
+          onFinish={() => {}}
+        />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByRole("banner")).not.toHaveClass("from-red-100");
+    expect(screen.getByRole("banner")).toHaveClass("from-gray-200");
+    expect(screen.queryByText("match.defeat")).not.toBeInTheDocument();
   });
 
   it("shows a defeat verdict when the user loses the shootout", (): void => {
@@ -370,6 +472,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={snapshot}
           gameState={makeGameState()}
           userSide="Home"
+          userResult="loss"
           isSpectator={false}
           importantEvents={[]}
           onContinue={() => {}}
@@ -400,6 +503,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={snapshot}
           gameState={makeGameState()}
           userSide={null}
+          userResult={null}
           isSpectator
           importantEvents={[]}
           onContinue={() => {}}
@@ -414,6 +518,46 @@ describe("PostMatchScreen", (): void => {
     expect(figures("match.corners")).toBe("5match.corners4");
   });
 
+  /** Given a loss of eight points, when the talk is delivered, then the final score uses its own level. */
+  it("grades post-match morale separately from the change", async () => {
+    vi.mocked(invoke).mockImplementation(async (command) =>
+      command === "apply_team_talk"
+        ? [
+            {
+              player_id: "p1",
+              player_name: "Pat Player",
+              old_morale: 90,
+              new_morale: 82,
+              delta: -8,
+            },
+          ]
+        : undefined,
+    );
+    render(
+      <ThemeProvider>
+        <PostMatchScreen
+          snapshot={makeSnapshot()}
+          gameState={makeGameState()}
+          userSide="Home"
+          userResult="win"
+          isSpectator={false}
+          importantEvents={[]}
+          onContinue={vi.fn()}
+          onFinish={vi.fn()}
+        />
+      </ThemeProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /match\.teamTalkOptions\.calm\.label/ }));
+    fireEvent.click(screen.getByRole("button", { name: /match\.deliverTeamTalk/ }));
+    const level = await screen.findByTitle("common.morale · 82 · Poor");
+    expect(level.closest('[class~="@container/morale"]')).toBeInTheDocument();
+    expect(level).toHaveClass("text-tone-low");
+    expect(level.closest("tr")?.querySelector(".bg-tone-low-solid")).toBeInTheDocument();
+    expect(screen.getByText("-8")).toBeInTheDocument();
+    const table = level.closest("table") as HTMLTableElement;
+    expect(table.tBodies[0].rows[0].cells).toHaveLength(table.tHead?.rows[0].cells.length ?? 0);
+  });
+
   it("calls onFinish when manager clicks Skip", (): void => {
     const onContinue = vi.fn();
     const onFinish = vi.fn();
@@ -423,6 +567,7 @@ describe("PostMatchScreen", (): void => {
           snapshot={makeSnapshot()}
           gameState={makeGameState()}
           userSide="Home"
+          userResult="win"
           isSpectator={false}
           importantEvents={[]}
           onContinue={onContinue}
@@ -434,6 +579,91 @@ describe("PostMatchScreen", (): void => {
     fireEvent.click(screen.getByText("match.skip"));
     expect(onFinish).toHaveBeenCalledTimes(1);
     expect(onContinue).not.toHaveBeenCalled();
+  });
+});
+
+describe("the tabs after a match", (): void => {
+  const tab = (name: string) => screen.getByRole("tab", { name });
+
+  /** The screen of a manager whose team played, with the focus on its first tab, the team talk. */
+  async function openOnTeamTalk() {
+    const user = userEvent.setup();
+    render(
+      <ThemeProvider>
+        <PostMatchScreen
+          snapshot={makeSnapshot()}
+          gameState={makeGameState()}
+          userSide="Home"
+          userResult="win"
+          isSpectator={false}
+          importantEvents={[]}
+          onContinue={vi.fn()}
+          onFinish={vi.fn()}
+        />
+      </ThemeProvider>,
+    );
+    await user.click(tab("match.postMatchTeamTalk"));
+    return user;
+  }
+
+  /**
+   * Given the post-match screen with the focus on a tab
+   * When the player presses the right arrow
+   * Then the next tab opens, shows its panel and has the focus.
+   */
+  it("opens the next tab with the right arrow", async () => {
+    const user = await openOnTeamTalk();
+
+    await user.keyboard("{ArrowRight}");
+
+    expect(tab("match.matchReport")).toHaveFocus();
+    expect(tab("match.matchReport")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel", { name: "match.matchReport" })).toBeVisible();
+    expect(screen.getAllByRole("tabpanel")).toHaveLength(1);
+  });
+
+  /**
+   * Given the post-match screen with the focus on the match report's tab
+   * When the player presses the left arrow
+   * Then the tab before it opens, shows its panel and has the focus.
+   */
+  it("opens the previous tab with the left arrow", async () => {
+    const user = await openOnTeamTalk();
+    await user.click(tab("match.matchReport"));
+
+    await user.keyboard("{ArrowLeft}");
+
+    expect(tab("match.postMatchTeamTalk")).toHaveFocus();
+    expect(tab("match.postMatchTeamTalk")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel", { name: "match.postMatchTeamTalk" })).toBeVisible();
+  });
+
+  /**
+   * Given a tone picked for the team talk but not delivered
+   * When the player looks at another tab and comes back
+   * Then the tone is still picked.
+   */
+  it("keeps the picked tone while another tab is open", async () => {
+    const user = await openOnTeamTalk();
+    const tone = { name: /match\.teamTalkOptions\.calm\.label/ };
+    await user.click(screen.getByRole("button", tone));
+
+    await user.click(tab("match.playerRatings"));
+    expect(screen.queryByRole("button", tone)).not.toBeInTheDocument();
+    await user.click(tab("match.postMatchTeamTalk"));
+
+    expect(screen.getByRole("button", tone)).toHaveAttribute("aria-pressed", "true");
+  });
+
+  /**
+   * Given the post-match screen
+   * When a screen reader reaches its tabs
+   * Then the tab list has a name.
+   */
+  it("names the tab list", async () => {
+    await openOnTeamTalk();
+
+    expect(screen.getByRole("tablist", { name: "Match Details" })).toBeInTheDocument();
   });
 });
 

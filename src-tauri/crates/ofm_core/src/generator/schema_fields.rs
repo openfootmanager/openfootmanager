@@ -28,10 +28,10 @@ use super::package::{
 use super::scaffold::EntityKind;
 
 /// The one map in the format: country code to name pool.
-const NAME_POOLS: &str = "pools";
+pub(super) const NAME_POOLS: &str = "pools";
 
 /// Stands for the country code in a name-pool path.
-const ANY_KEY: &str = "*";
+pub(super) const ANY_KEY: &str = "*";
 
 /// Every field of an entity of `kind`, as a dotted path in the spelling a package file uses:
 /// `format.groupSize`, `careerHistory.teamName`, `pools.*.first_names`. A list adds nothing to the
@@ -119,8 +119,8 @@ pub(super) fn populated_world() -> WorldMetaDef {
         id: "sample".into(),
         name: "Sample".into(),
         description: "A sample".into(),
-        default_active_regions: vec!["europe".into()],
-        default_active_competitions: vec!["sample".into()],
+        default_followed_regions: vec!["europe".into()],
+        default_followed_competitions: vec!["sample".into()],
         base_year: Some(1962),
         version: "1.0.0".into(),
         author: "Author".into(),

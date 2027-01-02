@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { choiceContrast } from "../ui/contrast";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { GameStateData } from "../../store/gameStore";
+import type { MatchOutcome } from "../../store/generated/MatchOutcome";
 import {
   type MatchSnapshot,
   type MatchEvent,
@@ -8,9 +10,11 @@ import {
   type TeamTalkTone,
 } from "./types";
 import MatchEventSideBadge from "./MatchEventSideBadge";
-import { getEventDisplay, getPlayerName, makeTeamFallback } from "./helpers";
+import { AbandonedMatchNotice } from "./AbandonedMatchNotice";
+import { abandonmentOf, MATCH_ABANDONED } from "./abandonment";
+import { getEventDisplay, getPlayerName, keyEventText, makeTeamFallback } from "./helpers";
 import { getTalkIcon } from "./TeamTalkIcons";
-import { Badge, TeamLogo, ThemeToggle } from "../ui";
+import { MoraleValue, MoraleBar, Badge, TabPanel, Tabs, TeamLogo, ThemeToggle } from "../ui";
 import { QuickStat, renderScorers, PlayerRatingsPanel } from "./PostMatchHelpers";
 import { PossessionDonut } from "./PostMatchCharts";
 import {
@@ -25,12 +29,14 @@ import {
   FileText,
   Shield,
 } from "lucide-react";
-import { invokeForCareer } from "../../services/careerInvoke";
+import { useTeamTalk } from "./useTeamTalk";
 
 interface PostMatchScreenProps {
   snapshot: MatchSnapshot;
   gameState: GameStateData;
   userSide: "Home" | "Away" | null;
+  /** What the match came to for the user's club, or null when it did not play. */
+  userResult: MatchOutcome | null;
   isSpectator: boolean;
   importantEvents: MatchEvent[];
   onContinue: () => void;
@@ -89,29 +95,27 @@ export default function PostMatchScreen({
   snapshot,
   gameState,
   userSide,
+  userResult,
   isSpectator,
   importantEvents,
   onContinue,
   onFinish,
 }: PostMatchScreenProps) {
   const { t } = useTranslation();
+  const tabsId = useId();
   const teamTalkOptions = getTeamTalkOptions(t);
   const [activeTab, setActiveTab] = useState<PostMatchTab>(
     !isSpectator && userSide ? "teamTalk" : "matchReport",
   );
-  const [selectedTalk, setSelectedTalk] = useState<TeamTalkTone | null>(null);
-  const [talkDelivered, setTalkDelivered] = useState(false);
-  const [talkPending, setTalkPending] = useState(false);
-  const [talkError, setTalkError] = useState<string | null>(null);
-  const [talkResults, setTalkResults] = useState<
-    {
-      player_id: string;
-      player_name: string;
-      old_morale: number;
-      new_morale: number;
-      delta: number;
-    }[]
-  >([]);
+  const {
+    selectedTalk,
+    setSelectedTalk,
+    talkDelivered,
+    talkPending,
+    talkError,
+    talkResults,
+    handleDeliverTalk,
+  } = useTeamTalk();
 
   const homeFullTeam = gameState.teams.find((t) => t.id === snapshot.home_team.id);
   const awayFullTeam = gameState.teams.find((t) => t.id === snapshot.away_team.id);
@@ -120,25 +124,8 @@ export default function PostMatchScreen({
   const homeTeamColor = homeFullTeam?.colors?.primary || "#10b981";
   const awayTeamColor = awayFullTeam?.colors?.primary || "#6366f1";
 
-  const userScore = userSide === "Home" ? snapshot.home_score : snapshot.away_score;
-  const oppScore = userSide === "Home" ? snapshot.away_score : snapshot.home_score;
-
-  // The match score stays the regulation/ET score; a level tie decided on
-  // penalties resolves the verdict via the shootout tally instead.
   const shootout = snapshot.penalty_shootout;
-  const userPens = userSide === "Home" ? shootout?.home_scored : shootout?.away_scored;
-  const oppPens = userSide === "Home" ? shootout?.away_scored : shootout?.home_scored;
-
-  const resultType =
-    userScore > oppScore
-      ? "win"
-      : userScore < oppScore
-        ? "loss"
-        : userPens !== undefined && oppPens !== undefined && userPens !== oppPens
-          ? userPens > oppPens
-            ? "win"
-            : "loss"
-          : "draw";
+  const abandonment = abandonmentOf(snapshot.events);
 
   const keyEvents = importantEvents.filter((e) =>
     [
@@ -149,6 +136,7 @@ export default function PostMatchScreen({
       "SecondYellow",
       "PenaltyMiss",
       "Injury",
+      MATCH_ABANDONED,
     ].includes(e.event_type),
   );
 
@@ -157,35 +145,11 @@ export default function PostMatchScreen({
   const { home_stats: homeStats, away_stats: awayStats } = snapshot;
 
   const suggestedTalks: TeamTalkTone[] =
-    resultType === "win"
+    userResult === "win"
       ? ["praise", "calm", "motivational"]
-      : resultType === "loss"
+      : userResult === "loss"
         ? ["motivational", "assertive", "disappointed"]
         : ["calm", "motivational", "assertive"];
-
-  const handleDeliverTalk = async () => {
-    if (!selectedTalk || talkPending) return;
-    setTalkPending(true);
-    setTalkError(null);
-    try {
-      const results = await invokeForCareer<
-        {
-          player_id: string;
-          player_name: string;
-          old_morale: number;
-          new_morale: number;
-          delta: number;
-        }[]
-      >("apply_team_talk", { tone: selectedTalk });
-      setTalkResults(results);
-      setTalkDelivered(true);
-    } catch (err) {
-      console.error("Team talk failed:", err);
-      setTalkError(t("match.teamTalkFailed"));
-    } finally {
-      setTalkPending(false);
-    }
-  };
 
   const tabs: { id: PostMatchTab; label: string; icon: React.ReactNode }[] = [
     ...(!isSpectator && userSide
@@ -219,9 +183,9 @@ export default function PostMatchScreen({
       {/* Result Header */}
       <header
         className={`border-b border-gray-200 dark:border-navy-700 px-4 py-6 transition-colors duration-300 ${
-          resultType === "win"
+          userResult === "win"
             ? "bg-linear-to-r from-primary-100 via-white to-primary-100 dark:from-primary-900/50 dark:via-navy-900 dark:to-primary-900/50"
-            : resultType === "loss"
+            : userResult === "loss"
               ? "bg-linear-to-r from-red-100 via-white to-red-100 dark:from-red-900/30 dark:via-navy-900 dark:to-red-900/30"
               : "bg-linear-to-r from-gray-200 via-white to-gray-200 dark:from-navy-800 dark:via-navy-900 dark:to-navy-800"
         }`}
@@ -232,15 +196,15 @@ export default function PostMatchScreen({
           {/* Result badge */}
           {!isSpectator && userSide && (
             <div className="mb-3">
-              {resultType === "win" && (
+              {userResult === "win" && (
                 <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-primary-100 dark:bg-primary-500/20 rounded-full transition-colors duration-300">
                   <Trophy className="w-4 h-4 text-accent-700 dark:text-accent-400" />
-                  <span className="font-heading font-bold text-sm uppercase tracking-widest text-primary-700 dark:text-primary-400">
+                  <span className="font-heading font-bold text-sm uppercase tracking-widest text-positive">
                     {t("match.victory")}
                   </span>
                 </div>
               )}
-              {resultType === "loss" && (
+              {userResult === "loss" && (
                 <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-red-500/20 rounded-full">
                   <TrendingDown className="w-4 h-4 text-red-400" />
                   <span className="font-heading font-bold text-sm uppercase tracking-widest text-red-400">
@@ -248,7 +212,7 @@ export default function PostMatchScreen({
                   </span>
                 </div>
               )}
-              {resultType === "draw" && (
+              {userResult === "draw" && (
                 <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-gray-500/20 rounded-full">
                   <Minus className="w-4 h-4 text-gray-400" />
                   <span className="font-heading font-bold text-sm uppercase tracking-widest text-gray-400">
@@ -283,10 +247,10 @@ export default function PostMatchScreen({
               </span>
               <div className="text-center">
                 <p className="text-xs font-heading uppercase tracking-widest text-accent-700 dark:text-accent-400">
-                  {t("match.fullTime")}
+                  {abandonment ? t("match.abandoned.title") : t("match.fullTime")}
                 </p>
                 <p className="text-base font-heading font-bold text-gray-500 dark:text-gray-500">
-                  {t("match.ft")}
+                  {abandonment ? `${abandonment.minute}'` : t("match.ft")}
                 </p>
                 {shootout && (
                   <p className="text-sm font-heading font-bold text-gray-500 dark:text-gray-400 tabular-nums whitespace-nowrap">
@@ -315,6 +279,15 @@ export default function PostMatchScreen({
               />
             </div>
           </div>
+          {abandonment && (
+            <div className="mx-auto mt-4 max-w-2xl">
+              <AbandonedMatchNotice
+                abandonment={abandonment}
+                homeName={snapshot.home_team.name}
+                awayName={snapshot.away_team.name}
+              />
+            </div>
+          )}
         </div>
       </header>
 
@@ -325,7 +298,7 @@ export default function PostMatchScreen({
             <button
               type="button"
               onClick={onFinish}
-              className="flex items-center gap-2 px-6 py-2 bg-linear-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 rounded-lg font-heading font-bold uppercase tracking-wider text-sm text-white shadow-md shadow-primary-500/20 transition-all"
+              className="flex items-center gap-2 px-6 py-2 bg-primary-700 hover:bg-primary-800 rounded-lg font-heading font-bold uppercase tracking-wider text-sm text-on-brand shadow-md shadow-primary-700/20 transition-all"
             >
               {t("match.continueDashboard")}
               <ChevronRight className="w-4 h-4" />
@@ -342,7 +315,7 @@ export default function PostMatchScreen({
               <button
                 type="button"
                 onClick={onContinue}
-                className="flex items-center gap-2 px-6 py-2 bg-linear-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 rounded-lg font-heading font-bold uppercase tracking-wider text-sm text-white shadow-md shadow-primary-500/20 transition-all"
+                className="flex items-center gap-2 px-6 py-2 bg-primary-700 hover:bg-primary-800 rounded-lg font-heading font-bold uppercase tracking-wider text-sm text-on-brand shadow-md shadow-primary-700/20 transition-all"
               >
                 {t("match.continue")}
                 <ChevronRight className="w-4 h-4" />
@@ -354,28 +327,14 @@ export default function PostMatchScreen({
 
       {/* Tab Bar */}
       <div className="bg-white dark:bg-navy-800 border-b border-gray-200 dark:border-navy-700 transition-colors duration-300">
-        <div className="px-6">
-          <div className="flex gap-1" role="tablist">
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                id={`tab-${tab.id}`}
-                type="button"
-                role="tab"
-                aria-selected={activeTab === tab.id}
-                aria-controls={`tabpanel-${tab.id}`}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-5 py-3 text-sm font-heading font-bold uppercase tracking-wider border-b-2 transition-colors ${
-                  activeTab === tab.id
-                    ? "border-primary-500 text-primary-600 dark:text-primary-400"
-                    : "border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-                }`}
-              >
-                {tab.icon}
-                {tab.label}
-              </button>
-            ))}
-          </div>
+        <div className="flex h-toolbar px-6">
+          <Tabs
+            idPrefix={tabsId}
+            label={t("match.matchDetails")}
+            tabs={tabs}
+            selectedId={activeTab}
+            onSelect={(id) => setActiveTab(id as PostMatchTab)}
+          />
         </div>
       </div>
 
@@ -384,10 +343,9 @@ export default function PostMatchScreen({
         <div className="px-6 py-6">
           {/* Team Talk Tab */}
           {!isSpectator && userSide && (
-            <div
-              id="tabpanel-teamTalk"
-              role="tabpanel"
-              aria-labelledby="tab-teamTalk"
+            <TabPanel
+              idPrefix={tabsId}
+              tabId="teamTalk"
               hidden={activeTab !== "teamTalk"}
               className="max-w-2xl mx-auto"
             >
@@ -409,8 +367,9 @@ export default function PostMatchScreen({
                         <button
                           key={opt.id}
                           type="button"
+                          aria-pressed={selectedTalk === opt.id}
                           onClick={() => setSelectedTalk(opt.id)}
-                          className={`flex items-center gap-3 p-4 rounded-xl text-left transition-all ${
+                          className={`${choiceContrast(selectedTalk === opt.id)} flex items-center gap-3 p-4 rounded-xl text-left transition-all ${
                             selectedTalk === opt.id
                               ? "bg-primary-500/20 ring-2 ring-primary-500/50"
                               : "bg-gray-50 hover:bg-gray-100 dark:bg-navy-700/50 dark:hover:bg-navy-700"
@@ -422,7 +381,7 @@ export default function PostMatchScreen({
                               <p
                                 className={`text-sm font-heading font-bold truncate ${
                                   selectedTalk === opt.id
-                                    ? "text-primary-400"
+                                    ? "text-selected"
                                     : "text-gray-800 dark:text-gray-200"
                                 }`}
                               >
@@ -446,20 +405,24 @@ export default function PostMatchScreen({
                       className={`w-full py-3 rounded-xl font-heading font-bold text-sm uppercase tracking-wider transition-colors ${
                         talkPending
                           ? "bg-gray-300 dark:bg-navy-600 text-gray-500 cursor-not-allowed"
-                          : "bg-primary-500/20 hover:bg-primary-500/30 text-primary-400"
+                          : "bg-primary-500/20 hover:bg-primary-500/30 text-selected hover:text-fg"
                       }`}
                     >
                       {talkPending ? t("match.delivering") : t("match.deliverTeamTalk")}
                     </button>
                   )}
-                  {talkError && <p className="text-sm text-red-500 mt-2">{talkError}</p>}
+                  {talkError && (
+                    <p role="alert" className="text-body text-danger mt-2">
+                      {talkError}
+                    </p>
+                  )}
                 </div>
               ) : (
                 <div className="bg-white dark:bg-navy-800 rounded-xl border border-gray-200 dark:border-navy-700 shadow-sm p-6 transition-colors duration-300">
                   <div className="flex items-center gap-3 mb-5">
                     <span className="text-2xl">{getTalkIcon(selectedTalk || "")}</span>
                     <div>
-                      <p className="text-sm font-heading font-bold text-primary-400">
+                      <p className="text-sm font-heading font-bold text-selected">
                         {teamTalkOptions.find((o) => o.id === selectedTalk)?.label}
                       </p>
                       <Badge variant="success" size="sm">
@@ -468,7 +431,7 @@ export default function PostMatchScreen({
                     </div>
                   </div>
                   {talkResults.length > 0 && (
-                    <div className="rounded-lg overflow-hidden border border-gray-200 dark:border-navy-700">
+                    <div className="@container/morale rounded-lg overflow-hidden border border-gray-200 dark:border-navy-700">
                       <table className="w-full text-xs">
                         <thead>
                           <tr className="bg-gray-50 dark:bg-navy-700/50">
@@ -496,7 +459,7 @@ export default function PostMatchScreen({
                               <td
                                 className={`px-3 py-2 text-right font-heading font-bold tabular-nums ${
                                   r.delta > 0
-                                    ? "text-green-500"
+                                    ? "text-positive"
                                     : r.delta < 0
                                       ? "text-red-400"
                                       : "text-gray-400"
@@ -506,21 +469,12 @@ export default function PostMatchScreen({
                                 {r.delta}
                               </td>
                               <td className="px-3 py-2">
-                                <div className="h-1.5 bg-gray-200 dark:bg-navy-600 rounded-full overflow-hidden">
-                                  <div
-                                    className={`h-full rounded-full transition-all ${
-                                      r.new_morale >= 70
-                                        ? "bg-green-500"
-                                        : r.new_morale >= 40
-                                          ? "bg-yellow-500"
-                                          : "bg-red-500"
-                                    }`}
-                                    style={{ width: `${r.new_morale}%` }}
-                                  />
+                                <div className="w-14">
+                                  <MoraleBar value={r.new_morale} />
                                 </div>
                               </td>
-                              <td className="px-3 py-2 text-right text-gray-500 dark:text-gray-400 tabular-nums font-heading">
-                                {r.new_morale}
+                              <td className="px-3 py-2 text-right whitespace-nowrap">
+                                <MoraleValue value={r.new_morale} showWord />
                               </td>
                             </tr>
                           ))}
@@ -530,14 +484,13 @@ export default function PostMatchScreen({
                   )}
                 </div>
               )}
-            </div>
+            </TabPanel>
           )}
 
           {/* Match Report Tab */}
-          <div
-            id="tabpanel-matchReport"
-            role="tabpanel"
-            aria-labelledby="tab-matchReport"
+          <TabPanel
+            idPrefix={tabsId}
+            tabId="matchReport"
             hidden={activeTab !== "matchReport"}
             className="grid grid-cols-2 gap-6"
           >
@@ -600,7 +553,7 @@ export default function PostMatchScreen({
                         </span>
                         <span>{display.icon}</span>
                         <span className={`${display.color} font-medium truncate flex-1`}>
-                          {getPlayerName(snapshot, evt.player_id)}
+                          {keyEventText(snapshot, evt, t)}
                         </span>
                         <MatchEventSideBadge
                           side={evt.side}
@@ -626,11 +579,11 @@ export default function PostMatchScreen({
                       <span className="text-gray-600 dark:text-gray-500 tabular-nums w-6 text-right font-heading">
                         {sub.minute}'
                       </span>
-                      <span className="text-green-400">↑</span>
+                      <span className="text-positive">↑</span>
                       <span className="text-gray-700 dark:text-gray-300 truncate flex-1">
                         {getPlayerName(snapshot, sub.player_on_id)}
                       </span>
-                      <span className="text-red-400">↓</span>
+                      <span className="text-danger">↓</span>
                       <span className="text-gray-500 dark:text-gray-400 truncate">
                         {getPlayerName(snapshot, sub.player_off_id)}
                       </span>
@@ -639,13 +592,12 @@ export default function PostMatchScreen({
                 </div>
               </div>
             )}
-          </div>
+          </TabPanel>
 
           {/* Player Ratings Tab */}
-          <div
-            id="tabpanel-playerRatings"
-            role="tabpanel"
-            aria-labelledby="tab-playerRatings"
+          <TabPanel
+            idPrefix={tabsId}
+            tabId="playerRatings"
             hidden={activeTab !== "playerRatings"}
             className="grid grid-cols-2 gap-6"
           >
@@ -658,13 +610,12 @@ export default function PostMatchScreen({
                 userSide={userSide}
               />
             ))}
-          </div>
+          </TabPanel>
 
           {/* Tactics Tab */}
-          <div
-            id="tabpanel-tactics"
-            role="tabpanel"
-            aria-labelledby="tab-tactics"
+          <TabPanel
+            idPrefix={tabsId}
+            tabId="tactics"
             hidden={activeTab !== "tactics"}
             className="grid grid-cols-2 gap-6"
           >
@@ -702,13 +653,13 @@ export default function PostMatchScreen({
                       return (
                         <div key={key} className="mb-1 last:mb-0">
                           <div className="flex justify-between text-xs mb-0.5">
-                            <span className="font-heading font-bold text-primary-400 tabular-nums">
+                            <span className="font-heading font-bold text-match-home tabular-nums">
                               {hv} <span className="font-normal text-gray-500">({homePct}%)</span>
                             </span>
                             <span className="text-gray-600 dark:text-gray-500 font-heading uppercase tracking-wider text-[10px]">
                               {label}
                             </span>
-                            <span className="font-heading font-bold text-indigo-400 tabular-nums">
+                            <span className="font-heading font-bold text-match-away tabular-nums">
                               <span className="font-normal text-gray-500">({awayPct}%)</span> {av}
                             </span>
                           </div>
@@ -773,7 +724,7 @@ export default function PostMatchScreen({
                 </div>
               );
             })}
-          </div>
+          </TabPanel>
         </div>
       </div>
     </div>

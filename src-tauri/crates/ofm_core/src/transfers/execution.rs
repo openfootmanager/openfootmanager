@@ -85,7 +85,7 @@ pub(super) fn execute_loan(
     }
 
     // Captured before the player is borrowed mutably below.
-    let closed_on = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let closed_on = game.clock.today().to_iso();
 
     let player = game
         .players
@@ -159,7 +159,7 @@ pub(super) fn reserve_player_for_pending_loan(
     player_id: &str,
     accepted_offer_id: &str,
 ) -> Result<(), String> {
-    let closed_on = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let closed_on = game.clock.today().to_iso();
     let player = game
         .players
         .iter_mut()
@@ -204,7 +204,9 @@ pub(super) fn transfer_buyer_can_register(game: &Game, buyer_team_id: &str, fee:
     game.teams
         .iter()
         .find(|team| team.id == buyer_team_id)
-        .is_some_and(|team| can_afford_fee(team, fee, 0))
+        .is_some_and(|team| {
+            can_afford_fee(team, fee, 0, settled_transfer_spend(game, buyer_team_id))
+        })
 }
 
 pub(super) fn ensure_transfer_cash_postable(
@@ -214,7 +216,7 @@ pub(super) fn ensure_transfer_cash_postable(
     fee: u64,
 ) -> Result<(), String> {
     let fee_i64 = i64::try_from(fee).map_err(|_| "be.error.finance.amountOverflow".to_string())?;
-    let date = game.clock.current_date.date_naive();
+    let date = game.clock.today();
     crate::finances::validate_posts(
         game,
         &[
@@ -236,25 +238,57 @@ pub(super) fn ensure_transfer_cash_postable(
 
 /// The contract a club would give a player it buys: the buying club, his wage and the
 /// day it ends. Its standard terms, the ones a renewal is judged by. The board has not
-/// been asked: [`buyers_contract_terms`] asks it, and a preview that only wants to show
-/// the figures uses this.
+/// been asked: [`buyers_contract_terms`] asks it.
 pub(super) fn buyers_standard_terms(
     game: &Game,
     player: &Player,
     buyer_team_id: &str,
-) -> Result<(Team, u32, NaiveDate), String> {
+    offered_wage: u32,
+) -> Result<(Team, u32, Day), String> {
     let buyer = game
         .teams
         .iter()
         .find(|team| team.id == buyer_team_id)
         .cloned()
         .ok_or("be.error.teamNotFound")?;
-    // No bid carries a wage yet (every `wage_offered` is 0), so none is passed; when one
-    // does, it is passed here.
-    let (wage, end) =
-        standard_contract_terms(player, &buyer, game.clock.current_date.date_naive(), 0)
-            .ok_or(ERR_UNABLE_TO_CALCULATE_CONTRACT_END_DATE)?;
+    // A bid that named a wage keeps it; a bid that named none (0) gets the wage
+    // the player would expect from this club on the day the terms are asked.
+    let (wage, end) = standard_contract_terms(player, &buyer, game.clock.today(), offered_wage)
+        .ok_or(ERR_UNABLE_TO_CALCULATE_CONTRACT_END_DATE)?;
     Ok((buyer, wage, end))
+}
+
+/// The wage an agreement with `buyer_team_id` should freeze: the buyer's standard
+/// terms on the day talks close. Zero if those terms cannot be worked out.
+pub(super) fn purchase_agreement_wage(game: &Game, player_id: &str, buyer_team_id: &str) -> u32 {
+    game.players
+        .iter()
+        .find(|player| player.id == player_id)
+        .and_then(|player| buyers_standard_terms(game, player, buyer_team_id, 0).ok())
+        .map(|(_, wage, _)| wage)
+        .unwrap_or(0)
+}
+
+/// Freeze `wage` onto an agreed offer so delayed registration does not recompute
+/// it. A non-zero wage already on the offer is left alone.
+pub(super) fn stamp_offer_wage(offer: &mut domain::player::TransferOffer, wage: u32) {
+    if offer.wage_offered == 0 {
+        offer.wage_offered = wage;
+    }
+}
+
+pub(super) fn wage_on_offer(game: &Game, player_id: &str, offer_id: &str) -> u32 {
+    game.players
+        .iter()
+        .find(|player| player.id == player_id)
+        .and_then(|player| {
+            player
+                .transfer_offers
+                .iter()
+                .find(|offer| offer.id == offer_id)
+        })
+        .map(|offer| offer.wage_offered)
+        .unwrap_or(0)
 }
 
 /// Whether the board would let `buyer` pay `player` his standard wage, for the sweep
@@ -264,7 +298,7 @@ pub(super) fn buyer_can_pay_standard_wage(
     player: &Player,
     buyer: &Team,
     facts: &BuyerWageFacts,
-    today: NaiveDate,
+    today: Day,
 ) -> bool {
     standard_contract_terms(player, buyer, today, 0)
         .is_some_and(|(wage, _)| facts.purchase_verdict(buyer, player, wage).permits())
@@ -276,8 +310,9 @@ pub(super) fn buyers_contract_terms(
     game: &Game,
     player: &Player,
     buyer_team_id: &str,
-) -> Result<(Team, u32, NaiveDate), String> {
-    let (buyer, wage, end) = buyers_standard_terms(game, player, buyer_team_id)?;
+    offered_wage: u32,
+) -> Result<(Team, u32, Day), String> {
+    let (buyer, wage, end) = buyers_standard_terms(game, player, buyer_team_id, offered_wage)?;
     if !purchase_wage_policy_verdict(game, &buyer, player, wage).permits() {
         return Err(renewal_wage_policy_error_message(&buyer));
     }
@@ -297,16 +332,18 @@ pub(super) fn ensure_buyer_can_pay_standard_wage(
         .iter()
         .find(|player| player.id == player_id)
         .ok_or("be.error.playerNotFound")?;
-    buyers_contract_terms(game, player, buyer_team_id).map(|_| ())
+    buyers_contract_terms(game, player, buyer_team_id, 0).map(|_| ())
 }
 
 /// Transfer a player between teams, adjusting finances.
+/// `offered_wage` is the executing agreement's wage; 0 means standard terms on this day.
 pub(super) fn execute_transfer(
     game: &mut Game,
     player_id: &str,
     to_team_id: &str,
     from_team_id: &str,
     fee: u64,
+    offered_wage: u32,
 ) -> Result<(), String> {
     // First, before anything moves: an agreement struck while the club had
     // players to spare can fall due after it has lost some.
@@ -324,7 +361,7 @@ pub(super) fn execute_transfer(
 
     let from_team_name = game.team_name_or_id(from_team_id);
     let to_team_name = game.team_name_or_id(to_team_id);
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let departing_starter_ids: Vec<String> = game
         .teams
         .iter()
@@ -348,10 +385,11 @@ pub(super) fn execute_transfer(
     // The buyer's terms, and the board's say on them, settled before any money moves so
     // that a refusal here cannot leave a half-done transfer.
     let (buying_team, new_wage, new_contract_end) =
-        buyers_contract_terms(game, &player_snapshot, to_team_id)?;
+        buyers_contract_terms(game, &player_snapshot, to_team_id, offered_wage)?;
 
     let fee_i64 = i64::try_from(fee).map_err(|_| "be.error.finance.amountOverflow".to_string())?;
-    let date = game.clock.current_date.date_naive();
+    let date = game.clock.today();
+    // Cash only. The season limit stays put: spent is these TransferFee posts.
     crate::finances::post_all(
         game,
         &[
@@ -392,7 +430,6 @@ pub(super) fn execute_transfer(
                 )
             },
         );
-        // Remove from any starting XI
     }
 
     if !departing_starter_ids.is_empty() {
@@ -405,17 +442,13 @@ pub(super) fn execute_transfer(
         }
     }
 
-    // Envelope (transfer_budget) still mutates here. Cash is posted above.
-    // Transfer fees do not change season income/expenses (same as develop).
-    if let Some(t) = game.teams.iter_mut().find(|t| t.id == to_team_id) {
-        t.transfer_budget -= fee_i64;
-        if let Some(pos) = t.starting_xi_ids.iter().position(|id| id == player_id) {
-            t.starting_xi_ids.remove(pos);
-        }
+    if let Some(t) = game.teams.iter_mut().find(|t| t.id == to_team_id)
+        && let Some(pos) = t.starting_xi_ids.iter().position(|id| id == player_id)
+    {
+        t.starting_xi_ids.remove(pos);
     }
 
     if let Some(t) = game.teams.iter_mut().find(|t| t.id == from_team_id) {
-        t.transfer_budget += fee_i64;
         // A departing player gives up every role, not just his place in the XI. Trimming the XI by
         // hand here used to leave him as the old club's captain and penalty taker.
         t.remove_player_references(player_id);
@@ -475,7 +508,7 @@ pub(super) fn close_open_offers_after_sale(
     fee: u64,
     accepted_offer_id: Option<&str>,
 ) -> Result<(), String> {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let user_club_id = game.manager.team_id.clone();
     let made_by_the_user = |team_id: &str| user_club_id.as_deref() == Some(team_id);
     let buyer_name = game.team_name_or_id(buyer_team_id);
@@ -572,11 +605,11 @@ pub(super) fn should_generate_major_transfer_news(
 ) -> bool {
     fee >= 1_000_000 || player.market_value >= 1_000_000
 }
-type DueTransferRegistration = (String, String, String, u64);
+type DueTransferRegistration = (String, String, String, u64, u32);
 
 fn due_transfer_registrations(
     game: &Game,
-    current_date: NaiveDate,
+    current_date: Day,
     window_is_open: bool,
 ) -> Vec<DueTransferRegistration> {
     game.players
@@ -588,8 +621,7 @@ fn due_transfer_registrations(
                 }
 
                 let registration_date = offer.registration_date.as_deref()?;
-                let registration_date =
-                    NaiveDate::parse_from_str(registration_date, "%Y-%m-%d").ok()?;
+                let registration_date = Day::parse_lenient(registration_date)?;
                 if registration_date > current_date
                     || (!window_is_open && registration_date == current_date)
                 {
@@ -601,6 +633,7 @@ fn due_transfer_registrations(
                     offer.id.clone(),
                     offer.from_team_id.clone(),
                     offer.fee,
+                    offer.wage_offered,
                 ))
             })
         })
@@ -608,12 +641,12 @@ fn due_transfer_registrations(
 }
 pub fn process_pending_transfer_registrations(game: &mut Game) {
     let window_is_open = transfer_window_is_open(game);
-    let current_date = game.clock.current_date.date_naive();
-    let today = current_date.format("%Y-%m-%d").to_string();
+    let current_date = game.clock.today();
+    let today = current_date.to_iso();
     let user_team_id = game.manager.team_id.clone();
     let due_registrations = due_transfer_registrations(game, current_date, window_is_open);
 
-    for (player_id, offer_id, buyer_team_id, fee) in due_registrations {
+    for (player_id, offer_id, buyer_team_id, fee, offered_wage) in due_registrations {
         let player_snapshot = game
             .players
             .iter()
@@ -644,8 +677,15 @@ pub fn process_pending_transfer_registrations(game: &mut Game) {
             if !transfer_buyer_can_register(game, &buyer_team_id, fee) {
                 return Err(Failure::InsufficientFunds);
             }
-            execute_transfer(game, &player_id, &buyer_team_id, from_team_id, fee)
-                .map_err(|_| Failure::RegistrationBlocked)?;
+            execute_transfer(
+                game,
+                &player_id,
+                &buyer_team_id,
+                from_team_id,
+                fee,
+                offered_wage,
+            )
+            .map_err(|_| Failure::RegistrationBlocked)?;
             close_open_offers_after_sale(game, &player_id, &buyer_team_id, fee, Some(&offer_id))
                 .map_err(|_| Failure::RegistrationBlocked)
         })();
@@ -699,16 +739,15 @@ pub fn process_pending_transfer_registrations(game: &mut Game) {
         }
     }
 }
-pub fn process_pending_loan_registrations(game: &mut Game) {
-    if !transfer_window_is_open(game) {
-        return;
-    }
 
-    let current_date = game.clock.current_date.date_naive();
-    let today = current_date.format("%Y-%m-%d").to_string();
-    type DueLoanRegistration = (String, String, String, String, String, u8, Option<u64>);
+/// When an agreed loan starts, then the player, the offer, the lender, the borrower, the last day, the
+/// borrower's share of the wage and the fee of the option to buy.
+type DueLoanRegistration = (Day, String, String, String, String, String, u8, Option<u64>);
 
-    let due_registrations: Vec<DueLoanRegistration> = game
+/// The agreed loans that have started, the earliest first and those of one day by the player's id:
+/// where a borrower can pay only one of two, the order decides which it gets.
+fn due_loan_registrations(game: &Game, current_date: Day) -> Vec<DueLoanRegistration> {
+    let mut due: Vec<DueLoanRegistration> = game
         .players
         .iter()
         .flat_map(|player| {
@@ -717,12 +756,13 @@ pub fn process_pending_loan_registrations(game: &mut Game) {
                     return None;
                 }
 
-                let start_date = NaiveDate::parse_from_str(&offer.start_date, "%Y-%m-%d").ok()?;
+                let start_date = Day::parse_lenient(&offer.start_date)?;
                 if start_date > current_date {
                     return None;
                 }
 
                 Some((
+                    start_date,
                     player.id.clone(),
                     offer.id.clone(),
                     offer.parent_team_id.clone(),
@@ -734,8 +774,20 @@ pub fn process_pending_loan_registrations(game: &mut Game) {
             })
         })
         .collect();
+    due.sort_unstable();
+    due
+}
+
+pub fn process_pending_loan_registrations(game: &mut Game) {
+    if !transfer_window_is_open(game) {
+        return;
+    }
+
+    let current_date = game.clock.today();
+    let today = current_date.to_iso();
 
     for (
+        _,
         player_id,
         offer_id,
         parent_team_id,
@@ -743,7 +795,7 @@ pub fn process_pending_loan_registrations(game: &mut Game) {
         end_date,
         wage_contribution_pct,
         buy_option_fee,
-    ) in due_registrations
+    ) in due_loan_registrations(game, current_date)
     {
         let agreement_is_valid = game
             .players
@@ -763,12 +815,10 @@ pub fn process_pending_loan_registrations(game: &mut Game) {
                 player.team_id.as_deref() == Some(&parent_team_id)
                     && player.active_loan.is_none()
                     && borrower_can_register
-                    && NaiveDate::parse_from_str(&end_date, "%Y-%m-%d")
-                        .ok()
-                        .is_some_and(|loan_end_date| {
-                            loan_end_date > current_date
-                                && validate_loan_end_before_contract(player, loan_end_date).is_ok()
-                        })
+                    && Day::parse_lenient(&end_date).is_some_and(|loan_end_date| {
+                        loan_end_date > current_date
+                            && validate_loan_end_before_contract(player, loan_end_date).is_ok()
+                    })
             });
 
         let executed = agreement_is_valid
@@ -845,7 +895,7 @@ fn failed_loan_registration_letter(
 mod tests {
     use super::*;
     use crate::transfers::tests::{make_game, sample_attributes};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::message::InboxMessage;
     use domain::player::PlayerSeasonStats;
 
@@ -858,7 +908,7 @@ mod tests {
     #[test]
     fn registering_a_transfer_preserves_both_league_stints() {
         let mut game = pending_transfer_game(true);
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 1, 12, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 1, 12).unwrap().noon();
         let expected = serde_json::json!({
             "division-a": PlayerSeasonStats { goals: 10, clean_sheets: 2, appearances: 12, ..Default::default() },
             "division-b": PlayerSeasonStats { goals: 2, appearances: 4, ..Default::default() }
@@ -883,7 +933,7 @@ mod tests {
     #[test]
     fn a_completed_sale_closes_the_sellers_stint() {
         let mut game = pending_transfer_game(true);
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 1, 12, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 1, 12).unwrap().noon();
         game.players[0].stats.appearances = 12;
         game.players[0].stats.goals = 3;
         game.players[0].stats.assists = 1;
@@ -1073,8 +1123,13 @@ mod tests {
         let mut game = pending_transfer_game_with(true, None, "2026-01-20");
         game.players[0].date_of_birth = "1980-01-01".to_string();
 
-        let today = game.clock.current_date.date_naive();
-        crate::aging::apply_seasonal_aging(&mut game, today, 2025);
+        let today = game.clock.today();
+        crate::aging::apply_seasonal_aging(
+            &mut game,
+            today,
+            2025,
+            crate::end_of_season::RunAt::SeasonEnd,
+        );
 
         let failures = registration_failures(&game);
         assert_eq!(failures.len(), 1);
@@ -1189,8 +1244,13 @@ mod tests {
         let mut game = pending_loan_game("team1", "team2");
         game.players[0].date_of_birth = "1980-01-01".to_string();
 
-        let today = game.clock.current_date.date_naive();
-        crate::aging::apply_seasonal_aging(&mut game, today, 2025);
+        let today = game.clock.today();
+        crate::aging::apply_seasonal_aging(
+            &mut game,
+            today,
+            2025,
+            crate::end_of_season::RunAt::SeasonEnd,
+        );
 
         assert_eq!(loan_cancellations(&game).len(), 1);
     }
@@ -1200,8 +1260,7 @@ mod tests {
     /// share of the wage: the one requirement of the registration day that no longer holds.
     fn loan_due_with_a_borrower_out_of_wage_room(lender: &str, borrower: &str) -> Game {
         let mut game = with_third_club(pending_loan_game_with(lender, borrower, "2028-06-30"));
-        game.clock =
-            crate::clock::GameClock::new(Utc.with_ymd_and_hms(2026, 1, 20, 12, 0, 0).unwrap());
+        game.clock = crate::clock::GameClock::new(Day::from_ymd(2026, 1, 20).unwrap().noon());
         game.teams
             .iter_mut()
             .find(|team| team.id == borrower)
@@ -1244,6 +1303,61 @@ mod tests {
             letters[0].context.player_id.as_deref(),
             Some("player-award")
         );
+    }
+
+    /// The players who join a borrower in debt with room for one of two agreed loans, "another" and
+    /// "player-award", each due since his day in `starts`, with the players listed one way and the other.
+    fn who_joins_when_one_loan_fits(starts: [&str; 2]) -> [Vec<String>; 2] {
+        let mut game = crate::transfers::tests::acceptance_game("team1", false);
+        let mut paid = game.players[1].clone();
+        paid.id = "paid".into();
+        paid.team_id = Some("team2".into());
+        paid.stage_wage(90_000);
+        game.players[0].stage_wage(10_000);
+        let mut another = game.players[0].clone();
+        another.id = "another".into();
+        game.players.extend([paid, another]);
+        for (id, start) in ["another", "player-award"].into_iter().zip(starts) {
+            let player = game.players.iter_mut().find(|player| player.id == id);
+            player.unwrap().loan_offers.push(
+                serde_json::from_value(serde_json::json!({
+                    "id": format!("loan-{id}"), "from_team_id": "team2", "parent_team_id": "team1",
+                    "start_date": start, "end_date": "2026-06-30", "wage_contribution_pct": 100,
+                    "status": "PendingRegistration", "date": "2026-01-05"
+                }))
+                .unwrap(),
+            );
+        }
+        game.teams[1].finance = -1;
+        game.teams[1].wage_budget = 100_000;
+        let mut reversed = game.clone();
+        reversed.players.reverse();
+        [game, reversed].map(|mut game| {
+            process_pending_loan_registrations(&mut game);
+            let borrowed = game
+                .players
+                .iter()
+                .filter(|player| player.active_loan.is_some());
+            borrowed.map(|player| player.id.clone()).collect()
+        })
+    }
+
+    /// Given a borrower with room for one of two loans that start on one day,
+    /// when they are registered, then the lower id joins, however the players are listed.
+    #[test]
+    fn of_two_loans_due_on_one_day_the_lower_id_is_registered_first() {
+        let joined = who_joins_when_one_loan_fits(["2026-01-12", "2026-01-12"]);
+
+        assert_eq!(joined, [["another"], ["another"]]);
+    }
+
+    /// Given a borrower with room for one of two loans, the one of the higher id agreed to start earlier,
+    /// when both are registered, then that one joins, however the players are listed.
+    #[test]
+    fn the_loan_that_was_due_first_is_registered_first() {
+        let joined = who_joins_when_one_loan_fits(["2026-01-12", "2026-01-10"]);
+
+        assert_eq!(joined, [["player-award"], ["player-award"]]);
     }
 
     /// Given the user's player loaned out to an AI club whose wage bill can no longer take him;
@@ -1290,8 +1404,7 @@ mod tests {
     #[test]
     fn a_lapsed_agreement_is_reported_once() {
         let mut game = release_before_registration(false);
-        game.clock =
-            crate::clock::GameClock::new(Utc.with_ymd_and_hms(2026, 1, 20, 12, 0, 0).unwrap());
+        game.clock = crate::clock::GameClock::new(Day::from_ymd(2026, 1, 20).unwrap().noon());
 
         process_pending_transfer_registrations(&mut game);
 
@@ -1336,7 +1449,8 @@ mod tests {
             game.players[0].transfer_offers[0].status,
             TransferOfferStatus::Accepted
         );
-        assert_eq!(game.teams[0].transfer_budget, 200_000);
+        assert_eq!(game.teams[0].transfer_budget, 1_000_000);
+        assert_eq!(settled_transfer_spend(&game, "team1"), 800_000);
         let failed = game.players.last().unwrap();
         assert_eq!(failed.team_id.as_deref(), Some("team2"));
         assert_eq!(
@@ -1507,7 +1621,7 @@ mod tests {
 mod acceptance_tests {
     use super::super::tests::{acceptance_game, assert_acceptance_notice};
     use super::*;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     fn due_game(user_buys: bool) -> Game {
         let mut game = acceptance_game(if user_buys { "team2" } else { "team1" }, false);
         let buyer = if user_buys { "team1" } else { "team2" };
@@ -1594,7 +1708,7 @@ mod acceptance_tests {
         make_transfer_bid(&mut game, "player-award", 2_000_001).unwrap();
         assert_acceptance_notice(&game, "be.msg.transferAgreed.body", "2026-07-02");
         let id = game.messages[0].id.clone();
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 7, 2, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 7, 2).unwrap().noon();
         game.season_context.transfer_window.status = TransferWindowStatus::Open;
         process_pending_transfer_registrations(&mut game);
         assert_eq!(game.messages.len(), 2);

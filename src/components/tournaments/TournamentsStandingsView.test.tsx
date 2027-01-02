@@ -57,6 +57,7 @@ const group = {
 const round = {
   id: "round-1",
   name: "Final",
+  stage: { kind: "final" },
   completed: false,
 } as unknown as NonNullable<LeagueData["knockout_rounds"]>[number];
 
@@ -69,7 +70,6 @@ function renderView(props: Partial<React.ComponentProps<typeof TournamentsStandi
       knockoutRounds={[]}
       isKnockout={false}
       isPreseason={false}
-      zones={{ promotionSlots: 0, relegationSlots: 0 }}
       teams={teams}
       {...props}
     />,
@@ -141,7 +141,11 @@ describe("TournamentsStandingsView", () => {
   });
 
   it("explains the promotion and relegation marks when a league has them", () => {
-    renderView({ zones: { promotionSlots: 1, relegationSlots: 1 } });
+    const standings = [standing("team-1"), standing("team-2")];
+    renderView({
+      league: { ...league, standings, zones: { promotion: [1], relegation: [2] } },
+      standings,
+    });
 
     expect(screen.getByText("schedule.promotionZone")).toBeInTheDocument();
     expect(screen.getByText("schedule.relegationZone")).toBeInTheDocument();

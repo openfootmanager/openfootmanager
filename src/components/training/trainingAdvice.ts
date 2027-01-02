@@ -1,11 +1,17 @@
+import type { SquadFitness } from "../../services/squadService";
+import type { TrainingFocus } from "../../store/generated/TrainingFocus";
+import type { TrainingSchedule } from "../../store/generated/TrainingSchedule";
+
 type Translate = (key: string, params?: Record<string, string | number>) => string;
 
 export interface TrainingAdviceParams {
+  /** What the backend says about the squad's fitness: the staff's inbox message goes by it too. */
+  warning: SquadFitness["warning"];
   criticalCount: number;
   avgCondition: number;
   exhaustedCount: number;
-  currentSchedule: string;
-  currentFocus: string;
+  currentSchedule: TrainingSchedule;
+  currentFocus: TrainingFocus;
 }
 
 export interface TrainingAdvice {
@@ -16,6 +22,7 @@ export interface TrainingAdvice {
 export function getTrainingStaffAdvice(
   t: Translate,
   {
+    warning,
     criticalCount,
     avgCondition,
     exhaustedCount,
@@ -23,7 +30,7 @@ export function getTrainingStaffAdvice(
     currentFocus,
   }: TrainingAdviceParams,
 ): TrainingAdvice | null {
-  if (criticalCount >= 3) {
+  if (warning === "Critical") {
     const scheduleAdvice =
       currentSchedule === "Intense"
         ? t("training.staffAdvice.scheduleAdvice.criticalIntense")
@@ -40,7 +47,7 @@ export function getTrainingStaffAdvice(
     };
   }
 
-  if (avgCondition < 50 || exhaustedCount >= 4) {
+  if (warning === "Warning") {
     const scheduleAdvice =
       currentSchedule === "Intense"
         ? t("training.staffAdvice.scheduleAdvice.warnIntense")

@@ -24,6 +24,9 @@ pub struct Team {
 
     // Financial breakdown
     pub wage_budget: i64,
+    /// Board season limit for transfer fees. Settlement posts cash; it does not
+    /// debit this scalar. Available room is the limit minus reserved
+    /// pending-registration fees minus net settled transfer-fee spend this season.
     pub transfer_budget: i64,
     pub season_income: i64,
     pub season_expenses: i64,
@@ -296,26 +299,18 @@ pub enum TrainingSchedule {
 }
 
 impl TrainingSchedule {
-    /// Returns true if the given weekday (chrono::Weekday) is a training day.
-    /// Mon=0, Tue=1, Wed=2, Thu=3, Fri=4, Sat=5, Sun=6
-    pub fn is_training_day(&self, weekday_num: u32) -> bool {
+    /// The weekdays this schedule trains on, in [`crate::date::Day::weekday_from_monday`]'s
+    /// numbers: Monday is zero.
+    pub fn training_days(&self) -> &'static [u32] {
         match self {
-            // Intense: rest only on Sunday (6)
-            TrainingSchedule::Intense => weekday_num != 6,
-            // Balanced: train Mon(0), Tue(1), Thu(3), Fri(4); rest Wed(2), Sat(5), Sun(6)
-            TrainingSchedule::Balanced => matches!(weekday_num, 0 | 1 | 3 | 4),
-            // Light: train Tue(1), Thu(3) only
-            TrainingSchedule::Light => matches!(weekday_num, 1 | 3),
+            TrainingSchedule::Intense => &[0, 1, 2, 3, 4, 5],
+            TrainingSchedule::Balanced => &[0, 1, 3, 4],
+            TrainingSchedule::Light => &[1, 3],
         }
     }
 
-    /// Human-readable description of training days per week.
-    pub fn training_days_per_week(&self) -> u8 {
-        match self {
-            TrainingSchedule::Intense => 6,
-            TrainingSchedule::Balanced => 4,
-            TrainingSchedule::Light => 2,
-        }
+    pub fn is_training_day(&self, weekday_num: u32) -> bool {
+        self.training_days().contains(&weekday_num)
     }
 }
 
@@ -345,30 +340,39 @@ pub enum KitPattern {
     Diagonal,
 }
 
-impl std::fmt::Display for KitPattern {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let s = match self {
+impl KitPattern {
+    /// Every pattern. `kit_pattern_all_lists_every_variant_once` fails until a new one is added.
+    pub const ALL: [KitPattern; 5] = [
+        KitPattern::Solid,
+        KitPattern::Stripes,
+        KitPattern::Hoops,
+        KitPattern::HalfAndHalf,
+        KitPattern::Diagonal,
+    ];
+
+    /// How the pattern is written in a save, a package and the screens.
+    pub fn name(&self) -> &'static str {
+        match self {
             KitPattern::Solid => "Solid",
             KitPattern::Stripes => "Stripes",
             KitPattern::Hoops => "Hoops",
             KitPattern::HalfAndHalf => "HalfAndHalf",
             KitPattern::Diagonal => "Diagonal",
-        };
-        f.write_str(s)
+        }
+    }
+}
+
+impl std::fmt::Display for KitPattern {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
     }
 }
 
 impl std::str::FromStr for KitPattern {
     type Err = ();
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "Solid" => Ok(KitPattern::Solid),
-            "Stripes" => Ok(KitPattern::Stripes),
-            "Hoops" => Ok(KitPattern::Hoops),
-            "HalfAndHalf" => Ok(KitPattern::HalfAndHalf),
-            "Diagonal" => Ok(KitPattern::Diagonal),
-            _ => Err(()),
-        }
+        let mut patterns = Self::ALL.into_iter();
+        patterns.find(|pattern| pattern.name() == s).ok_or(())
     }
 }
 
@@ -386,6 +390,38 @@ pub enum PlayStyle {
     Possession,
     Counter,
     HighPress,
+}
+
+impl PlayStyle {
+    /// Every style. `play_style_all_lists_every_variant_once` fails until a new one is added.
+    pub const ALL: [PlayStyle; 6] = [
+        PlayStyle::Balanced,
+        PlayStyle::Attacking,
+        PlayStyle::Defensive,
+        PlayStyle::Possession,
+        PlayStyle::Counter,
+        PlayStyle::HighPress,
+    ];
+
+    /// How the style is written in a save, a package and the screens.
+    pub fn name(&self) -> &'static str {
+        match self {
+            PlayStyle::Balanced => "Balanced",
+            PlayStyle::Attacking => "Attacking",
+            PlayStyle::Defensive => "Defensive",
+            PlayStyle::Possession => "Possession",
+            PlayStyle::Counter => "Counter",
+            PlayStyle::HighPress => "HighPress",
+        }
+    }
+}
+
+impl std::str::FromStr for PlayStyle {
+    type Err = ();
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let mut styles = Self::ALL.into_iter();
+        styles.find(|style| style.name() == s).ok_or(())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -553,6 +589,88 @@ fn clear_match_role_if_matches(role: &mut Option<String>, player_id: &str) {
 }
 
 #[cfg(test)]
+mod named_value_tests {
+    use super::{KitPattern, PlayStyle};
+
+    /// Given the list of every play style and an exhaustive numbering of the enum's variants
+    /// When the list is checked against it
+    /// Then it has one entry per number, in order: a new style breaks the numbering until it gets
+    ///      one, and the list is short until it is added to it too.
+    #[test]
+    fn play_style_all_lists_every_variant_once() {
+        fn number(style: &PlayStyle) -> usize {
+            match style {
+                PlayStyle::Balanced => 0,
+                PlayStyle::Attacking => 1,
+                PlayStyle::Defensive => 2,
+                PlayStyle::Possession => 3,
+                PlayStyle::Counter => 4,
+                PlayStyle::HighPress => 5,
+            }
+        }
+
+        let numbers: Vec<usize> = PlayStyle::ALL.iter().map(number).collect();
+
+        assert_eq!(numbers, vec![0, 1, 2, 3, 4, 5]);
+    }
+
+    /// Given the list of every kit pattern and an exhaustive numbering of the enum's variants
+    /// When the list is checked against it
+    /// Then it has one entry per number, in order.
+    #[test]
+    fn kit_pattern_all_lists_every_variant_once() {
+        fn number(pattern: &KitPattern) -> usize {
+            match pattern {
+                KitPattern::Solid => 0,
+                KitPattern::Stripes => 1,
+                KitPattern::Hoops => 2,
+                KitPattern::HalfAndHalf => 3,
+                KitPattern::Diagonal => 4,
+            }
+        }
+
+        let numbers: Vec<usize> = KitPattern::ALL.iter().map(number).collect();
+
+        assert_eq!(numbers, vec![0, 1, 2, 3, 4]);
+    }
+
+    /// Given every play style
+    /// When its name is compared with how it is serialized, and read back
+    /// Then the two spellings are one and the name gives the same style.
+    #[test]
+    fn a_play_style_name_is_its_serialized_spelling_and_reads_back() {
+        for style in PlayStyle::ALL {
+            assert_eq!(serde_json::to_value(&style).unwrap(), style.name());
+            assert_eq!(style.name().parse::<PlayStyle>(), Ok(style));
+        }
+    }
+
+    /// Given every kit pattern
+    /// When its name is compared with how it is serialized, and read back
+    /// Then the two spellings are one and the name gives the same pattern.
+    #[test]
+    fn a_kit_pattern_name_is_its_serialized_spelling_and_reads_back() {
+        for pattern in KitPattern::ALL {
+            assert_eq!(serde_json::to_value(&pattern).unwrap(), pattern.name());
+            assert_eq!(pattern.name().parse::<KitPattern>(), Ok(pattern));
+        }
+    }
+
+    /// Given a style and a pattern in another case, and one with a space around it
+    /// When they are read
+    /// Then none is accepted: only the exact spelling is a value.
+    #[test]
+    fn a_style_or_pattern_in_another_spelling_is_not_read() {
+        for text in ["balanced", "BALANCED", " Balanced", ""] {
+            assert_eq!(text.parse::<PlayStyle>(), Err(()), "{text:?}");
+        }
+        for text in ["solid", "Half-and-half", "Solid ", ""] {
+            assert_eq!(text.parse::<KitPattern>(), Err(()), "{text:?}");
+        }
+    }
+}
+
+#[cfg(test)]
 mod slot_positions_tests {
     use super::*;
 
@@ -614,5 +732,40 @@ mod slot_positions_tests {
 
         assert_eq!(moved.formation, "4-3-3");
         assert!(moved.slot_positions.is_empty());
+    }
+}
+
+#[cfg(test)]
+mod training_schedule_tests {
+    use super::TrainingSchedule;
+
+    fn days_trained(schedule: TrainingSchedule) -> Vec<u32> {
+        (0..7)
+            .filter(|weekday| schedule.is_training_day(*weekday))
+            .collect()
+    }
+
+    /// Given an Intense week
+    /// When each of its days is asked for
+    /// Then the club trains on every day but Sunday.
+    #[test]
+    fn an_intense_week_rests_on_sunday_alone() {
+        assert_eq!(days_trained(TrainingSchedule::Intense), [0, 1, 2, 3, 4, 5]);
+    }
+
+    /// Given a Balanced week
+    /// When each of its days is asked for
+    /// Then the club trains on Monday, Tuesday, Thursday and Friday.
+    #[test]
+    fn a_balanced_week_rests_on_wednesday_and_the_weekend() {
+        assert_eq!(days_trained(TrainingSchedule::Balanced), [0, 1, 3, 4]);
+    }
+
+    /// Given a Light week
+    /// When each of its days is asked for
+    /// Then the club trains on Tuesday and Thursday.
+    #[test]
+    fn a_light_week_trains_on_tuesday_and_thursday() {
+        assert_eq!(days_trained(TrainingSchedule::Light), [1, 3]);
     }
 }

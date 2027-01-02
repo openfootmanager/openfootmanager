@@ -1,65 +1,40 @@
 import { foldForSearch } from "../lib/searchText";
 import { useEffect, useMemo, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { useTranslation } from "react-i18next";
 
-import type { GameStateData, LeagueData, TeamData } from "../store/gameStore";
-import { getActiveCompetitions } from "../lib/helpers";
+import type { GameStateData, TeamData, WorldRegionData } from "../store/gameStore";
+import { getAllCompetitions } from "../lib/fixtures";
+import { getFollowedCompetitions } from "../lib/helpers";
+import { useCareerStart } from "./useCareerStart";
 import { useTeamSelectionRatings } from "./useTeamSelectionRatings";
 import { competitionDisplayName } from "../lib/competitionName";
-import { resolveBackendError } from "../utils/backendI18n";
-import { prewarmManagerSquadPortraits } from "../services/portraitService";
-import { showError } from "../lib/errorDialog";
 import {
-  activeRegionIds as scopeActiveRegionIds,
+  followedRegionIds as scopeFollowedRegionIds,
   competitionRequiredRegions,
   enabledCompetitionIds as scopeEnabledCompetitionIds,
   lockedRegions,
   type ScopeDraft,
 } from "../components/teamSelection/simulationScope";
-import { regionsFromCompetitions, sortCompetitions } from "./TeamSelection.helpers";
+import { domesticLeagueByClub, listedCountry } from "../components/teamSelection/clubCountry";
+import { regionByClub, regionsFromCompetitions, sortCompetitions } from "./TeamSelection.helpers";
 
-type CompetitionSelection = Record<string, boolean>;
+type FollowChoices = Pick<ScopeDraft, "regions" | "competitions">;
 
-interface UseTeamSelectionArgs {
-  gameState: GameStateData | null;
-  setGameState: (game: GameStateData) => void;
-  setGameActive: (active: boolean, managerName: string) => void;
-  navigate: (path: string) => void;
+function initialChoices(game: GameStateData | null): FollowChoices {
+  const followed = game ? getFollowedCompetitions(game) : [];
+  const regions = [
+    ...(game?.followed_region_ids ?? []),
+    ...followed.flatMap(competitionRequiredRegions),
+  ];
+  return {
+    regions: Object.fromEntries(regions.map((id) => [id, true])),
+    competitions: Object.fromEntries(followed.map(({ id }) => [id, true])),
+  };
 }
 
-export function useTeamSelection({
-  gameState,
-  setGameState,
-  setGameActive,
-  navigate,
-}: UseTeamSelectionArgs) {
-  const { t } = useTranslation();
-
-  const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
-  const [clubSearch, setClubSearch] = useState("");
+function useCountrySelection(regions: WorldRegionData[]) {
   const [selectedHomeRegionId, setSelectedHomeRegionId] = useState<string | null>(null);
   const [selectedCountryCode, setSelectedCountryCode] = useState<string | null>(null);
-  const [selectedLeagueId, setSelectedLeagueId] = useState<string | null>(null);
-  // The regions the player chose in the simulation dialog, once they have applied it. Until then it
-  // is null: nobody has touched the settings, and the career simulates what it always has, every
-  // competition and the regions they need (the game widened the old flow's home-only region list
-  // the same way). Applying the dialog makes the choice explicit, region by region.
-  const [playerRegionIds, setPlayerRegionIds] = useState<ReadonlySet<string> | null>(null);
-  const [competitionSelection, setCompetitionSelection] = useState<CompetitionSelection>({});
-  const [isConfirming, setIsConfirming] = useState(false);
-  const { clubRatings, getTeamAvgOvr } = useTeamSelectionRatings(gameState);
-  const competitions = useMemo(
-    () => (gameState ? sortCompetitions(getActiveCompetitions(gameState)) : []),
-    [gameState],
-  );
-
-  // The game carries no region list: the regions are the ones the competitions declare for the
-  // clubs' countries.
-  const regions = useMemo(
-    () => (gameState ? regionsFromCompetitions(t, gameState, competitions) : []),
-    [competitions, gameState, t],
-  );
 
   useEffect(() => {
     if (regions.length === 0) {
@@ -107,50 +82,91 @@ export function useTeamSelection({
     }
   }, [regionCountries, selectedCountryCode]);
 
-  useEffect(() => {
-    if (competitions.length === 0) {
-      return;
-    }
+  return {
+    selectedHomeRegionId,
+    setSelectedHomeRegionId,
+    selectedCountryCode,
+    setSelectedCountryCode,
+    allCountryCodes,
+    handleSelectCountry,
+    regionCountries,
+  };
+}
 
-    setCompetitionSelection((current) =>
-      Object.fromEntries(
-        competitions.map((competition) => [competition.id, current[competition.id] ?? true]),
-      ),
-    );
-  }, [competitions]);
+interface UseTeamSelectionArgs {
+  gameState: GameStateData | null;
+  setGameState: (game: GameStateData) => void;
+  setGameActive: (active: boolean) => void;
+  navigate: (path: string) => void;
+}
 
-  const teams = (gameState?.teams ?? []).filter((team) => {
-    if (selectedCountryCode) {
-      return team.country === selectedCountryCode;
-    }
-    if (selectedHomeRegionId) {
-      return regionCountries.includes(team.country);
-    }
-    return true;
+export function useTeamSelection({
+  gameState,
+  setGameState,
+  setGameActive,
+  navigate,
+}: UseTeamSelectionArgs) {
+  const { t } = useTranslation();
+
+  const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
+  const [clubSearch, setClubSearch] = useState("");
+  const [selectedLeagueId, setSelectedLeagueId] = useState<string | null>(null);
+  const defaults = useMemo(() => initialChoices(gameState), [gameState]);
+  const [choices, setChoices] = useState<FollowChoices | null>(null);
+  const { isConfirming, showMissedDays, startCareer } = useCareerStart({
+    setGameState,
+    setGameActive,
+    navigate,
   });
+  const { clubRatings, getTeamAvgOvr } = useTeamSelectionRatings(gameState);
+  const worldCompetitions = useMemo(
+    () => (gameState ? sortCompetitions(getAllCompetitions(gameState)) : []),
+    [gameState],
+  );
+  const leagueByClub = useMemo(() => domesticLeagueByClub(worldCompetitions), [worldCompetitions]);
+
+  // The game carries no region list: the regions are the ones the competitions declare for the
+  // countries the clubs are listed under.
+  const regions = useMemo(
+    () => (gameState ? regionsFromCompetitions(t, gameState, worldCompetitions) : []),
+    [worldCompetitions, gameState, t],
+  );
+  // A country can be listed for one club's league and still have a club that no region covers.
+  const choosableTeams = useMemo(() => {
+    const clubRegions = regionByClub(gameState?.teams ?? [], worldCompetitions);
+    return (gameState?.teams ?? []).filter((team) => clubRegions.has(team.id));
+  }, [gameState, worldCompetitions]);
+
+  const {
+    selectedHomeRegionId,
+    setSelectedHomeRegionId,
+    selectedCountryCode,
+    setSelectedCountryCode,
+    allCountryCodes,
+    handleSelectCountry,
+    regionCountries,
+  } = useCountrySelection(regions);
+
+  const teams =
+    selectedCountryCode || selectedHomeRegionId
+      ? choosableTeams.filter((team) => {
+          const country = listedCountry(team, leagueByClub);
+          return selectedCountryCode
+            ? country === selectedCountryCode
+            : regionCountries.includes(country);
+        })
+      : (gameState?.teams ?? []);
 
   // Group the country's clubs by their domestic league/division (strongest first), with any club
   // not in a league falling into an "other" bucket: the rail lists these, and the table shows one.
   const leagueGroups = useMemo(() => {
-    const leagueByTeam = new Map<string, LeagueData>();
-    for (const competition of competitions) {
-      if (competition.kind !== "League" || competition.scope !== "Domestic") {
-        continue;
-      }
-      for (const teamId of competition.participant_ids ?? []) {
-        if (!leagueByTeam.has(teamId)) {
-          leagueByTeam.set(teamId, competition);
-        }
-      }
-    }
-
     const groups = new Map<
       string,
       { id: string; name: string; order: number; teams: TeamData[] }
     >();
     const ungrouped: TeamData[] = [];
     for (const team of teams) {
-      const league = leagueByTeam.get(team.id);
+      const league = leagueByClub.get(team.id);
       if (!league) {
         ungrouped.push(team);
         continue;
@@ -181,7 +197,7 @@ export function useTeamSelection({
       });
     }
     return ordered;
-  }, [competitions, teams, t]);
+  }, [leagueByClub, teams, t]);
 
   // The league the table shows: the one picked in the rail, else the strongest of the country.
   const activeLeagueGroup =
@@ -212,82 +228,39 @@ export function useTeamSelection({
   // until it answers there are none.
   const selectedClubFacts = selectedTeam ? clubRatings(selectedTeam.id) : undefined;
   const clubCompetitionIds = new Set(selectedClubFacts?.competitions.map((entry) => entry.id));
-  const selectedTeamCompetitions = competitions.filter((competition) =>
+  const selectedTeamCompetitions = worldCompetitions.filter((competition) =>
     clubCompetitionIds.has(competition.id),
   );
-  const mandatoryCompetitionIds = new Set(
-    selectedTeamCompetitions.map((competition) => competition.id),
-  );
-  // What the simulation runs. The regions are the home one, the ones the chosen club's competitions
-  // need, and the ones the player switched on; a competition is simulated when its regions are all
-  // on and it is the club's or the player's choice. A blocked competition (a region off) is not sent
-  // on to the game.
-  // The regions an untouched career simulates: those every competition switched on needs.
-  const defaultRegionIds = new Set(
-    competitions
-      .filter((competition) => competitionSelection[competition.id] !== false)
-      .flatMap(competitionRequiredRegions),
-  );
+  // Keep club locks separate so switching clubs releases the previous club's choices.
   const scopeDraft: ScopeDraft = {
     homeRegionId: selectedHomeRegionId,
     homeCountryCode: selectedCountryCode,
-    regions: Object.fromEntries(
-      Array.from(playerRegionIds ?? defaultRegionIds, (id) => [id, true]),
-    ),
-    competitions: competitionSelection,
+    ...(choices ?? defaults),
   };
-  const activeRegionIds = scopeActiveRegionIds(
+  const followedRegionIds = scopeFollowedRegionIds(
     scopeDraft,
     lockedRegions(selectedHomeRegionId, selectedTeamCompetitions),
   );
   const enabledCompetitionIds = scopeEnabledCompetitionIds(
-    competitions,
+    worldCompetitions,
     scopeDraft,
-    mandatoryCompetitionIds,
-    new Set(activeRegionIds),
+    clubCompetitionIds,
+    new Set(followedRegionIds),
   );
 
-  /** Apply the simulation dialog's draft: where the career starts, the regions and the competitions. */
   const applyScope = (draft: ScopeDraft) => {
     setSelectedHomeRegionId(draft.homeRegionId);
     setSelectedCountryCode(draft.homeCountryCode);
-    setPlayerRegionIds(
-      new Set(
-        Object.entries(draft.regions)
-          .filter(([, on]) => on)
-          .map(([regionId]) => regionId),
-      ),
-    );
-    setCompetitionSelection(draft.competitions);
+    setChoices({ regions: draft.regions, competitions: draft.competitions });
   };
 
   const handleConfirm = async () => {
-    if (!selectedTeam || isConfirming) return;
-    setIsConfirming(true);
-    try {
-      const updatedGame = await invoke<GameStateData>("select_team", {
-        teamId: selectedTeam.id,
-        activeRegionIds,
-        activeCompetitionIds: enabledCompetitionIds,
-      });
-      try {
-        await prewarmManagerSquadPortraits(updatedGame);
-      } catch (portraitError) {
-        console.warn("Portrait prewarm failed after team selection:", portraitError);
-      }
-      setGameState(updatedGame);
-      const mgr = updatedGame.manager;
-      setGameActive(true, mgr.display_name);
-      navigate("/dashboard");
-    } catch (error) {
-      console.error("Failed to select team:", error);
-      await showError(
-        t("errors.title"),
-        t("teamSelect.failedToSelectTeam", { error: resolveBackendError(error) }),
-      );
-    } finally {
-      setIsConfirming(false);
-    }
+    if (!selectedTeam) return;
+    await startCareer({
+      teamId: selectedTeam.id,
+      followedRegionIds,
+      followedCompetitionIds: enabledCompetitionIds,
+    });
   };
 
   return {
@@ -301,9 +274,11 @@ export function useTeamSelection({
     setSelectedLeagueId,
     setSelectedTeamId,
     isConfirming,
-    competitions,
+    showMissedDays,
+    worldCompetitions,
+    choosableTeams,
     regions,
-    activeRegionIds,
+    followedRegionIds,
     leagueGroups,
     visibleClubs,
     getTeamAvgOvr,

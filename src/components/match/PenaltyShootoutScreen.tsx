@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 
 import { getMatchSnapshot, stepLiveMatch } from "../../services/liveMatchService";
 import type { GameStateData } from "../../store/gameStore";
+import { REGULATION_SHOOTOUT_KICKS } from "../../store/generated/GameRules";
 import { useSettingsStore } from "../../store/settingsStore";
 import { resolveBackendError } from "../../utils/backendI18n";
 import { Button, TeamLogo } from "../ui";
@@ -23,7 +24,6 @@ import {
   buildKickSheet,
   isShootoutKick,
   type KickSheet as Sheet,
-  REGULAR_ROUNDS,
   sideKicks,
 } from "./shootoutSheet";
 import {
@@ -244,7 +244,7 @@ export default function PenaltyShootoutScreen({
 
   const status = ps?.sudden_death
     ? t("match.shootout.suddenDeath")
-    : sheet.currentRound !== null && sheet.currentRound <= REGULAR_ROUNDS
+    : sheet.currentRound !== null && sheet.currentRound <= REGULATION_SHOOTOUT_KICKS
       ? t("match.shootout.round", { n: sheet.currentRound })
       : null;
 
@@ -347,7 +347,7 @@ function KickSheetPanel({
         id="kick-sheet-heading"
         ref={headingRef}
         tabIndex={-1}
-        className="flex h-panel-header items-center border-b border-line px-4 font-heading text-heading font-bold text-fg focus:outline-none"
+        className="flex h-panel-header items-center border-b border-line px-4 font-heading text-heading font-bold text-fg focus:outline-hidden"
       >
         {t("match.shootout.kickSheet")}
       </h2>

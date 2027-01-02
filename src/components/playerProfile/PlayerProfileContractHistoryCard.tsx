@@ -82,13 +82,13 @@ export default function PlayerProfileContractHistoryCard({
                         <button
                           type="button"
                           onClick={() => onOpenTeam(row.clubId ?? "")}
-                          className="rounded font-semibold text-positive underline underline-offset-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+                          className="rounded font-semibold text-positive underline underline-offset-2 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
                         >
                           {row.clubName}
                         </button>
                       ) : (
                         <span className="font-semibold text-fg">
-                          {row.clubName || t("common.unknown")}
+                          {row.clubName || t("common.unknownClub")}
                         </span>
                       )}
                       {row.inForce ? (
@@ -110,7 +110,7 @@ export default function PlayerProfileContractHistoryCard({
                     </td>
                     {showsWages ? (
                       <td className="py-2 text-right align-top font-semibold tabular-nums text-fg">
-                        {formatPlayerWage(row.weeklyWage)}
+                        {row.weeklyWage === null ? "–" : formatPlayerWage(row.weeklyWage)}
                       </td>
                     ) : null}
                   </tr>

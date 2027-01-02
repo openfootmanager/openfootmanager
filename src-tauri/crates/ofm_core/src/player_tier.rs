@@ -66,6 +66,12 @@ pub fn player_tier(rating: u8) -> PlayerTier {
     PLAYER_CUT_OFFS.tier(rating)
 }
 
+/// Whether `player` is A tier or better, or has the potential to be: the line the rules for unwanted
+/// players draw between a talent and the rest.
+pub(crate) fn is_a_tier(player: &domain::player::Player) -> bool {
+    player.ovr.max(player.potential) >= A_TIER_MIN_RATING
+}
+
 /// The tier of every rating from 0 to 99, indexed by rating. The screens colour a rating by
 /// looking it up here, so they never hold a cut-off of their own.
 pub fn rating_tiers() -> Vec<PlayerTier> {

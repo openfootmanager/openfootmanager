@@ -1,3 +1,4 @@
+import { seasonBarContrast } from "../ui/contrast";
 import { useId, useState } from "react";
 import {
   Bar,
@@ -247,6 +248,8 @@ export default function PlayerProfileCareerChart({
                       {data.map((datum, at) => (
                         <Cell
                           key={datum.key}
+                          aria-current={at === index}
+                          className={seasonBarContrast(at === index)}
                           fill={at === index ? theme.primary : theme.axisColor}
                           cursor="pointer"
                         />

@@ -1,5 +1,5 @@
 import { FastForward, Pause, Play, SkipForward, Snail, StepForward } from "lucide-react";
-import { useEffect, useId } from "react";
+import { type RefObject, useEffect, useId } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button, SegmentedControl } from "../ui";
@@ -38,6 +38,8 @@ interface MatchSpeedControlProps {
   enabled?: boolean;
   /** The step button's words, where a step is not a minute (a shootout steps one kick). */
   stepLabel?: string;
+  /** The Pause/Resume button, for a screen that has to give the focus back to it. */
+  pauseRef?: RefObject<HTMLButtonElement | null>;
 }
 
 /**
@@ -54,6 +56,7 @@ export function MatchSpeedControl({
   onStep,
   enabled = true,
   stepLabel,
+  pauseRef,
 }: MatchSpeedControlProps) {
   const { t } = useTranslation();
   const headingId = useId();
@@ -83,11 +86,12 @@ export function MatchSpeedControl({
       </h3>
       <button
         type="button"
+        ref={pauseRef}
         onClick={onTogglePause}
         aria-keyshortcuts="Space"
         // Three columns keep the word centred while the key hint sits at the end, and a long word
         // ("Fortsetzen" beside "Leertaste") pushes the hint aside instead of running under it.
-        className="grid h-11 w-full grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-lg bg-primary-700 px-3 font-heading text-lead font-bold uppercase tracking-label text-on-brand shadow-sm transition-colors hover:bg-primary-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+        className="grid h-11 w-full grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-lg bg-primary-700 px-3 font-heading text-lead font-bold uppercase tracking-label text-on-brand shadow-sm transition-colors hover:bg-primary-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
       >
         <span className="col-start-2 flex items-center gap-2">
           {paused ? (

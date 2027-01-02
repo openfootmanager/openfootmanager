@@ -1,10 +1,8 @@
+import { REGULATION_SHOOTOUT_KICKS } from "../../store/generated/GameRules";
 import type { MatchEvent, MatchSnapshot } from "./types";
 
 /** Only the shootout's kicks: an in-match penalty lives in the same event log and is not one. */
 const SHOOTOUT_KICKS = new Set(["ShootoutGoal", "ShootoutMiss"]);
-
-/** The regular rounds; after them, a level shootout goes to sudden death a round at a time. */
-export const REGULAR_ROUNDS = 5;
 
 /** One side's kick in one round of the sheet. */
 export type KickCell =
@@ -66,7 +64,7 @@ function playerNames(snapshot: MatchSnapshot): Map<string, string> {
 }
 
 /**
- * How many rows the sheet shows. While the shootout is on: the five regular rounds, any round
+ * How many rows the sheet shows. While the shootout is on: the regular rounds, any round
  * under way, and in sudden death the next round once both sides are level on kicks. Once it is
  * over: exactly the rounds kicked.
  */
@@ -74,8 +72,8 @@ function roundCount(homeKicks: number, awayKicks: number, live: boolean): number
   const kicked = Math.max(homeKicks, awayKicks);
   if (!live) return kicked;
   const nextSuddenDeathRound =
-    homeKicks === awayKicks && homeKicks >= REGULAR_ROUNDS ? homeKicks + 1 : 0;
-  return Math.max(REGULAR_ROUNDS, kicked, nextSuddenDeathRound);
+    homeKicks === awayKicks && homeKicks >= REGULATION_SHOOTOUT_KICKS ? homeKicks + 1 : 0;
+  return Math.max(REGULATION_SHOOTOUT_KICKS, kicked, nextSuddenDeathRound);
 }
 
 /**

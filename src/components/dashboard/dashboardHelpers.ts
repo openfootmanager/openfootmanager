@@ -1,19 +1,26 @@
+import type { ClubAnswer } from "../../hooks/useClubAnswer";
+import { hasBoardCard } from "../home/boardCardId";
+import { boardWarningAlert } from "./boardWarningAlert";
+import type { DashboardTabContentModel } from "./dashboardTabContentModel";
+import type { TFunction } from "i18next";
 import type { SquadFitness } from "../../services/squadService";
-import { knownPlayers } from "../../lib/playerKnowledge";
 import type { FixtureData, GamePlayerData, GameStateData, TeamData } from "../../store/gameStore";
 import { formatVal } from "../../lib/helpers";
 import { competitionDisplayName } from "../../lib/competitionName";
-import { getAllFixturesAcrossCompetitions } from "../../lib/fixtures";
-import { getActiveCompetitions } from "../../lib/helpers";
+import { getAllCompetitions, getClubFixtures, getFixtureCompetitionName } from "../../lib/fixtures";
 import type { TeamFinanceSnapshotData } from "../../services/financeService";
-import { type LineupPositions, startingXiIdsOf } from "../squad/SquadTab.helpers";
-import { isMessageVisible } from "../../utils/newsVisibility";
 import { foldForSearch } from "../../lib/searchText";
+import type { TimeBlocker } from "../../store/generated/TimeBlocker";
+import type { UnreadMail } from "../../store/generated/UnreadMail";
+import { getBlockerText } from "../../utils/blockerUtils";
 
 export interface DashboardAlert {
   id: string;
   text: string;
-  tab: string;
+  /** The tab it opens; null when there is nothing to open, and the alert is only a notice. */
+  tab: string | null;
+  /** The id of the part of that tab the alert is about, when it is not the tab as a whole. */
+  sectionId?: string;
   severity: "warn" | "info";
 }
 
@@ -32,26 +39,22 @@ type DashboardFinanceVerdict = Pick<
   | "wageBudgetUsagePercent"
 >;
 
+/** What the backend has answered of the club and its manager, each null until it has. */
+export interface DashboardAnswers {
+  finances: DashboardFinanceVerdict | null;
+  fitness: SquadFitness | null;
+  blockers: ClubAnswer<TimeBlocker[]>;
+  unreadMail: UnreadMail | null;
+}
+
 export function getTodayMatchFixture(gameState: GameStateData): FixtureData | null {
-  const fixtures = getAllFixturesAcrossCompetitions(gameState);
   const today = gameState.clock.current_date.split("T")[0];
 
   return (
-    fixtures.find((fixture) => {
-      return (
-        fixture.date === today &&
-        fixture.status === "Scheduled" &&
-        (fixture.home_team_id === gameState.manager.team_id ||
-          fixture.away_team_id === gameState.manager.team_id)
-      );
-    }) ?? null
+    getClubFixtures(gameState).find(
+      (fixture) => fixture.date === today && fixture.status === "Scheduled",
+    ) ?? null
   );
-}
-
-export function getUnreadMessagesCount(gameState: GameStateData): number {
-  return gameState.messages.filter(
-    (message) => !message.read && isMessageVisible(message.date, gameState.clock?.current_date),
-  ).length;
 }
 
 /**
@@ -68,7 +71,7 @@ export function clubCompetitionLabel(
     return null;
   }
 
-  const competition = getActiveCompetitions(gameState).find(
+  const competition = getAllCompetitions(gameState).find(
     (candidate) => candidate.id === standing.competition_id,
   );
 
@@ -113,146 +116,45 @@ export function getDashboardSearchResults(
   };
 }
 
-export function getDashboardAlerts(
-  gameState: GameStateData,
+/**
+ * The blockers about putting out a side. The others (contracts) are left to Continue and to the
+ * pages they are about.
+ */
+const BLOCKERS_ABOUT_THE_ELEVEN: ReadonlySet<string> = new Set([
+  "injured_xi",
+  "incomplete_xi",
+  "squad_size_crisis",
+]);
+
+/** What the backend says stops time over the eleven, in the words Continue uses for it. */
+function elevenAlerts(
+  { value: blockers, settled }: ClubAnswer<TimeBlocker[]>,
   hasMatchToday: boolean,
   t: DashboardAlertTranslator,
-  financeSnapshot?: DashboardFinanceVerdict | null,
-  fitness?: SquadFitness | null,
-  lineup?: LineupPositions | null,
-  lineupFailed = false,
 ): DashboardAlert[] {
-  const alerts: DashboardAlert[] = [];
-  const myTeam = gameState.teams.find((team) => team.id === gameState.manager.team_id);
-  const roster = myTeam
-    ? knownPlayers(gameState.players.filter((player) => player.team_id === myTeam.id))
-    : [];
-  // Players in a critical state, as the backend counts them (injured players are not in the squad
-  // that can play).
-  const exhaustedCount = fitness?.critical_count ?? 0;
-  const urgentUnreadCount = gameState.messages.filter((message) => {
-    return (
-      !message.read &&
-      message.priority === "Urgent" &&
-      isMessageVisible(message.date, gameState.clock?.current_date)
-    );
-  }).length;
-  // A failed request with no answer: nothing about the eleven can be judged.
-  const lineupUnavailable = lineupFailed && !lineup;
-  const savedStartingXi = myTeam?.starting_xi_ids ?? [];
-  const effectiveStartingXi = myTeam
-    ? startingXiIdsOf(lineup, myTeam.formation, savedStartingXi, roster)
-    : [];
-  const xiPlayersOnRoster = effectiveStartingXi.filter((playerId) => {
-    return roster.some((player) => player.id === playerId);
-  });
-  // The warning is about the eleven the manager saved: the backend's lineup replaces an injured
-  // starter with a fit player, which would otherwise make the warning vanish while the saved eleven
-  // still names him. Who plays is the effective eleven's.
-  const injuredInXiCount = savedStartingXi.filter((playerId) => {
-    return roster.find((player) => player.id === playerId)?.injury;
-  }).length;
-  const injuredPlayingCount = xiPlayersOnRoster.filter((playerId) => {
-    return roster.find((player) => player.id === playerId)?.injury;
-  }).length;
-  const healthyXiCount = xiPlayersOnRoster.length - injuredPlayingCount;
-
-  if (exhaustedCount >= 3) {
-    alerts.push({
-      id: "exhausted",
-      text: t("dashboard.alerts.exhausted", { count: exhaustedCount }),
-      tab: "Training",
-      severity: "warn",
-    });
+  if (blockers === null) {
+    // Silence would read as a side that is ready, so an answer that could not be had is said.
+    return settled
+      ? [
+          {
+            id: "lineup_unavailable",
+            text: t("dashboard.alerts.lineupUnavailable"),
+            tab: "Squad",
+            severity: "warn",
+          },
+        ]
+      : [];
   }
 
-  if (savedStartingXi.length > 0) {
-    if (injuredInXiCount > 0) {
-      alerts.push({
-        id: "injured_xi",
-        text: t("dashboard.alerts.injuredStartingXi", {
-          count: injuredInXiCount,
-        }),
-        tab: "Squad",
-        severity: "warn",
-      });
-    }
-
-    // While the lineup is pending the saved eleven is what there is to judge; once it has answered
-    // the backend's eleven replaces it. A request that has failed judges nothing (see below).
-    if (
-      !lineupUnavailable &&
-      healthyXiCount < 11 &&
-      injuredInXiCount === 0 &&
-      roster.length >= 11
-    ) {
-      alerts.push({
-        id: "xi",
-        text: t("dashboard.alerts.incompleteStartingXi"),
-        tab: "Squad",
-        severity: "warn",
-      });
-    }
-  }
-
-  // The eleven the match fields is the backend's: when it cannot be had, say that the check was not
-  // made rather than let the absence of a warning read as a clear dashboard.
-  if (lineupUnavailable) {
-    alerts.push({
-      id: "lineup_unavailable",
-      text: t("dashboard.alerts.lineupUnavailable"),
-      tab: "Squad",
-      severity: "warn",
-    });
-  }
-
-  if (urgentUnreadCount > 0) {
-    alerts.push({
-      id: "urgent",
-      text: t("dashboard.alerts.urgentUnread", { count: urgentUnreadCount }),
-      tab: "Inbox",
-      severity: "warn",
-    });
-  }
-
-  if (myTeam && financeSnapshot) {
-    if (financeSnapshot.currentlyInDebt || financeSnapshot.runwayStatus === "critical") {
-      alerts.push({
-        id: "finance_crisis",
-        text: t("dashboard.alerts.financeCrisis", {
-          balance: formatVal(myTeam.finance),
-          weeks: financeSnapshot.cashRunwayWeeks ?? 0,
-        }),
-        tab: "Finances",
-        severity: "warn",
-      });
-    } else if (financeSnapshot.runwayStatus === "warning") {
-      alerts.push({
-        id: "finance_runway",
-        text: t("dashboard.alerts.financeRunway", {
-          count: financeSnapshot.cashRunwayWeeks,
-        }),
-        tab: "Finances",
-        severity: "warn",
-      });
-    }
-
-    if (
-      financeSnapshot.wageBudgetStatus === "warning" ||
-      financeSnapshot.wageBudgetStatus === "critical"
-    ) {
-      alerts.push({
-        id: "wage_pressure",
-        text: t("dashboard.alerts.wagePressure", {
-          percent: financeSnapshot.wageBudgetUsagePercent,
-        }),
-        tab: "Finances",
-        severity: "warn",
-      });
-    }
-  }
-
-  if (!lineupUnavailable && hasMatchToday && savedStartingXi.length > 0 && healthyXiCount < 11) {
+  const alerts: DashboardAlert[] = blockers
+    .filter((blocker) => BLOCKERS_ABOUT_THE_ELEVEN.has(blocker.id))
+    .map((blocker) => ({
+      id: blocker.id,
+      text: getBlockerText(blocker),
+      tab: blocker.tab,
+      severity: blocker.severity,
+    }));
+  if (hasMatchToday && blockers.some((blocker) => blocker.id === "incomplete_xi")) {
     alerts.push({
       id: "matchxi",
       text: t("dashboard.alerts.matchTodayStartingXi"),
@@ -260,6 +162,108 @@ export function getDashboardAlerts(
       severity: "warn",
     });
   }
+  return alerts;
+}
+
+export function getDashboardAlerts(
+  gameState: GameStateData,
+  hasMatchToday: boolean,
+  t: DashboardAlertTranslator,
+  { finances, fitness, blockers, unreadMail }: Partial<DashboardAnswers>,
+): DashboardAlert[] {
+  const alerts: DashboardAlert[] = [];
+  const myTeam = gameState.teams.find((team) => team.id === gameState.manager.team_id);
+
+  // When the staff raise their urgent warning is the backend's rule, the one their inbox message
+  // follows; the text says how many players are in a critical state.
+  if (fitness?.warning === "Critical") {
+    alerts.push({
+      id: "exhausted",
+      text: t("dashboard.alerts.exhausted", { count: fitness.critical_count }),
+      tab: "Training",
+      severity: "warn",
+    });
+  }
+
+  if (blockers) {
+    alerts.push(...elevenAlerts(blockers, hasMatchToday, t));
+  }
+
+  if (unreadMail && unreadMail.urgent > 0) {
+    alerts.push({
+      id: "urgent",
+      text: t("dashboard.alerts.urgentUnread", { count: unreadMail.urgent }),
+      tab: "Inbox",
+      severity: "warn",
+    });
+  }
+
+  if (myTeam && finances) {
+    if (finances.currentlyInDebt || finances.runwayStatus === "critical") {
+      alerts.push({
+        id: "finance_crisis",
+        text: t("dashboard.alerts.financeCrisis", {
+          balance: formatVal(myTeam.finance),
+          weeks: finances.cashRunwayWeeks ?? 0,
+        }),
+        tab: "Finances",
+        severity: "warn",
+      });
+    } else if (finances.runwayStatus === "warning") {
+      alerts.push({
+        id: "finance_runway",
+        text: t("dashboard.alerts.financeRunway", {
+          count: finances.cashRunwayWeeks,
+        }),
+        tab: "Finances",
+        severity: "warn",
+      });
+    }
+
+    if (finances.wageBudgetStatus === "warning" || finances.wageBudgetStatus === "critical") {
+      alerts.push({
+        id: "wage_pressure",
+        text: t("dashboard.alerts.wagePressure", {
+          percent: finances.wageBudgetUsagePercent,
+        }),
+        tab: "Finances",
+        severity: "warn",
+      });
+    }
+  }
 
   return alerts;
+}
+
+export function todayMatch(gameState: GameStateData | null, t: TFunction) {
+  const todayMatchFixture = gameState ? getTodayMatchFixture(gameState) : null;
+  const todayMatchCompetitionName =
+    gameState && todayMatchFixture
+      ? getFixtureCompetitionName(gameState, todayMatchFixture, t)
+      : undefined;
+  const hasMatchToday = todayMatchFixture !== null;
+  return { todayMatchFixture, todayMatchCompetitionName, hasMatchToday };
+}
+
+export function dashboardPageAlerts(
+  home: Pick<
+    DashboardTabContentModel,
+    "gameState" | "seasonComplete" | "seasonTransition" | "managerStanding" | "boardExpectation"
+  >,
+  hasMatchToday: boolean,
+  t: DashboardAlertTranslator,
+  answers: DashboardAnswers,
+): DashboardAlert[] {
+  const { gameState, seasonComplete, seasonTransition, managerStanding, boardExpectation } = home;
+  // The board's warning leads: it is the one that can cost the manager the job.
+  const homeShowsBoardCard =
+    gameState.manager.team_id !== null &&
+    !seasonComplete &&
+    seasonTransition === null &&
+    hasBoardCard(boardExpectation, gameState.board_objectives ?? []);
+  const boardAlert = boardWarningAlert(managerStanding, homeShowsBoardCard, t);
+  return [
+    ...(boardAlert ? [boardAlert] : []),
+    ...getDashboardAlerts(gameState, hasMatchToday, t, answers),
+  ];
 }

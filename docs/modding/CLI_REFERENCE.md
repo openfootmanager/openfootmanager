@@ -6,17 +6,20 @@
 
 ## Installation
 
-**Build from source** (requires Rust ≥ 1.75):
+Run these commands from the repository root with the
+[pinned Rust toolchain](../../rust-toolchain.toml). To build a local copy, run
 
 ```bash
-cargo build -p ofm-cli --release
-# Binary: target/release/ofm-cli
+cargo build --locked --manifest-path src-tauri/Cargo.toml -p ofm-cli --release
 ```
 
-**Install to PATH:**
+By default the binary is `src-tauri/target/release/ofm-cli` (`ofm-cli.exe` on Windows).
+Add that directory to your `PATH` or use the full path in the examples.
+
+To install the command directly instead, run
 
 ```bash
-cargo install --path src-tauri/crates/ofm-cli
+cargo install --locked --path src-tauri/crates/ofm-cli
 ```
 
 Or download a pre-built binary from the [Releases](https://github.com/sturdy-robot/openfootmanager/releases) page.
@@ -29,8 +32,11 @@ Or download a pre-built binary from the [Releases](https://github.com/sturdy-rob
 
 Scaffold a new package directory with stub files and a manifest.
 
+Like the World Editor, `new` sets `license` to `CC0-1.0`, `gameMinVersion` to `0.3.0` and `baseYear` to the current calendar year. Change these in `package.json` before distributing the package if needed.
+
 ```bash
 ofm-cli new my-league
+ofm-cli new "東京" --id tokyo
 ofm-cli new my-league --author "Your Name" --version 1.0.0 --type database --dir ./output/my-league
 ```
 
@@ -45,9 +51,12 @@ ofm-cli new my-league --author "Your Name" --version 1.0.0 --type database --dir
 | Flag | Default | Description |
 |------|---------|-------------|
 | `--dir <path>` | `./<name>` | Where to create the package directory |
+| `--id <id>` | Derived from the name | Set the install key without changing the display name. |
 | `--author <string>` | _(empty)_ | Author name, written to manifest |
 | `--version <string>` | `1.0.0` | Semantic version string |
 | `--type <type>` | `database` | Package type: `database`, `patch`, or `assets` |
+
+The generated ID keeps Latin letters (A–Z) and digits. If the name produces no ID or a reserved one such as `con`, use a different name or pass `--id` as in the Tokyo example. The same package ID checks apply to both.
 
 **Creates:**
 
@@ -111,11 +120,14 @@ ofm-cli add player "Luis Figo" --dir my-league --format yaml
 |------|---------|-------------|
 | `--dir <path>` | `.` (current directory) | Package directory |
 | `--append-to <file>` | _(create new file)_ | Append the entry to an existing file in the entity subdirectory instead of creating a new file |
-| `--format <fmt>` | `json` | Output format: `json` or `yaml` |
+| `--format <fmt>` | `json` | Format for new files, either `json` or `yaml` |
 
 **Notes:**
 - Without `--append-to`, a new file is created in the entity's subdirectory named after the slug (e.g. `teams/fc-lisbon.json`)
-- With `--append-to`, the entry is appended to `<entity-dir>/<file>` (the file name is relative to the entity subdirectory)
+- Use a filename such as `--append-to squad.yaml` for a file in the entity's subdirectory. If the file's `schema` is missing or names a different kind, the command leaves the file unchanged.
+- The command keeps the file's JSON or YAML format and key order. It rewrites spacing and drops YAML comments.
+- If the file holds one entity, its fields move into the first entry of `items` and the new entry comes second. The file keeps `schema` at the top. If `items` already exists, the new entry goes at the end.
+- A `names` file keeps its own `pools` at the top. The loader reads those pools after the entries in `items`, so the top-level pool wins if both give names for the same country.
 - `world` is not a valid entity type for `add` — use `new` to create or edit `package.json` directly
 - All fields default to documented placeholder values; edit the file afterward
 
@@ -126,6 +138,40 @@ ofm-cli add player "Luis Figo" --dir my-league --format yaml
 Validate a package directory or a `.ofm` archive. Reports all errors with file location and i18n code.
 
 A **patch** package (`packageType: "patch"`) names clubs that its base database defines, so alone it cannot be told apart from a package with a typo: its club references are not errors, and validation prints a warning that they were not checked. Give it its base to check them as the game does when it starts a career on the stack: `ofm-cli validate my-patch --base my-league` (repeat `--base` for several; each is a directory or a `.ofm`). A club that no package in the stack defines is then reported as `unknownTeam`, the same finding the game gives.
+
+When two leagues share a priority and send clubs to different halves of one division, the patch can list the clubs in either order. If a selector needs the base to identify the halves, use `validate --base` to check the tie. The merged club lists also decide which warnings you see.
+
+The editor and `validate` also warn about blank club names, cities or countries,
+club colours outside `#RRGGBB`, and player overall or player and staff attributes
+outside 1–99. These warnings do not prevent packing. Missing required fields,
+invalid potential and out-of-range reputation remain errors.
+
+The `blockedReturn` warning names a club registered in both a feeder and its domestic target. The package can load. If the final standings would send that club back to any feeder in the group, no club goes up or down between these leagues that season.
+
+The `sharedClub` warning names a club and two leagues that offer it places in different divisions. If it qualifies through both, it takes the higher offer and stays registered in the other league. The editor and CLI both accept the package.
+
+Warnings appear after the result and never change the exit code. For a directory
+package, `be.warning.package.unusedAsset` names each unreferenced file under
+`assets/` in its `asset` parameter. The scan skips package data files
+(`.json`, `.yaml`, `.yml`). If part of the folder cannot be read,
+`be.warning.package.assetScanIncomplete` appears alongside any findings.
+The scan skips `.ofm` archives and merged stacks. If a base cannot be read and
+the merge never runs, the scan still checks the directory you asked to validate.
+
+Club logos, player photos, competition logos and the package logo count as
+references. Rooted paths and paths containing `..` components or backslashes
+do not count. The scan strips the package ID prefix and ignores repeated
+slashes and `.` components. An exact spelling wins. A different case counts
+only if the disk finds the reference and the scan found no exact match.
+For example, if both `assets/logo.png` and `assets/Logo.png` ship and only
+the first is named, the second gets a warning. A link also ships under its
+own name, so using its target alone leaves the link unused.
+
+The game ignores unrecognized fields. They produce warnings and the package still loads, validates and packs. Each warning names the file, the field, how many entries carry it and, for a likely typo, the suggested spelling. A dot separates nested fields. A literal dot in a key appears as `\.`.
+
+The `unknownValue` warning names a club's `playStyle` or `kitPattern`, or a player's `footedness`, whose text is not one the game accepts. The spelling must match exactly, so `"balanced"` and `""` are reported too. The warning gives the value written, the one the game uses instead and every accepted value. A field left out gets no warning. When more than ten entries of a file carry the same value, `unknownValueGroup` gives their number instead of naming each. A `packageType` outside `database`, `patch` and `assets` gets `unknownPackageType`. None of these stops the package from loading or packing.
+
+In a bulk file, `fieldOutsideItems` reports an ignored key beside `items` separately, without counting it as an entry. Move a misplaced field into the entry it belongs to. A names file can still supply top-level `pools` alongside `items`.
 
 ```bash
 ofm-cli validate my-league
@@ -154,13 +200,18 @@ ofm-cli validate my-league.ofm
   package.json           be.error.package.missingId (kind=world)
 ```
 
-See the [Error Codes Reference](#error-codes) below for a full list of error codes.
+See the [Error Codes Reference](#error-codes-reference) below for a full list of error codes.
 
 ---
 
 ### `ofm-cli pack <dir>`
 
 Validate a package directory and, if valid, build a `.ofm` archive.
+By default the archive goes in the current directory. If you run the command
+from the package directory or one of its subdirectories, the archive goes
+beside the package in its parent directory. For example, running
+`ofm-cli pack .` inside `my-league` writes `../my-league.ofm` if the package ID
+is `my-league`. An existing archive at that path is replaced.
 
 ```bash
 ofm-cli pack my-league
@@ -177,11 +228,13 @@ ofm-cli pack my-league --output ~/releases/my-league-1.0.0.ofm
 
 | Flag | Default | Description |
 |------|---------|-------------|
-| `--output <path>` | `<id>.ofm` in current directory | Output file path |
+| `--output <path>` | `<id>.ofm` in the current directory or beside the package as described above | Choose a path outside the package so the archive cannot include itself. |
 
 **Notes:**
 - Runs the package's own checks first; if there are errors the archive is not created and a full error list is printed. It does not check a patch's references to its base database (it prints a note saying so): use `validate --base` for that
-- The default output name reads the `id` field from `package.json`
+- Warnings appear before packing and never block it. An unused file still ships in the archive.
+- The default filename uses the manifest ID. Without a manifest, packing falls back to the directory name or `package.ofm`. The in-game installer requires a manifest.
+- Use an existing output folder outside the source tree.
 - The archive includes all files in the directory (data + assets). Non-data files (`.md`, `.txt`, images) are preserved but not parsed by the loader
 
 ---
@@ -222,7 +275,7 @@ ofm-cli info my-league.ofm
 | `unknownConfederation` | Country references a confederation id that does not exist | `country`, `confederation` |
 | `unknownCountry` | Team or player references a country that does not exist | `entity`, `country` |
 | `unknownTeam` | A player or staff member references a team `id` that does not exist | `entity`, `team` |
-| `unknownRegion` | `defaultActiveRegions` lists a region id that does not exist | `id`, `field` |
+| `unknownRegion` | `defaultFollowedRegions` lists a region id that does not exist | `id`, `field` |
 | `zipSlip` | Archive contains a path traversal attack | _(entry name)_ |
 | `symlinkDetected` | Archive contains a symlink | _(entry name)_ |
 | `tooManyFiles` | Archive exceeds 10,000 files | — |
@@ -249,6 +302,7 @@ ofm-cli info my-league.ofm
 | `invalidSeasonMonth` | `seasonStartMonth` is not in range 1–12 |
 | `invalidSeasonDay` | `seasonStartDay` is not in range 1–31 |
 | `berthRequiresLeague` | Berth rule type requires a league-format competition |
+| `overlappingFeeders` | Leagues sending clubs to the same domestic division must have exactly the same clubs or no club in common. The error names a shared club and both leagues. |
 | `berthRequiresCup` | Berth rule type requires a cup-format competition |
 | `berthInvalidRange` | Berth `from`/`to` values are invalid |
 | `unsupportedVersion` | `formatVersion` is higher than this build supports |

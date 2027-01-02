@@ -284,9 +284,10 @@ pub struct AmbitionContribution {
 /// of that league is scored with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Settlement {
-    /// Played by the match engine: a competition in the career's active scope.
+    /// Played by the match engine, as every club match is.
     MatchEngine,
-    /// Settled by scoreline alone: a dormant competition, outside the active scope.
+    /// Given a score and never played, as until 0.4.0 every match of a league the player did not
+    /// follow was. No match is settled so any more; old saves still record it.
     Scoreline,
 }
 

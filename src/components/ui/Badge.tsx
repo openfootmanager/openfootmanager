@@ -9,7 +9,7 @@ interface BadgeProps {
 
 export function Badge({ children, variant = "neutral", size = "sm", className = "" }: BadgeProps) {
   const variants = {
-    primary: "bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300",
+    primary: "bg-primary-100 text-selected dark:bg-primary-900/40",
     accent: "bg-accent-100 text-accent-700 dark:bg-accent-900/40 dark:text-accent-300",
     success: "bg-positive-tint text-positive",
     danger: "bg-danger-tint text-danger",

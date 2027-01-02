@@ -1,13 +1,27 @@
 import { invoke } from "@tauri-apps/api/core";
 
+import type { CrashNotice } from "../store/generated/CrashNotice";
+
 /** One log file the report would carry. */
 export interface LogFileSummary {
   name: string;
   bytes: number;
 }
 
-/** What the backend knows about this build and this machine. */
+/** A save record that did not read when the save was loaded: where it is, never its text. */
+export interface UnreadableCell {
+  table: string;
+  row_id: string;
+  column: string;
+}
+
+/** What the backend knows about this build and this machine, as the preview shows it. */
 export interface DiagnosticsReport {
+  /**
+   * Names the report this preview shows, which the backend holds: the export and the upload send
+   * that one, so what leaves is what was on screen (#569).
+   */
+  snapshot_id: string;
   app_version: string;
   os: string;
   arch: string;
@@ -19,6 +33,12 @@ export interface DiagnosticsReport {
   log_files: LogFileSummary[];
   /** Size of the save the tick box would attach, when there is one. */
   save_bytes: number | null;
+  /** Save records that did not read on load, by location; `diagnostics.json` lists them. */
+  unreadable_records: UnreadableCell[];
+  /** `diagnostics.json` as the bundle packs it (#569). */
+  diagnostics_bytes: number | null;
+  /** `last-crash.json` as the bundle packs it; null when the last run ended cleanly. */
+  crash_record_bytes: number | null;
   /** `stable`, `nightly`, or `dev` for a local build (#1487). */
   channel: string;
   /** The build's commit, seven characters, when the workflow said. */
@@ -57,11 +77,13 @@ export function suggestedReportFileName(): Promise<string> {
 }
 
 export function exportReportBundle(
+  snapshotId: string,
   outputPath: string,
   reportText: string,
   includeSave: boolean,
 ): Promise<BundleSummary> {
   return invoke<BundleSummary>("export_report_bundle", {
+    snapshotId,
     outputPath,
     reportText,
     includeSave,
@@ -138,6 +160,7 @@ export function reportUploadAvailable(): Promise<boolean> {
 
 /** `consent` is the player's tick, passed through rather than assumed: the backend refuses without it. Rejects with an `UploadFailure`. */
 export function uploadReportBundle(
+  snapshotId: string,
   reportText: string,
   fields: ReportFields,
   includeSave: boolean,
@@ -145,6 +168,7 @@ export function uploadReportBundle(
 ): Promise<UploadReceipt> {
   return invoke<UploadReceipt>("upload_report_bundle", {
     request: {
+      snapshotId,
       reportText,
       fields,
       includeSave,
@@ -159,12 +183,6 @@ export function listSubmittedReports(): Promise<SubmittedReport[]> {
   return invoke<SubmittedReport[]>("list_submitted_reports");
 }
 
-/** That the last session crashed, and when — no message or trace, which carry paths. */
-export interface CrashNotice {
-  occurred_at: string;
-  app_version: string;
-}
-
 export function crashNotice(): Promise<CrashNotice | null> {
   return invoke<CrashNotice | null>("crash_notice");
 }
@@ -173,7 +191,10 @@ export function dismissCrashNotice(): Promise<void> {
   return invoke<void>("dismiss_crash_notice");
 }
 
-/** The dialog is gone: the backend removes the held build, which may contain the player's save. */
-export function discardPreparedReport(): Promise<void> {
-  return invoke<void>("discard_prepared_report");
+/**
+ * The dialog is gone: the backend removes the held build, which may contain the player's save, and
+ * the preview the dialog showed, `snapshotId`, when it had one.
+ */
+export function discardPreparedReport(snapshotId: string | null): Promise<void> {
+  return invoke<void>("discard_prepared_report", { snapshotId });
 }

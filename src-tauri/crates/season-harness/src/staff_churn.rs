@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::staff::{Staff, StaffRole};
 use domain::team::Team;
 use ofm_core::end_of_season::EndOfSeasonSummary;
@@ -69,7 +69,7 @@ impl RoleAges {
 }
 
 /// The age profile of the staff at clubs on `on`, one entry per role in `ROLES` order.
-pub fn age_profile(staff: &[Staff], on: NaiveDate) -> [RoleAges; 4] {
+pub fn age_profile(staff: &[Staff], on: Day) -> [RoleAges; 4] {
     let mut profile: [RoleAges; 4] = std::array::from_fn(|_| RoleAges::default());
     for member in staff.iter().filter(|member| member.team_id.is_some()) {
         let ages = &mut profile[role_index(&member.role)];
@@ -219,10 +219,7 @@ impl SeasonObserver for StaffChurnLog {
             }
         }
         self.seasons.push(finished);
-        self.ages.push(age_profile(
-            &game.staff,
-            game.clock.current_date.date_naive(),
-        ));
+        self.ages.push(age_profile(&game.staff, game.clock.today()));
     }
 }
 
@@ -360,7 +357,7 @@ mod tests {
     ///      sixty or more; a role nobody holds reads zero.
     #[test]
     fn the_age_profile_counts_club_staff_by_role_and_age() {
-        let on = NaiveDate::from_ymd_opt(2030, 6, 30).unwrap();
+        let on = Day::from_ymd(2030, 6, 30).unwrap();
         let born = |year: i32, mut staff: Staff| {
             staff.date_of_birth = format!("{year}-01-01");
             staff

@@ -6,7 +6,7 @@ import type { GameStateData, TeamData } from "../../store/gameStore";
 import { useSettingsStore } from "../../store/settingsStore";
 import type { HallOfFameLegendData, PastChampionData } from "../../store/types";
 import HallOfFameWorldTab from "./HallOfFameWorldTab";
-import { createSeasonContext } from "../../test-utils/factories";
+import { createSeasonContext, defaultTeamTraining } from "../../test-utils/factories";
 
 vi.mock("../../services/retireesService", () => ({
   fetchHallOfFameLegends: vi.fn(),
@@ -80,9 +80,7 @@ function createTeam(overrides: Partial<TeamData> = {}): TeamData {
     season_expenses: 0,
     formation: "4-3-3",
     play_style: "Balanced",
-    training_focus: "General",
-    training_intensity: "Balanced",
-    training_schedule: "Balanced",
+    ...defaultTeamTraining,
     founded_year: 1900,
     colors: { primary: "#000000", secondary: "#ffffff" },
     starting_xi_ids: [],

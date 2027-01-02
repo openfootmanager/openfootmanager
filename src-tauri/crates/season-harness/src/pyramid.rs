@@ -43,7 +43,7 @@ pub struct AgePyramid {
 
 /// The pyramid of `game` on its own date. Retired players are not counted.
 pub fn age_pyramid(game: &Game) -> AgePyramid {
-    let on = game.clock.current_date.date_naive();
+    let on = game.clock.today();
     let ages: Vec<i32> = game
         .players
         .iter()
@@ -100,7 +100,7 @@ impl SeasonObserver for PyramidLog {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position};
     use ofm_core::clock::GameClock;
@@ -140,7 +140,7 @@ mod tests {
 
     /// The world's date is 1 July 2026.
     fn world(players: Vec<Player>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().noon());
         let manager = Manager::new(
             "m".to_string(),
             "M".to_string(),

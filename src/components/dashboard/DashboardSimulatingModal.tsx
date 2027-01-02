@@ -14,13 +14,13 @@ import {
 import { useTranslation } from "react-i18next";
 
 import type { DigestStopReason } from "../../hooks/useDigestAdvance";
-import type { AttentionEventKind, DigestEntry, RecapMatch } from "./advanceRecap";
+import type { AdvanceMatchResult } from "../../store/generated/AdvanceMatchResult";
+import type { AttentionEventKind, DigestEntry } from "./advanceRecap";
 import { getCategoryIcon } from "../inbox/inboxHelpers";
 import { formatDateShort } from "../../lib/dateFormatting";
 import { formatVal } from "../../lib/valueFormatting";
-import { resolveBackendText } from "../../utils/backendI18n";
-import { getBlockerTabLabel } from "../../utils/blockerUtils";
-import { Dialog, FormResultMark, Spinner, formResultOf } from "../ui";
+import { getBlockerTabLabel, getBlockerText } from "../../utils/blockerUtils";
+import { Button, Dialog, FormResultMark, Spinner, formResultOf } from "../ui";
 
 interface DashboardSimulatingModalProps {
   // Digest-mode props (optional — omit for a plain single-advance spinner)
@@ -40,6 +40,8 @@ interface DashboardSimulatingModalProps {
   onContinueAfterBlocker?: () => void;
   /** Resume the advance after an attention-event pause. */
   onResume?: () => void;
+  /** Skip on after a skip that met no match. */
+  onSkipOn?: () => void;
 }
 
 const EVENT_LABEL_KEYS: Record<AttentionEventKind, string> = {
@@ -49,14 +51,18 @@ const EVENT_LABEL_KEYS: Record<AttentionEventKind, string> = {
   transferWindow: "dashboard.digestEventTransferWindow",
 };
 
-function ResultBadge({ result }: { result: RecapMatch["userResult"] }): JSX.Element | null {
+function ResultBadge({
+  result,
+}: {
+  result: AdvanceMatchResult["user_result"];
+}): JSX.Element | null {
   if (!result) return null;
   return (
     <FormResultMark result={formResultOf(result)} className="shrink-0 px-1.5 py-0.5 uppercase" />
   );
 }
 
-function MatchCard({ match, idx }: { match: RecapMatch; idx: number }): JSX.Element {
+function MatchCard({ match, idx }: { match: AdvanceMatchResult; idx: number }): JSX.Element {
   const { t } = useTranslation();
   return (
     <div
@@ -80,7 +86,7 @@ function MatchCard({ match, idx }: { match: RecapMatch; idx: number }): JSX.Elem
         </p>
         <p className="text-[11px] text-gray-500 dark:text-gray-400 truncate">{match.competition}</p>
       </div>
-      {match.involves_user && <ResultBadge result={match.userResult} />}
+      {match.involves_user && <ResultBadge result={match.user_result} />}
     </div>
   );
 }
@@ -111,7 +117,7 @@ function TransferCard({
       </div>
       <div className="min-w-0 flex-1">
         <p
-          className={`text-xs truncate ${involvesUser ? "font-bold text-primary-600 dark:text-primary-400" : "font-medium text-gray-800 dark:text-gray-200"}`}
+          className={`text-xs truncate ${involvesUser ? "font-bold text-selected" : "font-medium text-gray-800 dark:text-gray-200"}`}
         >
           {player}
         </p>
@@ -239,6 +245,32 @@ function DigestDayRow({ entry }: { entry: DigestEntry }): JSX.Element {
   );
 }
 
+function NoMatchStop({
+  days,
+  onSkipOn,
+  onDismiss,
+}: {
+  days: number;
+  onSkipOn?: () => void;
+  onDismiss?: () => void;
+}): JSX.Element {
+  const { t } = useTranslation();
+
+  return (
+    <div className="flex flex-col gap-3 rounded-lg bg-info-tint px-4 py-3">
+      <p className="text-body font-semibold text-fg">{t("dashboard.digestNoMatch", { days })}</p>
+      <div className="flex flex-col gap-2">
+        <Button type="button" size="sm" onClick={onSkipOn}>
+          {t("continueMenu.skipToMatchDay")}
+        </Button>
+        <Button type="button" size="sm" variant="outline" onClick={onDismiss}>
+          {t("dashboard.digestClose")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export default function DashboardSimulatingModal({
   digestEntries,
   isDigestRunning,
@@ -250,6 +282,7 @@ export default function DashboardSimulatingModal({
   onNavigate,
   onContinueAfterBlocker,
   onResume,
+  onSkipOn,
 }: DashboardSimulatingModalProps): JSX.Element {
   const { t } = useTranslation();
   const titleId = useId();
@@ -370,21 +403,23 @@ export default function DashboardSimulatingModal({
               <div className="bg-primary-50 rounded-lg px-4 py-3 dark:bg-primary-900/20">
                 <div className="flex items-center gap-2 mb-2">
                   <Swords className="h-4 w-4 text-primary-600 dark:text-primary-400" />
-                  <span className="text-sm font-semibold text-primary-800 dark:text-primary-300">
+                  <span className="text-sm font-semibold text-fg">
                     {t("dashboard.digestMatchDay")}
                   </span>
                 </div>
-                <p className="text-xs text-primary-700 dark:text-primary-400 mb-3">
-                  {t("dashboard.digestMatchDayDesc")}
-                </p>
+                <p className="text-xs text-fg-muted mb-3">{t("dashboard.digestMatchDayDesc")}</p>
                 <button
                   type="button"
                   onClick={onDismiss}
-                  className="w-full rounded-lg bg-primary-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary-700"
+                  className="w-full rounded-lg bg-primary-700 px-4 py-2.5 text-sm font-semibold text-on-brand hover:bg-primary-800"
                 >
                   {t("dashboard.digestReturnHome")}
                 </button>
               </div>
+            )}
+
+            {stopReason.kind === "no_match" && (
+              <NoMatchStop days={stopReason.days} onSkipOn={onSkipOn} onDismiss={onDismiss} />
             )}
 
             {stopReason.kind === "event" && (
@@ -452,7 +487,7 @@ export default function DashboardSimulatingModal({
                         className="w-full rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-left hover:bg-amber-500/10 transition-colors"
                       >
                         <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
-                          {resolveBackendText(blocker.text_key, blocker.text, blocker.text_params)}
+                          {getBlockerText(blocker)}
                         </p>
                         <p className="mt-0.5 text-[10px] font-heading uppercase tracking-widest text-amber-600/70 dark:text-amber-400/70">
                           {t("notifications.goTo")} {getBlockerTabLabel(t, blocker.tab)} →

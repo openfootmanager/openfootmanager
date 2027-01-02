@@ -95,12 +95,16 @@ export function useReportSubmission(inputs: SubmissionInputs, outcome: Submissio
     setFailureDetail(null);
   };
 
+  // The report the preview showed, held by the backend: the only one that may leave.
+  const snapshotId = inputs.diagnostics?.snapshot_id ?? null;
+
   const upload = async () => {
-    if (!inputs.consent) return;
+    if (!inputs.consent || snapshotId === null) return;
     setWorking("upload");
     clearFailure();
     try {
       const sent = await uploadReportBundle(
+        snapshotId,
         inputs.reportText(),
         {
           what_happened: inputs.draft.whatHappened,
@@ -134,6 +138,7 @@ export function useReportSubmission(inputs: SubmissionInputs, outcome: Submissio
   };
 
   const exportAndOpenForm = async () => {
+    if (snapshotId === null) return;
     setWorking("export");
     clearFailure();
     try {
@@ -144,7 +149,14 @@ export function useReportSubmission(inputs: SubmissionInputs, outcome: Submissio
       // The dialog returns null when the player backs out; that is not a failure.
       if (typeof chosen !== "string") return;
 
-      setSummary(await exportReportBundle(chosen, inputs.reportText(), inputs.includeSaveInBundle));
+      setSummary(
+        await exportReportBundle(
+          snapshotId,
+          chosen,
+          inputs.reportText(),
+          inputs.includeSaveInBundle,
+        ),
+      );
       // Two outcomes, reported separately on purpose: once the bundle exists the player has a
       // file, and telling them only that something failed sends them round again to write a
       // second copy. If the form cannot be opened, the file is still theirs.
