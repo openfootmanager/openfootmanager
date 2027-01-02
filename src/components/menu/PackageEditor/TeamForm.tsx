@@ -9,14 +9,14 @@ import { useAssetPicker } from "./useAssetPicker";
 import { CountryCombobox } from "../../ui/CountryCombobox";
 import { Spinner } from "../../ui/Spinner";
 import JerseyIcon from "../../ui/JerseyIcon";
-import { PLAY_STYLES, makeRange, normalizePlayStyle, parseRangeBound } from "./helpers";
+import { PLAY_STYLES, choicesIncludingWritten, makeRange, parseRangeBound } from "./helpers";
 import {
   REPUTATION_MAX,
   deriveTransferBudget,
   formatCompactAmount,
   reputationBandKey,
 } from "./teamRanges.helpers";
-import type { TeamDef } from "./types";
+import type { KitPattern, TeamDef } from "./types";
 import { TeamPreviewCard } from "./TeamPreviewCard";
 
 interface TeamFormProps {
@@ -49,6 +49,7 @@ export function TeamForm({
 }: TeamFormProps) {
   const { t, i18n } = useTranslation();
   const colorId = useId();
+  const writtenPattern = editingTeam.kitPattern ?? "Solid";
   const suggestion = useIdSuggestion(editingTeamIndex === null, editingTeam, (id) =>
     updateField("id", id),
   );
@@ -205,7 +206,7 @@ export function TeamForm({
           />
           <LabeledSelect
             label={t("worldEditor.teamPlayStyle")}
-            value={normalizePlayStyle(editingTeam.playStyle)}
+            value={editingTeam.playStyle}
             options={PLAY_STYLES}
             optionLabels={Object.fromEntries(
               PLAY_STYLES.map((style) => [style, t(`common.playStyles.${style}`)]),
@@ -293,8 +294,8 @@ export function TeamForm({
           <div className="flex flex-col gap-1.5">
             <label className={labelClass}>{t("worldEditor.teamKitPattern")}</label>
             <div className="flex gap-2 flex-wrap">
-              {KIT_PATTERNS.map((pattern) => {
-                const isSelected = (editingTeam.kitPattern ?? "Solid") === pattern;
+              {choicesIncludingWritten(KIT_PATTERNS, writtenPattern).map((pattern) => {
+                const isSelected = writtenPattern === pattern;
                 return (
                   <button
                     key={pattern}
@@ -311,11 +312,11 @@ export function TeamForm({
                     <JerseyIcon
                       primaryColor={editingTeam.colors.primary || "#cc0000"}
                       secondaryColor={editingTeam.colors.secondary || "#ffffff"}
-                      pattern={pattern}
+                      pattern={pattern as KitPattern}
                       size="sm"
                     />
                     <span className="text-[9px] font-heading font-bold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-                      {pattern === "HalfAndHalf" ? "½+½" : pattern}
+                      {pattern === "HalfAndHalf" ? "½+½" : pattern || '""'}
                     </span>
                   </button>
                 );

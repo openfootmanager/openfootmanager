@@ -13,7 +13,6 @@ import {
   emptyPlayer,
   emptyStaff,
   emptyTeam,
-  normalizePlayStyle,
 } from "../components/menu/PackageEditor/helpers";
 import { useUndoRedo } from "../hooks/useUndoRedo";
 import { useEntityEditor } from "../hooks/useEntityEditor";
@@ -231,19 +230,12 @@ export default function WorldEditor() {
   }
 
   function loadProjectState(data: PackageProjectData) {
-    // Coerce play styles the engine no longer knows (packages authored when
-    // the editor still offered "Pressing"), so the value the user sees is the
-    // value that gets saved.
-    const loadedTeams = data.teams.map((team) => ({
-      ...team,
-      playStyle: normalizePlayStyle(team.playStyle),
-    }));
     const loadedStaff = data.staff ?? [];
     const loadedNames = data.names ?? emptyNamesDefinition();
     setMeta(data.meta);
     setConfederations(data.confederations);
     setCountries(data.countries);
-    setTeams(loadedTeams);
+    setTeams(data.teams);
     setPlayers(data.players);
     setStaff(loadedStaff);
     setNames(loadedNames);
@@ -256,7 +248,7 @@ export default function WorldEditor() {
       meta: data.meta,
       confederations: data.confederations,
       countries: data.countries,
-      teams: loadedTeams,
+      teams: data.teams,
       players: data.players,
       staff: loadedStaff,
       names: loadedNames,

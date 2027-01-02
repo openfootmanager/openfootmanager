@@ -4,7 +4,7 @@ import { LOCALE_FILES, localeValue } from "../../../i18n/i18nTestHelpers";
 import {
   PLAY_STYLES,
   buildParticipantSpec,
-  normalizePlayStyle,
+  choicesIncludingWritten,
   emptyCompetition,
   emptyConfederation,
   emptyCountry,
@@ -500,19 +500,14 @@ describe("PLAY_STYLES", () => {
       }
     }
   });
+});
 
-  it("normalizes a legacy play style that is no longer offered", () => {
-    // Packages authored before "Pressing" was removed still carry it. Binding
-    // an unlisted value to the select leaves it blank and saves the invalid
-    // value straight back, so it has to be coerced on the way in.
-    expect(normalizePlayStyle("Pressing")).toBe("Balanced");
-    expect(normalizePlayStyle("")).toBe("Balanced");
-    expect(normalizePlayStyle("nonsense")).toBe("Balanced");
-  });
+/** Given a picker's choices, when the package holds one of them, then only the choices are offered. */
+it("offers only the picker's own choices for a value it has", () => {
+  expect(choicesIncludingWritten(PLAY_STYLES, "Counter")).toEqual(PLAY_STYLES);
+});
 
-  it("leaves a supported play style untouched", () => {
-    for (const style of PLAY_STYLES) {
-      expect(normalizePlayStyle(style)).toBe(style);
-    }
-  });
+/** Given a picker's choices, when the package holds another text, then that text is offered last. */
+it("offers the author's own text beside the picker's choices", () => {
+  expect(choicesIncludingWritten(PLAY_STYLES, "Pressing")).toEqual([...PLAY_STYLES, "Pressing"]);
 });

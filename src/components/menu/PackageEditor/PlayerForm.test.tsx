@@ -502,3 +502,21 @@ describe("PlayerForm career history", () => {
     expect(given).toHaveLength(1);
   });
 });
+
+/** Given a player whose foot the game does not know, when editing them, then the field shows the
+ * author's own text rather than the first foot of the list. */
+it("shows a foot the game does not know as it is written", () => {
+  renderForm({ footedness: "Ambidextrous" });
+  expect(screen.getByRole("combobox", { name: "worldEditor.playerFoot" })).toHaveTextContent(
+    /^Ambidextrous$/,
+  );
+});
+
+/** Given a player whose foot is written as an empty text, when editing them, then the field shows
+ * the empty text rather than the first foot of the list. */
+it("shows an empty foot as empty quotes", () => {
+  renderForm({ footedness: "" });
+  expect(screen.getByRole("combobox", { name: "worldEditor.playerFoot" })).toHaveTextContent(
+    /^""$/,
+  );
+});
