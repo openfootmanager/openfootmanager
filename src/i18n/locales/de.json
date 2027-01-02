@@ -3171,6 +3171,7 @@
         "archiveTooLarge": "Das Paket überschreitet die maximal zulässige Größe.",
         "tooManyFiles": "Das Paket enthält zu viele Dateien.",
         "versionTooOld": "Dieses Paket erfordert eine neuere Version des Spiels.",
+        "unreadableGameVersion": "„{{value}}“ ist als Mindestversion des Spiels nicht lesbar. Gib drei Zahlen an, zum Beispiel 0.3.0.",
         "noDatabasePackage": "Mindestens ein Datenbankpaket muss aktiv sein, um eine Karriere zu starten.",
         "projectAlreadyExists": "Ein Projekt mit dieser ID existiert bereits.",
         "outputInsideSource": "Die Ausgabedatei kann nicht im Quellverzeichnis gespeichert werden.",

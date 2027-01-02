@@ -1,24 +1,28 @@
 //! The game version a package asks for, read the same way by the installer and by validation (#595).
 
-/// A package this game does not meet, or whose `gameMinVersion` cannot be read.
-pub const VERSION_TOO_OLD: &str = "be.error.package.versionTooOld";
+use super::package::PackageError;
 
-/// The version a `gameMinVersion` asks for, or `None` when it is empty and any version will do.
+pub(super) const UNREADABLE_GAME_VERSION: &str = "be.error.package.unreadableGameVersion";
+
+/// The version a `gameMinVersion` asks for, or `None` when it is empty and any version will do. The
+/// error names what was written and no file.
 pub fn required_game_version(
     game_min_version: &str,
-) -> Result<Option<semver::Version>, semver::Error> {
+) -> Result<Option<semver::Version>, PackageError> {
     if game_min_version.is_empty() {
         return Ok(None);
     }
-    semver::Version::parse(game_min_version).map(Some)
+    semver::Version::parse(game_min_version)
+        .map(Some)
+        .map_err(|_| PackageError::new(UNREADABLE_GAME_VERSION, "").with("value", game_min_version))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::generator::{
-        PackageError, WorldMetaDef, WorldPackage, is_manifest_metadata_error, merge_world_packages,
-        validate_package,
+        WorldMetaDef, WorldPackage, is_manifest_metadata_error, load_world_package_as_world,
+        merge_world_packages, validate_package,
     };
 
     fn package_asking_for(game_min_version: &str) -> WorldPackage {
@@ -42,17 +46,17 @@ mod tests {
 
     /// Given manifests whose `gameMinVersion` is a word, two numbers only, or a space
     /// When each package is validated
-    /// Then it gets the installer's refusal, with the field and what was written.
+    /// Then it is refused in the manifest's file, with what was written.
     #[test]
     fn a_game_version_that_cannot_be_read_is_an_error() {
         for written in ["three", "0.3", " "] {
             let errors = validate_package(&package_asking_for(written));
 
-            assert_eq!(codes(&errors), [VERSION_TOO_OLD], "{written:?}");
-            let params = [("field", "gameMinVersion"), ("value", written)];
+            assert_eq!(codes(&errors), [UNREADABLE_GAME_VERSION], "{written:?}");
+            assert_eq!(errors[0].file, "package.json");
             assert_eq!(
                 errors[0].params,
-                params.map(|(key, value)| (key.to_string(), value.to_string()))
+                [("value".to_string(), written.to_string())]
             );
         }
     }
@@ -79,5 +83,29 @@ mod tests {
 
         let (_, errors) = merge_world_packages(vec![package_asking_for("three")]);
         assert!(errors.is_empty(), "{errors:?}");
+    }
+
+    /// Given package directories whose `gameMinVersion` cannot be read, one with a license and one
+    ///       without
+    /// When each is read as the world of a career
+    /// Then the version stops neither, and the missing license is the only problem reported.
+    #[test]
+    fn an_unreadable_game_version_does_not_stop_a_career_from_a_directory() {
+        let found = |license: &str| {
+            let dir =
+                std::env::temp_dir().join(format!("ofm-game-version-{}", uuid::Uuid::new_v4()));
+            std::fs::create_dir_all(&dir).expect("temporary package");
+            let manifest = serde_json::json!({
+                "schema": "world", "id": "package-a", "name": "Package A", "version": "1.0.0",
+                "license": license, "gameMinVersion": "0.3"
+            });
+            std::fs::write(dir.join("package.json"), manifest.to_string()).expect("package file");
+            let (_, errors) = load_world_package_as_world(&dir);
+            std::fs::remove_dir_all(&dir).expect("clean up temporary package");
+            errors
+        };
+
+        assert_eq!(codes(&found("CC0-1.0")), [""; 0]);
+        assert_eq!(codes(&found("")), ["be.error.package.missingMetadata"]);
     }
 }

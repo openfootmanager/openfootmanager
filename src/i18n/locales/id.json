@@ -3206,6 +3206,7 @@
         "archiveTooLarge": "Paket melebihi ukuran maksimum yang diizinkan.",
         "tooManyFiles": "Paket mengandung terlalu banyak berkas.",
         "versionTooOld": "Paket ini membutuhkan versi permainan yang lebih baru.",
+        "unreadableGameVersion": "\"{{value}}\" tidak dapat dibaca sebagai versi minimum permainan. Tulis tiga angka, misalnya 0.3.0.",
         "noDatabasePackage": "Setidaknya satu paket basis data harus aktif untuk memulai karier.",
         "projectAlreadyExists": "Proyek dengan ID ini sudah ada.",
         "outputInsideSource": "Berkas keluaran tidak dapat disimpan di dalam direktori sumber.",

@@ -3171,6 +3171,7 @@
         "archiveTooLarge": "Le paquet dépasse la taille maximale autorisée.",
         "tooManyFiles": "Le paquet contient trop de fichiers.",
         "versionTooOld": "Ce paquet nécessite une version plus récente du jeu.",
+        "unreadableGameVersion": "« {{value}} » n’est pas lisible comme version minimale du jeu. Écrivez trois nombres, par exemple 0.3.0.",
         "noDatabasePackage": "Au moins un paquet de base de données doit être actif pour démarrer une carrière.",
         "projectAlreadyExists": "Un projet avec cet identifiant existe déjà.",
         "outputInsideSource": "Le fichier de sortie ne peut pas être enregistré dans le répertoire source.",

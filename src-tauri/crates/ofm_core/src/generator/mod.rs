@@ -24,7 +24,7 @@ pub use clubs::WorldGenConfig;
 pub use competition_def::*;
 pub use definitions::*;
 pub use file_format::{load_definition_file, parse_definition_str};
-pub use game_version::{VERSION_TOO_OLD, required_game_version};
+pub use game_version::required_game_version;
 pub use generation::ability::ReputationScale;
 pub use listed_values::{
     coaching_specialization_names, competition_format_names, competition_scope_names,

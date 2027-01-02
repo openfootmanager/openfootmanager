@@ -240,8 +240,8 @@ fn package_info_from_path(
     })
 }
 
-/// Refuse a package that requires a newer game than this one. A version that does not parse is
-/// treated as incompatible rather than skipped; an empty one means any version.
+/// Refuse a package that requires a newer game than this one, or whose requirement cannot be read.
+/// An empty one means any version.
 ///
 /// A nightly meets a plain release requirement as the release it was built from: its app version
 /// `0.3.0-nightly.412` exists so the updater ranks runs (#583), and semver puts it below `0.3.0`,
@@ -251,9 +251,8 @@ fn check_game_min_version(
     game_min_version: &str,
     game_version: &semver::Version,
 ) -> Result<(), String> {
-    let too_old = || ofm_core::generator::VERSION_TOO_OLD.to_string();
-    let Some(required) =
-        ofm_core::generator::required_game_version(game_min_version).map_err(|_| too_old())?
+    let Some(required) = ofm_core::generator::required_game_version(game_min_version)
+        .map_err(|error| super::game::first_package_error_message(&[error]))?
     else {
         return Ok(());
     };
@@ -265,7 +264,7 @@ fn check_game_min_version(
     if compared >= required {
         Ok(())
     } else {
-        Err(too_old())
+        Err("be.error.package.versionTooOld".to_string())
     }
 }
 
@@ -1172,11 +1171,21 @@ mod tests {
         )
         .expect("the editor opens the package");
 
-        assert_eq!(refusal, "be.error.package.versionTooOld");
-        let cli: Vec<_> = cli.errors.iter().map(|error| &error.code).collect();
-        assert_eq!(cli, [&refusal]);
-        let editor: Vec<_> = editor.issues.iter().map(|issue| &issue.code).collect();
-        assert_eq!(editor, [&refusal]);
+        assert_eq!(
+            refusal,
+            "be.error.package.unreadableGameVersion?value=three"
+        );
+        assert_eq!(
+            crate::commands::game::first_package_error_message(&cli.errors),
+            refusal
+        );
+        assert_eq!(cli.errors.len(), 1);
+        let editor: Vec<_> = editor
+            .issues
+            .iter()
+            .map(|issue| format!("{}?value={}", issue.code, issue.params["value"]))
+            .collect();
+        assert_eq!(editor, [refusal]);
     }
 
     /// Given a selected archive already at its install path, when reinstalled,
@@ -1638,9 +1647,8 @@ mod tests {
     }
 
     /// Given a stable release
-    /// When the package requires the same release, an older one, a newer one, nothing, or a
-    ///      version that does not parse
-    /// Then it installs, installs, is refused, installs, and is refused.
+    /// When the package requires the same release, an older one, a newer one, or nothing
+    /// Then only the newer one is refused.
     #[test]
     fn a_stable_release_installs_packages_up_to_its_own_version() {
         let stable = game("0.3.0");
@@ -1650,7 +1658,6 @@ mod tests {
         assert_eq!(check_game_min_version("0.2.0", &stable), Ok(()));
         assert_eq!(check_game_min_version("0.4.0", &stable), too_old);
         assert_eq!(check_game_min_version("", &stable), Ok(()));
-        assert_eq!(check_game_min_version("three", &stable), too_old);
     }
 }
 

@@ -3206,6 +3206,7 @@
         "archiveTooLarge": "Paket, izin verilen maksimum boyutu aşıyor.",
         "tooManyFiles": "Paket çok fazla dosya içeriyor.",
         "versionTooOld": "Bu paket, oyunun daha yeni bir sürümünü gerektiriyor.",
+        "unreadableGameVersion": "\"{{value}}\" en düşük oyun sürümü olarak okunamıyor. Üç sayı yazın, örneğin 0.3.0.",
         "noDatabasePackage": "Kariyere başlamak için en az bir veritabanı paketi etkin olmalıdır.",
         "projectAlreadyExists": "Bu ID'ye sahip bir proje zaten var.",
         "outputInsideSource": "Çıktı dosyası kaynak dizinin içine kaydedilemez.",

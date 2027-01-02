@@ -3206,6 +3206,7 @@
         "archiveTooLarge": "Balíček překračuje maximální povolenou velikost.",
         "tooManyFiles": "Balíček obsahuje příliš mnoho souborů.",
         "versionTooOld": "Tento balíček vyžaduje novější verzi hry.",
+        "unreadableGameVersion": "„{{value}}“ nelze přečíst jako minimální verzi hry. Zadejte tři čísla, například 0.3.0.",
         "noDatabasePackage": "Pro spuštění kariéry musí být aktivní alespoň jeden databázový balíček.",
         "projectAlreadyExists": "Projekt s tímto ID již existuje.",
         "outputInsideSource": "Výstupní soubor nelze uložit do zdrojového adresáře.",

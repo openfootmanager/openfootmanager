@@ -3206,6 +3206,7 @@
         "archiveTooLarge": "The package exceeds the maximum allowed size.",
         "tooManyFiles": "The package contains too many files.",
         "versionTooOld": "This package requires a newer version of the game.",
+        "unreadableGameVersion": "\"{{value}}\" cannot be read as a minimum game version. Write three numbers, such as 0.3.0.",
         "noDatabasePackage": "At least one database package must be active to start a career.",
         "projectAlreadyExists": "A project with this ID already exists.",
         "outputInsideSource": "The output file cannot be saved inside the source directory.",

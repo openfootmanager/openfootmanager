@@ -3171,6 +3171,7 @@
         "archiveTooLarge": "O pacote excede o tamanho máximo permitido.",
         "tooManyFiles": "O pacote contém demasiados ficheiros.",
         "versionTooOld": "Este pacote requer uma versão mais recente do jogo.",
+        "unreadableGameVersion": "«{{value}}» não pode ser lido como versão mínima do jogo. Escreve três números, por exemplo 0.3.0.",
         "noDatabasePackage": "Pelo menos um pacote de base de dados tem de estar ativo para iniciar uma carreira.",
         "projectAlreadyExists": "Já existe um projeto com este identificador.",
         "outputInsideSource": "O ficheiro de saída não pode ser guardado dentro do diretório de origem.",

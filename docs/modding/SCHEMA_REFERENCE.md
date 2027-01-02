@@ -79,7 +79,7 @@ The World Editor and `ofm-cli new` write `CC0-1.0` for `license`, `0.3.0` for `g
 | `author` | string | no | `""` | Author name or username. |
 | `license` | string | yes | — | [SPDX license identifier](https://spdx.org/licenses/). Examples: `"CC-BY-4.0"`, `"CC0-1.0"`, `"MIT"`. |
 | `packageType` | string | no | `"database"` | One of: `"database"`, `"patch"`, `"assets"`. Omitting it is fine — it resolves to `"database"`. Only an explicitly empty value (`""`) is rejected. Text outside the list gets an [`unknownPackageType` warning](CLI_REFERENCE.md#ofm-cli-validate-path). |
-| `gameMinVersion` | string | no | `""` | Minimum OFM version required, with all three numbers. Example: `"0.3.0"`; `"0.3"` cannot be read. Empty = no requirement. Validation and the installer both refuse one they cannot read, with `versionTooOld`. |
+| `gameMinVersion` | string | no | `""` | Minimum OFM version required, with all three numbers. Example: `"0.3.0"`; `"0.3"` cannot be read. Empty = no requirement. Validation and the installer both refuse one they cannot read, with `unreadableGameVersion`. A career can still start from a package folder or an installed package that has one. |
 | `formatVersion` | unsigned integer | no | `0` | Package format. New projects use the current value shown below. Older values still load. A newer value fails validation with `unsupportedFormatVersion`. |
 | `baseYear` | integer or null | no | `null` | The year the package is about. A new career opens in the year the player picks. When none is picked, the world is built for this year. A year before `1900` is built as `1900`, and one after `2999` as `2999`. Example: `2026`. |
 | `defaultFollowedRegions` | array of strings | no | `[]` | Region ids to tick when the player chooses a club. |
