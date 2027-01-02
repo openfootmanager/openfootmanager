@@ -63,8 +63,8 @@ fn write_world(game: &Game, write: &mut dyn FnMut(&'static str, String)) {
         news,
         competitions,
         national_teams,
-        active_region_ids,
-        active_competition_ids,
+        followed_region_ids,
+        followed_competition_ids,
         league,
         scouting_assignments,
         youth_scouting_assignments,
@@ -98,6 +98,7 @@ fn write_world(game: &Game, write: &mut dyn FnMut(&'static str, String)) {
         cash_journal_dirty_ids,
         squad_floor_top_ups,
         board,
+        world_year,
     } = game;
     let mut ids = Ids::of(game);
 
@@ -117,8 +118,8 @@ fn write_world(game: &Game, write: &mut dyn FnMut(&'static str, String)) {
     whole!(
         clock,
         manager_id,
-        active_region_ids,
-        active_competition_ids,
+        followed_region_ids,
+        followed_competition_ids,
         season_context,
         days_since_last_job_offer,
         available_staff_market_last_activity_date,
@@ -135,6 +136,7 @@ fn write_world(game: &Game, write: &mut dyn FnMut(&'static str, String)) {
         manager,
         board,
         world_history,
+        world_year,
     );
     write_day_start(day_start, write);
     listed!(managers, competitions, league, national_teams);
@@ -654,14 +656,14 @@ impl StatsLog {
 
 impl SeasonObserver for StatsLog {
     fn on_stats_captured(&mut self, stats: &StatsState) {
-        let mut players: Vec<_> = stats.player_matches.iter().collect();
-        players.sort_unstable_by(|a, b| a.player_id.cmp(&b.player_id));
+        let mut players: Vec<_> = stats.player_matches().collect();
+        players.sort_unstable_by_key(|record| record.player_id);
         self.captures += 1;
         self.lines.push("capture".to_string());
         for record in players {
             self.lines.push(format!("  player_match {record:?}"));
         }
-        for record in &stats.team_matches {
+        for record in stats.team_matches() {
             self.lines.push(format!("  team_match {record:?}"));
         }
     }
@@ -763,6 +765,13 @@ mod tests {
         assert_sees(|game| game.last_season_rollover_journal_len = Some(0));
     }
 
+    /// Given a world, when a season end is recorded in it, then a replay can tell which season end
+    /// its figures count from.
+    #[test]
+    fn it_sees_the_worlds_year() {
+        assert_sees(|game| game.world_year.last_rollover_on = Some("2027-05-25".to_string()));
+    }
+
     #[test]
     fn it_sees_a_players_squad_role() {
         assert_sees(|game| game.players[0].squad_role = domain::player::SquadRole::Youth);
@@ -787,7 +796,7 @@ mod tests {
             source: domain::contract_ledger::ContractSource::Renewal,
         };
         change(&mut record);
-        let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = game.clock.today().to_iso();
         let entry = domain::player::PlayerMovementEntry {
             contract: Some(record),
             ..domain::player::PlayerMovementEntry::new(
@@ -1050,10 +1059,7 @@ mod tests {
     fn logged(captures: &[Vec<domain::stats::PlayerMatchStatsRecord>]) -> String {
         let mut log = super::StatsLog::default();
         for records in captures {
-            log.on_stats_captured(&StatsState {
-                player_matches: records.clone(),
-                team_matches: vec![],
-            });
+            log.on_stats_captured(&StatsState::from_records(records.clone(), vec![]));
         }
         log.fingerprint()
     }
@@ -1106,10 +1112,7 @@ mod tests {
 
     fn logged_teams(teams: Vec<domain::stats::TeamMatchStatsRecord>) -> String {
         let mut log = super::StatsLog::default();
-        log.on_stats_captured(&StatsState {
-            player_matches: vec![],
-            team_matches: teams,
-        });
+        log.on_stats_captured(&StatsState::from_records(vec![], teams));
         log.fingerprint()
     }
 
@@ -1507,10 +1510,10 @@ mod tests {
         let game = built();
         let run = |goals: u8| {
             let mut trail = super::Trail::new(super::Cadence::Weekly);
-            trail.on_stats_captured(&StatsState {
-                player_matches: vec![player_record("a", goals)],
-                team_matches: vec![],
-            });
+            trail.on_stats_captured(&StatsState::from_records(
+                vec![player_record("a", goals)],
+                vec![],
+            ));
             trail.on_day_end(&game, 1, 3);
             trail.on_day_end(&game, 1, 7);
             trail.text()

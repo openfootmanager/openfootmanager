@@ -1,7 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getBoardExpectation } from "./boardService";
+import {
+  getBoardExpectation,
+  getCareerStartBoardPreview,
+  getJobBoardPreview,
+} from "./boardService";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mockedInvoke = vi.mocked(invoke);
@@ -32,5 +36,20 @@ describe("boardService", () => {
     mockedInvoke.mockRejectedValueOnce("be.error.noActiveGameSession");
 
     await expect(getBoardExpectation()).rejects.toBe("be.error.noActiveGameSession");
+  });
+
+  /**
+   * Given a club whose board would set no target
+   * When its preview is asked for, for a job there and for a career that begins there
+   * Then each has its own command, called for that club, and its null comes back as it is
+   */
+  it.each([
+    [getJobBoardPreview, "get_job_board_preview"],
+    [getCareerStartBoardPreview, "get_career_start_board_preview"],
+  ])("asks what a club's board would ask of the user (%#)", async (ask, command) => {
+    mockedInvoke.mockResolvedValueOnce(null);
+
+    await expect(ask("team-2")).resolves.toBeNull();
+    expect(mockedInvoke).toHaveBeenCalledWith(command, { teamId: "team-2" });
   });
 });

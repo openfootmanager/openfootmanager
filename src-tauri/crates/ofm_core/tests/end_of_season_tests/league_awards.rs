@@ -1,7 +1,8 @@
 use super::*;
-
+use domain::league::UnplayedReason;
 use domain::player::{PlayerMovementEntry, PlayerMovementKind};
 use domain::world_history::HistoricalSeasonAwardsRecord;
+use ofm_core::season_awards::compute_division_season_awards;
 
 /// A striker of `team_id` with these goals in `competition_id` over 20 rated matches.
 fn scorer(id: &str, team_id: &str, competition_id: &str, goals: u32, rating: f32) -> Player {
@@ -49,6 +50,170 @@ fn a_league_the_user_is_not_in_records_its_own_winners() {
     let second = recorded(&game, "eng-2", 1);
     assert_eq!(top_scorer(second), ("p3", 30.0));
     assert_eq!(second.player_of_year.as_ref().unwrap().player_id, "p3");
+}
+
+/// Given a league with one match of its season settled by scoreline, and another played in full
+/// When the season rolls over
+/// Then the first keeps its manager award and has no player award, and the second has its scorer.
+#[test]
+fn a_league_with_a_match_settled_by_scoreline_has_no_player_awards() {
+    let mut game = make_two_division_game("team1");
+    game.sync_user_manager_record();
+    game.players.push(scorer("p3", "team3", "eng-2", 30, 8.0));
+    let result = game.competitions[0].fixtures[0].result.as_mut().unwrap();
+    result.report = None;
+
+    process_end_of_season(&mut game);
+
+    let first = recorded(&game, "eng-1", 1);
+    assert!(first.manager_of_season.is_some());
+    assert_eq!(
+        [
+            &first.golden_boot,
+            &first.assist_king,
+            &first.player_of_year,
+            &first.clean_sheet_king,
+            &first.most_appearances,
+            &first.young_player,
+        ],
+        [&None; 6]
+    );
+    assert_eq!(top_scorer(recorded(&game, "eng-2", 1)), ("p3", 30.0));
+}
+
+/// Given the user's league over, with one match of its season settled by scoreline
+/// When the season rolls over
+/// Then the season-end screen has the record's winners: a manager and no player. No news article
+///      names a top scorer.
+#[test]
+fn the_season_end_screen_names_no_player_the_record_does_not() {
+    let mut game = make_two_division_game("team1");
+    game.sync_user_manager_record();
+    let result = game.competitions[0].fixtures[0].result.as_mut().unwrap();
+    result.report = None;
+
+    let summary = process_end_of_season(&mut game);
+
+    let record = recorded(&game, "eng-1", 1);
+    assert!(record.manager_of_season.is_some());
+    assert_eq!(
+        &summary.season_awards.winners(1, Some("eng-1".into())),
+        record
+    );
+    assert_eq!(summary.golden_boot_player, "");
+    assert!(
+        !game
+            .news
+            .iter()
+            .any(|article| article.id.starts_with("season_awards_"))
+    );
+}
+
+/// The user's league over, its first match given a score for `reason` and not played, and the season
+/// rolled over: the top scorer on record, and the one the season-end screen names.
+fn top_scorers_with_a_match_unplayed(reason: UnplayedReason) -> (Option<String>, String) {
+    let mut game = make_two_division_game("team1");
+    let result = game.competitions[0].fixtures[0].result.as_mut().unwrap();
+    result.report = None;
+    result.unplayed = Some(reason);
+
+    let summary = process_end_of_season(&mut game);
+
+    let on_record = recorded(&game, "eng-1", 1).golden_boot.as_ref();
+    (
+        on_record.map(|winner| winner.player_name.clone()),
+        summary.golden_boot_player,
+    )
+}
+
+/// Given the user's league over, with one match missed on its day and settled on a load
+/// When the season rolls over
+/// Then its top scorer is on record, and the season-end screen names the same one.
+#[test]
+fn a_match_missed_on_its_day_costs_the_users_league_no_award() {
+    let (on_record, on_screen) = top_scorers_with_a_match_unplayed(UnplayedReason::MissedDay);
+
+    assert!(!on_screen.is_empty());
+    assert_eq!(on_record, Some(on_screen));
+}
+
+/// The user's league over, both its matches unplayed for `reason`, the second on `matchday`, and the
+/// season rolled over: the top scorer on record, and the one the season-end screen names.
+fn top_scorers_with_two_matches_unplayed(
+    reason: UnplayedReason,
+    matchday: u32,
+) -> (Option<String>, String) {
+    let mut game = make_two_division_game("team1");
+    game.competitions[0].fixtures[1].matchday = matchday;
+    for fixture in &mut game.competitions[0].fixtures {
+        let result = fixture.result.as_mut().unwrap();
+        result.report = None;
+        result.unplayed = Some(reason);
+    }
+
+    let summary = process_end_of_season(&mut game);
+
+    let on_record = recorded(&game, "eng-1", 1).golden_boot.as_ref();
+    (
+        on_record.map(|winner| winner.player_name.clone()),
+        summary.golden_boot_player,
+    )
+}
+
+/// Given the user's league over, with two matches of one matchday missed
+/// When the season rolls over
+/// Then its top scorer is on record, and the season-end screen names the same one.
+#[test]
+fn a_missed_matchday_costs_the_users_league_no_award() {
+    let (on_record, on_screen) =
+        top_scorers_with_two_matches_unplayed(UnplayedReason::MissedDay, 1);
+
+    assert!(!on_screen.is_empty());
+    assert_eq!(on_record, Some(on_screen));
+}
+
+/// Given the user's league over, with matches of two matchdays missed
+/// When the season rolls over
+/// Then no top scorer is on record or on the season-end screen.
+#[test]
+fn matches_missed_on_two_matchdays_leave_the_users_league_without_a_top_scorer() {
+    let top_scorers = top_scorers_with_two_matches_unplayed(UnplayedReason::MissedDay, 2);
+
+    assert_eq!(top_scorers, (None, String::new()));
+}
+
+/// Given the user's league over, with matches of two matchdays a side could not be fielded for
+/// When the season rolls over
+/// Then its top scorer is on record, and the season-end screen names the same one: only matches
+///      missed on their day are limited.
+#[test]
+fn sides_that_could_not_be_fielded_on_two_matchdays_cost_the_users_league_no_award() {
+    let (on_record, on_screen) =
+        top_scorers_with_two_matches_unplayed(UnplayedReason::NoSideToField, 2);
+
+    assert!(!on_screen.is_empty());
+    assert_eq!(on_record, Some(on_screen));
+}
+
+/// Given the user's league over, with one match a side could not be fielded for
+/// When the season rolls over
+/// Then its top scorer is on record, and the season-end screen names the same one.
+#[test]
+fn a_match_a_side_could_not_be_fielded_for_costs_the_users_league_no_award() {
+    let (on_record, on_screen) = top_scorers_with_a_match_unplayed(UnplayedReason::NoSideToField);
+
+    assert!(!on_screen.is_empty());
+    assert_eq!(on_record, Some(on_screen));
+}
+
+/// Given the user's league over, with a match given a score because it fell before the career
+/// When the season rolls over
+/// Then no top scorer is on record or on the season-end screen.
+#[test]
+fn a_match_from_before_the_career_leaves_the_users_league_without_a_top_scorer() {
+    let top_scorers = top_scorers_with_a_match_unplayed(UnplayedReason::BeforeTheCareer);
+
+    assert_eq!(top_scorers, (None, String::new()));
 }
 
 /// Given a player with 4 league goals and 26 in all, the rest scored in a cup, and a rival with 9
@@ -163,7 +328,7 @@ pub(super) fn spring() -> Game {
 }
 
 pub(super) fn advance_in_may(game: &mut Game, year: i32) {
-    game.clock.current_date = Utc.with_ymd_and_hms(year, 5, 20, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(year, 5, 20).unwrap().noon();
     play_out(game, "eng-1");
     play_out(game, "eng-2");
     advance_to_next_season(game).unwrap();
@@ -177,7 +342,11 @@ pub(super) fn play_out(game: &mut Game, competition_id: &str) {
         .unwrap();
     for fixture in &mut league.fixtures {
         fixture.status = FixtureStatus::Completed;
-        fixture.result.get_or_insert_with(MatchResult::default);
+        // A report, as a match that was played has: a result without one costs the league its awards.
+        fixture.result.get_or_insert_with(|| MatchResult {
+            report: Some(Default::default()),
+            ..MatchResult::default()
+        });
     }
 }
 
@@ -246,6 +415,247 @@ fn a_top_scorer_retired_before_his_league_ends_still_wins() {
     assert_eq!(winner.team_id, "bra-a");
     assert_eq!(winner.team_name, club_name(&game, "bra-a"));
     assert_eq!(record.player_of_year.as_ref().unwrap().player_id, "veteran");
+}
+
+/// Has his season in `competition_id` say which club he last played for in it, as a match counted
+/// for it does.
+fn last_played_for(player: &mut Player, competition_id: &str, club: &str) {
+    let league_stats = player.league_stats_by_competition.get_mut(competition_id);
+    league_stats.expect("his league season").last_club_id = Some(club.into());
+}
+
+/// A scorer who played for bra-a, passed through bra-b without playing there, then was released.
+fn scorer_released_after_intermediate_club(id: &str) -> Player {
+    let mut player = scorer(id, "bra-a", "bra-1", 30, 7.0);
+    last_played_for(&mut player, "bra-1", "bra-a");
+    player
+        .record_movement(PlayerMovementEntry {
+            from_team_id: Some("bra-a".into()),
+            to_team_id: Some("bra-b".into()),
+            ..PlayerMovementEntry::new("2026-04-01", PlayerMovementKind::PermanentTransfer)
+        })
+        .unwrap();
+    player.team_id = Some("bra-b".into());
+    player
+        .record_movement(PlayerMovementEntry {
+            from_team_id: Some("bra-b".into()),
+            ..PlayerMovementEntry::new("2026-05-01", PlayerMovementKind::Released)
+        })
+        .unwrap();
+    player.team_id = None;
+    player
+}
+
+fn sign_abroad(player: &mut Player) {
+    player
+        .record_movement(PlayerMovementEntry {
+            to_team_id: Some("team1".into()),
+            ..PlayerMovementEntry::new("2026-05-02", PlayerMovementKind::FreeAgentSigning)
+        })
+        .unwrap();
+    player.team_id = Some("team1".into());
+}
+
+/// Given an active leading scorer released with no current club,
+/// when the division finishes and its awards are recorded,
+/// then he is still a free agent on the Golden Boot record.
+#[test]
+fn an_active_released_top_scorer_is_recorded_as_a_free_agent() {
+    let mut game = game_with_a_league_still_being_played();
+    let mut released = scorer_released_after_intermediate_club("released-active");
+    released.date_of_birth = "2005-01-01".into();
+    game.players.push(released);
+    play_out(&mut game, "bra-1");
+    process_end_of_season(&mut game);
+
+    let winner = recorded(&game, "bra-1", 1).golden_boot.as_ref().unwrap();
+    assert_eq!(
+        (winner.player_id.as_str(), winner.value),
+        ("released-active", 30.0)
+    );
+    assert_eq!(
+        (winner.team_id.as_str(), winner.team_name.as_str()),
+        ("", "")
+    );
+    assert!(
+        game.players
+            .iter()
+            .any(|player| player.id == "released-active")
+    );
+}
+
+/// Given a leading scorer who moved abroad after never playing for the intermediate club,
+/// when the user's season resets and his former division finishes later,
+/// then the retained league record still credits the club he played for.
+#[test]
+fn a_scorers_former_club_survives_a_rollover_while_his_division_is_still_playing() {
+    let mut game = game_with_a_league_still_being_played();
+    let mut moved = scorer_released_after_intermediate_club("moved-active");
+    moved.date_of_birth = "2005-01-01".into();
+    sign_abroad(&mut moved);
+    game.players.push(moved);
+    process_end_of_season(&mut game);
+    let player = game
+        .players
+        .iter()
+        .find(|player| player.id == "moved-active")
+        .unwrap();
+    assert_eq!(player.stats.appearances, 0);
+    assert!(player.season_stints.closed.is_empty());
+    play_out(&mut game, "bra-1");
+    process_end_of_season(&mut game);
+
+    let winner = recorded(&game, "bra-1", 1).golden_boot.as_ref().unwrap();
+    assert_eq!(
+        (winner.player_id.as_str(), winner.value),
+        ("moved-active", 30.0)
+    );
+    assert_eq!(winner.team_id, "bra-a");
+    assert_eq!(winner.team_name, club_name(&game, "bra-a"));
+}
+
+/// Given a leading scorer who retired after moving abroad through an intermediate club,
+/// when his former division finishes after retirement,
+/// then his archived award credits the club where he played.
+#[test]
+fn a_retired_scorer_who_never_played_for_the_intermediate_club_keeps_his_playing_club() {
+    let mut game = game_with_a_league_still_being_played();
+    let mut moved = scorer_released_after_intermediate_club("moved-retired");
+    moved.date_of_birth = "1980-01-01".into();
+    sign_abroad(&mut moved);
+    game.players.push(moved);
+    process_end_of_season(&mut game);
+    assert_retired(&game, "moved-retired");
+    play_out(&mut game, "bra-1");
+    process_end_of_season(&mut game);
+
+    let winner = recorded(&game, "bra-1", 1).golden_boot.as_ref().unwrap();
+    assert_eq!(
+        (winner.player_id.as_str(), winner.value),
+        ("moved-retired", 30.0)
+    );
+    assert_eq!(winner.team_id, "bra-a");
+    assert_eq!(winner.team_name, club_name(&game, "bra-a"));
+}
+
+/// Given a released leading scorer who never played for the intermediate club,
+/// when he retires without another contract and the division finishes,
+/// then his archived award credits the club where he played.
+#[test]
+fn a_released_retired_scorer_is_not_credited_to_the_intermediate_club() {
+    let mut game = game_with_a_league_still_being_played();
+    let mut released = scorer_released_after_intermediate_club("released-retired");
+    released.date_of_birth = "1980-01-01".into();
+    game.players.push(released);
+    process_end_of_season(&mut game);
+    assert_retired(&game, "released-retired");
+    play_out(&mut game, "bra-1");
+    process_end_of_season(&mut game);
+
+    let winner = recorded(&game, "bra-1", 1).golden_boot.as_ref().unwrap();
+    assert_eq!(
+        (winner.player_id.as_str(), winner.value),
+        ("released-retired", 30.0)
+    );
+    assert_eq!(winner.team_id, "bra-a");
+    assert_eq!(winner.team_name, club_name(&game, "bra-a"));
+}
+
+/// Given a veteran who moved abroad before retiring midway through his former league's season,
+/// when that league finishes after he has retired,
+/// then its recorded top scorer names the club where he played in that league.
+#[test]
+fn a_retired_scorer_who_moved_abroad_is_credited_to_his_former_club() {
+    let mut game = game_with_a_league_still_being_played();
+    let mut moved = veteran("moved", "team1", "bra-1", 30);
+    moved
+        .record_movement(PlayerMovementEntry {
+            from_team_id: Some("bra-a".into()),
+            to_team_id: Some("team1".into()),
+            ..PlayerMovementEntry::new("2026-04-01", PlayerMovementKind::PermanentTransfer)
+        })
+        .unwrap();
+    game.players.push(moved);
+
+    process_end_of_season(&mut game);
+    assert_retired(&game, "moved");
+    play_out(&mut game, "bra-1");
+    process_end_of_season(&mut game);
+
+    let winner = recorded(&game, "bra-1", 1).golden_boot.as_ref().unwrap();
+    assert_eq!(winner.player_id, "moved");
+    assert_eq!(winner.value, 30.0);
+    assert_eq!(winner.team_id, "bra-a");
+    assert_eq!(winner.team_name, club_name(&game, "bra-a"));
+}
+
+/// The top scorer of a league still being played, who was at bra-a when the user's season ended, and
+/// then left for a club abroad through bra-b, where he did not play. `arrived` is the day he came to
+/// bra-a, when it was during that season.
+fn top_scorer_gone_abroad_since_the_rollover(arrived: Option<&str>) -> Game {
+    let mut game = game_with_a_league_still_being_played();
+    let mut star = scorer("star", "bra-a", "bra-1", 30, 7.0);
+    last_played_for(&mut star, "bra-1", "bra-a");
+    star.season_stints.since = arrived.map(str::to_string);
+    game.players.push(star);
+    process_end_of_season(&mut game);
+
+    let star = game.players.iter_mut().find(|p| p.id == "star").unwrap();
+    for (day, from, to) in [
+        ("2026-06-01", "bra-a", "bra-b"),
+        ("2026-06-02", "bra-b", "team1"),
+    ] {
+        star.record_movement(PlayerMovementEntry {
+            from_team_id: Some(from.into()),
+            to_team_id: Some(to.into()),
+            ..PlayerMovementEntry::new(day, PlayerMovementKind::PermanentTransfer)
+        })
+        .unwrap();
+        star.team_id = Some(to.into());
+    }
+    game
+}
+
+/// Given a top scorer whose figures the user's season end has closed, in a career row without a day
+/// When he goes abroad through a club of his league he never plays for, and the league then finishes
+/// Then his award names the club he played for in it.
+#[test]
+fn a_scorer_who_leaves_after_the_rollover_is_credited_to_the_club_he_played_for() {
+    let mut game = top_scorer_gone_abroad_since_the_rollover(None);
+
+    play_out(&mut game, "bra-1");
+    process_end_of_season(&mut game);
+
+    let winner = recorded(&game, "bra-1", 1).golden_boot.as_ref().unwrap();
+    assert_eq!((winner.player_id.as_str(), winner.value), ("star", 30.0));
+    assert_eq!(winner.team_id, "bra-a");
+    assert_eq!(winner.team_name, club_name(&game, "bra-a"));
+}
+
+/// Given a top scorer who came to his club during the season and has gone abroad since the rollover
+/// When the manager takes a job in a league that is on another season number
+/// Then the league's awards still name the club he played for, as they did before.
+#[test]
+fn the_managers_next_job_does_not_change_the_club_a_scorer_is_credited_to() {
+    let mut game = top_scorer_gone_abroad_since_the_rollover(Some("2026-01-10"));
+    let season_of = |id: &str| {
+        let mut leagues = game.competitions.iter();
+        leagues.find(|league| league.id == id).unwrap().season
+    };
+    assert_ne!(season_of("eng-1"), season_of("bra-1"));
+
+    for job in ["team1", "bra-b"] {
+        game.manager.team_id = Some(job.into());
+        let mut leagues = game.competitions.iter();
+        let league = leagues.find(|league| league.id == "bra-1").unwrap();
+        let awards = compute_division_season_awards(&game, league);
+        let winner = &awards.golden_boot[0];
+        assert_eq!(
+            (winner.player_id.as_str(), winner.team_id.as_str()),
+            ("star", "bra-a"),
+            "with the manager at {job}"
+        );
+    }
 }
 
 fn club_name(game: &Game, id: &str) -> String {
@@ -349,17 +759,22 @@ fn a_retiree_is_kept_only_until_his_league_is_recorded() {
     assert!(game.world_history.departed_contenders.is_empty());
 }
 
-/// The top scorer of a league that finishes after the user's rollover, its scorers level on 20
-/// goals and in the roster in this order, behind a player who retires without having played in it.
-/// The veteran retires at that rollover.
-fn top_of_a_tie(roster: [&str; 2]) -> String {
+/// The record of a league that finishes after the user's rollover, its scorers level on 20 goals and
+/// 20 appearances and in the roster in this order, behind a player who retires without having played
+/// in it. The veteran has `assists` and retires at that rollover.
+fn record_of_a_tie(roster: [&str; 2], assists: u32) -> HistoricalSeasonAwardsRecord {
     let mut game = game_with_a_league_still_being_played();
     let mut idle = released_scorer("idle", 0);
     idle.league_stats_by_competition.clear();
     game.players.insert(0, idle);
     for (index, id) in roster.into_iter().enumerate() {
         let player = match id {
-            "veteran" => released_scorer(id, 20),
+            "veteran" => {
+                let mut veteran = released_scorer(id, 20);
+                let in_the_league = veteran.league_stats_by_competition.get_mut("bra-1");
+                in_the_league.expect("his stats").assists = assists;
+                veteran
+            }
             _ => scorer(id, "bra-b", "bra-1", 20, 7.0),
         };
         game.players.insert(index + 1, player);
@@ -371,23 +786,50 @@ fn top_of_a_tie(roster: [&str; 2]) -> String {
     play_out(&mut game, "bra-1");
     process_end_of_season(&mut game);
 
-    top_scorer(recorded(&game, "bra-1", 1)).0.to_string()
+    recorded(&game, "bra-1", 1).clone()
 }
 
-/// Given a veteran level with another scorer and ahead of him in the roster, which settles a tie
+fn most_appearances(record: &HistoricalSeasonAwardsRecord) -> &str {
+    let winner = record.most_appearances.as_ref();
+    &winner.expect("a player with the most").player_id
+}
+
+/// Given a veteran level with another on appearances and ahead of him in the roster, which settles
+///       that tie
 /// When he retires before their league ends
 /// Then he still wins it.
 #[test]
 fn retiring_does_not_cost_a_player_a_tie_he_was_winning() {
-    assert_eq!(top_of_a_tie(["veteran", "rival"]), "veteran");
+    let record = record_of_a_tie(["veteran", "rival"], 0);
+
+    assert_eq!(most_appearances(&record), "veteran");
 }
 
-/// Given a veteran level with another scorer and behind him in the roster, which settles a tie
+/// Given a veteran level with another on appearances and behind him in the roster, which settles
+///       that tie
 /// When he retires before their league ends
 /// Then the other still wins it.
 #[test]
 fn retiring_does_not_win_a_player_a_tie_he_was_losing() {
-    assert_eq!(top_of_a_tie(["rival", "veteran"]), "rival");
+    let record = record_of_a_tie(["rival", "veteran"], 0);
+
+    assert_eq!(most_appearances(&record), "rival");
+}
+
+/// Given a veteran level on goals with a rival whose name sorts first, and the two in the roster in
+///       either order
+/// When he retires before their league ends, with an assist more or with none
+/// Then the assist makes him its top scorer, and without one the rival is: neither his leaving nor
+///      the roster has a say
+#[test]
+fn a_retiree_level_on_goals_is_ranked_by_his_assists() {
+    for roster in [["veteran", "rival"], ["rival", "veteran"]] {
+        let with_an_assist = record_of_a_tie(roster, 1);
+        let with_none = record_of_a_tie(roster, 0);
+
+        assert_eq!(top_scorer(&with_an_assist), ("veteran", 20.0));
+        assert_eq!(top_scorer(&with_none), ("rival", 20.0));
+    }
 }
 
 /// Given a veteran released by his club while its league is still being played, its top scorer
@@ -419,10 +861,10 @@ fn a_retiree_of_a_league_that_never_finishes_is_kept_for_a_year() {
     game.players.push(released_scorer("waiting", 30));
     process_end_of_season(&mut game);
     let left_on = game.world_history.departed_contenders[0].left_on.clone();
-    let left_on = chrono::NaiveDate::parse_from_str(&left_on, "%Y-%m-%d").unwrap();
+    let left_on = Day::parse_lenient(&left_on).unwrap();
     let mut kept_after = |days: i64| {
-        let days_so_far = game.clock.current_date.date_naive() - left_on;
-        game.clock.current_date += chrono::Duration::days(days) - days_so_far;
+        let days_so_far = game.clock.today().days_since(left_on);
+        game.clock.advance_days(days - days_so_far);
         process_end_of_season(&mut game);
         game.world_history.departed_contenders.len()
     };

@@ -4,7 +4,10 @@
 //! Every test needs a built `--features mcp` binary and a display. Reproduce one with
 //! `OFM_E2E_SEED=<seed> xvfb-run cargo test -p mcp-e2e --test smoke <scenario> -- --ignored --nocapture`.
 
-use mcp_e2e::career::{self, begin, fixtures, game_state, today};
+use domain::contract_ledger::ContractSource;
+use domain::date::Day;
+use domain::player::{PlayerMovementEntry, PlayerMovementKind};
+use mcp_e2e::career::{self, begin, fixtures, game_state, today, Career};
 use mcp_e2e::results::time::SkipToMatchDay;
 use mcp_e2e::{assert_refusal_changes_nothing, App, AppConfig, CallError, Mode, Snapshot};
 use serde_json::{json, Value};
@@ -62,13 +65,10 @@ const DAYS_TO_THE_FIRST_MATCH: usize = 60;
 /// Today's date as `YYYY-MM-DD` when my club has a match to play today, else `None`.
 fn match_day_today(app: &App) -> Option<String> {
     let summary = app.client().info_game_summary().unwrap();
-    let today = chrono::NaiveDate::parse_from_str(&summary.date, "%d %B %Y")
-        .unwrap()
-        .to_string();
-    summary
-        .next_match
-        .is_some_and(|next| next.date == today)
-        .then_some(today)
+    let match_day = summary.next_match?.date;
+    // The summary spells its date out ("15 August 2026"), a match is dated `YYYY-MM-DD`.
+    let is_today = Day::parse_strict(&match_day).unwrap().to_english_padded() == summary.date;
+    is_today.then_some(match_day)
 }
 
 /// Advances a day the way an agent does: it asks, and when a warning stops it, it reads what stands
@@ -89,11 +89,9 @@ fn advance_a_day(app: &App) -> Vec<String> {
     }
 }
 
-/// Goes to my club's next match day and returns its date, with the warnings it went past. The skip
-/// does not go past a warning, so where one stops it the agent walks on a day at a time, never past
-/// a match of its own.
-fn go_to_match_day(app: &App) -> (String, Vec<String>) {
-    let mut passed = Vec::new();
+/// Goes to my club's next match day and returns its date. The skip does not go past a warning, so
+/// where one stops it the agent walks on a day at a time, never past a match of its own.
+fn go_to_match_day(app: &App) -> String {
     for _ in 0..DAYS_TO_THE_FIRST_MATCH {
         let outcome = app.client().time_skip_to_match_day().unwrap();
         let today = match_day_today(app);
@@ -103,14 +101,12 @@ fn go_to_match_day(app: &App) -> (String, Vec<String>) {
                 | SkipToMatchDay::Skipped { .. }
                 | SkipToMatchDay::Blocked { .. },
                 Some(today),
-            ) => return (today, passed),
+            ) => return today,
             (SkipToMatchDay::Blocked { .. }, None) => {
-                let warnings = advance_a_day(app);
                 assert!(
-                    !warnings.is_empty(),
+                    !advance_a_day(app).is_empty(),
                     "a warning stopped the skip, and time_advance went past it unasked"
                 );
-                passed.extend(warnings);
             }
             (outcome, today) => panic!("no match day reached: {outcome:?}, match today: {today:?}"),
         }
@@ -118,16 +114,21 @@ fn go_to_match_day(app: &App) -> (String, Vec<String>) {
     panic!("no match day within {DAYS_TO_THE_FIRST_MATCH} days");
 }
 
-/// The delegated matchday scenario in the world `seed` makes, up to the first match day past any
-/// warning on the way. Returns the warnings gone past, that day's included.
-fn assert_a_delegated_matchday_plays_everything(seed: u64) -> Vec<String> {
+/// The delegated matchday scenario in the world `seed` makes.
+fn assert_a_delegated_matchday_plays_everything(seed: u64) {
     let app = App::launch(&AppConfig::default()).unwrap();
     let career = begin(&app, seed, "seasonStart", "ENG").unwrap();
-    let (match_day, mut passed) = go_to_match_day(&app);
+    assert_the_first_matchday_plays_everything(&app, &career);
+}
 
-    passed.extend(advance_a_day(&app));
+/// The delegated matchday scenario in a career just opened, up to the first match day past any
+/// warning on the way. Returns the warnings that stopped the match day itself.
+fn assert_the_first_matchday_plays_everything(app: &App, career: &Career) -> Vec<String> {
+    let match_day = go_to_match_day(app);
 
-    let game = game_state(&app).unwrap();
+    let warnings = advance_a_day(app);
+
+    let game = game_state(app).unwrap();
     let all = fixtures(&game);
     let mine_completed = all
         .iter()
@@ -148,13 +149,13 @@ fn assert_a_delegated_matchday_plays_everything(seed: u64) -> Vec<String> {
         stranded.is_empty(),
         "still Scheduled on or before {match_day}: {stranded:?}"
     );
-    let next_day = chrono::NaiveDate::parse_from_str(&match_day, "%Y-%m-%d")
+    let next_day = Day::parse_strict(&match_day)
         .unwrap()
-        .succ_opt()
+        .next_day()
         .unwrap()
-        .to_string();
+        .to_iso();
     assert_eq!(today(&game), next_day, "the date should move one day");
-    passed
+    warnings
 }
 
 /// Given the first match day of the night's world
@@ -179,31 +180,90 @@ fn a_delegated_matchday_plays_everything_in_world_7() {
     assert_a_delegated_matchday_plays_everything(7);
 }
 
-/// Given worlds where a key player's contract runs out before the first match day
-/// When `time_advance` is called
-/// Then it is refused on that warning, and once asked to continue the day plays as in any other.
-///
-/// A change to world generation can take the warning out of these worlds. Then this fails and
-/// needs other seeds: without a warning it would no longer test the way past one.
-macro_rules! delegated_matchday_past_a_contract_warning {
-    ($($test:ident => $seed:literal),+ $(,)?) => {$(
-        #[test]
-        #[ignore = "needs a built MCP binary and a display; run via --ignored by the nightly"]
-        fn $test() {
-            let passed = assert_a_delegated_matchday_plays_everything($seed);
-            assert!(
-                passed.iter().any(|id| id == "key_contract_risk"),
-                "no contract warning in world {}: {passed:?}",
-                $seed
-            );
-        }
-    )+};
+/// Ends every contract at my club ten months after the career opens, in the save, and loads it again.
+/// A generated world warns of a contract only by luck, and each change to generation moves that luck.
+fn run_my_clubs_contracts_out(app: &App, career: &Career) {
+    app.client().game_save().unwrap();
+    app.client().game_exit().unwrap();
+
+    let mut saves = db::save_manager::SaveManager::init(&app.saves_dir().unwrap()).unwrap();
+    let mut game = saves.load_game(&career.save_id).unwrap();
+    let today = game.clock.today();
+    let my_players = game
+        .players
+        .iter_mut()
+        .filter(|player| player.team_id.as_deref() == Some(career.club_id.as_str()));
+    for player in my_players {
+        let mut terms = player.current_contract().expect("a contract").clone();
+        terms.end = Some(today.add_days(300).to_iso());
+        terms.source = ContractSource::Renewal;
+        player
+            .record_movement(PlayerMovementEntry {
+                contract: Some(terms),
+                ..PlayerMovementEntry::new(today.to_iso(), PlayerMovementKind::Renewal)
+            })
+            .unwrap();
+    }
+    saves.save_game(&game, &career.save_id).unwrap();
+
+    app.client().game_load_save(&career.save_id).unwrap();
 }
 
-delegated_matchday_past_a_contract_warning!(
-    a_delegated_matchday_plays_everything_in_world_358 => 358,
-    a_delegated_matchday_plays_everything_in_world_363 => 363,
-);
+/// Given a club whose key players' contracts run out within the year
+/// When `time_advance` is called on the first match day
+/// Then it is refused on that warning, and once asked to continue the day plays as in any other.
+#[test]
+#[ignore = "needs a built MCP binary and a display; run via --ignored by the nightly"]
+fn a_delegated_matchday_plays_everything_past_a_contract_warning() {
+    let app = App::launch(&AppConfig::default()).unwrap();
+    let career = begin(&app, career::seed(), "seasonStart", "ENG").unwrap();
+    run_my_clubs_contracts_out(&app, &career);
+
+    let warnings = assert_the_first_matchday_plays_everything(&app, &career);
+
+    assert!(
+        warnings.iter().any(|id| id == "key_contract_risk"),
+        "no contract warning on the match day: {warnings:?}"
+    );
+}
+
+/// Given the night after the first match day, with the ids `info_game_state` has for a match between
+/// two other clubs that was played, and for one still to play
+/// When `info_match_report` is called with each match's ids
+/// Then the played match's report, which `info_game_state` leaves out, is the one the game holds,
+/// and the other match has none.
+#[test]
+#[ignore = "needs a built MCP binary and a display; run via --ignored by the nightly"]
+fn a_match_report_is_read_by_the_ids_of_the_game_state() {
+    let app = App::launch(&AppConfig::default()).unwrap();
+    let career = begin(&app, career::seed(), "seasonStart", "ENG").unwrap();
+    go_to_match_day(&app);
+    advance_a_day(&app);
+
+    let sent = fixtures(&app.client().info_game_state().unwrap().game);
+    let of_other_clubs = |status: &str| {
+        sent.iter()
+            .find(|(_, f)| !is_mine(f, &career.club_id) && f["status"] == status)
+            .unwrap_or_else(|| panic!("no {status} match between two other clubs"))
+    };
+    let report_of = |(competition, fixture): &(String, Value)| {
+        let fixture_id = fixture["id"].as_str().unwrap();
+        let reply = app.client().info_match_report(competition, fixture_id);
+        reply.unwrap().report
+    };
+
+    let played = of_other_clubs("Completed");
+    assert_eq!(played.1["result"]["report"], Value::Null);
+    let held = fixtures(&game_state(&app).unwrap())
+        .into_iter()
+        .find(|(competition, f)| *competition == played.0 && f["id"] == played.1["id"])
+        .map(|(_, fixture)| fixture["result"]["report"].clone())
+        .unwrap();
+    assert!(held.is_object(), "the game holds no report of {played:?}");
+    assert_eq!(report_of(played), held);
+
+    assert_eq!(report_of(of_other_clubs("Scheduled")), Value::Null);
+}
 
 /// Given a new career
 /// When `time_check_blockers` is called
@@ -423,10 +483,47 @@ fn competition_app() -> App {
             format!("random,{club_id}"),
             "--mcp-seed".to_string(),
             career::seed().to_string(),
+            "--mcp-history-depth-years".to_string(),
+            "0".to_string(),
         ],
         ..AppConfig::default()
     })
     .unwrap()
+}
+
+/// Given two careers in the competition app's saves folder,
+/// when the agent asks to delete the other career by id,
+/// then the tool is absent, the call fails and both saves stay intact.
+#[test]
+#[ignore = "needs a built MCP binary and a display; run via --ignored by the nightly"]
+fn a_competition_agent_cannot_delete_another_career() {
+    let app = competition_app();
+    let directory = app.saves_dir().unwrap();
+    let mut saves = db::save_manager::SaveManager::init(&directory).unwrap();
+    let active = saves.list_saves()[0].id.clone();
+    let game = saves.load_game(&active).unwrap();
+    let other = saves.create_save(&game, "Other career").unwrap();
+    assert_ne!(active, other);
+    // A full save refreshes the app's index after another writer added the second career.
+    assert_eq!(app.client().game_save().unwrap().save_id, active);
+    let visible = app.client().game_list_saves().unwrap().saves;
+    assert!(visible.iter().any(|entry| entry.id == active));
+    assert!(visible.iter().any(|entry| entry.id == other));
+    let before = Snapshot::take(&app).unwrap();
+
+    let listed = app.client().list_tools().unwrap();
+    let outcome = app.client().game_delete_save(&other);
+
+    assert!(listed.iter().all(|tool| tool["name"] != "game_delete_save"));
+    assert!(
+        matches!(&outcome, Err(CallError::Transport(detail)) if detail.contains("tools/call")),
+        "{outcome:?}"
+    );
+    assert_eq!(Snapshot::take(&app).unwrap(), before);
+    let fresh = db::save_manager::SaveManager::init(&directory).unwrap();
+    for id in [active, other] {
+        assert!(fresh.save_db_path(&id).unwrap().is_file());
+    }
 }
 
 /// Given competition mode
@@ -467,12 +564,14 @@ macro_rules! hidden_in_competition_mode {
 
 hidden_in_competition_mode!(
     competition_omits_and_rejects_game_new => "game_new",
+    competition_omits_and_rejects_game_preview_team => "game_preview_team",
     competition_omits_and_rejects_game_select_team => "game_select_team",
     competition_omits_and_rejects_game_export_world => "game_export_world",
     competition_omits_and_rejects_game_exit => "game_exit",
     competition_omits_and_rejects_game_load_save => "game_load_save",
     competition_omits_and_rejects_info_game_state => "info_game_state",
     competition_omits_and_rejects_dev_full_game_state => "dev_full_game_state",
+    competition_omits_and_rejects_info_match_report => "info_match_report",
 );
 
 /// Given a live game carrying a career token (session identity) and a save that has none

@@ -340,6 +340,7 @@ const PAGES: Page[] = [
           teams={teams}
           wage="1000"
           onWageChange={vi.fn()}
+          expectedWage={null}
           contractLength="2"
           onContractLengthChange={vi.fn()}
           projection={null}

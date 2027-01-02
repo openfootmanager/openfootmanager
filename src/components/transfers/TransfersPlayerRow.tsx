@@ -5,7 +5,7 @@ import type { MouseEventHandler } from "react";
 import type { GamePlayerData, LoanOfferData, TransferOfferData } from "../../store/gameStore";
 import { Badge, CountryFlag, PlayerAvatar } from "../ui";
 import ContextMenu from "../ContextMenu";
-import { getTeamName, calcAge, formatVal, formatWeeklyWage } from "../../lib/helpers";
+import { formatMarketValue, formatWeeklyWage, getTeamName, shownAge } from "../../lib/helpers";
 import { type VisibleFigures, visibleRatingText, visibleWageText } from "../../lib/playerKnowledge";
 import { countryName } from "../../lib/countries";
 import {
@@ -101,7 +101,7 @@ export function TransferDealButton({ state, player }: TransferDealButtonProps) {
         if (view === "offers") openDealHistory(player);
         else openDealEntry(player);
       }}
-      className="focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page motion-reduce:transition-none flex items-center gap-1 px-3 py-1.5 bg-primary-500/10 hover:bg-primary-500/20 text-primary-700 dark:text-primary-400 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-colors"
+      className="focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page motion-reduce:transition-none flex items-center gap-1 px-3 py-1.5 bg-primary-500/10 hover:bg-primary-500/20 text-selected hover:text-fg rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-colors"
     >
       {view === "offers" ? <History className="w-3 h-3" /> : getDealEntryIcon(player, "w-3 h-3")}
       {view === "offers" ? t("transfers.viewOfferHistory") : getDealEntryLabel(player)}
@@ -135,7 +135,7 @@ export function PlayerRowDetails({
         <div className="flex items-center gap-3">
           <PlayerAvatar player={player} />
           <div className="min-w-0">
-            <span className="block truncate font-semibold text-sm text-gray-800 dark:text-gray-200 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition-colors">
+            <span className="block truncate font-semibold text-sm text-gray-800 dark:text-gray-200 group-hover:text-selected transition-colors">
               {player.full_name}
             </span>
             <div className="text-xs text-gray-500 dark:text-gray-300 mt-0.5 flex items-center gap-1">
@@ -158,7 +158,7 @@ export function PlayerRowDetails({
               e.stopPropagation();
               onSelectTeam(player.team_id!);
             }}
-            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-600 dark:focus-visible:ring-primary-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-navy-800 motion-reduce:transition-none text-sm text-gray-600 dark:text-gray-400 hover:text-primary-500 hover:underline transition-colors"
+            className="focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-600 dark:focus-visible:ring-primary-400 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-navy-800 motion-reduce:transition-none text-sm text-fg-muted hover:text-selected hover:underline transition-colors"
           >
             {getTeamName(gameState.teams, player.team_id, t)}
           </button>
@@ -166,8 +166,8 @@ export function PlayerRowDetails({
           <span className="text-sm text-gray-600 dark:text-gray-400">{t("common.freeAgent")}</span>
         )}
       </td>
-      <td className="py-2.5 px-4 text-sm text-gray-600 dark:text-gray-400 font-medium tabular-nums">
-        {formatVal(player.market_value)}
+      <td className="py-2.5 px-4 text-sm text-gray-600 dark:text-gray-400 font-medium tabular-nums whitespace-nowrap">
+        {formatMarketValue(player.market_value, player.market_value_to)}
       </td>
       <td className="py-2.5 px-4 text-sm text-gray-600 dark:text-gray-400 tabular-nums">
         {visibleWageText(figures.wage, (weekly) => formatWeeklyWage(weekly, "compact"), t)}
@@ -246,7 +246,7 @@ export function transferPlayerRowModel(
     visibleOf,
   } = state;
 
-  const age = calcAge(player.date_of_birth);
+  const age = shownAge(player);
   const transferOffersForThisPlayer = getRelevantTransferOffers(player, userTeamId);
   const loanOffersForThisPlayer = getRelevantLoanOffers(player, userTeamId);
   const hasOffersForThisPlayer =

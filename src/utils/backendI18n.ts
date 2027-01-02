@@ -19,6 +19,7 @@ import type {
 import {
   inferLegacyDelegatedRenewalsParams,
   normalizeNewsParams,
+  readLegacyEnglishDay,
   resolveLegacyTakeoverContractReviewMessage,
   resolveLegacyDelegatedRenewalsMessage,
 } from "./backendI18n.legacy";
@@ -202,7 +203,7 @@ const COUNTRY_PARAM_KEYS = new Set(["country", "nationality"]);
  * to render in the player's own locale. The backend cannot do this itself —
  * a month name formatted there would be English whatever language they picked.
  */
-const DATE_PARAM_KEYS = new Set(["start", "end"]);
+const DATE_PARAM_KEYS = new Set(["start", "end", "date"]);
 
 function parseMoneyValue(value: string): { amount: number; compact: boolean } | null {
   const trimmed = value.trim();
@@ -288,7 +289,7 @@ function resolveDateParamValue(key: string, value: string): string {
 
   // `formatDate` returns its input unchanged when it cannot parse it, so a
   // param that is not actually a date passes through untouched.
-  return formatDate(value, i18n.resolvedLanguage || i18n.language || "en");
+  return formatDate(readLegacyEnglishDay(value), i18n.resolvedLanguage || i18n.language || "en");
 }
 
 /**
@@ -571,7 +572,8 @@ function normalizeReportCompetitionName(
 ): Record<string, string> | undefined {
   if (
     (article.body_key !== "be.news.matchReport.reportCompetition.body" &&
-      article.body_key !== "be.news.seasonPreview.body") ||
+      article.body_key !== "be.news.seasonPreview.body" &&
+      !article.body_key?.startsWith("be.news.seasonAwards.")) ||
     !params?.competitionKey
   ) {
     return params;

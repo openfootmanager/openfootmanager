@@ -12,14 +12,16 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::game::Game;
-use crate::match_day_eligibility::club_players;
+use crate::match_day_eligibility::{club_players, eligible_among};
 use crate::player_rating::{
     Familiarity, familiarity, formation_slots, positions_of_line, team_slots_for,
 };
-use crate::turn::squad::{effective_role, match_day_selection};
+use crate::turn::squad::{best_for_the_slot, effective_role, match_day_selection};
 
 const NO_TEAM_ERROR: &str = "be.error.noTeamAssigned";
 const MANAGED_TEAM_NOT_FOUND_ERROR: &str = "be.error.managedTeamNotFound";
+const NOT_A_STARTER_ERROR: &str = "be.error.liveMatch.playerNotInStartingXi";
+const NOBODY_TO_COME_IN_ERROR: &str = "be.error.nobodyToComeIn";
 
 /// One slot of the eleven.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -101,6 +103,33 @@ pub fn tactics_lineup(game: &Game) -> Result<TacticsLineup, String> {
     })
 }
 
+/// The eleven `team_id` would field with the starter `player_id` sent to the bench: the player who
+/// fills his slot best today, of the healthy who may play and have no slot, takes it, as he would if
+/// the starter were hurt. Everyone else keeps his slot. Fails with a translation key when he does
+/// not start or nobody healthy is left to come in: the match calls on the injured only to complete
+/// an eleven, never in place of a man who can play.
+pub fn eleven_with_a_starter_benched(
+    game: &Game,
+    team_id: &str,
+    player_id: &str,
+) -> Result<Vec<String>, String> {
+    let club = club_players(&game.players, team_id);
+    let side = match_day_selection(game, team_id, &club, None);
+    let mut eleven: Vec<String> = side.eleven.iter().map(|p| p.id.clone()).collect();
+    let (index, slot) = side
+        .slots
+        .iter()
+        .enumerate()
+        .find(|(index, _)| eleven.get(*index).is_some_and(|id| id == player_id))
+        .ok_or(NOT_A_STARTER_ERROR)?;
+    let without_a_slot = eligible_among(&club)
+        .into_iter()
+        .filter(|player| player.injury.is_none() && !eleven.contains(&player.id));
+    let newcomer = best_for_the_slot(without_a_slot, slot).ok_or(NOBODY_TO_COME_IN_ERROR)?;
+    eleven[index].clone_from(&newcomer.id);
+    Ok(eleven)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -108,7 +137,7 @@ mod tests {
     use crate::player_rating::formation_slots;
     use crate::test_support::uniform_attributes;
     use crate::world::test_fixtures::{manager_for, nation_team};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::player::{Injury, Player};
 
     const CLUB: &str = "alpha";
@@ -158,7 +187,7 @@ mod tests {
         let mut team = nation_team(CLUB, "England", 50);
         team.formation = "4-4-2".into();
         team.starting_xi_ids = (0..11).map(|n| format!("s{n}")).collect();
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2031, 8, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2031, 8, 1).unwrap().noon());
         Game::new(
             clock,
             manager_for(CLUB),
@@ -412,6 +441,92 @@ mod tests {
         assert!(!ids(&lineup).contains(&"hurt"));
         assert_eq!(lineup.reserves, vec!["hurt".to_string()]);
         assert_eq!(lineup.eleven.len() + lineup.substitutes.len(), 16);
+    }
+
+    /// Who takes `slot` when its starter is sent to the bench; everyone else must keep his own.
+    fn comes_in_at(game: &Game, slot: usize) -> String {
+        let before = tactics_lineup(game).expect("the club has a side");
+        let benched = before.eleven[slot].player_id.as_str();
+        let after = eleven_with_a_starter_benched(game, CLUB, benched).expect("somebody comes in");
+        for (index, kept) in before.eleven.iter().enumerate() {
+            assert!(index == slot || after[index] == kept.player_id, "{index}");
+        }
+        after[slot].clone()
+    }
+
+    /// Given a natural left-back of 54 on the bench and a centre-back of 75, then the same
+    ///       centre-back tired to 40% of his condition
+    /// When the left-back who starts is sent to the bench
+    /// Then the centre-back takes the slot while he is fresh (he is better there even out of his
+    ///      own position), the natural once the centre-back is tired, and each time it is the man
+    ///      the match would field were the starter hurt.
+    #[test]
+    fn the_match_days_own_pick_comes_in_for_a_benched_starter() {
+        for (condition, newcomer) in [(100, "stopper"), (40, "b4")] {
+            let mut game = game();
+            for player in &mut game.players {
+                player.condition = 100;
+            }
+            let mut stopper = player("stopper", Position::CenterBack, 75);
+            stopper.condition = condition;
+            game.players.push(stopper);
+
+            assert_eq!(comes_in_at(&game, 1), newcomer, "at {condition}%");
+
+            injure(&mut game, "s1");
+            let fielded = tactics_lineup(&game).expect("the club has a side");
+            assert_eq!(fielded.eleven[1].player_id, newcomer, "at {condition}%");
+        }
+    }
+
+    /// Given the manager's central midfield slot moved to defensive midfield, with a natural
+    ///       defensive midfielder and a slightly better central one on the bench
+    /// When the slot's starter is sent to the bench
+    /// Then the defensive midfielder comes in; with the slot not moved, the central one.
+    #[test]
+    fn a_moved_slot_is_filled_by_who_suits_where_it_was_moved() {
+        let mut game = game();
+        game.players
+            .push(player("holder", Position::DefensiveMidfielder, 68));
+        game.players
+            .push(player("playmaker", Position::CentralMidfielder, 69));
+        assert_eq!(comes_in_at(&game, 6), "playmaker");
+
+        let mut slots = formation_slots("4-4-2");
+        slots[6] = Position::DefensiveMidfielder;
+        game.teams[0].slot_positions = slots;
+        assert_eq!(comes_in_at(&game, 6), "holder");
+    }
+
+    /// Given a club of eleven, and one of its players who does not start
+    /// When a starter is sent to the bench, and when the other is
+    /// Then the first is refused because nobody is left to come in, and the second because he does
+    ///      not start.
+    #[test]
+    fn a_starter_stays_when_nobody_can_come_in() {
+        let mut game = game();
+        let bench_player = eleven_with_a_starter_benched(&game, CLUB, "b0");
+        assert_eq!(bench_player, Err(NOT_A_STARTER_ERROR.to_string()));
+
+        game.players.retain(|player| player.id.starts_with('s'));
+        let nobody_left = eleven_with_a_starter_benched(&game, CLUB, "s1");
+        assert_eq!(nobody_left, Err(NOBODY_TO_COME_IN_ERROR.to_string()));
+    }
+
+    /// Given a club with ten healthy players and two injured ones, so that the match has to call on
+    ///       one of the two to complete its eleven
+    /// When a healthy starter is sent to the bench
+    /// Then it is refused: the other injured player does not come in for a man who can play.
+    #[test]
+    fn an_injured_player_does_not_come_in_for_a_benched_starter() {
+        let mut game = game();
+        game.players
+            .retain(|player| player.id.starts_with('s') || player.id == "hurt");
+        injure(&mut game, "s10");
+
+        let refused = eleven_with_a_starter_benched(&game, CLUB, "s1");
+
+        assert_eq!(refused, Err(NOBODY_TO_COME_IN_ERROR.to_string()));
     }
 
     /// Given a manager without a club

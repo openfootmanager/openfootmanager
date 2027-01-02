@@ -1,5 +1,5 @@
-use chrono::{TimeZone, Utc};
 use db::save_manager::SaveManager;
+use domain::date::Day;
 use domain::league::{FixtureStatus, MatchResult};
 use domain::manager::Manager;
 use domain::team::Team;
@@ -44,7 +44,7 @@ fn career(top_id: &str) -> Game {
     };
     let errors = validate_definitions_for_world(&file, &world);
     assert!(errors.is_empty(), "{errors:?}");
-    let start = Utc.with_ymd_and_hms(2030, 7, 1, 12, 0, 0).unwrap();
+    let start = Day::from_ymd(2030, 7, 1).unwrap().noon();
     let divisions = resolve_definitions(&file, &world, 2030, start);
     let mut manager = Manager::new(
         "mgr".into(),
@@ -104,7 +104,7 @@ fn ids(game: &Game) -> Vec<&str> {
 
 fn roll_over(game: &mut Game) {
     play_through(game, 6);
-    game.clock.current_date = Utc.with_ymd_and_hms(2031, 5, 20, 12, 0, 0).unwrap();
+    game.clock.current_date = Day::from_ymd(2031, 5, 20).unwrap().noon();
     advance_to_next_season(game).unwrap();
 }
 
@@ -132,7 +132,7 @@ fn reload(original: &Game) -> Game {
 fn saving_and_reloading_does_not_change_which_clubs_go_up_or_down() {
     let mut original = career("a");
     play_through(&mut original, 3);
-    original.clock.current_date = Utc.with_ymd_and_hms(2030, 8, 16, 12, 0, 0).unwrap();
+    original.clock.current_date = Day::from_ymd(2030, 8, 16).unwrap().noon();
     assert!(!is_season_complete(&original));
     assert_eq!(ids(&original), ["a", "b", "c"]);
 
@@ -154,6 +154,55 @@ fn saving_and_reloading_does_not_change_which_clubs_go_up_or_down() {
     assert_eq!(finish(&mut loaded), uninterrupted);
 }
 
+// Construct the registrations directly: legacy saves do not pass through today's package rules.
+fn sibling_career(clubs: [&str; 4]) -> Game {
+    let mut game = career("a");
+    let mut place = game.competitions[1].berths[0].clone();
+    place.rule = domain::league::BerthRule::PositionRange { from: 1, to: 1 };
+    game.competitions[1].berths = vec![place.clone()];
+    let sibling = &mut game.competitions[2];
+    sibling.berths = vec![place];
+    sibling.participant_ids = clubs.map(String::from).into();
+    ofm_core::schedule::regenerate_league_for_season(
+        sibling,
+        2030,
+        Day::from_ymd(2030, 8, 1).unwrap(),
+    );
+    game.teams
+        .retain(|team| !team.id.starts_with('c') || clubs.contains(&team.id.as_str()));
+    play_through(&mut game, 3);
+    game.clock.current_date = Day::from_ymd(2030, 8, 16).unwrap().noon();
+    game
+}
+
+/// Given an old save with a shared leader in otherwise separate groups,
+/// when a fresh reader finishes its season, then the unsafe exchange leaves every roster intact.
+#[test]
+fn a_reloaded_career_with_partial_overlap_can_finish_the_season() {
+    let original = sibling_career(["b1", "c2", "c3", "c4"]);
+    let mut loaded = reload(&original);
+    assert!(!is_season_complete(&loaded));
+    let [top, north, south] = finish(&mut loaded);
+    assert_eq!(top, ["a1", "a2", "a3", "a4"]);
+    assert_eq!(north, ["b1", "b2", "b3", "b4"]);
+    assert_eq!(south, ["b1", "c2", "c3", "c4"]);
+    assert!(!is_season_complete(&loaded));
+}
+
+/// Given a split division saved halfway through both tables,
+/// when a fresh reader finishes the season, then the double winner swaps once on both halves.
+#[test]
+fn reloading_preserves_one_place_for_a_double_champion() {
+    let mut original = sibling_career(["b1", "b2", "b3", "b4"]);
+    let mut loaded = reload(&original);
+    assert_ne!(ids(&original), ids(&loaded));
+    let uninterrupted = finish(&mut original);
+    assert_eq!(uninterrupted[0], ["a1", "a2", "a3", "b1"]);
+    assert_eq!(uninterrupted[1], ["b2", "b3", "b4", "a4"]);
+    assert_eq!(uninterrupted[2], uninterrupted[1]);
+    assert_eq!(finish(&mut loaded), uninterrupted);
+}
+
 /// Given two tied divisions whose names and ids put the lower one first,
 /// when the original and a fresh midseason reload finish,
 /// then each champion earns its own division's prize and only the top title counts.
@@ -163,7 +212,7 @@ fn a_reload_keeps_each_tied_divisions_prize_and_title() {
 
     let mut original = career("premier");
     play_through(&mut original, 3);
-    original.clock.current_date = Utc.with_ymd_and_hms(2030, 8, 16, 12, 0, 0).unwrap();
+    original.clock.current_date = Day::from_ymd(2030, 8, 16).unwrap().noon();
     let mut loaded = reload(&original);
     assert_eq!(ids(&original), ["premier", "b", "c"]);
     assert_eq!(ids(&loaded), ["b", "premier", "c"]);

@@ -33,6 +33,8 @@ export interface TeamProfileViewModel {
   roster: GamePlayerData[];
   totalWages: number | null;
   totalValue: number;
+  /** The top of the range when the club does not know the whole squad; null when exact. */
+  totalValueTo: number | null;
   manager: GameStateData["manager"] | null;
   leaguePos: number;
   standings: LeagueStanding | null;

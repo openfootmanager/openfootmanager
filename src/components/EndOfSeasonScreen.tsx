@@ -6,7 +6,6 @@ import { invokeForCareer } from "../services/careerInvoke";
 import { useReviewDivision } from "./season/useReviewDivision";
 import { Button } from "./ui";
 import { competitionDisplayName } from "../lib/competitionName";
-import { sortedStandings } from "../lib/standings";
 import AwardsCeremonyScreen from "./season/AwardsCeremonyScreen";
 import SeasonReviewTables from "./season/SeasonReviewTables";
 import SeasonReviewClub from "./season/SeasonReviewClub";
@@ -58,7 +57,7 @@ export default function EndOfSeasonScreen({
   onTransitionChange,
 }: EndOfSeasonScreenProps) {
   const { t } = useTranslation();
-  const setShowFiredModal = useGameStore((s) => s.setShowFiredModal);
+  const announceSacking = useGameStore((s) => s.announceSacking);
   const [loading, setLoading] = useState(false);
   const summary = transition?.summary ?? null;
   const step = transition?.step ?? "review";
@@ -67,7 +66,7 @@ export default function EndOfSeasonScreen({
   const league = review.league;
   const userTeamId = gameState.manager.team_id;
 
-  const standings = league ? sortedStandings(league.standings) : [];
+  const standings = league?.standings ?? [];
 
   const champion = standings[0];
   const isChampion = champion?.team_id === userTeamId;
@@ -83,7 +82,7 @@ export default function EndOfSeasonScreen({
       }>("advance_to_next_season");
       if (result.action === "fired") {
         onGameUpdate(result.game);
-        setShowFiredModal(true);
+        announceSacking(result.game);
         return;
       }
       // The transition first: the game update below is what ends the season this screen reviews.
@@ -160,7 +159,7 @@ export default function EndOfSeasonScreen({
               type="button"
               onClick={handleAdvance}
               disabled={loading || review.loading}
-              className="px-8 py-4 bg-primary-500 text-white rounded-xl font-heading font-bold text-lg uppercase tracking-wider hover:bg-primary-600 transition-all shadow-lg shadow-primary-500/20 hover:shadow-xl hover:shadow-primary-500/30 disabled:opacity-50 flex items-center gap-3 mx-auto"
+              className="px-8 py-4 bg-primary-700 text-on-brand rounded-xl font-heading font-bold text-lg uppercase tracking-wider hover:bg-primary-800 transition-all shadow-lg shadow-primary-700/20 hover:shadow-xl hover:shadow-primary-800/30 disabled:opacity-50 flex items-center gap-3 mx-auto"
             >
               {loading ? t("endOfSeason.processing") : t("endOfSeason.startNextSeason")}
               <ArrowRight className="w-5 h-5" />
@@ -185,8 +184,8 @@ export default function EndOfSeasonScreen({
 
       {step === "done" && summary && (
         <div className="text-center">
-          <div className="w-20 h-20 mx-auto rounded-2xl bg-gradient-to-br from-primary-500 to-primary-600 flex items-center justify-center mb-4 shadow-lg shadow-primary-500/30">
-            <Star className="w-10 h-10 text-white" />
+          <div className="w-20 h-20 mx-auto rounded-2xl bg-primary-700 flex items-center justify-center mb-4 shadow-lg shadow-primary-700/30">
+            <Star className="w-10 h-10 text-on-brand" />
           </div>
           <h1 className="text-3xl font-heading font-bold text-gray-900 dark:text-gray-100 uppercase tracking-wide mb-2">
             {t("endOfSeason.newSeason", { n: summary.season + 1 })}
@@ -200,7 +199,7 @@ export default function EndOfSeasonScreen({
           <button
             type="button"
             onClick={() => onTransitionChange(null)}
-            className="px-8 py-3 bg-primary-500 text-white rounded-xl font-heading font-bold uppercase tracking-wider hover:bg-primary-600 transition-all shadow-lg shadow-primary-500/20"
+            className="px-8 py-3 bg-primary-700 text-on-brand rounded-xl font-heading font-bold uppercase tracking-wider hover:bg-primary-800 transition-all shadow-lg shadow-primary-700/20"
           >
             {t("endOfSeason.continueDashboard")}
           </button>

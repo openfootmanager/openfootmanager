@@ -69,7 +69,7 @@ pub(crate) fn transfer_fee_ceiling(team: &Team, committed: i64, spent: i64) -> u
 }
 
 /// Net transfer-fee spend this season for `team_id`: purchases raise it, sales lower it.
-/// Posts on or before [`Game::last_season_rollover_on`] belong to the previous season,
+/// Posts on or before [`crate::end_of_season::last_rollover_on`] belong to the previous season,
 /// unless [`Game::last_season_rollover_journal_len`] is set: then posts at that index
 /// and after belong to the new season, including settlements on the rollover day.
 pub fn settled_transfer_spend(game: &Game, team_id: &str) -> i64 {
@@ -94,10 +94,7 @@ fn season_transfer_fees(game: &Game) -> impl Iterator<Item = &CashPost> {
 pub(super) fn this_seasons_spend_includes_date(game: &Game, date: &str) -> bool {
     match game.last_season_rollover_journal_len {
         Some(_) => true,
-        None => game
-            .last_season_rollover_on
-            .as_deref()
-            .is_none_or(|day| date > day),
+        None => crate::end_of_season::last_rollover_on(game).is_none_or(|day| date > day),
     }
 }
 
@@ -154,8 +151,29 @@ fn fold_spend<'a>(
 /// `remaining + spent_net = limit`. Gated by save format 11 so it cannot run twice.
 pub fn lift_transfer_budgets_by_settled_spend(game: &mut Game) -> bool {
     let spent_by_club = settled_transfer_spend_by_club(game);
+    lift_limits(game.teams.iter_mut(), &spent_by_club)
+}
+
+/// Adds what `clubs` have spent since the last rollover to their limits, which were set just now
+/// from the cash they have left. Without it the money already spent would be taken off twice.
+pub(crate) fn lift_limits_by_settled_spend(
+    game: &mut Game,
+    clubs: &std::collections::HashSet<String>,
+) {
+    let spent_by_club = settled_transfer_spend_by_club(game);
+    let renewed = game
+        .teams
+        .iter_mut()
+        .filter(|team| clubs.contains(&team.id));
+    lift_limits(renewed, &spent_by_club);
+}
+
+fn lift_limits<'a>(
+    teams: impl Iterator<Item = &'a mut Team>,
+    spent_by_club: &std::collections::HashMap<String, i64>,
+) -> bool {
     let mut changed = false;
-    for team in &mut game.teams {
+    for team in teams {
         let spent = spent_by_club.get(&team.id).copied().unwrap_or(0);
         if spent == 0 {
             continue;
@@ -443,13 +461,13 @@ mod tests {
 
     fn game_with_remaining(remaining: i64, posts: Vec<CashPost>) -> Game {
         use crate::clock::GameClock;
-        use chrono::{TimeZone, Utc};
+        use domain::date::Day;
         use domain::finance::CashJournal;
         use domain::manager::Manager;
 
         let team = club(5_000_000, remaining);
         let mut game = Game::new(
-            GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap()),
+            GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             Manager::new(
                 "mgr".into(),
                 "Test".into(),

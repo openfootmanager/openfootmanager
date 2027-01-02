@@ -27,6 +27,23 @@ To replay with measured limits, set `OFM_CLUB_BOUNDS` to a JSON object mapping
 each bounded field name to `[minimum, maximum]`, both inclusive. Unlisted
 fields still print. The first breach stops the run after that season's rows.
 
+## Market values (#1539)
+
+`tests/measure_market_values.rs` prints, for each season, the clubs' cash, wages
+and fees, the players' values and the deals, and where the best players play.
+
+```sh
+OFM_MEASURE_WORLD=shipped OFM_MEASURE_SEED=1 OFM_MEASURE_SEASONS=20 cargo test --release --locked --manifest-path src-tauri/Cargo.toml -p season-harness --test measure_market_values -- --ignored --nocapture
+```
+
+`OFM_MEASURE_WORLD=authored` puts an author's price, four times what he is worth
+on the opening day, on every opening player. Worth is what a player's rating and
+age give on the day of the deal. The fees over worth are printed twice: for every
+deal, and for the opening players alone. Later in a run most deals can be for
+players no author priced, so only the second set tells whether fees follow the
+author's prices. Harness runs begin no loans, so the loan options used stay
+at 0. Compare builds seed by seed.
+
 ## Timing
 
 `TIME` lines are wall milliseconds, separate from replay comparisons. The
@@ -49,6 +66,25 @@ seed 1 at 11:07:34, about 133 seconds under concurrent load. That alone
 exceeds the gate file's 120-second budget. The run then failed on youth
 intake ([#1694](https://github.com/openfootmanager/openfootmanager/issues/1694)).
 The estimate includes setup and predates this measurement.
+
+## The world's year (#1802)
+
+`tests/measure_world_year.rs` plays one career and prints a line per rollover. Its module comment
+lists the careers and settings. The career stays in England unless `OFM_MEASURE_RUN` says otherwise.
+
+| Field | Meaning |
+| --- | --- |
+| `days_since_last` | Days since the rollover before |
+| `developed`, `developed_early` | Players the rollover changed, and those it had already changed less than a year before, give or take 30 days. Lower bounds: one who develops without a change is not seen |
+| `intakes`, `intakes_early` | The same for clubs that took a new youngster |
+| `retired_of` | `age:retired/players of that age before the rollover` |
+| `idle` | `country:last match:days` where every league table ended more than 28 days before |
+| `held` | `competition:season:played/fixtures` for each competition that has not ended |
+
+After a move the run also fails when the yearly work falls more than 30 days from its anniversary,
+or when a country stands idle past the day its next season should open.
+
+A `WORLDCUP` line follows for each World Cup seen so far, with its first and last match.
 
 ## Randomness outside the seed
 

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use domain::stats::{PlayerMatchStatsRecord, StatsState, TeamMatchStatsRecord};
+use domain::stats::{MatchFacts, PlayerMatchStatsRecord, StatsState, TeamMatchStatsRecord};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::fixture_competition::parse_fixture_competition;
@@ -13,61 +13,11 @@ fn write_failed(_: rusqlite::Error) -> String {
     GAME_PERSISTENCE_WRITE_ERROR.to_string()
 }
 
-/// What a row says about its match. The file keeps each once, and the rows point at it.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-struct MatchFacts<'a> {
-    fixture_id: &'a str,
-    season: u32,
-    matchday: u32,
-    date: &'a str,
-    competition: &'static str,
-    home_team_id: &'a str,
-    away_team_id: &'a str,
-    home_goals: u8,
-    away_goals: u8,
-}
-
-impl<'a> MatchFacts<'a> {
-    fn of_player(record: &'a PlayerMatchStatsRecord) -> Self {
-        Self {
-            fixture_id: &record.fixture_id,
-            season: record.season,
-            matchday: record.matchday,
-            date: &record.date,
-            competition: record.competition.stored(),
-            home_team_id: &record.home_team_id,
-            away_team_id: &record.away_team_id,
-            home_goals: record.home_goals,
-            away_goals: record.away_goals,
-        }
-    }
-
-    /// A team's record gives the score from its own side.
-    fn of_team(record: &'a TeamMatchStatsRecord) -> Self {
-        let (home_goals, away_goals) = if record.team_id == record.away_team_id {
-            (record.goals_against, record.goals_for)
-        } else {
-            (record.goals_for, record.goals_against)
-        };
-        Self {
-            fixture_id: &record.fixture_id,
-            season: record.season,
-            matchday: record.matchday,
-            date: &record.date,
-            competition: record.competition.stored(),
-            home_team_id: &record.home_team_id,
-            away_team_id: &record.away_team_id,
-            home_goals,
-            away_goals,
-        }
-    }
-}
-
 /// Appends records to the file, adding the ids and matches they are the first to name.
 struct RecordWriter<'a> {
     conn: &'a Connection,
     ids: HashMap<&'a str, i64>,
-    matches: HashMap<MatchFacts<'a>, i64>,
+    matches: HashMap<MatchFacts<&'a str>, i64>,
 }
 
 impl<'a> RecordWriter<'a> {
@@ -102,7 +52,7 @@ impl<'a> RecordWriter<'a> {
 
     /// The number of the match with these facts. One the file holds already is found, not written
     /// again, so the same record twice still breaks the table's unique key.
-    fn match_number(&mut self, facts: MatchFacts<'a>) -> rusqlite::Result<i64> {
+    fn match_number(&mut self, facts: MatchFacts<&'a str>) -> rusqlite::Result<i64> {
         if let Some(number) = self.matches.get(&facts) {
             return Ok(*number);
         }
@@ -113,7 +63,7 @@ impl<'a> RecordWriter<'a> {
             facts.season,
             facts.matchday,
             facts.date,
-            facts.competition,
+            facts.competition.stored(),
             home,
             away,
             facts.home_goals,
@@ -145,7 +95,10 @@ impl<'a> RecordWriter<'a> {
         Ok(number)
     }
 
-    fn append_players(&mut self, records: &'a [PlayerMatchStatsRecord]) -> rusqlite::Result<()> {
+    fn append_players(
+        &mut self,
+        records: impl Iterator<Item = PlayerMatchStatsRecord<&'a str>>,
+    ) -> rusqlite::Result<()> {
         let conn = self.conn;
         let mut insert = conn.prepare(
             "INSERT INTO match_stat_players (
@@ -157,10 +110,10 @@ impl<'a> RecordWriter<'a> {
         )?;
         for record in records {
             insert.execute(params![
-                self.match_number(MatchFacts::of_player(record))?,
-                self.number_of(&record.player_id)?,
-                self.number_of(&record.team_id)?,
-                self.number_of(&record.opponent_team_id)?,
+                self.match_number(record.facts())?,
+                self.number_of(record.player_id)?,
+                self.number_of(record.team_id)?,
+                self.number_of(record.opponent_team_id)?,
                 record.minutes_played,
                 record.goals,
                 record.assists,
@@ -179,7 +132,10 @@ impl<'a> RecordWriter<'a> {
         Ok(())
     }
 
-    fn append_teams(&mut self, records: &'a [TeamMatchStatsRecord]) -> rusqlite::Result<()> {
+    fn append_teams(
+        &mut self,
+        records: impl Iterator<Item = TeamMatchStatsRecord<&'a str>>,
+    ) -> rusqlite::Result<()> {
         let conn = self.conn;
         let mut insert = conn.prepare(
             "INSERT INTO match_stat_teams (
@@ -191,9 +147,9 @@ impl<'a> RecordWriter<'a> {
         )?;
         for record in records {
             insert.execute(params![
-                self.match_number(MatchFacts::of_team(record))?,
-                self.number_of(&record.team_id)?,
-                self.number_of(&record.opponent_team_id)?,
+                self.match_number(record.facts())?,
+                self.number_of(record.team_id)?,
+                self.number_of(record.opponent_team_id)?,
                 record.goals_for,
                 record.goals_against,
                 record.possession_pct,
@@ -212,10 +168,10 @@ impl<'a> RecordWriter<'a> {
     }
 }
 
-fn append_records(
-    conn: &Connection,
-    players: &[PlayerMatchStatsRecord],
-    teams: &[TeamMatchStatsRecord],
+fn append_records<'a>(
+    conn: &'a Connection,
+    players: impl Iterator<Item = PlayerMatchStatsRecord<&'a str>>,
+    teams: impl Iterator<Item = TeamMatchStatsRecord<&'a str>>,
 ) -> Result<(), String> {
     let mut writer = RecordWriter::new(conn);
     writer.append_players(players).map_err(write_failed)?;
@@ -230,7 +186,7 @@ pub fn replace_stats_state(conn: &Connection, stats: &StatsState) -> Result<(), 
          DELETE FROM match_stat_ids;",
     )
     .map_err(write_failed)?;
-    append_records(conn, &stats.player_matches, &stats.team_matches)
+    append_records(conn, stats.player_matches(), stats.team_matches())
 }
 
 /// Writes the match records the file does not hold yet.
@@ -240,27 +196,29 @@ pub fn replace_stats_state(conn: &Connection, stats: &StatsState) -> Result<(), 
 /// is inserted. Before trusting that, the newest row must be the record it should be; a file that
 /// holds more than memory, or a different history, is rewritten in full instead of appended to.
 pub fn persist_stats_state(conn: &Connection, stats: &StatsState) -> Result<(), String> {
-    let players_held = held_prefix(
-        conn,
-        "match_stat_players",
-        "player",
-        &stats.player_matches,
-        |r| (r.fixture_id.as_str(), r.player_id.as_str()),
-    )?;
-    let teams_held = held_prefix(conn, "match_stat_teams", "team", &stats.team_matches, |r| {
-        (r.fixture_id.as_str(), r.team_id.as_str())
+    let players_held = held_prefix(conn, "match_stat_players", "player", |index| {
+        stats
+            .player_matches_from(index)
+            .next()
+            .map(|r| (r.fixture_id, r.player_id))
+    })?;
+    let teams_held = held_prefix(conn, "match_stat_teams", "team", |index| {
+        stats
+            .team_matches_from(index)
+            .next()
+            .map(|r| (r.fixture_id, r.team_id))
     })?;
     match (players_held, teams_held) {
         (Some(players), Some(teams)) => append_records(
             conn,
-            &stats.player_matches[players..],
-            &stats.team_matches[teams..],
+            stats.player_matches_from(players),
+            stats.team_matches_from(teams),
         ),
         _ => replace_stats_state(conn, stats),
     }
 }
 
-/// How many of `records` the table already holds, or `None` when the table is not a prefix of them.
+/// How many records the table already holds, or `None` if the last one disagrees.
 ///
 /// The prefix is judged by its newest row alone: the table's `MAX(id)` is taken as the number of
 /// rows it holds (a rewrite empties the table first, so the ids are contiguous from 1) and that row
@@ -268,12 +226,11 @@ pub fn persist_stats_state(conn: &Connection, stats: &StatsState) -> Result<(), 
 /// saves are the only writer and only ever append, and the load reads the table in `id` order, so
 /// memory keeps the order the file has. A file altered in the middle by something else would not be
 /// noticed here.
-fn held_prefix<T>(
+fn held_prefix<'a>(
     conn: &Connection,
     table: &str,
     subject_column: &str,
-    records: &[T],
-    key: impl Fn(&T) -> (&str, &str),
+    key_at: impl FnOnce(usize) -> Option<(&'a str, &'a str)>,
 ) -> Result<Option<usize>, String> {
     let newest: Option<i64> = conn
         .query_row(&format!("SELECT MAX(id) FROM {table}"), [], |row| {
@@ -284,7 +241,7 @@ fn held_prefix<T>(
         return Ok(Some(0));
     };
     let held = usize::try_from(held).map_err(|_| GAME_PERSISTENCE_WRITE_ERROR.to_string())?;
-    let Some(last_held) = held.checked_sub(1).and_then(|index| records.get(index)) else {
+    let Some((fixture, subject)) = held.checked_sub(1).and_then(key_at) else {
         return Ok(None);
     };
     let stored: Option<(String, String)> = conn
@@ -301,7 +258,6 @@ fn held_prefix<T>(
         )
         .optional()
         .map_err(write_failed)?;
-    let (fixture, subject) = key(last_held);
     Ok(
         (stored.as_ref().map(|(f, s)| (f.as_str(), s.as_str())) == Some((fixture, subject)))
             .then_some(held),
@@ -363,30 +319,32 @@ impl Numbered {
         Ok(Self { ids, matches })
     }
 
-    fn id(&self, number: i64) -> rusqlite::Result<String> {
-        pointed_at(&self.ids, number).cloned()
+    fn id(&self, number: i64) -> rusqlite::Result<&str> {
+        pointed_at(&self.ids, number).map(String::as_str)
     }
 }
 
 fn load_players(
     conn: &Connection,
     numbered: &Numbered,
-) -> rusqlite::Result<Vec<PlayerMatchStatsRecord>> {
-    conn.prepare(
+    history: &mut StatsState,
+) -> rusqlite::Result<()> {
+    let mut query = conn.prepare(
         "SELECT match_id, player, team, opponent,
                 minutes_played, goals, assists, shots, shots_on_target, passes_completed,
                 passes_attempted, tackles_won, interceptions, fouls_committed, yellow_cards,
                 red_cards, rating
          FROM match_stat_players
          ORDER BY id",
-    )?
-    .query_map([], |row| {
+    )?;
+    let mut rows = query.query([])?;
+    while let Some(row) = rows.next()? {
         let played = pointed_at(&numbered.matches, row.get(0)?)?;
-        Ok(PlayerMatchStatsRecord {
-            fixture_id: played.fixture_id.clone(),
+        history.push_player(PlayerMatchStatsRecord {
+            fixture_id: played.fixture_id.as_str(),
             season: played.season,
             matchday: played.matchday,
-            date: played.date.clone(),
+            date: played.date.as_str(),
             competition: parse_fixture_competition(&played.competition),
             player_id: numbered.id(row.get(1)?)?,
             team_id: numbered.id(row.get(2)?)?,
@@ -408,30 +366,32 @@ fn load_players(
             yellow_cards: row.get(14)?,
             red_cards: row.get(15)?,
             rating: row.get(16)?,
-        })
-    })?
-    .collect()
+        });
+    }
+    Ok(())
 }
 
 fn load_teams(
     conn: &Connection,
     numbered: &Numbered,
-) -> rusqlite::Result<Vec<TeamMatchStatsRecord>> {
-    conn.prepare(
+    history: &mut StatsState,
+) -> rusqlite::Result<()> {
+    let mut query = conn.prepare(
         "SELECT match_id, team, opponent,
                 goals_for, goals_against, possession_pct, shots, shots_on_target,
                 passes_completed, passes_attempted, tackles_won, interceptions,
                 fouls_committed, yellow_cards, red_cards
          FROM match_stat_teams
          ORDER BY id",
-    )?
-    .query_map([], |row| {
+    )?;
+    let mut rows = query.query([])?;
+    while let Some(row) = rows.next()? {
         let played = pointed_at(&numbered.matches, row.get(0)?)?;
-        Ok(TeamMatchStatsRecord {
-            fixture_id: played.fixture_id.clone(),
+        history.push_team(TeamMatchStatsRecord {
+            fixture_id: played.fixture_id.as_str(),
             season: played.season,
             matchday: played.matchday,
-            date: played.date.clone(),
+            date: played.date.as_str(),
             competition: parse_fixture_competition(&played.competition),
             team_id: numbered.id(row.get(1)?)?,
             opponent_team_id: numbered.id(row.get(2)?)?,
@@ -449,9 +409,9 @@ fn load_teams(
             fouls_committed: row.get(12)?,
             yellow_cards: row.get(13)?,
             red_cards: row.get(14)?,
-        })
-    })?
-    .collect()
+        });
+    }
+    Ok(())
 }
 
 pub fn load_stats_state(conn: &Connection) -> Result<StatsState, String> {
@@ -468,10 +428,9 @@ fn read_history(conn: &Connection, once_numbered: impl FnOnce()) -> rusqlite::Re
     let read = conn.unchecked_transaction()?;
     let numbered = Numbered::load(&read)?;
     once_numbered();
-    let history = StatsState {
-        player_matches: load_players(&read, &numbered)?,
-        team_matches: load_teams(&read, &numbered)?,
-    };
+    let mut history = StatsState::default();
+    load_players(&read, &numbered, &mut history)?;
+    load_teams(&read, &numbered, &mut history)?;
     read.commit()?;
     Ok(history)
 }
@@ -488,8 +447,8 @@ mod tests {
     }
 
     fn sample_stats_state() -> StatsState {
-        StatsState {
-            player_matches: vec![PlayerMatchStatsRecord {
+        StatsState::from_records(
+            vec![PlayerMatchStatsRecord {
                 fixture_id: "fixture-001".to_string(),
                 season: 2025,
                 matchday: 1,
@@ -516,7 +475,7 @@ mod tests {
                 red_cards: 0,
                 rating: 7.4,
             }],
-            team_matches: vec![TeamMatchStatsRecord {
+            vec![TeamMatchStatsRecord {
                 fixture_id: "fixture-001".to_string(),
                 season: 2025,
                 matchday: 1,
@@ -539,7 +498,7 @@ mod tests {
                 yellow_cards: 1,
                 red_cards: 0,
             }],
-        }
+        )
     }
 
     #[test]
@@ -550,15 +509,18 @@ mod tests {
         replace_stats_state(db.conn(), &stats).unwrap();
         let loaded = load_stats_state(db.conn()).unwrap();
 
-        assert_eq!(loaded.player_matches, stats.player_matches);
-        assert_eq!(loaded.team_matches, stats.team_matches);
+        assert_same_records(&loaded, &stats);
     }
 
     fn player_row(fixture: &str, player: &str) -> PlayerMatchStatsRecord {
         PlayerMatchStatsRecord {
             fixture_id: fixture.to_string(),
             player_id: player.to_string(),
-            ..sample_stats_state().player_matches[0].clone()
+            ..sample_stats_state()
+                .player_matches()
+                .next()
+                .unwrap()
+                .into_owned()
         }
     }
 
@@ -566,7 +528,11 @@ mod tests {
         TeamMatchStatsRecord {
             fixture_id: fixture.to_string(),
             team_id: team.to_string(),
-            ..sample_stats_state().team_matches[0].clone()
+            ..sample_stats_state()
+                .team_matches()
+                .next()
+                .unwrap()
+                .into_owned()
         }
     }
 
@@ -582,12 +548,12 @@ mod tests {
 
     /// One played match: 22 players and the two teams, the same in every match.
     fn a_match(fixture: &str) -> StatsState {
-        StatsState {
-            player_matches: (0..22)
+        StatsState::from_records(
+            (0..22)
                 .map(|n| player_row(fixture, &format!("p{n}")))
                 .collect(),
-            team_matches: vec![team_row(fixture, "team-001"), away_row(fixture)],
-        }
+            vec![team_row(fixture, "team-001"), away_row(fixture)],
+        )
     }
 
     fn history_of(matches: usize) -> StatsState {
@@ -598,28 +564,87 @@ mod tests {
         stats
     }
 
-    /// The records of two states, whatever order a load returns them in.
     fn assert_same_records(left: &StatsState, right: &StatsState) {
-        let players = |s: &StatsState| {
-            let mut keys: Vec<_> = s
-                .player_matches
-                .iter()
-                .map(|r| (r.fixture_id.clone(), r.player_id.clone()))
-                .collect();
-            keys.sort();
-            keys
-        };
-        let teams = |s: &StatsState| {
-            let mut keys: Vec<_> = s
-                .team_matches
-                .iter()
-                .map(|r| (r.fixture_id.clone(), r.team_id.clone()))
-                .collect();
-            keys.sort();
-            keys
-        };
-        assert_eq!(players(left), players(right));
-        assert_eq!(teams(left), teams(right));
+        assert_eq!(
+            left.player_matches().collect::<Vec<_>>(),
+            right.player_matches().collect::<Vec<_>>()
+        );
+        assert_eq!(
+            left.team_matches().collect::<Vec<_>>(),
+            right.team_matches().collect::<Vec<_>>()
+        );
+    }
+
+    /// Given two saves with a postponed fixture, when a fresh reader opens the file,
+    /// then the row numbers, sides, scores and match links agree with the records in order.
+    #[test]
+    fn a_second_save_keeps_the_first_rows_and_appends_the_new_match_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("save.db");
+        let db = GameDatabase::open(&path).unwrap();
+        let mut stats = a_match_on("z", "2025-08-20");
+        persist_stats_state(db.conn(), &stats).unwrap();
+        let mut scorer = player_row("a", "new");
+        scorer.date = "2025-08-01".into();
+        scorer.goals = 2;
+        let mut away = away_row("a");
+        away.date = scorer.date.clone();
+        let mut disputed = team_row("a", "team-001");
+        disputed.date = scorer.date.clone();
+        disputed.goals_against = 4;
+        stats.append(StatsState::from_records(vec![scorer], vec![away, disputed]));
+        let written = rows_written_by(db.conn(), || {
+            persist_stats_state(db.conn(), &stats).unwrap()
+        });
+        assert_eq!(written, 6);
+
+        let reader = Connection::open(&path).unwrap();
+        reader
+            .pragma_update(None, "reverse_unordered_selects", true)
+            .unwrap();
+        let players: Vec<(i64, String, String, u8)> = reader
+            .prepare(
+                "SELECT p.id, m.fixture_id, i.text_id, p.goals FROM match_stat_players p
+                 JOIN match_stat_matches m ON m.id = p.match_id
+                 JOIN match_stat_ids i ON i.id = p.player WHERE p.id >= 22 ORDER BY p.id",
+            )
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            players,
+            [
+                (22, "z".into(), "p21".into(), 1),
+                (23, "a".into(), "new".into(), 2)
+            ]
+        );
+        let teams: Vec<(i64, i64, String, u8, u8)> = reader
+            .prepare(
+                "SELECT t.id, t.match_id, i.text_id, m.home_goals, m.away_goals
+             FROM match_stat_teams t
+             JOIN match_stat_matches m ON m.id = t.match_id
+             JOIN match_stat_ids i ON i.id = t.team ORDER BY t.id",
+            )
+            .unwrap()
+            .query_map([], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            teams,
+            [
+                (1, 1, "team-001".into(), 2, 1),
+                (2, 1, "team-002".into(), 2, 1),
+                (3, 2, "team-002".into(), 2, 1),
+                (4, 3, "team-001".into(), 2, 4)
+            ]
+        );
+        let loaded = load_stats_state(&reader).unwrap();
+        assert_same_records(&loaded, &stats);
     }
 
     fn rows_written_by(conn: &Connection, save: impl FnOnce()) -> u64 {
@@ -732,8 +757,7 @@ mod tests {
 
         let loaded = load_during(&path, |conn| persist_stats_state(conn, &longer).unwrap());
 
-        assert_eq!(loaded.player_matches, history.player_matches);
-        assert_eq!(loaded.team_matches, history.team_matches);
+        assert_same_records(&loaded, &history);
     }
 
     /// Given a saved history being loaded
@@ -746,16 +770,22 @@ mod tests {
         let path = dir.path().join("save.db");
         let history = history_of(3);
         persist_stats_state(GameDatabase::open(&path).unwrap().conn(), &history).unwrap();
-        let mut other = history.clone();
-        for record in &mut other.player_matches {
+        let mut players = history
+            .player_matches()
+            .map(|r| r.into_owned())
+            .collect::<Vec<_>>();
+        for record in &mut players {
             record.fixture_id.push_str("-rewritten");
             record.goals = 9;
         }
 
+        let other = StatsState::from_records(
+            players,
+            history.team_matches().map(|r| r.into_owned()).collect(),
+        );
         let loaded = load_during(&path, |conn| replace_stats_state(conn, &other).unwrap());
 
-        assert_eq!(loaded.player_matches, history.player_matches);
-        assert_eq!(loaded.team_matches, history.team_matches);
+        assert_same_records(&loaded, &history);
     }
 
     /// Given a saved history
@@ -767,7 +797,8 @@ mod tests {
         let db = test_db();
         let mut stats = history_of(3);
         persist_stats_state(db.conn(), &stats).unwrap();
-        stats.player_matches.push(stats.player_matches[0].clone());
+        let duplicate = stats.player_matches().next().unwrap().into_owned();
+        stats.append(StatsState::from_records(vec![duplicate], vec![]));
 
         let result = persist_stats_state(db.conn(), &stats);
 
@@ -804,11 +835,13 @@ mod tests {
         persist_stats_state(db.conn(), &elsewhere).unwrap();
 
         let loaded = load_stats_state(db.conn()).unwrap();
-        assert_eq!(loaded.player_matches.len(), elsewhere.player_matches.len());
+        assert_eq!(
+            loaded.player_matches().len(),
+            elsewhere.player_matches().len()
+        );
         assert!(
             loaded
-                .player_matches
-                .iter()
+                .player_matches()
                 .all(|r| r.fixture_id.starts_with("other-"))
         );
         let matches: i64 = db
@@ -822,14 +855,22 @@ mod tests {
 
     /// A match played on `date`, with the fixture named so that it sorts by name the same way.
     fn a_match_on(fixture: &str, date: &str) -> StatsState {
-        let mut played = a_match(fixture);
-        for record in &mut played.player_matches {
-            record.date = date.to_string();
-        }
-        for record in &mut played.team_matches {
-            record.date = date.to_string();
-        }
-        played
+        let played = a_match(fixture);
+        let players = played
+            .player_matches()
+            .map(|r| PlayerMatchStatsRecord {
+                date: date.to_owned(),
+                ..r.into_owned()
+            })
+            .collect();
+        let teams = played
+            .team_matches()
+            .map(|r| TeamMatchStatsRecord {
+                date: date.to_owned(),
+                ..r.into_owned()
+            })
+            .collect();
+        StatsState::from_records(players, teams)
     }
 
     /// Given ten matches saved in the order they were played, the last one a postponed fixture

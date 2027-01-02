@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 use rusqlite::Transaction;
-use rusqlite_migration::{HookResult, M, Migrations};
+use rusqlite_migration::{HookError, HookResult, M, MigrationHook, Migrations};
 
 /// Number of migrations defined.
 pub const MIGRATION_COUNT: usize = MIGRATIONS.len();
@@ -19,7 +19,7 @@ pub const MIGRATION_COUNT: usize = MIGRATIONS.len();
 /// **Lowering this is almost always wrong.** A save written by a release with N migrations
 /// reports `user_version = N` and expects every column those migrations added; a build with
 /// fewer can neither open it nor recreate it.
-const EXPECTED_MIGRATION_COUNT: usize = 72;
+const EXPECTED_MIGRATION_COUNT: usize = 75;
 
 // Compile-time rather than a test: adding or removing a migration should fail the build, not
 // merely turn a suite red.
@@ -101,7 +101,7 @@ pub(crate) const MIGRATIONS: &[(&str, &str)] = &[
     ("v027_available_staff_market_activity.sql", include_str!("sql/v027_available_staff_market_activity.sql")),
     // V28: Persist optional local media paths for teams and players
     ("v028_entity_media.sql", include_str!("sql/v028_entity_media.sql")),
-    // V29: Save metadata for world package versions and active simulation scope
+    // V29: Save metadata for world package versions and what the career follows
     ("v029_competition_save_metadata.sql", include_str!("sql/v029_competition_save_metadata.sql")),
     // V30: Persist multi-competition and national-team state
     ("v030_competitions_and_national_teams.sql", include_str!("sql/v030_competitions_and_national_teams.sql")),
@@ -233,6 +233,22 @@ pub(crate) const MIGRATIONS: &[(&str, &str)] = &[
         "v072_rollover_journal_len.sql",
         include_str!("sql/v072_rollover_journal_len.sql"),
     ),
+    // V73: The price an author set for a player, and what he was worth when the career opened
+    (
+        "v073_player_authored_value.sql",
+        include_str!("sql/v073_player_authored_value.sql"),
+    ),
+    // V74: When the world's yearly work last ran and when the season's figures began (#1802)
+    (
+        "v074_world_year.sql",
+        include_str!("sql/v074_world_year.sql"),
+    ),
+    // V75: Who may never leave the game for being unwanted, and how long a player who never had a
+    // club has been without one (#1813)
+    (
+        "v075_player_leaving.sql",
+        include_str!("sql/v075_player_leaving.sql"),
+    ),
 ];
 
 /// All migrations for a per-save game database.
@@ -340,20 +356,35 @@ pub(crate) fn first_layout_difference(
 }
 
 pub fn all_migrations() -> Migrations<'static> {
+    migrations_ending_with(finish_upgrade)
+}
+
+/// [`all_migrations`], undone when another connection has written to the save since this one read
+/// `data_version`: the copy kept of it would lack that write (#1704).
+pub(crate) fn all_migrations_unless_written_since(data_version: i64) -> Migrations<'static> {
+    migrations_ending_with(move |upgrade: &Transaction| {
+        if data_version_of(upgrade)? != data_version {
+            return Err(HookError::Hook(WRITTEN_SINCE_ITS_COPY.to_string()));
+        }
+        finish_upgrade(upgrade)
+    })
+}
+
+pub(crate) const WRITTEN_SINCE_ITS_COPY: &str = "written since its copy was made";
+
+/// SQLite's own count of the writes other connections have made, as this one sees them.
+pub(crate) fn data_version_of(conn: &rusqlite::Connection) -> rusqlite::Result<i64> {
+    conn.pragma_query_value(None, "data_version", |row| row.get(0))
+}
+
+fn migrations_ending_with(last_step: impl MigrationHook + 'static) -> Migrations<'static> {
     let last = MIGRATIONS.len() - 1;
-    Migrations::new(
-        MIGRATIONS
-            .iter()
-            .enumerate()
-            .map(|(index, (_, sql))| {
-                if index == last {
-                    M::up_with_hook(sql, finish_upgrade)
-                } else {
-                    M::up(sql)
-                }
-            })
-            .collect(),
-    )
+    let mut migrations: Vec<M<'static>> = MIGRATIONS[..last]
+        .iter()
+        .map(|(_, sql)| M::up(sql))
+        .collect();
+    migrations.push(M::up_with_hook(MIGRATIONS[last].1, last_step));
+    Migrations::new(migrations)
 }
 
 /// The part of an upgrade that SQL alone cannot do. It runs in the migrations' own transaction, so
@@ -863,6 +894,117 @@ mod tests {
         }
     }
 
+    /// Given a v072 save with a player in it
+    /// When the save is migrated to v073 twice
+    /// Then no author's price is recorded for him, and the value he had is kept
+    #[test]
+    fn authored_value_v073_upgrades_a_v072_save_with_no_authored_price() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        Migrations::new(
+            MIGRATIONS
+                .iter()
+                .take(72)
+                .map(|(_, sql)| M::up(sql))
+                .collect(),
+        )
+        .to_latest(&mut conn)
+        .unwrap();
+        conn.execute(
+            "INSERT INTO players (id, match_name, full_name, date_of_birth, nationality, position, attributes, market_value) VALUES ('p', 'P', 'P', '2000-01-01', 'GB', 'Striker', '{}', 2500000)",
+            [],
+        )
+        .unwrap();
+        assert!(conn.prepare("SELECT authored_value FROM players").is_err());
+
+        for _ in 0..2 {
+            all_migrations().to_latest(&mut conn).unwrap();
+            let row: (i64, Option<String>) = conn
+                .query_row(
+                    "SELECT market_value, authored_value FROM players",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .expect("v073 must add the column to a real v072 save");
+            assert_eq!(row, (2_500_000, None));
+        }
+    }
+
+    /// Given a v074 save with a player in it
+    /// When the save is migrated to v075 twice
+    /// Then he is marked by the column alone, with no day he waits from
+    #[test]
+    fn player_leaving_v075_marks_everyone_in_a_v074_save() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        Migrations::new(
+            MIGRATIONS
+                .iter()
+                .take(74)
+                .map(|(_, sql)| M::up(sql))
+                .collect(),
+        )
+        .to_latest(&mut conn)
+        .unwrap();
+        conn.execute(
+            "INSERT INTO players (id, match_name, full_name, date_of_birth, nationality, position, attributes) VALUES ('p', 'P', 'P', '2000-01-01', 'GB', 'Striker', '{}')",
+            [],
+        )
+        .unwrap();
+        assert!(
+            conn.prepare("SELECT protected_from_leaving FROM players")
+                .is_err()
+        );
+
+        for _ in 0..2 {
+            all_migrations().to_latest(&mut conn).unwrap();
+            let row: (i64, Option<String>) = conn
+                .query_row(
+                    "SELECT protected_from_leaving, free_since FROM players",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .expect("v075 must add the columns to a real v074 save");
+            assert_eq!(row, (1, None));
+        }
+    }
+
+    /// Given a v073 save with a career row
+    /// When the save is migrated to v074 twice
+    /// Then its yearly record is empty, to be worked out on load, and the rest of the row is kept
+    #[test]
+    fn world_year_v074_upgrades_a_v073_save_with_an_empty_record() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        Migrations::new(
+            MIGRATIONS
+                .iter()
+                .take(73)
+                .map(|(_, sql)| M::up(sql))
+                .collect(),
+        )
+        .to_latest(&mut conn)
+        .unwrap();
+        conn.execute(
+            "INSERT INTO game_meta (save_id, save_name, manager_id, start_date, game_date) VALUES ('save', 'Old career', 'manager', '2033-02-01', '2033-06-30')",
+            [],
+        )
+        .unwrap();
+        assert!(
+            conn.prepare("SELECT world_year_json FROM game_meta")
+                .is_err()
+        );
+
+        for _ in 0..2 {
+            all_migrations().to_latest(&mut conn).unwrap();
+            let row: (String, String) = conn
+                .query_row(
+                    "SELECT save_name, world_year_json FROM game_meta",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .expect("v074 must add the column to a real v073 save");
+            assert_eq!(row, ("Old career".to_string(), "{}".to_string()));
+        }
+    }
+
     /// Given a real v060 save, written before the season rollover date was kept
     /// When it is migrated, twice
     /// Then its game_meta row reads "no rollover recorded" (NULL), so no scout report in it is
@@ -1018,10 +1160,8 @@ mod tests {
     /// A real v050 row for the World Cup competitions the game itself generates, so the migration is
     /// checked against the generator and not against a hand-copied shape.
     fn generated_world_cup_rows() -> Vec<(String, String, String, String, i64)> {
-        use chrono::TimeZone;
-        let clock = ofm_core::clock::GameClock::new(
-            chrono::Utc.with_ymd_and_hms(2026, 6, 1, 12, 0, 0).unwrap(),
-        );
+        use domain::date::Day;
+        let clock = ofm_core::clock::GameClock::new(Day::from_ymd(2026, 6, 1).unwrap().noon());
         let manager = domain::manager::Manager::new(
             "mgr".into(),
             "A".into(),
@@ -1030,13 +1170,12 @@ mod tests {
             "England".into(),
         );
         let mut game = ofm_core::game::Game::new(clock, manager, vec![], vec![], vec![], vec![]);
-        let windows = ofm_core::national_team::international_window_dates(
-            chrono::Utc.with_ymd_and_hms(2025, 8, 1, 0, 0, 0).unwrap(),
-        );
+        let windows =
+            ofm_core::national_team::international_window_dates(Day::from_ymd(2025, 8, 1).unwrap());
         ofm_core::world_cup::schedule_world_cup_qualifying(&mut game, 2026, &windows);
         ofm_core::world_cup::schedule_world_cup(
             &mut game,
-            chrono::Utc.with_ymd_and_hms(2026, 6, 10, 0, 0, 0).unwrap(),
+            Day::from_ymd(2026, 6, 10).unwrap().midnight(),
             &ofm_core::world_cup::FORMAT_48,
         );
         game.competitions
@@ -1294,6 +1433,9 @@ mod tests {
     ("v070_competition_logo.sql", 0x0415cf215e125feb),
     ("v071_compact_match_stats.sql", 0x4d933651025c1b14),
     ("v072_rollover_journal_len.sql", 0xb151b056dacfe23d),
+    ("v073_player_authored_value.sql", 0x22a50489161e5e75),
+    ("v074_world_year.sql", 0x058a7e547e6c3052),
+    ("v075_player_leaving.sql", 0xa72ca4adeef6804e),
     ];
 
     /// Given the migrations already shipped

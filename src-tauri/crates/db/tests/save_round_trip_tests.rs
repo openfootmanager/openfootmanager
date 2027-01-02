@@ -24,9 +24,10 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
-use chrono::{TimeZone, Utc};
 use db::save_manager::SaveManager;
+use domain::date::Day;
 use domain::manager::Manager;
+use domain::player::AuthoredValue;
 use domain::season::TransferWindowStatus;
 use domain::stats::StatsState;
 use ofm_core::career::{CareerScope, begin_career};
@@ -56,7 +57,7 @@ fn career_with_seed(seed: u64) -> (Game, StatsState) {
         &WorldGenConfig::compact(),
         &DefinitionSources::embedded_only(),
     );
-    let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+    let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
     let club = ofm_core::world::strongest_club(&world.teams, "ENG")
         .or_else(|| world.teams.first().map(|team| team.id.as_str()))
         .expect("the world has a club")
@@ -78,7 +79,7 @@ fn career_with_seed(seed: u64) -> (Game, StatsState) {
         vec![],
     );
     game.seed = seed;
-    game.available_staff_market_last_activity_date = Some(start.format("%Y-%m-%d").to_string());
+    game.available_staff_market_last_activity_date = Some(start.day().to_iso());
     repair_opening_youth_academies(&mut game);
     let stats = begin_career(
         &mut game,
@@ -269,7 +270,7 @@ struct LoadRepairs {
 fn settled_as_a_load_settles_it(game: &Game) -> (Game, LoadRepairs) {
     let mut settled = game.clone();
     ofm_core::finances::backfill_opening_balances(&mut settled);
-    let stranded = ofm_core::catchup::repair_stranded_fixtures(&mut settled);
+    let stranded = ofm_core::catchup::repair_stranded_fixtures(&mut settled).count;
     let fixture_ids = |game: &Game| -> HashSet<String> {
         game.competitions
             .iter()
@@ -296,8 +297,8 @@ fn settled_as_a_load_settles_it(game: &Game) -> (Game, LoadRepairs) {
 }
 
 /// Everything the save keeps, as one value for each part: the game (its `#[serde(skip)]` fields
-/// are not in its JSON), the private archives and season stints, and the stats.
-fn parts(game: &Game, stats: &StatsState) -> [(&'static str, Value); 8] {
+/// are not in its JSON), the private archives and player fields, and the stats.
+fn parts(game: &Game, stats: &StatsState) -> [(&'static str, Value); 9] {
     [
         // The truthful form: the game's own JSON is a reader's copy with every potential at 0,
         // so a potential lost on reload would compare 0 with 0 and pass.
@@ -328,6 +329,16 @@ fn parts(game: &Game, stats: &StatsState) -> [(&'static str, Value); 8] {
                 game.players
                     .iter()
                     .map(|p| (&p.id, &p.season_stints))
+                    .collect::<std::collections::BTreeMap<_, _>>(),
+            )
+            .unwrap(),
+        ),
+        (
+            "leaving",
+            serde_json::to_value(
+                game.players
+                    .iter()
+                    .map(|p| (&p.id, (p.protected_from_leaving, &p.free_since)))
                     .collect::<std::collections::BTreeMap<_, _>>(),
             )
             .unwrap(),
@@ -604,19 +615,24 @@ fn a_career_after_a_fee_transfer_between_two_ai_clubs_loads_back_unchanged() {
     // whose contracts run out within the year listed at a value that makes them targets. The
     // transfer still goes through the real market and execution paths, and every staged field
     // is part of what the round trip has to keep.
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     for team in &mut game.teams {
         team.transfer_budget = 20_000_000;
     }
     for player in &mut game.players {
         let expires_within_the_year = player
             .contract_end()
-            .and_then(|end| chrono::NaiveDate::parse_from_str(end, "%Y-%m-%d").ok())
-            .is_some_and(|end| (end - today).num_days() <= 365);
+            .and_then(Day::parse_lenient)
+            .is_some_and(|end| end.days_since(today) <= 365);
         if expires_within_the_year && player.team_id.as_deref() != Some(user_club.as_str()) {
             player.transfer_listed = true;
             player.morale = 40;
             player.market_value = 1_200_000;
+            // As an author's price, or the update of the values on 1 July would replace it.
+            player.authored_value = Some(AuthoredValue {
+                value: 1_200_000,
+                worth_at_start: 0,
+            });
         }
     }
     let mut transfer = None;
@@ -678,6 +694,33 @@ fn a_career_after_a_fee_transfer_between_two_ai_clubs_loads_back_unchanged() {
         loaded_rumour_ids, rumour_ids,
         "the same rumour IDs survive a fresh load"
     );
+}
+
+/// Given one career played through its first two months twice, each time from the same start,
+/// When each is saved and loaded back,
+/// Then the two saves hold the same players' match rows in the same order.
+#[test]
+fn a_career_played_twice_saves_its_match_rows_in_the_same_order() {
+    let (start, stats) = career();
+    let saved_rows = || {
+        let (mut game, mut stats) = (start.clone(), stats.clone());
+        for _ in 0..60 {
+            turn::process_day_with_capture(&mut game, &mut |day| stats.append(day));
+        }
+        saved_and_loaded(&game, &stats)
+            .1
+            .player_matches()
+            .map(|r| r.into_owned())
+            .collect::<Vec<_>>()
+    };
+
+    let first = saved_rows();
+    assert!(
+        first.len() > 500,
+        "two months hold matches: {} rows",
+        first.len()
+    );
+    assert_eq!(first, saved_rows());
 }
 
 /// The harness's loop for one season: a day at a time until the season is complete, then the
@@ -768,14 +811,14 @@ fn rolled_over() -> &'static RolledOver {
                 .filter(|m| m.actions.iter().any(|a| !a.resolved))
                 .count(),
             game.messages.iter().map(|m| m.date.clone()).min(),
-            game.clock.current_date.date_naive()
+            game.clock.today()
         );
         assert!(
             !game.cash_journal.is_empty(),
             "the season posted to the cash journal"
         );
         assert!(
-            !stats.player_matches.is_empty(),
+            stats.player_matches().next().is_some(),
             "the season recorded player stats"
         );
         let (calendar_game, repairs) = settled_as_a_load_settles_it(&game);
@@ -868,7 +911,7 @@ fn a_career_after_two_seasons_has_no_calendar_repairs() {
 
     let rolled = rolled_over();
     let game = &rolled.calendar_game;
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     let blackout = ofm_core::national_team::international_blackout_around(game, today);
     let mut checked = 0;
     for fixture in game.competitions.iter().flat_map(|c| &c.fixtures) {
@@ -878,7 +921,7 @@ fn a_career_after_two_seasons_has_no_calendar_repairs() {
             continue;
         }
         checked += 1;
-        let date = chrono::NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d")
+        let date = Day::parse_lenient(&fixture.date)
             .expect("a scheduled club fixture has a readable date");
         assert!(
             !blackout.contains(&date),
@@ -893,7 +936,7 @@ fn a_career_after_two_seasons_has_no_calendar_repairs() {
     let plan = ofm_core::calendar_reconcile::plan(
         &game.competitions,
         &blackout,
-        today.pred_opt().unwrap(),
+        today.previous_day().unwrap(),
     )
     .expect("the two-season calendar can be planned");
     assert!(

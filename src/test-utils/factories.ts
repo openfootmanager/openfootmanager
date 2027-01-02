@@ -109,6 +109,7 @@ export function createSeasonContext(overrides: Partial<SeasonContextData> = {}):
     season_start: null,
     season_end: null,
     season_loan_end: null,
+    season_over_by_new_year: false,
     days_until_season_start: null,
     transfer_window: {
       status: "Closed",
@@ -152,11 +153,13 @@ export function createSquadFitness(overrides: Partial<SquadFitness> = {}): Squad
   return {
     players: 11,
     average_condition: averageCondition,
+    average_morale: 70,
     // As the backend has it: the band of the average, and none without an average.
     average_status:
       averageCondition === null ? null : createConditionStatus(backendBandOf(averageCondition)),
     exhausted_count: 0,
     critical_count: 0,
+    warning: null,
     statuses: {},
     ...overrides,
   };

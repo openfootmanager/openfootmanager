@@ -82,10 +82,24 @@ The World Editor and `ofm-cli new` write `CC0-1.0` for `license`, `0.3.0` for `g
 | `gameMinVersion` | string | no | `""` | Minimum OFM version required. Semver string. Example: `"0.3.0"`. Empty = no requirement. |
 | `formatVersion` | unsigned integer | no | `0` | Package format. New projects use the current value shown below. Older values still load. A newer value fails validation with `unsupportedFormatVersion`. |
 | `baseYear` | integer or null | no | `null` | Season year displayed in the world selector. Example: `2026`. |
-| `defaultActiveRegions` | array of strings | no | `[]` | Region ids that are enabled by default when starting a new game with this package. |
-| `defaultActiveCompetitions` | array of strings | no | `[]` | Competition ids that are enabled by default when starting a new game with this package. |
+| `defaultFollowedRegions` | array of strings | no | `[]` | Region ids to tick when the player chooses a club. |
+| `defaultFollowedCompetitions` | array of strings | no | `[]` | Competition ids to tick when the player chooses a club. |
 | `logo` | string or null | no | `null` | Relative path to a package logo image bundled in the package. |
 | `fallbackLeague` | object or null | no | `null` | Overrides for the league auto-generated when a `database` package declares teams but **no** competitions. See below. |
+
+### What a new career follows
+
+Following a competition controls news and inbox messages. These settings never change match dates, results or tables.
+
+Each id must be valid in the package or merged stack. A competition can still be missing from the built world, for example when fewer than two clubs qualify. The game ignores missing competitions and regions that no built competition has as its `regionId`. It treats a list with no remaining ids as empty. In a stack the packages' lists are joined, so one package that suggests a competition limits what the whole stack ticks.
+
+- With both lists empty, the game ticks everything.
+- With only regions, it ticks the competitions whose `regionId` is on the list.
+- With any competitions listed, it ticks those competitions. It keeps any listed regions on and adds each competition's own region and its `requiredRegionIds`. Adding a region this way leaves other competitions there unticked.
+
+The chosen club's region, its competitions and the regions they need stay ticked. The player can change the other choices before starting. The World Cup and qualifying still join the list when their schedules are published.
+
+Older packages call the two settings `defaultActiveRegions` and `defaultActiveCompetitions`. Those names still load, and saving the package in the World Editor writes the current ones. Give each setting once: a manifest with both names of one is refused with `invalidEntity`, ``duplicate field `defaultFollowedRegions` ``.
 
 ### `fallbackLeague` overrides
 
@@ -185,6 +199,11 @@ Defines a football club.
 
 Defines a specific player. Reference teams and countries by their `id`.
 
+Players the game generates leave it when no club wants them: at 21 if nobody promotes them from the
+academy, and as free agents after two or three seasons without a club. A player you define never does. At
+21 a youth player of yours joins the first team, and a free agent of yours stays available. He still
+retires when he is old. There is nothing to set for this.
+
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
 | `id` | string | no | _(auto-UUID)_ | Stable slug. Auto-generated from `name` if empty. |
@@ -206,7 +225,7 @@ Defines a specific player. Reference teams and countries by their `id`.
 | `contractEnd` | string or null | no | `null` | ISO date the contract ends. Give this **or** `contractLength`, not both. |
 | `contractLength` | integer (1–5) or null | no | `null` | Contract length in years, as an alternative to `contractEnd`; ends on 30 June. |
 | `wage` | integer or null | no | `null` | **Weekly** wage in the game's money. Omit it and it is sized from the player's value. |
-| `value` | integer (0–9007199254740991) or null | no | `null` | Market value in the game's money. Omit it and it is sized from ability and age. |
+| `value` | integer (0–9007199254740991) or null | no | `null` | Market value in the game's money on the day a career opens. It then follows the player; see below. Omit it and it is sized from ability and age. |
 | `weakFoot` | integer (1–5) or null | no | `null` | Weak-foot skill. Only kept for a specific `position`; see [Identity fields](#identity-fields). |
 | `alternatePositions` | array of positions | no | `[]` | Other positions the player can cover. Same restriction as `weakFoot`. |
 | `condition` | integer (0–100) or null | no | `null` | Match sharpness. Omit it and it is rolled in a realistic band. |
@@ -236,10 +255,13 @@ A contract runs from a start to an end, and you can write either or both ends of
   ending on 30 June like every generated contract. So the same package works whichever year a player
   starts in. Use this for a package meant to be played in any era.
 - Give **one or the other**. Writing both is an error, because they say the same thing two ways.
-- **`contractStart` alone** is half an interval. The engine rolls a length as it always has and
-  counts it from your start, so you get a whole contract and the start is yours.
-- **Leave all three out** and the engine rolls a contract exactly as it did before these fields
-  existed, so every older package generates the same players.
+- **`contractStart` alone** is half an interval. Your start is kept, and the game rolls how long the
+  player has left: counted from the year the career opens in, or from your start if it is later.
+- **Leave all three out** and the game rolls a contract that starts with the career.
+
+A rolled length depends on the player's age in the opening year, the same for your players as for
+the ones the game makes up: 3 to 5 years up to 21, 2 to 4 up to 27, 2 or 3 up to 31, and 1 or 2 from
+32 on.
 
 **When the start is not written.** It is given when a career opens, from the club's own season
 rather than a fixed date, because a club's season does not begin on the same day everywhere: a
@@ -250,6 +272,14 @@ has not started yet.
 
 `wage` is **weekly**, matching how the game stores and pays it. `value` and `wage` are whole numbers
 and may be `0`; a `0` is used as written and is not treated as "omitted".
+
+A `value` is the price the career opens with, not one that stays. The game updates every player's
+market value at each season's end, on 1 January and on 1 July, from his rating and his age. A value
+you wrote keeps its proportion: a player you priced at twenty times what the game would is always
+priced at twenty times what the game would, so he costs more as he improves and less as he ages. A
+`value` of `0` stays `0`. What a player asks to be paid is worked out from his rating and age, not
+from his `value`. If you leave out his `wage`, though, his opening wage is sized from the `value`, and
+he never asks for less than 75% of the wage he is on when he renews.
 
 ### Identity fields
 
@@ -275,6 +305,9 @@ and must not list a position twice.
 A club does not have to be in your package: give its `teamName` and leave `teamId` out. A package
 that contains only Real Madrid can still record Zidane's years at Juventus. Two entries may
 share a season, for a player who moved clubs mid-year.
+
+A new world gives its players past seasons it makes up. A player with a `careerHistory` gets none of
+them, and no award of those seasons: his career opens with exactly the entries you wrote.
 
 ### `potential` — the career ceiling
 
@@ -489,7 +522,7 @@ Competitions are the most complex entity. A competition defines a league, cup, o
 |-------|------|---------|-------------|
 | `countryId` | string or null | `null` | Country this competition belongs to (required for `Domestic` scope). |
 | `regionId` | string or null | `null` | Region this competition belongs to (required for `Regional`/`Continental` scope). |
-| `requiredRegionIds` | array of strings | `[]` | Region ids that must be active for this competition to appear. |
+| `requiredRegionIds` | array of strings | `[]` | Ids of regions this competition draws on. Each must exist. They do not decide whether the competition is created or played. Only its clubs do: one left with fewer than two is skipped. A manager can follow it only with all of these regions followed too; managing one of its clubs follows them. For a `ContinentalClub` competition that no [berth](#berths) leads into, they are also the regions whose first divisions and domestic cups fill its places each season. A league or cup counts only when its own `regionId` is one of them. An empty list means every region that some competition has as its `regionId`. Places still free go to the clubs with the highest reputation in those regions. |
 | `priority` | integer | `0` | Tier rank within a country: **lower is the higher division**. Domestic `League` competitions in `LeagueTable` format that share a `countryId` form a promotion/relegation pyramid ordered by it, so a first division is `0` and a second `1`. Gaps are fine. Priorities must be unique within a country except for domestic `positionRange` targets and groups of feeders sharing such a target. A tier tied with a berth target or a sibling feeder also skips automatic swaps. When two divisions share a priority, their `positionRange` berths decide which is higher: a division that sends its first place to another sits below it, and one that sends its last place without its first sits above it. A lone berth for middle places goes up. When the berths don't settle it, the competition whose id sorts first is higher. Also ranks continental cups by prestige, lowest first. |
 | `berths` | array | `[]` | Qualification spots this competition awards to other competitions. See [Berths](#berths). |
 | `seasonStartMonth` | integer (1–12) | `8` | Month the season begins. |
@@ -599,6 +632,16 @@ When the target is a domestic `LeagueTable`, a primary `positionRange` berth als
 The target is left out of the linear adjacent-tier swap so sibling regional groups do not promote into each other. When two or more leagues send `positionRange` berths to the same target they are treated as one sibling group and **all** of them leave the ladder — otherwise which group swapped with the tier below would depend on the order the competitions happen to be declared in. A tier below such a group therefore has no automatic promotion path: give it `positionRange` berths into the groups if its clubs should be able to go up. A league that is the *sole* `positionRange` feeder into a target keeps its ordinary ladder edge, so a plain two-tier pyramid can be written as data without losing promotion and relegation with the tier beneath it.
 
 `CupWinner`, `PlayoffWinner`, and `fallbackTo` targets do not take a league out of that ladder. `fallbackTo` is a continental cascade only — it never awards a domestic promotion place, because a club that misses its primary target simply stays in its own league.
+
+Receiving tables in the same country with the same clubs count as one division, even when two berths name different halves. Each named table supplies its own bottom finishers. For unrelated destinations, a club qualifying for both takes the higher-ranked offer and keeps its registration in the other feeder.
+
+Leagues sending clubs to the same domestic division must have exactly the same clubs or no club in common after selectors resolve. For a split season, both halves' declared places count. A club qualifying twice goes up once, and the runner-up gets no extra place. Both halves lose the promoted clubs and receive the same replacements, even if only one half awards places.
+
+A `positionRange` berth from one half to the other still lets the target share the source's priority. It moves no clubs and does not rank one half above the other. Sharing clubs alone gives no priority exemption. In a country with repeated league registrations, only declared berths move clubs between divisions. This applies even to lower divisions with separate club lists.
+
+In an existing career, the game skips the exchange at every rollover while feeder rosters partially overlap. This includes halves that have already drifted apart. The game leaves their rosters intact and logs the leagues and the reason each time. It also skips the exchange whenever a returning club is already registered in a feeder.
+
+When berths award more places in a continental cup than the cup has, each region that awards them gets an even share of the field. A share goes by finish: first places, then second places, and so on. The winner of a cup counts as second. Only the finish counts and not the division, so the winner of a second division with a berth ranks with the other champions. Reputation decides between clubs with the same finish. Places that do not divide evenly, or that a region cannot fill, go to the best finishers left. A competition's region is its `regionId`, or its country's region if it has none. A competition with neither gets no share of its own, and the clubs it sends count for the region of their own country. When the berths award too few places, the clubs of highest reputation in the cup's regions fill the field.
 
 Regional groups feeding one Central League:
 

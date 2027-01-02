@@ -69,6 +69,7 @@ export function PlayerContractFields({ editing, updateField }: PlayerContractFie
         />
         <LabeledInput
           label={`${t("common.value")} (${DEFAULT_CURRENCY.symbol})`}
+          help={t("worldEditor.playerValueHelp")}
           value={editing.value?.toString() ?? ""}
           type="number"
           onChange={(v) => updateField("value", parseOptionalWhole(v, WIRE_MAX.safe))}

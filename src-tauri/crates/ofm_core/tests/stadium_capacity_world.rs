@@ -20,7 +20,14 @@ const SEED: u64 = 20_260_820;
 /// purpose. With that change's stretch taken out the generator still gives the value recorded
 /// before the rule, 6_747_672_831_437_171_120, so nothing but the stretch moved it; and giving
 /// every ground the same size leaves the new value as it is.
-const SEEDED_FIELDS: u64 = 1_812_905_030_515_560_469;
+///
+/// Recorded again after #869, which draws the ages of a new world from a table and lifts the clubs'
+/// players to pay for it. With even ages, the old lift and no difference for grown players the
+/// generator still gives the value recorded before, 1_812_905_030_515_560_469.
+///
+/// And again after #1739, which gives every club a first goalkeeper in his prime. With him drawn like
+/// any other senior it is still 5_969_404_423_490_976_011.
+const SEEDED_FIELDS: u64 = 90_254_146_393_102_894;
 
 /// The year the pinned world opens in. A world opens in the real calendar year unless told, so
 /// ages and contract dates would move the digest every 1 January.

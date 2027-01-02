@@ -32,6 +32,38 @@ function Harness({ look }: { look?: "underline" | "segmented" }) {
 }
 
 describe("Tabs", () => {
+  /** Given segmented tabs, when colours are forced, then the chosen tab and its count stand out. */
+  it("highlights the chosen segmented tab and keeps its count readable", () => {
+    render(<Harness look="segmented" />);
+    expect(screen.getByRole("tab", { name: "Players 3915" })).toHaveClass(
+      "forced-colors:bg-[Highlight]",
+      "forced-colors:text-[HighlightText]",
+      "forced-colors:**:text-inherit!",
+      "forced-colors:focus-visible:outline-current",
+    );
+    expect(screen.getByRole("tab", { name: "Offers" })).toHaveClass(
+      "forced-colors:bg-[ButtonFace]",
+    );
+  });
+
+  /** Given underline tabs, when selection moves, then only the chosen border stays visible. */
+  it("moves the single contrast underline with the selection", () => {
+    render(<Harness />);
+    const first = screen.getByRole("tab", { name: "Players 3915" });
+    first.focus();
+    fireEvent.keyDown(first, { key: "End" });
+    const offers = screen.getByRole("tab", { name: "Offers" });
+    expect(offers).toHaveFocus();
+    expect(offers).toHaveClass(
+      "forced-colors:border-b-[Highlight]",
+      "forced-colors:focus-visible:outline-current",
+    );
+    for (const other of [first, screen.getByRole("tab", { name: "My list 8" })]) {
+      expect(other).toHaveClass("forced-colors:forced-color-adjust-none", "border-transparent");
+      expect(other).not.toHaveClass("forced-colors:border-b-[Highlight]");
+    }
+  });
+
   /**
    * Given three tabs with the first selected,
    * when they render,

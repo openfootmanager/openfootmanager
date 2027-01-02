@@ -1,21 +1,24 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { CONTRAST_ROW_EDGE } from "../../ui/contrast";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Spinner } from "../../ui/Spinner";
 import { Plus, Copy, Download, Edit2, Trash2, ArrowLeft, CheckCircle, X } from "lucide-react";
 import { useRootFontPx } from "../../../hooks/useRootFontPx";
 import { VirtualList } from "../../ui/VirtualList";
+import { PANEL_FOCUS_RING } from "../../ui/focusRing";
 
 // ---------------------------------------------------------------------------
 // EntityListShell
 // ---------------------------------------------------------------------------
+
+/** The shell's Add button: where its rows send the focus when the last of them is deleted. */
+const AddButton = createContext<React.RefObject<HTMLButtonElement | null> | null>(null);
 
 interface EntityListShellProps {
   addLabel: string;
   onAdd: () => void;
   emptyLabel: string;
   isEmpty: boolean;
-  /** For a list that has to put focus somewhere when its last row goes. */
-  addButtonRef?: React.Ref<HTMLButtonElement>;
   children: React.ReactNode;
   searchSlot?: React.ReactNode;
   /** Sits under the rows: the match count, and the button that reveals more. */
@@ -27,18 +30,19 @@ export function EntityListShell({
   onAdd,
   emptyLabel,
   isEmpty,
-  addButtonRef,
   children,
   searchSlot,
   footerSlot,
 }: EntityListShellProps) {
+  const addButton = useRef<HTMLButtonElement>(null);
+
   return (
     <div className="flex flex-col gap-2">
       <button
         type="button"
-        ref={addButtonRef}
+        ref={addButton}
         onClick={onAdd}
-        className="flex items-center justify-center gap-2 w-full py-2.5 border border-dashed border-gray-300 dark:border-navy-500 rounded-xl text-sm text-gray-500 dark:text-gray-400 hover:text-primary-500 dark:hover:text-primary-400 hover:border-primary-400 dark:hover:border-primary-500 transition-colors"
+        className={`flex items-center justify-center gap-2 w-full py-2.5 border border-dashed border-gray-300 dark:border-navy-500 rounded-xl text-sm text-fg-muted hover:text-selected hover:border-primary-400 dark:hover:border-primary-500 transition-colors ${PANEL_FOCUS_RING}`}
       >
         <Plus className="w-4 h-4" />
         <span className="font-heading font-bold uppercase tracking-wider">{addLabel}</span>
@@ -50,7 +54,9 @@ export function EntityListShell({
         <p className="text-xs text-gray-400 dark:text-gray-500 text-center py-4">{emptyLabel}</p>
       )}
 
-      <div className="flex flex-col gap-2">{children}</div>
+      <AddButton.Provider value={addButton}>
+        <div className="flex flex-col gap-2">{children}</div>
+      </AddButton.Provider>
 
       {footerSlot}
     </div>
@@ -117,8 +123,6 @@ interface EntityRowListProps<R extends { i: number }> {
   resetKey?: unknown;
   /** Enter or Space on a focused row: select that record. */
   onSelect?: (index: number) => void;
-  /** The focused row was deleted and none is left to take its focus. */
-  onEmptied?: () => void;
   /** One row's height and the space under it, for a list whose rows are not cards. */
   rowHeightRem?: number;
   gapRem?: number;
@@ -137,7 +141,6 @@ export function EntityRowList<R extends { i: number }>({
   selectedIndex,
   resetKey,
   onSelect,
-  onEmptied,
   rowHeightRem = ENTITY_ROW_HEIGHT_REM,
   gapRem = ENTITY_ROW_GAP_REM,
 }: EntityRowListProps<R>) {
@@ -148,6 +151,7 @@ export function EntityRowList<R extends { i: number }>({
   }, [rows, selectedIndex]);
 
   const rootPx = useRootFontPx();
+  const addButton = useContext(AddButton);
 
   return (
     <VirtualList
@@ -161,7 +165,7 @@ export function EntityRowList<R extends { i: number }>({
       currentIndex={revealIndex}
       resetKey={resetKey}
       onActivate={onSelect ? (at) => onSelect(rows[at].i) : undefined}
-      onEmptied={onEmptied}
+      onEmptied={() => addButton?.current?.focus()}
     />
   );
 }
@@ -179,7 +183,7 @@ export function ExportCsvButton({ onClick }: { onClick: () => void }) {
       onClick={onClick}
       title={t("worldEditor.exportCsv")}
       aria-label={t("worldEditor.exportCsv")}
-      className="flex items-center justify-center p-1.5 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 text-gray-400 dark:text-gray-500 hover:text-primary-500 dark:hover:text-primary-400 hover:border-primary-400 dark:hover:border-primary-500 transition-colors flex-shrink-0"
+      className={`flex items-center justify-center p-1.5 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 text-fg-subtle hover:text-selected hover:border-primary-400 dark:hover:border-primary-500 transition-colors flex-shrink-0 ${PANEL_FOCUS_RING}`}
     >
       <Download className="w-3.5 h-3.5" />
     </button>
@@ -202,6 +206,8 @@ interface EntityRowProps {
   deleteLabel: string;
   duplicateLabel?: string;
   isSelected?: boolean;
+  /** The virtual list item already announces the current record. */
+  inVirtualList?: boolean;
   onClick?: () => void;
 }
 
@@ -216,7 +222,7 @@ export const FOCUS_PANEL =
 
 /** A row's icon button: 24px at least, in px because the smallest interface scale shrinks a rem. */
 const ROW_ACTION =
-  "inline-flex min-h-[24px] min-w-[24px] flex-shrink-0 items-center justify-center rounded-md p-1 transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+  "inline-flex min-h-[24px] min-w-[24px] flex-shrink-0 items-center justify-center rounded-md p-1 transition-colors motion-reduce:transition-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-focus";
 
 interface EntityRowActionsProps
   extends Pick<
@@ -345,15 +351,19 @@ export function EntityRow({
   deleteLabel,
   duplicateLabel,
   isSelected,
+  inVirtualList,
   onClick,
 }: EntityRowProps) {
   const [confirming, setConfirming] = useState(false);
 
   return (
     <div
+      role="group"
+      aria-label={title}
+      aria-current={(!inVirtualList && isSelected) || undefined}
       className={`group relative flex items-center gap-3 p-3 rounded-xl border transition-colors ${
         isSelected
-          ? "border-primary-400 dark:border-primary-500 bg-primary-50 dark:bg-primary-500/10"
+          ? `border-primary-400 dark:border-primary-500 bg-primary-50 dark:bg-primary-500/10 ${CONTRAST_ROW_EDGE}`
           : "border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 hover:border-gray-300 dark:hover:border-navy-500"
       } ${onClick ? "cursor-pointer" : ""}`}
       onClick={confirming ? undefined : onClick}
@@ -434,7 +444,7 @@ export function EntityFormShell({
         type="button"
         onClick={onSave}
         disabled={isBusy || saveDisabled}
-        className="w-full py-3 bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 text-white rounded-xl font-heading font-bold uppercase tracking-wide transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+        className="w-full py-3 bg-primary-700 hover:bg-primary-800 text-on-brand rounded-xl font-heading font-bold uppercase tracking-wide transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
       >
         {isBusy ? (
           <Spinner decorative className="w-4 h-4 border-2 border-current" />

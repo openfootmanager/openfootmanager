@@ -14,6 +14,14 @@ export async function stepLiveMatch(minutes: number): Promise<MinuteResult[]> {
   return invokeForCareer<MinuteResult[]>("step_live_match", { minutes });
 }
 
+/**
+ * Before kick-off, fields the eleven the backend's match-day rule picks for the user's side, each
+ * player in his slot, and answers with the match as it then stands. Refused once it has kicked off.
+ */
+export async function autoSelectMatchEleven(): Promise<MatchSnapshot> {
+  return invokeForCareer<MatchSnapshot>("auto_select_match_eleven");
+}
+
 /** The live match as it stands: teams, score, events and, in a shootout, its tally. */
 export async function getMatchSnapshot(): Promise<MatchSnapshot> {
   return invoke<MatchSnapshot>("get_match_snapshot");

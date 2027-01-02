@@ -1,6 +1,8 @@
 use crate::game::Game;
-use domain::message::InboxMessage;
-use serde::Deserialize;
+use domain::date::Day;
+use domain::message::{InboxMessage, MessagePriority};
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct MessagesQuery {}
@@ -23,22 +25,35 @@ pub fn message_is_visible(date: &str, today: &str) -> bool {
     crate::slices::news::article_day(date) <= today
 }
 
-/// How many messages in the inbox are unread. A message dated ahead of the clock is not in it yet.
-pub fn unread_count(game: &Game) -> usize {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    game.messages
+/// How much of the mail in the inbox is unread. A message dated ahead of the clock is not in it yet.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
+pub struct UnreadMail {
+    /// Every unread message, the urgent ones among them.
+    pub unread: usize,
+    /// The unread messages of urgent priority.
+    pub urgent: usize,
+}
+
+/// The one count of unread mail, for the badge, the dashboard's alert and whoever else asks.
+pub fn unread_mail(messages: &[InboxMessage], today: Day) -> UnreadMail {
+    let today = today.to_iso();
+    messages
         .iter()
         .filter(|message| !message.read && message_is_visible(&message.date, &today))
-        .count()
+        .fold(UnreadMail::default(), |mail, message| UnreadMail {
+            unread: mail.unread + 1,
+            urgent: mail.urgent + usize::from(message.priority == MessagePriority::Urgent),
+        })
 }
 
 pub fn query_messages(game: &Game, _query: &MessagesQuery) -> Vec<InboxMessage> {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today();
+    let today_iso = today.to_iso();
     game.messages
         .iter()
-        .filter(|message| message_is_visible(&message.date, &today))
+        .filter(|message| message_is_visible(&message.date, &today_iso))
         // A copy for the screens: a youth report's prospects without potential (`crate::wire`).
-        .map(crate::wire::message_for_readers)
+        .map(|message| crate::wire::message_for_readers(message, today))
         .collect()
 }
 
@@ -73,5 +88,60 @@ mod tests {
             "2026-07-01T09:00:00+00:00",
             "2026-08-20"
         ));
+    }
+
+    /// The day the inbox below is looked at.
+    fn today() -> Day {
+        Day::from_ymd(2026, 8, 20).unwrap()
+    }
+
+    fn message(date: &str, priority: MessagePriority, read: bool) -> InboxMessage {
+        let mut message = InboxMessage::new(
+            format!("{date}-{priority:?}-{read}"),
+            String::new(),
+            String::new(),
+            String::new(),
+            date.to_string(),
+        )
+        .with_priority(priority);
+        message.read = read;
+        message
+    }
+
+    /// Given a read message, two unread ones, and an unread one dated tomorrow
+    /// When the unread messages are counted
+    /// Then there are two: tomorrow's is not in the inbox yet
+    #[test]
+    fn only_unread_messages_already_in_the_inbox_are_counted() {
+        let inbox = [
+            message("2026-08-18", MessagePriority::Normal, true),
+            message("2026-08-19", MessagePriority::Normal, false),
+            message("2026-08-20", MessagePriority::Normal, false),
+            message("2026-08-21", MessagePriority::Normal, false),
+        ];
+
+        assert_eq!(unread_mail(&inbox, today()).unread, 2);
+    }
+
+    /// Given unread urgent mail from yesterday, and beside it a read urgent message, an unread one
+    ///       of high priority and an unread urgent one dated tomorrow
+    /// When the unread messages are counted
+    /// Then one is urgent, and it is among the two unread
+    #[test]
+    fn only_unread_urgent_messages_already_in_the_inbox_are_urgent() {
+        let inbox = [
+            message("2026-08-19", MessagePriority::Urgent, false),
+            message("2026-08-19", MessagePriority::Urgent, true),
+            message("2026-08-19", MessagePriority::High, false),
+            message("2026-08-21", MessagePriority::Urgent, false),
+        ];
+
+        assert_eq!(
+            unread_mail(&inbox, today()),
+            UnreadMail {
+                unread: 2,
+                urgent: 1
+            }
+        );
     }
 }

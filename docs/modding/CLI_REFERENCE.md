@@ -136,10 +136,33 @@ Validate a package directory or a `.ofm` archive. Reports all errors with file l
 
 A **patch** package (`packageType: "patch"`) names clubs that its base database defines, so alone it cannot be told apart from a package with a typo: its club references are not errors, and validation prints a warning that they were not checked. Give it its base to check them as the game does when it starts a career on the stack: `ofm-cli validate my-patch --base my-league` (repeat `--base` for several; each is a directory or a `.ofm`). A club that no package in the stack defines is then reported as `unknownTeam`, the same finding the game gives.
 
+When two leagues share a priority and send clubs to different halves of one division, the patch can list the clubs in either order. If a selector needs the base to identify the halves, use `validate --base` to check the tie. The merged club lists also decide which warnings you see.
+
 The editor and `validate` also warn about blank club names, cities or countries,
 club colours outside `#RRGGBB`, and player overall or player and staff attributes
 outside 1–99. These warnings do not prevent packing. Missing required fields,
 invalid potential and out-of-range reputation remain errors.
+
+The `blockedReturn` warning names a club registered in both a feeder and its domestic target. The package can load. If the final standings would send that club back to any feeder in the group, no club goes up or down between these leagues that season.
+
+The `sharedClub` warning names a club and two leagues that offer it places in different divisions. If it qualifies through both, it takes the higher offer and stays registered in the other league. The editor and CLI both accept the package.
+
+Warnings appear after the result and never change the exit code. For a directory
+package, `be.warning.package.unusedAsset` names each unreferenced file under
+`assets/` in its `asset` parameter. The scan skips package data files
+(`.json`, `.yaml`, `.yml`). If part of the folder cannot be read,
+`be.warning.package.assetScanIncomplete` appears alongside any findings.
+The scan skips `.ofm` archives and merged stacks. If a base cannot be read and
+the merge never runs, the scan still checks the directory you asked to validate.
+
+Club logos, player photos, competition logos and the package logo count as
+references. Rooted paths and paths containing `..` components or backslashes
+do not count. The scan strips the package ID prefix and ignores repeated
+slashes and `.` components. An exact spelling wins. A different case counts
+only if the disk finds the reference and the scan found no exact match.
+For example, if both `assets/logo.png` and `assets/Logo.png` ship and only
+the first is named, the second gets a warning. A link also ships under its
+own name, so using its target alone leaves the link unused.
 
 The game ignores unrecognized fields. They produce warnings and the package still loads, validates and packs. Each warning names the file, the field, how many entries carry it and, for a likely typo, the suggested spelling. A dot separates nested fields. A literal dot in a key appears as `\.`.
 
@@ -204,6 +227,7 @@ ofm-cli pack my-league --output ~/releases/my-league-1.0.0.ofm
 
 **Notes:**
 - Runs the package's own checks first; if there are errors the archive is not created and a full error list is printed. It does not check a patch's references to its base database (it prints a note saying so): use `validate --base` for that
+- Warnings appear before packing and never block it. An unused file still ships in the archive.
 - The default filename uses the manifest ID. Without a manifest, packing falls back to the directory name or `package.ofm`. The in-game installer requires a manifest.
 - Use an existing output folder outside the source tree.
 - The archive includes all files in the directory (data + assets). Non-data files (`.md`, `.txt`, images) are preserved but not parsed by the loader
@@ -246,7 +270,7 @@ ofm-cli info my-league.ofm
 | `unknownConfederation` | Country references a confederation id that does not exist | `country`, `confederation` |
 | `unknownCountry` | Team or player references a country that does not exist | `entity`, `country` |
 | `unknownTeam` | A player or staff member references a team `id` that does not exist | `entity`, `team` |
-| `unknownRegion` | `defaultActiveRegions` lists a region id that does not exist | `id`, `field` |
+| `unknownRegion` | `defaultFollowedRegions` lists a region id that does not exist | `id`, `field` |
 | `zipSlip` | Archive contains a path traversal attack | _(entry name)_ |
 | `symlinkDetected` | Archive contains a symlink | _(entry name)_ |
 | `tooManyFiles` | Archive exceeds 10,000 files | — |
@@ -273,6 +297,7 @@ ofm-cli info my-league.ofm
 | `invalidSeasonMonth` | `seasonStartMonth` is not in range 1–12 |
 | `invalidSeasonDay` | `seasonStartDay` is not in range 1–31 |
 | `berthRequiresLeague` | Berth rule type requires a league-format competition |
+| `overlappingFeeders` | Leagues sending clubs to the same domestic division must have exactly the same clubs or no club in common. The error names a shared club and both leagues. |
 | `berthRequiresCup` | Berth rule type requires a cup-format competition |
 | `berthInvalidRange` | Berth `from`/`to` values are invalid |
 | `unsupportedVersion` | `formatVersion` is higher than this build supports |

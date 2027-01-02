@@ -29,6 +29,7 @@ export type { DataTableColumn, SortDirection } from "./DataTable";
 export { RatingChip } from "./RatingChip";
 export { CardGrid } from "./CardGrid";
 export { EntityCard } from "./EntityCard";
+export { MoraleValue, MoraleBar } from "./MoraleValue";
 export { ConditionMeter } from "./ConditionMeter";
 export { FormDots } from "./FormDots";
 export { FormResultMark, formResultOf } from "./FormResultMark";

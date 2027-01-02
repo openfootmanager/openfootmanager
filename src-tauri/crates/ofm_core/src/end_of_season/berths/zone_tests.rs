@@ -1,9 +1,12 @@
 //! Read both payloads before the real rollover, then follow every club into its new edition.
+#[path = "shared_feeder_tests.rs"]
+mod shared_feeders;
+
 use super::test_support::*;
 use crate::end_of_season::regenerate_competitions_for_new_season;
 use crate::game::Game;
 use crate::slices::competitions::{CompetitionsQuery, query_competitions};
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::league::{BerthRule, CompetitionFormat, CompetitionScope, CompetitionType, League};
 use serde_json::{Value, json};
 
@@ -15,7 +18,7 @@ fn table(id: &str, priority: u32, size: u32) -> League {
         .map(|(club, points)| (club.as_str(), points))
         .collect();
     let mut league = division(id, priority, "BR", &rows);
-    // The wire array is not in finishing order.
+    // The stored rows are not in finishing order.
     league.standings.reverse();
     league
 }
@@ -28,7 +31,12 @@ fn world(competitions: Vec<League>) -> Game {
 
 fn read_zones(game: &Game) -> Vec<Value> {
     let payload = serde_json::to_value(game).unwrap();
-    let slice = serde_json::to_value(query_competitions(game, &CompetitionsQuery {})).unwrap();
+    let slice = serde_json::to_value(query_competitions(
+        game,
+        &Default::default(),
+        &CompetitionsQuery {},
+    ))
+    .unwrap();
     assert_eq!(payload["competitions"], slice["competitions"]);
     let rows = payload["competitions"].as_array().unwrap();
     assert_eq!(rows.len(), game.competitions.len());
@@ -36,17 +44,25 @@ fn read_zones(game: &Game) -> Vec<Value> {
 }
 
 fn renew(game: &mut Game) {
-    game.clock.current_date = Utc.with_ymd_and_hms(2027, 5, 20, 12, 0, 0).unwrap();
-    let anchor = Utc.with_ymd_and_hms(2027, 8, 1, 12, 0, 0).unwrap();
-    regenerate_competitions_for_new_season(game, 2027, anchor);
+    renew_in_year(game, 2027);
+}
+
+fn renew_in_year(game: &mut Game, year: i32) {
+    game.clock.current_date = Day::from_ymd(year, 5, 20).unwrap().noon();
+    let anchor = Day::from_ymd(year, 8, 1).unwrap().noon();
+    regenerate_competitions_for_new_season(game, year as u32, anchor);
+}
+
+fn check(game: Game, expected_departures: usize) -> Game {
+    check_in_year(game, expected_departures, 2027)
 }
 
 // Compare registrations, not the position formula. In the tied fixture the
 // declared destination distinguishes promotion from the return journey.
-fn check(mut game: Game, expected_departures: usize) -> Game {
+fn check_in_year(mut game: Game, expected_departures: usize, year: i32) -> Game {
     let zones = read_zones(&game);
     let before = game.competitions.clone();
-    renew(&mut game);
+    renew_in_year(&mut game, year);
 
     let mut departures = 0;
     for (league, shown) in before.iter().zip(zones) {
@@ -666,8 +682,9 @@ fn an_earlier_mention_on_another_table_cannot_jump_the_queue() {
     }
 }
 
-/// Given a generated two-tier country and another region sharing the continental cup,
-/// when the season ends, then only last and first swap and the old top four qualify.
+/// Given a generated two-tier country and another region sharing a continental cup that was all
+/// English last season, when the season ends, then only last and first swap, and the top two of
+/// each region's league qualify.
 #[test]
 fn generated_divisions_keep_their_ladder_exchange() {
     let mut game = empty_game();
@@ -682,8 +699,10 @@ fn generated_divisions_keep_their_ladder_exchange() {
         participants(&game, cup),
         ["club-1", "club-2", "jp-1", "jp-2"]
     );
+    let edition = game.competition_by_id_mut(cup).unwrap();
+    edition.participant_ids = (1..=4).map(|i| format!("club-{i}")).collect();
     // The rollover only reseeds cups with no ties left to play.
-    game.competition_by_id_mut(cup).unwrap().fixtures.clear();
+    edition.fixtures.clear();
     for league in &mut game.competitions {
         if crate::world::ladder::is_ladder_table(league) {
             league.fixtures.clear();
@@ -696,7 +715,7 @@ fn generated_divisions_keep_their_ladder_exchange() {
     let renewed = check(game, 2);
     assert_eq!(
         participants(&renewed, cup),
-        ["club-1", "club-2", "club-3", "club-4"]
+        ["club-1", "club-2", "jp-1", "jp-2"]
     );
     assert_eq!(
         participants(&renewed, "eng-d1"),
@@ -836,6 +855,24 @@ fn contradictory_links_fall_back_to_id_inside_the_loop() {
         assert_eq!(participants(&game, "a"), ["b-1", "b-2", "b-3", "c-4"]);
         assert_eq!(participants(&game, "b"), ["a-2", "a-3", "a-4", "c-1"]);
         assert_eq!(participants(&game, "c"), ["c-2", "c-3", "b-4", "a-1"]);
+    }
+}
+
+/// Given two divisions that each send their winner to the other, and a third that feeds one of
+/// them and has the lowest id, when the divisions are ordered, then both still rank above it.
+#[test]
+fn a_feeder_ranks_below_a_loop_of_divisions_whatever_its_id() {
+    let mut divisions = [table("a", 1, 4), table("b", 1, 4), table("c", 1, 4)];
+    for (league, target) in divisions.iter_mut().zip(["b", "c", "b"]) {
+        league.berths.push(position_berth(target, 1, 1));
+    }
+    for order in ORDERS {
+        let game = in_order(&divisions, order);
+        let ranked: Vec<&str> = crate::world::ladder::division_order(&game.competitions)
+            .into_iter()
+            .map(|(_, league)| league.id.as_str())
+            .collect();
+        assert_eq!(ranked, ["b", "c", "a"]);
     }
 }
 

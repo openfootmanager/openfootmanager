@@ -8,6 +8,7 @@ export function useTransferBudget(teamId: string | null, revision: object) {
     revision: object;
     available: number;
     committed: number;
+    weeklyPlayerWages: number | null;
   } | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -22,6 +23,7 @@ export function useTransferBudget(teamId: string | null, revision: object) {
             revision,
             available: snapshot.availableTransferBudget,
             committed: snapshot.committedTransferFees,
+            weeklyPlayerWages: snapshot.weeklyPlayerWages ?? null,
           });
       })
       .catch(() => {

@@ -340,6 +340,9 @@ move fast because `release` is the thing that has to be trustworthy.
 
 ### Release workflows
 
+Both workflows build the Mac installers on their own architectures. Intel uses
+`macos-15-intel` so only the Arm build queues for `macos-latest`.
+
 - `publish-nightly` runs **once a day** at 03:00 UTC, and only when `develop` moved since the last
   published nightly (a manual run always builds). It publishes **one release per build**, tagged
   `nightly-<yyyymmdd>-<sha>`. It used to upsert a single rolling `nightly` tag, which meant the
@@ -354,8 +357,16 @@ move fast because `release` is the thing that has to be trustworthy.
   publish. A stable `v…` release is never touched. `.github/scripts/nightly-releases.mjs` does all
   of this, and also has the one-time `cleanup` (a dry run that prints the list and writes a plan;
   `cleanup --apply <plan>` deletes exactly that plan).
-- `publish` runs on pushes to `release` and creates `v__VERSION__` as a non-prerelease, which
-  is what gives the releases page its "Latest" badge.
+- In the main repository, `retry-nightly` watches scheduled and manual nightlies. It waits ten
+  minutes and reruns the whole nightly only if the run failed and every problem was a build
+  GitHub cancelled before assigning a machine. The first attempt and two retries are the limit.
+  A cancelled run, a failed test or a build that started and failed stays stopped.
+  Retrying only failed jobs would reuse the discarded draft. A scheduled retry checks again
+  whether the commit has shipped. If a build is still needed, it creates a fresh draft and
+  rebuilds all platforms. The default tag uses the new attempt's UTC date. An explicit tag
+  stays as supplied.
+- Stable releases never retry automatically. `publish` runs on pushes to `release` and creates
+  `v__VERSION__` as a non-prerelease, which gives it the "Latest" badge.
 - The `*-release-manifest` workflows generate the download manifest consumed by the website.
   `nightly-release-manifest.yml` is dispatch-only: `finalize-nightly` dispatches it after it has
   published the release, the one point at which the asset list is known to be final.

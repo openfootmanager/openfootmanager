@@ -10,17 +10,20 @@ import type {
   StaffData,
   TeamData,
 } from "../../store/gameStore";
-import { calcAge } from "../../lib/helpers";
 import type { PlayerSummary, PlayersPage, PlayersPageQuery } from "../../services/playersService";
 import { resetPackageAssetRoot } from "../../hooks/usePackageAssetSrc";
 import PlayersListTab from "./PlayersListTab";
 import { ratingTierClass } from "../../lib/ratingTier";
 import { createSeasonContext, createTeam } from "../../test-utils/factories";
+import { useGameStore } from "../../store/gameStore";
 import { useSettingsStore } from "../../store/settingsStore";
 
 beforeAll(async () => {
   await i18nReady;
 });
+
+// Each test is a career of its own: what the list was asked is kept with the career.
+beforeEach(() => useGameStore.getState().clearGame());
 
 vi.mock("../../hooks/usePositionGroups", async () => {
   const { cannedPositionsModule } = await import("../../test-utils/positionTable");
@@ -276,7 +279,7 @@ function summaryFrom(player: GamePlayerData, teams: TeamData[]): PlayerSummary {
     full_name: player.full_name,
     match_name: player.match_name,
     date_of_birth: player.date_of_birth,
-    age: calcAge(player.date_of_birth),
+    age: player.age ?? 24,
     wage: player.wage == null ? { kind: "hidden" } : { kind: "exact", weekly: player.wage },
     nationality: player.nationality,
     position: player.position,
@@ -284,6 +287,7 @@ function summaryFrom(player: GamePlayerData, teams: TeamData[]): PlayerSummary {
     team_id: player.team_id ?? null,
     team_name,
     market_value: player.market_value,
+    market_value_to: player.market_value_to ?? null,
     ovr: (player as { ovr?: number }).ovr ?? 0,
     transfer_listed: player.transfer_listed,
     loan_listed: player.loan_listed,

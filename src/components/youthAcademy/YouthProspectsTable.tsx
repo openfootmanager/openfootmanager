@@ -125,7 +125,7 @@ export default function YouthProspectsTable({
                   aria-label={t("common.playerActions", { name: player.match_name })}
                   aria-haspopup="menu"
                   aria-expanded={openMenuPlayerId === player.id}
-                  className="rounded-md p-1.5 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 transition-colors"
+                  className="rounded-md p-1.5 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-400 transition-colors"
                 >
                   <MoreVertical className="h-4 w-4" />
                 </button>

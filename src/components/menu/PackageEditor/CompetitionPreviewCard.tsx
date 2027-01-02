@@ -103,12 +103,12 @@ export function CompetitionPreviewCard({
   return (
     <div className="rounded-2xl border border-gray-200 dark:border-navy-600 overflow-hidden bg-white dark:bg-navy-700 shadow-sm select-none">
       {/* Header banner */}
-      <div className="h-20 bg-gradient-to-br from-primary-600 to-primary-800 flex items-center justify-center">
+      <div className="h-20 bg-primary-700 flex items-center justify-center">
         {logoDataUrl ? (
           <img src={logoDataUrl} alt="" className="w-14 h-14 object-contain drop-shadow-md" />
         ) : (
-          <div className="w-14 h-14 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center">
-            <Trophy className="w-7 h-7 text-white/70" />
+          <div className="w-14 h-14 rounded-xl bg-primary-800 border border-on-brand/20 flex items-center justify-center">
+            <Trophy className="w-7 h-7 text-on-brand" />
           </div>
         )}
       </div>
@@ -132,7 +132,7 @@ export function CompetitionPreviewCard({
 
         {/* Type + Scope */}
         <div className="flex gap-1.5 flex-wrap">
-          <span className="text-[10px] font-heading font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-primary-50 dark:bg-primary-500/10 text-primary-600 dark:text-primary-400">
+          <span className="text-[10px] font-heading font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-primary-50 dark:bg-primary-500/10 text-fg-muted">
             {t(`teamSelect.kinds.${competition.type}`, { defaultValue: competition.type })}
           </span>
           <span className="text-[10px] font-heading font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-gray-100 dark:bg-navy-600 text-gray-500 dark:text-gray-400">

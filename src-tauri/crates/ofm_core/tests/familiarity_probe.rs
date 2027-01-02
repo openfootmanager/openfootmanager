@@ -60,7 +60,7 @@ fn england(seed: u64) -> Game {
         vec![],
     );
     game.seed = game_seed;
-    game.available_staff_market_last_activity_date = Some(start.format("%Y-%m-%d").to_string());
+    game.available_staff_market_last_activity_date = Some(start.day().to_iso());
     repair_opening_youth_academies(&mut game);
     let club = game
         .teams
@@ -214,7 +214,7 @@ fn report_starters_by_familiarity() {
                     );
                 }
             }
-            session.run_to_completion();
+            session.run_to_completion().unwrap();
             let match_report = session.match_state.into_report();
             matches += 1;
             for (id, (is_user, fit, natural, slot)) in starters {

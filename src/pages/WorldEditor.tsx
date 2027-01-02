@@ -502,6 +502,18 @@ export default function WorldEditor() {
       setIsBusy(false);
       return;
     }
+    // Refresh the diagnostics from what was just persisted, so warnings created since the
+    // project opened (a re-picked asset's old file, a deleted entity's picture) are visible
+    // before the build ships them. A refresh failure must not block the build, whose own
+    // validation still runs in `build_ofm`.
+    try {
+      const data = await validatePackageProject(projectDir);
+      setIssues(data.issues);
+      setWarnings(data.warnings ?? []);
+      if (findingsToShow(data)) setFormPanel("issues");
+    } catch {
+      // Diagnostics only; the build below reports its own errors.
+    }
     try {
       await invoke("build_ofm", { dir: projectDir, output: outPath });
       flashSuccess(t("worldEditor.buildSuccess"));
@@ -792,7 +804,7 @@ export default function WorldEditor() {
             </div>
           )}
           {successMsg && (
-            <div className="flex items-center gap-2 rounded-xl border border-green-300 dark:border-green-500/40 bg-green-50 dark:bg-green-500/10 px-4 py-3 shadow-lg text-sm text-green-700 dark:text-green-300">
+            <div className="flex items-center gap-2 rounded-xl border border-green-300 dark:border-green-500/40 bg-positive-tint px-4 py-3 shadow-lg text-sm text-positive">
               <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
               <span>{successMsg}</span>
             </div>

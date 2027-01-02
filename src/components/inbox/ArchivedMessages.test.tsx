@@ -229,7 +229,7 @@ describe("ArchivedMessages", () => {
     await screen.findByText("First career mail");
     fireEvent.click(screen.getByRole("button", { name: "inbox.archive.loadMore" }));
 
-    act(() => useGameStore.getState().setGameActive(true, "Another Manager"));
+    act(() => useGameStore.getState().setGameActive(true));
     await act(async () =>
       resolve(page([message("b", "Late first-career page", "2029-01-01")], null)),
     );

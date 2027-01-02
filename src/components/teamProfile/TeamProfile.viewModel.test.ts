@@ -188,7 +188,7 @@ describe("TeamProfile.viewModel", () => {
     const game = createGameState();
     game.players.push({ ...createPlayer({ id: "rival", team_id: "other" }), wage: null });
     const profile = (id: string) =>
-      buildTeamProfileViewModel(createTeam({ id }), game, null, cannedPositionTable());
+      buildTeamProfileViewModel(createTeam({ id }), game, null, cannedPositionTable(), 36000);
 
     expect(profile("other").totalWages).toBeNull();
     // A rival with no players has no hidden wage to give it away: his bill is still not ours to read.
@@ -204,6 +204,7 @@ describe("TeamProfile.viewModel", () => {
       gameState,
       null,
       cannedPositionTable(),
+      36000,
     );
 
     expect(viewModel.roster.map((player) => player.id)).toEqual([
@@ -213,7 +214,26 @@ describe("TeamProfile.viewModel", () => {
     ]);
     expect(viewModel.totalWages).toBe(36000);
     expect(viewModel.totalValue).toBe(1050000);
+    expect(viewModel.totalValueTo).toBeNull();
     expect(viewModel.manager?.id).toBe("manager-1");
+  });
+
+  /**
+   * Given a club with one player worth 2 to 3 million and one the scouts value at 600,000
+   * When its profile is built
+   * Then the squad is worth 2.6 to 3.6 million, not the foot of the range alone.
+   */
+  it("gives a squad the club does not fully know a range", () => {
+    const game = createGameState();
+    game.players = [
+      createPlayer({ id: "stranger", market_value: 2_000_000, market_value_to: 3_000_000 }),
+      createPlayer({ id: "scouted", market_value: 600_000 }),
+    ];
+
+    const positions = cannedPositionTable();
+    const profile = buildTeamProfileViewModel(createTeam(), game, null, positions, null);
+
+    expect([profile.totalValue, profile.totalValueTo]).toEqual([2_600_000, 3_600_000]);
   });
 
   it("sorts a roster whose positions are granular, not legacy buckets", () => {
@@ -249,6 +269,7 @@ describe("TeamProfile.viewModel", () => {
       gameState,
       null,
       cannedPositionTable(),
+      null,
     );
 
     expect(viewModel.roster.map((player) => player.id)).toEqual([
@@ -258,7 +279,8 @@ describe("TeamProfile.viewModel", () => {
     ]);
   });
 
-  it("counts loan wage commitments instead of full current-roster wages", () => {
+  /** Given stale loan terms, when the profile opens, then the snapshot decides the player bill. */
+  it("uses the supplied player bill even when the roster suggests another amount", () => {
     const team = createTeam({ id: "team-1" });
     const gameState = createGameState({
       players: [
@@ -296,10 +318,28 @@ describe("TeamProfile.viewModel", () => {
       ],
     });
 
-    const viewModel = buildTeamProfileViewModel(team, gameState, null, cannedPositionTable());
+    const viewModel = buildTeamProfileViewModel(
+      team,
+      gameState,
+      null,
+      cannedPositionTable(),
+      32501,
+    );
 
     expect(viewModel.roster.map((player) => player.id)).toEqual(["owned-player", "loaned-in"]);
-    expect(viewModel.totalWages).toBe(33000);
+    expect(viewModel.totalWages).toBe(32501);
+  });
+
+  /** Given no current snapshot, when the profile opens, then it waits for the player bill. */
+  it("does not guess the bill while the snapshot loads", () => {
+    const model = buildTeamProfileViewModel(
+      createTeam(),
+      createGameState(),
+      null,
+      cannedPositionTable(),
+      null,
+    );
+    expect(model.totalWages).toBeNull();
   });
 
   const backendStanding: ClubLeagueStanding = {
@@ -328,6 +368,7 @@ describe("TeamProfile.viewModel", () => {
       createGameState(),
       backendStanding,
       cannedPositionTable(),
+      null,
     );
 
     expect(viewModel.leaguePos).toBe(4);
@@ -345,6 +386,7 @@ describe("TeamProfile.viewModel", () => {
       createGameState(),
       null,
       cannedPositionTable(),
+      null,
     );
 
     expect(viewModel.leaguePos).toBe(0);

@@ -1,4 +1,4 @@
-use chrono::Datelike;
+use domain::date::Moment;
 use log::{info, warn};
 use std::sync::Arc;
 use tauri::Manager as TauriManager;
@@ -41,6 +41,7 @@ pub fn export_world_database_internal(
         managers.push(game.manager.clone());
     }
 
+    let snapshot_time = game.clock.now();
     let world = ofm_core::generator::WorldData {
         name: EXPORTED_WORLD_NAME_KEY.to_string(),
         description: backend_text_with_param(
@@ -58,8 +59,8 @@ pub fn export_world_database_internal(
         competition_definitions: None,
         national_teams: game.national_teams.clone(),
         regions: Vec::new(),
-        default_active_regions: game.active_region_ids.clone(),
-        default_active_competitions: game.active_competition_ids.clone(),
+        default_followed_regions: game.followed_region_ids.clone(),
+        default_followed_competitions: game.followed_competition_ids.clone(),
         league: game.league.clone(),
         news: game.news.clone(),
         stats,
@@ -69,11 +70,11 @@ pub fn export_world_database_internal(
             world_id: format!(
                 "world-export-{}-{}",
                 game.manager.id,
-                game.clock.current_date.timestamp()
+                snapshot_time.unix_seconds()
             ),
             kind: ofm_core::generator::WorldDataKind::HistoricalSnapshot,
-            base_year: Some(game.clock.start_date.year()),
-            snapshot_date: Some(game.clock.current_date.to_rfc3339()),
+            base_year: Some(game.clock.start_date.day().year()),
+            snapshot_date: Some(snapshot_time.to_rfc3339_offset()),
         },
         extra_translations: game.extra_translations.clone(),
         build_notices: Vec::new(),
@@ -93,7 +94,7 @@ fn write_database_json_to_dir(db_dir: &std::path::Path, json: &str) -> Result<St
 
     let filename = format!(
         "imported_{}.json",
-        chrono::Utc::now().format("%Y%m%d_%H%M%S")
+        Moment::from(std::time::SystemTime::now()).file_stamp_seconds()
     );
     let path = db_dir.join(filename);
     std::fs::write(&path, normalized_json)
@@ -640,7 +641,7 @@ mod tests {
         check_game_min_version, export_world_database_internal, validate_package_id,
         write_database_json_to_dir, EXPORTED_WORLD_NAME_KEY,
     };
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::League;
     use domain::manager::Manager;
     use domain::news::{NewsArticle, NewsCategory};
@@ -706,7 +707,7 @@ mod tests {
     }
 
     fn make_game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().midnight());
         let mut manager = Manager::new(
             "mgr-1".to_string(),
             "Ada".to_string(),
@@ -741,6 +742,27 @@ mod tests {
         player.birth_country = None;
 
         Game::new(clock, manager, vec![team], vec![player], vec![], vec![])
+    }
+
+    /// Given a career that crossed New Year, when exported, then the opening year and snapshot time stay distinct.
+    #[test]
+    fn a_world_export_keeps_the_opening_year_and_the_exact_snapshot_time() {
+        let dir = TempCommandDir::new();
+        let path = dir.path().join("world.json");
+        let state = StateManager::new();
+        let mut game = make_game();
+        let at = domain::date::Moment::parse_rfc3339("2027-01-01T00:00:00.125Z").unwrap();
+        game.clock.current_date = at;
+        state.set_game(game);
+
+        export_world_database_internal(&state, &path).unwrap();
+        let world = load_world_from_path(&path).unwrap();
+        assert_eq!(world.metadata.world_id, "world-export-mgr-1-1798761600");
+        assert_eq!(world.metadata.base_year, Some(2026));
+        assert_eq!(
+            world.metadata.snapshot_date.as_deref(),
+            Some("2027-01-01T00:00:00.125+00:00")
+        );
     }
 
     #[test]
@@ -810,7 +832,7 @@ mod tests {
         let state = StateManager::new();
         let mut game = make_game();
         game.teams[0].transfer_budget = 500_000;
-        let today = game.clock.current_date.date_naive();
+        let today = game.clock.today();
         post(
             &mut game,
             "team-1",
@@ -842,6 +864,57 @@ mod tests {
             state.get_game(|live| live.teams[0].transfer_budget),
             Some(500_000)
         );
+    }
+
+    /// Given a career on 2 July 2032, a day after an update, with a player whose author priced him at
+    ///       9,000,000 when he was worth 1,000,000, and who is valued at 5,000,000 by now
+    /// When it is exported to a world file, and goes on in the world loaded from that file
+    /// Then his value and what his price is measured from are the same, and the next update still
+    ///      moves his price in proportion to that
+    #[test]
+    fn an_authors_price_outlives_an_export_and_the_career_that_goes_on() {
+        use crate::commands::game::testkit::make_bootstrap_test_game;
+        use domain::player::AuthoredValue;
+        use ofm_core::generator::ReputationBasis;
+        use ofm_core::world::build::{build_game_from_imported_world, PastHistory};
+
+        let dir = TempCommandDir::new();
+        let state = StateManager::new();
+        let mut game = make_bootstrap_test_game();
+        game.clock.advance_days(1);
+        game.manager.hire("team1".to_string());
+        game.teams[0].manager_id = Some(game.manager.id.clone());
+        let id = game.players[0].id.clone();
+        let anchor = AuthoredValue {
+            value: 9_000_000,
+            worth_at_start: 1_000_000,
+        };
+        game.players[0].market_value = 5_000_000;
+        game.players[0].authored_value = Some(anchor);
+        let (clock, manager) = (game.clock.clone(), game.manager.clone());
+        state.set_game(game);
+
+        let path = export_world_database_internal(&state, &dir.path().join("world.json")).unwrap();
+        let world = load_world_from_path(Path::new(&path)).unwrap();
+        let history = PastHistory {
+            start_year: 2032,
+            depth_years: 0,
+        };
+        let (mut resumed, stats) =
+            build_game_from_imported_world(clock, manager, history, world, ReputationBasis::Stored);
+        ofm_core::career::resume_career(&mut resumed, stats);
+
+        let index = resumed.players.iter().position(|p| p.id == id).unwrap();
+        assert_eq!(resumed.players[index].market_value, 5_000_000);
+        assert_eq!(resumed.players[index].authored_value, Some(anchor));
+
+        ofm_core::contracts::refresh_market_values(&mut resumed);
+
+        // Born on 1 January 1990, so 42.
+        let player = &resumed.players[index];
+        let worth = ofm_core::contracts::player_worth(u32::from(player.ovr), 42);
+        assert!(worth > 0 && worth != 1_000_000);
+        assert_eq!(player.market_value, 9 * worth);
     }
 
     /// Given a game whose managers and retired players have been archived

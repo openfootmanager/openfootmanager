@@ -8,7 +8,7 @@ fn renew_after_purchase() -> Game {
     let mut game = make_completed_season_game();
     game.teams[0].finance = 2_000_000;
     game.teams[0].transfer_budget = 500_000;
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     ofm_core::finances::post(
         &mut game,
         "team1",
@@ -39,7 +39,7 @@ fn a_renewed_club_has_its_entire_new_transfer_limit() {
 fn a_renewed_clubs_same_day_purchase_uses_the_new_budget() {
     let mut game = renew_after_purchase();
     let limit = game.teams[0].transfer_budget;
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
 
     ofm_core::finances::post(&mut game, "team1", -80_000, CashKind::TransferFeeOut, today).unwrap();
 

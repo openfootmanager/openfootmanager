@@ -3,6 +3,7 @@ import { renderHook, act } from "@testing-library/react";
 
 import { useDigestAdvance } from "./useDigestAdvance";
 import type { OneDayResponse } from "../services/advanceTimeService";
+import { type GameStateData, useGameStore } from "../store/gameStore";
 
 vi.mock("../services/advanceTimeService", () => ({
   advanceOneDay: vi.fn(),
@@ -24,13 +25,31 @@ const { detectAttentionEvents } = await import("../components/dashboard/advanceR
 const mockedAdvanceOneDay = vi.mocked(advanceOneDay);
 const mockedDetectAttentionEvents = vi.mocked(detectAttentionEvents);
 
-function makeAdvancedResponse(date: string): OneDayResponse {
+function gameOn(date: string): GameStateData {
+  return { clock: { current_date: `${date}T00:00:00Z` } } as unknown as GameStateData;
+}
+
+/** A game the real store can hold, of the career with this token. */
+function storedCareer(career_token: number): GameStateData {
   return {
-    action: "advanced",
-    date,
-    results: [],
-    game: { clock: { current_date: `${date}T00:00:00Z` } } as never,
-  };
+    ...gameOn("2026-08-31"),
+    career_token,
+    manager: { id: "manager-1", nationality: "GB", team_id: null, career_history: [] },
+    teams: [],
+    players: [],
+    staff: [],
+    news: [],
+    messages: [],
+    league: null,
+  } as unknown as GameStateData;
+}
+
+function makeAdvancedResponse(date: string): OneDayResponse {
+  return { action: "advanced", date, results: [], game: gameOn(date) };
+}
+
+function makeMatchDayResponse(date: string): OneDayResponse {
+  return { action: "match_day", date, results: [], game: gameOn(date) };
 }
 
 describe("useDigestAdvance", () => {
@@ -53,7 +72,7 @@ describe("useDigestAdvance", () => {
     mockedAdvanceOneDay
       .mockResolvedValueOnce(makeAdvancedResponse("2026-09-01"))
       .mockResolvedValueOnce(makeAdvancedResponse("2026-09-02"))
-      .mockResolvedValueOnce({ action: "match_day", date: "2026-09-03", results: [] });
+      .mockResolvedValueOnce(makeMatchDayResponse("2026-09-03"));
 
     const { result } = renderHook(() => useDigestAdvance(setGameState, onFired));
 
@@ -77,7 +96,7 @@ describe("useDigestAdvance", () => {
         ...makeAdvancedResponse("2026-09-01"),
         auto_save_error: "be.error.autoSave.failed",
       })
-      .mockResolvedValueOnce({ action: "match_day", date: "2026-09-02", results: [] });
+      .mockResolvedValueOnce(makeMatchDayResponse("2026-09-02"));
     const onAutoSaveFailed = vi.fn();
 
     const { result } = renderHook(() => useDigestAdvance(setGameState, onFired, onAutoSaveFailed));
@@ -93,8 +112,17 @@ describe("useDigestAdvance", () => {
     mockedAdvanceOneDay.mockResolvedValueOnce({
       action: "blocked",
       date: "2026-09-01",
-      blockers: [{ id: "injured_xi", severity: "warn", text: "2 injured", tab: "Squad" }],
+      blockers: [
+        {
+          id: "injured_xi",
+          severity: "warn",
+          tab: "Squad",
+          text_key: "notifications.blockers.injuredXi",
+          text_params: { count: "2", players: "Barbosa, Silva" },
+        },
+      ],
       results: [],
+      game: gameOn("2026-09-01"),
     });
 
     const { result } = renderHook(() => useDigestAdvance(setGameState, onFired));
@@ -108,6 +136,28 @@ describe("useDigestAdvance", () => {
       expect(result.current.stopReason.blockers).toHaveLength(1);
     }
     expect(result.current.entries).toHaveLength(0);
+  });
+
+  /**
+   * Given the day-by-day digest waiting for a day's answer when an agent loads another career
+   * When the answer comes
+   * Then the run ends there: no day of the new career is played, and nothing of the old one shows
+   */
+  it("plays no further day once another career is loaded", async () => {
+    useGameStore.getState().setGameState(storedCareer(1));
+    mockedAdvanceOneDay.mockImplementationOnce(async () => {
+      useGameStore.getState().setGameState(storedCareer(2));
+      return makeAdvancedResponse("2026-09-01");
+    });
+    const { result } = renderHook(() => useDigestAdvance(setGameState, onFired));
+
+    await act(async () => {
+      await result.current.startDigest();
+    });
+
+    expect(mockedAdvanceOneDay).toHaveBeenCalledOnce();
+    expect(setGameState).not.toHaveBeenCalled();
+    expect(result.current.isVisible).toBe(false);
   });
 
   it("calls onFired and sets fired stop reason when manager is dismissed", async () => {
@@ -163,7 +213,7 @@ describe("useDigestAdvance", () => {
 
     mockedAdvanceOneDay
       .mockResolvedValueOnce(makeAdvancedResponse("2026-09-02"))
-      .mockResolvedValueOnce({ action: "match_day", date: "2026-09-03", results: [] });
+      .mockResolvedValueOnce(makeMatchDayResponse("2026-09-03"));
 
     await act(async () => {
       await result.current.startDigest({ resume: true });
@@ -201,11 +251,7 @@ describe("useDigestAdvance", () => {
   });
 
   it("dismissDigest resets all state", async () => {
-    mockedAdvanceOneDay.mockResolvedValueOnce({
-      action: "match_day",
-      date: "2026-09-01",
-      results: [],
-    });
+    mockedAdvanceOneDay.mockResolvedValueOnce(makeMatchDayResponse("2026-09-01"));
 
     const { result } = renderHook(() => useDigestAdvance(setGameState, onFired));
 

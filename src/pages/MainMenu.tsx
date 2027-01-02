@@ -1,4 +1,4 @@
-import { routeForActiveCareer } from "../services/careerService";
+import { loadGame, routeForActiveCareer, startNewGame } from "../services/careerService";
 import { useManagerDobError } from "../hooks/useManagerDobError";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -9,6 +9,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useGameStore, type GameStateData } from "../store/gameStore";
+import type { SaveEntryView } from "../store/generated/SaveEntryView";
 import { ThemeToggle } from "../components/ui/ThemeToggle";
 import { Spinner } from "../components/ui/Spinner";
 import type { CareerStartPhase, CreateManagerFormData } from "../components/menu/CreateManagerForm";
@@ -23,6 +24,9 @@ import { FolderOpen, Settings, PlusCircle, ChevronRight, Power, Package, Bug } f
 import { DISCORD_INVITE_URL, GITHUB_REPO_URL } from "../lib/communityLinks";
 import { ReportBugModal } from "../components/diagnostics/ReportBugModal";
 import { EMPTY_DRAFT, type ReportDraft } from "../components/diagnostics/ReportBugModal.helpers";
+import { pendingSaveFiles } from "../services/sessionService";
+import { useMissedDaysBar } from "../components/useMissedDaysBar";
+import { SaveFileNotices } from "../components/menu/SaveFileNotices";
 import { StartupPrompts } from "../components/menu/StartupPrompts";
 import { showError } from "../lib/errorDialog";
 
@@ -47,17 +51,6 @@ const ProfileSaveConfirm = lazy(() => import("../components/menu/ProfileSaveConf
 const SavesList = lazy(() => import("../components/menu/SavesList"));
 const PackageBuildStep = lazy(() => import("../components/menu/PackageBuildStep"));
 const GenerationStep = lazy(() => import("../components/menu/WorldSelect"));
-
-interface SaveEntry {
-  id: string;
-  name: string;
-  manager_name: string;
-  team_name: string;
-  db_filename: string;
-  checksum: string;
-  created_at: string;
-  last_played_at: string;
-}
 
 /**
  * Earliest year a career may start. Historical world packages recreate eras
@@ -189,11 +182,17 @@ export default function MainMenu() {
     "main" | "create" | "packages" | "generation" | "load"
   >("main");
   const [showProfileConfirm, setShowProfileConfirm] = useState(false);
-  const [saves, setSaves] = useState<SaveEntry[]>([]);
-  const [unreadSaveFiles, setUnreadSaveFiles] = useState<string[]>([]);
+  const [saves, setSaves] = useState<SaveEntryView[]>([]);
+  const [pending, setPending] = useState<{ unread: string[]; uncompared: string[] }>({
+    unread: [],
+    uncompared: [],
+  });
   const [isLoadingSaves, setIsLoadingSaves] = useState(false);
   const latestListing = useRef(0);
   const [loadingSaveId, setLoadingSaveId] = useState<string | null>(null);
+  // Closing the list takes its bar away while the days go on being played.
+  const missedDays = useMissedDaysBar();
+  const pastDays = useMissedDaysBar();
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [isStarting, setIsStarting] = useState(false);
   // What the bug report opens with, or null while it is closed: empty from the menu button,
@@ -237,10 +236,9 @@ export default function MainMenu() {
   useEffect(() => {
     invoke<GameStateData>("get_active_game")
       .then((state) => {
-        const mgrName = state.manager.display_name;
         applyExtraTranslations(state.extra_translations);
         setGameState(state);
-        setGameActive(true, mgrName);
+        setGameActive(true);
         return routeForActiveCareer().then(navigate);
       })
       .catch(() => {
@@ -253,10 +251,9 @@ export default function MainMenu() {
     const unlisten = listen("game-state-changed", async () => {
       try {
         const state = await invoke<GameStateData>("get_active_game");
-        const mgrName = state.manager.display_name;
         applyExtraTranslations(state.extra_translations);
         setGameState(state);
-        setGameActive(true, mgrName);
+        setGameActive(true);
         navigate(await routeForActiveCareer());
       } catch {
         // Game not actually active — ignore
@@ -442,19 +439,24 @@ export default function MainMenu() {
 
     setIsStarting(true);
     try {
-      const game = await invoke<GameStateData>("start_new_game", {
-        firstName: formData.firstName,
-        lastName: formData.lastName,
-        dob: formData.dob,
-        nationality: formData.nationality,
-        startupOptions,
-        packageIds: activePackageIds.length > 0 ? activePackageIds : undefined,
-      });
+      const game = await startNewGame(
+        {
+          firstName: formData.firstName,
+          lastName: formData.lastName,
+          dob: formData.dob,
+          nationality: formData.nationality,
+          startupOptions,
+          packageIds: activePackageIds.length > 0 ? activePackageIds : undefined,
+        },
+        pastDays.show,
+      );
+      pastDays.show(null);
       applyExtraTranslations(game.extra_translations);
       setGameState(game);
       navigate("/select-team");
     } catch (error) {
       console.error("Failed to start game:", error);
+      pastDays.show(null);
       await showError(
         t("errors.title"),
         t("menu.failedStartGame", { error: resolveBackendError(error) }),
@@ -464,18 +466,12 @@ export default function MainMenu() {
     }
   };
 
-  // Asked after get_saves, which tries those files again (#1640). The names add to the list; a
-  // failure to fetch them must not cost the careers that did load.
-  const unreadSaveFileNames = async (): Promise<string[]> => {
-    try {
-      return (await invoke<string[] | null>("get_unread_save_files")) ?? [];
-    } catch (error) {
-      console.error("Failed to fetch the unread save files:", error);
-      return [];
-    }
-  };
-
   const handleOpenLoadMenu = async () => {
+    // A save is being loaded from the list, and a new listing would wait until it is.
+    if (loadingSaveId) {
+      setMenuState("load");
+      return;
+    }
     // Only the listing the player is waiting on changes the menu: one they closed and opened
     // again starts another, and the first must not close the list or overwrite it (#1640).
     const listing = ++latestListing.current;
@@ -483,11 +479,11 @@ export default function MainMenu() {
     setMenuState("load");
     setIsLoadingSaves(true);
     try {
-      const dbSaves = await invoke<SaveEntry[]>("get_saves");
-      const unreadFiles = await unreadSaveFileNames();
+      const dbSaves = await invoke<SaveEntryView[]>("get_saves");
+      const notices = await pendingSaveFiles(dbSaves.length > 0);
       if (isLatest()) {
         setSaves(dbSaves);
-        setUnreadSaveFiles(unreadFiles);
+        setPending(notices);
       }
     } catch (error) {
       console.error("Failed to load saves:", error);
@@ -515,7 +511,8 @@ export default function MainMenu() {
   const handleLoadGame = async (saveId: string) => {
     setLoadingSaveId(saveId);
     try {
-      const managerName = await invoke<string>("load_game", { saveId });
+      await loadGame(saveId, missedDays.show);
+      missedDays.show(null);
       const activeGame = await invoke<GameStateData>("get_active_game");
       try {
         await prewarmManagerSquadPortraits(activeGame);
@@ -523,10 +520,11 @@ export default function MainMenu() {
         console.warn("Portrait prewarm failed during save load:", portraitError);
       }
       setGameState(activeGame);
-      setGameActive(true, managerName);
+      setGameActive(true);
       navigate(await routeForActiveCareer());
     } catch (error) {
       console.error("Failed to load game:", error);
+      missedDays.show(null);
       setLoadingSaveId(null);
       await showError(
         t("errors.title"),
@@ -659,13 +657,11 @@ export default function MainMenu() {
         <div className="bg-white dark:bg-navy-800 p-8 rounded-b-2xl shadow-xl dark:shadow-2xl border border-gray-200 dark:border-navy-600 border-t-0 transition-all duration-500">
           {/* Mounted before the load request starts, so the initial list load is announced. */}
           <div id="saves-loading-status" aria-live="polite" aria-atomic="true" className="sr-only">
-            {isLoadingSaves
-              ? t("menu.loadingSaves")
-              : // The notice appears only once loading ends, too late for a role of its own to
-                // be announced (ARIA22), so this region, there from the start, reads it (#1640).
-                menuState === "load" && unreadSaveFiles.length > 0
-                ? t("menu.unreadSaves", { files: unreadSaveFiles.join(", ") })
-                : ""}
+            {isLoadingSaves ? (
+              t("menu.loadingSaves")
+            ) : menuState === "load" ? (
+              <SaveFileNotices {...pending} />
+            ) : null}
           </div>
 
           {/* Logo */}
@@ -683,7 +679,7 @@ export default function MainMenu() {
               <button
                 type="button"
                 onClick={() => setMenuState("create")}
-                className="group flex items-center justify-between w-full p-4 bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 text-white rounded-xl transition-all duration-300 shadow-md hover:shadow-lg hover:shadow-primary-500/20"
+                className="group flex items-center justify-between w-full p-4 bg-primary-700 hover:bg-primary-800 text-on-brand rounded-xl transition-all duration-300 shadow-md hover:shadow-lg hover:shadow-primary-800/20"
               >
                 <div className="flex items-center gap-3">
                   <PlusCircle className="w-6 h-6" />
@@ -691,7 +687,7 @@ export default function MainMenu() {
                     {t("menu.newGame")}
                   </span>
                 </div>
-                <ChevronRight className="w-5 h-5 opacity-70 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                <ChevronRight className="w-5 h-5 group-hover:translate-x-0.5 transition-all" />
               </button>
 
               <button
@@ -816,6 +812,7 @@ export default function MainMenu() {
             <Suspense fallback={<MenuPanelFallback />}>
               <GenerationStep
                 isStarting={isStarting}
+                showPastDays={pastDays.connect}
                 startYear={parseCareerStartYear(formData.startYear) ?? MIN_CAREER_START_YEAR}
                 startPhase={formData.startPhase}
                 historyDepthYears={historyDepthYears}
@@ -833,8 +830,10 @@ export default function MainMenu() {
             <Suspense fallback={<MenuPanelFallback />}>
               <SavesList
                 loadingSaveId={loadingSaveId}
+                showMissedDays={missedDays.connect}
                 saves={saves}
-                unreadFiles={unreadSaveFiles}
+                unreadFiles={pending.unread}
+                uncomparedFiles={pending.uncompared}
                 isLoading={isLoadingSaves}
                 confirmDeleteId={confirmDeleteId}
                 onLoad={handleLoadGame}
@@ -878,7 +877,7 @@ export default function MainMenu() {
           aria-label={t("menu.reportBug")}
           title={t("menu.reportBug")}
           onClick={() => setReportDraft(EMPTY_DRAFT)}
-          className="p-1.5 rounded-lg text-gray-400 dark:text-gray-600 hover:text-primary-600 dark:hover:text-primary-400 hover:bg-gray-100 dark:hover:bg-navy-700 transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-900"
+          className="p-1.5 rounded-lg text-fg-muted hover:text-selected hover:bg-gray-100 dark:hover:bg-navy-700 transition-colors focus:outline-hidden focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-900"
         >
           <Bug className="w-5 h-5" />
         </button>

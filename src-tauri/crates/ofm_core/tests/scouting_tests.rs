@@ -1,7 +1,7 @@
 #[path = "scouting_tests/timing.rs"]
 mod timing;
 
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::manager::Manager;
 use domain::message::*;
 use domain::player::{Player, PlayerAttributes, Position};
@@ -10,8 +10,7 @@ use domain::team::Team;
 use ofm_core::clock::GameClock;
 use ofm_core::game::{Game, YouthScoutingObjective, YouthScoutingRegion};
 use ofm_core::scouting::{
-    apply_youth_recruitment_response, process_scouting, scout_max_assignments, send_scout,
-    start_youth_scouting,
+    apply_youth_recruitment_response, process_scouting, send_scout, start_youth_scouting,
 };
 
 // ---------------------------------------------------------------------------
@@ -89,7 +88,7 @@ fn make_scout(id: &str, team_id: &str, judging_ability: u8, judging_potential: u
 }
 
 fn make_game() -> Game {
-    let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap());
+    let clock = GameClock::new(Day::from_ymd(2025, 6, 15).unwrap().noon());
     let mut manager = Manager::new(
         "mgr1".to_string(),
         "Test".to_string(),
@@ -116,24 +115,6 @@ fn make_game() -> Game {
         vec![scout],
         vec![],
     )
-}
-
-// ---------------------------------------------------------------------------
-// scout_max_assignments
-// ---------------------------------------------------------------------------
-
-#[test]
-fn max_assignments_is_one_for_all_scouts() {
-    assert_eq!(scout_max_assignments(90), 1);
-    assert_eq!(scout_max_assignments(80), 1);
-    assert_eq!(scout_max_assignments(79), 1);
-    assert_eq!(scout_max_assignments(60), 1);
-    assert_eq!(scout_max_assignments(59), 1);
-    assert_eq!(scout_max_assignments(40), 1);
-    assert_eq!(scout_max_assignments(39), 1);
-    assert_eq!(scout_max_assignments(20), 1);
-    assert_eq!(scout_max_assignments(19), 1);
-    assert_eq!(scout_max_assignments(0), 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -1163,7 +1144,7 @@ fn signing_a_scouted_youth_records_a_free_agent_contract() {
         .clone();
     let action_id = message.actions[0].id.clone();
     let prospect_id = action_id.trim_start_matches("prospect:").to_string();
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
 
     apply_youth_recruitment_response(&mut game, &message.id, &action_id, "sign")
         .expect("expected sign effect");

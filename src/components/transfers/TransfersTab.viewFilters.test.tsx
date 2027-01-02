@@ -1,11 +1,12 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createInstance } from "i18next";
 import en from "../../i18n/locales/en.json";
 import TransfersTab from "./TransfersTab";
 import { invoke } from "@tauri-apps/api/core";
 import type { PlayersPageQuery } from "../../services/playersService";
 import type { PlayerData } from "../../store/gameStore";
+import { DEFAULT_CURRENCY, useSettingsStore } from "../../store/settingsStore";
 import {
   createGameState,
   createPlayer,
@@ -61,6 +62,8 @@ beforeEach(() => {
     command === "get_players_page" ? marketPageOf(playersOfScope(payload, answers)) : {},
   );
 });
+
+afterEach(() => useSettingsStore.setState({ currency: DEFAULT_CURRENCY }));
 
 const renderCentre = () =>
   render(
@@ -162,6 +165,68 @@ it("says nothing matches, not that nothing is listed, when a filter empties the 
   expect(screen.queryByText(en.transfers.noPlayersListed)).not.toBeInTheDocument();
 });
 
+const valueBox = (name: string) => screen.getByRole("spinbutton", { name });
+
+/**
+ * Given a player who reads amounts in pounds
+ * When a least and a greatest value are typed on the market
+ * Then the backend is asked for the market between the two in euros, on the first page.
+ */
+it("asks the backend for the market between the values typed", async () => {
+  useSettingsStore.setState({ currency: { code: "GBP", symbol: "£", exchange_rate: 0.86 } });
+  renderCentre();
+
+  fireEvent.change(valueBox("Min value (£)"), { target: { value: "1290000" } });
+  fireEvent.change(valueBox("Max value (£)"), { target: { value: "2580000" } });
+
+  await waitFor(() =>
+    expect(lastAsked()).toMatchObject({
+      scope: "market",
+      value_min: 1_500_000,
+      value_max: 3_000_000,
+      page: 1,
+    }),
+  );
+});
+
+/**
+ * Given a value range as the only filter on the club's list
+ * When it leaves nobody
+ * Then the list says nothing matches: the value counts as a filter like the others.
+ */
+it.each(["Min value (€)", "Max value (€)"])(
+  "says nothing matches when %s alone empties the list",
+  async (box) => {
+    renderCentre();
+    fireEvent.click(screen.getByRole("button", { name: /my transfer list/i }));
+    expect(await screen.findByText("Own Listed")).toBeInTheDocument();
+    answers.user_listed = [];
+
+    fireEvent.change(valueBox(box), { target: { value: "5" } });
+
+    expect(await screen.findByText("No players match your filters.")).toBeInTheDocument();
+    expect(screen.queryByText(en.transfers.noPlayersListed)).not.toBeInTheDocument();
+  },
+);
+
+/**
+ * Given a greatest value typed on the market
+ * When the user looks at the club's list and comes back
+ * Then the club's list had none, and the market has it as it was left.
+ */
+it("keeps the market's value range when the user comes back to it", async () => {
+  renderCentre();
+  fireEvent.change(valueBox("Max value (€)"), { target: { value: "3000000" } });
+  fireEvent.click(screen.getByRole("button", { name: /my transfer list/i }));
+  expect(await screen.findByText("Own Listed")).toBeInTheDocument();
+  expect(valueBox("Max value (€)")).toHaveValue(null);
+
+  fireEvent.click(screen.getByRole("button", { name: /^players/i }));
+
+  await waitFor(() => expect(valueBox("Max value (€)")).toHaveValue(3_000_000));
+  expect(lastAsked()).toMatchObject({ scope: "market", value_max: 3_000_000 });
+});
+
 /**
  * Given the backend counted the market's players by status
  * When the market is shown
@@ -182,4 +247,78 @@ it("shows the backend's count on each status chip", async () => {
   expect(screen.getByRole("button", { name: /^Transfer \(12\)/ })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /^Loan \(7\)/ })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /^Free agent \(5\)/i })).toBeInTheDocument();
+});
+
+/** Given a transfer view, when its first request fails, then Retry asks for that view and shows its rows. */
+it.each([
+  { scope: "market", tab: /^players/i, row: /On Market/, empty: en.transfers.noAvailablePlayers },
+  {
+    scope: "user_listed",
+    tab: /my transfer list/i,
+    row: /Own Listed/,
+    empty: en.transfers.noPlayersListed,
+  },
+  { scope: "with_offers", tab: /offers/i, row: /Bid For/, empty: en.transfers.noOffers },
+])("retries a failed first request for $scope", async ({ scope, tab, row, empty }) => {
+  let refused = true;
+  vi.mocked(invoke).mockImplementation(async (command, payload) => {
+    if (command !== "get_players_page") return {};
+    const { query } = payload as { query: PlayersPageQuery };
+    if (query.scope === scope && refused) throw new Error("List unavailable");
+    return marketPageOf(playersOfScope(payload, answers));
+  });
+  renderCentre();
+  if (scope !== "market") {
+    await screen.findByRole("row", { name: /On Market/ });
+    fireEvent.click(screen.getByRole("button", { name: tab }));
+  }
+
+  expect(await screen.findByRole("alert")).toHaveTextContent("List unavailable");
+  expect(screen.queryByText("0 result(s)")).toBeNull();
+  expect(screen.queryByText(empty)).toBeNull();
+  const failed = lastAsked();
+  expect(failed.scope).toBe(scope);
+  refused = false;
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+  expect(await screen.findByRole("row", { name: row })).toBeInTheDocument();
+  expect(lastAsked()).toEqual(failed);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+});
+
+/** Given a failed market request, when Offers is still loading, then the market's failure stays off Offers. */
+it("does not carry a failed market search into Offers", async () => {
+  vi.mocked(invoke).mockImplementation(async (command) => {
+    if (command === "get_players_page") throw new Error("Market unavailable");
+    return {};
+  });
+  renderCentre();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Market unavailable");
+  vi.mocked(invoke).mockImplementation(() => new Promise(() => {}) as ReturnType<typeof invoke>);
+
+  fireEvent.click(screen.getByRole("button", { name: /offers/i }));
+
+  expect(lastAsked().scope).toBe("with_offers");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+});
+
+/** Given two pages of the market, when the second fails, then no range is shown and the pager still leads back. */
+it("shows no range over the old rows when the market's next page fails", async () => {
+  vi.mocked(invoke).mockImplementation(async (command, payload) => {
+    if (command !== "get_players_page") return {};
+    const { query } = payload as { query: PlayersPageQuery };
+    if (query.page === 2) throw new Error("List unavailable");
+    return marketPageOf(playersOfScope(payload, answers), { total: 60 });
+  });
+  renderCentre();
+  expect(await screen.findByText("1–30 of 60")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Next page" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("List unavailable");
+  expect(screen.queryByText(/of 60/)).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Previous page" }));
+  expect(await screen.findByText("1–30 of 60")).toBeInTheDocument();
 });

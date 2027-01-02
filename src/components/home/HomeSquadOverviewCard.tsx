@@ -5,6 +5,7 @@ import { visibleRatingText } from "../../lib/playerKnowledge";
 import type { TrainingFocus } from "../../store/generated/TrainingFocus";
 import type { RatedTone } from "../../store/types";
 import { Card, CardBody, CardHeader, ProgressBar } from "../ui";
+import { HOME_CARD_LINK } from "./homeCardStyles";
 
 interface HomeSquadOverviewCardProps {
   /** Null until the backend answers, and when no healthy first-team player can be averaged. */
@@ -38,11 +39,7 @@ export default function HomeSquadOverviewCard({
     <Card>
       <CardHeader
         action={
-          <button
-            type="button"
-            onClick={() => onNavigate?.("Training")}
-            className="text-primary-500 dark:text-primary-400 text-xs font-heading font-bold uppercase tracking-wider hover:text-primary-600 dark:hover:text-primary-300 transition-colors"
-          >
+          <button type="button" onClick={() => onNavigate?.("Training")} className={HOME_CARD_LINK}>
             {t("dashboard.training")}
           </button>
         }

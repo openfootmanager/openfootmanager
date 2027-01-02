@@ -160,10 +160,10 @@ describe("parseFormationNeeds", () => {
 });
 
 describe("starterBadgeStyle", () => {
-  it("keeps dark team colors as the badge accent", () => {
+  it("keeps the club tint but draws the number in the theme foreground", () => {
     expect(starterBadgeStyle("#008866")).toEqual({
       backgroundColor: "#00886630",
-      color: "#008866",
+      color: "var(--color-fg)",
       borderColor: "#00886655",
       borderWidth: 1,
       borderStyle: "solid",
@@ -173,7 +173,7 @@ describe("starterBadgeStyle", () => {
   it("normalizes 3-digit hex colors before applying alpha variants", () => {
     expect(starterBadgeStyle("#123")).toEqual({
       backgroundColor: "#11223330",
-      color: "#112233",
+      color: "var(--color-fg)",
       borderColor: "#11223355",
       borderWidth: 1,
       borderStyle: "solid",

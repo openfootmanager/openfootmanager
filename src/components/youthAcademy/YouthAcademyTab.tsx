@@ -6,7 +6,7 @@ import { useFetchedSquad } from "../../hooks/useFetchedSquad";
 import { knownPlayers } from "../../lib/playerKnowledge";
 import { getStaff, type StaffSlice } from "../../services/staffService";
 import { Card, CardHeader, CardBody, Badge, Button, PlayerAvatar } from "../ui";
-import { calcAge } from "../../lib/helpers";
+import { shownAge } from "../../lib/helpers";
 import { canDelegateToYouthAcademy, isYouthAcademyPlayer } from "../../lib/playerSquad";
 import { useTranslation } from "react-i18next";
 import { translatePositionAbbreviation } from "../squad/SquadTab.helpers";
@@ -23,6 +23,7 @@ import { calculateAvailableScouts } from "../scouting/ScoutingTab.helpers";
 import ScoutingYouthRecruitmentCard from "../scouting/ScoutingYouthRecruitmentCard";
 import { naturalPositionOf } from "../../lib/positions";
 import YouthProspects from "./YouthProspects";
+import { SUNKEN_FOCUS_RING } from "../ui/focusRing";
 
 interface YouthAcademyTabProps {
   gameState: GameStateData | null;
@@ -93,7 +94,7 @@ export default function YouthAcademyTab({
     .filter((player) => isYouthAcademyPlayer(player))
     .map((p) => ({
       ...p,
-      age: calcAge(p.date_of_birth),
+      age: shownAge(p),
       ovr: p.ovr ?? 0,
     }))
     // Best-rated first: an order by potential would tell what only an opinion may (21 Oct).
@@ -102,7 +103,7 @@ export default function YouthAcademyTab({
     .filter((player) => canDelegateToYouthAcademy(player))
     .map((player) => ({
       ...player,
-      age: calcAge(player.date_of_birth),
+      age: shownAge(player),
     }))
     .sort((left, right) => left.age - right.age || left.full_name.localeCompare(right.full_name));
 
@@ -267,7 +268,7 @@ export default function YouthAcademyTab({
                         <button
                           type="button"
                           onClick={() => onSelectPlayer?.(player.id)}
-                          className="text-left font-heading font-bold text-sm text-gray-800 dark:text-gray-100 hover:text-primary-500 transition-colors truncate block"
+                          className={`text-left font-heading font-bold text-sm text-gray-800 dark:text-gray-100 hover:text-selected transition-colors truncate block rounded-sm ${SUNKEN_FOCUS_RING}`}
                         >
                           {player.full_name}
                         </button>

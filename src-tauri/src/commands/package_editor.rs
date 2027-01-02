@@ -108,7 +108,7 @@ fn create_world_project_internal(
     let meta = WorldMetaDef {
         id: input.id,
         description: input.description,
-        default_active_competitions: input.default_active_competitions,
+        default_followed_competitions: input.default_followed_competitions,
         ..ofm_core::generator::new_package_meta(
             &input.name,
             &input.author,
@@ -152,7 +152,7 @@ fn load_project(dir: &str) -> Result<(WorldPackage, Vec<PackageIssue>, Vec<Packa
     // section is exactly where the author fixes one. Refusing on those would
     // lock them out of the screen that repairs them — and would make a newly
     // scaffolded, legitimately empty project impossible to open.
-    let warnings = ofm_core::generator::package_warnings(&pkg);
+    let mut warnings = ofm_core::generator::package_warnings(&pkg);
     let blocking = errors
         .iter()
         .find(|error| !ofm_core::generator::is_manifest_metadata_error(error));
@@ -189,6 +189,7 @@ fn load_project(dir: &str) -> Result<(WorldPackage, Vec<PackageIssue>, Vec<Packa
             })
             .collect()
     };
+    warnings.extend(ofm_core::generator::orphaned_asset_warnings(&pkg, path));
     let warnings = as_issues(warnings);
     let issues = as_issues(errors);
     Ok((pkg, issues, warnings))
@@ -317,9 +318,16 @@ mod tests {
     use std::collections::HashMap;
 
     fn temp_project(tag: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
-        // No uuid dependency in this crate; the caller-supplied tag keeps
-        // concurrent tests from sharing a directory.
-        let dir = std::env::temp_dir().join(format!("ofm-editor-open-{tag}"));
+        // No uuid dependency in this crate; the caller-supplied tag plus process id and a
+        // timestamp keep concurrent test processes from sharing a directory.
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!(
+            "ofm-editor-open-{tag}-{}-{nanos}",
+            std::process::id()
+        ));
         std::fs::remove_dir_all(&dir).ok();
         for (name, body) in files {
             let path = dir.join(name);
@@ -461,6 +469,51 @@ mod tests {
             project.issues.iter().all(|i| i.code != warning.code),
             "a warning is not an error"
         );
+    }
+
+    /// Given a project whose club logo is used and whose old logo file nothing points at
+    /// When it is opened and when it is validated
+    /// Then both report the unused asset by code, path and parameter: the editor's warnings come
+    ///      from the same directory scan pack uses (#1281)
+    #[test]
+    fn opening_and_validating_a_project_report_an_unused_asset() {
+        let dir = temp_project(
+            "unused-asset",
+            &[
+                (
+                    "package.json",
+                    r#"{"schema":"world","id":"qland","name":"Qland","version":"1.0.0","license":"CC0-1.0"}"#,
+                ),
+                (
+                    "teams/a.json",
+                    r#"{"schema":"team","id":"fc-a","name":"A FC","city":"X","country":"ENG","colors":{"primary":"red","secondary":"white"},"logo":"assets/images/team/fc-a.png"}"#,
+                ),
+                ("assets/images/team/fc-a.png", "club logo"),
+                ("assets/images/fc-a.png", "the replaced logo"),
+            ],
+        );
+
+        let project = read_package_project(dir.to_string_lossy().to_string()).unwrap();
+        let diagnostics = validate_package_project(dir.to_string_lossy().to_string()).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+
+        let opened = project
+            .warnings
+            .iter()
+            .find(|warning| warning.code == "be.warning.package.unusedAsset")
+            .expect("opening reports the unused asset");
+        assert_eq!(opened.file, "assets/images/fc-a.png");
+        assert_eq!(
+            opened.params.get("asset").map(String::as_str),
+            Some("assets/images/fc-a.png")
+        );
+        let validated = diagnostics
+            .warnings
+            .iter()
+            .find(|warning| warning.code == "be.warning.package.unusedAsset")
+            .expect("validating reports it too");
+        assert_eq!(validated.file, opened.file);
+        assert_eq!(validated.params, opened.params);
     }
 
     #[test]
@@ -1334,6 +1387,91 @@ mod tests {
         ]
     }
 
+    fn shared_club_project(south_target: &str) -> tempfile::TempDir {
+        let workspace = tempfile::tempdir().unwrap();
+        let dir = workspace.path();
+        let teams = ["p", "q", "x", "a", "b", "c", "d"].map(|id| {
+            serde_json::json!({
+                "id":id, "name":id, "city":"City", "country":"ENG",
+                "colors":{"primary":"#000000","secondary":"#ffffff"}
+            })
+        });
+        std::fs::write(
+            dir.join("teams.json"),
+            serde_json::json!({
+                "schema":"team","items":teams
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let mut leagues = vec![
+            ("top", ["p", "q"], None),
+            ("north", ["x", "a"], Some("top")),
+            ("south", ["b", "x"], Some(south_target)),
+        ];
+        if south_target != "top" {
+            leagues.push((south_target, ["c", "d"], None));
+        }
+        for (id, clubs, target) in leagues {
+            let priority = u32::from(id == "south" && south_target != "top");
+            let mut league = serde_json::json!({
+                "schema":"competition","id":id,"name":id,"type":"League","scope":"Domestic",
+                "priority":priority,
+                "countryId":"ENG","format":{"kind":"LeagueTable"},"participants":{"explicit":clubs}
+            });
+            if let Some(target) = target {
+                league["berths"] = serde_json::json!([{
+                    "target":target,"rule":{"kind":"positionRange","from":1,"to":1}
+                }]);
+            }
+            std::fs::write(dir.join(format!("{id}.json")), league.to_string()).unwrap();
+        }
+        workspace
+    }
+
+    /// Given two feeder lists sharing one club, when the editor, CLI and career load the package,
+    /// then all three locate the conflict and name the club and both feeders.
+    #[test]
+    fn every_package_reader_names_the_club_and_both_overlapping_feeders() {
+        let workspace = shared_club_project("top");
+        let dir = workspace.path();
+        let [editor, cli, game] = editor_cli_and_game_findings(dir);
+        assert_eq!(editor, cli);
+        assert_eq!(editor, game);
+        assert_eq!(editor.len(), 1, "{editor:?}");
+        assert!(
+            editor[0].starts_with("be.error.competitionDef.overlappingFeeders|south.json|"),
+            "{editor:?}"
+        );
+        for value in ["north", "south", "x"] {
+            assert!(editor[0].contains(&format!("\"{value}\"")), "{editor:?}");
+        }
+    }
+
+    /// Given a shared club with two destinations, when the editor checks the package,
+    /// then it names the club and both feeders and the game still accepts the package.
+    #[test]
+    fn the_editor_warns_about_a_double_registration_without_blocking_the_career() {
+        let workspace = shared_club_project("other");
+        let dir = workspace.path();
+        let path = dir.to_string_lossy().into_owned();
+        let editor = validate_package_project(path.clone()).unwrap();
+        assert!(editor.issues.is_empty());
+        assert!(crate::commands::game::validate_world_package(path)
+            .unwrap()
+            .is_empty());
+        let warnings: Vec<_> = editor
+            .warnings
+            .iter()
+            .filter(|issue| issue.code == "be.warning.package.sharedClub")
+            .collect();
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0].file, "south.json");
+        assert_eq!(warnings[0].params["team"], "x");
+        assert_eq!(warnings[0].params["competition"], "south");
+        assert_eq!(warnings[0].params["other"], "north");
+    }
+
     /// Given a patch package naming a club only its base can define, opened and validated alone
     /// When the editor lists what is wrong with it
     /// Then there is no issue (the CLI passes it alone too), and a warning says its club references
@@ -1673,7 +1811,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let input: WorldMetaDef = serde_json::from_value(serde_json::json!({
             "id": "tokyo", "name": "東京", "author": "Sam", "description": "Season",
-            "defaultActiveCompetitions": ["cup"]
+            "defaultFollowedCompetitions": ["cup"]
         }))
         .unwrap();
         let dir = create_world_project_internal(root.path(), "tokyo", input, 2037).unwrap();
@@ -1681,7 +1819,7 @@ mod tests {
             ofm_core::generator::new_package_meta("東京", "Sam", "1.0.0", "database", 2037);
         expected.id = "tokyo".into();
         expected.description = "Season".into();
-        expected.default_active_competitions = vec!["cup".into()];
+        expected.default_followed_competitions = vec!["cup".into()];
         let manifest = std::fs::read(Path::new(&dir).join("package.json")).unwrap();
         assert_eq!(
             serde_json::from_slice::<WorldMetaDef>(&manifest).unwrap(),
@@ -2093,6 +2231,49 @@ mod tests {
         assert!(request.staff.is_none(), "an absent key is left out");
         assert!(request.meta.is_none() && request.names.is_none());
         assert_eq!(request.competitions.as_ref().map(Vec::len), Some(0));
+    }
+
+    /// Given a project whose manifest says what to follow under the names it had before the rename
+    /// When the editor opens it and saves the details it was given, both as JSON, as the app does
+    /// Then what to follow is still in the manifest, under the current names
+    #[test]
+    fn opening_and_saving_an_old_project_keeps_what_it_follows() {
+        let dir = temp_project(
+            "old-followed-names",
+            &[
+                (
+                    "package.json",
+                    r#"{"schema":"world","id":"old","name":"Old","version":"1.0.0","license":"CC0-1.0",
+                        "defaultActiveRegions":["asia"],"defaultActiveCompetitions":["jpn-1"]}"#,
+                ),
+                // Without an entity the editor would refuse to open it, as it would any empty project
+                // with an error: the competition is not in it.
+                (
+                    "countries/jpn.json",
+                    r#"{"schema":"country","id":"JPN","name":"Japan","confederation":"asia"}"#,
+                ),
+            ],
+        );
+        let path = dir.to_string_lossy().to_string();
+
+        let opened = serde_json::to_value(read_package_project(path.clone()).expect("opens"))
+            .expect("reaches the editor");
+        let request = serde_json::json!({ "dir": path, "meta": opened["meta"] });
+        save_package_project(serde_json::from_value(request).expect("is understood"))
+            .expect("saves");
+        let text = std::fs::read_to_string(dir.join("package.json")).expect("the manifest");
+        std::fs::remove_dir_all(&dir).ok();
+
+        let manifest: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        assert_eq!(
+            manifest["defaultFollowedRegions"],
+            serde_json::json!(["asia"])
+        );
+        assert_eq!(
+            manifest["defaultFollowedCompetitions"],
+            serde_json::json!(["jpn-1"])
+        );
+        assert!(!text.contains("defaultActive"), "{text}");
     }
 
     /// Given an open project with clubs and players on disk

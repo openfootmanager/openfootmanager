@@ -16,6 +16,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { resolveBackendText } from "../../utils/backendI18n";
 
+import { TRAINING_DAYS } from "../../store/generated/GameRules";
 import type { TrainingFocus } from "../../store/generated/TrainingFocus";
 import type { TrainingIntensity } from "../../store/generated/TrainingIntensity";
 import type { TrainingSchedule } from "../../store/generated/TrainingSchedule";
@@ -26,7 +27,7 @@ import { isFirstTeamSquadPlayer } from "../../lib/playerSquad";
 import { useFetchedSquad } from "../../hooks/useFetchedSquad";
 import { useTrainingFocusAttributes } from "../../hooks/useTrainingFocusAttributes";
 import { setTraining, setTrainingSchedule } from "../../services/trainingService";
-import { Card, CardBody, CardHeader, ProgressBar, TONE_TEXT } from "../ui";
+import { MoraleValue, MoraleBar, Card, CardBody, CardHeader, ProgressBar, TONE_TEXT } from "../ui";
 import { useTrainingSave } from "./useTrainingSave";
 import TrainingGroupsCard from "./TrainingGroupsCard";
 import TrainingSettingsPanel from "./TrainingSettingsPanel";
@@ -77,12 +78,6 @@ const SCHEDULE_COLORS: Record<string, string> = {
   Light: "text-blue-500",
 };
 
-const SCHEDULE_TRAINING_DAYS: Record<string, number[]> = {
-  Intense: [0, 1, 2, 3, 4, 5],
-  Balanced: [0, 1, 3, 4],
-  Light: [1, 3],
-};
-
 const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
 function getWeekdayFromDate(dateStr: string): number {
@@ -102,7 +97,7 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
     sessionState ?? gameState,
   );
   const focusAttributes = useTrainingFocusAttributes();
-  const fitness = useSquadFitness(sessionState ?? gameState);
+  const fitness = useSquadFitness(gameState);
 
   const team = sessionState?.team ?? gameState?.teams.find((t) => t.id === teamId) ?? null;
 
@@ -121,16 +116,12 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
   const avgCondition =
     fitness?.average_condition != null ? Math.round(fitness.average_condition) : null;
   const averageTone = fitness?.average_status?.tone;
-  const avgMorale =
-    roster.length > 0
-      ? Math.round(roster.reduce((sum, player) => sum + player.morale, 0) / roster.length)
-      : 0;
+  const avgMorale = fitness?.average_morale;
   const exhaustedCount = fitness?.exhausted_count ?? 0;
   const criticalCount = fitness?.critical_count ?? 0;
 
   const todayWeekday = getWeekdayFromDate(clockDate);
-  const trainingDays = SCHEDULE_TRAINING_DAYS[currentSchedule] || SCHEDULE_TRAINING_DAYS.Balanced;
-  const isTodayTraining = trainingDays.includes(todayWeekday);
+  const isTodayTraining = TRAINING_DAYS[currentSchedule].includes(todayWeekday);
 
   const handleSetTraining = (focus: TrainingFocus, intensity: TrainingIntensity) =>
     save(() => setTraining(focus, intensity));
@@ -140,8 +131,9 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
 
   // No advice until the backend has said how fit the squad is: an unanswered 0% is not "tired".
   const staffAdvice =
-    avgCondition !== null
+    fitness && avgCondition !== null
       ? getTrainingStaffAdvice(t, {
+          warning: fitness.warning,
           criticalCount,
           avgCondition,
           exhaustedCount,
@@ -264,15 +256,13 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
                 />
               </div>
               <div>
-                <div className="flex justify-between text-sm mb-1">
+                <div className="@container/morale flex flex-wrap justify-between gap-x-1 text-sm mb-1">
                   <span className="text-gray-600 dark:text-gray-400">
                     {t("training.avgMorale")}
                   </span>
-                  <span className="font-heading font-bold text-gray-800 dark:text-gray-100">
-                    {avgMorale}%
-                  </span>
+                  <MoraleValue value={avgMorale} suffix="%" showWord hasVisibleLabel />
                 </div>
-                <ProgressBar value={avgMorale} variant="auto" size="md" />
+                <MoraleBar value={avgMorale} size="md" />
               </div>
               {exhaustedCount > 0 || criticalCount > 0 ? (
                 <div className="mt-1 pt-2 border-t border-gray-100 dark:border-navy-700">
@@ -296,7 +286,7 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
 
         <Card>
           <CardHeader>{t("training.playerFitness")}</CardHeader>
-          <CardBody className="p-0 max-h-64 overflow-y-auto">
+          <CardBody className="p-0 max-h-96 overflow-y-auto">
             <ul className="divide-y divide-gray-100 dark:divide-navy-600">
               {[...roster]
                 .sort((left, right) => left.condition - right.condition)
@@ -309,20 +299,24 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
                     <li
                       key={player.id}
                       aria-labelledby={nameId}
-                      className="flex items-center px-4 py-2 gap-3"
+                      className="flex flex-col gap-1 px-4 py-2"
                     >
-                      <span
-                        id={nameId}
-                        className="text-sm font-medium flex-1 truncate text-gray-800 dark:text-gray-200"
-                      >
-                        {player.match_name}
-                        {player.jersey_number != null ? ` (#${player.jersey_number})` : ""}
-                      </span>
-                      {status ? (
-                        <span className={`text-caption font-semibold ${TONE_TEXT[status.tone]}`}>
-                          {resolveBackendText(status.label_key, "")}
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span
+                          id={nameId}
+                          className="min-w-0 break-words text-sm font-medium text-fg"
+                        >
+                          {player.match_name}
+                          {player.jersey_number != null ? ` (#${player.jersey_number})` : ""}
                         </span>
-                      ) : null}
+                        {status ? (
+                          <span
+                            className={`shrink-0 text-caption font-semibold ${TONE_TEXT[status.tone]}`}
+                          >
+                            {resolveBackendText(status.label_key, "")}
+                          </span>
+                        ) : null}
+                      </div>
                       <ProgressBar
                         value={player.condition}
                         variant={status ? undefined : "muted"}
@@ -330,7 +324,6 @@ export default function TrainingTab({ gameState, onGameUpdate }: TrainingTabProp
                         size="sm"
                         showLabel
                         label={t("common.condition")}
-                        className="w-24"
                       />
                     </li>
                   );

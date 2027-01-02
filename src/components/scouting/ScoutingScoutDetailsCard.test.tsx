@@ -150,3 +150,18 @@ describe("ScoutingScoutDetailsCard", () => {
     expect(screen.queryByText("Marcos Evangelista")).not.toBeInTheDocument();
   });
 });
+
+/** Given distinct staff ratings, when the scout card opens, then each bar names its raw score. */
+it("pairs each judging bar with the staff number in contrast themes", () => {
+  render(<ScoutingScoutDetailsCard scouts={[createScout()]} assignments={[]} players={[]} />);
+  for (const [name, value] of [
+    ["Judging Ability", "65"],
+    ["Judging Potential", "70"],
+  ] as const) {
+    const bar = screen.getByRole("progressbar", { name });
+    expect(bar).toHaveAttribute("aria-valuenow", value);
+    const number = bar.parentElement?.nextElementSibling;
+    expect(number?.textContent).toBe(value);
+    expect(number).toHaveClass("hidden", "forced-colors:inline");
+  }
+});

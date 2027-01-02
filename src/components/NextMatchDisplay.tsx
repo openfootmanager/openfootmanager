@@ -54,7 +54,7 @@ export default function NextMatchDisplay({ gameState }: { gameState: GameStateDa
             style={{ backgroundColor: userTeam.colors.primary }}
           />
         )}
-        <p className="font-heading font-bold uppercase tracking-wide text-sm text-primary-600 dark:text-primary-400">
+        <p className="font-heading font-bold uppercase tracking-wide text-sm text-selected">
           {getTeamName(gameState.teams, userTeamId, t)}
         </p>
       </div>

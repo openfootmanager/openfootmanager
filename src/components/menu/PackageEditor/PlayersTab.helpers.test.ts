@@ -370,6 +370,24 @@ describe("ageFromBirth", () => {
   });
 });
 
+describe("ageFromBirth around a birthday", () => {
+  /** Given a birthday today, when the age is asked for, then the new one counts already. */
+  it("counts the birthday from its own day", () => {
+    expect(ageFromBirth("2000-08-01", TODAY)).toBe(26);
+  });
+
+  /** Given a birth on 29 February, when the year has none, then the age changes on 1 March. */
+  it("ages a leap-day birth on 1 March in a common year", () => {
+    expect(ageFromBirth("2000-02-29", "2026-02-28")).toBe(25);
+    expect(ageFromBirth("2000-02-29", "2026-03-01")).toBe(26);
+  });
+
+  /** Given a birth later this year, when the age is asked for, then there is none yet. */
+  it("gives no age before the birth in the same year", () => {
+    expect(ageFromBirth("2026-08-02", TODAY)).toBeNull();
+  });
+});
+
 describe("authoredAge", () => {
   /**
    * Given a date of birth, a written age, both, an unreadable date and nothing

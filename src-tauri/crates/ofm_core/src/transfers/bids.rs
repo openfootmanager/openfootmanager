@@ -7,17 +7,14 @@
 use super::*;
 use domain::player::TransferOffer;
 
-pub(crate) fn incoming_interest_score(
-    current_date: NaiveDate,
-    player: &domain::player::Player,
-) -> i32 {
+pub(crate) fn incoming_interest_score(current_date: Day, player: &domain::player::Player) -> i32 {
     let mut score = 0;
 
     if player.transfer_listed {
         score += 30;
     }
 
-    if let Some(days_remaining) = contract_days_remaining(current_date, player.contract_end()) {
+    if let Some(days_remaining) = contract_days_remaining(player.contract_end(), current_date) {
         if days_remaining <= 60 {
             score += 40;
         } else if days_remaining <= 180 {
@@ -39,13 +36,10 @@ pub(crate) fn incoming_interest_score(
 
     score
 }
-pub(crate) fn suggested_incoming_fee(
-    current_date: NaiveDate,
-    player: &domain::player::Player,
-) -> u64 {
+pub(crate) fn suggested_incoming_fee(current_date: Day, player: &domain::player::Player) -> u64 {
     let mut multiplier: f64 = if player.transfer_listed { 0.9 } else { 1.0 };
 
-    if let Some(days_remaining) = contract_days_remaining(current_date, player.contract_end()) {
+    if let Some(days_remaining) = contract_days_remaining(player.contract_end(), current_date) {
         if days_remaining <= 60 {
             multiplier -= 0.15;
         } else if days_remaining <= 180 {
@@ -75,7 +69,7 @@ pub(crate) fn find_open_offer_from_club<'a>(
 pub(crate) fn latest_negotiation_with_club<'a>(
     player: &'a domain::player::Player,
     club_id: &str,
-    today: NaiveDate,
+    today: Day,
 ) -> Option<&'a domain::player::TransferOffer> {
     if let Some(open) = find_open_offer_from_club(player, club_id) {
         return Some(open);
@@ -126,19 +120,13 @@ pub fn bid_negotiation_status(
         .iter()
         .find(|player| player.id == player_id)
         .ok_or_else(|| "be.error.playerNotFound".to_string())?;
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
 
     let offer = latest_negotiation_with_club(player, user_team_id, today);
     let broken_off = talks_are_broken_off(offer);
     let talks_resume_on = offer.filter(|_| broken_off).and_then(|offer| {
         let closed = offer.closed_on.as_deref().unwrap_or(&offer.date);
-        NaiveDate::parse_from_str(closed, "%Y-%m-%d")
-            .ok()
-            .map(|day| {
-                (day + Duration::days(REBID_COOLDOWN_DAYS))
-                    .format("%Y-%m-%d")
-                    .to_string()
-            })
+        Day::parse_lenient(closed).map(|day| day.add_days(REBID_COOLDOWN_DAYS).to_iso())
     });
 
     Ok(BidNegotiationStatus {
@@ -219,7 +207,7 @@ pub fn resumed_transfer_feedback(
 fn closed_within_cooldown(
     player: &domain::player::Player,
     offer: &domain::player::TransferOffer,
-    today: NaiveDate,
+    today: Day,
 ) -> bool {
     within_rebid_cooldown(offer.closed_on.as_deref(), &offer.date, today)
         && heard_by_current_owner(player, offer.closed_on.as_deref().unwrap_or(&offer.date))
@@ -277,8 +265,7 @@ pub(crate) fn upsert_transfer_offer<'a>(
         TransferOfferStatus::Rejected | TransferOfferStatus::Withdrawn
     );
 
-    let today = NaiveDate::parse_from_str(date, "%Y-%m-%d").ok();
-    let reusable = latest_negotiation_with_club(player, from_team_id, today.unwrap_or_default())
+    let reusable = latest_negotiation_with_club(player, from_team_id, negotiation_day(date))
         .and_then(|existing| {
             player
                 .transfer_offers
@@ -391,7 +378,7 @@ pub(crate) fn create_incoming_user_offer(
 /// cap can promise a fee the buyer cannot honor.
 pub(crate) fn buyer_counter_offer_ceiling(
     game: &Game,
-    current_date: NaiveDate,
+    current_date: Day,
     player: &domain::player::Player,
     current_offer_fee: u64,
     buyer_team: &domain::team::Team,
@@ -450,23 +437,12 @@ pub fn project_transfer_bid_financial_impact(
         .find(|team| team.id == user_team_id)
         .ok_or_else(|| "be.error.managedTeamNotFound".to_string())?;
 
-    // Even if the contract end cannot be represented, the buyer can estimate his ask.
-    // Using the seller's current wage here would also reveal it through the projected bill.
-    let standard_terms = buyers_standard_terms(game, player, &team.id, 0).ok();
-    let incoming_wage = i64::from(standard_terms.as_ref().map_or_else(
-        || crate::contracts::expected_wage(player, team, game.clock.current_date.date_naive()),
-        |(_, wage, _)| *wage,
-    ));
-    let blocked_by_wage_policy = standard_terms.as_ref().is_some_and(|(buyer, wage, _)| {
-        !purchase_wage_policy_verdict(game, buyer, player, *wage).permits()
-    });
+    // What he would ask of the buyer, never the seller's wage: the projected bill would reveal that.
+    let asked = crate::contracts::visible_expected_wage(game, player, team);
     let annual_wage_bill_before = calc_wages(game, &team.id);
-    let annual_wage_bill_after = annual_wage_bill_before + incoming_wage;
-    let projected_wage_budget_usage_pct = if team.wage_budget > 0 {
-        ((annual_wage_bill_after as f64 / team.wage_budget as f64) * 100.0).round() as i64
-    } else {
-        0
-    };
+    let impact_at = |wage| wage_impact(game, team, player, annual_wage_bill_before, wage);
+    let impact = impact_at(asked.from);
+    let impact_at_top = asked.to.map(impact_at);
 
     let transfer_budget_before = available_transfer_budget(game, team);
     let transfer_budget_after =
@@ -479,11 +455,11 @@ pub fn project_transfer_bid_financial_impact(
     // registration date is unresolvable (window closed with no future
     // opens_on) — the projection is purely informational, so it shouldn't
     // fail here.
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     let pending_registration_date = transfer_registration_date(game)
         .ok()
         .filter(|date| *date != current_date)
-        .map(|date| date.format("%Y-%m-%d").to_string());
+        .map(Day::to_iso);
 
     Ok(TransferBidFinancialProjection {
         transfer_budget_before,
@@ -491,19 +467,52 @@ pub fn project_transfer_bid_financial_impact(
         finance_before: team.finance,
         finance_after,
         annual_wage_bill_before,
-        annual_wage_bill_after,
+        annual_wage_bill_after: impact.bill_after,
         annual_wage_budget: team.wage_budget,
         current_weekly_wage_spend: annual_wage_bill_before,
-        projected_weekly_wage_spend: annual_wage_bill_after,
+        projected_weekly_wage_spend: impact.bill_after,
+        projected_weekly_wage_spend_to: impact_at_top.as_ref().map(|top| top.bill_after),
         weekly_wage_budget: team.wage_budget,
-        incoming_player_weekly_wage: incoming_wage,
-        projected_wage_budget_usage_pct,
+        incoming_player_weekly_wage: i64::from(asked.from),
+        incoming_player_weekly_wage_to: asked.to.map(i64::from),
+        projected_wage_budget_usage_pct: impact.budget_usage_pct,
+        projected_wage_budget_usage_pct_to: impact_at_top.as_ref().map(|top| top.budget_usage_pct),
         exceeds_transfer_budget: transfer_budget_after < 0,
         exceeds_finance: finance_after < 0,
-        blocked_by_wage_policy,
+        blocked_by_wage_policy: impact.refused_by_board,
+        may_be_blocked_by_wage_policy: !impact.refused_by_board
+            && impact_at_top.is_some_and(|top| top.refused_by_board),
         pending_registration_date,
     })
 }
+
+/// What paying a bought player one wage would do to the buyer.
+struct WageImpact {
+    bill_after: i64,
+    budget_usage_pct: i64,
+    refused_by_board: bool,
+}
+
+fn wage_impact(
+    game: &Game,
+    buyer: &Team,
+    player: &Player,
+    bill_before: i64,
+    wage: u32,
+) -> WageImpact {
+    let bill_after = bill_before + i64::from(wage);
+    let budget_usage_pct = if buyer.wage_budget > 0 {
+        ((bill_after as f64 / buyer.wage_budget as f64) * 100.0).round() as i64
+    } else {
+        0
+    };
+    WageImpact {
+        bill_after,
+        budget_usage_pct,
+        refused_by_board: !purchase_wage_policy_verdict(game, buyer, player, wage).permits(),
+    }
+}
+
 /// Submit a transfer bid from user's team for a player.
 /// The AI evaluates the bid and can accept, reject, or counter based on club context.
 pub fn make_transfer_bid(
@@ -585,10 +594,10 @@ fn prepare_outgoing_bid(
     player_id: &str,
     fee: u64,
 ) -> Result<OutgoingBidContext, String> {
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     let registration_date = transfer_registration_date(game)?;
     let register_immediately = registration_date == current_date;
-    let registration_date_string = registration_date.format("%Y-%m-%d").to_string();
+    let registration_date_string = registration_date.to_iso();
 
     let user_team_id = game
         .manager
@@ -639,7 +648,7 @@ fn prepare_outgoing_bid(
     let buyer_team = my_team;
 
     let threshold = minimum_acceptable_fee(current_date, player, owner_team, buyer_team);
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
     let existing_offer = latest_negotiation_with_club(player, &user_team_id, current_date);
     if talks_are_broken_off(existing_offer) {
         return Err(ERR_TALKS_BROKEN_OFF.into());
@@ -911,11 +920,7 @@ pub fn respond_to_offer(
                 TransferOfferStatus::PendingRegistration
             };
         } else {
-            close_transfer_offer(
-                o,
-                TransferOfferStatus::Rejected,
-                &current_date.format("%Y-%m-%d").to_string(),
-            );
+            close_transfer_offer(o, TransferOfferStatus::Rejected, &current_date.to_iso());
         }
         o.registration_date = if accept && !register_immediately {
             Some(registration_date_string.clone())
@@ -953,7 +958,7 @@ struct IncomingTransferResponse {
     user_team_id: String,
     from_team_id: String,
     fee: u64,
-    current_date: NaiveDate,
+    current_date: Day,
     register_immediately: bool,
     registration_date_string: String,
     openness_score: i32,
@@ -992,14 +997,14 @@ fn prepare_incoming_response(
 
     let from_team_id = offer.from_team_id.clone();
     let fee = offer.fee;
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     let registration_date = if accept {
         transfer_registration_date(game)?
     } else {
         current_date
     };
     let register_immediately = registration_date == current_date;
-    let registration_date_string = registration_date.format("%Y-%m-%d").to_string();
+    let registration_date_string = registration_date.to_iso();
     let owner_team = game
         .teams
         .iter()
@@ -1150,10 +1155,10 @@ fn prepare_incoming_counter(
         .ok_or("be.error.teamNotFound")?;
 
     let buyer_team_id = buyer_team.id.clone();
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     let registration_date = transfer_registration_date(game)?;
     let register_immediately = registration_date == current_date;
-    let registration_date_string = registration_date.format("%Y-%m-%d").to_string();
+    let registration_date_string = registration_date.to_iso();
     let round = offer.negotiation_round.max(1).saturating_add(1);
     let respected_signal = offer
         .suggested_counter_fee
@@ -1175,7 +1180,7 @@ fn prepare_incoming_counter(
             .min(budget_cap);
     let counter_window =
         ((counter_ceiling as f64) * if round >= 3 && stalled { 1.03 } else { 1.08 }).round() as u64;
-    let date = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let date = game.clock.today().to_iso();
 
     if accepted {
         // Before the offer is marked agreed: refusing after would leave it agreed
@@ -1334,12 +1339,50 @@ mod acceptance_tests {
     use super::super::tests::{acceptance_game, assert_acceptance_notice, incoming_transfer};
     use super::*;
 
+    /// Given a report of 74 and a forward now rated 76, when his buyer previews a bid,
+    /// then the reported request fits the budget but the board refuses his actual terms.
+    #[test]
+    fn the_bid_preview_uses_the_report_but_the_buyers_terms_use_his_own_rating() {
+        use crate::test_support::{squad_of_fifteen, uniform_attributes};
+
+        let mut game = acceptance_game("team2", false);
+        game.players.extend(squad_of_fifteen("team1"));
+        game.teams[0].wage_budget = 16_000;
+        game.players[0].stage_wage(7_777);
+        game.players[0].ovr = 76;
+        game.players[0].attributes = uniform_attributes(76);
+        game.scouted_players.push(crate::game::ScoutedPlayer {
+            player_id: "player-award".into(),
+            scouted_on: "2026-01-01".into(),
+            attributes: uniform_attributes(74),
+            potential: None,
+            scout_name: None,
+        });
+
+        let preview =
+            project_transfer_bid_financial_impact(&game, "player-award", 600_000).unwrap();
+
+        assert_eq!(preview.incoming_player_weekly_wage, 17_000);
+        assert_eq!(preview.incoming_player_weekly_wage_to, None);
+        assert_eq!(preview.projected_weekly_wage_spend, 17_000);
+        assert_eq!(preview.annual_wage_bill_after, 17_000);
+        assert_eq!(preview.projected_wage_budget_usage_pct, 106);
+        assert!(!preview.blocked_by_wage_policy);
+        assert!(!preview.may_be_blocked_by_wage_policy);
+        let (buyer, wage, _) = buyers_standard_terms(&game, &game.players[0], "team1", 0).unwrap();
+        assert_eq!(wage, 18_000);
+        assert_eq!(
+            ensure_buyer_can_pay_standard_wage(&game, "player-award", "team1"),
+            Err(renewal_wage_policy_error_message(&buyer))
+        );
+    }
+
     /// Given a date too late for a new end date, when the buyer previews a bid,
     /// then changing only the seller's private wage cannot change any of the figures.
     #[test]
     fn an_unrepresentable_contract_end_never_exposes_the_sellers_wage() {
         let mut game = acceptance_game("team2", false);
-        game.clock.current_date = chrono::DateTime::<chrono::Utc>::MAX_UTC;
+        game.clock.current_date = Day::MAX.noon();
         let preview = |game: &Game| {
             project_transfer_bid_financial_impact(game, "player-award", 600_000).unwrap()
         };
@@ -1497,11 +1540,8 @@ mod acceptance_tests {
     fn a_deferred_counter_keeps_the_buyers_wage() {
         let mut game = acceptance_game("team1", true);
         let id = incoming_transfer(&mut game);
-        let expected = crate::contracts::expected_wage(
-            &game.players[0],
-            &game.teams[1],
-            game.clock.current_date.date_naive(),
-        );
+        let expected =
+            crate::contracts::expected_wage(&game.players[0], &game.teams[1], game.clock.today());
         assert!(expected > 0);
 
         counter_offer(&mut game, "player-award", &id, 650_001).unwrap();
@@ -1645,7 +1685,7 @@ mod resumed_talks_tests {
         let player = &game.players[0];
         let team = |id: &str| game.teams.iter().find(|team| team.id == id).unwrap();
         minimum_acceptable_fee(
-            game.clock.current_date.date_naive(),
+            game.clock.today(),
             player,
             team(player.team_id.as_deref().unwrap()),
             team(&user),
@@ -1696,7 +1736,7 @@ mod resumed_talks_tests {
         let buyer = game.teams.iter().find(|team| team.id == "team2").unwrap();
         let ceiling = buyer_counter_offer_ceiling(
             &game,
-            game.clock.current_date.date_naive(),
+            game.clock.today(),
             &game.players[0],
             600_000,
             buyer,

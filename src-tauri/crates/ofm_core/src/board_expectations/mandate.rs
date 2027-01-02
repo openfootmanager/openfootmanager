@@ -5,6 +5,7 @@
 //! asks of each, so the targets are coherent with each other: a league never tells several clubs
 //! that each must win it.
 
+use crate::board_state::answers_for;
 use crate::end_of_season::{is_league_complete, season_has_started};
 use crate::game::Game;
 use crate::seed::normal_cdf;
@@ -15,7 +16,7 @@ use domain::league::League;
 
 use super::ambition::{ambition_inputs, ambition_per_game};
 use super::forecast::club_schedules;
-use super::outcomes::{MODEL_VERSION, settlement_of};
+use super::outcomes::{MODEL_VERSION, Settlement};
 
 /// How widely a club's league points spread around its forecast over a 38-game season, fitted on
 /// the season harness's seeds 21 to 32 (see `forecast.rs`). A shorter season spreads less, by the
@@ -61,16 +62,25 @@ pub(crate) fn issue_missing_mandates(game: &mut Game) {
 }
 
 /// As [`issue_missing_mandates`], at the world's opening: when a world is built, and when a career
-/// opening rebuilds its editions. An edition under way then was caught up by the world's opening,
-/// not played under anyone the board judges (a calendar-year league in a world built on 1 July),
+/// opening rebuilds its editions or plays the matches it missed. An edition under way then was not
+/// played under anyone the board judges (a calendar-year league in a career that opens on 1 July),
 /// so its clubs get their mandates as well: every club of the world has one from the first day,
 /// and a manager who takes over one of them gets the matches left.
 pub(crate) fn issue_opening_mandates(game: &mut Game) {
     issue_mandates(game, Editions::StillPlayed);
 }
 
+/// Issues the contracts for the matches left again, for stints whose first day has moved: one that
+/// now starts before its club's season answers for all of it.
+pub(crate) fn reissue_contracts(game: &mut Game) {
+    game.board
+        .mandates
+        .retain(|mandate| mandate.kind != MandateKind::Remaining);
+    issue_opening_mandates(game);
+}
+
 fn issue_mandates(game: &mut Game, editions: Editions) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let mut issued: Vec<SeasonMandate> = Vec::new();
     let relegation = RelegationPlaces::new(&game.competitions);
     for league in &game.competitions {
@@ -109,15 +119,6 @@ fn edition_in_play<'a>(game: &'a Game, competition_id: &str, season: u32) -> Opt
     } else {
         game.competitions.iter().find(is_it)
     }
-}
-
-/// Whether the manager of `stint` answers for a fixture dated `date`: one on a later day, or one on
-/// the day the stint opened unless it opened after that day's matches (an AI appointment in the
-/// day's tail).
-fn answers_for(stint: &Stint, date: &str) -> bool {
-    let day = date.get(..10).unwrap_or(date);
-    let started = stint.started_on.as_str();
-    day > started || (day == started && !stint.opened_after_the_days_matches)
 }
 
 /// Whether the club of `stint` played a league match of `league` its manager does not answer for:
@@ -377,18 +378,25 @@ impl<'a> RelegationPlaces<'a> {
         }
     }
 
-    /// How many places the drop zone takes up, counted from the highest place that goes down. A
-    /// package can send up a club from below it, and the board must not ask for a place that falls.
+    /// An ordinary table must keep the target above the first place that goes
+    /// down, even if a lower place goes up. In a split division every half
+    /// marks the same departing clubs, including those relegated by another
+    /// half. Only their number describes the size of the drop zone.
     pub(crate) fn of(&self, league: &League) -> u32 {
         let competitions = self.competitions;
         let counts = self.counts.get_or_init(|| {
+            let split = crate::end_of_season::split_table_ids(competitions);
             competitions
                 .iter()
                 .zip(crate::end_of_season::table_zones(competitions))
                 .map(|(division, zones)| {
-                    let places = zones.relegation.iter().min().map_or(0, |highest| {
-                        (division_size(division) + 1).saturating_sub(*highest)
-                    });
+                    let places = if split.contains(division.id.as_str()) {
+                        zones.relegation.len()
+                    } else {
+                        zones.relegation.first().map_or(0, |highest| {
+                            (division_size(division) + 1).saturating_sub(*highest)
+                        })
+                    };
                     (division.id.as_str(), places as u32)
                 })
                 .collect()
@@ -452,7 +460,7 @@ fn edition_mandates(
         .iter()
         .map(|forecast| (forecast.club_id.as_str(), forecast.club_ovr))
         .collect();
-    let schedules = club_schedules(league, &rated, settlement_of(game, league), |_| true);
+    let schedules = club_schedules(league, &rated, Settlement::MatchEngine, |_| true);
     let ambition = ambition_per_game(&ambition_inputs(game, forecasts));
     let before_ambition: Vec<f64> = forecasts
         .iter()
@@ -617,7 +625,7 @@ fn remaining_contract(game: &Game, stint: &Stint, today: &str) -> Option<SeasonM
         .iter()
         .map(|forecast| (forecast.club_id.as_str(), forecast.club_ovr))
         .collect();
-    let schedules = club_schedules(league, &rated, settlement_of(game, league), |fixture| {
+    let schedules = club_schedules(league, &rated, Settlement::MatchEngine, |fixture| {
         plays_in(fixture) && answers_for(stint, &fixture.date)
     });
     let left = schedules.get(club_id)?;
@@ -793,7 +801,7 @@ pub(crate) fn mandate_met(
 mod tests {
     use super::*;
     use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::FixtureStatus;
 
     const EDITION: u32 = 2026;
@@ -811,7 +819,7 @@ mod tests {
             .collect();
         let mut game = game_with_user_at_user(teams, players);
         let ids: Vec<String> = clubs.iter().map(|(id, _)| (*id).to_string()).collect();
-        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 9, 12).unwrap().noon();
         game.competitions.push(crate::schedule::generate_league(
             "Test League",
             EDITION,
@@ -836,6 +844,122 @@ mod tests {
             ("e", 64),
             ("f", 55),
         ]
+    }
+
+    // The closing table sends f down. In the opening table f is first and
+    // nobody in the bottom five is relegated.
+    fn split_top_flight() -> Game {
+        let mut game = game_with_league(&six_clubs());
+        let opening = &mut game.competitions[0];
+        opening.country_id = Some("ENG".into());
+        opening.priority = 0;
+        let mut closing = opening.clone();
+        closing.id = "closing".into();
+        closing.priority = 1;
+        closing.participant_ids.reverse();
+        opening.standings.sort_by_key(|row| row.team_id != "f");
+        let mut lower = League::new(
+            "lower".into(),
+            "Lower".into(),
+            EDITION,
+            &["x".into(), "y".into()],
+        );
+        lower.country_id = Some("ENG".into());
+        lower.priority = 2;
+        lower.berths.push(domain::league::Berth {
+            target: closing.id.clone(),
+            rule: domain::league::BerthRule::PositionRange { from: 1, to: 1 },
+            fallback_to: None,
+        });
+        game.competitions.extend([closing, lower]);
+        game
+    }
+
+    /// Given one relegation marked first in the opening and last in the closing table,
+    /// when the halves are listed in either order, then both boards count one place.
+    #[test]
+    fn both_halves_count_the_same_single_relegation() {
+        let mut game = split_top_flight();
+        for _ in 0..2 {
+            let places = RelegationPlaces::new(&game.competitions);
+            assert_eq!(places.of(&game.competitions[0]), 1);
+            assert_eq!(places.of(&game.competitions[1]), 1);
+            game.competitions.swap(0, 1);
+        }
+    }
+
+    /// Given a split top flight losing one club, when the opening mandate is issued,
+    /// then the weakest club is asked for fifth even though the first row is marked.
+    #[test]
+    fn the_opening_mandate_asks_for_the_last_safe_place() {
+        let mut game = split_top_flight();
+        issue_missing_mandates(&mut game);
+        let mandate = game
+            .board
+            .mandates
+            .iter()
+            .find(|m| m.club_id == "f" && m.competition_id == game.competitions[0].id)
+            .unwrap();
+        assert_eq!(mandate.position_target, Some(5));
+    }
+
+    fn third_place_mandate(game: &mut Game) {
+        game.board.mandates.push(SeasonMandate {
+            club_id: "c".into(),
+            competition_id: game.competitions[0].id.clone(),
+            season: EDITION,
+            kind: MandateKind::FullEdition,
+            position_target: Some(3),
+            points_floor: 15,
+            games: 10,
+            ..Default::default()
+        });
+    }
+
+    /// Given third requested and one club going down, when c finishes fourth with too few points,
+    /// then its opening review records a near miss.
+    #[test]
+    fn a_safe_fourth_is_a_near_miss_in_the_opening_review() {
+        use domain::board::ReviewVerdict;
+        let mut game = split_top_flight();
+        third_place_mandate(&mut game);
+        game.manager.hire("c".into());
+        let manager = game.manager.id.clone();
+        crate::board_state::open_stint(&mut game, &manager, "c", "2026-07-01");
+        let opening = &mut game.competitions[0];
+        for fixture in &mut opening.fixtures {
+            fixture.status = FixtureStatus::Completed;
+        }
+        for (row, points) in opening.standings.iter_mut().zip([22, 19, 16, 13, 10, 7]) {
+            row.points = points;
+            row.played = 10;
+        }
+        assert_eq!(opening.sorted_standings()[3].team_id, "c");
+        crate::board_judgement::review_completed_editions(&mut game);
+        let reviews = &game
+            .board
+            .stints
+            .iter()
+            .find(|s| s.club_id == "c")
+            .unwrap()
+            .reviews;
+        assert_eq!(reviews.len(), 1);
+        assert_eq!(reviews[0].verdict, ReviewVerdict::NearMiss);
+    }
+
+    /// Given a third-place target in a split six-team league with one relegation,
+    /// when the club card is read, then third is mid-table, clear of the survival fight.
+    #[test]
+    fn the_club_card_keeps_third_out_of_the_survival_fight() {
+        let mut game = split_top_flight();
+        third_place_mandate(&mut game);
+        game.manager.team_id = None;
+        game.manager.career_history.clear();
+        let cards = crate::slices::team_selection::query_team_selection(&game);
+        let card = cards.clubs.iter().find(|club| club.team_id == "c").unwrap();
+        let expectation = card.opening_expectation.as_ref().unwrap();
+        assert_eq!(expectation.target_position, Some(3));
+        assert_eq!(expectation.label_key, "teamSelect.expectations.midTable");
     }
 
     fn mandates_of(game: &Game, kind: MandateKind) -> Vec<&SeasonMandate> {
@@ -952,7 +1076,7 @@ mod tests {
             "Second Division",
             EDITION,
             &lower_ids,
-            Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap(),
+            Day::from_ymd(2026, 9, 12).unwrap().noon(),
         );
         lower.id = "second-division".into();
         lower.country_id = Some("ENG".into());

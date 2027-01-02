@@ -1,3 +1,4 @@
+import { listboxOptionContrast } from "../../ui/contrast";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Plus } from "lucide-react";
@@ -81,7 +82,7 @@ export function TeamAddPicker({ teams, taken, onAdd }: TeamAddPickerProps) {
           setActive(0);
           setIsOpen((open) => !open);
         }}
-        className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-line-strong text-body text-fg-muted hover:border-selected hover:text-selected transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page aria-disabled:opacity-40 aria-disabled:cursor-not-allowed"
+        className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-dashed border-line-strong text-body text-fg-muted hover:border-selected hover:text-selected transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page aria-disabled:opacity-40 aria-disabled:cursor-not-allowed"
       >
         <Plus className="w-4 h-4" />
         {t("worldEditor.addTeam")}
@@ -109,7 +110,7 @@ export function TeamAddPicker({ teams, taken, onAdd }: TeamAddPickerProps) {
                 setActive(0);
               }}
               onKeyDown={onKeyDown}
-              className="w-full rounded-md border border-line bg-sunken px-3 py-1.5 text-body text-fg outline-none placeholder:text-fg-subtle focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+              className="w-full rounded-md border border-line bg-sunken px-3 py-1.5 text-body text-fg focus:outline-hidden placeholder:text-fg-subtle focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
             />
           </div>
           {available.length === 0 && (
@@ -129,7 +130,7 @@ export function TeamAddPicker({ teams, taken, onAdd }: TeamAddPickerProps) {
             isSelected={() => false}
             onPick={(team) => add(team.id)}
             optionClassName={({ active: isActive }) =>
-              `flex items-center gap-2 px-3 text-body text-fg hover:bg-hover text-left ${isActive ? "bg-hover ring-2 ring-inset ring-focus" : ""}`
+              `${listboxOptionContrast(isActive)} flex items-center gap-2 px-3 text-body text-fg hover:bg-hover text-left ${isActive ? "bg-hover ring-2 ring-inset ring-focus" : ""}`
             }
             renderOption={(team) => (
               <>
@@ -137,7 +138,7 @@ export function TeamAddPicker({ teams, taken, onAdd }: TeamAddPickerProps) {
                   {team.name || team.id}
                 </span>
                 {team.country && (
-                  <span className="text-caption px-1.5 rounded bg-sunken text-fg-muted flex-shrink-0">
+                  <span className="text-caption px-1.5 rounded bg-sunken text-fg-muted forced-colors:bg-inherit flex-shrink-0">
                     {team.country}
                   </span>
                 )}

@@ -51,6 +51,11 @@ interface UseTransferBidFlowResult {
   handleMakeBid: () => Promise<void>;
 }
 
+/** The fee a bid opens at: his value, or the middle of its range when the club does not know him. */
+function openingBid({ market_value: from, market_value_to: to }: GamePlayerData): number {
+  return to == null ? from : Math.round((from + to) / 2);
+}
+
 function useBidNegotiation(gameState: GameStateData) {
   // The id, not the player: the player is read from the game state on every render, so the panel
   // sees the round and the offers a bid has just advanced instead of the ones it opened with.
@@ -129,7 +134,7 @@ function useBidNegotiation(gameState: GameStateData) {
     setBidFeedback(null);
     setBidTargetId(player?.id ?? null);
     if (player) setOpenings((count) => count + 1);
-    const prefill = player ? prefillMoney(player.market_value, formatMillionsInput) : null;
+    const prefill = player ? prefillMoney(openingBid(player), formatMillionsInput) : null;
     setBidAmount(prefill?.text ?? "");
     setBidPrefill(prefill);
   }

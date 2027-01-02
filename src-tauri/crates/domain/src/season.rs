@@ -25,6 +25,9 @@ pub struct TransferWindowContext {
     pub closes_on: Option<String>,
     pub days_until_opens: Option<i64>,
     pub days_remaining: Option<i64>,
+    /// The day a deal agreed today is registered: today while the window is open, the day it opens
+    /// while it is shut. None when no day is known, and then no deal can be agreed.
+    pub deals_register_on: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, TS)]
@@ -37,6 +40,9 @@ pub struct SeasonContext {
     /// match, because a loan's return is handled before that day's matches.
     #[serde(default)]
     pub season_loan_end: Option<String>,
+    /// Whether the season that loan runs to the end of is over by the new year, as where they play
+    /// from spring to autumn. A loan to 1 January then ends between two seasons.
+    pub season_over_by_new_year: bool,
     pub days_until_season_start: Option<i64>,
     pub transfer_window: TransferWindowContext,
     /// Whether the rollover to next season is available *now*.

@@ -47,16 +47,20 @@ fn expectation_label(target: u32, league_size: u32, relegation_places: u32) -> &
     }
 }
 
+/// Whether a club that finishes at `target` in `league` is sure of a place in a continental cup. A
+/// berth promises nothing when more clubs have one than the cup has places.
 fn target_earns_continental_place(game: &Game, league: &League, target: u32) -> bool {
+    let competitions = game.competitions_in_play();
     league.berths.iter().any(|berth| {
         let in_range = match berth.rule {
             BerthRule::PositionRange { from, to } => (from..=to).contains(&target),
             BerthRule::CupWinner | BerthRule::PlayoffWinner { .. } => false,
         };
         in_range
-            && game.competitions_in_play().iter().any(|competition| {
+            && competitions.iter().any(|competition| {
                 competition.id == berth.target
                     && competition.kind == CompetitionType::ContinentalClub
+                    && end_of_season::has_room_for_every_berth(competitions, competition)
             })
     })
 }
@@ -277,7 +281,7 @@ pub fn generate_objectives(game: &mut Game) {
     ));
     game.board_objectives = objectives;
 
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let msg_id = board_message_id(&user_team_id, season, &mandate);
     // The ledger, not the mailbox: a message the player deleted was still sent.
     if !game.emitted_events.contains(&msg_id) {
@@ -465,8 +469,8 @@ mod tests {
     };
     use crate::clock::GameClock;
     use crate::game::{BoardObjective, Game, ObjectiveType};
-    use chrono::{TimeZone, Utc};
     use domain::board::{MandateKind, SeasonMandate};
+    use domain::date::Day;
     use domain::league::{
         CompetitionType, Fixture, FixtureCompetition, FixtureStatus, League, MatchResult,
         StandingEntry,
@@ -530,7 +534,7 @@ mod tests {
     }
 
     fn make_game(user_reputation: u32, season: u32, team_count: usize) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2025, 8, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2025, 8, 1).unwrap().noon());
         let mut manager = Manager::new(
             "mgr1".to_string(),
             "Alex".to_string(),
@@ -1157,6 +1161,7 @@ mod tests {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -1177,6 +1182,7 @@ mod tests {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -1248,6 +1254,7 @@ mod tests {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -1268,6 +1275,7 @@ mod tests {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -1344,6 +1352,7 @@ mod tests {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -1364,6 +1373,7 @@ mod tests {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -1424,6 +1434,7 @@ mod tests {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -1444,6 +1455,7 @@ mod tests {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -1526,6 +1538,7 @@ mod tests {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             }
@@ -1679,6 +1692,7 @@ mod tests {
             home_penalties: None,
             away_penalties: None,
             expected_points: None,
+            unplayed: None,
         });
         game.league = Some(league);
 
@@ -1790,6 +1804,7 @@ mod tests {
                 home_penalties: None,
                 away_penalties: None,
                 expected_points: None,
+                unplayed: None,
             }),
             ..Default::default()
         }

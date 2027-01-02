@@ -30,6 +30,31 @@ pub(crate) fn default_attrs() -> PlayerAttributes {
     }
 }
 
+/// A player as good as `value` at everything.
+pub(crate) fn attributes_all(value: u8) -> PlayerAttributes {
+    PlayerAttributes {
+        pace: value,
+        stamina: value,
+        strength: value,
+        agility: value,
+        passing: value,
+        shooting: value,
+        tackling: value,
+        dribbling: value,
+        defending: value,
+        positioning: value,
+        vision: value,
+        decisions: value,
+        composure: value,
+        aggression: value,
+        teamwork: value,
+        leadership: value,
+        handling: value,
+        reflexes: value,
+        aerial: value,
+    }
+}
+
 pub(crate) fn gk_attrs() -> PlayerAttributes {
     PlayerAttributes {
         pace: 40,
@@ -197,7 +222,7 @@ pub(crate) fn add_free_agent_pool(game: &mut Game, prefix: &str) {
 }
 
 pub(crate) fn make_game_with_match() -> Game {
-    let date = Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2025, 6, 15).unwrap().noon();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -213,7 +238,7 @@ pub(crate) fn make_game_with_match() -> Game {
     let mut players = make_squad("team1", "t1");
     players.extend(make_squad("team2", "t2"));
 
-    let today = date.format("%Y-%m-%d").to_string();
+    let today = date.day().to_iso();
     let league = League {
         id: "league1".to_string(),
         name: "Test League".to_string(),
@@ -470,7 +495,7 @@ pub(crate) fn full_squad_report(home_goals: u8, away_goals: u8) -> MatchReport {
 }
 
 pub(crate) fn make_round_summary_game() -> Game {
-    let date = Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2025, 6, 15).unwrap().noon();
     let clock = GameClock::new(date);
     let mut manager = Manager::new(
         "mgr1".to_string(),
@@ -491,7 +516,7 @@ pub(crate) fn make_round_summary_game() -> Game {
     players.extend(make_squad("team3", "t3"));
     players.extend(make_squad("team4", "t4"));
 
-    let today = date.format("%Y-%m-%d").to_string();
+    let today = date.day().to_iso();
     let league = League {
         id: "league1".to_string(),
         name: "Test League".to_string(),
@@ -517,6 +542,7 @@ pub(crate) fn make_round_summary_game() -> Game {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -546,6 +572,7 @@ pub(crate) fn make_round_summary_game() -> Game {
                     home_penalties: None,
                     away_penalties: None,
                     expected_points: None,
+                    unplayed: None,
                 }),
                 ..Default::default()
             },
@@ -651,7 +678,7 @@ pub(crate) fn set_player_overall(player: &mut Player, overall: u8) {
     player.attributes.decisions = overall;
     // The stored rating follows the attributes, by the game's own refresh: the club strength
     // rule reads it for a club with no saved XI. The date is the round-summary game's.
-    let on = chrono::NaiveDate::from_ymd_opt(2025, 6, 15).expect("a calendar date");
+    let on = Day::from_ymd(2025, 6, 15).expect("a calendar date");
     ofm_core::player_rating::refresh_player_derived(player, on);
 }
 

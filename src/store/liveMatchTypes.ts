@@ -145,6 +145,8 @@ export interface MatchSnapshot {
   home_yellows: Record<string, number>;
   away_yellows: Record<string, number>;
   sent_off: string[];
+  /** Off the pitch with a serious injury: unlike a player sent off, he can be replaced. */
+  injured_off: string[];
   penalty_shootout?: PenaltyShootoutSnapshot | null;
   /** Engine marks out of ten by player id; filled once the match is over. */
   player_ratings?: Record<string, number>;
@@ -156,6 +158,28 @@ export interface MatchSnapshot {
    */
   home_admitted_roles?: Record<string, PlayerRole[]>;
   away_admitted_roles?: Record<string, PlayerRole[]>;
+  /**
+   * The position each starter plays, by player id: his slot's, moved where his manager moved it. The
+   * formation alone does not say it, so a screen names a starter's position from here.
+   */
+  home_slot_positions?: Record<string, string>;
+  away_slot_positions?: Record<string, string>;
+  /** The side has to put somebody in goal first: the engine refuses to play on without it. */
+  home_needs_keeper?: boolean;
+  away_needs_keeper?: boolean;
+  /** The bench players a substitution would bring on now; none when none can be made. */
+  home_can_come_on?: string[];
+  away_can_come_on?: string[];
+  /** The side whose penalty waits until somebody is in the other side's goal to face it. */
+  penalty_to_take?: "Home" | "Away" | null;
+}
+
+export type IncidentKind = "SeriousInjury" | "SentOff";
+
+/** A player of the manager's own side who left the pitch in a minute, which stops the match. */
+export interface MatchIncident {
+  kind: IncidentKind;
+  player_id: string;
 }
 
 export interface MinuteResult {
@@ -167,4 +191,5 @@ export interface MinuteResult {
   possession: "Home" | "Away";
   ball_zone: string;
   is_finished: boolean;
+  incidents?: MatchIncident[];
 }

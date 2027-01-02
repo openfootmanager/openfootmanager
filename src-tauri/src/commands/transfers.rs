@@ -615,7 +615,7 @@ mod tests {
         respond_to_offer_internal, resumed_feedback_for_active_game, toggle_loan_list_internal,
         toggle_transfer_list_internal,
     };
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::negotiation::{ClubMood, NegotiationMood};
     use domain::player::{
@@ -879,7 +879,7 @@ mod tests {
     }
 
     fn make_game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let mut manager = Manager::new(
             "manager-1".to_string(),
             "Test".to_string(),
@@ -924,7 +924,7 @@ mod tests {
     }
 
     fn make_bid_game() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let mut manager = Manager::new(
             "manager-1".to_string(),
             "Test".to_string(),
@@ -1080,7 +1080,7 @@ mod tests {
     fn make_transfer_bid_internal_preserves_scheduled_registration_date() {
         let state = StateManager::new();
         let mut game = make_bid_game();
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 12, 20, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 12, 20).unwrap().noon();
         game.season_context.transfer_window.status = TransferWindowStatus::Closed;
         game.season_context.transfer_window.opens_on = Some("2027-01-01".to_string());
         state.set_game(game);
@@ -1311,7 +1311,7 @@ mod tests {
         game.players[0].loan_listed = true;
         game.players[0].stage_wage(520_000);
         game.players[0].ovr = 68;
-        game.players[0].potential = 78;
+        game.players[0].date_of_birth = "2006-01-01".into();
         game.teams[1].finance = 6_000_000;
         game.players[0].loan_offers.push(LoanOffer {
             id: "loan-offer-counter".to_string(),
@@ -1637,7 +1637,7 @@ mod tests {
     {
         let state = StateManager::new();
         let mut game = make_bid_game();
-        game.clock.current_date = Utc.with_ymd_and_hms(2026, 12, 20, 12, 0, 0).unwrap();
+        game.clock.current_date = Day::from_ymd(2026, 12, 20).unwrap().noon();
         game.season_context.transfer_window.status = TransferWindowStatus::Closed;
         game.season_context.transfer_window.opens_on = Some("2027-01-02".to_string());
         state.set_game(game);

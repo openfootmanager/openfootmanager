@@ -1,3 +1,4 @@
+import { INSET_FOCUS_RING } from "../ui/focusRing";
 import { Mail, MailOpen } from "lucide-react";
 import type { JSX } from "react";
 import { useTranslation } from "react-i18next";
@@ -80,7 +81,7 @@ export default function InboxMessageListPane({
 
             return (
               <ContextMenu items={contextItems} key={message.id}>
-                <div
+                <article
                   onClick={() => onSelectMessage(message.id)}
                   className={getMessageRowClassName(isSelected, message.read)}
                   data-testid={`inbox-row-${message.id}`}
@@ -106,7 +107,13 @@ export default function InboxMessageListPane({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <h4 className={getMessageSubjectClassName(message.read)}>
-                        {message.subject}
+                        <button
+                          type="button"
+                          aria-current={isSelected}
+                          className={`block w-full truncate text-left ${INSET_FOCUS_RING}`}
+                        >
+                          {message.subject}
+                        </button>
                       </h4>
                       {!message.read ? (
                         <span className="w-2 h-2 rounded-full bg-primary-500 shrink-0" />
@@ -119,7 +126,7 @@ export default function InboxMessageListPane({
                       {formatDateShort(message.date, language)}
                     </p>
                   </div>
-                </div>
+                </article>
               </ContextMenu>
             );
           })

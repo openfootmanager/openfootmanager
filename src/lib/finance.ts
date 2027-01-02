@@ -1,39 +1,6 @@
-import type { GamePlayerData } from "../store/gameStore";
-
 /** Stored wages and wage budgets are already weekly euros. */
 export function weeklyWageAmount(amount: number): number {
   return Math.max(0, Math.floor(amount));
-}
-
-function clampPercent(value: number): number {
-  if (!Number.isFinite(value)) {
-    return 0;
-  }
-
-  return Math.max(0, Math.min(100, value));
-}
-
-export function getPlayerWeeklyWageCommitment(
-  player: GamePlayerData,
-  teamId: string,
-): number | null {
-  const activeLoan = player.active_loan;
-  if (!activeLoan && player.team_id !== teamId) return 0;
-  if (activeLoan && activeLoan.loan_team_id !== teamId && activeLoan.parent_team_id !== teamId) {
-    return 0;
-  }
-  if (player.wage == null) return null;
-  const weeklyWage = Math.max(0, player.wage);
-  if (!activeLoan) return weeklyWage;
-
-  const loanTeamContributionPct = clampPercent(activeLoan.wage_contribution_pct);
-  const loanTeamShare = Math.floor((weeklyWage * loanTeamContributionPct) / 100);
-
-  if (activeLoan.loan_team_id === teamId) {
-    return loanTeamShare;
-  }
-
-  return weeklyWage - loanTeamShare;
 }
 
 /** A runway of this many weeks or fewer reads in weeks; a longer one reads in years and months. */

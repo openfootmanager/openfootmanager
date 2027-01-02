@@ -762,3 +762,14 @@ describe("PlayersTab deleting from a filtered list", () => {
     expect(screen.getByRole("button", { name: "worldEditor.addPlayer" })).toHaveFocus();
   });
 });
+
+/** Given two players, when the second is open, then the first loses its transparent edge. */
+it("keeps the editor player edge on the current record only", () => {
+  renderTab({ players: players(2), selectedIndex: 1 });
+  const list = within(screen.getByRole("list", { name: "worldEditor.sectionPlayers" }));
+  const open = list.getByRole("listitem", { current: true });
+  const idle = list.getByRole("listitem", { current: false });
+  expect(open).toHaveTextContent("Player 1");
+  expect(open.firstElementChild).toHaveClass("forced-colors:border-l-4");
+  expect(idle.firstElementChild).toHaveClass("forced-colors:border-l-0");
+});

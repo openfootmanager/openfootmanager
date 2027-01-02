@@ -10,7 +10,7 @@
 use super::MIN_OPENING_YEAR;
 use super::package::{PackageError, PlayerDef, UNKNOWN_TEAM};
 use crate::contracts::{MAX_CONTRACT_YEARS, contract_end_after, parse_contract_date};
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::player::{WEAK_FOOT_MAX, WEAK_FOOT_MIN};
 use std::collections::HashSet;
 
@@ -19,10 +19,10 @@ use std::collections::HashSet;
 pub(super) struct AuthoredContract {
     /// `None` when the author gave none. It is given when the career opens, from
     /// the club's own season, not here: the opening date is not known yet.
-    pub start: Option<NaiveDate>,
+    pub start: Option<Day>,
     /// `None` when the author wrote no end and no length, and generation's own
     /// roll should stand.
-    pub end: Option<NaiveDate>,
+    pub end: Option<Day>,
 }
 
 /// Why an authored contract cannot be resolved. Each variant is something the
@@ -39,10 +39,8 @@ pub(super) enum ContractError {
     EndNotAfterStart,
 }
 
-/// A date exactly as it is stored: `YYYY-MM-DD` and nothing looser. The shared
-/// parse accepts `2026-7-1`, which is fine for reading a save but would let an
-/// author write a date the rest of the tooling does not produce.
-fn parse_authored_date(field: &'static str, value: &str) -> Result<NaiveDate, ContractError> {
+/// Packages check byte length before parsing. Some ten-byte spellings contain spaces.
+fn parse_authored_date(field: &'static str, value: &str) -> Result<Day, ContractError> {
     if value.len() != 10 {
         return Err(ContractError::InvalidDate(field));
     }
@@ -96,6 +94,11 @@ pub(super) fn independent_contract_problems(def: &PlayerDef) -> Vec<ContractErro
     problems
 }
 
+/// The day contract lengths are counted from when the package gives no later start.
+pub(super) fn opening_day(opening_year: u32) -> Option<Day> {
+    Day::from_ymd(i32::try_from(opening_year).ok()?, 1, 1)
+}
+
 /// Resolve what an author wrote about a player's contract.
 ///
 /// - An end date is kept exactly. It is correct for the period it was written for
@@ -103,8 +106,9 @@ pub(super) fn independent_contract_problems(def: &PlayerDef) -> Vec<ContractErro
 /// - A length counts from the start year when there is one, and otherwise
 ///   from the year the career opens in, ending on 30 June as every generated
 ///   contract does. That is what lets one package be played in any era.
-/// - A start on its own is half an interval. Rather than invent an end, the length
-///   generation would have rolled (`rolled_years`) is counted from it.
+/// - A start on its own is half an interval. The length generation rolled (`rolled_years`) is
+///   what he has left: it counts from the year the career opens in, or from a start later than
+///   that, so nobody opens a career with a contract that is already over.
 /// - Nothing at all is `Ok(AuthoredContract::default())`: generation decides.
 pub(super) fn resolve_authored_contract(
     def: &PlayerDef,
@@ -130,15 +134,16 @@ pub(super) fn resolve_authored_contract(
         (None, Some(length), start) => Some(match start {
             Some(start) => contract_end_after(start, length)
                 .ok_or(ContractError::InvalidDate("contractStart"))?,
-            None => i32::try_from(opening_year)
-                .ok()
-                .and_then(|year| NaiveDate::from_ymd_opt(year, 1, 1))
+            None => opening_day(opening_year)
                 .and_then(|start| contract_end_after(start, length))
                 .ok_or(ContractError::InvalidDate("contractLength"))?,
         }),
         (None, None, Some(start)) => Some(
-            contract_end_after(start, rolled_years)
-                .ok_or(ContractError::InvalidDate("contractStart"))?,
+            contract_end_after(
+                opening_day(opening_year).map_or(start, |opening| opening.max(start)),
+                rolled_years,
+            )
+            .ok_or(ContractError::InvalidDate("contractStart"))?,
         ),
         (None, None, None) => None,
     };
@@ -317,8 +322,8 @@ mod tests {
         serde_json::from_value(base).expect("the fixture deserializes")
     }
 
-    fn day(year: i32, month: u32, date: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(year, month, date).unwrap()
+    fn day(year: i32, month: u32, date: u32) -> Day {
+        Day::from_ymd(year, month, date).unwrap()
     }
 
     fn resolve(extra: serde_json::Value) -> Result<AuthoredContract, ContractError> {
@@ -370,15 +375,20 @@ mod tests {
         assert_eq!(resolved.end, Some(day(2025, 6, 30)));
     }
 
-    /// Given a player whose new contract length is agreed
-    /// When the real signing or generation entry point completes
-    /// Then the calculated employment contract ends on 30 June.
+    /// Given a start and no end in a career that opens in 2026, the start two years before the
+    ///       opening or two years after it
+    /// When the contract is resolved
+    /// Then the rolled length (`resolve` passes three years) counts from the later of the two.
     #[test]
-    fn a_start_alone_rolls_the_generated_length_from_it() {
-        // `resolve` passes a rolled length of 3.
-        let resolved = resolve(serde_json::json!({ "contractStart": "2024-01-15" })).unwrap();
-        assert_eq!(resolved.start, Some(day(2024, 1, 15)));
-        assert_eq!(resolved.end, Some(day(2027, 6, 30)));
+    fn a_start_alone_gets_the_rolled_length_from_the_opening_year_or_later() {
+        for (start, kept, end) in [
+            ("2024-01-15", day(2024, 1, 15), day(2029, 6, 30)),
+            ("2028-01-15", day(2028, 1, 15), day(2031, 6, 30)),
+        ] {
+            let resolved = resolve(serde_json::json!({ "contractStart": start })).unwrap();
+            assert_eq!(resolved.start, Some(kept));
+            assert_eq!(resolved.end, Some(end), "started {start}");
+        }
     }
 
     #[test]
@@ -412,6 +422,13 @@ mod tests {
                 resolve(serde_json::json!({ "contractStart": "2026-01-01", "contractEnd": end }));
             assert_eq!(resolved, Err(ContractError::EndNotAfterStart), "end {end}");
         }
+    }
+
+    /// Given ten bytes with a space before the month, when read, then the package still opens.
+    #[test]
+    fn a_ten_byte_contract_date_allows_a_space_before_the_month() {
+        let contract = resolve(serde_json::json!({"contractEnd": "2026- 7-01"})).unwrap();
+        assert_eq!(contract.end, Some(day(2026, 7, 1)));
     }
 
     #[test]

@@ -8,14 +8,16 @@
 //! while it sat behind a private module in the Tauri crate, no test could reach
 //! it — which is why promotion, relegation and season rollover went unguarded.
 
-use chrono::{Datelike, Duration, TimeZone, Utc};
-use domain::league::{CompetitionScope, League};
+use domain::date::{Day, Moment};
+use domain::league::League;
 use domain::national_team::NationalTeam;
 
 pub mod build;
 pub mod foundations;
 pub mod ladder;
 mod plan;
+mod season_under_way;
+pub(crate) mod seating;
 #[cfg(test)]
 pub(crate) mod test_fixtures;
 
@@ -30,7 +32,10 @@ use crate::game::Game;
 /// Must match `MIN_CAREER_START_YEAR` in `src/pages/MainMenu.tsx`.
 pub const MIN_START_YEAR: i32 = 1900;
 
-pub fn start_date_for_year(start_year: i32) -> Result<chrono::DateTime<Utc>, String> {
+/// The last year a career may open in: the last one the generator makes a world for.
+pub const MAX_START_YEAR: i32 = crate::generator::MAX_OPENING_YEAR as i32;
+
+pub fn start_date_for_year(start_year: i32) -> Result<Moment, String> {
     // Use June 1 in World Cup years so a fresh career opens just before the
     // tournament, keeping the WC in June rather than scheduling it in July.
     let month = if crate::world_cup::is_world_cup_summer(start_year) {
@@ -38,17 +43,24 @@ pub fn start_date_for_year(start_year: i32) -> Result<chrono::DateTime<Utc>, Str
     } else {
         7
     };
-    Utc.with_ymd_and_hms(start_year, month, 1, 0, 0, 0)
-        .single()
+    Day::from_ymd(start_year, month, 1)
+        .map(Day::midnight)
         .ok_or_else(|| "be.error.createManager.invalidStartYear".to_string())
 }
 
-pub fn preseason_season_start(clock: &GameClock) -> chrono::DateTime<Utc> {
-    clock.start_date + Duration::days(30)
+/// Whether `day` comes before the one a world of its year is built on. A career that opens there had
+/// its clock set back within the year, to the season of a club whose league opens early in it.
+fn is_before_the_worlds_date(day: Day) -> bool {
+    start_date_for_year(day.year()).is_ok_and(|built_on| day < built_on.day())
+}
+
+pub fn preseason_season_start(clock: &GameClock) -> Moment {
+    clock.start_date.add_days(30)
 }
 
 pub fn preseason_league_year(clock: &GameClock) -> u32 {
-    let year = clock.start_date.year() + i32::from(clock.start_date.month() == 12);
+    let opening = clock.start_date.day();
+    let year = opening.year() + i32::from(opening.month() == 12);
     // Only reachable for a negative year, which the start-year floor rules out.
     u32::try_from(year).unwrap_or(MIN_START_YEAR as u32)
 }
@@ -64,17 +76,11 @@ fn infer_team_region_id(team: &domain::team::Team) -> String {
     infer_region_id(&team.country)
 }
 
-/// The regions `competition` needs in the active scope to be simulated in full: its own, for a
-/// domestic or regional competition, and any it names.
+/// The regions that must be followed for `competition` to be: its own, which
+/// `Game::follows_competition` checks whatever its scope, and any it names.
 pub(crate) fn competition_required_region_ids(competition: &League) -> Vec<String> {
     let mut region_ids = competition.required_region_ids.clone();
-    if matches!(
-        competition.scope,
-        CompetitionScope::Domestic | CompetitionScope::Regional
-    ) && let Some(region_id) = &competition.region_id
-    {
-        region_ids.push(region_id.clone());
-    }
+    region_ids.extend(competition.region_id.clone());
     region_ids.sort();
     region_ids.dedup();
     region_ids
@@ -95,8 +101,7 @@ fn build_national_teams(game: &Game) -> Vec<NationalTeam> {
 
     players_by_nation
         .into_iter()
-        .map(|(nation, mut players)| {
-            players.sort_by_key(|player| std::cmp::Reverse(player.ovr));
+        .map(|(nation, players)| {
             let nation_label = crate::nations::nation_display_name(&nation);
             let mut national_team = NationalTeam::new(
                 format!("nt-{}", nation.to_lowercase()),
@@ -104,9 +109,8 @@ fn build_national_teams(game: &Game) -> Vec<NationalTeam> {
                 nation.clone(),
                 Some(game.region_for_country(&nation)),
             );
-            national_team.squad_player_ids = players
+            national_team.squad_player_ids = crate::national_team::called_up(&players)
                 .into_iter()
-                .take(23)
                 .map(|player| player.id.clone())
                 .collect();
             national_team
@@ -285,6 +289,25 @@ fn brazil_state_region(city: &str) -> Option<&'static str> {
 mod tests {
     use super::*;
     use crate::world::test_fixtures::nation_team;
+
+    /// Given a leap year opening at noon, when preseason ends, then the first match keeps that time.
+    #[test]
+    fn preseason_counts_leap_day_and_keeps_the_opening_time() {
+        let clock = GameClock::new("2024-02-01T12:00:00Z".parse().unwrap());
+        assert_eq!(
+            preseason_season_start(&clock).to_rfc3339_z(),
+            "2024-03-02T12:00:00Z"
+        );
+    }
+
+    /// Given a year outside the calendar, when a career opens, then it gets the invalid year key.
+    #[test]
+    fn a_year_before_the_calendar_is_refused() {
+        assert_eq!(
+            start_date_for_year(i32::MIN).unwrap_err(),
+            "be.error.createManager.invalidStartYear"
+        );
+    }
 
     /// Given an opening near December, when the season is named and scheduled,
     /// then December always labels the next year even when thirty days still fit.

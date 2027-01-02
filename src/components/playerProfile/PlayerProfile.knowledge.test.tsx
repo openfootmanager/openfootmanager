@@ -41,6 +41,10 @@ vi.mock("../../hooks/usePositionRatings", async () => {
   return positionRatingsMock;
 });
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("../../hooks/useMoraleBands", () => ({
+  useMoraleBands: () => ({ 75: { label_key: "tactics.moraleLevels.poor", tone: "low" } }),
+}));
+
 vi.mock("react-i18next", async () => {
   const { reactI18nextMock } = await import("./PlayerProfile.mocks");
   return reactI18nextMock;
@@ -326,6 +330,7 @@ describe("PlayerProfile shows only what the club knows", () => {
     expect(await screen.findAllByText("playerProfile.attributesHidden")).toHaveLength(2);
     expect(nowValue("Condition")).toBe("–");
     expect(nowValue("Morale")).toBe("–");
+    expect(screen.getByText("Morale").parentElement?.querySelector("[title]")).toBeNull();
     expect(showsWage()).toBe(false);
     expect(contractWageValue()).toBe("–");
     expect(showsMovementWage()).toBe(false);
@@ -353,6 +358,7 @@ describe("PlayerProfile shows only what the club knows", () => {
     expect(screen.queryAllByText("playerProfile.attributesHidden")).toHaveLength(0);
     expect(nowValue("Condition")).toBe("–");
     expect(nowValue("Morale")).toBe("–");
+    expect(screen.getByText("Morale").parentElement?.querySelector("[title]")).toBeNull();
     expect(showsWage()).toBe(false);
     expect(contractWageValue()).toBe("–");
     expect(showsMovementWage()).toBe(false);
@@ -413,7 +419,8 @@ describe("PlayerProfile shows only what the club knows", () => {
     render(<PlayerProfile player={player} gameState={createGameState(player)} isOwnClub />);
 
     expect(nowValue("Condition")).toContain("80");
-    expect(nowValue("Morale")).toBe("75%");
+    expect(nowValue("Morale")).toContain("75%");
+    expect(screen.getByTitle("75% · Poor")).toHaveClass("text-tone-low");
     expect(showsWage()).toBe(true);
     expect(contractWageValue()).not.toBe("–");
     expect(showsMovementWage()).toBe(true);

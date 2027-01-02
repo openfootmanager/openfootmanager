@@ -9,7 +9,13 @@ const OPENING_YEAR: u32 = 2026;
 
 /// The digest of the clubs and players of every nation with one division, recorded with the stretch
 /// of #1524 taken out of the generator.
-const ONE_DIVISION_NATIONS: u64 = 14_845_190_545_798_478_922;
+///
+/// Recorded again after #869, which changed the ages and the lift every club opens with. With both
+/// put back the generator still gives the value recorded before, 14_845_190_545_798_478_922.
+///
+/// And again after #1739, which gives every club a first goalkeeper in his prime. With him drawn like
+/// any other senior it is still 2_104_923_493_688_498_485, and without the stretch it is the same.
+const ONE_DIVISION_NATIONS: u64 = 12_403_576_092_880_487_064;
 
 /// FNV-1a, whose answer does not depend on the toolchain.
 fn fnv1a(bytes: &[u8]) -> u64 {

@@ -29,9 +29,9 @@ pub(crate) fn pending_approach_clubs(player: &domain::player::Player) -> HashSet
 /// Whether an offer closed (or, for one written before `closed_on` existed, arrived) within
 /// [`REBID_COOLDOWN_DAYS`] of `today`. The one statement of that window: the incoming sweep, an
 /// outgoing permanent bid and an outgoing loan bid all ask it.
-pub(crate) fn within_rebid_cooldown(closed_on: Option<&str>, date: &str, today: NaiveDate) -> bool {
-    NaiveDate::parse_from_str(closed_on.unwrap_or(date), "%Y-%m-%d")
-        .is_ok_and(|day| (today - day).num_days() < REBID_COOLDOWN_DAYS)
+pub(crate) fn within_rebid_cooldown(closed_on: Option<&str>, date: &str, today: Day) -> bool {
+    Day::parse_lenient(closed_on.unwrap_or(date))
+        .is_some_and(|day| today.days_since(day) < REBID_COOLDOWN_DAYS)
 }
 
 /// Whether talks that ended on `stamp` were with the club that owns the player now.
@@ -39,9 +39,8 @@ pub(crate) fn within_rebid_cooldown(closed_on: Option<&str>, date: &str, today: 
 /// An offer has no owner field, so a refusal is placed by date: one from before the player's last
 /// arrival at his club was said by a previous owner, and the new one has not refused anybody.
 pub(crate) fn heard_by_current_owner(player: &domain::player::Player, stamp: &str) -> bool {
-    let day = |text: &str| NaiveDate::parse_from_str(text, "%Y-%m-%d").ok();
-    match player.joined_current_club_on().and_then(day) {
-        Some(joined) => day(stamp).is_none_or(|ended| ended >= joined),
+    match player.joined_current_club_on().and_then(Day::parse_lenient) {
+        Some(joined) => Day::parse_lenient(stamp).is_none_or(|ended| ended >= joined),
         None => true,
     }
 }
@@ -69,7 +68,7 @@ pub(crate) fn loan_made_to_current_owner(
 /// when talks ended; offers written before that field existed fall back to their arrival date.
 pub(crate) fn clubs_in_rebid_cooldown(
     player: &domain::player::Player,
-    current_date: NaiveDate,
+    current_date: Day,
 ) -> HashSet<String> {
     player
         .transfer_offers
@@ -131,34 +130,25 @@ impl IncomingOfferBudget<'_> {
                 .is_none_or(|clubs| club_may_approach(clubs, club_id))
     }
 }
-pub(crate) fn offer_is_stale(
-    current_date: NaiveDate,
-    offer: &domain::player::TransferOffer,
-) -> bool {
-    if offer.status != TransferOfferStatus::Pending {
-        return false;
-    }
 
-    let Ok(offer_date) = NaiveDate::parse_from_str(&offer.date, "%Y-%m-%d") else {
-        return false;
-    };
-
-    (current_date - offer_date).num_days() >= TRANSFER_NEGOTIATION_STALE_DAYS
+/// A bad date on a new bid historically used the Unix epoch when looking up earlier talks.
+pub(super) fn negotiation_day(date: &str) -> Day {
+    Day::parse_lenient(date).unwrap_or(Day::UNIX_EPOCH)
 }
-pub(crate) fn loan_offer_is_stale(
-    current_date: NaiveDate,
-    offer: &domain::player::LoanOffer,
-) -> bool {
-    if offer.status != LoanOfferStatus::Pending {
-        return false;
-    }
 
-    let Ok(offer_date) = NaiveDate::parse_from_str(&offer.date, "%Y-%m-%d") else {
-        return false;
-    };
-
-    (current_date - offer_date).num_days() >= TRANSFER_NEGOTIATION_STALE_DAYS
+fn talks_are_stale(today: Day, arrival: &str) -> bool {
+    Day::parse_lenient(arrival)
+        .is_some_and(|day| today.days_since(day) >= TRANSFER_NEGOTIATION_STALE_DAYS)
 }
+
+pub(crate) fn offer_is_stale(current_date: Day, offer: &domain::player::TransferOffer) -> bool {
+    offer.status == TransferOfferStatus::Pending && talks_are_stale(current_date, &offer.date)
+}
+
+pub(crate) fn loan_offer_is_stale(current_date: Day, offer: &domain::player::LoanOffer) -> bool {
+    offer.status == LoanOfferStatus::Pending && talks_are_stale(current_date, &offer.date)
+}
+
 /// Moves a transfer offer to a terminal status and records when talks ended.
 ///
 /// Every path that rejects or withdraws an offer goes through here so `closed_on` cannot be
@@ -184,8 +174,8 @@ pub(crate) fn close_loan_offer(
     offer.closed_on = Some(today.to_string());
 }
 pub(crate) fn expire_stale_transfer_offers(game: &mut Game) {
-    let current_date = game.clock.current_date.date_naive();
-    let today = current_date.format("%Y-%m-%d").to_string();
+    let current_date = game.clock.today();
+    let today = current_date.to_iso();
 
     for player in &mut game.players {
         for offer in &mut player.transfer_offers {
@@ -203,8 +193,8 @@ pub(crate) fn withdraw_pending_transfer_offers(player: &mut domain::player::Play
     }
 }
 pub(crate) fn expire_stale_loan_offers(game: &mut Game) {
-    let current_date = game.clock.current_date.date_naive();
-    let today = current_date.format("%Y-%m-%d").to_string();
+    let current_date = game.clock.today();
+    let today = current_date.to_iso();
 
     for player in &mut game.players {
         for offer in &mut player.loan_offers {
@@ -221,12 +211,12 @@ pub(crate) fn expire_stale_loan_offers(game: &mut Game) {
 /// history list. Offers written before `closed_on` existed fall back to their arrival date, so
 /// an existing save's backlog drains too.
 pub(crate) fn prune_closed_offers(game: &mut Game) {
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
 
     let aged_out = |closed_on: Option<&str>, date: &str| {
         let stamp = closed_on.unwrap_or(date);
-        NaiveDate::parse_from_str(stamp, "%Y-%m-%d")
-            .is_ok_and(|day| (current_date - day).num_days() >= CLOSED_OFFER_RETENTION_DAYS)
+        Day::parse_lenient(stamp)
+            .is_some_and(|day| current_date.days_since(day) >= CLOSED_OFFER_RETENTION_DAYS)
     };
 
     for player in &mut game.players {
@@ -253,8 +243,62 @@ mod tests {
         LoanOffer, Player, PlayerMovementEntry, PlayerMovementKind, Position, TransferOffer,
     };
 
-    fn day(text: &str) -> NaiveDate {
-        NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap()
+    fn day(text: &str) -> Day {
+        Day::parse_lenient(text).unwrap()
+    }
+
+    /// Given an unpadded February arrival, when two weeks pass over leap day, then talks expire.
+    #[test]
+    fn a_pending_transfer_expires_on_the_fourteenth_day() {
+        let mut player = player_refused_then_moved("2024-2-16", "2024-01-01");
+        let offer = &mut player.transfer_offers[0];
+        offer.status = TransferOfferStatus::Pending;
+        offer.closed_on = None;
+        assert!(!offer_is_stale(day("2024-02-29"), offer));
+        assert!(offer_is_stale(day("2024-03-01"), offer));
+    }
+
+    /// Given an open loan bid dated in February, when leap day passes, then its fourteenth day ends talks.
+    #[test]
+    fn a_pending_loan_expires_on_the_fourteenth_day() {
+        let mut player = player_refused_a_loan_approach("new-club");
+        let offer = &mut player.loan_offers[0];
+        offer.status = LoanOfferStatus::Pending;
+        offer.closed_on = None;
+        offer.date = "2024-2-16".into();
+        assert!(!loan_offer_is_stale(day("2024-02-29"), offer));
+        assert!(loan_offer_is_stale(day("2024-03-01"), offer));
+    }
+
+    /// Given a pending loan with an impossible arrival, when checking expiry, then it stays open.
+    #[test]
+    fn an_unreadable_loan_offer_date_does_not_end_talks() {
+        let mut player = player_refused_a_loan_approach("new-club");
+        let offer = &mut player.loan_offers[0];
+        offer.status = LoanOfferStatus::Pending;
+        offer.closed_on = None;
+        offer.date = "2025-02-29".into();
+        assert!(!loan_offer_is_stale(day("2026-10-01"), offer));
+    }
+
+    /// Given a broken bid date, when seeking earlier talks, then a refusal thirty days before the epoch has expired.
+    #[test]
+    fn a_bad_bid_date_uses_the_epoch_for_the_rebid_window() {
+        for (refused, reused) in [("1969-12-02", false), ("1969-12-03", true)] {
+            let mut player = player_refused_then_moved(refused, "1969-01-01");
+            let offer = upsert_transfer_offer(
+                &mut player,
+                "club-x",
+                500,
+                TransferOfferStatus::Pending,
+                "bad",
+                None,
+                1,
+                None,
+                None,
+            );
+            assert_eq!(offer.id == "offer-1", reused, "{refused}");
+        }
     }
 
     /// A player at "new-club" whom "club-x" was turned away from on `refused_on`, and who arrived

@@ -1,6 +1,6 @@
 use crate::json_column::{self, Cell};
-use chrono::Utc;
 use domain::board::BoardState;
+use domain::date::Moment;
 use domain::player::Player;
 use domain::stats::StatsState;
 use domain::world_history::WorldHistoryArchive;
@@ -43,6 +43,7 @@ impl GamePersistenceWriter {
         transaction
             .commit()
             .map_err(|_| game_persistence_write_error())?;
+        db.career_written();
         Ok(())
     }
 
@@ -62,6 +63,7 @@ impl GamePersistenceWriter {
         transaction
             .commit()
             .map_err(|_| game_persistence_write_error())?;
+        db.career_written();
         Ok(())
     }
 
@@ -86,7 +88,7 @@ fn write_game_to_connection(
 ) -> Result<(), String> {
     crate::game_database::clear_weak_foot_backfill(conn)
         .map_err(|_| game_persistence_write_error())?;
-    let now = Utc::now().to_rfc3339();
+    let now = crate::metadata_time_now();
     let vacant_team_days_json = serde_json::to_string(&game.vacant_team_days)
         .map_err(|_| game_persistence_write_error())?;
     let world_history_json =
@@ -95,6 +97,8 @@ fn write_game_to_connection(
         serde_json::to_string(&game.emitted_events).map_err(|_| game_persistence_write_error())?;
     let board_json =
         serde_json::to_string(&game.board).map_err(|_| game_persistence_write_error())?;
+    let world_year_json =
+        serde_json::to_string(&game.world_year).map_err(|_| game_persistence_write_error())?;
     let extra_translations_json = serde_json::to_string(&game.extra_translations)
         .map_err(|_| game_persistence_write_error())?;
     let package_lockfile_json = serde_json::to_string(&game.package_lockfile)
@@ -117,8 +121,8 @@ fn write_game_to_connection(
             save_id: save_id.to_string(),
             save_name: save_name.to_string(),
             manager_id: manager_id.clone(),
-            start_date: game.clock.start_date.to_rfc3339(),
-            game_date: game.clock.current_date.to_rfc3339(),
+            start_date: game.clock.start_date.to_rfc3339_offset(),
+            game_date: game.clock.now().to_rfc3339_offset(),
             created_at: now.clone(),
             last_played_at: now,
             vacant_team_days_json,
@@ -133,6 +137,7 @@ fn write_game_to_connection(
             days_since_last_job_offer: game.days_since_last_job_offer,
             board_json,
             last_season_rollover_journal_len: game.last_season_rollover_journal_len,
+            world_year_json,
             available_staff_market_last_activity_date: game
                 .available_staff_market_last_activity_date
                 .clone(),
@@ -147,9 +152,9 @@ fn write_game_to_connection(
                 .primary_competition()
                 .map(|competition| competition.kind.stored().to_string())
                 .unwrap_or_default(),
-            active_region_ids_json: serde_json::to_string(&game.active_region_ids)
+            followed_region_ids_json: serde_json::to_string(&game.followed_region_ids)
                 .map_err(|_| game_persistence_write_error())?,
-            active_competition_ids_json: serde_json::to_string(&game.active_competition_ids)
+            followed_competition_ids_json: serde_json::to_string(&game.followed_competition_ids)
                 .map_err(|_| game_persistence_write_error())?,
             extra_translations_json,
             package_lockfile_json,
@@ -317,12 +322,10 @@ impl GamePersistenceReader {
 
         let meta = meta_repo::load_meta(conn)?.ok_or_else(game_meta_missing_error)?;
 
-        let start_date = chrono::DateTime::parse_from_rfc3339(&meta.start_date)
-            .map_err(|_| invalid_start_date_error())?
-            .with_timezone(&Utc);
-        let game_date = chrono::DateTime::parse_from_rfc3339(&meta.game_date)
-            .map_err(|_| invalid_game_date_error())?
-            .with_timezone(&Utc);
+        let start_date =
+            Moment::parse_rfc3339(&meta.start_date).ok_or_else(invalid_start_date_error)?;
+        let game_date =
+            Moment::parse_rfc3339(&meta.game_date).ok_or_else(invalid_game_date_error)?;
 
         let mut clock = GameClock::new(start_date);
         clock.current_date = game_date;
@@ -436,15 +439,15 @@ impl GamePersistenceReader {
             news,
             competitions,
             national_teams,
-            active_region_ids: json_column::read(
+            followed_region_ids: json_column::read(
                 conn,
                 meta_cell("active_region_ids_json"),
-                &meta.active_region_ids_json,
+                &meta.followed_region_ids_json,
             ),
-            active_competition_ids: json_column::read(
+            followed_competition_ids: json_column::read(
                 conn,
                 meta_cell("active_competition_ids_json"),
-                &meta.active_competition_ids_json,
+                &meta.followed_competition_ids_json,
             ),
             league,
             scouting_assignments,
@@ -500,9 +503,17 @@ impl GamePersistenceReader {
             cash_journal_dirty_ids: Vec::new(),
             squad_floor_top_ups: Vec::new(),
             board,
+            // Lost, it reads as a save from before it, and is worked out again on load.
+            world_year: json_column::read(
+                conn,
+                meta_cell("world_year_json"),
+                &meta.world_year_json,
+            ),
         };
         game.promote_legacy_league();
         for competition in &mut game.competitions {
+            // Without its clubs a finished season is refused by the archive, and lost at its end.
+            ofm_core::schedule::recover_participants(competition);
             ofm_core::calendar_identity::ensure_competition_calendar(competition);
         }
         game.sync_legacy_league();
@@ -526,7 +537,7 @@ impl GamePersistenceReader {
 #[allow(clippy::items_after_test_module)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::world_history::{
         HistoricalManagerAwardWinner, HistoricalPlayerAwardWinner, HistoricalSeasonAwardsRecord,
         WorldHistoryArchive,
@@ -614,8 +625,8 @@ mod tests {
             app_version: String::new(),
             source_world_id: String::new(),
             source_world_kind: String::new(),
-            active_region_ids_json: "[]".to_string(),
-            active_competition_ids_json: "[]".to_string(),
+            followed_region_ids_json: "[]".to_string(),
+            followed_competition_ids_json: "[]".to_string(),
             extra_translations_json: "{}".to_string(),
             package_lockfile_json: "[]".to_string(),
             emitted_events_json: "[]".to_string(),
@@ -627,6 +638,7 @@ mod tests {
             days_since_last_job_offer: None,
             board_json: "{}".to_string(),
             last_season_rollover_journal_len: None,
+            world_year_json: "{}".to_string(),
         }
     }
 
@@ -654,7 +666,7 @@ mod tests {
                 team_id: "team-1".to_string(),
                 team_name: "Alpha FC".to_string(),
                 value: 91.0,
-                win_rate: 72.2,
+                win_rate: Some(72.2),
             }),
         });
         archive
@@ -670,6 +682,7 @@ mod tests {
                 stats: domain::player::PlayerSeasonStats {
                     appearances: 31,
                     clean_sheets: 14,
+                    last_club_id: Some("team-1".to_string()),
                     ..Default::default()
                 },
                 season: 2031,
@@ -697,16 +710,16 @@ mod tests {
             20_000,
         );
         let mut game = Game::new(
-            GameClock::new(Utc.with_ymd_and_hms(start_year, 7, 1, 0, 0, 0).unwrap()),
+            GameClock::new(Day::from_ymd(start_year, 7, 1).unwrap().midnight()),
             manager,
             vec![team],
             vec![],
             vec![],
             vec![],
         );
-        game.clock.current_date = Utc
-            .with_ymd_and_hms(start_year, 7, current_day, 0, 0, 0)
-            .unwrap();
+        game.clock.current_date = Day::from_ymd(start_year, 7, current_day)
+            .unwrap()
+            .midnight();
         game
     }
 
@@ -787,6 +800,61 @@ mod tests {
             assert_eq!(stored, imported);
             assert_eq!(loaded.legacy_tactics_imported, imported);
         }
+    }
+
+    /// Given a career that follows one region and two competitions
+    /// When it is saved
+    /// Then the save file itself holds them, in the columns every build reads
+    #[test]
+    fn what_the_career_follows_is_written_to_the_save() {
+        let db = GameDatabase::open_in_memory().unwrap();
+        let mut game = sample_game_with_clock(2026, 1);
+        game.followed_region_ids = vec!["europe".to_string()];
+        game.followed_competition_ids = vec!["eng-1".to_string(), "eng-cup".to_string()];
+
+        GamePersistenceWriter::write_game(&db, &game, "save-1", "Career").unwrap();
+
+        let meta = meta_repo::load_meta(db.conn()).unwrap().unwrap();
+        assert_eq!(meta.followed_region_ids_json, r#"["europe"]"#);
+        assert_eq!(meta.followed_competition_ids_json, r#"["eng-1","eng-cup"]"#);
+        let columns: (String, String) = db
+            .conn()
+            .query_row(
+                "SELECT active_region_ids_json, active_competition_ids_json FROM game_meta",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            columns,
+            (
+                meta.followed_region_ids_json,
+                meta.followed_competition_ids_json
+            )
+        );
+    }
+
+    /// Given a save file whose columns name one region and one competition, as an earlier build
+    ///       wrote them
+    /// When it is read
+    /// Then the career follows exactly those
+    #[test]
+    fn a_save_from_an_earlier_build_keeps_what_the_career_follows() {
+        let db = GameDatabase::open_in_memory().unwrap();
+        let game = sample_game_with_clock(2026, 1);
+        GamePersistenceWriter::write_game(&db, &game, "save-1", "Career").unwrap();
+        db.conn()
+            .execute(
+                r#"UPDATE game_meta SET active_region_ids_json = '["asia"]',
+                   active_competition_ids_json = '["jpn-1"]'"#,
+                [],
+            )
+            .unwrap();
+
+        let loaded = GamePersistenceReader::read_game(&db).unwrap();
+
+        assert_eq!(loaded.followed_region_ids, ["asia"]);
+        assert_eq!(loaded.followed_competition_ids, ["jpn-1"]);
     }
 
     /// Given a career whose last season ended on 25 May 2027, and one that has not reached a season
@@ -886,7 +954,7 @@ mod tests {
         let db = GameDatabase::open_in_memory().unwrap();
         let mut game = sample_game_with_clock(2026, 6);
         game.gate_settled_from = Some("2026-07-01".to_string());
-        let paid_on = game.clock.current_date.date_naive();
+        let paid_on = game.clock.today();
         post_all(
             &mut game,
             &[PostRequest::new("team-1", 480_000, CashKind::Matchday, paid_on).with_id("gate-f1")],

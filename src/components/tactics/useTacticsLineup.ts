@@ -11,7 +11,6 @@ import { useClubLineup } from "../../hooks/useTacticsLineupProjection";
 
 import {
   buildAssignBestFitSlot,
-  buildDemoteFromStartingXi,
   buildPitchRows,
   buildPromoteToStartingXi,
   lineupReady,
@@ -73,7 +72,6 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
   const activePlayStyle = team?.play_style || "Balanced";
   const savedStartingXiKey = (team?.starting_xi_ids || []).join(",");
   const playersById = useMemo(() => new Map(roster.map((player) => [player.id, player])), [roster]);
-  const available = roster.filter(isMatchDayEligible);
   const pitchRows = useMemo(
     () => buildPitchRows(formation, backendLineup.lineup),
     [formation, backendLineup.lineup],
@@ -195,21 +193,7 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
   }
 
   async function handleDemoteStarter(playerId: string): Promise<void> {
-    const nextXiIds = buildDemoteFromStartingXi(
-      startingXiIds,
-      available,
-      formation,
-      playerId,
-      positionTable,
-      familiarity,
-      backendLineup.lineup,
-    );
-
-    if (!nextXiIds || nextXiIds.join(",") === startingXiIds.join(",")) {
-      return;
-    }
-
-    if (await writes.persistStartingXI(nextXiIds)) selection.clearLineupSelection();
+    if (await writes.handleBenchStarter(playerId)) selection.clearLineupSelection();
   }
 
   return {

@@ -2,6 +2,7 @@ import { useId } from "react";
 
 import NegotiationFeedbackPanel from "../NegotiationFeedbackPanel";
 import { runwayLabel } from "../../lib/finance";
+import { MAX_CONTRACT_YEARS } from "../../store/generated/GameRules";
 import { Button, Dialog } from "../ui";
 import { formatPlayerWage } from "./PlayerProfile.helpers";
 import type { NegotiationFeedbackData, RenewalProjection } from "./PlayerProfile.renewal";
@@ -87,7 +88,7 @@ export default function PlayerProfileRenewalModal({
               value={renewalWage}
               onChange={(event) => onWageChange(event.target.value)}
               disabled={renewalIsTerminal}
-              className="w-full px-3 py-2 rounded-lg bg-sunken border border-line text-body text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel disabled:opacity-50"
+              className="w-full px-3 py-2 rounded-lg bg-sunken border border-line text-body text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel disabled:opacity-50"
             />
           </div>
 
@@ -102,12 +103,12 @@ export default function PlayerProfileRenewalModal({
               id="renewal-length"
               type="number"
               min="1"
-              max="5"
+              max={String(MAX_CONTRACT_YEARS)}
               step="1"
               value={renewalLength}
               onChange={(event) => onLengthChange(event.target.value)}
               disabled={renewalIsTerminal}
-              className="w-full px-3 py-2 rounded-lg bg-sunken border border-line text-body text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel disabled:opacity-50"
+              className="w-full px-3 py-2 rounded-lg bg-sunken border border-line text-body text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel disabled:opacity-50"
             />
           </div>
         </div>

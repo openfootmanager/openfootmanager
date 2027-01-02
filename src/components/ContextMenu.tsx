@@ -11,9 +11,11 @@ import {
 import { createPortal } from "react-dom";
 
 import { contextMenuPoint } from "../lib/contextMenuPoint";
+import { INSET_FOCUS_RING } from "./ui/focusRing";
 
 export interface ContextMenuItem {
   label: string;
+  truncateLabel?: boolean;
   icon?: React.ReactNode;
   onClick?: () => void;
   danger?: boolean;
@@ -193,12 +195,13 @@ const ContextMenu = forwardRef<ContextMenuHandle, ContextMenuProps>(function Con
                   type="button"
                   key={i}
                   role="menuitem"
+                  title={item.truncateLabel ? item.label : undefined}
                   onClick={() => {
                     item.onClick?.();
                     closeAndRestoreFocus();
                   }}
                   disabled={item.disabled}
-                  className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus ${
+                  className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors ${INSET_FOCUS_RING} ${
                     item.disabled
                       ? "cursor-not-allowed text-fg-subtle"
                       : item.danger
@@ -209,7 +212,11 @@ const ContextMenu = forwardRef<ContextMenuHandle, ContextMenuProps>(function Con
                   }`}
                 >
                   {item.icon && <span className="w-4 h-4 flex-shrink-0">{item.icon}</span>}
-                  <span className="font-medium">{item.label}</span>
+                  <span
+                    className={`font-medium ${item.truncateLabel ? "min-w-0 max-w-xs line-clamp-2 wrap-anywhere" : ""}`}
+                  >
+                    {item.label}
+                  </span>
                 </button>
               ),
             )}

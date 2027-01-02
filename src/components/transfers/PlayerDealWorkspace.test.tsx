@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { ratingTierClass } from "../../lib/ratingTier";
 import { NOTHING_VISIBLE } from "../../lib/playerKnowledge";
 import type { PlayerData } from "../../store/gameStore";
 import { createTeam } from "../../test-utils/factories";
@@ -11,6 +12,11 @@ import { createInstance } from "i18next";
 import en from "../../i18n/locales/en.json";
 import de from "../../i18n/locales/de.json";
 import type { LoanOfferData, TransferOfferData } from "../../store/gameStore";
+
+vi.mock("../../hooks/useRatingTiers", async () => {
+  const { cannedRatingTiersModule } = await import("../../test-utils/ratingTiers");
+  return cannedRatingTiersModule();
+});
 
 const translations = createInstance();
 await translations.init({
@@ -84,6 +90,15 @@ function createPlayer(overrides: Partial<PlayerData> = {}): PlayerData {
 }
 
 describe("PlayerDealWorkspace", () => {
+  /** Given a scouted rating, when a deal opens, then its tone follows only the visible figure. */
+  it.each([
+    [72, "B"],
+    [79, "A"],
+  ] as const)("shows the visible deal rating %s in its tier", (ovr, tier) => {
+    render(workspace(createPlayer({ ovr: 90 }), { figures: { ...NOTHING_VISIBLE, ovr } }));
+    expect(screen.getByText(String(ovr))).toHaveClass(ratingTierClass(tier, "text"));
+  });
+
   /**
    * Given a player on €12,345 a week and a club with a €50,000 weekly wage budget
    * When the deal workspace, where an offer is decided, shows their figures

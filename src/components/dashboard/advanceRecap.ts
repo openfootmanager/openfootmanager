@@ -1,13 +1,8 @@
-import type { AdvanceMatchResultData } from "../../services/advanceTimeService";
 import type { GameStateData } from "../../store/gameStore";
+import type { AdvanceMatchResult } from "../../store/generated/AdvanceMatchResult";
 import { getUserCompetition } from "../../lib/fixtures";
 import { resolveMessage, resolveNewsArticle } from "../../utils/backendI18n";
 import { needsAttention } from "../../utils/messagePriority";
-
-/** Match result enriched with the user's outcome (win/draw/loss) when they were involved. */
-export interface RecapMatch extends AdvanceMatchResultData {
-  userResult?: "win" | "draw" | "loss";
-}
 
 /** A completed transfer surfaced in the post-advance recap. */
 export interface RecapTransfer {
@@ -35,7 +30,7 @@ export interface RecapHeadline {
 export interface AdvanceRecap {
   /** New current date (YYYY-MM-DD) the game advanced to. */
   advancedTo: string;
-  matches: RecapMatch[];
+  matches: AdvanceMatchResult[];
   transfers: RecapTransfer[];
   news: RecapHeadline[];
   inbox: RecapHeadline[];
@@ -109,7 +104,7 @@ export function nextDay(day: string): string {
 export function buildAdvanceRecap(
   game: GameStateData,
   sinceDate: string,
-  matches: AdvanceMatchResultData[],
+  matches: AdvanceMatchResult[],
 ): AdvanceRecap {
   return buildRecapWindow(game, sinceDate, toDatePart(game.clock?.current_date), matches);
 }
@@ -133,7 +128,7 @@ export function buildRecapWindow(
   game: GameStateData,
   sinceDate: string,
   untilDate: string,
-  matches: AdvanceMatchResultData[],
+  matches: AdvanceMatchResult[],
 ): AdvanceRecap {
   const advancedTo = toDatePart(untilDate);
   const sinceDay = toDatePart(sinceDate);
@@ -150,17 +145,6 @@ export function buildRecapWindow(
       player.full_name ?? player.match_name ?? player.id,
     ]),
   );
-
-  const userTeamName = userTeamId ? (teamName.get(userTeamId) ?? null) : null;
-  const recapMatches: RecapMatch[] = matches.map((match) => {
-    if (!match.involves_user || !userTeamName) return match;
-    const isHome = match.home_team === userTeamName;
-    const userGoals = isHome ? match.home_goals : match.away_goals;
-    const oppGoals = isHome ? match.away_goals : match.home_goals;
-    const userResult: RecapMatch["userResult"] =
-      userGoals > oppGoals ? "win" : userGoals < oppGoals ? "loss" : "draw";
-    return { ...match, userResult };
-  });
 
   const userCompetition = getUserCompetition(game);
   const windowTransfers = (userCompetition?.transfer_log ?? []).filter((entry) =>
@@ -202,7 +186,7 @@ export function buildRecapWindow(
     }));
 
   const hasEvents =
-    recapMatches.length > 0 || transfers.length > 0 || news.length > 0 || inbox.length > 0;
+    matches.length > 0 || transfers.length > 0 || news.length > 0 || inbox.length > 0;
 
   const userTransferInWindow =
     userTeamId !== null &&
@@ -224,7 +208,7 @@ export function buildRecapWindow(
 
   return {
     advancedTo,
-    matches: recapMatches,
+    matches,
     transfers,
     news,
     inbox,
@@ -253,7 +237,7 @@ const MAX_ENTRY_DAYS = 90;
 export function buildDigestEntries(
   game: GameStateData,
   sinceDate: string,
-  results: AdvanceMatchResultData[],
+  results: AdvanceMatchResult[],
 ): DigestEntry[] {
   // Day-normalized so a full rfc3339 timestamp still splits per day instead
   // of falling through to the catch-all.
@@ -268,7 +252,7 @@ export function buildDigestEntries(
     return [{ date, recap }];
   }
 
-  const resultsByDay = new Map<string, AdvanceMatchResultData[]>();
+  const resultsByDay = new Map<string, AdvanceMatchResult[]>();
   for (const match of results) {
     const day = toDatePart(match.date);
     const bucket = resultsByDay.get(day);
@@ -295,10 +279,10 @@ export function buildDigestEntries(
  * advance. Match days and blockers stop the loop before the day runs; these
  * are the notable outcomes of a day that did run: a high-priority inbox item,
  * a transfer in/out of the user's club, key news tagging the club or its
- * players, and landing on a transfer-window open or deadline day (mirrors the
- * backend's continue_reached_attention_event). The transfer/news signals come
- * from the recap's pre-truncation flags, so they fire even when the item was
- * pushed out of the displayed section by MAX_PER_SECTION.
+ * players, and landing on a transfer-window open or deadline day. This is the
+ * one list of them: the backend keeps none. The transfer/news signals come from
+ * the recap's pre-truncation flags, so they fire even when the item was pushed
+ * out of the displayed section by MAX_PER_SECTION.
  */
 export function detectAttentionEvents(
   game: GameStateData,

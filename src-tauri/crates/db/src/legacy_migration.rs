@@ -5,7 +5,10 @@ use std::path::Path;
 use ofm_core::game::Game;
 use ofm_core::player_identity;
 
-use crate::save_manager::{SaveManager, canonicalize_game_starting_xi_ids};
+use crate::save_manager::{
+    SaveManager, backfill_derived_player_facts, canonicalize_game_starting_xi_ids,
+    update_values_of_an_old_save,
+};
 
 const LEGACY_MIGRATION_FAILED_ERROR: &str = "be.error.gameDatabase.migrationFailed";
 
@@ -156,11 +159,22 @@ fn migrate_single_save(
         .map_err(|_| LEGACY_MIGRATION_FAILED_ERROR.to_string())?;
     let mut game: Game =
         serde_json::from_value(json).map_err(|_| LEGACY_MIGRATION_FAILED_ERROR.to_string())?;
+    // These files are older than the display name, which the save list shows.
+    game.manager.refresh_display_name();
 
     canonicalize_game_starting_xi_ids(&mut game);
     player_identity::upgrade_loaded_player_identities(&mut game);
     ofm_core::football_identity::upgrade_game_football_identities(&mut game);
     game.promote_legacy_league();
+    // The new save is written in the current format, so no later load would take it for an old one.
+    backfill_derived_player_facts(&mut game, &row.id);
+    update_values_of_an_old_save(&mut game);
+    // Which of them an author made is not known any more, and this save never meets the column's
+    // default.
+    for player in &mut game.players {
+        player.protected_from_leaving = true;
+    }
+    ofm_core::without_a_club::note_who_is_free(&mut game);
 
     save_manager.create_save(&game, &row.name)
 }
@@ -168,6 +182,7 @@ fn migrate_single_save(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::game_database::GameDatabase;
     use rusqlite::params;
     use std::fs;
 
@@ -220,13 +235,13 @@ mod tests {
     }
 
     fn minimal_game_json() -> String {
-        use chrono::{TimeZone, Utc};
+        use domain::date::Day;
         use domain::player::{PlayerAttributes, Position};
         use domain::staff::{StaffAttributes, StaffRole};
         use ofm_core::clock::GameClock;
         use ofm_core::game::Game;
 
-        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
         let clock = GameClock::new(start);
         let manager = domain::manager::Manager::new(
             "mgr-001".to_string(),
@@ -335,11 +350,11 @@ mod tests {
     }
 
     fn legacy_game_json_with_mirrored_starting_xi() -> String {
-        use chrono::{TimeZone, Utc};
+        use domain::date::Day;
         use domain::player::{Footedness, Player, PlayerAttributes, Position};
         use ofm_core::clock::GameClock;
 
-        let start = Utc.with_ymd_and_hms(2026, 7, 1, 0, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 7, 1).unwrap().midnight();
         let clock = GameClock::new(start);
         let mut manager = domain::manager::Manager::new(
             "mgr-001".to_string(),
@@ -599,6 +614,82 @@ mod tests {
         );
     }
 
+    /// Given a legacy career that names what it follows as its build did, `active_region_ids` and
+    ///       `active_competition_ids`
+    /// When it is converted
+    /// Then the new save's own file holds those regions and competitions, and no others
+    #[test]
+    fn a_legacy_save_keeps_what_the_manager_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut json: serde_json::Value = serde_json::from_str(&minimal_game_json()).unwrap();
+        let fields = json.as_object_mut().unwrap();
+        // The fixture is written by this build, so the current names have to go.
+        fields.remove("followed_region_ids").unwrap();
+        fields.remove("followed_competition_ids").unwrap();
+        fields.insert("active_region_ids".into(), serde_json::json!(["asia"]));
+        fields.insert(
+            "active_competition_ids".into(),
+            serde_json::json!(["jpn-1"]),
+        );
+        create_legacy_db(
+            &dir.path().join("saves.db"),
+            &[("old", "Legacy", "Manager", &json.to_string())],
+        );
+        let mut manager = SaveManager::init(&dir.path().join("saves")).unwrap();
+
+        migrate_legacy_saves(dir.path(), &mut manager).unwrap();
+
+        let id = manager.list_saves()[0].id.clone();
+        let db = GameDatabase::open(&manager.save_db_path(&id).unwrap()).unwrap();
+        let meta = crate::repositories::meta_repo::load_meta(db.conn())
+            .unwrap()
+            .unwrap();
+        assert_eq!(meta.followed_region_ids_json, r#"["asia"]"#);
+        assert_eq!(meta.followed_competition_ids_json, r#"["jpn-1"]"#);
+    }
+
+    /// Given a legacy career of 1 July 2026 with two players of 26 who have no rating yet: one still
+    ///       valued at the 1,000,000 he was generated with, one at 9,000,000, which the formula
+    ///       cannot give
+    /// When it is converted
+    /// Then the new save's own file values the first at what he is worth, and keeps the second's
+    ///      price as his author's
+    #[test]
+    fn a_legacy_saves_values_are_updated_when_it_is_converted() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut json: serde_json::Value = serde_json::from_str(&minimal_game_json()).unwrap();
+        let mut authored = json["players"][0].clone();
+        authored["id"] = serde_json::json!("p-authored");
+        authored["market_value"] = serde_json::json!(9_000_000);
+        json["players"][0]["market_value"] = serde_json::json!(1_000_000);
+        json["players"].as_array_mut().unwrap().push(authored);
+        create_legacy_db(
+            &dir.path().join("saves.db"),
+            &[("old", "Legacy", "Manager", &json.to_string())],
+        );
+        let mut manager = SaveManager::init(&dir.path().join("saves")).unwrap();
+
+        migrate_legacy_saves(dir.path(), &mut manager).unwrap();
+
+        let id = manager.list_saves()[0].id.clone();
+        let db = GameDatabase::open(&manager.save_db_path(&id).unwrap()).unwrap();
+        let players = crate::repositories::player_repo::load_all_players(db.conn()).unwrap();
+        let find = |id: &str| players.iter().find(|player| player.id == id).unwrap();
+        let generated = find("p-001");
+        let worth = ofm_core::contracts::player_worth(u32::from(generated.ovr), 26);
+        assert!(worth > 0);
+        assert_eq!(generated.market_value, worth);
+        assert_eq!(generated.authored_value, None);
+        assert_eq!(find("p-authored").market_value, 9_000_000);
+        assert_eq!(
+            find("p-authored").authored_value,
+            Some(domain::player::AuthoredValue {
+                value: 9_000_000,
+                worth_at_start: worth,
+            })
+        );
+    }
+
     #[test]
     fn test_migrate_multiple_saves() {
         let dir = tempfile::tempdir().unwrap();
@@ -778,6 +869,27 @@ mod tests {
         assert_eq!(player.transfer_offers[0].fee, 900_000);
         assert_eq!(format!("{:?}", player.transfer_offers[0].status), "Pending");
         assert_eq!(player.transfer_offers[0].date, "");
+    }
+
+    /// Given a career in the old saves file, from before managers had a display name
+    /// When it becomes a save of its own
+    /// Then the save list still shows its manager's name
+    #[test]
+    fn a_converted_career_is_listed_with_its_managers_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut json: serde_json::Value = serde_json::from_str(&minimal_game_json()).unwrap();
+        let manager = json["manager"].as_object_mut().unwrap();
+        manager.remove("display_name");
+        manager.remove("known_as");
+        create_legacy_db(
+            &dir.path().join("saves.db"),
+            &[("old-save", "Career", "Test Manager", &json.to_string())],
+        );
+
+        let mut saves = SaveManager::init(&dir.path().join("saves")).unwrap();
+        migrate_legacy_saves(dir.path(), &mut saves).unwrap();
+
+        assert_eq!(saves.list_saves()[0].manager_name, "Test Manager");
     }
 
     #[test]

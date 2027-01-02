@@ -40,6 +40,7 @@ export default function PlayersDealModals({
     freeAgentTarget,
     contractWage,
     setContractWage,
+    contractExpectedWage,
     contractLength,
     setContractLength,
     contractFeedback,
@@ -79,6 +80,7 @@ export default function PlayersDealModals({
           teams={teams}
           wage={contractWage}
           onWageChange={setContractWage}
+          expectedWage={contractExpectedWage}
           contractLength={contractLength}
           onContractLengthChange={setContractLength}
           projection={contractProjection}

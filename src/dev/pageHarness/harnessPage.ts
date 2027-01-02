@@ -17,6 +17,10 @@ export const HARNESS_PAGES = {
   // A player's profile opens over the Players tab, as it does from a list.
   profile: "Players",
   tactics: "Tactics",
+  // The inbox opens on a job offer (HARNESS_OFFERS).
+  inbox: "Inbox",
+  // The league shows last season's final table, as before a new season's first match.
+  tournaments: "Tournaments",
 } as const;
 export type HarnessPage = keyof typeof HARNESS_PAGES;
 
@@ -81,6 +85,20 @@ export function readHarnessBoard(search: string): HarnessBoard {
 }
 
 /**
+ * The job offers the inbox opens on (#1526), by what the offering club's board would ask: a whole
+ * season's target, points from the matches left when its season is under way, and nothing, which
+ * shows no preview.
+ */
+export const HARNESS_OFFERS = ["beforeSeason", "midSeason", "noTarget"] as const;
+export type HarnessOffer = (typeof HARNESS_OFFERS)[number];
+
+/** `?page=inbox&offer=midSeason` and the like; the offer before the season when it names none. */
+export function readHarnessOffer(search: string): HarnessOffer {
+  const offer = new URLSearchParams(search).get("offer");
+  return HARNESS_OFFERS.find((state) => state === offer) ?? "beforeSeason";
+}
+
+/**
  * The two states of the World Editor's library the harness mounts: a library with worlds in it, and a
  * new editor with none (which says how to start).
  */
@@ -97,4 +115,29 @@ export function readHarnessWorlds(search: string): HarnessWorldLibrary | null {
   return (
     HARNESS_WORLD_LIBRARIES.find((library) => library === params.get("library")) ?? "populated"
   );
+}
+
+/**
+ * The live match at the minute the user's side loses a player, by who goes and what can still be done:
+ * an outfielder hurt, with and without a substitution left, one sent off, the goalkeeper hurt with a
+ * reserve on the bench, sent off with none, and the list of players who can go in goal.
+ */
+export const HARNESS_MATCHES = [
+  "injured",
+  "injuredNoSubs",
+  "sentOff",
+  "keeperInjured",
+  "keeperSentOff",
+  "goalkeeperPicker",
+] as const;
+export type HarnessMatch = (typeof HARNESS_MATCHES)[number];
+
+/**
+ * `?page=match&lost=keeperInjured` and the like: the live match, a route of its own and not a dashboard
+ * tab. Null for any other page; an injured outfielder when it names no case.
+ */
+export function readHarnessMatch(search: string): HarnessMatch | null {
+  const params = new URLSearchParams(search);
+  if (params.get("page") !== "match") return null;
+  return HARNESS_MATCHES.find((match) => match === params.get("lost")) ?? "injured";
 }

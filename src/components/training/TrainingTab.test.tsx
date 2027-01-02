@@ -25,6 +25,10 @@ vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => invokeMock(...args),
 }));
 
+vi.mock("../../hooks/useMoraleBands", () => ({
+  useMoraleBands: () => ({ 88: { label_key: "tactics.moraleLevels.poor", tone: "low" } }),
+}));
+
 vi.mock("react-i18next", () => ({
   initReactI18next: { type: "3rdParty", init: () => undefined },
   useTranslation: () => ({
@@ -411,6 +415,27 @@ describe("TrainingTab", () => {
     },
   );
 
+  function renderSaturdayOf(schedule: "Intense" | "Balanced") {
+    const game = createGameState(true);
+    game.clock.current_date = "2026-08-15T00:00:00Z";
+    game.teams[0] = createTeam({ training_schedule: schedule });
+    render(<TrainingTab gameState={game} />);
+  }
+
+  /** Given an Intense week, when the tab opens on a Saturday, then it is a training day. */
+  it("calls a Saturday of an intense week a training day", () => {
+    renderSaturdayOf("Intense");
+
+    expect(screen.getByText("sat is a training day")).toBeInTheDocument();
+  });
+
+  /** Given a Balanced week, when the tab opens on a Saturday, then it is a rest day. */
+  it("calls a Saturday of a balanced week a rest day", () => {
+    renderSaturdayOf("Balanced");
+
+    expect(screen.getByText("sat is a rest day")).toBeInTheDocument();
+  });
+
   /** Given a balanced week, when the manager chooses Intense, then the tab forwards the new week. */
   it("updates the weekly schedule and forwards the refreshed state", async () => {
     const updatedState = createGameState(true);
@@ -450,7 +475,12 @@ describe("TrainingTab", () => {
       if (command === "get_squad")
         return exhaustedState.players.filter((p) => p.team_id === "team-1");
       if (command === "get_squad_fitness") {
-        return createSquadFitness({ average_condition: 29, exhausted_count: 3, critical_count: 3 });
+        return createSquadFitness({
+          average_condition: 29,
+          exhausted_count: 3,
+          critical_count: 3,
+          warning: "Critical",
+        });
       }
       return exhaustedState;
     });
@@ -511,7 +541,12 @@ describe("TrainingTab", () => {
     ];
     invokeMock.mockImplementation(async (command: string) => {
       if (command === "get_squad_fitness") {
-        return createSquadFitness({ average_condition: 45, exhausted_count: 1, critical_count: 1 });
+        return createSquadFitness({
+          average_condition: 45,
+          exhausted_count: 1,
+          critical_count: 1,
+          warning: "Warning",
+        });
       }
       return command === "get_squad" ? state.players : state;
     });
@@ -519,6 +554,26 @@ describe("TrainingTab", () => {
     expect(await screen.findByRole("row", { name: /Called Youth/ })).toBeInTheDocument();
     expect(screen.queryByRole("row", { name: /Excluded Youth/ })).not.toBeInTheDocument();
     expect(screen.getByText(/Warning advice 45/)).toBeInTheDocument();
+  });
+
+  /**
+   * Given a squad averaging 49.6, which the screen shows as 50, and the backend's warning about it,
+   *       the one that also sent the inbox message
+   * When Training opens
+   * Then the staff give the same warning there, beside the 50
+   */
+  it("warns about an average that only rounds up to fifty, as the inbox does", async () => {
+    const state = createGameState(true);
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "get_squad_fitness") {
+        return createSquadFitness({ average_condition: 49.6, warning: "Warning" });
+      }
+      return command === "get_squad" ? state.players : state;
+    });
+
+    render(<TrainingTab gameState={state} />);
+
+    expect(await screen.findByText(/Warning advice 50/)).toBeInTheDocument();
   });
 
   /**
@@ -606,6 +661,42 @@ describe("TrainingTab", () => {
     expect(within(fresh).getByText("Fresh")).toHaveClass("text-tone-good");
     const freshBar = within(fresh).getByRole("progressbar", { name: "common.condition" });
     expect(freshBar.firstElementChild).toHaveClass("bg-tone-good-solid");
+  });
+
+  /**
+   * Given a player with a name too long for one line
+   * When Training lists the players
+   * Then the name may wrap and the bar sits outside its line, so nothing cuts the name off.
+   */
+  it("gives a long player name its own line and never cuts it off", async () => {
+    const state = createGameState(true);
+    const longName = "Bartholomew Featherstonehaugh-Montgomery";
+    state.players = [createPlayer({ id: "p-long", match_name: longName, condition: 80 })];
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "get_squad_fitness") return createSquadFitness();
+      return command === "get_squad" ? state.players : state;
+    });
+
+    render(<TrainingTab gameState={state} />);
+
+    const row = await screen.findByRole("listitem", { name: new RegExp(longName) });
+    const name = within(row).getByText(new RegExp(longName));
+    const bar = within(row).getByRole("progressbar", { name: "common.condition" });
+    expect(name).not.toHaveClass("truncate");
+    expect(name.parentElement).not.toContainElement(bar);
+  });
+
+  /** Given a different roster mean, when Training opens, then it grades the average supplied by the club. */
+  it("uses the supplied first-team morale and tone", async () => {
+    const state = createGameState(true);
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command === "get_squad_fitness") return createSquadFitness({ average_morale: 88 });
+      return command === "get_squad" ? state.players : state;
+    });
+    render(<TrainingTab gameState={state} />);
+    expect(await screen.findByTitle("88% · Poor")).toHaveClass("text-tone-low");
+    expect(screen.getByText("Poor").closest('[class~="@container/morale"]')).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "88% · Poor" })).toBeInTheDocument();
   });
 
   /**

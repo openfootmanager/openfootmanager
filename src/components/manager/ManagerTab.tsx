@@ -3,6 +3,7 @@ import { Card, CardHeader, CardBody, ProgressBar, CountryFlag } from "../ui";
 import { ManagerCareerChart } from "./ManagerCareerChart";
 import { formatDate } from "../../lib/helpers";
 import { useTranslation } from "react-i18next";
+import { careerWinRate } from "../../lib/winRate";
 import { countryName } from "../../lib/countries";
 import ContextMenu from "../ContextMenu";
 import { buildViewTeamMenuItem } from "../playerActions/playerContextMenuItems";
@@ -105,14 +106,7 @@ export default function ManagerTab({ gameState, standing, onSelectTeam }: Manage
             <StatBlock label={t("manager.draws")} value={stats.draws} />
             <StatBlock label={t("manager.losses")} value={stats.losses} />
             <StatBlock label={t("manager.trophies")} value={stats.trophies} />
-            <StatBlock
-              label={t("manager.winPercent")}
-              value={
-                stats.matches_managed > 0
-                  ? `${((stats.wins / stats.matches_managed) * 100).toFixed(0)}%`
-                  : "—"
-              }
-            />
+            <StatBlock label={t("manager.winPercent")} value={careerWinRate(stats)} />
           </div>
         </CardBody>
       </Card>

@@ -169,7 +169,7 @@ export function ChangesTray({
                   disabled={busy}
                   onClick={() => onUnstage(change)}
                   onKeyDown={(event) => takeBackOnDelete(event, change)}
-                  className="rounded-md p-1 text-fg-muted hover:bg-hover hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50"
+                  className="rounded-md p-1 text-fg-muted hover:bg-hover hover:text-fg focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50"
                 >
                   <X aria-hidden="true" className="size-4" />
                 </button>

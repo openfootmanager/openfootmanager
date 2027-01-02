@@ -1,33 +1,74 @@
-use chrono::{DateTime, Duration, Utc};
+use domain::date::{Day, Moment};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 pub struct GameClock {
-    pub current_date: DateTime<Utc>,
-    pub start_date: DateTime<Utc>,
+    #[ts(type = "string")]
+    pub current_date: Moment,
+    #[ts(type = "string")]
+    pub start_date: Moment,
 }
 
 impl GameClock {
-    pub fn new(start_date: DateTime<Utc>) -> Self {
+    pub fn new(start_date: Moment) -> Self {
         Self {
             current_date: start_date,
             start_date,
         }
     }
 
-    pub fn advance_days(&mut self, days: i64) {
-        self.current_date += Duration::days(days);
+    pub fn today(&self) -> Day {
+        self.now().day()
     }
 
-    pub fn get_date(&self) -> DateTime<Utc> {
+    pub fn now(&self) -> Moment {
         self.current_date
+    }
+
+    pub fn advance_days(&mut self, days: i64) {
+        self.current_date = self.current_date.add_days(days);
+    }
+
+    pub fn get_date(&self) -> Moment {
+        self.now()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::GameClock;
+    use domain::date::Day;
+
+    /// Given a fractional opening time, when the clock starts, then both saved fields keep the instant.
+    #[test]
+    fn both_clock_fields_start_at_the_same_moment() {
+        let opening = "2026-12-31T23:59:59.125Z";
+        let clock = GameClock::new(opening.parse().unwrap());
+        let saved = serde_json::to_value(clock).unwrap();
+        assert_eq!(saved["current_date"], opening);
+        assert_eq!(saved["start_date"], opening);
+    }
+
+    /// Given a clock moved back a day, when both accessors are read, then they agree on the current UTC day.
+    #[test]
+    fn the_clock_reads_the_current_day_and_instant_after_rewinding() {
+        let mut clock = GameClock::new("1970-01-01T00:15:00.123Z".parse().unwrap());
+        clock.advance_days(-1);
+        assert_eq!(clock.today(), Day::from_ymd(1969, 12, 31).unwrap());
+        assert_eq!(clock.now().to_rfc3339_z(), "1969-12-31T00:15:00.123Z");
+        assert_eq!(clock.now(), clock.current_date);
+        assert_eq!(clock.get_date(), clock.now());
+    }
+
+    /// Given a shift beyond the calendar or duration range, when applied, then the clock still panics.
+    #[test]
+    fn advancing_out_of_range_panics() {
+        for (start, days) in [(Day::MAX, 1), (Day::MIN, -1), (Day::MIN, i64::MAX)] {
+            let mut clock = GameClock::new(start.midnight());
+            assert!(std::panic::catch_unwind(move || clock.advance_days(days)).is_err());
+        }
+    }
 
     /// Given the last day of a year or a February boundary, when time advances,
     /// then the clock preserves the opening instant and time of day.

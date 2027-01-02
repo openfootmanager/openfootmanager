@@ -1,3 +1,4 @@
+import { choiceContrast } from "../ui/contrast";
 import { useEffect, useRef, useState } from "react";
 import { type GameStateData, type StaffData, useGameStore } from "../../store/gameStore";
 import { visibleRatingText } from "../../lib/playerKnowledge";
@@ -17,13 +18,14 @@ import {
   GraduationCap,
   Star,
 } from "lucide-react";
-import { getTeamName, calcAge, formatWeeklyWage } from "../../lib/helpers";
+import { formatWeeklyWage, getTeamName, shownAge } from "../../lib/helpers";
 import { countryName } from "../../lib/countries";
 import { useTranslation } from "react-i18next";
 import { hireStaff, releaseStaff } from "../../services/staffService";
 import { resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import ContextMenu from "../ContextMenu";
 import type { DashboardNavigateContext } from "../dashboard/dashboardProfileNavigation";
+import { PANEL_FOCUS_RING } from "../ui/focusRing";
 
 interface StaffTabProps {
   gameState: GameStateData | null;
@@ -171,10 +173,11 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
         <div className="flex gap-2">
           <button
             type="button"
+            aria-pressed={view === "mystaff"}
             onClick={() => setView("mystaff")}
-            className={`px-4 py-2 rounded-lg font-heading font-bold text-sm uppercase tracking-wider transition-all flex items-center gap-1.5 ${
+            className={`${choiceContrast(view === "mystaff")} px-4 py-2 rounded-lg font-heading font-bold text-sm uppercase tracking-wider transition-all flex items-center gap-1.5 ${
               view === "mystaff"
-                ? "bg-primary-500 text-white shadow-md shadow-primary-500/20"
+                ? "bg-selected-fill text-on-brand shadow-md shadow-primary-500/20"
                 : "bg-white dark:bg-navy-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-navy-600"
             }`}
           >
@@ -182,10 +185,11 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
           </button>
           <button
             type="button"
+            aria-pressed={view === "available"}
             onClick={() => setView("available")}
-            className={`px-4 py-2 rounded-lg font-heading font-bold text-sm uppercase tracking-wider transition-all flex items-center gap-1.5 ${
+            className={`${choiceContrast(view === "available")} px-4 py-2 rounded-lg font-heading font-bold text-sm uppercase tracking-wider transition-all flex items-center gap-1.5 ${
               view === "available"
-                ? "bg-primary-500 text-white shadow-md shadow-primary-500/20"
+                ? "bg-selected-fill text-on-brand shadow-md shadow-primary-500/20"
                 : "bg-white dark:bg-navy-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-navy-600"
             }`}
           >
@@ -202,17 +206,18 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
             aria-label={t("staff.searchStaff")}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 rounded-lg bg-white dark:bg-navy-800 border border-gray-200 dark:border-navy-600 text-sm text-gray-800 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary-500/50"
+            className="w-full pl-9 pr-3 py-2 rounded-lg bg-white dark:bg-navy-800 border border-gray-200 dark:border-navy-600 text-sm text-gray-800 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-hidden focus:ring-2 focus:ring-primary-500/50"
           />
         </div>
 
         <div className="flex gap-1.5">
           <button
             type="button"
+            aria-pressed={!roleFilter}
             onClick={() => setRoleFilter(null)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all ${
+            className={`${choiceContrast(!roleFilter)} px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all ${
               !roleFilter
-                ? "bg-primary-500 text-white shadow-sm"
+                ? "bg-selected-fill text-on-brand shadow-sm"
                 : "bg-white dark:bg-navy-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-navy-600"
             }`}
           >
@@ -222,10 +227,11 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
             <button
               type="button"
               key={r}
+              aria-pressed={roleFilter === r}
               onClick={() => setRoleFilter(roleFilter === r ? null : r)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all flex items-center gap-1 ${
+              className={`${choiceContrast(roleFilter === r)} px-3 py-1.5 rounded-lg text-xs font-heading font-bold uppercase tracking-wider transition-all flex items-center gap-1 ${
                 roleFilter === r
-                  ? "bg-primary-500 text-white shadow-sm"
+                  ? "bg-selected-fill text-on-brand shadow-sm"
                   : "bg-white dark:bg-navy-800 text-gray-500 dark:text-gray-400 border border-gray-200 dark:border-navy-600"
               }`}
             >
@@ -268,7 +274,7 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
           {filtered.map((staff) => {
             const roleIcon = ROLE_ICONS[staff.role] || ROLE_ICONS.Coach;
             const roleColor = ROLE_COLORS[staff.role] || ROLE_COLORS.Coach;
-            const age = calcAge(staff.date_of_birth);
+            const age = shownAge(staff);
             const ovr = staff.rating;
             const best = bestAttr(staff);
             const isLoading = actionLoading === staff.id;
@@ -340,7 +346,7 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
                             </span>
                           )}
                           {staff.role === "Scout" ? (
-                            <span className="text-[10px] bg-primary-50 dark:bg-primary-500/10 text-primary-600 dark:text-primary-400 px-1.5 py-0.5 rounded font-heading uppercase tracking-wider">
+                            <span className="text-[10px] bg-primary-50 dark:bg-primary-500/10 text-fg-muted px-1.5 py-0.5 rounded font-heading uppercase tracking-wider">
                               {scoutingLoadLabel}
                             </span>
                           ) : null}
@@ -387,7 +393,7 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
                         {staff.role === "Scout" && onNavigate ? (
                           <button
                             type="button"
-                            className="mt-3 text-xs font-heading font-bold uppercase tracking-wider text-primary-500 hover:text-primary-600"
+                            className={`mt-3 text-xs font-heading font-bold uppercase tracking-wider text-selected hover:text-fg rounded-sm ${PANEL_FOCUS_RING}`}
                             onClick={() => onNavigate("Scouting")}
                           >
                             {openScoutingWorkflowLabel}
@@ -412,7 +418,7 @@ export default function StaffTab({ gameState, onGameUpdate, onNavigate }: StaffT
                           type="button"
                           disabled={isLoading || Boolean(staff.refusal)}
                           onClick={() => handleHire(staff.id)}
-                          className={`p-2 rounded-lg bg-primary-50 dark:bg-primary-500/10 text-primary-500 hover:bg-primary-100 dark:hover:bg-primary-500/20 transition-colors ${isLoading || staff.refusal ? "opacity-50 pointer-events-none" : ""}`}
+                          className={`${PANEL_FOCUS_RING} p-2 rounded-lg bg-primary-50 dark:bg-primary-500/10 text-selected hover:bg-primary-100 dark:hover:bg-primary-500/20 transition-colors ${isLoading || staff.refusal ? "opacity-50 pointer-events-none" : ""}`}
                           title={t("staff.hireStaff")}
                         >
                           <UserPlus className="w-4 h-4" />
@@ -442,7 +448,7 @@ function AttrBar({ label, value }: { label: string; value: number }) {
       <div className="flex justify-between text-xs mb-0.5">
         <span className="text-gray-500 dark:text-gray-400">{label}</span>
         <span
-          className={`font-heading font-bold tabular-nums ${value >= 70 ? "text-primary-500" : value >= 50 ? "text-accent-500" : "text-gray-400"}`}
+          className={`font-heading font-bold tabular-nums ${value >= 70 ? "text-tone-good" : value >= 50 ? "text-accent-500" : "text-gray-400"}`}
         >
           {value}
         </span>

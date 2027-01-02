@@ -1,6 +1,6 @@
 import { convertFileSrc, invoke, isTauri } from "@tauri-apps/api/core";
 
-import { findNextFixture } from "../lib/fixtures";
+import { getUserNextFixture } from "../lib/fixtures";
 import { resolveLocalMediaPath } from "../lib/mediaAssets";
 import type { GamePlayerData, GameStateData } from "../store/gameStore";
 import { useSettingsStore } from "../store/settingsStore";
@@ -121,9 +121,7 @@ export function selectBackgroundPortraitPlayers(
   const managerSquadIds = new Set(
     selectManagerSquadPortraitPlayers(gameState).map((player) => player.id),
   );
-  const nextFixture = gameState.league
-    ? findNextFixture(gameState.league.fixtures, managerTeamId)
-    : undefined;
+  const nextFixture = getUserNextFixture(gameState);
   const nextOpponentTeamId = nextFixture
     ? nextFixture.home_team_id === managerTeamId
       ? nextFixture.away_team_id

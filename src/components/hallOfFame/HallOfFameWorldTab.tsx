@@ -38,7 +38,7 @@ export default function HallOfFameWorldTab({
       <Card accent="primary">
         <CardBody className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
-            <p className="text-xs font-heading font-bold uppercase tracking-[0.25em] text-primary-500">
+            <p className="text-xs font-heading font-bold uppercase tracking-[0.25em] text-fg-muted">
               {t("hallOfFameWorld.title")}
             </p>
             <h2 className="text-2xl font-heading font-bold uppercase tracking-wide text-gray-900 dark:text-gray-100">

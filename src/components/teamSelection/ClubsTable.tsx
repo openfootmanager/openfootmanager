@@ -131,7 +131,9 @@ export default function ClubsTable({
     },
     {
       key: "expects",
-      header: t("teamSelect.card.boardExpects"),
+      // What the club aims for over a whole season. Its board may ask less of a manager who starts
+      // late, which the chosen club's card shows.
+      header: t("teamSelect.card.fullSeasonAim"),
       drawer: true,
       wrap: true,
       cell: (team) => {
@@ -197,7 +199,7 @@ export default function ClubsTable({
           onChange={(event) => onSearchChange(event.target.value)}
           placeholder={t("teamSelect.searchClubs")}
           aria-label={t("teamSelect.searchClubs")}
-          className="h-8 w-44 rounded-lg border border-line-strong bg-panel px-2.5 text-body text-fg placeholder:text-fg-subtle focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          className="h-8 w-44 rounded-lg border border-line-strong bg-panel px-2.5 text-body text-fg placeholder:text-fg-subtle focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
         />
       </div>
       <div className="min-h-0 flex-1 overflow-auto">

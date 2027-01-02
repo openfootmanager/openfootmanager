@@ -30,6 +30,7 @@ pub fn domain_to_engine_play_style(style: &domain::team::PlayStyle) -> PlayStyle
     }
 }
 
+#[cfg(test)]
 pub(crate) fn build_team_with_bench(game: &Game, team_id: &str) -> (TeamData, Vec<PlayerData>) {
     let club = crate::match_day_eligibility::club_players(&game.players, team_id);
     build_team_with_bench_from(game, team_id, &club, None)
@@ -146,10 +147,7 @@ pub(crate) fn match_day_selection<'a>(
         // The same club must name the same side however often this is called for
         // one fixture, so the manager's misjudgements are seeded from the club and
         // the date rather than rolled fresh. A new matchday is a new judgement.
-        let seed = selection_seed(
-            team_id,
-            &game.clock.current_date.format("%Y-%m-%d").to_string(),
-        );
+        let seed = selection_seed(team_id, &game.clock.today().to_iso());
         let load = fixture_load_among(game, team_id, lookups);
         ai_select_starting_xi(&available_players, formation, quality, seed, load)
     };
@@ -223,26 +221,42 @@ pub(crate) fn reconcile_user_starting_xi(game: &mut Game, team_id: &str) {
         return;
     };
 
-    let (side, _) = build_team_with_bench(game, team_id);
-    let side_ids: Vec<String> = side.players.into_iter().map(|p| p.id).collect();
+    refill_saved_slots(game, team_id, saved, &benched_youth);
+}
+
+/// Saves `saved` as the user's eleven with each slot held by one of `gone`, who can no longer be
+/// picked, given to the player the match-day side fields there, or, when that is one of the other
+/// starters, to the best one for it who has no slot. Everyone else keeps his slot.
+pub(crate) fn refill_saved_slots(
+    game: &mut Game,
+    team_id: &str,
+    saved: Vec<String>,
+    gone: &HashSet<String>,
+) {
+    let Some(team) = game.teams.iter_mut().find(|t| t.id == team_id) else {
+        return;
+    };
+    team.starting_xi_ids.clone_from(&saved);
+    let club = crate::match_day_eligibility::club_players(&game.players, team_id);
+    let side = match_day_selection(game, team_id, &club, None);
     let mut lineup = saved.clone();
-    for (slot, id) in saved.iter().enumerate() {
-        if !benched_youth.contains(id) {
+    for (index, (id, slot)) in saved.iter().zip(&side.slots).enumerate() {
+        if !gone.contains(id) {
             continue;
         }
-        let replacement = side_ids
-            .get(slot)
-            .filter(|candidate| !lineup.contains(candidate))
-            .or_else(|| {
-                side_ids
-                    .iter()
-                    .find(|candidate| !lineup.contains(candidate))
-            });
+        let has_no_slot = |player: &&&domain::player::Player| !lineup.contains(&player.id);
+        let replacement = side.eleven.get(index).filter(has_no_slot).or_else(|| {
+            side.eleven
+                .iter()
+                .chain(&side.bench)
+                .filter(has_no_slot)
+                .max_by(|left, right| compare_for_the_slot(left, right, slot))
+        });
         if let Some(replacement) = replacement {
-            lineup[slot] = replacement.clone();
+            lineup[index].clone_from(&replacement.id);
         }
     }
-    lineup.retain(|id| !benched_youth.contains(id));
+    lineup.retain(|id| !gone.contains(id));
     if let Some(team) = game.teams.iter_mut().find(|t| t.id == team_id) {
         team.starting_xi_ids = lineup;
     }
@@ -333,6 +347,27 @@ fn reseat_by_position(
     }
 }
 
+/// The eleven the match-day rule picks for `slots` when nobody has chosen one, entry `i` for slot
+/// `i`, as kick-off picks it for a manager with no saved eleven: the best of the healthy for each
+/// slot in turn, then the treatment room for what they leave open. `club` is one club's players, and
+/// only those `can_be_picked` admits are considered.
+pub(crate) fn best_eleven_for<'a>(
+    club: &[&'a domain::player::Player],
+    slots: &[DomainPosition],
+    can_be_picked: impl Fn(&str) -> bool,
+) -> Vec<&'a domain::player::Player> {
+    let mut eligible = crate::match_day_eligibility::eligible_among(club);
+    eligible.retain(|player| can_be_picked(&player.id));
+    let healthy: Vec<_> = eligible
+        .iter()
+        .copied()
+        .filter(|player| player.injury.is_none())
+        .collect();
+    let mut eleven = auto_select_starting_xi(&healthy, slots);
+    fill_from_the_treatment_room(&eligible, slots, &mut eleven);
+    eleven
+}
+
 fn select_starting_xi<'a>(
     saved_xi_ids: &[String],
     available_players: &[&'a domain::player::Player],
@@ -379,17 +414,11 @@ fn select_starting_xi<'a>(
             continue;
         }
         let slot = &slots[slot_index];
-        let best = available_players
+        let unused = available_players
             .iter()
             .copied()
-            .filter(|player| !used_ids.contains(&player.id))
-            .max_by(|left, right| {
-                compare_goalkeeper_fit(left, right, slot).then_with(|| {
-                    effective_rating_for_assignment(left, slot)
-                        .partial_cmp(&effective_rating_for_assignment(right, slot))
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                })
-            });
+            .filter(|player| !used_ids.contains(&player.id));
+        let best = best_for_the_slot(unused, slot);
         if let Some(player) = best {
             used_ids.insert(player.id.clone());
             *chosen_slot = Some(player);
@@ -405,6 +434,27 @@ fn select_starting_xi<'a>(
     }
 
     chosen.into_iter().map(Option::unwrap).collect()
+}
+
+/// Who fills `slot` better today, in the saved eleven and in the side that kicks off alike.
+fn compare_for_the_slot(
+    left: &domain::player::Player,
+    right: &domain::player::Player,
+    slot: &DomainPosition,
+) -> std::cmp::Ordering {
+    compare_goalkeeper_fit(left, right, slot).then_with(|| {
+        effective_rating_for_assignment(left, slot)
+            .partial_cmp(&effective_rating_for_assignment(right, slot))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    })
+}
+
+/// Who of `candidates` fills `slot` best today (`compare_for_the_slot`); nobody when there are none.
+pub(crate) fn best_for_the_slot<'a>(
+    candidates: impl Iterator<Item = &'a domain::player::Player>,
+    slot: &DomainPosition,
+) -> Option<&'a domain::player::Player> {
+    candidates.max_by(|left, right| compare_for_the_slot(left, right, slot))
 }
 
 /// A natural keeper covers the goalkeeper slot before outfield rating matters.
@@ -428,17 +478,11 @@ fn auto_select_starting_xi<'a>(
     let mut starting_xi = Vec::with_capacity(11);
 
     for slot in slots.iter().take(11) {
-        let best_player = available_players
+        let unused = available_players
             .iter()
             .copied()
-            .filter(|player| !used_ids.contains(&player.id))
-            .max_by(|left, right| {
-                compare_goalkeeper_fit(left, right, slot).then_with(|| {
-                    effective_rating_for_assignment(left, slot)
-                        .partial_cmp(&effective_rating_for_assignment(right, slot))
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                })
-            });
+            .filter(|player| !used_ids.contains(&player.id));
+        let best_player = best_for_the_slot(unused, slot);
 
         let Some(player) = best_player else {
             break;
@@ -547,13 +591,9 @@ pub(crate) fn clubs_with_a_match_soon(game: &Game) -> HashSet<String> {
 fn fixtures_due_soon(game: &Game) -> impl Iterator<Item = &domain::league::Fixture> {
     use domain::league::FixtureStatus;
 
-    let today = game.clock.current_date;
+    let today = game.clock.today();
     let soon: Vec<String> = (1..=CONGESTED_WITHIN_DAYS)
-        .map(|days| {
-            (today + chrono::Duration::days(days))
-                .format("%Y-%m-%d")
-                .to_string()
-        })
+        .map(|days| today.add_days(days).to_iso())
         .collect();
     let (first_day, last_day) = (soon[0].clone(), soon[soon.len() - 1].clone());
     // Both collections, not the usual "competitions, else the legacy slot". A
@@ -566,8 +606,7 @@ fn fixtures_due_soon(game: &Game) -> impl Iterator<Item = &domain::league::Fixtu
     // fixture seen twice cannot change an `any`.
     //
     // Every competition counts, followed or not: one calendar rule for every club (#869), as
-    // in training's matchday and taper. A dormant match is still settled by scoreline and costs
-    // no condition today, but it is a match the club plays.
+    // in training's matchday and taper.
     game.competitions
         .iter()
         .chain(game.league.iter())
@@ -872,15 +911,16 @@ pub(crate) fn domain_to_engine_tactics(t: &domain::team::TacticsPhaseSettings) -
 /// by it keeps the season's club-match injuries where they were and only their spread follows
 /// fitness.
 ///
-/// Measured on the shipped world, one season with every competition played, at develop 63f8e244
-/// (31 Oct 2026): 12,623 engine injury events with the raw table against 11,088 without it, over
-/// seeds 1 and 2 (1.1329 and 1.1440 apart). It sits above the table's average over squads' days
-/// (about 1.06), which suggests the players who are fouled are less fit than the squad as a
-/// whole. It is calibrated against today's fitness distribution (91% of club players' days at
-/// fitness 70 to 89), so measure it again with `season-harness --test measure_club_injuries`, whose
-/// header gives the procedure, if the table, the engine's injury probability, or anything that
-/// moves players' fitness (training, condition, recovery) changes.
-const CLUB_MATCH_MEAN_INJURY_MULTIPLIER: f64 = 1.1384;
+/// Measured on the shipped world, one season with every competition played, on 1 Jan 2027: 23,515
+/// engine injury events with the raw table against 21,768 without it, over seeds 1 to 4 (1.0726 to
+/// 1.0982 apart). It was 1.1384 while only the fouled player could be hurt. Since anyone on the
+/// pitch can (#1843), it is closer to the table's average over squads' days (about 1.06).
+///
+/// It is calibrated against today's fitness distribution (91% of club players' days at fitness 70
+/// to 89), so measure it again with `season-harness --test measure_club_injuries`, whose header
+/// gives the procedure, if the table, the engine's injury probability, or anything that moves
+/// players' fitness (training, condition, recovery) changes.
+const CLUB_MATCH_MEAN_INJURY_MULTIPLIER: f64 = 1.0803;
 
 fn admitted_engine_roles(position: &DomainPosition) -> impl Iterator<Item = EnginePlayerRole> + '_ {
     position.valid_roles().iter().map(domain_to_engine_role)
@@ -976,83 +1016,13 @@ fn to_engine_player(
     }
 }
 
-/// Auto-select set-piece takers from a set of player IDs.
-/// Returns (captain_id, penalty_taker_id, free_kick_taker_id, corner_taker_id).
-pub fn auto_select_set_pieces(
-    game: &Game,
-    player_ids: &[String],
-) -> (
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-) {
-    let players: Vec<&domain::player::Player> = player_ids
-        .iter()
-        .filter_map(|id| game.players.iter().find(|p| &p.id == id))
-        .collect();
-    set_piece_takers_among(&players)
-}
-
-/// The set-piece takers among `players`, who are the eleven on the pitch.
-pub(crate) fn set_piece_takers_among(
-    players: &[&domain::player::Player],
-) -> (
-    Option<String>,
-    Option<String>,
-    Option<String>,
-    Option<String>,
-) {
-    if players.is_empty() {
-        return (None, None, None, None);
-    }
-
-    // Captain: highest leadership + teamwork
-    let captain = players
-        .iter()
-        .max_by_key(|p| (p.attributes.leadership as u16) + (p.attributes.teamwork as u16))
-        .map(|p| p.id.clone());
-
-    // Penalty taker: highest shooting + composure (exclude GK)
-    let penalty = players
-        .iter()
-        .filter(|p| p.position != DomainPosition::Goalkeeper)
-        .max_by_key(|p| (p.attributes.shooting as u16) + (p.attributes.composure as u16))
-        .map(|p| p.id.clone());
-
-    // Free kick taker: highest passing + vision + shooting (exclude GK)
-    let free_kick = players
-        .iter()
-        .filter(|p| p.position != DomainPosition::Goalkeeper)
-        .max_by_key(|p| {
-            (p.attributes.passing as u16)
-                + (p.attributes.vision as u16)
-                + (p.attributes.shooting as u16) / 2
-        })
-        .map(|p| p.id.clone());
-
-    // Corner taker: highest passing + vision (exclude GK, prefer different from FK)
-    let corner = players
-        .iter()
-        .filter(|p| p.position != DomainPosition::Goalkeeper)
-        .max_by_key(|p| {
-            let base = (p.attributes.passing as u16) + (p.attributes.vision as u16);
-            // Small penalty if same as free kick taker to encourage variety
-            if free_kick.as_ref() == Some(&p.id) {
-                base.saturating_sub(5)
-            } else {
-                base
-            }
-        })
-        .map(|p| p.id.clone());
-
-    (captain, penalty, free_kick, corner)
-}
-
 mod familiarity;
 mod morale;
+mod set_pieces;
 pub(crate) use familiarity::{line_familiarity, slot_factor};
 pub(crate) use morale::morale_factor;
+pub(crate) use set_pieces::set_piece_takers_among;
+pub use set_pieces::{AutoSetPieces, RankedTaker, auto_select_set_pieces};
 
 #[cfg(test)]
 mod tests;

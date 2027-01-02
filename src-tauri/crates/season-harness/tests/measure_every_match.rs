@@ -1,22 +1,22 @@
 //! What it costs to play every match in the world with the match engine (#804, epic #803).
 //!
-//! Measurement only: nothing here changes how the game plays. Every test is `#[ignore]`d and
+//! Measurement only: nothing here changes how the game plays. Each benchmark is `#[ignore]`d and
 //! prints its numbers, so it runs outside the PR gate, in release mode like the shipped game:
 //!
 //! `cargo test --release -p season-harness --test measure_every_match -- --ignored --nocapture`
 //!
-//! The shipped world is 440 clubs. A season is measured twice, once as a new career plays it
-//! (only the player's competitions go through the engine; the rest are settled by scoreline) and
-//! once with every competition active, so the difference is the price of making every match real.
+//! The shipped world is 440 clubs. A season is measured twice, once following what a new career
+//! follows and once following everything. Every match is played in both (#806), so the difference is
+//! the price of the extra news. Before #806 it was the price of making every match real.
 
 use std::time::{Duration, Instant};
 
 use domain::league::{CompetitionType, FixtureStatus};
-use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::game::Game;
 use ofm_core::live_match_manager::play_unwatched_fixture;
 use ofm_core::turn::apply_match_report;
 use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
+use season_harness::played::{SeenMatches, editions};
 use season_harness::worlds::{Scope, WorldSpec};
 
 const SAMPLED_FIXTURES_PER_COMPETITION: usize = 4;
@@ -112,16 +112,15 @@ fn the_cost_of_one_match_on_the_production_path() {
 /// What one run of a season looked like from outside.
 #[derive(Default)]
 struct SeasonTimer {
+    counted: SeenMatches,
     days: Vec<DayCost>,
     started: Option<Instant>,
     last: Option<Instant>,
     club_fixtures: usize,
     with_report: usize,
-    /// Settled by scoreline during the career, which is what a dormant competition does today.
-    without_report_during_career: usize,
-    /// Dated before the career began: the world builder's catch-up, which the same way settles
-    /// by scoreline.
-    without_report_before_career: usize,
+    /// Settled without a match: none is, since every match is played, those from before the career
+    /// too (#806, #807).
+    without_report: usize,
     national_fixtures: usize,
 }
 
@@ -137,13 +136,9 @@ impl SeasonObserver for SeasonTimer {
         let before = self.last.unwrap_or(now);
         self.started.get_or_insert(before);
         // The driver has already moved the clock on, so the day just played is yesterday.
-        let today = (game.clock.current_date - chrono::Duration::days(1))
-            .format("%Y-%m-%d")
-            .to_string();
-        let matches_played = game
-            .competitions
-            .iter()
-            .flat_map(|competition| &competition.fixtures)
+        let today = game.clock.today().add_days(-1).to_iso();
+        let matches_played = editions(game)
+            .flat_map(|competition| competition.fixtures)
             .filter(|fixture| fixture.date == today && fixture.status == FixtureStatus::Completed)
             .count();
         self.days.push(DayCost {
@@ -155,32 +150,33 @@ impl SeasonObserver for SeasonTimer {
     }
 
     fn on_before_rollover(&mut self, game: &Game, _season: u32) {
-        let began = game.clock.start_date.format("%Y-%m-%d").to_string();
-        for competition in &game.competitions {
+        for competition in editions(game) {
+            let national = competition.is_national();
             let completed = competition
                 .fixtures
                 .iter()
                 .filter(|fixture| fixture.status == FixtureStatus::Completed);
-            if competition.kind == CompetitionType::InternationalNation {
-                self.national_fixtures += completed.count();
-                continue;
-            }
             for fixture in completed {
+                if !self.counted.first_read(&competition, fixture) {
+                    continue;
+                }
+                if national {
+                    self.national_fixtures += 1;
+                    continue;
+                }
                 self.club_fixtures += 1;
                 let has_report = fixture
                     .result
                     .as_ref()
                     .is_some_and(|result| result.report.is_some());
-                match (has_report, fixture.date.as_str() < began.as_str()) {
-                    (true, _) => self.with_report += 1,
-                    (false, true) => self.without_report_before_career += 1,
-                    (false, false) => self.without_report_during_career += 1,
+                if has_report {
+                    self.with_report += 1;
+                } else {
+                    self.without_report += 1;
                 }
             }
         }
     }
-
-    fn on_season_end(&mut self, _: &Game, _: &EndOfSeasonSummary, _: u32) {}
 }
 
 fn play_a_season(scope: Scope) -> (SeasonTimer, Duration) {
@@ -206,12 +202,11 @@ fn report(label: &str, timer: &SeasonTimer, total: Duration) {
         .max_by_key(|day| day.took)
         .expect("a season has days");
     eprintln!(
-        "P1 {label}: season in {total:.1?} over {} days; club fixtures {} ({} with a match report, {} settled by scoreline during the career, {} before it by the world builder's catch-up); national-team fixtures {}",
+        "P1 {label}: season in {total:.1?} over {} days; club fixtures {} ({} with a match report, {} without one); national-team fixtures {}",
         timer.days.len(),
         timer.club_fixtures,
         timer.with_report,
-        timer.without_report_during_career,
-        timer.without_report_before_career,
+        timer.without_report,
         timer.national_fixtures
     );
     eprintln!(
@@ -226,7 +221,7 @@ fn report(label: &str, timer: &SeasonTimer, total: Duration) {
 }
 
 /// Given the shipped world,
-/// When a season is played as a new career plays it, and again with every competition active,
+/// When a season is played as a new career plays it, and again with every competition followed,
 /// Then the fixtures per season, the season's time, the busiest matchday's time, and what playing
 ///      N pre-career history seasons at world build would cost are reported.
 #[test]
@@ -243,5 +238,44 @@ fn a_season_of_the_shipped_world_followed_and_with_every_match_real() {
             "P1 projected cost of {seasons} pre-career history season(s) played for real: {:.1?} (the measured every-match-real season time times {seasons}, rollovers excluded)",
             everything_total * seasons
         );
+    }
+}
+
+#[cfg(test)]
+mod support;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use domain::league::{Fixture, FixtureCompetition, League, MatchResult};
+
+    /// Given a league archived after yesterday's match and a national match on the same day
+    /// When the timer reads the day and two rollovers
+    /// Then the day includes both matches and the totals keep each result in its own group once.
+    #[test]
+    fn the_timer_counts_archived_matches_on_the_day_and_once_in_the_totals() {
+        let mut game = support::renewed_league();
+        let mut cup = League::new("cup".into(), "Cup".into(), 2026, &[]);
+        cup.kind = CompetitionType::InternationalNation;
+        cup.fixtures.push(Fixture {
+            id: "final".into(),
+            date: "2026-09-02".into(),
+            competition: FixtureCompetition::InternationalNation,
+            status: FixtureStatus::Completed,
+            result: Some(MatchResult::default()),
+            ..Default::default()
+        });
+        game.competitions.push(cup);
+        let mut timer = SeasonTimer::default();
+
+        timer.on_day_end(&game, 1, 2);
+        timer.on_before_rollover(&game, 1);
+        timer.on_before_rollover(&game, 2);
+
+        assert_eq!(timer.days[0].matches_played, 2);
+        assert_eq!(timer.club_fixtures, 2);
+        assert_eq!(timer.with_report, 1);
+        assert_eq!(timer.without_report, 1);
+        assert_eq!(timer.national_fixtures, 1);
     }
 }

@@ -18,6 +18,7 @@ pub struct NewGame<'a> {
     pub first_name: &'a str,
     pub last_name: &'a str,
     pub nationality: &'a str,
+    pub history_depth_years: Option<u32>,
     pub seed: Option<u64>,
     pub start_phase: Option<&'a str>,
     pub start_year: Option<i64>,
@@ -103,6 +104,7 @@ pub const CATALOG: &[CatalogEntry] = &[
         "game_new",
         &[
             ("first_name", "string"),
+            ("history_depth_years", "integer"),
             ("last_name", "string"),
             ("nationality", "string"),
             ("seed", "integer"),
@@ -113,6 +115,7 @@ pub const CATALOG: &[CatalogEntry] = &[
         ],
         &["first_name", "last_name", "nationality"],
     ),
+    ("game_preview_team", &[("team_id", "string")], &["team_id"]),
     ("game_save", &[], &[]),
     ("game_select_team", &[("team_id", "string")], &["team_id"]),
     ("help_find_tool", &[("query", "string")], &["query"]),
@@ -154,6 +157,11 @@ pub const CATALOG: &[CatalogEntry] = &[
     ("info_game_state", &[], &[]),
     ("info_game_summary", &[], &[]),
     ("info_match_preview", &[], &[]),
+    (
+        "info_match_report",
+        &[("competition_id", "string"), ("fixture_id", "string")],
+        &["competition_id", "fixture_id"],
+    ),
     ("info_news", &[], &[]),
     (
         "info_player_match_history",
@@ -171,7 +179,7 @@ pub const CATALOG: &[CatalogEntry] = &[
         &["player_id"],
     ),
     ("info_season_context", &[], &[]),
-    ("info_standings", &[], &[]),
+    ("info_standings", &[("competition_id", "string")], &[]),
     (
         "info_team_match_history",
         &[("limit", "integer"), ("team_id", "string")],
@@ -536,12 +544,23 @@ impl Client {
                 ("first_name", Some(json!(request.first_name))),
                 ("last_name", Some(json!(request.last_name))),
                 ("nationality", Some(json!(request.nationality))),
+                (
+                    "history_depth_years",
+                    request.history_depth_years.map(|v| json!(v)),
+                ),
                 ("seed", request.seed.map(|v| json!(v))),
                 ("start_phase", request.start_phase.map(|v| json!(v))),
                 ("start_year", request.start_year.map(|v| json!(v))),
                 ("team_id", request.team_id.map(|v| json!(v))),
                 ("world_source", request.world_source.map(|v| json!(v))),
             ]),
+        )
+    }
+
+    pub fn game_preview_team(&self, team_id: &str) -> Reply<game::TeamPreview> {
+        self.call(
+            "game_preview_team",
+            object([("team_id", Some(json!(team_id)))]),
         )
     }
 
@@ -655,6 +674,20 @@ impl Client {
         self.call("info_game_state", object([]))
     }
 
+    pub fn info_match_report(
+        &self,
+        competition_id: &str,
+        fixture_id: &str,
+    ) -> Reply<info::MatchReport> {
+        self.call(
+            "info_match_report",
+            object([
+                ("competition_id", Some(json!(competition_id))),
+                ("fixture_id", Some(json!(fixture_id))),
+            ]),
+        )
+    }
+
     /// Only a sandbox app started with `--dev-full-state` (every harness launch) has this tool.
     pub fn dev_full_game_state(&self) -> Reply<info::GameState> {
         self.call("dev_full_game_state", object([]))
@@ -704,8 +737,11 @@ impl Client {
         self.call("info_season_context", object([]))
     }
 
-    pub fn info_standings(&self) -> Reply<info::Standings> {
-        self.call("info_standings", object([]))
+    pub fn info_standings(&self, competition_id: Option<&str>) -> Reply<info::Standings> {
+        self.call(
+            "info_standings",
+            object([("competition_id", competition_id.map(|v| json!(v)))]),
+        )
     }
 
     pub fn info_team_match_history(

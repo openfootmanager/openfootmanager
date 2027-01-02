@@ -123,6 +123,7 @@ const seasonContext: NonNullable<GameStateData["season_context"]> = {
   season_complete: false,
   season_start: "2026-08-01",
   season_end: "2027-05-31",
+  season_over_by_new_year: false,
   days_until_season_start: null,
   transfer_window: {
     status: "Closed",
@@ -208,7 +209,7 @@ describe("NextMatchDisplay", () => {
         standings: [],
       },
     ];
-    state.active_competition_ids = ["cup-2026"];
+    state.followed_competition_ids = ["cup-2026"];
 
     render(<NextMatchDisplay gameState={state} />);
 

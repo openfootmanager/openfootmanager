@@ -11,7 +11,7 @@ import {
   ExportCsvButton,
 } from "./shared";
 import type { TeamDef } from "./types";
-import { entityRowKey } from "./helpers";
+import { entityRowKey, repeatedIds } from "./helpers";
 import { teamDisplayName } from "./entityList.helpers";
 
 interface TeamsTabProps {
@@ -62,6 +62,7 @@ export function TeamsTab({
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
 
+  const repeated = useMemo(() => repeatedIds(teams), [teams]);
   const rows = useMemo(() => teams.map((team, i) => ({ team, i })), [teams]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -98,7 +99,7 @@ export function TeamsTab({
                   onChange={(e) => handleQueryChange(e.target.value)}
                   aria-label={t("worldEditor.searchTeams")}
                   placeholder={t("worldEditor.searchTeams")}
-                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-primary-400 transition"
+                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-hidden focus:ring-2 focus:ring-primary-400 transition"
                 />
               </div>
             )}
@@ -110,7 +111,7 @@ export function TeamsTab({
     >
       <EntityRowList
         rows={filtered}
-        itemKey={({ team }) => entityRowKey(team)}
+        itemKey={({ team }) => entityRowKey(team, repeated)}
         label={t("worldEditor.sectionTeams")}
         selectedIndex={selectedIndex}
         resetKey={query}
@@ -126,6 +127,7 @@ export function TeamsTab({
             duplicateLabel={t("worldEditor.duplicateEntity")}
             editLabel={t("worldEditor.editTeam")}
             deleteLabel={t("worldEditor.deleteTeam")}
+            inVirtualList
             isSelected={selectedIndex === i}
             onClick={onSelect ? () => onSelect(i) : undefined}
           />

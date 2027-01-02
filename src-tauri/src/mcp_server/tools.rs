@@ -87,6 +87,12 @@ fn build_schema(
 /// The parameter with which an agent goes past the warnings that stop `time_advance`.
 const CONTINUE_ANYWAY: &str = "continue_anyway";
 
+const TRAINING_PLAN_DESCRIPTION: &str =
+    "Set team training focus and intensity. On Medium or High, healthy players outside the likely XI \
+     with over 85% condition train at High for faster growth and more fatigue, even before one match. \
+     Two or more fixtures in the next seven days mean recovery for all. Low keeps sessions light for \
+     everyone. Recovery costs no condition.";
+
 fn time_advance_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
     build_schema(
         &[(
@@ -107,6 +113,13 @@ fn press_conference_schema() -> Arc<serde_json::Map<String, serde_json::Value>> 
     param_schema("answers_json", &description)
 }
 
+const INFO_FIXTURES_DESCRIPTION: &str =
+    "Your club's upcoming fixtures and five most recent results \
+    across leagues and cups. Each scheduled match lists the competition_id of the competition \
+    that holds it and the fixture_id of the match itself. Pass both from today's row to match_start.";
+const MATCH_START_DESCRIPTION: &str = "Start a match scheduled for today on the game clock. \
+    For your league match or cup tie, copy competition_id and fixture_id from the same row in info_fixtures.";
+
 fn match_start_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
     let mut schema = (*build_schema(
         &[
@@ -124,12 +137,12 @@ fn match_start_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
             (
                 "competition_id",
                 "string",
-                "Optional stable competition ID; supply with fixture_id to select a cup",
+                "ID of the competition holding the match. Copy it from info_fixtures along with fixture_id.",
             ),
             (
                 "fixture_id",
                 "string",
-                "Optional stable fixture ID; supply with competition_id",
+                "ID of the match. Copy it from the same info_fixtures row as competition_id.",
             ),
         ],
         &["mode"],
@@ -142,6 +155,34 @@ fn match_start_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
         ]),
     );
     Arc::new(schema)
+}
+
+const INFO_STANDINGS_DESCRIPTION: &str =
+    "League table with goal difference: your own league's, or \
+    another's by competition_id. Between two seasons it is last season's final table, marked so, \
+    with the date the new season starts.";
+
+const INFO_MATCH_REPORT_DESCRIPTION: &str = "One match's statistics and events, for the matches \
+    info_game_state sends without a report. Send competition_id = game.competitions[i].id and \
+    fixture_id = game.competitions[i].fixtures[j].id from its reply. It also finds a \
+    match of a finished season. Not available in competition mode.";
+
+fn info_match_report_schema() -> Arc<serde_json::Map<String, serde_json::Value>> {
+    build_schema(
+        &[
+            (
+                "competition_id",
+                "string",
+                "game.competitions[i].id in info_game_state's reply",
+            ),
+            (
+                "fixture_id",
+                "string",
+                "game.competitions[i].fixtures[j].id, from the same competition",
+            ),
+        ],
+        &["competition_id", "fixture_id"],
+    )
 }
 
 /// Helper to create a simple tool with no parameters.
@@ -315,6 +356,15 @@ fn optional_flag_param(
     Ok(optional_bool_param(args, key)?.unwrap_or(false))
 }
 
+fn optional_u32_param(
+    args: &Option<serde_json::Map<String, serde_json::Value>>,
+    key: &str,
+) -> Result<Option<u32>, CallToolResult> {
+    present_param(args, key)
+        .map(|_| require_u32_param(args, key))
+        .transpose()
+}
+
 fn optional_bool_param(
     args: &Option<serde_json::Map<String, serde_json::Value>>,
     key: &str,
@@ -406,6 +456,19 @@ async fn complete(
 //
 // ⚠️  When adding a new tool here, also add it to tool_catalog() below and
 //     to docs/MCP_SERVER.md. See the checklist at tool_catalog().
+
+const GAME_NEW_DESCRIPTION: &str =
+    "Create a manager and load a world from world_source or generate one with an optional seed, start_year, start_phase and history_depth_years. The last three seasons before the career are played match by match, which takes a while; history_depth_years 0 skips them. Set team_id to start and save at a club. A new manager starts clubless without team_id. Use game_select_team to choose the first club.";
+const GAME_LIST_SAVES_DESCRIPTION: &str =
+    "List all saved games with manager name, last-played date, and in-game progress";
+const GAME_SELECT_TEAM_DESCRIPTION: &str =
+    "Choose a club and save the career. This works only for your first club. After leaving a club, use jobs_available to find vacancies and jobs_apply to apply. If a match is open, call match_finish first.";
+const GAME_PREVIEW_TEAM_DESCRIPTION: &str =
+    "What a club's board would ask of you this season (a league place or the points that go with it, the wage budget) if you began the career there. This works only for your first club, before game_select_team.";
+const JOBS_APPLY_DESCRIPTION: &str =
+    "Apply for a job. Employed managers can only move to better clubs. If a match is open, call match_finish first.";
+const INBOX_RESOLVE_ACTION_DESCRIPTION: &str =
+    "Answer a message using message_id, action_id and, for a choice, option_id from inbox_get_messages. During a match you can decline a job or answer other messages. Call match_finish before accepting a job.";
 
 /// Build the tool router, omitting any tools whose names appear in `disabled`.
 pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmToolRouter {
@@ -509,13 +572,8 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         tools_impl::info::info_game_summary
     );
     real_tool!(
-        "info_standings",
-        "League table as formatted text",
-        tools_impl::info::info_standings
-    );
-    real_tool!(
         "info_fixtures",
-        "Upcoming/past fixtures",
+        INFO_FIXTURES_DESCRIPTION,
         tools_impl::info::info_fixtures
     );
     real_tool!(
@@ -699,7 +757,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
             }
         }
     );
-    real_tool!("jobs_available", "List available job openings. Employed managers see only clubs that are a step up in reputation.", tools_impl::season::jobs_available);
+    real_tool!("jobs_available", "List available job openings, each with what its board would ask of you. Employed managers see only clubs that are a step up in reputation.", tools_impl::season::jobs_available);
     real_tool!(
         "game_exit",
         "Save and return to menu",
@@ -786,8 +844,15 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         tools_impl::club::staff_release
     );
     id_tool!(
+        "game_preview_team",
+        GAME_PREVIEW_TEAM_DESCRIPTION,
+        team_id_schema(),
+        team_id,
+        tools_impl::game::game_preview_team
+    );
+    id_tool!(
         "game_select_team",
-        "Pick a team to manage",
+        GAME_SELECT_TEAM_DESCRIPTION,
         team_id_schema(),
         team_id,
         tools_impl::game::game_select_team
@@ -799,7 +864,13 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
         save_id,
         tools_impl::game::game_load_save
     );
-    id_tool!("jobs_apply", "Apply for a job. Employed managers can only apply to better clubs; applying to your own team or a worse club returns an error.", team_id_schema(), team_id, tools_impl::season::jobs_apply);
+    id_tool!(
+        "jobs_apply",
+        JOBS_APPLY_DESCRIPTION,
+        team_id_schema(),
+        team_id,
+        tools_impl::season::jobs_apply
+    );
     id_tool!(
         "scout_youth_cancel",
         "Cancel youth scouting",
@@ -952,7 +1023,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // training_set_focus_intensity
     custom_tool!(
         "training_set_focus_intensity",
-        "Set team training focus and intensity",
+        TRAINING_PLAN_DESCRIPTION,
         build_schema(
             &[
                 (
@@ -1471,7 +1542,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // inbox_resolve_action
     custom_tool!(
         "inbox_resolve_action",
-        "Resolve a message action (job offers, events, etc.): pass the message_id, action_id and, for a choice, option_id that inbox_get_messages lists",
+        INBOX_RESOLVE_ACTION_DESCRIPTION,
         build_schema(
             &[
                 ("message_id", "string", "Message ID"),
@@ -1533,24 +1604,24 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 Ok(v) => v,
                 Err(e) => return Ok(e),
             };
-            match tools_impl::help::help_find_tool(ctx, query) {
-                Ok(value) => Ok(success(value)),
-                Err(e) => Ok(err_result(&e)),
-            }
+            Ok(success(tools_impl::help::help_find_tool(
+                &ctx.config,
+                query,
+            )))
         }
     );
 
     // help_list_categories
     if !disabled.contains(&"help_list_categories".to_string()) {
+        let categories = tools_impl::help::help_list_categories(&context.config);
         router.add_route(ToolRoute::new_dyn(
             simple_tool(
                 "help_list_categories",
                 "List all tool categories with counts",
             ),
-            |_tool_context| {
-                Box::pin(complete(async move {
-                    Ok(success(tools_impl::help::help_list_categories()))
-                }))
+            move |_tool_context| {
+                let categories = categories.clone();
+                Box::pin(complete(async move { Ok(success(categories)) }))
             },
         ));
     }
@@ -1619,6 +1690,29 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
             };
             let limit = parameter!(optional_u64_param(args, "limit")).map(|n| n as usize);
             match tools_impl::info::info_team_match_history(ctx, tid, limit) {
+                Ok(value) => Ok(success(value)),
+                Err(e) => Ok(err_result(&e)),
+            }
+        }
+    );
+
+    // info_standings
+    custom_tool!(
+        "info_standings",
+        INFO_STANDINGS_DESCRIPTION,
+        build_schema(
+            &[(
+                "competition_id",
+                "string",
+                "The league's id. Omit it for your own league. An unknown id is answered with the leagues there are"
+            )],
+            &[]
+        ),
+        ctx,
+        args,
+        {
+            let competition_id = parameter!(optional_text_param(args, "competition_id"));
+            match tools_impl::info::info_standings(ctx, competition_id) {
                 Ok(value) => Ok(success(value)),
                 Err(e) => Ok(err_result(&e)),
             }
@@ -1755,7 +1849,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // game_new
     custom_tool!(
         "game_new",
-        "Create a manager and a world (generated from an optional seed, or loaded from world_source). With team_id the career starts and is saved; without it the game waits for game_select_team",
+        GAME_NEW_DESCRIPTION,
         build_schema(
             &[
                 ("first_name", "string", "Manager first name"),
@@ -1782,9 +1876,14 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                     "seasonStart (default) or midSeason"
                 ),
                 (
+                    "history_depth_years",
+                    "integer",
+                    "Seasons before the career, 0 to 24 (default: 12). The last three are played and have scorers and awards; older ones have tables and champions only. 0 gives the world no past and no wait"
+                ),
+                (
                     "team_id",
                     "string",
-                    "Team to manage (required if world has no pre-assigned manager)"
+                    "First club ID. Omit it to choose a new manager's first club later with game_select_team."
                 ),
             ],
             &["first_name", "last_name", "nationality"]
@@ -1818,6 +1917,8 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                 Ok(phase) => phase,
                 Err(e) => return Ok(e),
             };
+            let history_depth_years =
+                parameter!(optional_u32_param(args, "history_depth_years"));
             let request = crate::commands::game::McpNewCareer {
                 world_source: world.as_deref(),
                 team_id: team.as_deref(),
@@ -1828,6 +1929,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
                     seed,
                     start_year,
                     start_phase,
+                    history_depth_years,
                 },
             };
             match tools_impl::game::game_new(ctx, request) {
@@ -1864,8 +1966,31 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // McpMode::disabled_tools)
     real_tool!(
         "info_game_state",
-        "Full game state as JSON (useful for programmatic access; not available in competition mode)",
+        "Full game state as JSON (useful for programmatic access; other clubs' match reports are left out, see info_match_report; not available in competition mode)",
         tools_impl::info::info_game_state
+    );
+
+    // info_match_report — the reports info_game_state leaves out (hidden in competition mode with it)
+    custom_tool!(
+        "info_match_report",
+        INFO_MATCH_REPORT_DESCRIPTION,
+        info_match_report_schema(),
+        ctx,
+        args,
+        {
+            let competition_id = match require_string_param(args, "competition_id") {
+                Ok(v) => v,
+                Err(e) => return Ok(e),
+            };
+            let fixture_id = match require_string_param(args, "fixture_id") {
+                Ok(v) => v,
+                Err(e) => return Ok(e),
+            };
+            match tools_impl::info::info_match_report(ctx, competition_id, fixture_id) {
+                Ok(value) => Ok(success(value)),
+                Err(e) => Ok(err_result(&e)),
+            }
+        }
     );
 
     // dev_full_game_state — the same dump for the end-to-end harness: only registered with
@@ -1879,14 +2004,14 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // game_list_saves
     real_tool!(
         "game_list_saves",
-        "List all saved games with manager name and date",
+        GAME_LIST_SAVES_DESCRIPTION,
         tools_impl::game::game_list_saves
     );
 
     // game_delete_save
     id_tool!(
         "game_delete_save",
-        "Permanently delete a saved game",
+        "Permanently delete a saved game and the copies kept from before it was upgraded",
         save_id_schema(),
         save_id,
         tools_impl::game::game_delete_save
@@ -1904,7 +2029,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // match_start
     custom_tool!(
         "match_start",
-        "Start a live match scheduled for today on the game clock",
+        MATCH_START_DESCRIPTION,
         match_start_schema(),
         ctx,
         args,
@@ -1935,7 +2060,7 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     );
 
     // match_step
-    custom_tool!("match_step", "Advance live match by up to N minutes. Stops early at half time, before a penalty shootout, and at full time, so fewer minutes may pass than requested; the response says how many did.",
+    custom_tool!("match_step", "Advance live match by up to N minutes. Stops early at half time, before a penalty shootout, at full time, and at the minute your own side has a player sent off or seriously injured, so fewer minutes may pass than requested; the response says how many did, whom you lost and what you can do. Refused while nobody is in your goal.",
         build_schema(&[("minutes", "integer", "Number of minutes to advance")], &["minutes"]),
         ctx, args, {
             let minutes = parameter!(match_minutes(args));
@@ -1948,7 +2073,9 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // match_command
     custom_tool!(
         "match_command",
-        "Apply a tactical command during a live match (substitution, formation change, etc.)",
+        "Apply a tactical command during a live match (substitution, formation change, etc.). \
+         If your side loses its goalkeeper, match_step is refused until somebody is in goal: \
+         substitute a reserve goalkeeper on, or put an outfield player there with PutInGoal",
         build_schema(
             &[(
                 "command_json",
@@ -1974,7 +2101,8 @@ pub fn build_tool_router(context: &Arc<McpContext>, disabled: &[String]) -> OfmT
     // match_snapshot
     real_tool!(
         "match_snapshot",
-        "Get current live match state without advancing time",
+        "Get current live match state without advancing time: score, phase, possession, and who is \
+         off the pitch and why",
         tools_impl::live_match::match_snapshot
     );
 
@@ -2099,7 +2227,12 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         (
             "info_game_state",
-            "Full game state as JSON (programmatic access); not in competition mode",
+            "Full game state as JSON (programmatic access), without other clubs' match reports; not in competition mode",
+            "Information",
+        ),
+        (
+            "info_match_report",
+            INFO_MATCH_REPORT_DESCRIPTION,
             "Information",
         ),
         (
@@ -2109,14 +2242,10 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         (
             "info_standings",
-            "Full league table with goal difference",
+            INFO_STANDINGS_DESCRIPTION,
             "Information",
         ),
-        (
-            "info_fixtures",
-            "Upcoming fixtures and recent results (the last five) for your team, league and cups",
-            "Information",
-        ),
+        ("info_fixtures", INFO_FIXTURES_DESCRIPTION, "Information"),
         (
             "info_match_preview",
             "Next opponent details, form, and standings comparison",
@@ -2208,7 +2337,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ("training_get", "Training settings overview", "Training"),
         (
             "training_set_focus_intensity",
-            "Set training focus and intensity",
+            TRAINING_PLAN_DESCRIPTION,
             "Training",
         ),
         (
@@ -2321,7 +2450,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ("inbox_clear_old", "Clear old messages", "Inbox"),
         (
             "inbox_resolve_action",
-            "Resolve an inbox action item (ids come from inbox_get_messages)",
+            INBOX_RESOLVE_ACTION_DESCRIPTION,
             "Inbox",
         ),
         // Club
@@ -2400,14 +2529,15 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
             "Season",
         ),
         // Game Lifecycle
+        ("game_new", GAME_NEW_DESCRIPTION, "Game Lifecycle"),
         (
-            "game_new",
-            "Create a manager and a world: loaded from world_source, or generated from an optional seed, start_year and start_phase. Without team_id the game is clubless until game_select_team",
+            "game_preview_team",
+            GAME_PREVIEW_TEAM_DESCRIPTION,
             "Game Lifecycle",
         ),
         (
             "game_select_team",
-            "Pick a team to manage",
+            GAME_SELECT_TEAM_DESCRIPTION,
             "Game Lifecycle",
         ),
         ("game_load_save", "Load an existing save", "Game Lifecycle"),
@@ -2422,10 +2552,10 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
             "Export world data to JSON",
             "Game Lifecycle",
         ),
-        ("game_list_saves", "List all saved games", "Game Lifecycle"),
+        ("game_list_saves", GAME_LIST_SAVES_DESCRIPTION, "Game Lifecycle"),
         (
             "game_delete_save",
-            "Permanently delete a saved game",
+            "Permanently delete a saved game and the copies kept from before it was upgraded",
             "Game Lifecycle",
         ),
         (
@@ -2439,14 +2569,10 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
             "Game Lifecycle",
         ),
         // Live Match
-        (
-            "match_start",
-            "Start a live match scheduled for today on the game clock",
-            "Live Match",
-        ),
+        ("match_start", MATCH_START_DESCRIPTION, "Live Match"),
         (
             "match_step",
-            "Advance the live match by N minutes",
+            "Advance the live match by up to N minutes; stops when your side loses a player",
             "Live Match",
         ),
         (
@@ -2456,7 +2582,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         (
             "match_snapshot",
-            "Get current match state without advancing time",
+            "Get current match state, and who is off the pitch, without advancing time",
             "Live Match",
         ),
         (
@@ -2481,7 +2607,7 @@ pub fn tool_catalog() -> Vec<(&'static str, &'static str, &'static str)> {
         ),
         // Jobs
         ("jobs_available", "List current job openings", "Jobs"),
-        ("jobs_apply", "Apply for a job", "Jobs"),
+        ("jobs_apply", JOBS_APPLY_DESCRIPTION, "Jobs"),
         // Help
         ("help_find_tool", "Search tools by keyword", "Help"),
         (
@@ -2515,6 +2641,35 @@ mod tests {
         assert!(description.contains("seed") && description.contains("clubless"));
     }
 
+    /// Given an agent looking up game_select_team
+    /// When the catalog describes the choice
+    /// Then it limits the choice to the first club and names both tools for finding another job.
+    #[test]
+    fn club_selection_help_explains_how_to_find_the_next_job() {
+        let (_, description, _) = tool_catalog()
+            .into_iter()
+            .find(|(name, _, _)| *name == "game_select_team")
+            .expect("club selection in the catalog");
+
+        assert!(description.contains("first club"));
+        assert!(description.contains("jobs_available"));
+        assert!(description.contains("jobs_apply"));
+        assert!(description.contains("match_finish"));
+    }
+
+    /// Given a manager looking up intensity, when help lists the training tool,
+    /// then it explains which reserves work harder and how to keep sessions light.
+    #[test]
+    fn the_catalog_explains_how_low_intensity_spares_the_reserves() {
+        let (_, description, _) = tool_catalog()
+            .into_iter()
+            .find(|(name, _, _)| *name == "training_set_focus_intensity")
+            .unwrap();
+        assert!(description.contains("outside the likely XI"));
+        assert!(description.contains("over 85% condition train at High"));
+        assert!(description.contains("Low keeps sessions light for everyone"));
+    }
+
     /// Given an agent looking for "recent results"
     /// When it searches the catalog, which matches a phrase of the description
     /// Then `info_fixtures` is described by it
@@ -2524,6 +2679,58 @@ mod tests {
             .iter()
             .any(|(name, description, _)| *name == "info_fixtures"
                 && description.contains("recent results")));
+    }
+
+    /// Given either tool in the catalog, when I look up the IDs, then the entry
+    /// tells me how to go from the fixture list to today's match.
+    #[test]
+    fn the_catalog_links_the_fixture_list_to_match_start() {
+        for (tool, other) in [
+            ("info_fixtures", "match_start"),
+            ("match_start", "info_fixtures"),
+        ] {
+            let (_, description, _) = tool_catalog()
+                .into_iter()
+                .find(|(name, _, _)| *name == tool)
+                .expect("catalog entry");
+            for term in [other, "competition_id", "fixture_id", "today"] {
+                assert!(
+                    description.contains(term),
+                    "{tool} lacks {term}: {description}"
+                );
+            }
+        }
+    }
+
+    /// Given the match_start schema, when I read either ID, then it points to info_fixtures.
+    #[test]
+    fn both_match_start_ids_point_to_the_fixture_list() {
+        let schema = match_start_schema();
+        for id in ["competition_id", "fixture_id"] {
+            let description = schema["properties"][id]["description"].as_str().unwrap();
+            assert!(description.contains("info_fixtures"), "{description}");
+        }
+    }
+
+    /// Given the info_match_report tool as an agent lists it and as it finds it in the help
+    /// When the agent reads which ids to send
+    /// Then each place says where in info_game_state's reply they are
+    #[test]
+    fn a_match_reports_ids_are_named_by_their_place_in_the_game_state() {
+        let (_, help, _) = tool_catalog()
+            .into_iter()
+            .find(|(name, _, _)| *name == "info_match_report")
+            .unwrap();
+        let schema = info_match_report_schema();
+        let properties = &schema["properties"];
+        for (id, place) in [
+            ("competition_id", "game.competitions[i].id"),
+            ("fixture_id", "game.competitions[i].fixtures[j].id"),
+        ] {
+            let parameter = properties[id]["description"].as_str().unwrap();
+            assert!(parameter.contains(place), "{parameter}");
+            assert!(help.contains(&format!("{id} = {place}")), "{help}");
+        }
     }
 
     /// Given each required-parameter helper
@@ -2832,7 +3039,35 @@ mod tests {
         );
     }
 
-    use std::collections::BTreeSet;
+    fn history_depth(given: serde_json::Value) -> Result<Option<u32>, CallToolResult> {
+        optional_u32_param(&args(given), "history_depth_years")
+    }
+
+    /// Given a history_depth_years of 0 and one that is absent
+    /// When each is read
+    /// Then 0 is kept apart from absent, which means the default.
+    #[test]
+    fn a_history_depth_of_zero_is_not_an_absent_one() {
+        let zero = history_depth(serde_json::json!({"history_depth_years": 0}));
+        let absent = history_depth(serde_json::json!({}));
+
+        assert_eq!(zero.ok(), Some(Some(0)));
+        assert_eq!(absent.ok(), Some(None));
+    }
+
+    /// Given a negative history_depth_years
+    /// When it is read
+    /// Then it is refused.
+    #[test]
+    fn a_negative_history_depth_is_refused() {
+        let negative = history_depth(serde_json::json!({"history_depth_years": -1}));
+        assert_eq!(
+            failure_text(negative.unwrap_err()),
+            "Parameter history_depth_years must be a non-negative integer below 2^32"
+        );
+    }
+
+    use std::collections::{BTreeMap, BTreeSet};
 
     /// Given the competition-mode decision (the raw dump is not available to a competition agent)
     /// When the docs and the registration are read
@@ -2873,6 +3108,115 @@ mod tests {
             .nth(1)
             .expect("registered tool description");
         assert!(description.contains("not available in competition mode"));
+    }
+
+    /// The tool reference of `docs/MCP_SERVER.md`.
+    fn tool_reference() -> &'static str {
+        include_str!("../../../docs/MCP_SERVER.md")
+            .split_once("\n## Tool Reference\n")
+            .expect("the docs have a tool reference")
+            .1
+            .split("\n## ")
+            .next()
+            .unwrap()
+    }
+
+    /// A category heading's name and tool count: `### Club (8 tools)` gives `("Club", 8)`. A heading
+    /// without a count is not a category.
+    fn category_heading(line: &str) -> Option<(&str, usize)> {
+        let (name, count) = line.strip_prefix("### ")?.rsplit_once(" (")?;
+        let count = count
+            .strip_suffix(" tools)")
+            .or_else(|| count.strip_suffix(" tool)"))?;
+        Some((name, count.parse().ok()?))
+    }
+
+    /// The (category, tool) pair of every row in the category tables of `reference`.
+    fn documented_tools(reference: &str) -> Vec<(&str, &str)> {
+        let mut category = None;
+        let mut tools = Vec::new();
+        for line in reference.lines() {
+            if line.starts_with("### ") {
+                category = category_heading(line).map(|(name, _)| name);
+            }
+            let row = line
+                .strip_prefix("| `")
+                .and_then(|first_cell| first_cell.split_once("` |"));
+            if let (Some(category), Some((tool, _))) = (category, row) {
+                tools.push((category, tool));
+            }
+        }
+        tools
+    }
+
+    /// Given an agent looking up game_list_saves
+    /// When the catalog and the docs describe it
+    /// Then both say the same, the in-game progress included.
+    #[test]
+    fn the_save_list_is_described_alike_in_the_catalog_and_the_docs() {
+        let (_, description, _) = tool_catalog()
+            .into_iter()
+            .find(|(name, _, _)| *name == "game_list_saves")
+            .expect("the save list in the catalog");
+
+        assert!(description.contains("in-game progress"));
+        assert!(tool_reference().contains(&format!("| `game_list_saves` | {description} |")));
+    }
+
+    /// Given the tool catalog
+    /// When the first line of the docs' tool reference is read
+    /// Then it states how many tools and how many categories the catalog has.
+    #[test]
+    fn the_docs_state_how_many_tools_and_categories_there_are() {
+        let catalog = tool_catalog();
+        let categories: BTreeSet<_> = catalog.iter().map(|(_, _, category)| category).collect();
+        let stated = format!(
+            "{} tools are available across {} categories.",
+            catalog.len(),
+            categories.len()
+        );
+
+        // At the start of a line: "197 tools" also contains "97 tools".
+        assert!(
+            tool_reference()
+                .lines()
+                .any(|line| line.starts_with(&stated)),
+            "docs/MCP_SERVER.md does not say: {stated}"
+        );
+    }
+
+    /// Given the tool catalog
+    /// When the category headings in the docs are read
+    /// Then there is one for each category, with the number of tools the catalog has in it.
+    #[test]
+    fn each_category_heading_in_the_docs_counts_its_tools() {
+        let mut in_catalog = BTreeMap::new();
+        for (_, _, category) in tool_catalog() {
+            *in_catalog.entry(category).or_insert(0_usize) += 1;
+        }
+        let mut in_docs: Vec<_> = tool_reference()
+            .lines()
+            .filter_map(category_heading)
+            .collect();
+        in_docs.sort_unstable();
+
+        assert_eq!(in_docs, in_catalog.into_iter().collect::<Vec<_>>());
+    }
+
+    /// Given the tool catalog
+    /// When the rows of the category tables in the docs are read
+    /// Then every tool has exactly one, under its own category, and no row names another tool.
+    #[test]
+    fn the_docs_list_every_tool_once_under_its_category() {
+        let mut in_catalog: Vec<_> = tool_catalog()
+            .into_iter()
+            .map(|(tool, _, category)| (category, tool))
+            .collect();
+        in_catalog.sort_unstable();
+        let mut in_docs = documented_tools(tool_reference());
+        in_docs.sort_unstable();
+
+        assert_eq!(in_docs, in_catalog);
     }
 
     /// Given exact fixture identity without an index, when parsed for match_start,

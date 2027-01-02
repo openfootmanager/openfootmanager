@@ -23,10 +23,11 @@ export function useLoanOfferFlow({
   onGameUpdate,
   transferWindowBlocksRegistration,
 }: Input) {
-  const loanDates = (contractEnd: string | null | undefined) => ({
+  const loanDates = (latestEnd: string | null | undefined) => ({
     today: loanRegistrationDate,
-    contractEnd,
+    latestEnd,
     seasonEnd: gameState.season_context.season_loan_end,
+    seasonOverByNewYear: gameState.season_context.season_over_by_new_year,
   });
   // The id, not the player: read from the game state each render, so the dialog sees the player
   // as the game now has him rather than as he was when it opened.
@@ -54,7 +55,7 @@ export function useLoanOfferFlow({
   } | null>(null);
   const openLoanOffer = (player: GamePlayerData) => {
     setLoanTargetId(player.id);
-    setLoanPeriodId(getDefaultLoanPeriodId(loanDates(player.contract_end)));
+    setLoanPeriodId(getDefaultLoanPeriodId(loanDates(player.latest_loan_end)));
     setLoanWageContributionPct(100);
     setLoanBuyOptionEnabled(false);
     setLoanBuyOptionFee("");
@@ -108,7 +109,7 @@ export function useLoanOfferFlow({
         if (response.suggested_end_date) {
           setLoanPeriodId(
             getLoanPeriodIdForEndDate(
-              loanDates(loanTarget.contract_end),
+              loanDates(loanTarget.latest_loan_end),
               response.suggested_end_date,
             ),
           );
@@ -136,7 +137,7 @@ export function useLoanOfferFlow({
     ? parseTransferFeeInput(loanBuyOptionFee)
     : null;
   const loanPeriodOptions = loanTarget
-    ? buildLoanPeriodOptions(loanDates(loanTarget.contract_end))
+    ? buildLoanPeriodOptions(loanDates(loanTarget.latest_loan_end))
     : [];
   const selectedLoanPeriodOption =
     loanPeriodOptions.find((option) => option.id === loanPeriodId && !option.disabled) ?? null;

@@ -252,7 +252,7 @@ fn conference_article(
         String::new(),
         String::new(),
         String::new(),
-        game.clock.current_date.format("%Y-%m-%d").to_string(),
+        game.clock.today().to_iso(),
         domain::news::NewsCategory::MatchReport,
     )
     .with_teams(vec![user_team_id])
@@ -271,8 +271,8 @@ fn conference_article(
 /// carrying a `MatchResult` has by definition been played, whereas the status is a workflow marker
 /// that `league_repo::parse_fixture_status` defaults to `Scheduled` for any value it does not
 /// recognise — so a status filter could hide a match that really was played. The two cannot
-/// disagree in practice anyway: every write of `result` sets the status first (`turn/post_match.rs`,
-/// `catchup.rs`), and `InProgress` is never assigned outside tests.
+/// disagree in practice anyway: every write of `result` sets the status first (`settlement.rs`),
+/// and `InProgress` is never assigned outside tests.
 ///
 /// Returns the fixture with its result.
 fn last_completed_match<'a>(

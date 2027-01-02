@@ -81,9 +81,8 @@ pub fn interval_moment(
 /// match moves the clock on a day, and the post-match tab is read after that.
 pub fn post_match_moment(game: &Game) -> Option<TeamTalkMoment> {
     let team_id = game.manager.team_id.as_deref()?;
-    let day = |date: chrono::DateTime<chrono::Utc>| date.format("%Y-%m-%d").to_string();
-    let today = day(game.clock.current_date);
-    let yesterday = day(game.clock.current_date - chrono::Duration::days(1));
+    let today = game.clock.today().to_iso();
+    let yesterday = game.clock.today().add_days(-1).to_iso();
     let fixture = game
         .competitions
         .iter()
@@ -103,10 +102,10 @@ pub fn post_match_moment(game: &Game) -> Option<TeamTalkMoment> {
     };
     // A tie level after extra time is settled by the shootout, and the post-match tab judges it so
     // too: penalties only break a level score.
-    let (home, away) = match (result.home_penalties, result.away_penalties) {
-        (Some(home), Some(away)) if result.home_goals == result.away_goals => (home, away),
-        _ => (result.home_goals, result.away_goals),
-    };
+    let (home, away) = domain::league::deciding_score(
+        (result.home_goals, result.away_goals),
+        (result.home_penalties, result.away_penalties),
+    );
     Some(TeamTalkMoment {
         key: format!("{}/PostMatch", fixture.id),
         context: team_talk_context(side, home, away),
@@ -174,11 +173,11 @@ mod tests {
 
     fn game_managing(team_id: &str, fixtures: Vec<Fixture>) -> Game {
         use crate::clock::GameClock;
-        use chrono::{TimeZone, Utc};
+        use domain::date::Day;
         use domain::league::League;
         use domain::manager::Manager;
 
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 5, 20, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 5, 20).unwrap().noon());
         let mut manager = Manager::new(
             "mgr".to_string(),
             "Test".to_string(),
@@ -243,6 +242,18 @@ mod tests {
     fn a_match_played_yesterday_still_offers_its_post_match_moment() {
         let game = game_managing("me", vec![played("f1", "2026-05-19", "me", "them", (1, 0))]);
 
+        assert_eq!(
+            post_match_moment(&game).map(|moment| moment.context),
+            Some("winning")
+        );
+    }
+
+    /// Given a clock on the last leap second of 2016, when looking back a day, then the match of 30 December
+    /// still offers its talk: the clock reads as the second before.
+    #[test]
+    fn a_leap_second_is_still_the_day_after_yesterdays_match() {
+        let mut game = game_managing("me", vec![played("f1", "2016-12-30", "me", "them", (1, 0))]);
+        game.clock = crate::clock::GameClock::new("2016-12-31T23:59:60Z".parse().unwrap());
         assert_eq!(
             post_match_moment(&game).map(|moment| moment.context),
             Some("winning")

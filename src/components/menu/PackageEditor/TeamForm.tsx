@@ -1,3 +1,4 @@
+import { choiceContrast } from "../../ui/contrast";
 import { KIT_PATTERNS, TEAM_COLOR, WIRE_MAX } from "../../../store/generated/PackageRules";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -247,7 +248,7 @@ export function TeamForm({
                   onChange={(e) =>
                     updateField("colors", { ...editingTeam.colors, primary: e.target.value })
                   }
-                  className="flex-1 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-400 transition font-mono"
+                  className="flex-1 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-primary-400 transition font-mono"
                   placeholder="#cc0000"
                 />
               </div>
@@ -281,7 +282,7 @@ export function TeamForm({
                   onChange={(e) =>
                     updateField("colors", { ...editingTeam.colors, secondary: e.target.value })
                   }
-                  className="flex-1 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-400 transition font-mono"
+                  className="flex-1 rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-primary-400 transition font-mono"
                   placeholder="#ffffff"
                 />
               </div>
@@ -298,9 +299,10 @@ export function TeamForm({
                   <button
                     key={pattern}
                     type="button"
+                    aria-pressed={isSelected}
                     onClick={() => updateField("kitPattern", pattern)}
                     title={pattern}
-                    className={`flex flex-col items-center gap-1 p-2 rounded-xl border transition-all ${
+                    className={`${choiceContrast(isSelected)} flex flex-col items-center gap-1 p-2 rounded-xl border transition-all ${
                       isSelected
                         ? "border-primary-400 dark:border-primary-500 bg-primary-50 dark:bg-primary-500/10"
                         : "border-gray-200 dark:border-navy-600 hover:border-gray-300 dark:hover:border-navy-500"
@@ -393,7 +395,7 @@ export function TeamForm({
           type="button"
           onClick={onSave}
           disabled={isBusy || !editingTeam.id}
-          className="w-full py-3 bg-gradient-to-r from-primary-500 to-primary-600 hover:from-primary-600 hover:to-primary-700 text-white rounded-xl font-heading font-bold uppercase tracking-wide transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+          className="w-full py-3 bg-primary-700 hover:bg-primary-800 text-on-brand rounded-xl font-heading font-bold uppercase tracking-wide transition-all disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
         >
           {isBusy ? (
             <Spinner decorative className="w-4 h-4 border-2 border-current" />

@@ -32,7 +32,13 @@ export default function TeamProfile({
     gameState,
   );
   const positions = usePositionTable();
-  const viewModel = buildTeamProfileViewModel(team, gameState, leagueStanding, positions);
+  const viewModel = buildTeamProfileViewModel(
+    team,
+    gameState,
+    leagueStanding,
+    positions,
+    budget?.weeklyPlayerWages ?? null,
+  );
   const { teamStatsOverview, recentMatches } = useTeamProfileStats(team.id);
   const revision = gameKnowledgeRevision(gameState, { playerClubId: team.id });
   const knowledgeOf = usePlayerKnowledge(

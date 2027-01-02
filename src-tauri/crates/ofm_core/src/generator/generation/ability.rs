@@ -29,9 +29,26 @@ const WITHIN_CLUB_TIGHTEN: f64 = 0.8;
 /// A club's standard score is capped here, so one outlier reputation cannot buy a squad of stars.
 const REPUTATION_Z_CAP: f64 = 2.5;
 /// Lifts every club's players a little, to pay for the unattached pool sitting below them, so the
-/// world's mean rating stays where it was. 1.2 with the national pool at -2 (run g1-24): 1.5 left
-/// the opening mean at 70.0 to 70.1 and the world's S above 3% on seed 2.
-const CLUB_LIFT: f64 = 1.2;
+/// world's mean rating stays where it was. It moves only the clubs a world opens with:
+/// [`CEILING_MEAN`] would move every later youth intake too.
+///
+/// For the players of 20 or under it is all the lift there is, so it is also what sets how many
+/// wonderkids a world opens with. 1.2 went with ages drawn evenly; the age table
+/// ([`super::ages`]) opens with a quarter fewer youngsters, and 1.4 keeps the wonderkids as rare
+/// among everyone as they were (0.20% over 24 worlds, against 0.23%).
+const CLUB_LIFT: f64 = 1.4;
+/// What a club's grown players (past 20) are drawn with on top of their club's bell.
+///
+/// The age table opens with more players of 21 to 25, who are still below their ceiling, and fewer
+/// over 30, who are at it, which lowers the mean and the A tier. Lifting everyone to pay for it made
+/// more wonderkids, and lifting the grown players alone would push the S tier to its limit. Their
+/// centre goes up and their spread comes in instead: the A tier is filled from the middle of the
+/// squads, the S tier stays as it was, and a star's club matters a little more than his luck, which
+/// keeps the stars at the big clubs.
+const GROWN_AT_A_CLUB: GrownBell = GrownBell {
+    lift: 0.6,
+    spread_kept: 0.9,
+};
 /// Where the unattached pool's ceilings centre, below the world's: a player no club has signed is
 /// mostly one no club wanted.
 const FREE_AGENT_SHIFT: f64 = -3.0;
@@ -239,6 +256,26 @@ pub(in crate::generator) struct Standard {
     /// to come: taken from the full bell, the drift would later widen it again and every season's
     /// intake would add stars. Zero for a bell whose `spread_kept` already pays for its shift.
     absorbed_shift_variance: f64,
+    /// What changes for a player past 20.
+    grown: GrownBell,
+}
+
+/// How the bell of a player too old to be a wonderkid differs from a youngster's of the same
+/// standard.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct GrownBell {
+    /// Rating points added to the shift.
+    lift: f64,
+    /// The fraction of the spread kept.
+    spread_kept: f64,
+}
+
+impl GrownBell {
+    /// A bell that is the same at every age.
+    const SAME: Self = Self {
+        lift: 0.0,
+        spread_kept: 1.0,
+    };
 }
 
 impl Standard {
@@ -272,7 +309,7 @@ const INTAKE_SPREAD_KEPT: f64 = 0.95;
 /// drawn from.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub(in crate::generator) struct PlayerRoll {
-    /// `None` draws the age from the slot (17 to 21 for a youth-reserved slot, 17 to 35 otherwise).
+    /// `None` draws the age from the slot ([`super::ages::roll_opening_age`]).
     pub age: Option<u32>,
     /// `None` is the single world-wide bell.
     pub standard: Option<Standard>,
@@ -311,8 +348,20 @@ impl PlayerRoll {
                         * reputations.capped_score(division.standard_reputation(reputation)),
                 spread_kept: Standard::within_club_spread(),
                 absorbed_shift_variance: BETWEEN_CLUB_SD.powi(2) * added,
+                grown: GROWN_AT_A_CLUB,
             }),
         }
+    }
+
+    /// Later in a career a club has several grown keepers to choose from. Three points
+    /// on the club's bell gave the opening starter a similar advantage in the twenty-season
+    /// scoring trials for #1739.
+    pub(super) fn for_first_keeper(mut self, age: u32) -> Self {
+        self.age = Some(age);
+        if let Some(standard) = &mut self.standard {
+            standard.shift += 3.0;
+        }
+        self
     }
 
     /// A youngster joining the academy of a club of `reputation`, of `age` (or the slot's age),
@@ -339,6 +388,7 @@ impl PlayerRoll {
                     + shift_spread * (scale.capped_score(reputation) - scale.capped_mean),
                 spread_kept: INTAKE_SPREAD_KEPT,
                 absorbed_shift_variance: shift_spread.powi(2) * scale.capped_variance,
+                grown: GrownBell::SAME,
             }),
         }
     }
@@ -352,6 +402,7 @@ impl PlayerRoll {
                 shift: NATIONAL_POOL_SHIFT,
                 spread_kept: NATIONAL_POOL_SPREAD_KEPT,
                 absorbed_shift_variance: 0.0,
+                grown: GrownBell::SAME,
             }),
         }
     }
@@ -364,6 +415,7 @@ impl PlayerRoll {
                 shift: FREE_AGENT_SHIFT,
                 spread_kept: Standard::within_club_spread(),
                 absorbed_shift_variance: 0.0,
+                grown: GrownBell::SAME,
             }),
         }
     }
@@ -379,6 +431,7 @@ impl PlayerRoll {
                 shift: INTAKE_CEILING_OFFSET,
                 spread_kept: INTAKE_SPREAD_KEPT,
                 absorbed_shift_variance: 0.0,
+                grown: GrownBell::SAME,
             }),
         }
     }
@@ -484,18 +537,26 @@ pub(super) fn shaped_ceiling(
         shift,
         spread_kept,
         absorbed_shift_variance,
+        grown,
     } = standard.unwrap_or(Standard {
         shift: 0.0,
         spread_kept: 1.0,
         absorbed_shift_variance: 0.0,
+        grown: GrownBell::SAME,
     });
+    let young = age <= WONDERKID_MAX_AGE;
+    let (shift, spread_kept) = if young {
+        (shift, spread_kept)
+    } else {
+        (shift + grown.lift, spread_kept * grown.spread_kept)
+    };
     let spread_kept = spread_kept
         * spread_left_after(
             absorbed_shift_variance,
             narrowing * CEILING_SD * spread_kept,
         );
     // A player young enough to be a wonderkid keeps only part of his standard's shift and spread.
-    let (shift, spread_kept) = if age <= WONDERKID_MAX_AGE {
+    let (shift, spread_kept) = if young {
         (shift * YOUNG_SHIFT_KEPT, spread_kept * YOUNG_SPREAD_KEPT)
     } else {
         (shift, spread_kept)
@@ -524,6 +585,21 @@ mod tests {
     use super::*;
     use crate::player_rating::ovr_from_attributes;
     use domain::player::Player;
+
+    /// Given a club's usual ceiling distribution, When its first goalkeeper is drawn,
+    /// Then the centre rises three points and the spread stays the same.
+    #[test]
+    fn the_first_keeper_gets_three_points_on_his_clubs_bell() {
+        let scale = ReputationScale::new(500.0, 150.0);
+        for reputation in [300, 700] {
+            let club = PlayerRoll::for_club(reputation, &ClubStandards::undivided(&scale));
+            let mut expected = club.standard.unwrap();
+            expected.shift += 3.0;
+            let keeper = club.for_first_keeper(28);
+            assert_eq!(keeper.age, Some(28));
+            assert_eq!(keeper.standard, Some(expected));
+        }
+    }
 
     /// A fixed-seed league's worth of generated players, 23 slots a club, with the age each was
     /// generated at (the opening year less the year of birth, which is what the generator sets
@@ -1010,7 +1086,8 @@ mod tests {
     /// Given a nation far more spread than the world it is in,
     /// When its divisions are stretched,
     /// Then its squads give back no more than one world's variance between clubs, and keep most of
-    ///      their own spread: they are never flattened into eleven equal players.
+    ///      their own spread, the closer-drawn grown players too: they are never flattened into
+    ///      eleven equal players.
     #[test]
     fn a_lopsided_world_never_flattens_a_squad() {
         let scale = ReputationScale::new(500.0, 20.0);
@@ -1020,7 +1097,7 @@ mod tests {
         assert!((two[0].absorbed_shift_variance - BETWEEN_CLUB_SD.powi(2)).abs() < 1e-9);
         let left = spread_left_after(
             two[0].absorbed_shift_variance,
-            CEILING_SD * two[0].spread_kept,
+            CEILING_SD * two[0].spread_kept * two[0].grown.spread_kept,
         );
         assert!(left > 0.7, "a squad keeps {left:.2} of its spread");
     }
@@ -1206,6 +1283,52 @@ mod tests {
             "{:.2}% of top-ups reach the S tier",
             stars * 100.0
         );
+    }
+
+    /// Given the same club's slots rolled for players of 20 and of 28,
+    /// When their ceilings are compared,
+    /// Then the grown players' centre is higher by their lift and their spread is tighter than the
+    ///      youngsters', whose own bell is already narrowed for the drift still to come.
+    #[test]
+    fn a_clubs_grown_players_are_drawn_higher_and_closer_together_than_its_youngsters() {
+        let scale = ReputationScale::new(500.0, 150.0);
+        let rolled_at = |age| {
+            let roll = PlayerRoll {
+                age: Some(age),
+                ..PlayerRoll::for_club(500, &ClubStandards::undivided(&scale))
+            };
+            mean_and_sd(&ceilings_rolled_with(roll, 80_000, 53))
+        };
+
+        let ((young_mean, young_sd), (grown_mean, grown_sd)) = (rolled_at(20), rolled_at(28));
+
+        assert!(
+            ((grown_mean - young_mean) - GROWN_AT_A_CLUB.lift).abs() < 0.2,
+            "centres {young_mean:.2} and {grown_mean:.2}"
+        );
+        assert!(
+            grown_sd / young_sd < 0.96,
+            "spreads {young_sd:.2} and {grown_sd:.2}"
+        );
+    }
+
+    /// Given the bells of the players who are not in an opening squad,
+    /// When they are read,
+    /// Then none treats a grown player apart: the lift pays for the opening's ages, and a youth
+    ///      intake that had it would raise the world every season.
+    #[test]
+    fn only_an_opening_squad_treats_its_grown_players_apart() {
+        let scale = ReputationScale::new(500.0, 150.0);
+        for roll in [
+            PlayerRoll::for_academy(640, None, &scale),
+            PlayerRoll::for_national_pool(),
+            PlayerRoll::for_unattached(),
+        ] {
+            assert_eq!(
+                roll.standard.map(|standard| standard.grown),
+                Some(GrownBell::SAME)
+            );
+        }
     }
 
     /// Given the same slots rolled once on the opening's bell and once as youth intake recruits,

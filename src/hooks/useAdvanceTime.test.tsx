@@ -28,6 +28,7 @@ function HookHarness(props: {
   const [, setGameState] = useState<GameStateData | null>(null);
   const {
     blockerModal,
+    digestEntries,
     digestStopReason,
     handleConfirmMatch,
     handleContinue,
@@ -56,6 +57,7 @@ function HookHarness(props: {
       </button>
       <div data-testid="show-match-confirm">{String(showMatchConfirm)}</div>
       <div data-testid="blocker-count">{blockerModal?.blockers.length ?? 0}</div>
+      <output aria-label="Digest days">{digestEntries.length}</output>
       <div data-testid="digest-stop">{digestStopReason?.kind ?? "none"}</div>
     </div>
   );
@@ -121,13 +123,43 @@ describe("useAdvanceTime", (): void => {
     });
   });
 
+  // Given a match day whose live match is forfeited, because a side has nobody to field (#806)
+  // When the manager confirms the match
+  // Then the dashboard shows what the day brought, and no match screen opens
+  it("shows the day's digest when the confirmed match was forfeited", async (): Promise<void> => {
+    mockedInvoke.mockResolvedValueOnce({
+      action: "advanced",
+      game: {
+        clock: { current_date: "2026-07-02T00:00:00Z", start_date: "2026-07-01T00:00:00Z" },
+        manager: { team_id: "team-1" },
+        teams: [],
+        players: [],
+        news: [],
+        messages: [],
+        league: null,
+      } as unknown as GameStateData,
+      results: [],
+    });
+
+    render(<HookHarness hasMatchToday defaultMatchMode="live" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm Match" }));
+
+    await waitFor((): void => {
+      expect(screen.getByRole("status", { name: "Digest days" })).toHaveTextContent("1");
+    });
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
   it("checks blocking actions before a normal continue and stops when blockers exist", async (): Promise<void> => {
     mockedInvoke.mockResolvedValueOnce([
       {
-        id: "urgent_messages",
-        severity: "info",
-        tab: "Inbox",
-        text: "1 urgent unread message(s)",
+        id: "injured_xi",
+        severity: "warn",
+        tab: "Squad",
+        text_key: "notifications.blockers.injuredXi",
+        text_params: { count: "1", players: "Barbosa" },
       },
     ]);
 
@@ -155,6 +187,7 @@ describe("useAdvanceTime", (): void => {
     mockedInvoke.mockResolvedValueOnce([]).mockResolvedValueOnce({
       action: "advanced",
       game: advancedGame,
+      results: [],
     });
 
     render(<HookHarness hasMatchToday={false} defaultMatchMode="live" />);
@@ -175,10 +208,11 @@ describe("useAdvanceTime", (): void => {
   it("checks blocking actions before skipping to match day and stops when blockers exist", async (): Promise<void> => {
     mockedInvoke.mockResolvedValueOnce([
       {
-        id: "contract_expiry",
-        severity: "warning",
+        id: "contract_wage_risk",
+        severity: "warn",
         tab: "Finances",
-        text: "A contract decision is still pending",
+        text_key: "notifications.blockers.contractWageRisk",
+        text_params: { amount: "€1M" },
       },
     ]);
 
@@ -203,7 +237,9 @@ describe("useAdvanceTime", (): void => {
       if (command === "skip_to_match_day") {
         return {
           action: "arrived",
+          date: "2026-07-05",
           days_skipped: 3,
+          reached_match_day: true,
           results: [],
           game: { clock: { current_date: "2026-07-05T00:00:00Z" } },
         };
@@ -232,6 +268,7 @@ describe("useAdvanceTime", (): void => {
     mockedInvoke.mockResolvedValueOnce([]).mockResolvedValueOnce({
       action: "advanced",
       game: { clock: { current_date: "2026-07-06", start_date: "2026-07-01" } },
+      results: [],
       auto_save_error: "be.error.autoSave.failed",
     });
 
@@ -260,7 +297,9 @@ describe("useAdvanceTime", (): void => {
       if (command === "skip_to_match_day") {
         return {
           action: "arrived",
+          date: "2026-07-07",
           days_skipped: 6,
+          reached_match_day: true,
           results: [],
           game: { clock: { current_date: "2026-07-07T00:00:00Z" } },
           auto_save_error: "be.error.autoSave.failed",

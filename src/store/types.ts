@@ -3,6 +3,8 @@ import type { TrainingGroup } from "./generated/TrainingGroup";
 import type { TrainingIntensity } from "./generated/TrainingIntensity";
 import type { TrainingSchedule } from "./generated/TrainingSchedule";
 import type { ContractRenewalStateData, PlayerMovementEntry } from "./contractTypes";
+import type { EditionStatus } from "./generated/EditionStatus";
+import type { KnockoutStage } from "./generated/KnockoutStage";
 import type { TableZones } from "./generated/TableZones";
 
 export type {
@@ -293,6 +295,8 @@ export interface PlayerData {
   match_name: string;
   full_name: string;
   date_of_birth: string;
+  /** Whole years on the game's date; null when the date of birth cannot be read. */
+  age?: number | null;
   nationality: string;
   football_nation?: string;
   media?: PlayerMediaData;
@@ -335,8 +339,12 @@ export interface PlayerData {
    */
   contract_start?: string | null;
   contract_end: string | null;
+  /** The last day a loan of him may end; only the game state carries it. */
+  latest_loan_end?: string | null;
   wage: number;
   market_value: number;
+  /** The top of the range when the club does not know him; absent or null when exact. */
+  market_value_to?: number | null;
   stats: PlayerSeasonStats;
   /** This season's league matches alone; the division's awards rank by it. */
   league_stats_by_competition?: Record<string, PlayerSeasonStats>;
@@ -349,6 +357,8 @@ export interface PlayerData {
   active_loan?: ActiveLoanData | null;
   traits: string[];
   morale_core?: PlayerMoraleCoreData;
+  /** Whether he refuses to talk about a new contract today; only the game state carries it. */
+  renewal_talks_blocked?: boolean;
   /** Position-weighted overall rating (1–99). Computed by the backend from the player's natural position. */
   ovr?: number;
   /** Player's potential ceiling (1–99). Set at generation; higher than ovr for young players. */
@@ -431,6 +441,8 @@ export interface StaffData {
   /** The name to show: the known-as name, or the full name. The backend chooses; never rebuild it. */
   display_name: string;
   date_of_birth: string;
+  /** Whole years on the game's date; null when the date of birth cannot be read. */
+  age?: number | null;
   nationality: string;
   football_nation?: string;
   birth_country?: string | null;
@@ -520,6 +532,8 @@ export interface MessageContext {
   youth_search_region?: string | null;
   youth_search_objective?: string | null;
   youth_prospects?: PlayerData[];
+  /** Each prospect's age on the game's date, by id; none for one whose date cannot be read. */
+  youth_prospect_ages?: Record<string, number> | null;
   match_result: null | {
     home_team_id: string;
     home_team_name?: string;
@@ -703,6 +717,10 @@ export interface CompetitionCalendarData {
 export interface LeagueData {
   /** One-based finishing places on a projected competition. Absent on the legacy mirror. */
   zones?: TableZones;
+  /** Every region that has to be followed for this one to be. Absent on the legacy mirror. */
+  needed_region_ids?: string[];
+  /** Where its current edition stands. Absent on the legacy mirror. */
+  edition_status?: EditionStatus;
   season_start_month?: number;
   season_start_day?: number;
   /** Where finishing places lead (a continental cup, promotion); read by the backend only. */
@@ -749,7 +767,9 @@ export interface LeagueData {
   }[];
   knockout_rounds?: {
     id: string;
+    /** The English name it is stored under: shown only when the round has no stage. */
     name: string;
+    stage: KnockoutStage | null;
     fixture_ids: string[];
     bye_team_ids?: string[];
     completed: boolean;
@@ -794,6 +814,8 @@ export interface TransferWindowContextData {
   closes_on: string | null;
   days_until_opens: number | null;
   days_remaining: number | null;
+  /** The day a deal agreed today is registered; null when none can be. */
+  deals_register_on?: string | null;
 }
 
 export interface SeasonContextData {
@@ -802,6 +824,8 @@ export interface SeasonContextData {
   season_end: string | null;
   /** The end date of a loan that runs to the end of the season. */
   season_loan_end?: string | null;
+  /** Whether that season is over by the new year, as where they play from spring to autumn. */
+  season_over_by_new_year: boolean;
   days_until_season_start: number | null;
   transfer_window: TransferWindowContextData;
   /** Whether the rollover to next season is available now. Decided by the
@@ -831,6 +855,8 @@ export interface NewsArticle {
   body_key?: string;
   source_key?: string;
   i18n_params?: Record<string, string>;
+  /** The season whose awards it presents; null for any other article. */
+  awards_season?: number | null;
 }
 
 export interface SeasonAwardEntryData {
@@ -847,7 +873,7 @@ export interface SeasonManagerAwardEntryData {
   team_id: string;
   team_name: string;
   value: number;
-  win_rate: number;
+  win_rate: number | null;
 }
 
 export interface SeasonAwardsData {
@@ -939,9 +965,10 @@ export interface GameStateData {
     rivalries?: unknown[];
     season_awards?: unknown[];
     departed_contenders?: unknown[];
+    first_played_season?: number | null;
   };
-  active_region_ids?: string[];
-  active_competition_ids?: string[];
+  followed_region_ids?: string[];
+  followed_competition_ids?: string[];
   league: LeagueData | null;
   scouting_assignments: ScoutingAssignment[];
   youth_scouting_assignments?: YouthScoutingAssignment[];

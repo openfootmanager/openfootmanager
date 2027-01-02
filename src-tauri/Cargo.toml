@@ -70,7 +70,6 @@ ofm_core = { path = "crates/ofm_core" }
 mcp-results = { path = "crates/mcp-results" }
 engine = { path = "crates/engine" }
 db = { path = "crates/db" }
-chrono = "0.4.44"
 rand = "0.10"
 semver = "1"
 base64 = "0.22"
@@ -119,7 +118,7 @@ webkit2gtk = { version = "2.0", features = ["v2_20"] }
 # same call, to leave the plugin out where that would panic. Already in the lock (the plugin and
 # tauri-plugin-opener use it), at the version the plugin resolves; its features (the runtime) come
 # from the plugin, hence none here.
-zbus = { version = "=5.19.2", default-features = false }
+zbus = { version = "=5.19.3", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 gtk = "0.18"
@@ -193,5 +192,5 @@ optional = true
 
 [dependencies.tokio]
 version = "1"
-features = ["net", "rt-multi-thread", "macros", "signal"]
+features = ["net", "rt-multi-thread", "macros", "signal", "time"]
 optional = true

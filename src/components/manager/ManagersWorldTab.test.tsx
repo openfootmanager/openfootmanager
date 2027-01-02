@@ -170,6 +170,27 @@ function setListView(view: "table" | "cards") {
 describe("ManagersWorldTab", () => {
   beforeEach(() => setListView("cards"));
 
+  /** Given a new manager, when the directory opens, then the win rate is a dash. */
+  it("shows a dash on a manager card before the first match", () => {
+    const state = createGameState();
+    state.managers = [
+      createManager({
+        career_stats: {
+          matches_managed: 0,
+          wins: 0,
+          draws: 0,
+          losses: 0,
+          trophies: 0,
+          best_finish: null,
+        },
+      }),
+    ];
+
+    render(<ManagersWorldTab gameState={state} />);
+
+    expect(screen.getByRole("group", { name: "Win rate" })).toHaveTextContent("\u2014");
+  });
+
   it("renders employed managers, unemployed managers, and explicit vacancies", () => {
     render(<ManagersWorldTab gameState={createGameState()} />);
 

@@ -44,10 +44,6 @@ function speak(currency: "EUR" | "GBP"): void {
 
 afterEach(() => speak("EUR"));
 
-const TODAY = "2026-08-01T00:00:00Z";
-
-const gameState = { clock: { current_date: TODAY } } as GameStateData;
-
 function aPlayer(patch: Partial<GamePlayerData> = {}): GamePlayerData {
   return { id: "p1", wage: 12_000, ...patch } as GamePlayerData;
 }
@@ -108,7 +104,6 @@ function setup(
   const hook = renderHook(() =>
     useContractRenewalFlow({
       player: options.player ?? aPlayer(),
-      gameState,
       hasAssistantManager: options.hasAssistantManager ?? true,
       onGameUpdate,
     }),
@@ -258,17 +253,12 @@ describe("useContractRenewalFlow: opening", () => {
   });
 
   /**
-   * Given a player the manager is blocked from renewing until after today
+   * Given a player the backend says refuses to talk
    * When the modal is opened
    * Then the talks are already over: terminal, said as blocked, submitting off
    */
-  it("opens already blocked while the manager's block is active", () => {
-    const player = aPlayer({
-      morale_core: {
-        renewal_state: { status: "Blocked", manager_blocked_until: "2026-09-01" },
-      },
-    } as unknown as Partial<GamePlayerData>);
-    const { result } = setup({ player });
+  it("opens already blocked when the backend says the talks are blocked", () => {
+    const { result } = setup({ player: aPlayer({ renewal_talks_blocked: true }) });
 
     open(result);
 
@@ -277,56 +267,23 @@ describe("useContractRenewalFlow: opening", () => {
     expect(result.current.renewalSubmitDisabled).toBe(true);
   });
 
-  const blockedUntil = (until?: string) =>
-    aPlayer({
-      morale_core: {
-        renewal_state: { status: "Blocked", manager_blocked_until: until },
-      },
-    } as unknown as Partial<GamePlayerData>);
-
   /**
-   * Given a block that ended before today
+   * Given a renewal state that still reads Blocked, and a backend that says talks are open
    * When the modal is opened
-   * Then the talks are open: the block is over
+   * Then the talks are open: the screen does not judge the block itself
    */
-  it("opens for talks when the manager's block ended before today", () => {
-    const { result } = setup({ player: blockedUntil("2026-07-01") });
-
-    open(result);
-
-    expect(result.current.renewalIsTerminal).toBe(false);
-  });
-
-  /**
-   * Given a block with no end date
-   * When the modal is opened
-   * Then the talks are over: an undated block is still active
-   */
-  it("opens blocked when the manager's block has no end date", () => {
-    const { result } = setup({ player: blockedUntil(undefined) });
-
-    open(result);
-
-    expect(result.current.renewalIsTerminal).toBe(true);
-  });
-
-  /**
-   * Given a block that ends today (the clock reads 1 August with a time of day)
-   * When the modal is opened
-   * Then it is still blocked: the block holds through the day it names
-   */
-  it("keeps the talks blocked through the day the block ends", () => {
+  it("opens for talks when the backend says they are not blocked", () => {
     const player = aPlayer({
+      renewal_talks_blocked: false,
       morale_core: {
-        renewal_state: { status: "Blocked", manager_blocked_until: "2026-08-01" },
+        renewal_state: { status: "Blocked", manager_blocked_until: "2099-01-01" },
       },
     } as unknown as Partial<GamePlayerData>);
     const { result } = setup({ player });
 
     open(result);
 
-    expect(result.current.renewalIsTerminal).toBe(true);
-    expect(result.current.renewalStatusMessage).toBe("playerProfile.renewalBlocked");
+    expect(result.current.renewalIsTerminal).toBe(false);
   });
 
   async function submitOffer(result: { current: ReturnType<typeof useContractRenewalFlow> }) {

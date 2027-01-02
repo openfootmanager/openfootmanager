@@ -65,11 +65,66 @@ describe("regionsFromCompetitions", () => {
   });
 
   /**
-   * Given a club whose country no competition declares a region for
-   * When the fallback regions are built
+   * Given a Welsh club in the English league, in a world where no competition declares Wales
+   * When the regions are built
+   * Then England is the only country listed: the club is chosen with its league, and no region is
+   *      guessed for its own country.
+   */
+  it("lists a club under its league's country when that is not its own", () => {
+    const gameState = {
+      teams: [
+        createTeam({ id: "london", country: "ENG" }),
+        createTeam({ id: "cardiff", country: "WAL" }),
+      ],
+    } as unknown as GameStateData;
+    const competitions = [
+      league({
+        kind: "League",
+        scope: "Domestic",
+        country_id: "ENG",
+        region_id: "europe",
+        participant_ids: ["london", "cardiff"],
+      }),
+    ];
+
+    const regions = regionsFromCompetitions(t, gameState, competitions);
+
+    expect(regions.map((region) => [region.id, region.country_codes])).toEqual([
+      ["europe", ["ENG"]],
+    ]);
+  });
+
+  /**
+   * Given a club in a league that declares a region and no country
+   * When the regions are built
+   * Then the club's own country is listed in the league's region, so the club can be chosen.
+   */
+  it("lists a club of a league with no country under its own, in the league's region", () => {
+    const gameState = {
+      teams: [createTeam({ id: "reykjavik", country: "IS" })],
+    } as unknown as GameStateData;
+    const competitions = [
+      league({
+        kind: "League",
+        scope: "Domestic",
+        region_id: "nordic",
+        participant_ids: ["reykjavik"],
+      }),
+    ];
+
+    const regions = regionsFromCompetitions(t, gameState, competitions);
+
+    expect(regions.map((region) => [region.id, region.country_codes])).toEqual([
+      ["nordic", ["IS"]],
+    ]);
+  });
+
+  /**
+   * Given a club in no league, from a country no competition declares a region for
+   * When the regions are built
    * Then the club lands in no region, instead of being filed under Europe by a guess.
    */
-  it("files a country no competition declares under no region", () => {
+  it("files a club in no league, of a country no competition declares, under no region", () => {
     const gameState = {
       teams: [createTeam({ id: "t1", country: "ES" }), createTeam({ id: "t2", country: "NG" })],
     } as unknown as GameStateData;

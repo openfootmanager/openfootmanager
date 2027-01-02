@@ -10,10 +10,10 @@ import type { NewsArticle } from "./NewsArticle";
 import type { PackageLock } from "./PackageLock";
 import type { ReaderCompetition } from "./ReaderCompetition";
 import type { ReaderPlayer } from "./ReaderPlayer";
+import type { ReaderStaff } from "./ReaderStaff";
 import type { ScoutedPlayer } from "./ScoutedPlayer";
 import type { ScoutingAssignment } from "./ScoutingAssignment";
 import type { SeasonContext } from "./SeasonContext";
-import type { Staff } from "./Staff";
 import type { Team } from "./Team";
 import type { WorldHistoryArchive } from "./WorldHistoryArchive";
 import type { YouthScoutingAssignment } from "./YouthScoutingAssignment";
@@ -23,11 +23,11 @@ export type Game = { clock: GameClock, manager: Manager, manager_id: string, man
 /**
  * Serialized without potential: the game's JSON only ever goes to a reader (`crate::wire`).
  */
-players: Array<ReaderPlayer>, staff: Array<Staff>, 
+players: Array<ReaderPlayer>, staff: Array<ReaderStaff>, 
 /**
  * Serialized with a youth report's prospects' potential left out, as `players` is.
  */
-messages: Array<InboxMessage>, news: Array<NewsArticle>, competitions: Array<ReaderCompetition>, national_teams: Array<NationalTeam>, active_region_ids: Array<string>, active_competition_ids: Array<string>, 
+messages: Array<InboxMessage>, news: Array<NewsArticle>, competitions: Array<ReaderCompetition>, national_teams: Array<NationalTeam>, followed_region_ids: Array<string>, followed_competition_ids: Array<string>, 
 /**
  * DEPRECATED (legacy, back-compat only). Superseded by `competitions`, which
  * is the single source of truth. Retained for two reasons: loading saves
@@ -58,10 +58,11 @@ legacy_tactics_imported: boolean,
  */
 gate_settled_from: string | null, 
 /**
- * The day the last season ended (ISO date): every player aged then, and the season's growth
- * applied. A scout's report taken before it no longer describes the player. `None` until this
- * career's first season end; a save from before the field takes it from its last league season
- * on load (`end_of_season::backfill_last_season_rollover`). Persistence is
+ * The day the world's yearly work last ran (ISO date): every player aged then, and the year's
+ * growth applied. It is not always the last season end, which is
+ * `end_of_season::last_rollover_on`. A scout's report taken before it no longer describes the
+ * player. `None` until this career's first run; a save from before the field takes it from its
+ * last league season on load (`end_of_season::backfill_last_season_rollover`). Persistence is
  * `game_meta.last_season_rollover_on`.
  */
 last_season_rollover_on: string | null, 

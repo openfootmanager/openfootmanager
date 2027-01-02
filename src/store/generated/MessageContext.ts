@@ -7,6 +7,11 @@ import type { ScoutReportData } from "./ScoutReportData";
 
 export type MessageContext = { team_id: string | null, team_name?: string | null, player_id: string | null, fixture_id: string | null, match_result: ContextMatchResult | null, youth_target_position: string | null, youth_search_region?: string | null, youth_search_objective?: string | null, youth_prospects?: Array<Player> | null, 
 /**
+ * Each prospect's age today by his id, without those whose date of birth cannot be read. Only
+ * a reader's copy has it (`ofm_core::wire`): the game and the save hold the date alone.
+ */
+youth_prospect_ages?: { [key in string]: number } | null, 
+/**
  * The reporting scout's opinion of each prospect's potential, written with the report. None
  * for a report written before reports carried one: its prospects show no opinion.
  */

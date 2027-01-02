@@ -8,13 +8,10 @@ pub struct NewsFeedQuery {}
 
 #[derive(Debug, Serialize)]
 pub struct NewsFeed {
+    #[serde(serialize_with = "crate::wire::news_for_reader")]
     pub articles: Vec<NewsArticle>,
     /// Team names keyed by ID — only includes teams referenced in articles.
     pub team_names: BTreeMap<String, String>,
-    /// Name of the manager's primary competition, used by AwardsCeremonyScreen.
-    pub league_name: Option<String>,
-    #[serde(default)]
-    pub competition_id: Option<String>,
 }
 
 /// The `YYYY-MM-DD` day an article is dated on. Article dates come in two
@@ -35,7 +32,7 @@ pub fn article_is_visible(date: &str, today: &str) -> bool {
 
 pub fn query_news_feed(game: &Game, _query: &NewsFeedQuery) -> NewsFeed {
     // Only surface news that has already happened.
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let articles: Vec<NewsArticle> = game
         .news
         .iter()
@@ -62,17 +59,9 @@ pub fn query_news_feed(game: &Game, _query: &NewsFeedQuery) -> NewsFeed {
         .map(|t| (t.id.clone(), t.name.clone()))
         .collect();
 
-    let league = game.manager.team_id.as_deref().and_then(|team_id| {
-        game.competitions
-            .iter()
-            .find(|c| c.participant_ids.iter().any(|id| id == team_id))
-    });
-
     NewsFeed {
         articles,
         team_names,
-        league_name: league.map(|c| c.name.clone()),
-        competition_id: league.map(|c| c.id.clone()),
     }
 }
 
@@ -83,8 +72,9 @@ mod tests {
     use domain::news::NewsCategory;
 
     fn game_on(date: &str) -> Game {
-        let start: chrono::DateTime<chrono::Utc> =
-            format!("{date}T00:00:00Z").parse().expect("valid date");
+        let start = domain::date::Day::parse_lenient(date)
+            .expect("valid date")
+            .midnight();
         let clock = crate::clock::GameClock::new(start);
         let manager = Manager::new(
             "mgr".to_string(),

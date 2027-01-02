@@ -1,26 +1,24 @@
+import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDate } from "../../lib/helpers";
+import type { SaveEntryView } from "../../store/generated/SaveEntryView";
 import { saveDisplayName } from "../../utils/backendI18n";
-import { AlertTriangle, Play, Clock, Trash2, X } from "lucide-react";
+import { AlertTriangle, CalendarDays, Play, Clock, Trash2, X } from "lucide-react";
 import { Spinner } from "../ui";
-
-interface SaveEntry {
-  id: string;
-  name: string;
-  manager_name: string;
-  team_name: string;
-  db_filename: string;
-  checksum: string;
-  created_at: string;
-  last_played_at: string;
-}
+import MissedDaysBar, { type ShowMissedDays } from "../MissedDaysBar";
+import { SaveFileNotices } from "./SaveFileNotices";
+import { KeptCopiesNotice } from "./KeptCopiesNotice";
+import { useKeptCopies } from "./useKeptCopies";
 
 interface SavesListProps {
-  saves: SaveEntry[];
+  saves: SaveEntryView[];
   /** Save files the listing could not read just now, named rather than left out (#1640). */
   unreadFiles?: string[];
+  uncomparedFiles?: string[];
   isLoading: boolean;
   loadingSaveId?: string | null;
+  /** Told how far the missed matches of the save being loaded have got; its row shows it. */
+  showMissedDays?: Ref<ShowMissedDays>;
   confirmDeleteId: string | null;
   onLoad: (saveId: string) => void;
   onDelete: (saveId: string) => void;
@@ -28,11 +26,17 @@ interface SavesListProps {
   onClose: () => void;
 }
 
+/** Only while a row can be clicked: in the dark theme it is also the colour of a progress bar's track. */
+const ROW_HOVER =
+  "hover:bg-primary-50 dark:hover:bg-navy-600 hover:border-primary-400 dark:hover:border-primary-500";
+
 export default function SavesList({
   saves,
   unreadFiles = [],
+  uncomparedFiles = [],
   isLoading,
   loadingSaveId,
+  showMissedDays,
   confirmDeleteId,
   onLoad,
   onDelete,
@@ -40,6 +44,7 @@ export default function SavesList({
   onClose,
 }: SavesListProps) {
   const { t, i18n } = useTranslation();
+  const hasNotices = unreadFiles.length > 0 || uncomparedFiles.length > 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -50,7 +55,7 @@ export default function SavesList({
         <button
           type="button"
           onClick={onClose}
-          className="text-gray-400 hover:text-gray-700 dark:hover:text-white transition-colors p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-navy-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+          className="text-gray-400 hover:text-gray-700 dark:hover:text-white transition-colors p-1 rounded-lg hover:bg-gray-100 dark:hover:bg-navy-600 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
           aria-label={t("common.close")}
         >
           <X className="w-5 h-5" aria-hidden="true" />
@@ -64,12 +69,12 @@ export default function SavesList({
         <div role="status" className="sr-only">
           {loadingSaveId ? t("common.loading") : ""}
         </div>
-        {!isLoading && unreadFiles.length > 0 && (
+        {!isLoading && hasNotices && (
           <div className="flex items-start gap-3 rounded-lg border border-line bg-warning-tint px-4 py-3">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden="true" />
-            <p className="min-w-0 text-body text-warning wrap-anywhere">
-              {t("menu.unreadSaves", { files: unreadFiles.join(", ") })}
-            </p>
+            <div className="min-w-0 space-y-2 text-body text-warning">
+              <SaveFileNotices unread={unreadFiles} uncompared={uncomparedFiles} />
+            </div>
           </div>
         )}
         {isLoading ? (
@@ -79,7 +84,7 @@ export default function SavesList({
               {t("menu.loadingSaves")}
             </span>
           </div>
-        ) : saves.length === 0 && unreadFiles.length === 0 ? (
+        ) : saves.length === 0 && !hasNotices ? (
           <div className="text-gray-500 dark:text-gray-400 text-center py-8">
             {t("menu.noSaves")}
           </div>
@@ -87,42 +92,15 @@ export default function SavesList({
           saves.map((save) => (
             <div
               key={save.id}
-              className="group relative flex flex-col gap-2 w-full p-4 bg-white dark:bg-navy-700 hover:bg-primary-50 dark:hover:bg-navy-600 text-left rounded-xl transition-all duration-200 border border-gray-200 dark:border-navy-600 hover:border-primary-400 dark:hover:border-primary-500 shadow-sm"
+              className={`group relative flex flex-col gap-2 w-full p-4 bg-white dark:bg-navy-700 text-left rounded-xl transition-all duration-200 border border-gray-200 dark:border-navy-600 shadow-sm ${loadingSaveId ? "" : ROW_HOVER}`}
             >
               {confirmDeleteId === save.id ? (
-                <div className="flex flex-col gap-2">
-                  {/* The string carries its own <strong> markup, so it has to
-                      go through the HTML parser — but the save name is player
-                      text and must not. `escapeValue` is globally false
-                      (src/i18n/index.ts), so it is re-enabled for this one
-                      interpolation. */}
-                  <p
-                    className="text-sm text-gray-700 dark:text-gray-300"
-                    dangerouslySetInnerHTML={{
-                      __html: t("menu.deleteConfirm", {
-                        name: saveDisplayName(save.name),
-                        interpolation: { escapeValue: true },
-                      }),
-                    }}
-                  />
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => onDelete(save.id)}
-                      disabled={Boolean(loadingSaveId)}
-                      className="flex-1 py-2 bg-red-500 enabled:hover:bg-red-600 disabled:opacity-50 text-white text-sm font-heading font-bold uppercase tracking-wider rounded-lg transition-colors"
-                    >
-                      {t("menu.delete")}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onConfirmDelete(null)}
-                      className="flex-1 py-2 bg-gray-200 dark:bg-navy-600 hover:bg-gray-300 dark:hover:bg-navy-500 text-gray-700 dark:text-gray-300 text-sm font-heading font-bold uppercase tracking-wider rounded-lg transition-colors"
-                    >
-                      {t("menu.cancel")}
-                    </button>
-                  </div>
-                </div>
+                <DeleteQuestion
+                  save={save}
+                  isBusy={Boolean(loadingSaveId)}
+                  onDelete={() => onDelete(save.id)}
+                  onCancel={() => onConfirmDelete(null)}
+                />
               ) : (
                 <div className="flex items-center gap-3 w-full">
                   <button
@@ -157,6 +135,14 @@ export default function SavesList({
                         <span>{formatDate(save.last_played_at, i18n.language)}</span>
                       </div>
                     </div>
+                    {save.game_date && save.days_elapsed !== null ? (
+                      <div className="flex items-center gap-1 w-full text-body text-fg-muted">
+                        <CalendarDays className="w-3 h-3" aria-hidden="true" />
+                        <span>{formatDate(save.game_date, i18n.language)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{t("menu.saveProgress", { days: save.days_elapsed })}</span>
+                      </div>
+                    ) : null}
                   </button>
                   <button
                     type="button"
@@ -172,9 +158,62 @@ export default function SavesList({
                   </button>
                 </div>
               )}
+              {loadingSaveId === save.id && (
+                <MissedDaysBar ref={showMissedDays} label={t("menu.playingMissedMatches")} />
+              )}
             </div>
           ))
         )}
+      </div>
+    </div>
+  );
+}
+
+function DeleteQuestion({
+  save,
+  isBusy,
+  onDelete,
+  onCancel,
+}: {
+  save: SaveEntryView;
+  isBusy: boolean;
+  onDelete: () => void;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  const keptCopies = useKeptCopies(save.id);
+  return (
+    <div className="flex flex-col gap-2">
+      {/* The string carries its own <strong> markup, so it has to go through
+          the HTML parser — but the save name is player text and must not.
+          `escapeValue` is globally false (src/i18n/index.ts), so it is
+          re-enabled for this one interpolation. */}
+      <p
+        className="text-sm text-gray-700 dark:text-gray-300"
+        dangerouslySetInnerHTML={{
+          __html: t("menu.deleteConfirm", {
+            name: saveDisplayName(save.name),
+            interpolation: { escapeValue: true },
+          }),
+        }}
+      />
+      <KeptCopiesNotice copies={keptCopies} />
+      <div className="flex gap-2">
+        <button
+          type="button"
+          onClick={onDelete}
+          disabled={isBusy || keptCopies === "looking"}
+          className="flex-1 py-2 bg-red-500 enabled:hover:bg-red-600 disabled:opacity-50 text-white text-sm font-heading font-bold uppercase tracking-wider rounded-lg transition-colors"
+        >
+          {t("menu.delete")}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="flex-1 py-2 bg-gray-200 dark:bg-navy-600 hover:bg-gray-300 dark:hover:bg-navy-500 text-gray-700 dark:text-gray-300 text-sm font-heading font-bold uppercase tracking-wider rounded-lg transition-colors"
+        >
+          {t("menu.cancel")}
+        </button>
       </div>
     </div>
   );

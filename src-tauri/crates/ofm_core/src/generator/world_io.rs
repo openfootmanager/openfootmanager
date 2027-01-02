@@ -100,15 +100,18 @@ fn normalize_world(mut world: WorldData) -> WorldData {
     if world.regions.is_empty() {
         world.regions = infer_world_regions(&world.teams);
     }
-    if world.default_active_regions.is_empty() {
-        world.default_active_regions = world
+    // A roster can suggest just one list. Its competitions may still be definitions,
+    // so only a snapshot can fill in missing choices here.
+    let snapshot = world.metadata.kind == super::WorldDataKind::HistoricalSnapshot;
+    if snapshot && world.default_followed_regions.is_empty() {
+        world.default_followed_regions = world
             .regions
             .iter()
             .map(|region| region.id.clone())
             .collect();
     }
-    if world.default_active_competitions.is_empty() {
-        world.default_active_competitions = world
+    if snapshot && world.default_followed_competitions.is_empty() {
+        world.default_followed_competitions = world
             .competitions
             .iter()
             .map(|competition| competition.id.clone())
@@ -183,8 +186,8 @@ fn world_data_from_parts(
         competition_definitions: None,
         national_teams: vec![],
         regions: vec![],
-        default_active_regions: vec![],
-        default_active_competitions: vec![],
+        default_followed_regions: vec![],
+        default_followed_competitions: vec![],
         league: None,
         news: vec![],
         stats: domain::stats::StatsState::default(),
@@ -246,6 +249,13 @@ fn has_world_shape(value: &serde_json::Value) -> bool {
     })
 }
 
+/// A world file does not say which of its players an author made, so all of them are taken for one.
+fn protect_everyone(players: &mut [domain::player::Player]) {
+    for player in players {
+        player.protected_from_leaving = true;
+    }
+}
+
 /// Parse a JSON string into a `WorldData`.
 pub fn load_world_from_json(json: &str) -> Result<WorldData, String> {
     let mut value: serde_json::Value =
@@ -255,8 +265,9 @@ pub fn load_world_from_json(json: &str) -> Result<WorldData, String> {
     }
     crate::league_stats_compat::upgrade_world_json(&mut value)
         .map_err(|_| WORLD_PARSE_FAILED_ERROR.to_string())?;
-    let world: WorldData =
+    let mut world: WorldData =
         serde_json::from_value(value).map_err(|_| WORLD_PARSE_FAILED_ERROR.to_string())?;
+    protect_everyone(&mut world.players);
     let world = normalize_world(world);
     validate_embedded_definitions(&world, super::ReputationBasis::Stored)?;
     Ok(world)
@@ -344,8 +355,9 @@ fn load_world_from_manifest_path(
         read_json_file(&manifest_shard_path(path, &manifest.shards.competitions))?;
     crate::league_stats_compat::upgrade_players_json(&mut players, &competitions)
         .map_err(|_| WORLD_PARSE_FAILED_ERROR.to_string())?;
-    let players =
+    let mut players: Vec<domain::player::Player> =
         serde_json::from_value(players).map_err(|_| WORLD_PARSE_FAILED_ERROR.to_string())?;
+    protect_everyone(&mut players);
     let national_teams =
         read_json_file(&manifest_shard_path(path, &manifest.shards.national_teams))?;
     let news = read_json_file(&manifest_shard_path(path, &manifest.shards.news))?;
@@ -365,8 +377,8 @@ fn load_world_from_manifest_path(
         competition_definitions: None,
         national_teams,
         regions: manifest.regions,
-        default_active_regions: manifest.default_active_regions,
-        default_active_competitions: manifest.default_active_competitions,
+        default_followed_regions: manifest.default_followed_regions,
+        default_followed_competitions: manifest.default_followed_competitions,
         league: None,
         news,
         stats,
@@ -456,8 +468,8 @@ pub fn export_world_package(world: &WorldData, manifest_path: &Path) -> Result<S
         name: normalized.name.clone(),
         description: normalized.description.clone(),
         regions: normalized.regions.clone(),
-        default_active_regions: normalized.default_active_regions.clone(),
-        default_active_competitions: normalized.default_active_competitions.clone(),
+        default_followed_regions: normalized.default_followed_regions.clone(),
+        default_followed_competitions: normalized.default_followed_competitions.clone(),
         shards: WorldShardRefs {
             teams: format!("{stem}.shards/teams.json"),
             players: format!("{stem}.shards/players.json"),
@@ -649,6 +661,7 @@ pub fn scan_world_databases(dir: &std::path::Path) -> Vec<WorldDatabaseInfo> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use domain::date::Day;
     use std::fs;
     use std::path::PathBuf;
     use std::time::{SystemTime, UNIX_EPOCH};
@@ -849,7 +862,7 @@ mod tests {
         assert!(world.managers.is_empty());
         assert!(world.league.is_none());
         assert!(world.news.is_empty());
-        assert!(world.stats.player_matches.is_empty());
+        assert!(world.stats.player_matches().next().is_none());
         assert_eq!(
             world.metadata.kind,
             crate::generator::WorldDataKind::RosterBaseline
@@ -1108,6 +1121,72 @@ mod tests {
         let result = load_world_from_path(&dir.path().join("nothing-here.json"));
 
         assert_eq!(result.unwrap_err(), WORLD_READ_FILE_FAILED_ERROR);
+    }
+
+    /// Given a world whose first player is marked, and has waited for a club since July
+    /// When the world is exported, as one JSON and as shards, and its game is sent to the screens
+    /// Then no copy names either fact
+    #[test]
+    fn the_mark_reaches_no_export_and_no_screen() {
+        let mut player = crate::test_support::rated_player(
+            "authored",
+            "user",
+            domain::player::Position::Forward,
+            66,
+        );
+        player.protected_from_leaving = true;
+        player.free_since = Some("2026-07-01".to_string());
+        let game = crate::test_support::game_with_user_at_user(
+            vec![crate::test_support::club_in_442("user")],
+            vec![player.clone()],
+        );
+        let world = WorldData {
+            players: vec![player],
+            ..Default::default()
+        };
+        let dir = TempWorldDir::new();
+        let manifest = dir.path().join("world.json");
+        export_world_package(&world, &manifest).expect("the world is written");
+        let shard = fs::read_to_string(dir.path().join("world.shards/players.json"))
+            .expect("the players are there");
+        assert!(shard.contains("authored"));
+
+        for written in [
+            export_world_to_json(&world).expect("the world is written"),
+            shard,
+            serde_json::to_string(&game).expect("the game is sent"),
+        ] {
+            assert!(!written.contains("protected_from_leaving"));
+            assert!(!written.contains("free_since"));
+        }
+    }
+
+    /// Given a world exported as one JSON and as shards, its players unmarked
+    /// When each is loaded, as a career does that starts from a world file
+    /// Then every player is marked: the file cannot say which of them an author made
+    #[test]
+    fn everyone_in_a_world_file_is_marked() {
+        let world = WorldData {
+            players: vec![crate::test_support::rated_player(
+                "someone",
+                "user",
+                domain::player::Position::Forward,
+                66,
+            )],
+            ..Default::default()
+        };
+        let dir = TempWorldDir::new();
+        let manifest = dir.path().join("world.json");
+        export_world_package(&world, &manifest).expect("the world is written");
+        let json = export_world_to_json(&world).expect("the world is written");
+
+        for loaded in [
+            load_world_from_json(&json).expect("the JSON loads"),
+            load_world_from_path(&manifest).expect("the shards load"),
+        ] {
+            assert_eq!(loaded.players.len(), 1);
+            assert!(loaded.players[0].protected_from_leaving);
+        }
     }
 
     fn world_with_archives() -> WorldData {
@@ -1689,7 +1768,6 @@ mod tests {
 
     #[test]
     fn public_world_loader_honours_group_size_in_resolved_schedules() {
-        use chrono::TimeZone;
         for (entrants, format, sizes, fixtures) in [
             (
                 8,
@@ -1718,7 +1796,7 @@ mod tests {
         ] {
             let world = load_world_from_json(&group_world_json(entrants, format, false)).unwrap();
             let definitions = world.competition_definitions.as_ref().unwrap();
-            let start = chrono::Utc.with_ymd_and_hms(2031, 7, 1, 0, 0, 0).unwrap();
+            let start = Day::from_ymd(2031, 7, 1).unwrap().midnight();
             let cup = super::super::resolve_definitions(definitions, &world, 2031, start).remove(0);
             let mut actual: Vec<usize> = cup.groups.iter().map(|g| g.team_ids.len()).collect();
             actual.sort();
@@ -1758,7 +1836,6 @@ mod tests {
 
     #[test]
     fn selector_cups_with_fewer_than_two_resolved_clubs_still_load_and_skip() {
-        use chrono::TimeZone;
         for entrants in [0, 1] {
             let json = group_world_json(
                 entrants,
@@ -1766,7 +1843,7 @@ mod tests {
                 true,
             );
             let world = load_world_from_json(&json).expect("empty selectors remain skippable");
-            let start = chrono::Utc.with_ymd_and_hms(2031, 7, 1, 0, 0, 0).unwrap();
+            let start = Day::from_ymd(2031, 7, 1).unwrap().midnight();
             assert!(
                 super::super::resolve_definitions(
                     world.competition_definitions.as_ref().unwrap(),
@@ -2173,5 +2250,112 @@ mod tests {
                 .map(|stats| stats.goals),
             Some(30)
         );
+    }
+    /// `world` as an earlier build wrote it: what it follows is under the old names.
+    fn with_old_names(mut world: serde_json::Value, old: [&str; 2], current: [&str; 2]) -> String {
+        let fields = world.as_object_mut().unwrap();
+        for name in current {
+            fields.remove(name).expect("this build writes the field");
+        }
+        fields.insert(old[0].to_string(), serde_json::json!(["asia"]));
+        fields.insert(old[1].to_string(), serde_json::json!(["jpn-1"]));
+        world.to_string()
+    }
+
+    fn old_single_file_world() -> String {
+        with_old_names(
+            snapshot_with_old_league_totals(),
+            ["default_active_regions", "default_active_competitions"],
+            ["default_followed_regions", "default_followed_competitions"],
+        )
+    }
+
+    /// Given a world in one file that says what to follow under the names it had before the rename
+    /// When it is loaded
+    /// Then it follows exactly those, and not everything in it, as a world that names none does
+    #[test]
+    fn a_world_file_with_the_old_names_keeps_what_it_follows() {
+        let world = load_world_from_json(&old_single_file_world()).unwrap();
+
+        assert_eq!(world.default_followed_regions, ["asia"]);
+        assert_eq!(world.default_followed_competitions, ["jpn-1"]);
+    }
+
+    /// Given a world with a league that suggests following only a region, as a roster to start a career
+    ///       from and as an exported career,
+    /// When it is read
+    /// Then the roster suggests nothing more, and the exported career also names its league
+    #[test]
+    fn only_an_exported_career_fills_in_what_it_follows() {
+        let read = |kind| {
+            let mut world: WorldData =
+                serde_json::from_value(snapshot_with_old_league_totals()).unwrap();
+            world.metadata.kind = kind;
+            world.default_followed_regions = vec!["asia".into()];
+            world.default_followed_competitions = vec![];
+            normalize_world(world).default_followed_competitions.len()
+        };
+
+        assert_eq!(read(crate::generator::WorldDataKind::RosterBaseline), 0);
+        assert_eq!(read(crate::generator::WorldDataKind::HistoricalSnapshot), 1);
+    }
+
+    /// Given an exported world whose manifest says what to follow under the names it had before
+    ///       the rename
+    /// When it is loaded
+    /// Then it follows exactly those, and not everything in it
+    #[test]
+    fn a_world_manifest_with_the_old_names_keeps_what_it_follows() {
+        let world: WorldData = serde_json::from_value(snapshot_with_old_league_totals()).unwrap();
+        let dir = TempWorldDir::new();
+        let path = dir.path().join("world.json");
+        export_world_package(&world, &path).unwrap();
+        let written = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        let old = with_old_names(
+            written,
+            ["defaultActiveRegions", "defaultActiveCompetitions"],
+            ["defaultFollowedRegions", "defaultFollowedCompetitions"],
+        );
+        fs::write(&path, old).unwrap();
+
+        let loaded = load_world_from_path(&path).unwrap();
+
+        assert_eq!(loaded.default_followed_regions, ["asia"]);
+        assert_eq!(loaded.default_followed_competitions, ["jpn-1"]);
+    }
+
+    /// Given a world loaded from a file with the old names
+    /// When it is written again
+    /// Then the file says what to follow under the current names only
+    #[test]
+    fn a_world_with_the_old_names_is_written_with_the_current_ones() {
+        let world = load_world_from_json(&old_single_file_world()).unwrap();
+
+        let written: serde_json::Value =
+            serde_json::from_str(&export_world_to_json(&world).unwrap()).unwrap();
+
+        assert_eq!(
+            written["default_followed_regions"],
+            serde_json::json!(["asia"])
+        );
+        assert_eq!(
+            written["default_followed_competitions"],
+            serde_json::json!(["jpn-1"])
+        );
+        assert!(written.get("default_active_regions").is_none());
+        assert!(written.get("default_active_competitions").is_none());
+    }
+
+    /// Given a world file that gives one setting under both its names
+    /// When it is loaded
+    /// Then it is refused as a file that does not read, and nothing panics
+    #[test]
+    fn a_world_file_with_both_names_of_a_setting_is_refused() {
+        let mut world = snapshot_with_old_league_totals();
+        world["default_active_regions"] = serde_json::json!(["asia"]);
+
+        let refused = load_world_from_json(&world.to_string()).map(|_| ());
+
+        assert_eq!(refused, Err(WORLD_PARSE_FAILED_ERROR.to_string()));
     }
 }

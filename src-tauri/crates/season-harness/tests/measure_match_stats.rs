@@ -10,13 +10,14 @@
 //! goal level is the subject of #1132; read the shots line first, since a goal rate is shots ×
 //! on-target share × on-target conversion, plus penalties.
 
-use domain::league::{CompetitionType, FixtureStatus};
 use ofm_core::game::Game;
 use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
+use season_harness::played::PlayedMatches;
 use season_harness::worlds::{Scope, WorldSpec};
 
 #[derive(Default)]
 struct Totals {
+    played: PlayedMatches,
     matches: u64,
     with_report: u64,
     goals: u64,
@@ -42,13 +43,7 @@ struct Totals {
 
 impl SeasonObserver for Totals {
     fn on_before_rollover(&mut self, game: &Game, _season: u32) {
-        for fixture in game
-            .competitions
-            .iter()
-            .filter(|competition| competition.kind != CompetitionType::InternationalNation)
-            .flat_map(|competition| &competition.fixtures)
-            .filter(|fixture| fixture.status == FixtureStatus::Completed)
-        {
+        for fixture in self.played.since_last(game) {
             let Some(result) = &fixture.result else {
                 continue;
             };

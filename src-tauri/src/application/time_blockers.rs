@@ -1,8 +1,13 @@
+use domain::date::Day;
 use log::info;
+use serde::Serialize;
+use std::collections::BTreeMap;
+use ts_rs::TS;
 
 use ofm_core::contracts::{contract_warning_stage, has_let_expire_intent};
 use ofm_core::game::Game;
 use ofm_core::player_rating::{effective_rating_for_assignment, natural_ovr, team_slots};
+use ofm_core::slices::inbox::unread_mail;
 use ofm_core::squad_safety::{project_user_team_planned_exit_safety, user_team_squad_safety};
 
 fn user_team_context(game: &Game) -> Option<(&domain::team::Team, Vec<&domain::player::Player>)> {
@@ -17,24 +22,42 @@ fn user_team_context(game: &Game) -> Option<(&domain::team::Team, Vec<&domain::p
     Some((team, roster))
 }
 
-/// The severity of a blocker that only informs, such as unread urgent mail: it waits in the inbox
-/// with its badge and never stops time (maintainer ruling, 31 Oct). Every other severity does.
-pub const INFORMATIONAL_SEVERITY: &str = "info";
+/// Whether a blocker stops time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "lowercase")]
+pub enum BlockerSeverity {
+    /// Stops time.
+    Warn,
+    /// Only informs, such as unread urgent mail: it waits in the inbox with its badge and never
+    /// stops time (maintainer ruling, 31 Oct).
+    Info,
+}
 
-fn build_blocker(
-    id: &str,
-    severity: &str,
-    tab: &str,
-    text_key: Option<&str>,
-    text_params: Option<serde_json::Value>,
-) -> serde_json::Value {
-    serde_json::json!({
-        "id": id,
-        "severity": severity,
-        "text_key": text_key,
-        "text_params": text_params,
-        "tab": tab
-    })
+/// Something the user may want to settle before time moves on.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+pub struct TimeBlocker {
+    pub id: &'static str,
+    pub severity: BlockerSeverity,
+    /// The dashboard tab that resolves it.
+    pub tab: &'static str,
+    pub text_key: &'static str,
+    pub text_params: BTreeMap<&'static str, String>,
+}
+
+fn build_blocker<const PARAMS: usize>(
+    id: &'static str,
+    severity: BlockerSeverity,
+    tab: &'static str,
+    text_key: &'static str,
+    text_params: [(&'static str, String); PARAMS],
+) -> TimeBlocker {
+    TimeBlocker {
+        id,
+        severity,
+        tab,
+        text_key,
+        text_params: BTreeMap::from(text_params),
+    }
 }
 
 /// The eleven the contract-risk and incomplete-eleven blockers read: the saved one, or one drawn
@@ -135,7 +158,7 @@ fn build_effective_healthy_starting_xi_ids(
 fn injured_starting_xi_blocker(
     xi_ids: &[String],
     roster: &[&domain::player::Player],
-) -> Option<serde_json::Value> {
+) -> Option<TimeBlocker> {
     let injured_in_xi: Vec<_> = xi_ids
         .iter()
         .filter_map(|id| {
@@ -151,13 +174,10 @@ fn injured_starting_xi_blocker(
         let injured_players = injured_in_xi.join(", ");
         build_blocker(
             "injured_xi",
-            "warn",
+            BlockerSeverity::Warn,
             "Squad",
-            Some("notifications.blockers.injuredXi"),
-            Some(serde_json::json!({
-                "count": injured_count,
-                "players": injured_players,
-            })),
+            "notifications.blockers.injuredXi",
+            [("count", injured_count), ("players", injured_players)],
         )
     })
 }
@@ -165,41 +185,37 @@ fn injured_starting_xi_blocker(
 fn incomplete_starting_xi_blocker(
     effective_healthy_xi_ids: &[String],
     roster: &[&domain::player::Player],
-) -> Option<serde_json::Value> {
+) -> Option<TimeBlocker> {
     let healthy_xi = effective_healthy_xi_ids.len();
 
     (healthy_xi < 11 && roster.len() >= 11).then(|| {
         let healthy_count = healthy_xi.to_string();
         build_blocker(
             "incomplete_xi",
-            "warn",
+            BlockerSeverity::Warn,
             "Squad",
-            Some("notifications.blockers.incompleteXi"),
-            Some(serde_json::json!({
-                "count": healthy_count,
-            })),
+            "notifications.blockers.incompleteXi",
+            [("count", healthy_count)],
         )
     })
 }
 
-fn squad_size_crisis_blocker(game: &Game) -> Option<serde_json::Value> {
+fn squad_size_crisis_blocker(game: &Game) -> Option<TimeBlocker> {
     let safety = user_team_squad_safety(game)?;
 
     (safety.projected_roster_size < 11).then(|| {
         let roster_size = safety.projected_roster_size.to_string();
         build_blocker(
             "squad_size_crisis",
-            "warn",
+            BlockerSeverity::Warn,
             "Squad",
-            Some("notifications.blockers.squadSizeCrisis"),
-            Some(serde_json::json!({
-                "count": roster_size,
-            })),
+            "notifications.blockers.squadSizeCrisis",
+            [("count", roster_size)],
         )
     })
 }
 
-fn planned_contract_exit_crisis_blocker(game: &Game) -> Option<serde_json::Value> {
+fn planned_contract_exit_crisis_blocker(game: &Game) -> Option<TimeBlocker> {
     let planned_exit_report = project_user_team_planned_exit_safety(game)?;
 
     (!planned_exit_report.squad_safety.can_field_matchday_squad).then(|| {
@@ -213,37 +229,28 @@ fn planned_contract_exit_crisis_blocker(game: &Game) -> Option<serde_json::Value
             .to_string();
         build_blocker(
             "planned_contract_exit_crisis",
-            "warn",
+            BlockerSeverity::Warn,
             "Squad",
-            Some("notifications.blockers.plannedContractExitCrisis"),
-            Some(serde_json::json!({
-                "healthyPlayers": healthy_players,
-                "goalkeepers": healthy_goalkeepers,
-                "players": listed_names,
-            })),
+            "notifications.blockers.plannedContractExitCrisis",
+            [
+                ("healthyPlayers", healthy_players),
+                ("goalkeepers", healthy_goalkeepers),
+                ("players", listed_names),
+            ],
         )
     })
 }
 
-fn urgent_unread_messages_blocker(game: &Game) -> Option<serde_json::Value> {
-    let urgent_unread = game
-        .messages
-        .iter()
-        .filter(|message| {
-            !message.read && message.priority == domain::message::MessagePriority::Urgent
-        })
-        .count();
+fn urgent_unread_messages_blocker(game: &Game) -> Option<TimeBlocker> {
+    let urgent = unread_mail(&game.messages, game.clock.today()).urgent;
 
-    (urgent_unread > 0).then(|| {
-        let unread_count = urgent_unread.to_string();
+    (urgent > 0).then(|| {
         build_blocker(
             "urgent_messages",
-            INFORMATIONAL_SEVERITY,
+            BlockerSeverity::Info,
             "Inbox",
-            Some("notifications.blockers.urgentMessages"),
-            Some(serde_json::json!({
-                "count": unread_count,
-            })),
+            "notifications.blockers.urgentMessages",
+            [("count", urgent.to_string())],
         )
     })
 }
@@ -251,8 +258,8 @@ fn urgent_unread_messages_blocker(game: &Game) -> Option<serde_json::Value> {
 fn key_contract_risk_blocker(
     roster: &[&domain::player::Player],
     effective_healthy_xi_ids: &[String],
-    current_date: chrono::NaiveDate,
-) -> Option<serde_json::Value> {
+    current_date: Day,
+) -> Option<TimeBlocker> {
     let effective_xi_id_set: std::collections::HashSet<&str> = effective_healthy_xi_ids
         .iter()
         .map(String::as_str)
@@ -283,12 +290,10 @@ fn key_contract_risk_blocker(
         let players = risky_key_players.join(", ");
         build_blocker(
             "key_contract_risk",
-            "warn",
+            BlockerSeverity::Warn,
             "Squad",
-            Some("notifications.blockers.keyContractRisk"),
-            Some(serde_json::json!({
-                "players": players,
-            })),
+            "notifications.blockers.keyContractRisk",
+            [("players", players)],
         )
     })
 }
@@ -296,8 +301,8 @@ fn key_contract_risk_blocker(
 fn contract_wage_risk_blocker(
     team: &domain::team::Team,
     roster: &[&domain::player::Player],
-    current_date: chrono::NaiveDate,
-) -> Option<serde_json::Value> {
+    current_date: Day,
+) -> Option<TimeBlocker> {
     let at_risk_wages: u32 = roster
         .iter()
         .copied()
@@ -313,31 +318,24 @@ fn contract_wage_risk_blocker(
         let at_risk_wages_text = at_risk_wages.to_string();
         build_blocker(
             "contract_wage_risk",
-            "warn",
+            BlockerSeverity::Warn,
             "Finances",
-            Some("notifications.blockers.contractWageRisk"),
-            Some(serde_json::json!({
-                "amount": at_risk_wages_text,
-            })),
+            "notifications.blockers.contractWageRisk",
+            [("amount", at_risk_wages_text)],
         )
     })
 }
 
 /// The blockers that stop time: every blocker but the informational ones. Skip to match day,
 /// Continue and the blocker check all stop on exactly these.
-pub fn stopping_blockers(game: &Game) -> Vec<serde_json::Value> {
+pub fn stopping_blockers(game: &Game) -> Vec<TimeBlocker> {
     compute_blocking_actions(game)
         .into_iter()
-        .filter(|blocker| {
-            blocker
-                .get("severity")
-                .and_then(|severity| severity.as_str())
-                != Some(INFORMATIONAL_SEVERITY)
-        })
+        .filter(|blocker| blocker.severity != BlockerSeverity::Info)
         .collect()
 }
 
-pub fn compute_blocking_actions(game: &Game) -> Vec<serde_json::Value> {
+pub fn compute_blocking_actions(game: &Game) -> Vec<TimeBlocker> {
     let mut blockers = Vec::new();
     let (team, roster) = match user_team_context(game) {
         Some(context) => context,
@@ -347,7 +345,7 @@ pub fn compute_blocking_actions(game: &Game) -> Vec<serde_json::Value> {
         }
     };
     let saved_xi_ids = &team.starting_xi_ids;
-    let current_date = game.clock.current_date.date_naive();
+    let current_date = game.clock.today();
     let effective_healthy_xi_ids =
         build_effective_healthy_starting_xi_ids(saved_xi_ids, &roster, &team_slots(team));
 
@@ -381,15 +379,11 @@ pub fn compute_blocking_actions(game: &Game) -> Vec<serde_json::Value> {
         blockers.push(blocker);
     }
 
-    let blocker_ids: Vec<String> = blockers
-        .iter()
-        .filter_map(|blocker| blocker.get("id").and_then(|id| id.as_str()))
-        .map(|id| id.to_string())
-        .collect();
+    let blocker_ids: Vec<&str> = blockers.iter().map(|blocker| blocker.id).collect();
 
     info!(
         "[cmd] compute_blocking_actions: date={}, team={}, roster={}, xi={}, blockers={:?}",
-        game.clock.current_date.format("%Y-%m-%d"),
+        current_date.to_iso(),
         team.id,
         roster.len(),
         effective_healthy_xi_ids.len(),
@@ -401,19 +395,16 @@ pub fn compute_blocking_actions(game: &Game) -> Vec<serde_json::Value> {
 
 #[cfg(test)]
 mod tests {
-    use super::{compute_blocking_actions, stopping_blockers, INFORMATIONAL_SEVERITY};
-    use chrono::{TimeZone, Utc};
+    use super::{compute_blocking_actions, stopping_blockers, BlockerSeverity, TimeBlocker};
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::message::{InboxMessage, MessagePriority};
     use domain::team::Team;
     use ofm_core::clock::GameClock;
     use ofm_core::game::Game;
 
-    fn severities(blockers: &[serde_json::Value]) -> Vec<&str> {
-        blockers
-            .iter()
-            .filter_map(|blocker| blocker["severity"].as_str())
-            .collect()
+    fn severities(blockers: &[TimeBlocker]) -> Vec<BlockerSeverity> {
+        blockers.iter().map(|blocker| blocker.severity).collect()
     }
 
     /// Given a club with no players, which blocks time, and unread urgent mail, which only informs
@@ -421,7 +412,7 @@ mod tests {
     /// Then the first lists both kinds, and the second keeps every real blocker and drops the mail.
     #[test]
     fn stopping_blockers_keep_every_real_blocker_and_drop_the_informational_ones() {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let mut manager = Manager::new(
             "m".to_string(),
             "A".to_string(),
@@ -453,13 +444,10 @@ mod tests {
         let all = compute_blocking_actions(&game);
         let stopping = stopping_blockers(&game);
 
-        assert!(
-            severities(&all).contains(&INFORMATIONAL_SEVERITY),
-            "{all:?}"
-        );
+        assert!(severities(&all).contains(&BlockerSeverity::Info), "{all:?}");
         assert!(!stopping.is_empty(), "an empty squad should block: {all:?}");
         assert!(
-            !severities(&stopping).contains(&INFORMATIONAL_SEVERITY),
+            !severities(&stopping).contains(&BlockerSeverity::Info),
             "{stopping:?}"
         );
         assert_eq!(stopping.len() + 1, all.len(), "{all:?}");

@@ -1,7 +1,7 @@
-use chrono::{TimeZone, Utc};
 use db::game_database::GameDatabase;
 use db::repositories::meta_repo;
 use db::save_manager::SaveManager;
+use domain::date::Day;
 use domain::{
     edition_archive::CompletedEdition,
     finance::{CashJournal, CashKind, CashPost},
@@ -42,7 +42,7 @@ fn remaining_after_purchase_game() -> Game {
     );
     manager.hire("buyer".into());
     let mut game = Game::new(
-        GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap()),
+        GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon()),
         manager,
         vec![buyer, seller],
         vec![],
@@ -291,7 +291,7 @@ fn taking_a_job_after_upgrade_preserves_every_clubs_transfer_room() {
 }
 
 fn post_purchase(game: &mut Game) {
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     ofm_core::finances::post(game, "buyer", -80_000, CashKind::TransferFeeOut, today).unwrap();
 }
 
@@ -333,7 +333,7 @@ fn a_purchase_after_upgrade_counts_on_rollover_day() {
 #[test]
 fn a_purchase_after_rewinding_the_career_counts_before_the_old_rollover_day() {
     let mut game = remaining_after_purchase_game();
-    game.clock.start_date = Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap();
+    game.clock.start_date = Day::from_ymd(2026, 7, 1).unwrap().noon();
     game.last_season_rollover_on = Some("2026-08-01".into());
     let dir = tempfile::tempdir().unwrap();
     let (mut manager, id) = upgrade_source(dir.path(), &game);
@@ -361,6 +361,7 @@ fn a_v11_save_does_not_lift_the_limit_again() {
         .save_game_with_stats(&game, &StatsState::default(), &save_id)
         .unwrap();
     drop(writer);
+    stamp_old_format(dir.path(), &save_id, 11);
 
     let mut reader = SaveManager::init(dir.path()).unwrap();
     let loaded = reader.load_game(&save_id).unwrap();

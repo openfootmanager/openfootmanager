@@ -175,3 +175,26 @@ describe("EntityRowList", () => {
     expect(second).toHaveStyle({ top: "108px" });
   });
 });
+
+/** Given two countries, when one is open, then only its row is marked as current. */
+it("marks the open entity independently of its action buttons", () => {
+  render(
+    <>
+      {["Brazil", "Spain"].map((title) => (
+        <EntityRow
+          key={title}
+          title={title}
+          isSelected={title === "Spain"}
+          onEdit={vi.fn()}
+          onDelete={vi.fn()}
+          editLabel="edit"
+          deleteLabel="delete"
+        />
+      ))}
+    </>,
+  );
+  const open = screen.getByRole("group", { name: "Spain", current: true });
+  const idle = screen.getByRole("group", { name: "Brazil", current: false });
+  expect(open).toHaveClass("forced-colors:border-l-4");
+  expect(idle).not.toHaveClass("forced-colors:border-l-4");
+});

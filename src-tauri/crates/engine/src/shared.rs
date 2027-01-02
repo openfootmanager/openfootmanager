@@ -1,9 +1,10 @@
 use rand::{Rng, RngExt};
 
+use crate::event::{EventType, MatchEvent};
 use crate::types::{
     BreakSpeed, CounterPressDuration, DefensiveLine, DefensiveShape, MarkingStyle, MatchConfig,
     PlayStyle, PlayerData, PlayerRole, Position, PressingIntensity, Side, TacticsBuildUpStyle,
-    TacticsConfig, TacticsPitchWidth, Tempo,
+    TacticsConfig, TacticsPitchWidth, Tempo, Zone,
 };
 
 // ---------------------------------------------------------------------------
@@ -14,6 +15,7 @@ use crate::types::{
 #[allow(dead_code)]
 pub(crate) struct PlayerSnap {
     pub id: String,
+    is_stand_in: bool,
     pub pace: u8,
     pub stamina: u8,
     pub strength: u8,
@@ -53,6 +55,7 @@ impl PlayerSnap {
     pub fn nobody() -> Self {
         Self {
             id: String::new(),
+            is_stand_in: false,
             pace: 0,
             stamina: 0,
             strength: 0,
@@ -83,6 +86,7 @@ impl PlayerSnap {
     pub fn from(p: &PlayerData) -> Self {
         Self {
             id: p.id.clone(),
+            is_stand_in: false,
             pace: p.pace,
             stamina: p.stamina,
             strength: p.strength,
@@ -115,13 +119,53 @@ impl PlayerSnap {
     /// forward is left), he keeps his own attributes but plays out of position.
     pub(crate) fn playing_in(p: &PlayerData, line: Position) -> Self {
         Self {
+            is_stand_in: line == Position::Goalkeeper && p.position != line,
             familiarity: p.familiarity_in(line),
+            ..Self::from(p)
+        }
+    }
+
+    /// `p`, an outfielder who was put in goal and keeps it.
+    pub(crate) fn standing_in(p: &PlayerData) -> Self {
+        Self {
+            is_stand_in: true,
             ..Self::from(p)
         }
     }
 
     pub fn has_trait(&self, name: &str) -> bool {
         self.traits.iter().any(|t| t == name)
+    }
+
+    pub(crate) fn penalty_skill(&self) -> f64 {
+        (f64::from(self.shooting) + f64::from(self.composure)) / 2.0
+    }
+
+    pub(crate) fn in_match_penalty_chance(&self, keeper: &Self) -> f64 {
+        let keeper_skill = (f64::from(keeper.positioning) + f64::from(keeper.decisions)) / 2.0;
+        (0.75 + (self.penalty_skill() - keeper_skill) / 300.0).clamp(0.55, 0.92)
+    }
+}
+
+/// Only a stand-in needs naming on a save. Keeping the usual event unchanged
+/// lets a seeded match with both keepers replay with the same log.
+pub(crate) fn saved_shot(
+    minute: u8,
+    attacking_side: Side,
+    shooter: &PlayerSnap,
+    keeper: &PlayerSnap,
+) -> MatchEvent {
+    let event = MatchEvent::new(
+        minute,
+        EventType::ShotSaved,
+        attacking_side,
+        Zone::attacking_box(attacking_side),
+    )
+    .with_player(&shooter.id);
+    if keeper.is_stand_in {
+        event.with_secondary(&keeper.id)
+    } else {
+        event
     }
 }
 
@@ -140,8 +184,6 @@ pub(crate) enum TraitContext {
     Midfield,
 }
 
-/// Compute a multiplicative trait bonus for a specific action context.
-/// Returns a modifier >= 1.0 (bonus) based on relevant traits.
 /// Pick a player from `players`, preferring `preferred` and skipping anyone
 /// already sent off. `None` only when the side has nobody at all.
 ///
@@ -152,33 +194,257 @@ pub(crate) enum TraitContext {
 /// Tauri command running it, which then never returned a response at all.
 pub(crate) fn snap_from_squad<R: Rng>(
     players: &[PlayerData],
-    sent_off: &std::collections::HashSet<String>,
+    off_the_pitch: &std::collections::HashSet<String>,
     preferred: Position,
     rng: &mut R,
 ) -> Option<PlayerSnap> {
-    let available: Vec<&PlayerData> = players
-        .iter()
-        .filter(|player| !sent_off.contains(&player.id))
-        .collect();
-    let candidates: Vec<&PlayerData> = available
-        .iter()
-        .filter(|player| player.position == preferred)
-        .copied()
-        .collect();
-
-    let pool = if candidates.is_empty() {
-        &available
-    } else {
-        &candidates
-    };
-    if !pool.is_empty() {
-        let picked = pool[rng.random_range(0..pool.len())];
+    if let Some(picked) = draw_available(players, off_the_pitch, preferred, None, rng) {
         return Some(PlayerSnap::playing_in(picked, preferred));
     }
     // Everyone available has been sent off: anyone on the teamsheet will do.
     players
         .first()
         .map(|player| PlayerSnap::playing_in(player, preferred))
+}
+
+/// An empty outfield line can borrow anyone. In goal only the stand-in can cover.
+/// `excluded` keeps a shooter from assisting himself or a stand-in from taking a penalty.
+fn draw_available<'a, R: Rng>(
+    players: &'a [PlayerData],
+    off_the_pitch: &std::collections::HashSet<String>,
+    preferred: Position,
+    excluded: Option<&str>,
+    rng: &mut R,
+) -> Option<&'a PlayerData> {
+    let available: Vec<&PlayerData> = players
+        .iter()
+        .filter(|player| {
+            !off_the_pitch.contains(&player.id) && excluded != Some(player.id.as_str())
+        })
+        .collect();
+    let in_line: Vec<&PlayerData> = available
+        .iter()
+        .filter(|player| player.position == preferred)
+        .copied()
+        .collect();
+    // Even a pool of one consumes a draw. Keep it so the next roll in a seeded
+    // match stays the same for shots and penalties in both engines.
+    let pool = if !in_line.is_empty() {
+        in_line
+    } else if preferred == Position::Goalkeeper {
+        vec![goalkeeper_in_goal(players, off_the_pitch)?]
+    } else {
+        available
+    };
+    if pool.is_empty() {
+        return None;
+    }
+    Some(pool[rng.random_range(0..pool.len())])
+}
+
+/// Who stands in goal: the goalkeeper, or with none left on the pitch the first player who is.
+pub(crate) fn goalkeeper_in_goal<'a>(
+    players: &'a [PlayerData],
+    off_the_pitch: &std::collections::HashSet<String>,
+) -> Option<&'a PlayerData> {
+    let mut on_pitch = players.iter().filter(|p| !off_the_pitch.contains(&p.id));
+    on_pitch
+        .clone()
+        .find(|player| player.position == Position::Goalkeeper)
+        .or_else(|| on_pitch.next())
+}
+
+/// A stand-in still has his outfield position on the teamsheet. Leave him out
+/// both when finding the first available line and when drawing from it.
+pub(crate) fn pick_penalty_taker<R: Rng>(
+    players: &[PlayerData],
+    off_the_pitch: &std::collections::HashSet<String>,
+    lines: &[Position],
+    rng: &mut R,
+) -> PlayerSnap {
+    let stand_in = goalkeeper_in_goal(players, off_the_pitch)
+        .filter(|player| player.position != Position::Goalkeeper);
+    let excluded = stand_in.map(|player| player.id.as_str());
+    let preferred = lines.iter().copied().find(|line| {
+        players.iter().any(|player| {
+            player.position == *line
+                && !off_the_pitch.contains(&player.id)
+                && Some(player.id.as_str()) != excluded
+        })
+    });
+    // The instant engine asks for a forward even with none left, so the
+    // draw then falls back to the whole side as it did before.
+    draw_available(
+        players,
+        off_the_pitch,
+        preferred.unwrap_or(Position::Forward),
+        excluded,
+        rng,
+    )
+    .or(stand_in)
+    .or_else(|| players.first())
+    .map(PlayerSnap::from)
+    .unwrap_or_else(PlayerSnap::nobody)
+}
+
+/// How often a player of each outfield line takes a shot, against a forward's 1.0. Penalties and
+/// shootouts apart, that is every shot: the finish of a corner and of a free kick near the box
+/// too.
+///
+/// The weights are a modelling choice guided by the goals by position at the European
+/// Championships of 2012 to 2020 (VAVEL, "Every goal from Euro 2012 to Euro 2020 analysed", 13
+/// June 2024, <https://www.vavel.com/en/international-football/2024/06/13/1185123-every-goal-from-euro-2012-to-euro-2020-analysed.amp.html>):
+/// 124 by forwards, 95 by wingers, 57 by central midfielders and 38 by defenders. Read as a
+/// 4-3-3 with one central forward, two wingers, three midfielders and four defenders, that is per
+/// place 0.38 of a forward's goals for a winger, 0.15 for a midfielder and 0.08 for a defender.
+/// - Midfielders get 0.25, between the winger's and the central midfielder's, as the line here
+///   holds wide and attacking midfielders as well as central ones.
+/// - Defenders get 0.09, their 0.08 rounded up.
+/// - The wingers of a front three are forwards here, so they shoot as often as the central one,
+///   which is more than the source gives them.
+///
+/// Goals stand in for shots, as if every line finished equally well; the shooter's own attributes
+/// then decide what comes of each.
+const SHOT_WEIGHT_MIDFIELDER: f64 = 0.25;
+const SHOT_WEIGHT_DEFENDER: f64 = 0.09;
+
+fn shot_weight(line: Position) -> f64 {
+    match line {
+        Position::Goalkeeper => 0.0,
+        Position::Defender => SHOT_WEIGHT_DEFENDER,
+        Position::Midfielder => SHOT_WEIGHT_MIDFIELDER,
+        Position::Forward => 1.0,
+    }
+}
+
+/// Who takes a shot that is not a penalty: any outfield player still on the pitch, by
+/// `shot_weight`, in the line he plays, except one who has gone in goal. With nobody else left it
+/// falls back as `snap_from_squad` does.
+pub(crate) fn pick_shooter<R: Rng>(
+    players: &[PlayerData],
+    off_the_pitch: &std::collections::HashSet<String>,
+    rng: &mut R,
+) -> Option<PlayerSnap> {
+    let in_goal = goalkeeper_in_goal(players, off_the_pitch).map(|player| player.id.as_str());
+    let shooters: Vec<&PlayerData> = players
+        .iter()
+        .filter(|player| {
+            !off_the_pitch.contains(&player.id)
+                && in_goal != Some(player.id.as_str())
+                && shot_weight(player.position) > 0.0
+        })
+        .collect();
+    match draw_by_weight(&shooters, |player| shot_weight(player.position), rng) {
+        Some(picked) => Some(PlayerSnap::playing_in(picked, picked.position)),
+        None => snap_from_squad(players, off_the_pitch, Position::Forward, rng),
+    }
+}
+
+/// One of `pool`, each as likely as his `weight`, which must be above zero. `None` from an empty
+/// pool, without a draw.
+fn draw_by_weight<'a, T, R: Rng>(
+    pool: &'a [T],
+    weight: impl Fn(&T) -> f64,
+    rng: &mut R,
+) -> Option<&'a T> {
+    let last = pool.last()?;
+    let total: f64 = pool.iter().map(&weight).sum();
+    let mut left = rng.random_range(0.0..total);
+    pool.iter()
+        .find(|&item| {
+            left -= weight(item);
+            left < 0.0
+        })
+        // Rounding can leave a sliver of `left` after the last weight.
+        .or(Some(last))
+}
+
+/// The chance that a player of the defending side fouls before a shot is taken. The outfield foul
+/// setting (`MatchConfig::foul_probability`) does not apply in the box.
+pub(crate) const BOX_FOUL_PROBABILITY: f64 = 0.036;
+
+/// The share of fouls in the box that the goalkeeper commits. An assumption: no source we found
+/// counts the penalties goalkeepers give away. It is set above the 14% that the five keepers with
+/// two or more gave away in the Premier League of 2024/25 (12 of 83), which leaves out every keeper
+/// with one. `docs/MATCH_SIMULATION.md` has the sources.
+const GOALKEEPER_BOX_FOUL_SHARE: f64 = 0.20;
+
+/// The line of the player who fouls in his own box: in goal, or in defence.
+pub(crate) fn box_fouler_line<R: Rng>(rng: &mut R) -> Position {
+    if rng.random_range(0.0..1.0f64) < GOALKEEPER_BOX_FOUL_SHARE {
+        Position::Goalkeeper
+    } else {
+        Position::Defender
+    }
+}
+
+/// The share of match injuries that are the fouled player's own. The UEFA injury study puts foul
+/// play behind 21% of them (Ekstrand, Hägglund and Waldén, 2011,
+/// <https://pubmed.ncbi.nlm.nih.gov/19553225/>); the rest come from tackling, collisions, sprints
+/// and landings, which the match does not play out one by one.
+const FOULED_PLAYER_INJURY_SHARE: f64 = 0.21;
+
+/// How often a player of each line is hurt other than by being fouled, against a goalkeeper.
+///
+/// Set so that, with the fouled players added, a 4-4-2 is hurt as the UEFA cohort was: against a
+/// goalkeeper, 1.91 times as often in defence, 1.78 in midfield and 1.82 in attack (Kristenson and
+/// others, 2013, 6,140 injuries, <https://pubmed.ncbi.nlm.nih.gov/23613443/>). Midfielders and
+/// forwards weigh less than that here because they are the only ones the match fouls, midfielders
+/// in 56% of fouls and forwards in 44%. `docs/MATCH_SIMULATION.md` has the sum.
+fn injury_weight(line: Position) -> f64 {
+    match line {
+        Position::Goalkeeper => 1.0,
+        Position::Defender => 1.91,
+        Position::Midfielder => 1.21,
+        Position::Forward => 0.93,
+    }
+}
+
+/// Who is hurt when play stops for a foul on `fouled`, if anybody: him, or anyone on the pitch
+/// (`home` and `away` less those `off_the_pitch`). Whoever it might be is drawn first, so that the
+/// chance is `probability` times his own risk.
+pub(crate) fn hurt_in_a_foul<R: Rng>(
+    probability: f64,
+    (fouled_side, fouled): (Side, &PlayerSnap),
+    home: &[PlayerData],
+    away: &[PlayerData],
+    off_the_pitch: &std::collections::HashSet<String>,
+    rng: &mut R,
+) -> Option<(Side, String)> {
+    let (side, id, risk) = if rng.random_range(0.0..1.0f64) < FOULED_PLAYER_INJURY_SHARE {
+        (fouled_side, fouled.id.as_str(), fouled.injury_risk)
+    } else {
+        let on_the_pitch: Vec<(Side, &PlayerData)> = [(Side::Home, home), (Side::Away, away)]
+            .into_iter()
+            .flat_map(|(side, players)| players.iter().map(move |player| (side, player)))
+            .filter(|(_, player)| !off_the_pitch.contains(&player.id))
+            .collect();
+        let (side, player) = draw_by_weight(
+            &on_the_pitch,
+            |(_, player)| injury_weight(player.position),
+            rng,
+        )?;
+        (*side, player.id.as_str(), player.injury_risk)
+    };
+    (rng.random_range(0.0..1.0f64) < probability * risk).then(|| (side, id.to_string()))
+}
+
+/// The id of who set the shot up: a midfielder other than the shooter, or with none on the pitch
+/// any other teammate. `None` when nobody else is left.
+pub(crate) fn pick_assister<R: Rng>(
+    players: &[PlayerData],
+    off_the_pitch: &std::collections::HashSet<String>,
+    shooter_id: &str,
+    rng: &mut R,
+) -> Option<String> {
+    draw_available(
+        players,
+        off_the_pitch,
+        Position::Midfielder,
+        Some(shooter_id),
+        rng,
+    )
+    .map(|player| player.id.clone())
 }
 
 /// The share of his skill a player brings at `condition` (0 to 100): all of it fresh, about 80%
@@ -211,6 +477,8 @@ pub(crate) fn rating_factor(familiarity: f64, morale_factor: f64) -> f64 {
     familiarity * clamp_morale_factor(morale_factor)
 }
 
+/// Matching traits multiply the action's base value. The factor can fall below
+/// 1.0 because CoolHead reduces the chance of a foul.
 pub(crate) fn trait_bonus(snap: &PlayerSnap, context: TraitContext) -> f64 {
     let mut bonus = 1.0;
     match context {
@@ -941,6 +1209,29 @@ mod emergency_keeper_tests {
         }
     }
 
+    /// Given a keeper and his first stand-in both sent off,
+    /// when the next shots come in, then the next player left stays in goal.
+    #[test]
+    fn the_next_player_takes_over_after_the_stand_in_sees_red() {
+        let players = [
+            player("keeper", Position::Goalkeeper),
+            player("first", Position::Defender),
+            player("next", Position::Midfielder),
+            player("last", Position::Forward),
+        ];
+        let mut off = HashSet::from(["keeper".to_string()]);
+        let mut rng = StdRng::seed_from_u64(1773);
+        for expected in ["first", "next"] {
+            for _ in 0..16 {
+                let keeper =
+                    snap_from_squad(&players, &off, Position::Goalkeeper, &mut rng).unwrap();
+                assert_eq!(keeper.id, expected);
+                assert_eq!(keeper.familiarity, 0.5);
+            }
+            off.insert(expected.to_string());
+        }
+    }
+
     /// Given a side with no goalkeeper, only defenders who are half the player in goal,
     /// When a resolver asks for its goalkeeper,
     /// Then the defender who goes in keeps his own attributes but plays at his goalkeeping
@@ -1053,5 +1344,261 @@ mod rating_factor_tests {
         assert_eq!(rating_factor(1.0, -1.0), MORALE_FACTOR_RANGE.0);
         assert_eq!(rating_factor(1.0, f64::NAN), 1.0);
         assert_eq!(rating_factor(1.0, f64::INFINITY), 1.0);
+    }
+}
+
+#[cfg(test)]
+mod shot_pick_tests {
+    use std::collections::HashSet;
+
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+
+    use super::{pick_assister, pick_shooter};
+    use crate::test_support::player;
+    use crate::types::{PlayerData, Position};
+
+    fn squad() -> Vec<PlayerData> {
+        vec![
+            player("keeper", Position::Goalkeeper),
+            player("defender", Position::Defender),
+            player("midfielder", Position::Midfielder),
+            player("striker", Position::Forward),
+        ]
+    }
+
+    fn off(ids: &[&str]) -> HashSet<String> {
+        ids.iter().map(|id| (*id).to_string()).collect()
+    }
+
+    /// Given a side whose striker is sent off,
+    /// When its shots are taken,
+    /// Then they are shared by the outfield players left, and neither he nor the keeper shoots.
+    #[test]
+    fn a_player_sent_off_does_not_shoot() {
+        let (squad, off) = (squad(), off(&["striker"]));
+        let mut rng = StdRng::seed_from_u64(1);
+        let shooters: HashSet<String> = (0..500)
+            .filter_map(|_| pick_shooter(&squad, &off, &mut rng))
+            .map(|shooter| shooter.id)
+            .collect();
+        assert_eq!(
+            shooters,
+            HashSet::from(["defender".to_string(), "midfielder".to_string()])
+        );
+    }
+
+    /// Given a side with only its goalkeeper left,
+    /// When a shot is taken,
+    /// Then he takes it, and nobody has the assist.
+    #[test]
+    fn the_last_player_left_shoots_unassisted() {
+        let (squad, off) = (squad(), off(&["defender", "midfielder", "striker"]));
+        let mut rng = StdRng::seed_from_u64(1);
+        let shooter = pick_shooter(&squad, &off, &mut rng).expect("the keeper is left");
+        assert_eq!(shooter.id, "keeper");
+        assert!(pick_assister(&squad, &off, &shooter.id, &mut rng).is_none());
+    }
+
+    /// Given a side whose keeper is sent off with nobody to replace him,
+    /// When its shots are taken,
+    /// Then the player who went in goal takes none and the others share them.
+    #[test]
+    fn the_outfielder_in_goal_does_not_shoot() {
+        let (squad, off) = (squad(), off(&["keeper"]));
+        let mut rng = StdRng::seed_from_u64(1);
+        let shooters: HashSet<String> = (0..500)
+            .filter_map(|_| pick_shooter(&squad, &off, &mut rng))
+            .map(|shooter| shooter.id)
+            .collect();
+        assert_eq!(
+            shooters,
+            HashSet::from(["midfielder".to_string(), "striker".to_string()])
+        );
+    }
+
+    /// Given three midfielders of whom one shoots and one is sent off,
+    /// When the assister is picked,
+    /// Then it is always the third, never a player of another line.
+    #[test]
+    fn the_midfielder_left_sets_the_shot_up() {
+        let mut squad = squad();
+        squad.push(player("dismissed", Position::Midfielder));
+        squad.push(player("available", Position::Midfielder));
+        let mut rng = StdRng::seed_from_u64(1);
+        for _ in 0..200 {
+            let assister = pick_assister(&squad, &off(&["dismissed"]), "midfielder", &mut rng);
+            assert_eq!(assister.as_deref(), Some("available"));
+        }
+    }
+
+    /// Given a side whose only midfielder shoots,
+    /// When the assister is picked,
+    /// Then it is another player on the pitch.
+    #[test]
+    fn a_shooting_midfielder_is_set_up_by_somebody_else() {
+        let squad = squad();
+        let mut rng = StdRng::seed_from_u64(1);
+        for _ in 0..200 {
+            let assister = pick_assister(&squad, &off(&[]), "midfielder", &mut rng);
+            assert_ne!(assister.expect("three others"), "midfielder");
+        }
+    }
+}
+
+#[cfg(test)]
+mod hurt_in_a_foul_tests {
+    use super::{PlayerSnap, hurt_in_a_foul};
+    use crate::test_support::full_side;
+    use crate::types::{PlayerData, Side};
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+    use std::collections::{HashMap, HashSet};
+
+    fn snap(players: &[PlayerData], id: &str) -> PlayerSnap {
+        let player = players.iter().find(|player| player.id == id).unwrap();
+        PlayerSnap::playing_in(player, player.position)
+    }
+
+    /// Who is hurt in `fouls` fouls on the home player `fouled` names for each, at `probability`,
+    /// with the home goalkeeper carrying `keeper_risk` and everyone else a risk of 1.0.
+    fn hurt_in(
+        fouls: usize,
+        probability: f64,
+        keeper_risk: f64,
+        off_the_pitch: &[&str],
+        fouled: impl Fn(usize) -> String,
+    ) -> Vec<(Side, String)> {
+        let (mut home, away) = (full_side("h").players, full_side("a").players);
+        home[0].injury_risk = keeper_risk;
+        let off: HashSet<String> = off_the_pitch.iter().map(|id| id.to_string()).collect();
+        let mut rng = StdRng::seed_from_u64(1843);
+        (0..fouls)
+            .filter_map(|foul| {
+                let fouled = snap(&home, &fouled(foul));
+                hurt_in_a_foul(
+                    probability,
+                    (Side::Home, &fouled),
+                    &home,
+                    &away,
+                    &off,
+                    &mut rng,
+                )
+            })
+            .collect()
+    }
+
+    fn on_the_first_midfielder(_: usize) -> String {
+        "h_mid0".to_string()
+    }
+
+    /// Given fouls shared as the match shares them, 56% on midfielders and 44% on forwards,
+    /// When somebody is hurt in each,
+    /// Then against a goalkeeper a defender is hurt 1.91 times as often, a midfielder 1.78 and a
+    ///      forward 1.82, as in the source. The keepers' count, about 2,060, is within 2.2% of its
+    ///      mean, so the band is over five standard errors wide.
+    #[test]
+    fn each_line_is_hurt_as_often_as_the_source_has_it() {
+        let hurt = hurt_in(40_000, 1.0, 1.0, &[], |foul| match foul % 25 {
+            0..=13 => format!("h_mid{}", foul % 4),
+            _ => format!("h_fwd{}", foul % 2),
+        });
+        let each_of = |line: &str, players: f64| {
+            hurt.iter().filter(|(_, id)| id.contains(line)).count() as f64 / players
+        };
+        let keeper = each_of("_gk", 2.0);
+        for (line, players, source) in [
+            ("_def", 8.0, 1.91),
+            ("_mid", 8.0, 1.78),
+            ("_fwd", 4.0, 1.82),
+        ] {
+            let ratio = each_of(line, players) / keeper;
+            assert!((ratio - source).abs() < 0.25, "{line}: {ratio:.2}");
+        }
+    }
+
+    /// Given fouls on one midfielder only,
+    /// When somebody is hurt in each of 10,000,
+    /// Then he is hurt 2,100 times more than the midfielder beside him, the fouled player's own
+    ///      share; the band is five standard errors either way.
+    #[test]
+    fn the_fouled_player_is_hurt_more_than_the_man_beside_him() {
+        let mut times: HashMap<String, i32> = HashMap::new();
+        for (_, id) in hurt_in(10_000, 1.0, 1.0, &[], on_the_first_midfielder) {
+            *times.entry(id).or_default() += 1;
+        }
+        let more = times["h_mid0"] - times["h_mid1"];
+        assert!((1_850..=2_350).contains(&more), "{more} more");
+    }
+
+    /// Given a goalkeeper with three times the injury risk of the other goalkeeper,
+    /// When somebody may be hurt in each foul,
+    /// Then he is hurt about three times as often, on counts near 1,030 and 340: four standard
+    ///      errors of the ratio are 0.8.
+    #[test]
+    fn a_player_who_was_not_fouled_is_weighed_by_his_own_risk() {
+        let hurt = hurt_in(40_000, 1.0 / 3.0, 3.0, &[], on_the_first_midfielder);
+        let times = |keeper: &str| hurt.iter().filter(|(_, id)| id == keeper).count() as f64;
+        let ratio = times("h_gk") / times("a_gk");
+        assert!((2.2..=3.8).contains(&ratio), "ratio {ratio:.2}");
+    }
+
+    /// Given players who all carry the match's own risk,
+    /// When somebody may be hurt in each of 20,000 fouls at 30%,
+    /// Then about 6,000 are, as when only the fouled player could be: six standard errors are 390.
+    #[test]
+    fn as_many_are_hurt_as_when_only_the_fouled_player_could_be() {
+        let hurt = hurt_in(20_000, 0.3, 1.0, &[], on_the_first_midfielder).len();
+        assert!((5_610..=6_390).contains(&hurt), "{hurt} hurt");
+    }
+
+    /// Given a goalkeeper, a defender and a forward off the pitch, one of them for the foul itself,
+    /// When somebody is hurt in each of 2,000 fouls,
+    /// Then it is never one of them.
+    #[test]
+    fn nobody_off_the_pitch_is_hurt() {
+        let off = ["h_gk", "a_def0", "a_fwd0"];
+        let hurt = hurt_in(2_000, 1.0, 1.0, &off, on_the_first_midfielder);
+        assert_eq!(hurt.len(), 2_000);
+        assert!(hurt.iter().all(|(_, id)| !off.contains(&id.as_str())));
+    }
+
+    /// Given players of both sides hurt in fouls on a home player,
+    /// When each is named,
+    /// Then the side named is his own.
+    #[test]
+    fn a_hurt_player_is_named_for_his_own_side() {
+        let hurt = hurt_in(2_000, 1.0, 1.0, &[], on_the_first_midfielder);
+        for (side, id) in &hurt {
+            let his_own = if id.starts_with("h_") {
+                Side::Home
+            } else {
+                Side::Away
+            };
+            assert_eq!(*side, his_own, "{id}");
+        }
+        assert!(hurt.iter().any(|(side, _)| *side == Side::Away));
+    }
+}
+
+#[cfg(test)]
+mod box_fouler_tests {
+    use super::box_fouler_line;
+    use crate::types::Position;
+    use rand::SeedableRng;
+    use rand::rngs::StdRng;
+
+    /// Given 10,000 fouls in the box,
+    /// When the line of each fouler is drawn,
+    /// Then the goalkeeper commits about a fifth, 2,000 with a standard error of 40, and the
+    ///      defence the rest.
+    #[test]
+    fn a_fifth_of_the_fouls_in_the_box_are_the_goalkeepers() {
+        let mut rng = StdRng::seed_from_u64(1843);
+        let lines: Vec<Position> = (0..10_000).map(|_| box_fouler_line(&mut rng)).collect();
+        let by = |line: Position| lines.iter().filter(|drawn| **drawn == line).count();
+        let keepers = by(Position::Goalkeeper);
+        assert!((1_800..=2_200).contains(&keepers), "{keepers} by keepers");
+        assert_eq!(by(Position::Defender), 10_000 - keepers);
     }
 }

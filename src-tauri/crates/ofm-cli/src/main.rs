@@ -6,9 +6,8 @@ use ofm_core::generator::scaffold::{
 };
 use ofm_core::generator::{
     entity_template, export_directory_to_ofm, is_valid_package_id, load_world_package,
-    load_world_package_from_ofm, new_package_meta, package_warnings,
-    read_package_manifest_from_ofm, scaffold_package, slugify, stack_check, stack_checked_warnings,
-    EntityKind as CoreEntityKind,
+    load_world_package_from_ofm, new_package_meta, read_package_manifest_from_ofm,
+    scaffold_package, slugify, stack_check, EntityKind as CoreEntityKind,
 };
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -178,8 +177,8 @@ const SCHEMA_WORLD: &str = r##"// World manifest — save as package.json at the
   "gameMinVersion": "@minimum@", // optional: empty means no minimum
   "formatVersion": @format@,   // current format. Omit for 0. Newer formats fail validation.
   "baseYear": @year@,           // optional: new projects use the current year
-  "defaultActiveRegions": [],  // optional: region IDs enabled by default
-  "defaultActiveCompetitions": [], // optional: competition IDs enabled by default
+  "defaultFollowedRegions": [], // optional: region IDs the package suggests following
+  "defaultFollowedCompetitions": [], // optional: competition IDs the package suggests following
   "logo": null,                // optional: relative path to a package logo image asset
   "fallbackLeague": null       // optional: overrides for the auto-generated league
                                // when a database package has teams but no
@@ -248,7 +247,9 @@ const SCHEMA_PLAYER: &str = r##"// Player entity — place inside players/*.json
   "contractLength": null,     // optional: whole years, 1-5. Counted from contractStart if given,
                               //   otherwise from the year the career opens, so it works in any era
   "wage": null,               // optional: weekly wage (omit and it is sized from the value)
-  "value": null,              // optional: market value, 0-9007199254740991 (omit and it is sized from ability and age)
+  "value": null,              // optional: market value, 0-9007199254740991 (omit and it is sized from ability and age).
+                              //   The price a career opens with: it then moves in proportion as
+                              //   the player's rating and age change
   "weakFoot": null,           // optional: 1-5. Only kept for a specific position, not for
                               //   Goalkeeper/Defender/Midfielder/Forward, which are re-inferred
   "alternatePositions": [],   // optional: other positions the player covers (same restriction)
@@ -309,8 +310,9 @@ const SCHEMA_COMPETITION: &str = r##"// Competition entity — place inside comp
   "scope": "Domestic",         // required: "Domestic" | "Regional" | "Continental" | "International"
   "countryId": "ENG",          // optional: country ID (Domestic/Regional competitions)
   "regionId": null,            // optional: region ID (Regional/Continental competitions)
-  "requiredRegionIds": [],     // optional: only create this competition when these regions are active
-  "priority": 1,               // optional: scheduling priority (higher = scheduled first)
+  "requiredRegionIds": [],     // optional: regions to follow for this competition to be followed;
+                               //   it is played either way
+  "priority": 1,               // optional: within a country, a lower number means a higher division
   "format": {
     "kind": "LeagueTable",     // required: "LeagueTable" | "Knockout" | "GroupAndKnockout"
     "legs": 2                  // optional: round-robin legs for LeagueTable/groups (default 2)
@@ -680,16 +682,13 @@ fn cmd_validate(path: &Path, bases: &[PathBuf]) -> i32 {
     let ofm_core::generator::StackCheck {
         package: pkg,
         errors,
+        mut warnings,
         merged,
     } = stack_check(path, bases);
-
-    // Once the merge ran the references were checked, so "not checked here" would be false. When it
-    // did not (no base, or one that could not be read), they were not.
-    let warnings = if merged {
-        stack_checked_warnings(&pkg)
-    } else {
-        package_warnings(&pkg)
-    };
+    // A merged stack has a separate asset folder for each package.
+    if !merged && path.is_dir() {
+        warnings.extend(ofm_core::generator::orphaned_asset_warnings(&pkg, path));
+    }
     let code = if errors.is_empty() {
         println!(
             "{} Valid — {} teams, {} players, {} competitions, {} countries, {} confederations",
@@ -708,13 +707,17 @@ fn cmd_validate(path: &Path, bases: &[PathBuf]) -> i32 {
         }
         1
     };
+    print_warnings(&warnings);
+    code
+}
+
+fn print_warnings(warnings: &[ofm_core::generator::PackageError]) {
     if !warnings.is_empty() {
         println!("{} {} warning(s):", "!".yellow().bold(), warnings.len());
-        for warning in &warnings {
+        for warning in warnings {
             println!("  {} {}", warning.file.yellow(), issue_text(warning));
         }
     }
-    code
 }
 
 /// A package issue as the CLI prints it: its translation key and, in parentheses, its parameters.
@@ -833,6 +836,12 @@ fn cmd_pack(dir: &Path, output: Option<&Path>) -> i32 {
         return 1;
     }
 
+    // Warnings do not stop the pack, but the author hears them here, where shipping is decided:
+    // chiefly files under `assets/` that nothing references and pack would ship anyway (#1281).
+    let mut warnings = ofm_core::generator::package_warnings(&pkg);
+    warnings.extend(ofm_core::generator::orphaned_asset_warnings(&pkg, dir));
+    print_warnings(&warnings);
+
     let out_path = output
         .map(PathBuf::from)
         .unwrap_or_else(|| default_pack_path(pkg.meta.as_ref().map(|m| m.id.as_str()), dir));
@@ -932,6 +941,7 @@ fn cmd_info(file: &Path) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ofm_core::generator::package_warnings;
     use ofm_core::generator::schema_field_paths;
     use std::collections::BTreeSet;
 
@@ -983,6 +993,39 @@ mod tests {
         assert!(out.exists(), "the archive should exist");
         std::fs::remove_file(out).unwrap();
 
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Given a package with a file under `assets/` that nothing references
+    /// When it is validated and packed
+    /// Then both succeed and the archive still ships the file: unused assets are a warning,
+    ///      never a refusal (#1281)
+    #[test]
+    fn pack_succeeds_and_ships_an_asset_nothing_uses() {
+        let dir = scratch_dir("pack-unused-asset");
+        std::fs::create_dir_all(dir.join("assets/images")).expect("temp dir");
+        std::fs::write(
+            dir.join("teams.json"),
+            r##"{"schema":"team","items":[{"id":"a","name":"A","city":"C","country":"ENG","colors":{"primary":"#000000","secondary":"#ffffff"}}]}"##,
+        )
+        .expect("teams written");
+        std::fs::write(dir.join("assets/images/fc-a.png"), b"unused logo").expect("asset written");
+        let out = dir.with_extension("ofm");
+
+        assert_eq!(
+            cmd_validate(&dir, &[]),
+            0,
+            "validate passes with the warning"
+        );
+        assert_eq!(cmd_pack(&dir, Some(&out)), 0, "pack still succeeds");
+        let archive = std::fs::read(&out).expect("archive written");
+        let text = String::from_utf8_lossy(&archive);
+        assert!(
+            text.contains("assets/images/fc-a.png"),
+            "the archive ships the unused asset it warned about"
+        );
+
+        std::fs::remove_file(out).unwrap();
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1333,7 +1376,14 @@ mod tests {
 
     /// A package directory under the OS temp dir, named after the calling test.
     fn scratch_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ofm-cli-{name}"));
+        // Per-process and per-call: two test binaries running this suite at once must not
+        // delete each other's fixtures.
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("ofm-cli-{name}-{}-{nanos}", std::process::id()));
         std::fs::remove_dir_all(&dir).ok();
         dir
     }
@@ -1578,6 +1628,22 @@ mod tests {
         assert!(
             missing.is_empty(),
             "SCHEMA_REFERENCE.md does not list the built-in confederation ids {missing:?}"
+        );
+    }
+
+    /// Given a modder setting the order of domestic divisions
+    /// When they read the priority field in the competition schema
+    /// Then the help puts the division with the lower number first
+    #[test]
+    fn the_competition_schema_says_a_lower_number_means_a_higher_division() {
+        let schema = entity_schema_text(&EntityKind::Competition, 2037);
+        let priority = schema
+            .lines()
+            .find(|line| line.trim_start().starts_with(r#""priority":"#))
+            .expect("the competition schema must document priority");
+        assert!(
+            priority.contains("a lower number means a higher division"),
+            "{priority}"
         );
     }
 

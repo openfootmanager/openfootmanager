@@ -63,7 +63,7 @@ function ArchivedMessagesOfCareer(): JSX.Element {
           {messages.map((message) => (
             <li key={message.id}>
               <details className="group px-4 py-3">
-                <summary className="cursor-pointer text-sm text-gray-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:text-gray-100 dark:focus-visible:ring-offset-navy-800">
+                <summary className="cursor-pointer text-sm text-gray-900 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2 dark:text-gray-100 dark:focus-visible:ring-offset-navy-800">
                   <span className="mr-2 text-xs text-gray-500 dark:text-gray-400">
                     {formatDateShort(message.date, i18n.language)}
                   </span>

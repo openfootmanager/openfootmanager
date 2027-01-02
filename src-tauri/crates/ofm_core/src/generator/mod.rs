@@ -35,7 +35,7 @@ pub use package::{
 };
 pub use package_save::{EditedPackage, save_package_files};
 pub use package_stack::{StackCheck, check_world_package_on_bases, stack_check};
-pub use package_warnings::{package_warnings, stack_checked_warnings};
+pub use package_warnings::{orphaned_asset_warnings, package_warnings};
 pub use scaffold::{
     EntityKind, entity_template, manifest_json, names_json, new_package_meta, scaffold_package,
     slugify,
@@ -47,6 +47,7 @@ pub use world_io::*;
 pub(crate) use youth::generate_youth_intake_recruit;
 pub use youth::{generate_youth_academy_recruit, generate_youth_academy_recruit_with_nationality};
 
+use domain::date::{Day, Moment};
 use domain::league::{CompetitionFormat, CompetitionScope};
 use domain::player::{Player, Position};
 use domain::staff::{Staff, StaffRole};
@@ -55,13 +56,13 @@ use domain::team::TeamColors;
 use log::info;
 use rand::RngExt;
 use std::collections::HashSet;
+use std::time::SystemTime;
 #[cfg(test)]
 use uuid::Uuid;
 
 use crate::finances::MIN_OPENING_RUNWAY_WEEKS;
 use crate::stable_hash::stable_hash;
 use crate::stadium_capacity;
-use chrono::Datelike;
 use division_spread::{DivisionPlace, DivisionSpread};
 use generation::ability::{ClubStandards, PlayerRoll};
 #[cfg(test)]
@@ -85,14 +86,14 @@ use crate::roster::YOUTH_ACADEMY_MAX_AGE as OPENING_YOUTH_MAX_AGE;
 /// Days between the monthly turnovers of the staff market (a tenth of each role's pool leaves).
 const AVAILABLE_STAFF_MARKET_TURNOVER_DAYS: i64 = 30;
 
+/// Players a generated club opens with: its squad slots and an academy keeper.
+const GENERATED_CLUB_PLAYERS: usize = SQUAD_SLOTS + 1;
+
 /// Unattached players a generated world opens with, per club, by position
 /// group. Real football always has players between clubs; a club short of
 /// players signs from them rather than having one made for it (see
 /// `squad_floor`). Keepers included, because no club's academy produces a
 /// senior keeper quickly and every club needs a second one.
-/// Players a generated club opens with: its squad slots and an academy keeper.
-const GENERATED_CLUB_PLAYERS: usize = SQUAD_SLOTS + 1;
-
 const OPENING_FREE_AGENTS_PER_CLUB: [(Position, usize); 4] = [
     (Position::Goalkeeper, 1),
     (Position::Defender, 1),
@@ -134,7 +135,7 @@ fn normalize_opening_contracts(
     opening_year: i32,
     authored_ids: &HashSet<String>,
 ) {
-    let Some(start) = chrono::NaiveDate::from_ymd_opt(opening_year, 1, 1) else {
+    let Some(start) = Day::from_ymd(opening_year, 1, 1) else {
         return;
     };
     let Some((first_summer, second_summer)) = crate::contracts::contract_end_after(start, 1)
@@ -197,10 +198,10 @@ pub const MAX_OPENING_YEAR: u32 = 2999;
 /// the date formatting cannot represent, and `generate_world_with_rng` takes
 /// this value with no clamp of its own.
 pub fn default_opening_year() -> u32 {
-    use chrono::Datelike;
     // Clamp in signed space first: casting a negative year to u32 would wrap it
     // into the far future rather than falling back to the floor.
-    chrono::Utc::now()
+    Moment::from(SystemTime::now())
+        .day()
         .year()
         .clamp(MIN_OPENING_YEAR as i32, MAX_OPENING_YEAR as i32) as u32
 }
@@ -259,7 +260,6 @@ fn seed_opening_youth_academy(players: &mut [Player], opening_year: i32) {
 }
 
 pub fn repair_opening_youth_academies(game: &mut crate::game::Game) -> bool {
-    use chrono::Duration;
     use domain::player::SquadRole;
 
     if game
@@ -270,14 +270,14 @@ pub fn repair_opening_youth_academies(game: &mut crate::game::Game) -> bool {
         return false;
     }
 
-    if game.clock.current_date > game.clock.start_date + Duration::days(30) {
+    if game.clock.now() > game.clock.start_date.add_days(30) {
         return false;
     }
 
     let team_ids: Vec<String> = game.teams.iter().map(|team| team.id.clone()).collect();
     let mut repaired = false;
 
-    let opening_year = game.clock.start_date.year();
+    let opening_year = game.clock.start_date.day().year();
 
     for team_id in team_ids {
         let mut candidate_indices: Vec<usize> = game
@@ -461,7 +461,7 @@ pub(crate) fn generated_manager_for(
     // A private, seeded RNG rather than `rand::rng()`. Two reasons, and the
     // second is the one that bites: drawing from the thread RNG here would shift
     // the stream for everything that follows on the same thread — including the
-    // matches `generate_past_world_history` simulates — so seeding a manager
+    // matches `give_the_world_a_past` plays — so seeding a manager
     // would silently change the world's history. Keying on the appointment also
     // makes the same world produce the same managers twice running.
     use rand::SeedableRng;
@@ -544,10 +544,8 @@ fn floor_imported_world_opening_cash(world: &mut WorldData) {
 /// half its size is filled. Never wipes the pool, so a candidate the player has been looking at is
 /// still there tomorrow. Returns whether the market changed.
 pub fn process_available_staff_market(game: &mut crate::game::Game) -> bool {
-    use chrono::NaiveDate;
-
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
-    let current_year = game.clock.current_date.year() as u32;
+    let today = game.clock.today().to_iso();
+    let current_year = game.clock.today().year() as u32;
     let available_count = available_staff_count(&game.staff);
     // The number of employed people is part of the stream's name, so a market bought out and
     // refilled on one day is a stream of its own each time (and ids are checked besides).
@@ -558,10 +556,9 @@ pub fn process_available_staff_market(game: &mut crate::game::Game) -> bool {
     let last_turnover = game
         .available_staff_market_last_activity_date
         .as_deref()
-        .and_then(|last| NaiveDate::parse_from_str(last, "%Y-%m-%d").ok());
+        .and_then(Day::parse_lenient);
     let turnover_due = last_turnover.is_some_and(|last| {
-        (game.clock.current_date.date_naive() - last).num_days()
-            >= AVAILABLE_STAFF_MARKET_TURNOVER_DAYS
+        game.clock.today().days_since(last) >= AVAILABLE_STAFF_MARKET_TURNOVER_DAYS
     });
 
     let mut changed = false;
@@ -598,7 +595,7 @@ pub fn process_available_staff_market(game: &mut crate::game::Game) -> bool {
 pub fn replenish_manager_market(game: &mut crate::game::Game) {
     // The market is topped up while a career runs, so new faces are aged against
     // the running clock rather than the year the world opened in.
-    let market_year = game.clock.current_date.year() as u32;
+    let market_year = game.clock.today().year() as u32;
     let mut rng = game.rng_today("manager-scout-market");
     let floor = market_floor(game.teams.len());
 
@@ -837,17 +834,39 @@ fn build_club_with_identity(
     rng: &mut impl rand::Rng,
 ) -> (domain::team::Team, Vec<Player>, Vec<Staff>) {
     let mut team = build_team_with_identity(tdef, anonymous, rng);
-    let team_id = team.id.clone();
+    let roll = PlayerRoll::for_club(team.reputation, standards);
+    let (mut players, staff) =
+        draw_squad_and_staff(&team, country_codes, opening_year, names_def, roll, rng);
+    let slot = senior_slot_for(&Position::Goalkeeper);
+    if let Some(keeper) = players.get_mut(slot) {
+        generation::put_keeper_in_his_prime(keeper, slot, opening_year, roll, names_def);
+    }
+    normalize_generated_team(
+        &mut team,
+        &mut players,
+        opening_year as i32,
+        &HashSet::new(),
+    );
+    (team, players, staff)
+}
 
+fn draw_squad_and_staff(
+    team: &Team,
+    country_codes: &[String],
+    opening_year: u32,
+    names_def: &NamesDefinition,
+    roll: PlayerRoll,
+    rng: &mut impl rand::Rng,
+) -> (Vec<Player>, Vec<Staff>) {
     let mut team_players = Vec::with_capacity(GENERATED_CLUB_PLAYERS);
     for slot in 0..SQUAD_SLOTS {
-        let nationality = pick_nationality_from_def(&tdef.country, country_codes, rng);
+        let nationality = pick_nationality_from_def(&team.country, country_codes, rng);
         let mut player = generate_random_player_from_def(
-            &team_id,
+            &team.id,
             slot,
             &nationality,
             opening_year,
-            PlayerRoll::for_club(team.reputation, standards),
+            roll,
             names_def,
             rng,
         );
@@ -861,9 +880,9 @@ fn build_club_with_identity(
 
     let mut team_staff = Vec::with_capacity(4);
     for role in StaffRole::ALL {
-        let nationality = pick_nationality_from_def(&tdef.country, country_codes, rng);
+        let nationality = pick_nationality_from_def(&team.country, country_codes, rng);
         team_staff.push(generate_random_staff_from_def(
-            &team_id,
+            &team.id,
             role,
             &nationality,
             opening_year,
@@ -878,14 +897,14 @@ fn build_club_with_identity(
     // below the squad floor — so without this one a club's academy could never
     // replace a keeper. Added before the club's money is stamped, so its
     // wage budget is set with him in the squad.
-    let nationality = pick_nationality_from_def(&tdef.country, country_codes, rng);
+    let nationality = pick_nationality_from_def(&team.country, country_codes, rng);
     let youth_keeper_slot = youth_slots_for_target(Some(Position::Goalkeeper))[0];
     let mut academy_keeper = generate_random_player_from_def(
-        &team_id,
+        &team.id,
         youth_keeper_slot,
         &nationality,
         opening_year,
-        PlayerRoll::for_club(team.reputation, standards),
+        roll,
         names_def,
         rng,
     );
@@ -898,14 +917,7 @@ fn build_club_with_identity(
     );
     team_players.push(academy_keeper);
 
-    // A generated club has no authored players; `build_package_club` names them.
-    normalize_generated_team(
-        &mut team,
-        &mut team_players,
-        opening_year as i32,
-        &HashSet::new(),
-    );
-    (team, team_players, team_staff)
+    (team_players, team_staff)
 }
 
 /// The free agents a generated world opens with: [`OPENING_FREE_AGENTS_PER_CLUB`]
@@ -1614,8 +1626,8 @@ pub fn build_world_data_from_package_with_rng(
         staff,
         competition_definitions,
         regions,
-        default_active_regions: meta.default_active_regions.clone(),
-        default_active_competitions: meta.default_active_competitions.clone(),
+        default_followed_regions: meta.default_followed_regions.clone(),
+        default_followed_competitions: meta.default_followed_competitions.clone(),
         extra_translations: package.extra_translations.clone(),
         build_notices,
         anonymous_club_ids,
@@ -1748,7 +1760,6 @@ mod tests {
     mod identity;
     use crate::clock::GameClock;
     use crate::game::Game;
-    use chrono::{TimeZone, Utc};
 
     /// Opening year for tests that need *an* era, not a specific one.
     const TEST_OPENING_YEAR: u32 = 2026;
@@ -1909,6 +1920,168 @@ mod tests {
 
     fn build_test_package_club(authored: &[package::PlayerDef]) -> Vec<Player> {
         build_test_package_club_in_year(authored, TEST_OPENING_YEAR)
+    }
+
+    static OPENING_NAMES: std::sync::LazyLock<NamesDefinition> =
+        std::sync::LazyLock::new(default_names_definition);
+
+    fn opening_club(rng: &mut StdRng) -> (Vec<Player>, Vec<Staff>) {
+        let def = test_team_def();
+        let (_, players, staff) = build_club(
+            &def,
+            &ClubStandards::undivided(&reputation_scale_of(std::slice::from_ref(&def))),
+            generation::names::nationality_distribution(),
+            TEST_OPENING_YEAR,
+            &OPENING_NAMES,
+            rng,
+        );
+        (players, staff)
+    }
+
+    fn ordinary_club(rng: &mut StdRng) -> (Vec<Player>, Vec<Staff>) {
+        let def = test_team_def();
+        let scale = reputation_scale_of(std::slice::from_ref(&def));
+        let mut team = build_team(&def, rng);
+        let (mut players, staff) = draw_squad_and_staff(
+            &team,
+            generation::names::nationality_distribution(),
+            TEST_OPENING_YEAR,
+            &OPENING_NAMES,
+            PlayerRoll::for_club(team.reputation, &ClubStandards::undivided(&scale)),
+            rng,
+        );
+        normalize_generated_team(
+            &mut team,
+            &mut players,
+            TEST_OPENING_YEAR as i32,
+            &HashSet::new(),
+        );
+        (players, staff)
+    }
+
+    fn age_in_opening_year(player: &Player) -> u32 {
+        TEST_OPENING_YEAR - player.date_of_birth[..4].parse::<u32>().unwrap()
+    }
+
+    /// Given clubs of different strengths, When their squads are drawn,
+    /// Then their first keepers turn 26 to 30 that year and their reserves turn 17 to 21.
+    #[test]
+    fn a_club_opens_with_a_keeper_in_his_prime_and_a_young_reserve() {
+        for seed in 0..40 {
+            let (players, _) = opening_club(&mut StdRng::seed_from_u64(seed));
+            for (keeper, ages) in [(&players[0], 26..=30), (&players[1], 17..=21)] {
+                assert_eq!(keeper.position, Position::Goalkeeper);
+                assert_eq!(keeper.squad_role, SquadRole::Senior);
+                let age = age_in_opening_year(keeper);
+                assert!(ages.contains(&age), "seed {seed}, age {age}");
+            }
+        }
+    }
+
+    /// Given many clubs, When both senior keepers are rated,
+    /// Then the first keeper is better on average.
+    #[test]
+    fn the_first_keeper_is_better_than_his_reserve_on_average() {
+        let (mut first, mut reserve) = (0, 0);
+        for seed in 0..100 {
+            let (players, _) = opening_club(&mut StdRng::seed_from_u64(seed));
+            first += u32::from(players[0].ovr);
+            reserve += u32::from(players[1].ovr);
+        }
+        assert!(first > reserve, "{first} against {reserve}");
+    }
+
+    /// Given the same clubs and seeds, When the first keeper is drawn in his prime,
+    /// Then he rates higher on average than a keeper drawn like any other senior.
+    #[test]
+    fn the_first_keeper_improves_on_an_ordinary_senior_draw() {
+        let (mut first, mut ordinary) = (0, 0);
+        for seed in 0..100 {
+            let (players, _) = opening_club(&mut StdRng::seed_from_u64(seed));
+            let (drawn, _) = ordinary_club(&mut StdRng::seed_from_u64(seed));
+            first += u32::from(players[0].ovr);
+            ordinary += u32::from(drawn[0].ovr);
+        }
+        assert!(first > ordinary, "{first} against {ordinary}");
+    }
+
+    /// Given a club's ordinary draws, When the first keeper is put in his prime,
+    /// Then his identity, everyone else's draws, the staff and the next world draw stay the same.
+    #[test]
+    fn the_first_keeper_changes_no_other_draw_in_the_world() {
+        use rand::Rng;
+
+        for seed in 0..20 {
+            let mut rng = StdRng::seed_from_u64(seed);
+            let mut baseline = StdRng::seed_from_u64(seed);
+            let (drawn, staff) = ordinary_club(&mut baseline);
+            let (players, actual_staff) = opening_club(&mut rng);
+
+            assert_eq!(rng.next_u64(), baseline.next_u64(), "seed {seed}");
+            assert_eq!(
+                serde_json::to_value(actual_staff).unwrap(),
+                serde_json::to_value(staff).unwrap()
+            );
+            let (keeper, original) = (&players[0], &drawn[0]);
+            assert_eq!(keeper.id, original.id);
+            assert_eq!(keeper.match_name, original.match_name);
+            assert_eq!(keeper.full_name, original.full_name);
+            assert_eq!(keeper.nationality, original.nationality);
+            assert_eq!(keeper.jersey_number, original.jersey_number);
+            assert_eq!(keeper.condition, original.condition);
+            assert_eq!(keeper.morale, original.morale);
+            assert_eq!(keeper.transfer_listed, original.transfer_listed);
+            assert_eq!(keeper.loan_listed, original.loan_listed);
+            assert_eq!(
+                serde_json::to_value(&players[1..]).unwrap(),
+                serde_json::to_value(&drawn[1..]).unwrap(),
+                "seed {seed}"
+            );
+        }
+    }
+
+    /// Given a package club without players, When its squad is filled,
+    /// Then its first keeper is the same as a generated club's on the same seed.
+    #[test]
+    fn a_package_club_without_players_gets_the_same_first_keeper() {
+        let players = build_test_package_club(&[]);
+        let (generated, _) = opening_club(&mut StdRng::seed_from_u64(42));
+
+        assert!((26..=30).contains(&age_in_opening_year(&players[0])));
+        assert_eq!(
+            serde_json::to_value(&players[0]).unwrap(),
+            serde_json::to_value(&generated[0]).unwrap()
+        );
+    }
+
+    /// Given a package with one young goalkeeper, When the rest of the squad is filled and trimmed,
+    /// Then he keeps the first shirt and his own ability, with the same young reserve behind him.
+    #[test]
+    fn an_authored_keeper_takes_the_first_shirt_without_being_replaced_or_improved() {
+        let mut authored = authored_player_born(0, Position::Goalkeeper, 2006);
+        authored.overall = Some(45);
+        authored.potential = Some(81);
+        let players = build_test_package_club(std::slice::from_ref(&authored));
+        let mut rng = StdRng::seed_from_u64(42);
+        let (generated, _) = opening_club(&mut rng);
+        let mut expected = generate_player_from_def(
+            &authored,
+            &authored.club,
+            TEST_OPENING_YEAR,
+            &OPENING_NAMES,
+            &mut rng,
+        );
+        expected.jersey_number = Some(1);
+
+        assert_eq!(players.len(), SQUAD_SLOTS);
+        assert_eq!(
+            serde_json::to_value(&players[0]).unwrap(),
+            serde_json::to_value(expected).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_value(&players[1]).unwrap(),
+            serde_json::to_value(&generated[1]).unwrap()
+        );
     }
 
     /// An authored player born in `birth_year`, for era-sensitive assertions.
@@ -3609,7 +3782,7 @@ mod tests {
     }
 
     fn make_staff_market_game(available_staff: Vec<Staff>) -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon());
         let manager = Manager::new(
             "mgr-user".to_string(),
             "Alex".to_string(),

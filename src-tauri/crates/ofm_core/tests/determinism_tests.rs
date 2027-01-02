@@ -343,7 +343,7 @@ fn a_new_season_reuses_no_fixture_id_from_the_last() {
     eprintln!(
         "TIME world=compact world_seed={world_seed} seed={} start={} season=1 clubs={} ms={}",
         game.seed,
-        game.clock.start_date.date_naive(),
+        game.clock.start_date.day(),
         game.teams.len(),
         elapsed.as_millis()
     );

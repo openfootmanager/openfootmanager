@@ -18,10 +18,14 @@ import type { TransferOffer } from "./TransferOffer";
 /**
  * A player as a reader receives him in the game's JSON: every field of [`Player`], his rating and
  * attributes only when the club knows them (`player_knowledge::knows_rating`: its own player, or
- * one in its division), his wages only when it knows them exactly (`VisibleWage`), and his potential
- * as 0 ([`without_potential`]).
+ * one in its division), his value as a range when it does not know him (`VisibleValue`), his wages
+ * only when it knows them exactly (`VisibleWage`), and his potential as 0 ([`without_potential`]).
  */
-export type ReaderPlayer = { id: string, match_name: string, full_name: string, date_of_birth: string, nationality: string, football_nation: string, birth_country: string | null, media: PlayerMedia, position: Position, natural_position: Position, alternate_positions: Array<Position>, footedness: Footedness, weak_foot: number, 
+export type ReaderPlayer = { id: string, match_name: string, full_name: string, date_of_birth: string, 
+/**
+ * Whole years today; none when his date of birth cannot be read.
+ */
+age: number | null, nationality: string, football_nation: string, birth_country: string | null, media: PlayerMedia, position: Position, natural_position: Position, alternate_positions: Array<Position>, footedness: Footedness, weak_foot: number, 
 /**
  * None when the club does not know him.
  */
@@ -29,9 +33,21 @@ attributes: PlayerAttributes | null, condition: number, morale: number, fitness:
 /**
  * None when the club does not know him.
  */
-ovr: number | null, potential: number, market_value: number, stats: PlayerSeasonStats, 
+ovr: number | null, potential: number, market_value: number, 
+/**
+ * The top of the range when the club does not know him; none when `market_value` is exact.
+ */
+market_value_to: number | null, stats: PlayerSeasonStats, 
 /**
  * This season's league matches, keyed by the competition where they were played.
  * Transfers preserve the entries; each division ranks only its own matches.
  */
-league_stats_by_competition: { [key in string]: PlayerSeasonStats }, career: Array<CareerEntry>, training_focus: TrainingFocus | null, transfer_listed: boolean, loan_listed: boolean, transfer_offers: Array<TransferOffer>, loan_offers: Array<LoanOffer>, active_loan: ActiveLoan | null, morale_core: PlayerMoraleCore, jersey_number: number | null, movement_history: Array<ReaderMovement>, wage: number | null, contract_start: string | null, contract_end: string | null, };
+league_stats_by_competition: { [key in string]: PlayerSeasonStats }, career: Array<CareerEntry>, training_focus: TrainingFocus | null, transfer_listed: boolean, loan_listed: boolean, transfer_offers: Array<TransferOffer>, loan_offers: Array<LoanOffer>, active_loan: ActiveLoan | null, morale_core: PlayerMoraleCore, 
+/**
+ * Whether he refuses to talk about a new contract with the manager today.
+ */
+renewal_talks_blocked: boolean, jersey_number: number | null, movement_history: Array<ReaderMovement>, wage: number | null, contract_start: string | null, contract_end: string | null, 
+/**
+ * The last day a loan of him may end; none when no contract sets one.
+ */
+latest_loan_end: string | null, };

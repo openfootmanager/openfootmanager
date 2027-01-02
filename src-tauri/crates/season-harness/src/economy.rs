@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use domain::contract_ledger::ContractSource;
 use domain::finance::CashKind;
-use domain::league::{CompetitionScope, CompetitionType};
+use domain::league::{CompetitionScope, CompetitionType, League};
 use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::game::Game;
 
@@ -172,8 +172,8 @@ struct Transfers {
 /// Read before retirement removes players and regeneration replaces competition logs.
 /// A zero-fee purchase has no cash post. The ledger records it as a transfer all the same.
 fn completed_transfers(game: &Game) -> HashMap<&str, Transfers> {
-    let opening = game.clock.start_date.date_naive().to_string();
-    let since = game.last_season_rollover_on.as_deref().unwrap_or(&opening);
+    let opening = game.clock.start_date.day().to_iso();
+    let since = ofm_core::end_of_season::last_rollover_on(game).unwrap_or(&opening);
     let mut transfers = HashMap::<&str, Transfers>::new();
     for entry in game
         .players
@@ -192,6 +192,12 @@ fn completed_transfers(game: &Game) -> HashMap<&str, Transfers> {
         }
     }
     transfers
+}
+
+/// The tier the calendar gives a division, None for one that has none.
+pub(crate) fn division_tier(division: &League) -> Option<u32> {
+    let identity = division.calendar.as_ref()?.season.division.as_ref()?;
+    (identity.tier > 0).then_some(identity.tier)
 }
 
 /// Every club, with its division and deals before rollover.
@@ -224,16 +230,11 @@ pub fn membership(game: &Game) -> Membership {
         } else {
             ClubGroup::AiElsewhere
         };
-        let division_tier = division
-            .and_then(|league| league.calendar.as_ref())
-            .and_then(|calendar| calendar.season.division.as_ref())
-            .map(|identity| identity.tier)
-            .filter(|tier| *tier > 0);
         members.push(Member {
             club_id: team_id.clone(),
             group,
             division_priority: division.map_or(u32::MAX, |league| league.priority),
-            division_tier,
+            division_tier: division.and_then(division_tier),
             transfers: transfers.remove(team_id.as_str()).unwrap_or_default(),
         });
     }
@@ -254,7 +255,7 @@ pub fn squad_sizes(game: &Game) -> HashMap<&str, usize> {
 }
 
 fn expiring_contracts(game: &Game) -> HashMap<&str, usize> {
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     let mut counts = HashMap::new();
     for player in &game.players {
         if let Some(club) = player.contract_club_id()
@@ -381,17 +382,16 @@ impl SeasonObserver for EconomyLog {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{NaiveDate, TimeZone, Utc};
     use domain::contract_ledger::ContractRecord;
-    use domain::league::League;
+    use domain::date::Day;
     use domain::manager::Manager;
     use domain::player::{ActiveLoan, Player, PlayerMovementEntry, PlayerMovementKind, Position};
     use domain::team::Team;
     use ofm_core::clock::GameClock;
     use ofm_core::finances::post;
 
-    fn day() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 9, 5).unwrap()
+    fn day() -> Day {
+        Day::from_ymd(2026, 9, 5).unwrap()
     }
 
     /// Clubs "user" and "mate" in the player's division, "far" and "away" in another.
@@ -418,7 +418,7 @@ mod tests {
         );
         manager.hire("user".to_string());
         let mut game = Game::new(
-            GameClock::new(Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap()),
+            GameClock::new(Day::from_ymd(2026, 8, 1).unwrap().noon()),
             manager,
             vec![team("user"), team("mate"), team("far"), team("away")],
             vec![],

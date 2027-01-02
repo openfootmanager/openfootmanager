@@ -1,4 +1,4 @@
-import type { PlayerSortKey } from "../../services/playersService";
+import type { PlayerSortKey, PlayersPageQuery } from "../../services/playersService";
 
 /**
  * The fields a player list can be sorted by, as the card views' sort control offers them (the
@@ -13,3 +13,14 @@ export const PLAYER_SORT_OPTIONS: readonly { key: PlayerSortKey; labelKey: strin
   { key: "value", labelKey: "common.value" },
   { key: "ovr", labelKey: "common.ovr" },
 ];
+
+/**
+ * The sort after a press on the header of `key`: that column, a name from A to Z and anything else
+ * from the highest, or the other way round when the list is sorted by it already.
+ */
+export function sortAfterHeaderPress(
+  { sort_key, sort_asc }: Pick<PlayersPageQuery, "sort_key" | "sort_asc">,
+  key: PlayerSortKey,
+): Pick<PlayersPageQuery, "sort_key" | "sort_asc"> {
+  return { sort_key: key, sort_asc: sort_key === key ? !sort_asc : key === "name" };
+}

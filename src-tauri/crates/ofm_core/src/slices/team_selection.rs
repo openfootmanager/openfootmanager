@@ -197,7 +197,7 @@ pub fn query_team_selection(game: &Game) -> TeamSelectionRatings {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::manager::{Manager, ManagerCareerEntry};
     use domain::player::Position;
     use domain::team::Team;
@@ -238,7 +238,7 @@ mod tests {
             "1980-01-01".into(),
             "ENG".into(),
         );
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 7, 1, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 7, 1).unwrap().noon());
         Game::new(
             clock,
             manager,
@@ -582,8 +582,12 @@ mod tests {
                 },
                 fallback_to: None,
             });
-            let mut continental =
-                League::new("continental".into(), "Champions Cup".into(), 2026, &[]);
+            let mut continental = League::new(
+                "continental".into(),
+                "Champions Cup".into(),
+                2026,
+                &eight_continental_clubs(),
+            );
             continental.kind = CompetitionType::ContinentalClub;
             game.competitions = vec![league, continental];
             mandate_north(&mut game, "league", 5, 60);
@@ -597,6 +601,11 @@ mod tests {
         }
     }
 
+    /// The field of a cup with room for the five clubs the league sends it.
+    fn eight_continental_clubs() -> Vec<String> {
+        (0..8).map(|index| format!("entrant{index}")).collect()
+    }
+
     fn world_with_continental_berth(place: u32) -> Game {
         use domain::league::{Berth, BerthRule, CompetitionScope, CompetitionType, League};
         let mut game = world();
@@ -606,7 +615,12 @@ mod tests {
             rule: BerthRule::PositionRange { from: 1, to: 5 },
             fallback_to: None,
         });
-        let mut continental = League::new("continental".into(), "Champions Cup".into(), 2026, &[]);
+        let mut continental = League::new(
+            "continental".into(),
+            "Champions Cup".into(),
+            2026,
+            &eight_continental_clubs(),
+        );
         continental.kind = CompetitionType::ContinentalClub;
         continental.scope = CompetitionScope::Continental;
         game.competitions = vec![league, continental];
@@ -622,6 +636,20 @@ mod tests {
             .unwrap()
             .opening_expectation
             .expect("north has a mandate")
+    }
+
+    /// Given a target of 5th, the last of five places with a berth, and a continental cup of four
+    /// When selection is queried
+    /// Then the label is the top half: a club that finishes 5th can be left out of the cup
+    #[test]
+    fn a_cup_too_small_for_its_berths_does_not_promise_a_continental_place() {
+        let mut game = world_with_continental_berth(5);
+        game.competitions[1].participant_ids.truncate(4);
+
+        let expectation = norths_opening_expectation(&game);
+
+        assert_eq!(expectation.target_position, Some(5));
+        assert_eq!(expectation.label_key, "teamSelect.expectations.topHalf");
     }
 
     /// Given a continental berth including first place, when the board's target becomes the title,

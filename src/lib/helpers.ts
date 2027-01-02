@@ -2,12 +2,12 @@ export { getPlayerOvr } from "./playerOvr";
 export { getTeamName } from "./team";
 export {
   findNextFixture,
-  getActiveCompetitions,
+  getFollowedCompetitions,
+  getClubFixtures,
   getCompetitiveFixtures,
   getFixtureCompetitionName,
   getFixtureDisplayLabel,
   getUserCompetition,
-  getUserCompetitions,
   getUserNextFixture,
 } from "./fixtures";
 export {
@@ -29,10 +29,13 @@ export {
   getContractYearsRemaining,
 } from "./contractUtils";
 export {
-  calcAge,
   formatExactMoney,
+  formatFigureOrRange,
+  formatMarketValue,
   formatPreciseCompact,
   formatVal,
   formatWeeklyAmount,
   formatWeeklyWage,
+  formatWeeklyWageOrRange,
+  shownAge,
 } from "./valueFormatting";

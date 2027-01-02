@@ -15,6 +15,7 @@ use std::collections::HashSet;
 
 use ofm_core::game::Game;
 use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
+use season_harness::played::PlayedMatches;
 use season_harness::worlds::{Scope, WorldSpec};
 
 /// The fitness table's bands: below 30, 30 to 49, 50 to 69, 70 to 89, and 90 or more.
@@ -30,6 +31,7 @@ fn band(fitness: u8) -> usize {
 
 #[derive(Default)]
 struct Watch {
+    played: PlayedMatches,
     matches: u64,
     injury_events: u64,
     clubs: HashSet<String>,
@@ -50,11 +52,7 @@ impl SeasonObserver for Watch {
     }
 
     fn on_before_rollover(&mut self, game: &Game, _season: u32) {
-        for fixture in game
-            .competitions
-            .iter()
-            .flat_map(|competition| &competition.fixtures)
-        {
+        for fixture in self.played.since_last(game) {
             let Some(report) = fixture
                 .result
                 .as_ref()

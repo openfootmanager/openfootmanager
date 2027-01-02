@@ -16,19 +16,23 @@ interface Input {
   loanRegistrationDate: string;
   /** The backend's end date for a season-long loan. */
   seasonLoanEnd: string | null | undefined;
+  /** The backend's answer whether that season is over by the new year. */
+  seasonOverByNewYear: boolean;
   onGameUpdate: ((game: GameStateData) => void) | undefined;
   transferWindowBlocksRegistration: boolean;
 }
 export function useLoanCounterFlow({
   loanRegistrationDate,
   seasonLoanEnd,
+  seasonOverByNewYear,
   onGameUpdate,
   transferWindowBlocksRegistration,
 }: Input) {
-  const loanDates = (contractEnd: string | null | undefined) => ({
+  const loanDates = (latestEnd: string | null | undefined) => ({
     today: loanRegistrationDate,
-    contractEnd,
+    latestEnd,
     seasonEnd: seasonLoanEnd,
+    seasonOverByNewYear,
   });
   const [loanCounterTarget, setLoanCounterTarget] = useState<LoanCounterTarget | null>(null);
   const [loanCounterPeriodId, setLoanCounterPeriodId] = useState<LoanPeriodOptionId | "">(
@@ -53,7 +57,7 @@ export function useLoanCounterFlow({
     setLoanCounterTarget({ player, offer });
     setLoanCounterPeriodId(
       getLoanPeriodIdForEndDate(
-        loanDates(player.contract_end),
+        loanDates(player.latest_loan_end),
         offer.suggested_end_date ?? offer.end_date,
       ),
     );
@@ -129,7 +133,7 @@ export function useLoanCounterFlow({
         if (response.suggested_end_date) {
           setLoanCounterPeriodId(
             getLoanPeriodIdForEndDate(
-              loanDates(loanCounterTarget.player.contract_end),
+              loanDates(loanCounterTarget.player.latest_loan_end),
               response.suggested_end_date,
             ),
           );
@@ -159,7 +163,7 @@ export function useLoanCounterFlow({
     null;
   const loanCounterPeriodOptions = loanCounterTarget
     ? buildLoanPeriodOptions(
-        loanDates(loanCounterTarget.player.contract_end),
+        loanDates(loanCounterTarget.player.latest_loan_end),
         loanCounterReferenceEndDate,
       )
     : [];

@@ -278,18 +278,26 @@ If you edit the CSV in a spreadsheet and save it back, the apostrophe is usually
 
 ## Save, Validate, and Build
 
-These actions appear at the bottom of the edit view:
+These actions appear in the top bar of the edit view.
 
 **Save** (top-right corner)
-Writes all current entities and metadata to disk. No validation is performed.
+Writes changed collections and metadata to disk without refreshing the warnings.
 
 **Validate**
-Saves the current state first, then runs the same validation the CLI uses. Results appear as a red error list below the tabs. A green success message is shown when there are no errors.
+Saves the current state first, then runs the same checks as `ofm-cli validate`
+on the project folder. The sidebar shows counts and the issues panel lists
+errors and warnings. Opening a project also checks for
+[unused files under `assets/`](CLI_REFERENCE.md#ofm-cli-validate-path).
 
 **Build .ofm**
 Choose a path outside the project folder. The dialog suggests a filename based on
 the package ID. After you choose a path, the editor saves the project and validates it.
 If validation fails, it shows the errors and skips the archive.
+Cancelling the dialog leaves the project unchanged. Before building, the editor
+refreshes the warnings from the saved files. A warning about an unused file,
+such as a replaced logo, never blocks the build. The archive still includes
+the file. If the editor cannot refresh the warnings, the build still runs
+its own validation.
 
 ---
 

@@ -1,5 +1,7 @@
 import type { TFunction } from "i18next";
 import type { FixtureData, LeagueData } from "../../store/gameStore";
+import type { KnockoutStage } from "../../store/generated/KnockoutStage";
+import type { TopScorer } from "../../store/generated/TopScorer";
 import type { PlayerNameEntry } from "../../services/competitionsService";
 
 export function isKnockoutCompetition(competition: LeagueData): boolean {
@@ -9,14 +11,22 @@ export function isKnockoutCompetition(competition: LeagueData): boolean {
   );
 }
 
-/** Round names arrive as backend data ("Final", "Round of 16"); localize the known shapes. */
-export function localizedRoundName(t: TFunction, name: string): string {
-  if (name === "Final") return t("tournaments.rounds.final");
-  if (name === "Semifinal") return t("tournaments.rounds.semifinal");
-  if (name === "Quarterfinal") return t("tournaments.rounds.quarterfinal");
-  const roundOf = name.match(/^Round of (\d+)$/);
-  if (roundOf) return t("tournaments.rounds.roundOf", { size: roundOf[1] });
-  return name;
+/** A knockout round in the player's language, or its stored name when the backend gives no stage. */
+export function localizedRoundName(
+  t: TFunction,
+  { name, stage }: { name: string; stage: KnockoutStage | null },
+): string {
+  if (!stage) return name;
+  switch (stage.kind) {
+    case "final":
+      return t("tournaments.rounds.final");
+    case "semifinal":
+      return t("tournaments.rounds.semifinal");
+    case "quarterfinal":
+      return t("tournaments.rounds.quarterfinal");
+    case "round_of":
+      return t("tournaments.rounds.roundOf", { size: stage.size });
+  }
 }
 
 export interface CompetitionProgress {
@@ -67,33 +77,15 @@ export interface TopScorerEntry {
 }
 
 /**
- * Goal tallies from the competition's own fixtures, best first.
- *
- * Scorers with no entry in `playerNames` are dropped rather than shown with a
- * blank name — they belong to a competition whose players are not loaded.
+ * The backend's leading scorers with the names to show, in the order it gives them. One with no entry
+ * in `playerNames` is dropped rather than shown with a blank name.
  */
-export function buildTopScorers(
-  competitiveFixtures: FixtureData[],
+export function nameTopScorers(
+  topScorers: TopScorer[],
   playerNames: Record<string, PlayerNameEntry>,
-  limit = 10,
 ): TopScorerEntry[] {
-  const goals: Record<string, number> = {};
-
-  competitiveFixtures.forEach((fixture) => {
-    if (!fixture.result) return;
-
-    [...fixture.result.home_scorers, ...fixture.result.away_scorers].forEach((scorer) => {
-      goals[scorer.player_id] = (goals[scorer.player_id] || 0) + 1;
-    });
+  return topScorers.flatMap(({ player_id, goals }) => {
+    const playerName = playerNames[player_id];
+    return playerName ? [{ playerId: player_id, playerName, goals }] : [];
   });
-
-  return Object.entries(goals)
-    .map(([playerId, count]) => ({
-      playerId,
-      playerName: playerNames[playerId] ?? null,
-      goals: count,
-    }))
-    .filter((entry): entry is TopScorerEntry => entry.playerName !== null)
-    .sort((a, b) => b.goals - a.goals)
-    .slice(0, limit);
 }

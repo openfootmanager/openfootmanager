@@ -6,20 +6,20 @@
 //! contract is its latest entry, live in `domain::contract_ledger`.
 
 use super::{contract_end_after, expected_contract_years, expected_wage};
-use chrono::NaiveDate;
 use domain::contract_ledger::{ContractRecord, ContractSource};
+use domain::date::Day;
 use domain::player::{Player, PlayerMovementEntry, PlayerMovementKind};
 use domain::team::Team;
 
 /// A stored date: `YYYY-MM-DD`.
-pub(crate) fn iso(date: NaiveDate) -> String {
-    date.format("%Y-%m-%d").to_string()
+pub(crate) fn iso(date: Day) -> String {
+    date.to_iso()
 }
 
 /// The terms of a contract signed `start` and running to `end`.
 pub(crate) fn contract_record(
-    start: NaiveDate,
-    end: NaiveDate,
+    start: Day,
+    end: Day,
     weekly_wage: u32,
     source: ContractSource,
 ) -> ContractRecord {
@@ -34,7 +34,7 @@ pub(crate) fn contract_record(
 /// An entry for a contract made with `club`, on `date`.
 pub(crate) fn contract_entry(
     kind: PlayerMovementKind,
-    date: NaiveDate,
+    date: Day,
     club: &Team,
     record: ContractRecord,
 ) -> PlayerMovementEntry {
@@ -68,9 +68,9 @@ pub(crate) fn record_movement(player: &mut Player, entry: PlayerMovementEntry) {
 pub(crate) fn standard_contract_terms(
     player: &Player,
     buying_club: &Team,
-    today: NaiveDate,
+    today: Day,
     offered_wage: u32,
-) -> Option<(u32, NaiveDate)> {
+) -> Option<(u32, Day)> {
     let wage = if offered_wage > 0 {
         offered_wage
     } else {
@@ -132,8 +132,8 @@ mod tests {
         )
     }
 
-    fn day(year: i32, month: u32, date: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(year, month, date).unwrap()
+    fn day(year: i32, month: u32, date: u32) -> Day {
+        Day::from_ymd(year, month, date).unwrap()
     }
 
     #[test]

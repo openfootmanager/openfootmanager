@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { Plus, Trash2, Users } from "lucide-react";
 
+import { MAX_TRAINING_GROUPS } from "../../store/generated/GameRules";
 import type { TrainingFocus } from "../../store/generated/TrainingFocus";
 import { useGameStore, type PlayerData, type TeamData } from "../../store/gameStore";
 import {
@@ -20,9 +21,9 @@ import { naturalPositionOf } from "../../lib/positions";
 import { usePositionTable } from "../../hooks/usePositionGroups";
 import GroupNameInput from "./GroupNameInput";
 import type { TrainingChange, TrainingSaveKind } from "./useTrainingSave";
+import { PANEL_FOCUS_RING } from "../ui/focusRing";
 
 type TrainingGroup = TrainingGroupData;
-const MAX_TRAINING_GROUPS = 5;
 
 interface TrainingGroupsCardProps {
   team: TeamData | null;
@@ -90,7 +91,7 @@ function TrainingGroupEditor({
         type="button"
         onClick={() => editGroups((saved) => saved.filter((item) => item.id !== group.id))}
         disabled={isSaving}
-        className="text-danger hover:bg-danger-tint rounded disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+        className="text-danger hover:bg-danger-tint rounded disabled:opacity-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
         aria-label={t("training.groups.removeGroup")}
         title={t("training.groups.removeGroup")}
       >
@@ -157,7 +158,7 @@ export default function TrainingGroupsCard({
               type="button"
               onClick={addGroup}
               disabled={isSaving}
-              className="flex items-center gap-1.5 text-xs font-heading font-bold uppercase tracking-wider text-primary-500 hover:text-primary-400 transition-colors disabled:opacity-50"
+              className={`flex items-center gap-1.5 text-xs font-heading font-bold uppercase tracking-wider text-selected hover:text-fg transition-colors disabled:cursor-wait disabled:text-fg-muted rounded-sm ${PANEL_FOCUS_RING}`}
             >
               <Plus className="w-4 h-4" /> {t("training.groups.addGroup")}
             </button>
@@ -168,7 +169,7 @@ export default function TrainingGroupsCard({
       </CardHeader>
       <CardBody>
         <p role="status" className="text-xs text-fg-muted">
-          {!canAddGroup && t("training.groups.maxGroups")}
+          {!canAddGroup && t("training.groups.maxGroups", { max: MAX_TRAINING_GROUPS })}
         </p>
         {groups.length > 0 && (
           <div className="flex flex-wrap gap-2 mb-4">

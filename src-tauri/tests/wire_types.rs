@@ -29,9 +29,19 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<openfootmanager_lib::EnvelopeReallocationCommandResponse>();
     // `apply_for_job` returns it; nothing in `Game` reaches it.
     visitor.visit::<openfootmanager_lib::JobApplicationResponse>();
+    // `get_free_agent_opening_offer` returns it; nothing in `Game` reaches it.
+    visitor.visit::<openfootmanager_lib::FreeAgentOpeningOfferCommandResponse>();
+    // `get_youth_prospect_values` returns it by prospect; nothing in `Game` reaches it.
+    visitor.visit::<ofm_core::player_knowledge::VisibleValue>();
+    // The commands that advance time return these; nothing in `Game` reaches them.
+    visitor.visit::<openfootmanager_lib::AdvanceTimeWithModeResponse>();
+    visitor.visit::<openfootmanager_lib::OneDayResponse>();
+    visitor.visit::<openfootmanager_lib::SkipResponse>();
     visitor.visit::<ofm_core::game::Game>();
     visitor.visit::<ofm_core::slices::squad::SquadPlayer>();
     visitor.visit::<ofm_core::slices::team_selection::TeamSelectionRatings>();
+    // `select_team` and `load_game` send it over their channel; nothing in `Game` reaches it.
+    visitor.visit::<ofm_core::turn::missed_days::Progress>();
     // `get_potential_opinion` returns it; nothing in `Game` reaches it.
     visitor.visit::<ofm_core::potential_opinion::PotentialOpinion>();
     // `get_player_career` returns it; nothing in `Game` reaches it.
@@ -42,15 +52,28 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     visitor.visit::<ofm_core::familiarity_projection::FamiliarityProjection>();
     // `get_tactics_lineup` returns it; nothing in `Game` reaches it.
     visitor.visit::<ofm_core::tactics_lineup::TacticsLineup>();
+    // `get_unread_mail` returns it; nothing in `Game` reaches it.
+    visitor.visit::<ofm_core::slices::inbox::UnreadMail>();
+    // `auto_select_set_pieces` returns it; nothing in `Game` reaches it.
+    visitor.visit::<ofm_core::live_match_manager::AutoSetPieces>();
     // `get_manager_standing` returns it; nothing in `Game` reaches it.
     visitor.visit::<ofm_core::manager_standing::ManagerStanding>();
     // `get_board_expectation` returns it; nothing in `Game` reaches it.
     visitor.visit::<ofm_core::board_view::BoardExpectationView>();
+    // `get_job_board_preview` and `get_career_start_board_preview` return it; nothing in `Game`
+    // reaches it.
+    visitor.visit::<ofm_core::board_preview::BoardPreview>();
     // `get_managers_page` returns the first and takes the second; nothing in `Game` reaches them.
     visitor.visit::<ofm_core::slices::managers::ManagersPage>();
     visitor.visit::<ofm_core::slices::managers::ManagersStatus>();
+    // `get_match_report` returns it; nothing in `Game` reaches it.
+    visitor.visit::<ofm_core::slices::schedule::NamedMatchReport>();
+    // `get_final_table` returns it; nothing in `Game` reaches it.
+    visitor.visit::<ofm_core::slices::final_table::FinalTableView>();
     // `get_custom_tactic_differences` returns it; nothing in `Game` reaches it.
     visitor.visit::<ofm_core::custom_tactics::TacticDifferences>();
+    // `get_saves` returns a list of it; nothing in `Game` reaches it.
+    visitor.visit::<openfootmanager_lib::SaveEntryView>();
     // `channel_save_copy_offer` and `channel_save_copy_plan` return it, and
     // `answer_channel_save_copy_offer` the report (#583).
     visitor.visit::<openfootmanager_lib::ChannelSaveCopyOffer>();
@@ -59,13 +82,14 @@ fn visit_wire_roots(visitor: &mut impl TypeVisitor) {
     // `careers_played_on_there` and `delete_career_played_on_there` return these (#583, E2-2).
     visitor.visit::<openfootmanager_lib::CareersPlayedOnThere>();
     visitor.visit::<openfootmanager_lib::DeleteHereOutcome>();
-    // `clear_all_saves` returns the open career if its save was kept.
-    visitor.visit::<openfootmanager_lib::KeptCareer>();
+    // `clear_all_saves` includes the open career, failed names and unread count.
+    visitor.visit::<openfootmanager_lib::ClearSavesReport>();
     // `check_for_update` returns it (#583, slice D).
     visitor.visit::<openfootmanager_lib::UpdateOffer>();
     // `crash_notice` returns it (#569).
     visitor.visit::<openfootmanager_lib::CrashNotice>();
-    // `get_live_player_status` returns it; nothing in `Game` reaches it.
+    // `get_morale_bands` and `get_live_player_status` return display data outside `Game`.
+    visitor.visit::<ofm_core::morale::MoraleStatus>();
     visitor.visit::<ofm_core::live_player_status::LiveClubStatus>();
     // `channel_switch_plan` returns it (#583, slice E1).
     visitor.visit::<openfootmanager_lib::ChannelSwitchPlan>();
@@ -127,7 +151,95 @@ fn export_wire_types(out_dir: &Path) -> Result<(), String> {
     };
     visit_wire_roots(&mut exporter);
     exporter.failure.map_or(Ok(()), Err)?;
-    export_package_rules(out_dir)
+    export_package_rules(out_dir)?;
+    export_game_rules(out_dir)
+}
+
+/// The game's rules a screen needs at hand: the limits it checks before it asks, so a field or an
+/// option never allows what the backend then refuses; the priorities that stop an advance; what
+/// each trait asks of a player, which its badge's tooltip explains; the days each schedule trains
+/// on; and the kicks each side has before sudden death.
+fn export_game_rules(dir: &Path) -> Result<(), String> {
+    use engine::REGULATION_SHOOTOUT_KICKS;
+    use ofm_core::contracts::MAX_CONTRACT_YEARS;
+    use ofm_core::player_rating::{
+        WONDERKID_MAX_AGE, WONDERKID_MIN_GROWTH_ROOM, WONDERKID_POTENTIAL_TIER,
+    };
+    use ofm_core::scouting::MAX_ASSIGNMENTS_PER_SCOUT;
+    use ofm_core::training::MAX_TRAINING_GROUPS;
+    use ofm_core::transfers::{MAX_LOAN_DAYS, MIN_LOAN_DAYS};
+    use openfootmanager_lib::MANAGER_NAME_MAX_LENGTH;
+    let attention = attention_priorities(dir)?;
+    let training_days = training_days(dir)?;
+    let trait_requirements = trait_requirements()?;
+    let wonderkid_tier =
+        serde_json::to_string(&WONDERKID_POTENTIAL_TIER).map_err(|e| e.to_string())?;
+    let output = format!(
+        "// Generated from the game's rules.\n\
+         export const MIN_LOAN_DAYS = {MIN_LOAN_DAYS};\n\
+         export const MAX_LOAN_DAYS = {MAX_LOAN_DAYS};\n\
+         export const MAX_CONTRACT_YEARS = {MAX_CONTRACT_YEARS};\n\
+         export const ATTENTION_PRIORITIES = {attention:?} as const;\n\
+         export const WONDERKID_MAX_AGE = {WONDERKID_MAX_AGE};\n\
+         export const WONDERKID_POTENTIAL_TIER = {wonderkid_tier};\n\
+         export const WONDERKID_MIN_GROWTH_ROOM = {WONDERKID_MIN_GROWTH_ROOM};\n\
+         export const TRAINING_DAYS = {training_days};\n\
+         export const REGULATION_SHOOTOUT_KICKS = {REGULATION_SHOOTOUT_KICKS};\n\
+         export const MANAGER_NAME_MAX_LENGTH = {MANAGER_NAME_MAX_LENGTH};\n\
+         export const MAX_TRAINING_GROUPS = {MAX_TRAINING_GROUPS};\n\
+         export const MAX_ASSIGNMENTS_PER_SCOUT = {MAX_ASSIGNMENTS_PER_SCOUT};\n\
+         export const TRAIT_REQUIREMENTS = {trait_requirements} as const;\n"
+    );
+    std::fs::write(dir.join("GameRules.ts"), output).map_err(|e| e.to_string())
+}
+
+/// The names an exported enum is written by, read from its file, so any case conversion or rename
+/// is in them.
+fn exported_names(dir: &Path, ty: &str) -> Result<Vec<String>, String> {
+    let file = std::fs::read_to_string(dir.join(format!("{ty}.ts"))).map_err(|e| e.to_string())?;
+    let union = file
+        .split_once(&format!("export type {ty} = "))
+        .and_then(|(_, body)| body.trim().strip_suffix(';'))
+        .ok_or_else(|| format!("Missing {ty} declaration"))?;
+    union
+        .split('|')
+        .map(|v| serde_json::from_str::<String>(v.trim()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("{ty}: {e}"))
+}
+
+/// The message priorities the backend stops an advance for, by the names the screens know them by.
+fn attention_priorities(dir: &Path) -> Result<Vec<String>, String> {
+    let mut names = Vec::new();
+    for name in exported_names(dir, "MessagePriority")? {
+        let priority: domain::message::MessagePriority =
+            serde_json::from_value(name.clone().into()).map_err(|e| e.to_string())?;
+        if priority.needs_attention() {
+            names.push(name);
+        }
+    }
+    Ok(names)
+}
+
+/// The weekdays each training schedule trains on, Monday at zero, as an object by schedule.
+fn training_days(dir: &Path) -> Result<String, String> {
+    let mut entries = Vec::new();
+    for name in exported_names(dir, "TrainingSchedule")? {
+        let schedule: domain::team::TrainingSchedule =
+            serde_json::from_value(name.clone().into()).map_err(|e| e.to_string())?;
+        entries.push(format!("{name}: {:?}", schedule.training_days()));
+    }
+    Ok(format!("{{ {} }}", entries.join(", ")))
+}
+
+/// What each trait earned from attributes asks, as an object by trait, one to a line.
+fn trait_requirements() -> Result<String, String> {
+    let mut lines = String::new();
+    for (earned, requirements) in domain::player::TRAIT_REQUIREMENTS {
+        let requirements = serde_json::to_string(requirements).map_err(|e| e.to_string())?;
+        lines.push_str(&format!("  {earned:?}: {requirements},\n"));
+    }
+    Ok(format!("{{\n{lines}}}"))
 }
 
 fn export_package_rules(dir: &Path) -> Result<(), String> {
@@ -149,18 +261,7 @@ fn export_package_rules(dir: &Path) -> Result<(), String> {
         ("KIT_PATTERNS", "KitPattern"),
         ("FOOT_OPTIONS", "Footedness"),
     ] {
-        // Read the serialized names, including any case conversions and renames.
-        let file =
-            std::fs::read_to_string(dir.join(format!("{ty}.ts"))).map_err(|e| e.to_string())?;
-        let union = file
-            .split_once(&format!("export type {ty} = "))
-            .and_then(|(_, body)| body.trim().strip_suffix(';'))
-            .ok_or_else(|| format!("Missing {ty} declaration"))?;
-        let values = union
-            .split('|')
-            .map(|v| serde_json::from_str::<String>(v.trim()))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| format!("{ty}: {e}"))?;
+        let values = exported_names(dir, ty)?;
         output.push_str(&format!("export const {name} = {values:?} as const;\n"));
     }
     output.push_str(&format!(

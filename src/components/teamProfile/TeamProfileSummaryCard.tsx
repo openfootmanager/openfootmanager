@@ -1,7 +1,12 @@
 import { DollarSign, Star, Trophy, Users } from "lucide-react";
 
 import { weeklyWageAmount } from "../../lib/finance";
-import { formatExactMoney, formatVal, formatWeeklyWage } from "../../lib/helpers";
+import {
+  formatExactMoney,
+  formatMarketValue,
+  formatVal,
+  formatWeeklyWage,
+} from "../../lib/helpers";
 import type { TeamData } from "../../store/gameStore";
 import { Card, CardBody, CardHeader } from "../ui";
 import type { TeamProfileTranslate, TeamProfileViewModel } from "./TeamProfile.types";
@@ -68,7 +73,7 @@ export default function TeamProfileSummaryCard({
             <InfoRow
               icon={<DollarSign className="w-4 h-4" />}
               label={t("finances.squadValue")}
-              value={formatVal(viewModel.totalValue)}
+              value={formatMarketValue(viewModel.totalValue, viewModel.totalValueTo)}
             />
             <InfoRow
               icon={<DollarSign className="w-4 h-4" />}
@@ -94,7 +99,7 @@ export default function TeamProfileSummaryCard({
           <InfoRow
             icon={<DollarSign className="w-4 h-4" />}
             label={t("finances.squadValue")}
-            value={formatVal(viewModel.totalValue)}
+            value={formatMarketValue(viewModel.totalValue, viewModel.totalValueTo)}
           />
           {/* A squad the club does not know shows the club's public standing instead of its
               average: never an average of the few players a scout has seen (maintainer, L2c). */}

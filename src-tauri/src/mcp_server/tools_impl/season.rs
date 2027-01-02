@@ -1,7 +1,7 @@
 //! MCP tool implementations: season
 
 use mcp_results::season::{
-    AvailableJobs, AwardWinner, BoardExpectation, BoardMandate, JobApplication,
+    AvailableJobs, AwardWinner, BoardExpectation, BoardMandate, BoardPreview, JobApplication,
     JobApplicationOutcome, JobOpening, SeasonAdvanced, SeasonAwards, SeasonStatus,
 };
 use ofm_core::board_view::{BoardExpectationView, MandateScope};
@@ -112,11 +112,7 @@ fn board_expectation_result(view: Option<BoardExpectationView>) -> BoardExpectat
             competition: view.competition_name,
             season: view.season,
             in_play: view.in_play,
-            scope: match view.scope {
-                MandateScope::FullEdition => "full_edition",
-                MandateScope::MatchesLeft => "matches_left",
-            }
-            .to_string(),
+            scope: scope_name(view.scope).to_string(),
             position_target: view.position_target,
             points_floor: view.points_floor,
             requested_points: view.requested_points,
@@ -143,6 +139,36 @@ fn board_expectation_result(view: Option<BoardExpectationView>) -> BoardExpectat
             .to_string(),
         }),
     }
+}
+
+fn scope_name(scope: MandateScope) -> &'static str {
+    match scope {
+        MandateScope::FullEdition => "full_edition",
+        MandateScope::MatchesLeft => "matches_left",
+    }
+}
+
+/// The screens' preview of a club's board (`ofm_core::board_preview`), as the job, inbox and
+/// club-choice tools word it to an agent.
+pub(crate) fn board_preview_result(preview: ofm_core::board_preview::BoardPreview) -> BoardPreview {
+    let asked = preview.expectation;
+    BoardPreview {
+        competition: asked.competition_name,
+        season: asked.season,
+        scope: scope_name(asked.scope).to_string(),
+        position_target: asked.position_target,
+        points_floor: asked.points_floor,
+        games: asked.games,
+        expected_wins: asked.expected_wins,
+        wage_budget_percent: preview.wage_budget_percent,
+        ovr_rank: asked.basis.map(|basis| basis.ovr_rank),
+    }
+}
+
+/// What the board of `team_id` would ask if the agent took the job there today. It reads the `game`
+/// the jobs or offers were listed from: the user may load another career in the meantime.
+pub(crate) fn job_board_preview(game: &Game, team_id: &str) -> Option<BoardPreview> {
+    ofm_core::board_preview::job_board_preview(game.clone(), team_id).map(board_preview_result)
 }
 
 // ─── season_get_awards ──────────────────────────────────────────────────────
@@ -287,21 +313,25 @@ fn no_league_awards(game: &Game, competition_id: &str, season: u32) -> String {
 // ─── jobs_available ─────────────────────────────────────────────────────────
 
 pub fn jobs_available(ctx: Arc<McpContext>) -> Result<AvailableJobs, String> {
-    let game = require_game(&ctx.state_manager)?;
-    let jobs = ofm_core::job_offers::get_available_jobs(&game);
+    available_jobs_for_state(&ctx.state_manager)
+}
 
-    Ok(AvailableJobs {
-        jobs: jobs
-            .into_iter()
-            .map(|job| JobOpening {
-                team_id: job.team_id,
-                team_name: job.team_name,
-                city: job.city,
-                reputation: job.reputation,
-                last_league_position: job.last_league_position,
-            })
-            .collect(),
-    })
+fn available_jobs_for_state(state: &StateManager) -> Result<AvailableJobs, String> {
+    let mut game = require_game(state)?;
+    let openings = ofm_core::job_offers::get_available_jobs(&game);
+    ofm_core::board_preview::drop_what_no_preview_reads(&mut game);
+    let jobs = openings
+        .into_iter()
+        .map(|job| JobOpening {
+            board_preview: job_board_preview(&game, &job.team_id),
+            team_id: job.team_id,
+            team_name: job.team_name,
+            city: job.city,
+            reputation: job.reputation,
+            last_league_position: job.last_league_position,
+        })
+        .collect();
+    Ok(AvailableJobs { jobs })
 }
 
 // ─── jobs_apply ──────────────────────────────────────────────────────────────
@@ -341,12 +371,12 @@ pub fn jobs_apply<R: tauri::Runtime>(
 #[cfg(test)]
 mod tests {
     use super::{
-        award_team_label, board_expectation_result, jobs_apply, league_awards_for_state,
-        season_advance_for_state, season_status,
+        available_jobs_for_state, award_team_label, board_expectation_result, jobs_apply,
+        league_awards_for_state, season_advance_for_state, season_status,
     };
     use crate::commands::season::{advance_to_next_season_internal, tests::completed_checkpoint};
     use crate::mcp_server::tools_impl::testkit::McpTestApp;
-    use domain::league::FixtureStatus;
+    use domain::league::{CompetitionType, FixtureStatus};
     use mcp_results::season::{JobApplication, JobApplicationOutcome, SeasonStatus};
     use ofm_core::game::{BoardObjective, ObjectiveType};
     use ofm_core::state::StateManager;
@@ -423,6 +453,81 @@ mod tests {
         assert_eq!(board_expectation_result(None).mandate, None);
     }
 
+    /// Given a job open at a club whose board has set its mandate, and one at a club in no league
+    /// When the agent lists the jobs
+    /// Then the first carries what its board would ask, as the screens' preview has it, and the
+    ///      text says it; the second carries none
+    #[test]
+    fn a_listed_job_carries_what_its_board_would_ask() {
+        use crate::commands::board_preview::{
+            get_job_board_preview_internal, tests::career_with_a_vacant_club,
+        };
+        let (mut game, vacant) = career_with_a_vacant_club();
+        let mut no_league = game.teams[1].clone();
+        no_league.id = "no-league".into();
+        no_league.name = "No League FC".into();
+        game.teams.push(no_league);
+        let state = StateManager::new();
+        state.set_game(game);
+        let screens = get_job_board_preview_internal(&state, &vacant)
+            .expect("a game is loaded")
+            .expect("the club has a mandate");
+
+        let listed = available_jobs_for_state(&state).expect("a game is loaded");
+
+        let opening = |club: &str| {
+            listed
+                .jobs
+                .iter()
+                .find(|job| job.team_id == club)
+                .unwrap_or_else(|| panic!("{club} has a job open"))
+        };
+        let asked = opening(&vacant)
+            .board_preview
+            .as_ref()
+            .expect("its board would set a target");
+        assert_eq!(asked.scope, "full_edition");
+        assert_eq!(asked.position_target, screens.expectation.position_target);
+        assert_eq!(asked.points_floor, screens.expectation.points_floor);
+        assert_eq!(asked.games, screens.expectation.games);
+        assert_eq!(asked.expected_wins, screens.expectation.expected_wins);
+        assert_eq!(asked.wage_budget_percent, screens.wage_budget_percent);
+        // A rival in the agent's own division: it knows the squad.
+        assert!(asked.ovr_rank.is_some());
+        assert!(listed.to_string().contains(&format!("would ask: {asked}.")));
+        assert_eq!(opening("no-league").board_preview, None);
+    }
+
+    /// Given an agent out of work, who knows no squad, and a job open at a club with a mandate
+    /// When the agent lists the jobs
+    /// Then the job says what its board would ask and not how its squad ranks, in the text neither
+    #[test]
+    fn a_job_listed_to_an_agent_out_of_work_does_not_rank_the_squad() {
+        use crate::commands::board_preview::tests::career_with_a_vacant_club;
+        let (mut game, vacant) = career_with_a_vacant_club();
+        let own = game.manager.team_id.clone();
+        game.manager.fire("2031-07-01");
+        for team in &mut game.teams {
+            if Some(&team.id) == own.as_ref() {
+                team.manager_id = None;
+            }
+        }
+        let state = StateManager::new();
+        state.set_game(game);
+
+        let listed = available_jobs_for_state(&state).expect("a game is loaded");
+
+        let asked = listed
+            .jobs
+            .iter()
+            .find(|job| job.team_id == vacant)
+            .and_then(|job| job.board_preview.as_ref())
+            .expect("its board would set a target");
+        assert!(asked.points_floor > 0);
+        assert_eq!(asked.ovr_rank, None);
+        assert!(!listed.to_string().contains("Club OVR rank"));
+    }
+
     /// Given an award won by a player at no club (no team name stored)
     /// When the agent reads it
     /// Then the team column says "Free Agent", never a blank cell; a club keeps its name.
@@ -476,6 +581,54 @@ mod tests {
         assert!(miss.contains(&league.id), "{miss}");
     }
 
+    /// A world with four seasons behind it, the last three of them played, and its first league.
+    fn with_four_past_seasons() -> (StateManager, domain::league::League) {
+        let game = crate::commands::board_preview::tests::world_with_a_past(4);
+        let league = game
+            .competitions
+            .iter()
+            .find(|competition| competition.kind == CompetitionType::League)
+            .expect("the world has a league")
+            .clone();
+        let state = StateManager::new();
+        state.set_game(game);
+        (state, league)
+    }
+
+    /// Given a career's world whose last three seasons were played
+    /// When an agent asks for a league's awards of the first of them
+    /// Then it reads that season's top scorer.
+    #[test]
+    fn a_played_past_seasons_awards_are_read() {
+        let (state, league) = with_four_past_seasons();
+
+        let awards = league_awards_for_state(&state, &league.id, league.season - 3).unwrap();
+
+        assert_eq!(awards.golden_boot.len(), 1);
+        assert!(awards.golden_boot[0].value > 0.0);
+    }
+
+    /// Given a career's world with an older season that was not played
+    /// When an agent asks for a league's awards of that season
+    /// Then it is told that there are none, and which seasons have them.
+    #[test]
+    fn a_past_season_nobody_played_has_no_awards() {
+        let (state, league) = with_four_past_seasons();
+
+        let miss = league_awards_for_state(&state, &league.id, league.season - 4).unwrap_err();
+
+        assert_eq!(
+            miss,
+            format!(
+                "No league's awards are recorded for season {}. Seasons with awards: {}, {}, {}",
+                league.season - 4,
+                league.season - 1,
+                league.season - 2,
+                league.season - 3
+            )
+        );
+    }
+
     /// The completed checkpoint with a second English division that has kicked off and still has a
     /// round to play after today (the shape of Brazil's staggered second division).
     fn with_a_second_division_still_playing() -> ofm_core::game::Game {
@@ -491,6 +644,7 @@ mod tests {
             result: Some(MatchResult {
                 home_goals: 1,
                 away_goals: 0,
+                report: Some(Default::default()),
                 ..Default::default()
             }),
             ..Default::default()
