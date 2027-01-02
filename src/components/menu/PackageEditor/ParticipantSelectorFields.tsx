@@ -15,6 +15,8 @@ interface ParticipantSelectorFieldsProps {
   confederations: readonly ConfederationDef[];
   /** The competitions whose clubs this one can leave out: the package's others. */
   otherCompetitions: readonly CompetitionDef[];
+  /** The exclusions the form opened with. They stay listed, so one can be unticked and ticked again. */
+  savedExclusions: readonly string[];
   onChange: (patch: Partial<SelectorSpec>) => void;
 }
 
@@ -27,6 +29,7 @@ export function ParticipantSelectorFields({
   countryCodes,
   confederations,
   otherCompetitions,
+  savedExclusions,
   onChange,
 }: ParticipantSelectorFieldsProps) {
   const { t } = useTranslation();
@@ -99,6 +102,7 @@ export function ParticipantSelectorFields({
         <ExcludedCompetitions
           excluded={selector.excludeCompetitions ?? []}
           competitions={otherCompetitions}
+          saved={savedExclusions}
           onChange={(excludeCompetitions) => onChange({ excludeCompetitions })}
         />
       )}
@@ -109,16 +113,23 @@ export function ParticipantSelectorFields({
 interface ExcludedCompetitionsProps {
   excluded: readonly string[];
   competitions: readonly CompetitionDef[];
+  saved: readonly string[];
   onChange: (excluded: string[]) => void;
 }
 
-function ExcludedCompetitions({ excluded, competitions, onChange }: ExcludedCompetitionsProps) {
+function ExcludedCompetitions({
+  excluded,
+  competitions,
+  saved,
+  onChange,
+}: ExcludedCompetitionsProps) {
   const { t } = useTranslation();
   const groupId = useId();
-  const names = new Map(competitions.map(({ id, name }) => [id, name || id]));
+  // Two competitions can share a name, so each shows its id too.
+  const labels = new Map(competitions.map(({ id, name }) => [id, name ? `${name} (${id})` : id]));
   // An id the package lists but does not define, such as a competition of the base a patch sits on.
-  for (const id of excluded) if (!names.has(id)) names.set(id, id);
-  if (names.size === 0) return null;
+  for (const id of saved) if (!labels.has(id)) labels.set(id, id);
+  if (labels.size === 0) return null;
 
   function toggle(id: string, isExcluded: boolean) {
     onChange(isExcluded ? [...excluded, id] : excluded.filter((other) => other !== id));
@@ -128,16 +139,16 @@ function ExcludedCompetitions({ excluded, competitions, onChange }: ExcludedComp
     <fieldset className="flex flex-col gap-1">
       <legend className={labelClass}>{t("worldEditor.competitionSelectorExclude")}</legend>
       <div className="flex max-h-48 flex-col gap-2 overflow-y-auto p-1">
-        {[...names].map(([id, name]) => (
+        {[...labels].map(([id, label]) => (
           <div key={id} className="flex items-center gap-2">
             <Checkbox
               id={`${groupId}-${id}`}
               checked={excluded.includes(id)}
               onChange={(event) => toggle(id, event.target.checked)}
-              aria-label={name}
+              aria-label={label}
             />
             <label htmlFor={`${groupId}-${id}`} className="text-body text-fg">
-              {name}
+              {label}
             </label>
           </div>
         ))}

@@ -192,13 +192,61 @@ it("leaves out the clubs of the ticked competitions", () => {
   );
   const base = screen.getByRole("checkbox", { name: "base-cup" });
   expect(base).toBeChecked();
-  expect(screen.queryByRole("checkbox", { name: "Target" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("checkbox", { name: "Target (target)" })).not.toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("checkbox", { name: "Cup A" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Cup A (cup-a)" }));
   fireEvent.click(base);
   fireEvent.click(screen.getByRole("button", { name: "worldEditor.saveCompetition" }));
 
   expect(save).toHaveBeenCalledWith({
     selector: { kind: "allInCountry", country: "TR", excludeCompetitions: ["cup-a"] },
+  });
+});
+
+/** Given an excluded competition of the base, when the author focuses it and unticks it, then its
+ * checkbox keeps the focus and can be ticked again. */
+it("keeps an unticked competition of the base listed and focused", () => {
+  const save = renderSelector({
+    kind: "allInCountry",
+    country: "TR",
+    excludeCompetitions: ["base-cup"],
+  });
+  const base = screen.getByRole("checkbox", { name: "base-cup" });
+  base.focus();
+  fireEvent.click(base);
+
+  expect(screen.getByRole("checkbox", { name: "base-cup" })).toHaveFocus();
+  expect(base).not.toBeChecked();
+
+  fireEvent.click(base);
+  fireEvent.click(screen.getByRole("button", { name: "worldEditor.saveCompetition" }));
+  expect(save).toHaveBeenCalledWith({
+    selector: { kind: "allInCountry", country: "TR", excludeCompetitions: ["base-cup"] },
+  });
+});
+
+/** Given an unticked competition of the base, when the author changes the rule to a kind without
+ * exclusions and back, then it is still listed. */
+it("lists an unticked competition of the base after a change of kind", () => {
+  renderSelector({ kind: "allInCountry", country: "TR", excludeCompetitions: ["base-cup"] });
+  fireEvent.click(screen.getByRole("checkbox", { name: "base-cup" }));
+  choose("worldEditor.competitionSelectorKind", "worldEditor.selectorKinds.championsOf");
+  choose("worldEditor.competitionSelectorKind", "worldEditor.selectorKinds.allInCountry");
+
+  expect(screen.getByRole("checkbox", { name: "base-cup" })).not.toBeChecked();
+});
+
+/** Given two competitions with one name, when the author ticks the second, then it is the one left
+ * out. */
+it("tells competitions with the same name apart", () => {
+  const save = renderSelector({ kind: "allInCountry", country: "TR" }, [
+    { ...emptyCompetition(), id: "cup-a", name: "Cup" },
+    { ...emptyCompetition(), id: "cup-b", name: "Cup" },
+  ]);
+  fireEvent.click(screen.getByRole("checkbox", { name: "Cup (cup-b)" }));
+  fireEvent.click(screen.getByRole("button", { name: "worldEditor.saveCompetition" }));
+
+  expect(save).toHaveBeenCalledWith({
+    selector: { kind: "allInCountry", country: "TR", excludeCompetitions: ["cup-b"] },
   });
 });

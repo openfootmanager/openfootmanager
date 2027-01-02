@@ -83,6 +83,7 @@ export function CompetitionForm({
   );
   const [explicitTeams, setExplicitTeams] = useState<string[]>(editing.participants.explicit ?? []);
   const [selector, setSelector] = useState<SelectorSpec>(selectorFromComp(editing));
+  const [savedExclusions] = useState(selector.excludeCompetitions ?? []);
 
   const teamCountries = useMemo(
     () => [...new Set(teams.map((t) => t.country).filter(Boolean))].sort(),
@@ -362,6 +363,7 @@ export function CompetitionForm({
               otherCompetitions={field.competitions.filter(
                 ({ id }, index) => id && index !== editingIndex && id !== editing.id,
               )}
+              savedExclusions={savedExclusions}
               onChange={updateSelector}
             />
           )}
