@@ -180,9 +180,9 @@ const SCHEMA_WORLD: &str = r##"// World manifest — save as package.json at the
                                //   (omitting it means "database"; "" is rejected)
   "gameMinVersion": "@minimum@", // optional: all three numbers; empty means no minimum
   "formatVersion": @format@,   // current format. Omit for 0. Newer formats fail validation.
-  "baseYear": @year@,           // optional: new projects use the current year. A career opens in the
-                               //   year the player picks. If none is picked, the world is built for this
-                               //   year, no earlier than @firstYear@ and no later than @lastYear@
+  "baseYear": @year@,           // optional: new projects use the current year. It does not set the year
+                               //   of a career, which the player picks. A world built without a career
+                               //   uses it, no earlier than @firstYear@ and no later than @lastYear@
   "defaultFollowedRegions": [], // optional: region IDs the package suggests following
   "defaultFollowedCompetitions": [], // optional: competition IDs the package suggests following
   "logo": null,                // optional: relative path to a package logo image asset
@@ -320,7 +320,8 @@ const SCHEMA_COMPETITION: &str = r##"// Competition entity — place inside comp
   "format": {                  // required
     "kind": "LeagueTable",     // required: @formats@
     "legs": 2                  // optional: round-robin legs for LeagueTable/groups (default 2);
-                               //   a LeagueTable plays one round a week and must fit in a year
+                               //   a LeagueTable must end within a year, at one round a week
+                               //   ("windowEnd" below says when it plays more often)
     // GroupAndKnockout only:
     // "groupSize": 4,         // clubs per group
     // "qualifiersPerGroup": 2,// clubs advancing per group
@@ -351,7 +352,9 @@ const SCHEMA_COMPETITION: &str = r##"// Competition entity — place inside comp
       "tier": 1,         // positive tier number
       "phase": "annual"  // "annual" (default) | "opening" | "closing"
     },
-    "windowEnd": null    // optional: { "month": 6, "day": 30 }; required for opening/closing
+    "windowEnd": null    // optional: { "month": 6, "day": 30 }; required for opening/closing.
+                         //   In AR and CO, an opening half of one leg from 1 February plays up to
+                         //   every three days to end by then, and later if that is not enough
   },
   // Berths - qualification spots this competition awards into others:
   // rule.kind: "positionRange" (+ from, to) | "cupWinner" | "playoffWinner" (+ from, to);

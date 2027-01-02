@@ -51,7 +51,7 @@ Fill in the package's top-level fields:
 | **Package Name** | Human-readable display name shown in the world selector. |
 | **Description** | Short description shown to players before they start a game. |
 | **Version** | Semantic version string. Follow `MAJOR.MINOR.PATCH`. Example: `1.0.0`. |
-| **Base Year** | The year the package is about. A new career opens in the year the player picks. Example: `2026`. |
+| **Base Year** | The year the package is about. It does not set the year of a career, which opens in the year the player picks. Example: `2026`. |
 | **Author** | Your name or username. |
 | **License** | [SPDX license identifier](https://spdx.org/licenses/). Use `CC-BY-4.0` for attribution-required, `CC0-1.0` for public domain, or `All Rights Reserved` for proprietary. |
 | **Package Type** | Use `database` for world data, `patch` for updates and `assets` for artwork. See [how packages merge](INSTALLING_PACKAGES.md#multiple-packages-and-merging). |
