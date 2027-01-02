@@ -262,10 +262,8 @@ pub(super) fn authored_player_errors(
         errors.push(out_of_range("value", 0, MAX_AUTHORED_VALUE));
     }
 
-    // A general group (`Midfielder`, `Forward`, …) has its weak foot and alternates
-    // re-worked from attributes when a career opens, so anything written against one
-    // would be accepted and then replaced. Say so once, rather than also picking at
-    // each alternate of a player whose position is the real problem.
+    // A general position leaves the weak rating and alternates to the game.
+    // One error covers both since choosing a specific position fixes both.
     if player.position.is_legacy_bucket() {
         if player.weak_foot.is_some() || !player.alternate_positions.is_empty() {
             errors.push(
@@ -659,9 +657,8 @@ mod tests {
         }
     }
 
-    /// Goalkeeper, Defender, Midfielder and Forward are re-worked from attributes when
-    /// a career opens, so a weak foot or alternates written against one would be
-    /// accepted and then silently replaced. The author is told instead.
+    /// Given a general position with a weak rating or alternates, When the package is checked,
+    /// Then the author is asked for a specific position.
     #[test]
     fn a_weak_foot_or_alternates_on_a_general_group_position_are_refused() {
         for position in ["Goalkeeper", "Defender", "Midfielder", "Forward"] {

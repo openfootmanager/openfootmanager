@@ -222,7 +222,8 @@ const SCHEMA_PLAYER: &str = r##"// Player entity — place inside players/*.json
                               //   RightBack | CenterBack | LeftBack | RightWingBack | LeftWingBack |
                               //   DefensiveMidfielder | CentralMidfielder | AttackingMidfielder |
                               //   RightMidfielder | LeftMidfielder | RightWinger | LeftWinger | Striker
-  "footedness": "Right",      // optional: Right | Left | Both (defaults to Right)
+  "footedness": "Right",      // Right | Left | Both for any position. If omitted, the game
+                              // picks for general groups and uses Right for specific positions.
   "dateOfBirth": "1995-01-01",// optional: ISO date (YYYY-MM-DD)
   "age": null,                // optional: integer (used if dateOfBirth absent)
   "youth": false,             // optional: true places the player in the club's youth/academy squad
