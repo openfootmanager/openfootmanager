@@ -10,7 +10,9 @@
 
 mod authoring;
 
-use super::package::{PackageError, RepeatedNamePool, WorldPackage};
+use std::collections::HashSet;
+
+use super::package::{PackageError, RepeatedNamePool, WorldPackage, is_contained_asset_path};
 use crate::nations::nation_by_code;
 
 pub(super) const COUNTRY_WITHOUT_REGION: &str = "be.warning.package.countryWithoutRegion";
@@ -68,86 +70,81 @@ pub fn orphaned_asset_warnings(package: &WorldPackage, dir: &std::path::Path) ->
         Err(_) => return vec![asset_scan_incomplete()],
     }
 
-    let package_id = package
-        .meta
-        .as_ref()
-        .map(|meta| meta.id.as_str())
-        .unwrap_or_default();
-    // A reference's path as the filesystem resolves it: on a case-insensitive volume
-    // `assets/images/Logo.png` names the same file the walk found as `logo.png`. Matched only
-    // when the referenced path exists; an exact-case match still covers a file the walk saw
-    // but canonicalize cannot read.
-    let (referenced, referenced_identities) = {
-        let mut referenced: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
-        let mut referenced_identities: std::collections::HashSet<std::path::PathBuf> =
-            std::collections::HashSet::new();
-        let mut reference = |path: &Option<String>| {
-            let Some(value) = path.as_deref().map(str::trim) else {
-                return;
-            };
-            // A rooted or backslash reference is dropped when the game loads the package, so
-            // it uses nothing: never normalise one into a valid relative path (#1281). Checked
-            // on the original, before the package prefix comes off: `pkg//assets/...` is a
-            // relative reference whose separator repeats, not a rooted one.
-            if value.starts_with('/') || value.contains('\\') {
-                return;
-            }
-            let value = if !package_id.is_empty() {
-                value
-                    .strip_prefix(&format!("{package_id}/"))
-                    .unwrap_or(value)
-            } else {
-                value
-            };
-            // The same file named with `.` or empty components (`assets/./images/a.png`,
-            // which containment allows) is the file the walk finds as `assets/images/a.png`.
-            let normalized = value
-                .split('/')
-                .filter(|part| !part.is_empty() && *part != ".")
-                .collect::<Vec<_>>()
-                .join("/");
-            if !normalized.is_empty() {
-                if let Ok(identity) = std::fs::canonicalize(dir.join(&normalized)) {
-                    referenced_identities.insert(identity);
-                }
-                referenced.insert(normalized);
-            }
-        };
-        for team in &package.teams {
-            reference(&team.logo);
-        }
-        for player in &package.players {
-            reference(&player.photo);
-        }
-        for competition in &package.competitions {
-            reference(&competition.logo);
-        }
-        if let Some(meta) = &package.meta {
-            reference(&meta.logo);
-        }
-        (referenced, referenced_identities)
-    };
-
     let mut files: Vec<String> = Vec::new();
     let mut visited = std::collections::HashSet::new();
     let complete = collect_asset_files(&assets_dir, dir, &mut files, &mut visited);
-    files.sort();
-    let mut warnings: Vec<PackageError> = files
-        .into_iter()
-        .filter(|file| {
-            !is_package_data_file(file)
-                && !referenced.contains(file)
-                && !std::fs::canonicalize(dir.join(file))
-                    .is_ok_and(|identity| referenced_identities.contains(&identity))
-        })
-        .map(|file| PackageError::new(UNUSED_ASSET, &file).with("asset", file))
-        .collect();
+    let mut warnings = unused_asset_warnings(package, files, |path| dir.join(path).exists());
     if !complete {
         // A folder that could not be listed may hold more unused files than were found: say the
         // scan itself is incomplete rather than presenting a partial list as the whole of it.
         warnings.insert(0, asset_scan_incomplete());
     }
     warnings
+}
+
+fn asset_references(package: &WorldPackage) -> HashSet<String> {
+    let mut referenced = HashSet::new();
+    let prefix = package.meta.as_ref().map(|meta| format!("{}/", meta.id));
+    let mut reference = |path: &Option<String>| {
+        let Some(value) = path.as_deref().map(str::trim) else {
+            return;
+        };
+        // Check before stripping the prefix. The second slash in `pkg//assets/`
+        // is a repeated separator, while a leading slash would be rejected.
+        if !is_contained_asset_path(value) {
+            return;
+        }
+        let relative = prefix
+            .as_deref()
+            .and_then(|prefix| value.strip_prefix(prefix))
+            .unwrap_or(value);
+        let normalized = relative
+            .split('/')
+            .filter(|part| !part.is_empty() && *part != ".")
+            .collect::<Vec<_>>()
+            .join("/");
+        if !normalized.is_empty() {
+            referenced.insert(normalized);
+        }
+    };
+    for team in &package.teams {
+        reference(&team.logo);
+    }
+    for player in &package.players {
+        reference(&player.photo);
+    }
+    for competition in &package.competitions {
+        reference(&competition.logo);
+    }
+    if let Some(meta) = &package.meta {
+        reference(&meta.logo);
+    }
+    referenced
+}
+
+fn unused_asset_warnings(
+    package: &WorldPackage,
+    mut files: Vec<String>,
+    exists: impl Fn(&str) -> bool,
+) -> Vec<PackageError> {
+    files.sort();
+    let referenced = asset_references(package);
+    // Pack ships each name separately, even for links. Only try another case
+    // when the disk accepts the reference but the scan found no exact spelling.
+    let alternate_case: HashSet<_> = referenced
+        .iter()
+        .filter(|path| files.binary_search(path).is_err() && exists(path))
+        .map(|path| path.to_lowercase())
+        .collect();
+    files
+        .into_iter()
+        .filter(|file| {
+            !is_package_data_file(file)
+                && !referenced.contains(file)
+                && !alternate_case.contains(&file.to_lowercase())
+        })
+        .map(|file| PackageError::new(UNUSED_ASSET, &file).with("asset", file))
+        .collect()
 }
 
 /// The warning that the `assets/` scan could not inspect part of the tree.
@@ -1039,32 +1036,68 @@ mod tests {
         assert!(warnings.is_empty(), "{warnings:?}");
     }
 
-    /// Given a case-insensitive filesystem and a club logo referenced with different casing
-    ///       from the file on disk
-    /// When the package's assets are checked
-    /// Then the file the filesystem resolves to is used, not warned about as unused (#1281)
+    fn package_with_logo(logo: &str) -> WorldPackage {
+        let mut package = WorldPackage::default();
+        let meta = package.meta.get_or_insert_default();
+        meta.id = "pkg".into();
+        meta.logo = Some(logo.into());
+        package
+    }
+
+    /// Given a disk that opens a logo in another case, when the reference is
+    /// qualified, then only the other image is unused.
     #[test]
     fn an_asset_referenced_in_another_case_is_not_warned_about() {
-        let dir = package_dir("case-insensitive");
-        write(&dir, "case-probe", "probe");
-        let case_insensitive = dir.join("CASE-PROBE").exists();
-        std::fs::remove_file(dir.join("case-probe")).ok();
-        if !case_insensitive {
-            std::fs::remove_dir_all(&dir).ok();
-            return;
-        }
-        write(
-            &dir,
-            "teams/a.json",
-            r##"{"schema":"team","id":"fc-a","name":"A FC","city":"X","country":"ENG","colors":{"primary":"#000000","secondary":"#ffffff"},"logo":"assets/images/team/FC-A.PNG"}"##,
-        );
-        write(&dir, "assets/images/team/fc-a.png", "club logo");
-        let (package, _errors) = load_world_package(&dir);
+        let package = package_with_logo("pkg//assets/./logo.png");
+        let files = vec!["assets/Logo.png".into(), "assets/old.png".into()];
+
+        let warnings = unused_asset_warnings(&package, files, |path| path == "assets/logo.png");
+
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert_eq!(warnings[0].file, "assets/old.png");
+    }
+
+    /// Given two files differing only in case, when one is named exactly,
+    /// then the other is still unused.
+    #[test]
+    fn an_exact_reference_uses_only_the_file_with_that_spelling() {
+        let package = package_with_logo("assets/logo.png");
+        let files = vec!["assets/logo.png".into(), "assets/Logo.png".into()];
+
+        let warnings = unused_asset_warnings(&package, files, |_| true);
+
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert_eq!(warnings[0].file, "assets/Logo.png");
+    }
+
+    /// Given a case-sensitive disk, when the spelling in the package does
+    /// not exist, then the differently cased file is unused.
+    #[test]
+    fn a_missing_reference_does_not_use_a_file_in_another_case() {
+        let package = package_with_logo("assets/logo.png");
+        let files = vec!["assets/Logo.png".into()];
+
+        let warnings = unused_asset_warnings(&package, files, |_| false);
+
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert_eq!(warnings[0].file, "assets/Logo.png");
+    }
+
+    /// Given a logo under assets, when its only reference goes through a
+    /// parent directory, then the game rejects the reference and the file is unused.
+    #[test]
+    fn a_parent_component_does_not_count_as_used() {
+        let dir = package_dir("parent-component");
+        write(&dir, "assets/logo.png", "logo");
+        let package = package_with_logo("assets/../assets/logo.png");
 
         let warnings = orphaned_asset_warnings(&package, &dir);
-        std::fs::remove_dir_all(&dir).ok();
+        std::fs::remove_dir_all(&dir).unwrap();
 
-        assert!(warnings.is_empty(), "{warnings:?}");
+        assert!(asset_references(&package).is_empty());
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert_eq!(warnings[0].code, UNUSED_ASSET);
+        assert_eq!(warnings[0].file, "assets/logo.png");
     }
 
     /// Given a package with no assets folder at all
@@ -1187,6 +1220,42 @@ mod tests {
         );
 
         assert!(warnings.is_empty(), "{warnings:?}");
+    }
+
+    /// Given a link to a logo, when the package names only the target,
+    /// then the link ships as a separate unused file.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_used_logo_is_unused() {
+        let dir = package_dir("linked-logo");
+        write(&dir, "assets/logo.png", "logo");
+        std::os::unix::fs::symlink("logo.png", dir.join("assets/alias.png")).unwrap();
+        let package = package_with_logo("assets/logo.png");
+
+        let warnings = orphaned_asset_warnings(&package, &dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert_eq!(warnings[0].code, UNUSED_ASSET);
+        assert_eq!(warnings[0].file, "assets/alias.png");
+    }
+
+    /// Given a link to a folder, when the package names the original logo,
+    /// then the copy under the linked folder is unused.
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_folder_has_its_own_unused_copy_of_a_used_logo() {
+        let dir = package_dir("linked-folder");
+        write(&dir, "assets/images/logo.png", "logo");
+        std::os::unix::fs::symlink("images", dir.join("assets/alias")).unwrap();
+        let package = package_with_logo("assets/images/logo.png");
+
+        let warnings = orphaned_asset_warnings(&package, &dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert_eq!(warnings[0].code, UNUSED_ASSET);
+        assert_eq!(warnings[0].file, "assets/alias/logo.png");
     }
 
     /// Given unused files reached only through symbolic links (a linked file and a linked

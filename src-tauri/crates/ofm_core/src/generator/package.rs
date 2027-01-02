@@ -2142,7 +2142,7 @@ fn is_package_asset_entry(entry_name: &Path) -> bool {
 /// protocol. Backslashes are refused outright rather than normalised, because
 /// `Path` reads `..\..\x` as one ordinary component on Unix and as traversal on
 /// Windows — the same string must not mean two different things.
-fn is_contained_asset_path(value: &str) -> bool {
+pub(super) fn is_contained_asset_path(value: &str) -> bool {
     if value.starts_with('/') || value.contains('\\') {
         return false;
     }
