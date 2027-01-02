@@ -256,12 +256,27 @@ fn protect_everyone(players: &mut [domain::player::Player]) {
     }
 }
 
+// After deserialization an omitted foot looks just like an explicit Right.
+fn fill_missing_keeper_feet(players: &mut serde_json::Value) {
+    for player in players.as_array_mut().into_iter().flatten() {
+        if player.get("position").and_then(serde_json::Value::as_str) == Some("Goalkeeper")
+            && player.get("footedness").is_none()
+            && let Some(id) = player.get("id").and_then(serde_json::Value::as_str)
+        {
+            player["footedness"] = serde_json::json!(crate::player_identity::foot_from_id(id));
+        }
+    }
+}
+
 /// Parse a JSON string into a `WorldData`.
 pub fn load_world_from_json(json: &str) -> Result<WorldData, String> {
     let mut value: serde_json::Value =
         serde_json::from_str(json).map_err(|_| WORLD_PARSE_FAILED_ERROR.to_string())?;
     if !has_world_shape(&value) {
         return Err(WORLD_PARSE_FAILED_ERROR.to_string());
+    }
+    if let Some(players) = value.get_mut("players") {
+        fill_missing_keeper_feet(players);
     }
     crate::league_stats_compat::upgrade_world_json(&mut value)
         .map_err(|_| WORLD_PARSE_FAILED_ERROR.to_string())?;
@@ -353,6 +368,7 @@ fn load_world_from_manifest_path(
     let retired_players = read_optional(path, &manifest.shards.retired_players)?;
     let competitions: Vec<domain::league::League> =
         read_json_file(&manifest_shard_path(path, &manifest.shards.competitions))?;
+    fill_missing_keeper_feet(&mut players);
     crate::league_stats_compat::upgrade_players_json(&mut players, &competitions)
         .map_err(|_| WORLD_PARSE_FAILED_ERROR.to_string())?;
     let mut players: Vec<domain::player::Player> =
@@ -1159,6 +1175,27 @@ mod tests {
             assert!(!written.contains("protected_from_leaving"));
             assert!(!written.contains("free_since"));
         }
+    }
+
+    /// Given a world file with one keeper's foot omitted and another written as Right,
+    /// When the career settles their positions, Then only the first gets his foot from his id.
+    #[test]
+    fn a_world_file_distinguishes_an_omitted_keeper_foot_from_right() {
+        use crate::test_support::{game_with_user_at_user, rated_player};
+        use domain::player::{Footedness, Position};
+
+        let mut json = serde_json::json!({"players": [
+            rated_player("keeper-6", "user", Position::Goalkeeper, 70),
+            rated_player("keeper-1", "user", Position::Goalkeeper, 70),
+        ]});
+        let fields = json["players"][0].as_object_mut().unwrap();
+        fields.remove("footedness");
+        fields.remove("weak_foot");
+        let world = load_world_from_json(&json.to_string()).unwrap();
+        let mut game = game_with_user_at_user(vec![], world.players);
+        crate::player_identity::upgrade_game_player_identities(&mut game);
+        assert_eq!(game.players[0].footedness, Footedness::Left);
+        assert_eq!(game.players[1].footedness, Footedness::Right);
     }
 
     /// Given a world exported as one JSON and as shards, its players unmarked

@@ -2024,6 +2024,7 @@ mod tests {
             );
             let (keeper, original) = (&players[0], &drawn[0]);
             assert_eq!(keeper.id, original.id);
+            assert_eq!(keeper.footedness, original.footedness);
             assert_eq!(keeper.match_name, original.match_name);
             assert_eq!(keeper.full_name, original.full_name);
             assert_eq!(keeper.nationality, original.nationality);
@@ -2038,6 +2039,28 @@ mod tests {
                 "seed {seed}"
             );
         }
+    }
+
+    /// Given seeded clubs, When the first keeper gets his final age and attributes,
+    /// Then every keeper still has the foot picked by his permanent id.
+    #[test]
+    fn generated_keepers_use_their_permanent_ids_for_their_feet() {
+        let mut saw_left = false;
+        for seed in 0..20 {
+            let (players, _) = opening_club(&mut StdRng::seed_from_u64(seed));
+            for keeper in players
+                .iter()
+                .filter(|p| p.position == Position::Goalkeeper)
+            {
+                let mut legacy = keeper.clone();
+                legacy.weak_foot = 0;
+                legacy.footedness = domain::player::Footedness::Right;
+                crate::player_identity::upgrade_player_identity(&mut legacy, None);
+                saw_left |= legacy.footedness == domain::player::Footedness::Left;
+                assert_eq!(keeper.footedness, legacy.footedness, "seed {seed}");
+            }
+        }
+        assert!(saw_left);
     }
 
     /// Given a package club without players, When its squad is filled,

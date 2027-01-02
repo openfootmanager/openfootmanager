@@ -18,6 +18,7 @@ use rand::{Rng, RngExt};
 use super::authored_player::{is_valid_date_of_birth, opening_day, resolve_authored_contract};
 use super::definitions::NamesDefinition;
 use crate::contracts::{contract_end_after, iso};
+use crate::player_identity::foot_from_id;
 use crate::player_rating::{
     generate_potential, move_attributes_to, natural_ovr, ovr_from_attributes,
     refresh_player_derived, roll_growth_headroom,
@@ -169,6 +170,9 @@ pub(super) fn generate_random_player_from_def(
     );
 
     player.jersey_number = jersey_number_for_slot(index);
+    if is_gk {
+        player.footedness = foot_from_id(&player.id);
+    }
 
     player
 }
@@ -194,6 +198,7 @@ pub(super) fn put_keeper_in_his_prime(
         &mut rng,
     );
     prime.id = std::mem::take(&mut keeper.id);
+    prime.footedness = keeper.footedness;
     prime.match_name = std::mem::take(&mut keeper.match_name);
     prime.full_name = std::mem::take(&mut keeper.full_name);
     prime.condition = keeper.condition;
@@ -250,6 +255,8 @@ fn apply_authored_profile(player: &mut Player, def: &super::package::PlayerDef) 
             "Both" => domain::player::Footedness::Both,
             _ => domain::player::Footedness::Right,
         };
+    } else if player.position == Position::Goalkeeper {
+        player.footedness = foot_from_id(&player.id);
     }
     if let Some(weak_foot) = def.weak_foot {
         player.weak_foot = weak_foot;

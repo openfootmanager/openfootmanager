@@ -3192,6 +3192,124 @@ mod tests {
         assert_eq!(retired.team_id, None);
     }
 
+    fn check_package_feet(players: serde_json::Value, check: impl Fn(&Game)) {
+        use ofm_core::career::{CareerScope, begin_career};
+        use ofm_core::world::build::{PastHistory, build_game_from_imported_world};
+        use ofm_core::world::start_date_for_year;
+        use serde_json::json;
+
+        let mut package = generator::WorldPackage::default();
+        package.meta = Some(
+            serde_json::from_value(json!({
+                "id": "package-a", "name": "Package A", "version": "1.0.0", "license": "CC0-1.0"
+            }))
+            .unwrap(),
+        );
+        for club in ["alpha", "beta"] {
+            package.teams.push(
+                serde_json::from_value(json!({
+                    "id": club, "name": format!("{club} FC"), "city": club, "country": "ENG",
+                    "colors": {"primary": "#112233", "secondary": "#ffffff"}
+                }))
+                .unwrap(),
+            );
+        }
+        package.players = serde_json::from_value(players).unwrap();
+        for def in &mut package.players {
+            def.name = def.id.clone();
+            def.club = "alpha".into();
+            def.nationality = "ENG".into();
+            def.age = Some(25);
+            def.attributes = Some(
+                make_lineup_player(&def.id, def.position.clone(), Footedness::Right).attributes,
+            );
+        }
+        let errors = generator::validate_package(&package);
+        assert!(errors.is_empty(), "{errors:?}");
+        let world = generator::build_world_from_package_seeded(
+            1924,
+            &package,
+            Some(2027),
+            &generator::DefinitionSources::embedded_only(),
+        )
+        .unwrap();
+        let manager = domain::manager::Manager::new(
+            "manager-a".into(),
+            "Alex".into(),
+            "Test".into(),
+            "1980-01-01".into(),
+            "ENG".into(),
+        );
+        let (mut game, stats) = build_game_from_imported_world(
+            GameClock::new(start_date_for_year(2027).unwrap()),
+            manager,
+            PastHistory {
+                start_year: 2027,
+                depth_years: 0,
+            },
+            world,
+            generator::ReputationBasis::Authored(&generator::authored_reputations(&package)),
+        );
+        let stats = begin_career(&mut game, "alpha", CareerScope::default(), stats).unwrap();
+        check(&game);
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut writer = SaveManager::init(dir.path()).unwrap();
+        let id = writer
+            .create_save_with_stats(&game, &stats, "Career A")
+            .unwrap();
+        drop(writer);
+        let mut reader = SaveManager::init(dir.path()).unwrap();
+        let (loaded, _) = reader.load_career(&id).unwrap();
+        check(&loaded);
+    }
+
+    fn package_player<'a>(game: &'a Game, id: &str) -> &'a Player {
+        game.players.iter().find(|player| player.id == id).unwrap()
+    }
+
+    /// Given three keepers whose ids suggest different feet from the package,
+    /// When the career opens and is reloaded, Then each keeps his written foot and its weak rating.
+    #[test]
+    fn keepers_keep_all_three_written_feet_at_opening_and_reload() {
+        check_package_feet(
+            serde_json::json!([
+                {"id": "keeper-0", "position": "Goalkeeper", "footedness": "Left"},
+                {"id": "keeper-1", "position": "Goalkeeper", "footedness": "Right"},
+                {"id": "keeper-2", "position": "Goalkeeper", "footedness": "Both"}
+            ]),
+            |game| {
+                for (id, foot, weak) in [
+                    ("keeper-0", Footedness::Left, 3),
+                    ("keeper-1", Footedness::Right, 3),
+                    ("keeper-2", Footedness::Both, 5),
+                ] {
+                    let player = package_player(game, id);
+                    assert_eq!((player.footedness, player.weak_foot), (foot, weak), "{id}");
+                }
+            },
+        );
+    }
+
+    /// Given no written feet, When the career opens and is reloaded,
+    /// Then the keeper's id and the defender's side still decide their feet.
+    #[test]
+    fn omitted_feet_still_follow_the_id_and_the_side() {
+        check_package_feet(
+            serde_json::json!([
+                {"id": "keeper-6", "position": "Goalkeeper"},
+                {"id": "back-0", "position": "Defender"}
+            ]),
+            |game| {
+                let keeper = package_player(game, "keeper-6");
+                assert_eq!((keeper.footedness, keeper.weak_foot), (Footedness::Left, 3));
+                let back = package_player(game, "back-0");
+                assert_eq!(back.natural_position, Position::LeftBack);
+                assert_eq!((back.footedness, back.weak_foot), (Footedness::Left, 4));
+            },
+        );
+    }
+
     /// Given a developed goalkeeper whose stored weak foot differs from today's inference,
     /// when the career is saved and loaded by a fresh manager, then the value survives.
     #[test]
@@ -3261,7 +3379,7 @@ mod tests {
         let saves_dir = dir.path().join("saves");
         let mut manager = SaveManager::init(&saves_dir).unwrap();
         let mut game = sample_game();
-        let player = make_lineup_player("legacy-keeper", Position::Goalkeeper, Footedness::Right);
+        let player = make_lineup_player("keeper-6", Position::Goalkeeper, Footedness::Right);
         game.players.push(player);
         let mut granular =
             make_lineup_player("granular-player", Position::RightBack, Footedness::Right);
@@ -3305,11 +3423,8 @@ mod tests {
         // Metadata access can migrate the database before the career is loaded.
         drop(GameDatabase::open(&path).unwrap());
         let loaded = manager.load_game(&id).unwrap();
-        let player = loaded
-            .players
-            .iter()
-            .find(|p| p.id == "legacy-keeper")
-            .unwrap();
+        let player = loaded.players.iter().find(|p| p.id == "keeper-6").unwrap();
+        assert_eq!(player.footedness, Footedness::Left);
         assert_eq!(player.weak_foot, 3);
         assert_eq!(
             loaded
@@ -3337,7 +3452,7 @@ mod tests {
                 .unwrap()
                 .players
                 .iter()
-                .find(|p| p.id == "legacy-keeper")
+                .find(|p| p.id == "keeper-6")
                 .unwrap()
                 .weak_foot,
             3
