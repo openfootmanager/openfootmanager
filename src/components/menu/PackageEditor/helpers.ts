@@ -37,6 +37,12 @@ export function choicesIncludingWritten(
   return choices.includes(written) ? choices : [...choices, written];
 }
 
+/** The label for a value, or what the package says when it has none. A name every object inherits,
+ * such as `constructor`, is no label. */
+export function labelOrWritten(labels: Record<string, string>, written: string): string {
+  return Object.prototype.hasOwnProperty.call(labels, written) ? labels[written] : written;
+}
+
 // Position badge colours live in src/lib/positionColors.ts, shared with the
 // tactics pitch; re-exported here for the players list and the preview card.
 export { POSITION_COLOR } from "../../../lib/positionColors";

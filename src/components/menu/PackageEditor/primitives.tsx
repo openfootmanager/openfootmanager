@@ -3,7 +3,7 @@ import { useState, useRef, useEffect, useId } from "react";
 import { useTranslation } from "react-i18next";
 import { Select } from "../../../components/ui/Select";
 import { SUNKEN_FOCUS_RING } from "../../ui/focusRing";
-import { choicesIncludingWritten } from "./helpers";
+import { choicesIncludingWritten, labelOrWritten } from "./helpers";
 
 export const inputClass =
   "w-full rounded-lg border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 px-3 py-2 text-sm text-gray-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-primary-400 transition";
@@ -99,7 +99,7 @@ export function LabeledSelect({
       >
         {choicesIncludingWritten(options, value).map((o) => (
           <option key={o} value={o}>
-            {optionLabels?.[o] ?? (o || '""')}
+            {labelOrWritten(optionLabels ?? {}, o) || '""'}
           </option>
         ))}
       </Select>

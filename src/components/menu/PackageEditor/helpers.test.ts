@@ -5,6 +5,7 @@ import {
   PLAY_STYLES,
   buildParticipantSpec,
   choicesIncludingWritten,
+  labelOrWritten,
   emptyCompetition,
   emptyConfederation,
   emptyCountry,
@@ -510,4 +511,10 @@ it("offers only the picker's own choices for a value it has", () => {
 /** Given a picker's choices, when the package holds another text, then that text is offered last. */
 it("offers the author's own text beside the picker's choices", () => {
   expect(choicesIncludingWritten(PLAY_STYLES, "Pressing")).toEqual([...PLAY_STYLES, "Pressing"]);
+});
+
+/** Given a picker's labels, when the package holds a name every object inherits, then the author's
+ * own text is shown. */
+it.each(["__proto__", "constructor", "toString"])("shows %s as it is written", (written) => {
+  expect(labelOrWritten({ Right: "Right foot" }, written)).toBe(written);
 });
