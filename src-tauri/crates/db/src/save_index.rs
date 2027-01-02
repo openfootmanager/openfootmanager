@@ -5,6 +5,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+use ts_rs::TS;
 
 use domain::date::Moment;
 use ofm_core::game::Game;
@@ -15,7 +16,7 @@ use crate::migrations::MIGRATION_COUNT;
 use crate::repositories::meta_repo::{self, CURRENT_SAVE_FORMAT_VERSION};
 
 /// A single entry in the save index, representing one save session.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub struct SaveEntry {
     pub id: String,
     pub name: String,

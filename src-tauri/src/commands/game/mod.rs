@@ -1,6 +1,7 @@
 use log::info;
 use std::sync::Arc;
 use tauri::{ipc::Channel, Manager as TauriManager, State};
+use ts_rs::TS;
 
 use db::save_index::SaveEntry;
 use domain::date::Day;
@@ -339,11 +340,13 @@ pub(crate) fn select_team_internal(
 /// A save entry as the load-game list shows it: the indexed entry plus the
 /// in-game time progress read from the save's own database. `None` dates mean
 /// the save's database could not be read; the save still lists.
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, serde::Serialize, TS)]
 pub struct SaveEntryView {
     #[serde(flatten)]
     pub entry: SaveEntry,
+    /// The day the career has reached.
     pub game_date: Option<String>,
+    /// Whole days since the career started: 0 on its opening day.
     pub days_elapsed: Option<u32>,
 }
 

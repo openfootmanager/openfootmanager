@@ -3,6 +3,7 @@ import { createRef, type Ref } from "react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n, { i18nReady } from "../../i18n";
+import type { SaveEntryView } from "../../store/generated/SaveEntryView";
 import type { ShowMissedDays } from "../MissedDaysBar";
 import SavesList from "./SavesList";
 
@@ -20,14 +21,7 @@ beforeAll(async () => {
   await i18n.changeLanguage("en");
 });
 
-function save(
-  overrides: Partial<{
-    id: string;
-    name: string;
-    game_date: string | null;
-    days_elapsed: number | null;
-  }> = {},
-) {
+function save(overrides: Partial<SaveEntryView> = {}): SaveEntryView {
   return {
     id: "save-1",
     name: "Old Save",
@@ -37,14 +31,14 @@ function save(
     checksum: "abc",
     created_at: "2026-08-01T00:00:00Z",
     last_played_at: "2026-08-02T00:00:00Z",
-    game_date: "2026-08-15T00:00:00Z",
+    game_date: "2026-08-15T00:00:00+00:00",
     days_elapsed: 45,
     ...overrides,
   };
 }
 
 function renderList(
-  saves: ReturnType<typeof save>[],
+  saves: SaveEntryView[],
   confirmDeleteId: string | null = null,
   options: {
     isLoading?: boolean;
@@ -332,7 +326,7 @@ describe("SavesList", () => {
    * Then it shows that day, day first, and the 45 days that have passed
    */
   it("shows a save's in-game date and days elapsed", () => {
-    renderList([save({ game_date: "2026-08-15T00:00:00Z", days_elapsed: 45 })]);
+    renderList([save({ game_date: "2026-08-15T00:00:00+00:00", days_elapsed: 45 })]);
 
     expect(screen.getByText("15 August 2026")).toBeInTheDocument();
     expect(screen.getByText("Day 45")).toBeInTheDocument();

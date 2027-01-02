@@ -9,6 +9,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useGameStore, type GameStateData } from "../store/gameStore";
+import type { SaveEntryView } from "../store/generated/SaveEntryView";
 import { ThemeToggle } from "../components/ui/ThemeToggle";
 import { Spinner } from "../components/ui/Spinner";
 import type { CareerStartPhase, CreateManagerFormData } from "../components/menu/CreateManagerForm";
@@ -50,20 +51,6 @@ const ProfileSaveConfirm = lazy(() => import("../components/menu/ProfileSaveConf
 const SavesList = lazy(() => import("../components/menu/SavesList"));
 const PackageBuildStep = lazy(() => import("../components/menu/PackageBuildStep"));
 const GenerationStep = lazy(() => import("../components/menu/WorldSelect"));
-
-interface SaveEntry {
-  id: string;
-  name: string;
-  manager_name: string;
-  team_name: string;
-  db_filename: string;
-  checksum: string;
-  created_at: string;
-  last_played_at: string;
-  /** In-game time progress from the save's database; absent when it could not be read. */
-  game_date?: string | null;
-  days_elapsed?: number | null;
-}
 
 /**
  * Earliest year a career may start. Historical world packages recreate eras
@@ -195,7 +182,7 @@ export default function MainMenu() {
     "main" | "create" | "packages" | "generation" | "load"
   >("main");
   const [showProfileConfirm, setShowProfileConfirm] = useState(false);
-  const [saves, setSaves] = useState<SaveEntry[]>([]);
+  const [saves, setSaves] = useState<SaveEntryView[]>([]);
   const [pending, setPending] = useState<{ unread: string[]; uncompared: string[] }>({
     unread: [],
     uncompared: [],
@@ -492,7 +479,7 @@ export default function MainMenu() {
     setMenuState("load");
     setIsLoadingSaves(true);
     try {
-      const dbSaves = await invoke<SaveEntry[]>("get_saves");
+      const dbSaves = await invoke<SaveEntryView[]>("get_saves");
       const notices = await pendingSaveFiles(dbSaves.length > 0);
       if (isLatest()) {
         setSaves(dbSaves);
