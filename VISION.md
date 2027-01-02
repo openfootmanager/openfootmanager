@@ -65,7 +65,7 @@ GPLv3. No path is left open to change that. Every contribution stays available t
 
 A few weeks ago, I found out that blind and visually impaired players were using screen readers to play OFM, and that humbled me deeply. **Keyboard paths and screen-reader support are requirements, not polish applied at the end.** A management game is made of text, tables, and menus: there is no excuse for it to be unusable with a screen reader. Accessibility bugs are treated as critical bugs, not feature requests.
 
-Similarly, football is a global game. Every user-facing string must be translated into our 11 supported locales. If a PR adds an untranslated string, it doesn't merge. Translation is a core requirement, not an afterthought.
+Similarly, football is a global game. Every user-facing string must be translated into every [supported locale](src/i18n/index.ts). If a PR adds an untranslated string, it doesn't merge. Translation is a core requirement, not an afterthought.
 
 ### 3. Moddable and Data-Driven
 
