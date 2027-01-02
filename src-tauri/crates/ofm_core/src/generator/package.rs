@@ -88,7 +88,7 @@ pub struct PlayerDef {
     /// Optional path to a profile photo, relative to the package root.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub photo: Option<String>,
-    /// Omission lets the game pick a foot for a general position. An explicit "Right" always wins.
+    /// Preferred foot ("Left", "Right", "Both"). Without one, the game picks a foot for a general position.
     #[serde(default)]
     pub footedness: Option<String>,
     /// If true, the player belongs to the club's youth / academy squad rather than the first team.
