@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 
+import type { PackageDiagnostics } from "../services/packageEditorService";
 import WorldEditor from "./WorldEditor";
 import { i18nReady } from "../i18n";
 import { ThemeContext } from "../context/ThemeContext";
@@ -29,9 +30,13 @@ afterEach(() => {
 function recentProject({
   id = "",
   validationError,
+  validationResult,
+  saved = [],
 }: {
   id?: string;
   validationError?: string;
+  validationResult?: PackageDiagnostics;
+  saved?: string[];
 } = {}) {
   localStorage.setItem(recentKey, JSON.stringify([{ path, name: "Old world", openedAt: "old" }]));
   vi.mocked(invoke).mockImplementation(async (command) => {
@@ -71,11 +76,13 @@ function recentProject({
     }
     if (command === "default_archive_name") return "package.ofm";
     if (command === "export_teams_csv" || command === "export_players_csv") return;
-    if (command === "save_package_project") return { saved: [], filesWritten: 0 };
+    if (command === "save_package_project") return { saved, filesWritten: saved.length };
     if (command === "validate_package_project") {
       if (validationError) throw validationError;
+      if (validationResult) return validationResult;
       return { issues: [diagnostic, diagnostic], warnings: [diagnostic] };
     }
+    if (command === "build_ofm") return undefined;
     throw new Error(`Unexpected command: ${command}`);
   });
 
@@ -193,4 +200,73 @@ it("remembers validation findings when an old recent project is reopened", async
   expect(checkedAt).toBeGreaterThanOrEqual(before);
   expect(checkedAt).toBeLessThanOrEqual(after);
   reopened.unmount();
+});
+
+/**
+ * Given an edited project with auto-save off and no warnings, whose saved files now orphan an
+ *       asset
+ * When Build is clicked without an explicit Validate first
+ * Then the change is saved, diagnostics are refreshed from the persisted files, the new warning
+ *      is shown, and the build exports in that order (#1281)
+ */
+it("refreshes diagnostics during Build without blocking the export", async () => {
+  localStorage.setItem("worldEditor.autoSave", "false");
+  const page = recentProject({
+    saved: ["meta"],
+    validationResult: {
+      issues: [],
+      warnings: [
+        {
+          code: "be.warning.package.unusedAsset",
+          file: "assets/old.png",
+          params: { asset: "assets/old.png" },
+        },
+      ],
+    },
+  });
+  vi.mocked(save).mockResolvedValueOnce("/tmp/out.ofm");
+  render(page());
+  fireEvent.click(await screen.findByRole("button", { name: /worldEditor.home.openNamed/ }));
+  await screen.findByRole("button", { name: /worldEditor.validate/ });
+  fireEvent.change(screen.getByRole("textbox", { name: "worldEditor.packageName" }), {
+    target: { value: "Renamed world" },
+  });
+
+  vi.mocked(invoke).mockClear();
+  fireEvent.click(await screen.findByRole("button", { name: "worldEditor.build" }));
+
+  await waitFor(() => {
+    expect(invoke).toHaveBeenCalledWith("build_ofm", { dir: path, output: "/tmp/out.ofm" });
+  });
+  const order = vi.mocked(invoke).mock.calls.map(([command]) => command);
+  expect(order.indexOf("save_package_project")).toBeGreaterThan(-1);
+  expect(order.indexOf("validate_package_project")).toBeGreaterThan(
+    order.indexOf("save_package_project"),
+  );
+  expect(order.indexOf("validate_package_project")).toBeLessThan(order.indexOf("build_ofm"));
+  await screen.findByRole("button", { name: "worldEditor.warningsBadge", current: "page" });
+});
+
+/**
+ * Given a project whose diagnostics check fails during Build
+ * When Build is clicked
+ * Then the export still runs and Build is available again afterwards (#1281)
+ */
+it("still builds when the diagnostics refresh fails", async () => {
+  const page = recentProject({ validationError: "diagnostics unavailable" });
+  vi.mocked(save).mockResolvedValueOnce("/tmp/out.ofm");
+  render(page());
+  fireEvent.click(await screen.findByRole("button", { name: /worldEditor.home.openNamed/ }));
+  await screen.findByRole("button", { name: /worldEditor.validate/ });
+
+  fireEvent.click(screen.getByRole("button", { name: "worldEditor.build" }));
+
+  await waitFor(() => {
+    expect(invoke).toHaveBeenCalledWith("build_ofm", { dir: path, output: "/tmp/out.ofm" });
+  });
+  const order = vi.mocked(invoke).mock.calls.map(([command]) => command);
+  expect(order).toContain("validate_package_project");
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "worldEditor.build" })).toBeEnabled(),
+  );
 });

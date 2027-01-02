@@ -243,7 +243,7 @@ One small rule does not need a command of its own.
 | `check_blocking_actions` | — | the blockers, as a JSON list | The blockers that would stop an advance today, asked before a Continue and, for the dashboard's alerts about the eleven, whenever the game's `revision` moves (`application::time_blockers::stopping_blockers`); changes nothing |
 | `get_followed_division` | career_token | `League` or null | The league table, in order, of the club the manager follows: his club, or the last one he managed while out of work (`end_of_season::user_division`). Null for a manager who has never had a club |
 | `get_season_awards` | — | `SeasonAwards` | The season's award races within the followed division (`season_awards::user_division_season_awards`); empty for a manager who has never had a club |
-| `get_saves` | — | `Vec<SaveEntry>` | The save index, read from disk |
+| `get_saves` | — | `Vec<SaveEntryView>` | The save index, read from disk, each save with the in-game date it has reached and the days since its career started. Both are null for a save whose file cannot be read just now |
 | `get_active_save_id` | — | `Option<String>` | The id of the save the active career writes to, or null |
 | `delete_save` | save_id | `bool` | Delete a save and the copies kept from before it was upgraded; false when no save has that id. Deleting the active career's save also forgets it as the active save, so the career in memory no longer writes to it |
 | `list_world_databases` | — | `Vec<WorldDatabaseInfo>` | Scan for available world databases |
