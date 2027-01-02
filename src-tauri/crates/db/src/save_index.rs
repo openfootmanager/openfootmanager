@@ -170,6 +170,10 @@ impl SaveIndex {
             .any(|(_, verdict)| matches!(verdict, Verdict::OtherCopy { .. }))
     }
 
+    pub(crate) fn lists_a_clubless_manager(&self) -> bool {
+        self.saves.iter().any(|save| save.team_name.is_empty())
+    }
+
     pub(crate) fn forget_deleted_career(&mut self, id: &str) -> bool {
         if !self.remove(id) {
             return false;

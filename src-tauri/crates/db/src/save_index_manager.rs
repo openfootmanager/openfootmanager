@@ -130,9 +130,10 @@ impl SaveIndexManager {
     pub fn retry_unread(&mut self) -> Result<(), String> {
         // What an earlier listing could read says nothing of this one.
         self.uncompared.clear();
-        // A comparison depends on an entry another window may have removed.
+        // A comparison depends on an entry another window may have removed, and a manager without a
+        // club may have found one there.
         if !self.index_needs_rebuild
-            && self.index.has_other_copies()
+            && (self.index.has_other_copies() || self.index.lists_a_clubless_manager())
             && let Ok(index) = load_index(&self.index_path)
         {
             match index {

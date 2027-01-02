@@ -2620,6 +2620,24 @@ mod tests {
         assert_eq!(entry.team_name, "Alpha FC");
     }
 
+    /// Given two windows that both list a career with no club
+    /// When the manager joins a club in one, the player saves, and the other opens its list
+    /// Then the other shows the new club without reading the career.
+    #[test]
+    fn a_hire_in_another_window_is_listed() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut first = SaveManager::init(dir.path()).unwrap();
+        let mut game = clubless_career();
+        let id = first.create_save(&game, "Career A").unwrap();
+        let mut second = SaveManager::init(dir.path()).unwrap();
+        assert!(list_with_checks(&mut second, 0).team_name.is_empty());
+
+        game.manager.hire(game.teams[0].id.clone());
+        first.save_game(&game, &id).unwrap();
+
+        assert_eq!(list_with_checks(&mut second, 0).team_name, "Alpha FC");
+    }
+
     /// Given an old entry awaiting a club lookup
     /// When a full save records that the manager has left
     /// Then the next listing already knows the result.
