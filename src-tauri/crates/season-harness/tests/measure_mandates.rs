@@ -27,16 +27,16 @@
 use std::collections::{BTreeMap, HashSet};
 
 use domain::board::{MandateKind, SeasonMandate};
-use domain::league::{CompetitionType, League};
-use ofm_core::end_of_season::EndOfSeasonSummary;
+use domain::league::standings_in_order;
 use ofm_core::game::Game;
 use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
+use season_harness::played::{Edition, editions};
 use season_harness::worlds::{Scope, WorldSpec};
 
 const SEASONS: u32 = 3;
 
 /// A league edition: its competition and its season.
-type Edition = (String, u32);
+type EditionKey = (String, u32);
 
 #[derive(Default)]
 struct Tally {
@@ -75,19 +75,14 @@ struct Summary {
 struct MandateRows<'a> {
     seed: u64,
     run_season: u32,
-    seen: HashSet<Edition>,
+    seen: HashSet<EditionKey>,
     /// Editions forecast with no mandates, reported once.
-    without_mandates: HashSet<Edition>,
-    /// Completed editions already reported: one stays complete until its rollover regenerates it.
-    reported: HashSet<Edition>,
+    without_mandates: HashSet<EditionKey>,
+    reported: HashSet<EditionKey>,
     summary: &'a mut Summary,
 }
 
-fn is_league(league: &League) -> bool {
-    league.kind == CompetitionType::League
-}
-
-fn edition_mandates<'g>(game: &'g Game, league: &League) -> Vec<&'g SeasonMandate> {
+fn edition_mandates<'g>(game: &'g Game, league: &Edition<'_>) -> Vec<&'g SeasonMandate> {
     game.board
         .mandates
         .iter()
@@ -111,66 +106,92 @@ fn ovr_rank(game: &Game, mandate: &SeasonMandate) -> Option<u32> {
         .map(|forecast| forecast.ovr_rank)
 }
 
-impl MandateRows<'_> {
-    /// Prints each edition's mandates the first day they are seen.
-    fn read_new_editions(&mut self, game: &Game) {
-        for league in game.competitions.iter().filter(|league| is_league(league)) {
-            let edition = (league.id.clone(), league.season);
-            let mandates = edition_mandates(game, league);
-            if mandates.is_empty() {
-                self.report_missing_mandates(game, league, edition);
-                continue;
-            }
-            if self.seen.contains(&edition) {
-                continue;
-            }
-            self.seen.insert(edition);
-            let mut by_rank: Vec<(u32, Option<u32>)> = mandates
-                .iter()
-                .map(|mandate| {
-                    (
-                        ovr_rank(game, mandate).unwrap_or(0),
-                        mandate.position_target,
-                    )
-                })
-                .collect();
-            by_rank.sort();
-            let titles = mandates
-                .iter()
-                .filter(|mandate| mandate.position_target == Some(1))
-                .count();
-            *self.summary.editions_by_titles.entry(titles).or_default() += 1;
-            // The title margin is set in expected places; a six-point lead is about one.
-            let mut requests: Vec<f64> = mandates
-                .iter()
-                .map(|mandate| mandate.requested_points)
-                .collect();
-            requests.sort_by(|left, right| right.total_cmp(left));
-            let lead = match requests.as_slice() {
-                [first, second, ..] => first - second,
-                _ => 0.0,
-            };
-            let targets: Vec<String> = by_rank
-                .iter()
-                .map(|(_, target)| target.map_or("-".into(), |place| place.to_string()))
-                .collect();
-            println!(
-                "MANDATE_EDITION seed {} run_season {} league {} season {} clubs {} titles {} lead_points {:.1} targets_by_rank {}",
-                self.seed,
-                self.run_season,
-                league.id,
-                league.season,
-                mandates.len(),
-                titles,
-                lead,
-                targets.join(",")
-            );
+impl<'a> MandateRows<'a> {
+    fn new(seed: u64, summary: &'a mut Summary) -> Self {
+        Self {
+            seed,
+            run_season: 1,
+            seen: HashSet::new(),
+            without_mandates: HashSet::new(),
+            reported: HashSet::new(),
+            summary,
         }
+    }
+
+    // The board drops old mandates with their forecasts, even between user rollovers.
+    fn read_editions(&mut self, game: &Game, season: u32) {
+        self.run_season = season;
+        for league in editions(game).filter(Edition::is_league) {
+            let edition = (league.id.to_owned(), league.season);
+            if self.reported.contains(&edition) {
+                continue;
+            }
+            let finished = league.is_finished_league();
+            if !finished && self.seen.contains(&edition) {
+                continue;
+            }
+            let mandates = edition_mandates(game, &league);
+            if mandates.is_empty() {
+                self.report_missing_mandates(game, &league, edition);
+                continue;
+            }
+            if self.seen.insert(edition.clone()) {
+                self.read_new_edition(game, &league, &mandates);
+            }
+            if finished {
+                self.read_completed_edition(game, &league, mandates);
+                self.reported.insert(edition);
+            }
+        }
+    }
+
+    /// Prints each edition's mandates the first day they are seen.
+    fn read_new_edition(&mut self, game: &Game, league: &Edition<'_>, mandates: &[&SeasonMandate]) {
+        let mut by_rank: Vec<(u32, Option<u32>)> = mandates
+            .iter()
+            .map(|mandate| {
+                (
+                    ovr_rank(game, mandate).unwrap_or(0),
+                    mandate.position_target,
+                )
+            })
+            .collect();
+        by_rank.sort();
+        let titles = mandates
+            .iter()
+            .filter(|mandate| mandate.position_target == Some(1))
+            .count();
+        *self.summary.editions_by_titles.entry(titles).or_default() += 1;
+        // The title margin is set in expected places; a six-point lead is about one.
+        let mut requests: Vec<f64> = mandates
+            .iter()
+            .map(|mandate| mandate.requested_points)
+            .collect();
+        requests.sort_by(|left, right| right.total_cmp(left));
+        let lead = match requests.as_slice() {
+            [first, second, ..] => first - second,
+            _ => 0.0,
+        };
+        let targets: Vec<String> = by_rank
+            .iter()
+            .map(|(_, target)| target.map_or("-".into(), |place| place.to_string()))
+            .collect();
+        println!(
+            "MANDATE_EDITION seed {} run_season {} league {} season {} clubs {} titles {} lead_points {:.1} targets_by_rank {}",
+            self.seed,
+            self.run_season,
+            league.id,
+            league.season,
+            mandates.len(),
+            titles,
+            lead,
+            targets.join(",")
+        );
     }
 
     /// Prints an edition the board forecast but set no mandates for, once: every club should
     /// have one, so a row here is a gap in the rule.
-    fn report_missing_mandates(&mut self, game: &Game, league: &League, edition: Edition) {
+    fn report_missing_mandates(&mut self, game: &Game, league: &Edition<'_>, edition: EditionKey) {
         let forecast = game.board.forecasts.iter().any(|forecast| {
             forecast.competition_id == league.id && forecast.season == league.season
         });
@@ -184,91 +205,85 @@ impl MandateRows<'_> {
             self.run_season,
             league.id,
             league.season,
-            ofm_core::end_of_season::season_has_started(league)
+            league.has_started()
         );
     }
 
     /// Prints each club's mandate of the editions just completed, with its outcome.
-    fn read_completed_editions(&mut self, game: &Game) {
-        for league in game.competitions.iter().filter(|league| is_league(league)) {
-            if !ofm_core::end_of_season::is_league_complete(league)
-                || !self.reported.insert((league.id.clone(), league.season))
-            {
-                continue;
-            }
-            let finishing = league.sorted_standings();
-            let clubs = finishing.len() as u32;
-            for mandate in edition_mandates(game, league) {
-                let finished = finishing
-                    .iter()
-                    .position(|entry| entry.team_id == mandate.club_id)
-                    .map(|index| index as u32 + 1);
-                let points = finishing
-                    .iter()
-                    .find(|entry| entry.team_id == mandate.club_id)
-                    .map(|entry| entry.points);
-                let met = finished.zip(points).map(|(place, points)| {
-                    mandate
-                        .position_target
-                        .is_some_and(|target| place <= target)
-                        || points >= mandate.points_floor
-                });
-                let rank = ovr_rank(game, mandate);
-                let ambition: f64 = mandate.ambition.iter().map(|factor| factor.points).sum();
-                let target_minus_rank = rank
-                    .zip(mandate.position_target)
-                    .map(|(rank, target)| i64::from(target) - i64::from(rank));
+    fn read_completed_edition(
+        &mut self,
+        game: &Game,
+        league: &Edition<'_>,
+        mandates: Vec<&SeasonMandate>,
+    ) {
+        let finishing = standings_in_order(league.standings);
+        let clubs = finishing.len() as u32;
+        for mandate in mandates {
+            let finished = finishing
+                .iter()
+                .position(|entry| entry.team_id == mandate.club_id)
+                .map(|index| index as u32 + 1);
+            let points = finishing
+                .iter()
+                .find(|entry| entry.team_id == mandate.club_id)
+                .map(|entry| entry.points);
+            let met = finished.zip(points).map(|(place, points)| {
+                mandate
+                    .position_target
+                    .is_some_and(|target| place <= target)
+                    || points >= mandate.points_floor
+            });
+            let rank = ovr_rank(game, mandate);
+            let ambition: f64 = mandate.ambition.iter().map(|factor| factor.points).sum();
+            let target_minus_rank = rank
+                .zip(mandate.position_target)
+                .map(|(rank, target)| i64::from(target) - i64::from(rank));
+            self.summary
+                .by_run_season
+                .entry(self.run_season)
+                .or_default()
+                .add(met, target_minus_rank);
+            if let Some(rank) = rank {
+                let fifth = ((rank - 1) * 5 / clubs.max(1)) + 1;
                 self.summary
-                    .by_run_season
-                    .entry(self.run_season)
+                    .by_rank_fifth
+                    .entry(fifth)
                     .or_default()
                     .add(met, target_minus_rank);
-                if let Some(rank) = rank {
-                    let fifth = ((rank - 1) * 5 / clubs.max(1)) + 1;
-                    self.summary
-                        .by_rank_fifth
-                        .entry(fifth)
-                        .or_default()
-                        .add(met, target_minus_rank);
-                }
-                println!(
-                    "MANDATE seed {} run_season {} league {} season {} clubs {} club {} rank {} target {} floor {} requested {:.1} games {} wins {} ambition {:.2} finished {} points {} met {}",
-                    self.seed,
-                    self.run_season,
-                    league.id,
-                    league.season,
-                    clubs,
-                    mandate.club_id,
-                    rank.map_or("-".into(), |rank| rank.to_string()),
-                    mandate
-                        .position_target
-                        .map_or("-".into(), |target| target.to_string()),
-                    mandate.points_floor,
-                    mandate.requested_points,
-                    mandate.games,
-                    mandate.expected_wins,
-                    ambition,
-                    finished.map_or("-".into(), |place| place.to_string()),
-                    points.map_or("-".into(), |points| points.to_string()),
-                    met.map_or("-".into(), |met| met.to_string()),
-                );
             }
+            println!(
+                "MANDATE seed {} run_season {} league {} season {} clubs {} club {} rank {} target {} floor {} requested {:.1} games {} wins {} ambition {:.2} finished {} points {} met {}",
+                self.seed,
+                self.run_season,
+                league.id,
+                league.season,
+                clubs,
+                mandate.club_id,
+                rank.map_or("-".into(), |rank| rank.to_string()),
+                mandate
+                    .position_target
+                    .map_or("-".into(), |target| target.to_string()),
+                mandate.points_floor,
+                mandate.requested_points,
+                mandate.games,
+                mandate.expected_wins,
+                ambition,
+                finished.map_or("-".into(), |place| place.to_string()),
+                points.map_or("-".into(), |points| points.to_string()),
+                met.map_or("-".into(), |met| met.to_string()),
+            );
         }
     }
 }
 
 impl SeasonObserver for MandateRows<'_> {
     fn on_day_end(&mut self, game: &Game, season: u32, _day: u32) {
-        self.run_season = season;
-        self.read_new_editions(game);
+        self.read_editions(game, season);
     }
 
     fn on_before_rollover(&mut self, game: &Game, season: u32) {
-        self.run_season = season;
-        self.read_completed_editions(game);
+        self.read_editions(game, season);
     }
-
-    fn on_season_end(&mut self, _game: &Game, _summary: &EndOfSeasonSummary, _season: u32) {}
 }
 
 fn seeds() -> std::ops::RangeInclusive<u64> {
@@ -318,15 +333,8 @@ fn measure_mandates() {
             .with_scope(Scope::Followed)
             .build()
             .expect("the world builds");
-        let mut rows = MandateRows {
-            seed,
-            run_season: 1,
-            seen: HashSet::new(),
-            without_mandates: HashSet::new(),
-            reported: HashSet::new(),
-            summary: &mut summary,
-        };
-        rows.read_new_editions(&game);
+        let mut rows = MandateRows::new(seed, &mut summary);
+        rows.read_editions(&game, 1);
         run_seasons(&mut game, RunOptions::seasons(SEASONS), &mut rows).expect("the run");
     }
     println!(
@@ -341,5 +349,84 @@ fn measure_mandates() {
     }
     for (fifth, tally) in &summary.by_rank_fifth {
         println!("MANDATE_SUMMARY ovr_rank_fifth {fifth} {}", tally.line());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use domain::board::ClubEditionForecast;
+    use domain::edition_archive::CompletedEdition;
+    use domain::league::{League, StandingEntry};
+    use domain::manager::Manager;
+    use ofm_core::clock::GameClock;
+
+    /// Given a renewed league whose old mandate was met by place alone
+    /// When the daily read sees its archive before the board drops the mandate
+    /// Then two rollovers leave one title demand and one success in the season it finished.
+    #[test]
+    fn an_archived_mandate_is_scored_once_before_it_expires() {
+        let clock = GameClock::new("2026-09-01T00:00:00Z".parse().unwrap());
+        let manager = Manager::new(
+            "manager".into(),
+            "A".into(),
+            "B".into(),
+            "1980-01-01".into(),
+            "ENG".into(),
+        );
+        let mut game = Game::new(clock, manager, vec![], vec![], vec![], vec![]);
+        let clubs = vec!["beta".into(), "alpha".into()];
+        game.competitions.push(League::new(
+            "division".into(),
+            "Division".into(),
+            2027,
+            &clubs,
+        ));
+        let mut winner = StandingEntry::new("alpha".into());
+        winner.record_result(1, 0);
+        game.edition_archive.push(CompletedEdition {
+            competition_id: "division".into(),
+            season: 2026,
+            completed_on: "2026-09-01".into(),
+            champion_id: "alpha".into(),
+            participant_ids: clubs,
+            standings: vec![winner, StandingEntry::new("beta".into())],
+            fixtures: vec![],
+            groups: vec![],
+            knockout_rounds: vec![],
+        });
+        game.board.mandates.push(SeasonMandate {
+            club_id: "alpha".into(),
+            competition_id: "division".into(),
+            season: 2026,
+            kind: MandateKind::FullEdition,
+            position_target: Some(1),
+            points_floor: 5,
+            ..Default::default()
+        });
+        game.board.forecasts.push(ClubEditionForecast {
+            club_id: "alpha".into(),
+            competition_id: "division".into(),
+            season: 2026,
+            ovr_rank: 2,
+            ..Default::default()
+        });
+        let mut summary = Summary::default();
+        let mut rows = MandateRows::new(1, &mut summary);
+
+        rows.on_day_end(&game, 1, 1);
+        rows.on_day_end(&game, 1, 2);
+        game.board.mandates.clear();
+        game.board.forecasts.clear();
+        rows.on_before_rollover(&game, 1);
+        rows.on_before_rollover(&game, 2);
+
+        assert_eq!(summary.editions_by_titles.get(&1), Some(&1));
+        assert_eq!(summary.by_run_season.len(), 1);
+        let tally = &summary.by_run_season[&1];
+        assert_eq!(
+            (tally.mandates, tally.met, tally.target_minus_rank),
+            (1, 1, -1)
+        );
     }
 }
