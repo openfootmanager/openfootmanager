@@ -1,68 +1,42 @@
 import { invoke } from "@tauri-apps/api/core";
 
+import type { GameStateData } from "../store/gameStore";
+import type { AdvanceTimeWithModeResponse as GeneratedAdvanceTimeWithModeResponse } from "../store/generated/AdvanceTimeWithModeResponse";
+import type { Game } from "../store/generated/Game";
+import type { OneDayResponse as GeneratedOneDayResponse } from "../store/generated/OneDayResponse";
+import type { SkipResponse } from "../store/generated/SkipResponse";
+import type { TimeBlocker } from "../store/generated/TimeBlocker";
 import { invokeForCareer } from "./careerInvoke";
 
-import type { GameStateData } from "../store/gameStore";
+/**
+ * A generated reply with its game as the store types it. Each ending of the reply is changed on its
+ * own, because `Omit` on the whole union would keep only the fields that every ending has.
+ */
+type WithStoreGame<Reply> = Reply extends { game: Game }
+  ? Omit<Reply, "game"> & { game: GameStateData }
+  : Reply;
 
-export interface BlockerData {
-  id: string;
-  severity: string;
-  text: string;
-  text_key?: string;
-  text_params?: Record<string, string>;
-  tab: string;
-}
-
-/** One finished match shown in the post-advance results recap. */
-export interface AdvanceMatchResultData {
-  date: string;
-  competition: string;
-  international: boolean;
-  home_team: string;
-  away_team: string;
-  home_goals: number;
-  away_goals: number;
-  home_penalties?: number | null;
-  away_penalties?: number | null;
-  involves_user: boolean;
-}
-
-export interface AdvanceTimeWithModeResponse {
-  action: string;
-  game?: GameStateData;
-  snapshot?: unknown;
-  fixture_index?: number;
-  competition_id?: string;
-  fixture_id?: string;
-  mode?: string;
-  round_summary?: unknown;
-  cup_round_summaries?: unknown;
-  results?: AdvanceMatchResultData[];
-  /** Set when a weekly auto-save was due and could not be written: a key the screen shows. */
-  auto_save_error?: string;
-}
-
-export interface SkipToMatchDayResponse {
-  action: string;
-  game?: GameStateData;
-  blockers?: BlockerData[];
-  days_skipped?: number;
-  results?: AdvanceMatchResultData[];
-  /** When the skip arrived: whether it stopped on the user's match day, not out of days. */
-  reached_match_day?: boolean;
-  /** When the skip arrived: the date it stopped on. */
-  date?: string;
-  /** Set when a weekly auto-save was due and could not be written: a key the screen shows. */
-  auto_save_error?: string;
-}
+export type AdvanceTimeWithModeResponse = WithStoreGame<GeneratedAdvanceTimeWithModeResponse>;
+export type SkipToMatchDayResponse = WithStoreGame<SkipResponse>;
+/** Per-day response used by the digest feed loop. */
+export type OneDayResponse = WithStoreGame<GeneratedOneDayResponse>;
 
 export async function advanceTimeWithMode(mode: string): Promise<AdvanceTimeWithModeResponse> {
   return invokeForCareer<AdvanceTimeWithModeResponse>("advance_time_with_mode", { mode });
 }
 
-export async function checkBlockingActions(logContext: string): Promise<BlockerData[]> {
+/**
+ * What would stop an advance today, as the backend decides it. It fails when that cannot be told:
+ * a caller that shows the list must not read a missing answer as nothing to settle.
+ */
+export async function getStoppingBlockers(): Promise<TimeBlocker[]> {
+  return invoke<TimeBlocker[]>("check_blocking_actions");
+}
+
+/** The same, asked before an advance: a check that fails lists nothing and does not hold it up. */
+export async function checkBlockingActions(logContext: string): Promise<TimeBlocker[]> {
   try {
-    const blockers = await invoke<BlockerData[]>("check_blocking_actions");
+    const blockers = await getStoppingBlockers();
     console.info(`[useAdvanceTime] ${logContext}:blockers`, {
       count: blockers.length,
       blockers,
@@ -76,19 +50,6 @@ export async function checkBlockingActions(logContext: string): Promise<BlockerD
 
 export async function skipToMatchDay(): Promise<SkipToMatchDayResponse> {
   return invokeForCareer<SkipToMatchDayResponse>("skip_to_match_day");
-}
-
-/** Per-day response used by the digest feed loop. */
-export interface OneDayResponse {
-  /** "advanced" | "match_day" | "blocked" | "fired" */
-  action: string;
-  game?: GameStateData;
-  /** YYYY-MM-DD of the day that was checked or processed. */
-  date: string;
-  results?: AdvanceMatchResultData[];
-  blockers?: BlockerData[];
-  /** Set when a weekly auto-save was due and could not be written: a key the screen shows. */
-  auto_save_error?: string;
 }
 
 /**

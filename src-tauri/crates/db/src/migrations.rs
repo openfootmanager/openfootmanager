@@ -1,4 +1,8 @@
-use rusqlite_migration::{M, Migrations};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
+
+use rusqlite::Transaction;
+use rusqlite_migration::{HookError, HookResult, M, MigrationHook, Migrations};
 
 /// Number of migrations defined.
 pub const MIGRATION_COUNT: usize = MIGRATIONS.len();
@@ -15,7 +19,7 @@ pub const MIGRATION_COUNT: usize = MIGRATIONS.len();
 /// **Lowering this is almost always wrong.** A save written by a release with N migrations
 /// reports `user_version = N` and expects every column those migrations added; a build with
 /// fewer can neither open it nor recreate it.
-const EXPECTED_MIGRATION_COUNT: usize = 70;
+const EXPECTED_MIGRATION_COUNT: usize = 75;
 
 // Compile-time rather than a test: adding or removing a migration should fail the build, not
 // merely turn a suite red.
@@ -97,7 +101,7 @@ pub(crate) const MIGRATIONS: &[(&str, &str)] = &[
     ("v027_available_staff_market_activity.sql", include_str!("sql/v027_available_staff_market_activity.sql")),
     // V28: Persist optional local media paths for teams and players
     ("v028_entity_media.sql", include_str!("sql/v028_entity_media.sql")),
-    // V29: Save metadata for world package versions and active simulation scope
+    // V29: Save metadata for world package versions and what the career follows
     ("v029_competition_save_metadata.sql", include_str!("sql/v029_competition_save_metadata.sql")),
     // V30: Persist multi-competition and national-team state
     ("v030_competitions_and_national_teams.sql", include_str!("sql/v030_competitions_and_national_teams.sql")),
@@ -220,12 +224,37 @@ pub(crate) const MIGRATIONS: &[(&str, &str)] = &[
         "v070_competition_logo.sql",
         include_str!("sql/v070_competition_logo.sql"),
     ),
+    (
+        "v071_compact_match_stats.sql",
+        include_str!("sql/v071_compact_match_stats.sql"),
+    ),
+    // V72: Journal length at season end, so same-day post-rollover settlements count
+    (
+        "v072_rollover_journal_len.sql",
+        include_str!("sql/v072_rollover_journal_len.sql"),
+    ),
+    // V73: The price an author set for a player, and what he was worth when the career opened
+    (
+        "v073_player_authored_value.sql",
+        include_str!("sql/v073_player_authored_value.sql"),
+    ),
+    // V74: When the world's yearly work last ran and when the season's figures began (#1802)
+    (
+        "v074_world_year.sql",
+        include_str!("sql/v074_world_year.sql"),
+    ),
+    // V75: Who may never leave the game for being unwanted, and how long a player who never had a
+    // club has been without one (#1813)
+    (
+        "v075_player_leaving.sql",
+        include_str!("sql/v075_player_leaving.sql"),
+    ),
 ];
 
 /// All migrations for a per-save game database.
 /// Each save `.db` file gets this schema applied via `rusqlite_migration`.
 /// Table name -> column names, as the first `applied` migrations create them.
-pub(crate) type Layout = std::collections::BTreeMap<String, std::collections::BTreeSet<String>>;
+pub(crate) type Layout = BTreeMap<String, BTreeSet<String>>;
 
 /// The layout a save at schema version `applied` must have, built by running the
 /// first `applied` migrations on an empty in-memory database.
@@ -247,17 +276,18 @@ pub(crate) fn expected_layout(applied: usize) -> Result<Layout, String> {
     layout_of(&reference)
 }
 
+fn table_names(conn: &rusqlite::Connection) -> rusqlite::Result<Vec<String>> {
+    conn.prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+    )?
+    .query_map([], |row| row.get(0))?
+    .collect()
+}
+
 /// Every user table of `conn` with its columns (SQLite's own tables excluded).
 pub(crate) fn layout_of(conn: &rusqlite::Connection) -> Result<Layout, String> {
     let mut layout = Layout::new();
-    let mut tables = conn
-        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
-        .map_err(|e| e.to_string())?;
-    let names: Vec<String> = tables
-        .query_map([], |row| row.get(0))
-        .map_err(|e| e.to_string())?
-        .collect::<Result<_, _>>()
-        .map_err(|e| e.to_string())?;
+    let names = table_names(conn).map_err(|e| e.to_string())?;
     for name in names {
         // Bound, not interpolated: a foreign table may be named anything, quotes included. `xinfo`
         // rather than `info`, which leaves out generated and hidden columns.
@@ -274,10 +304,29 @@ pub(crate) fn layout_of(conn: &rusqlite::Connection) -> Result<Layout, String> {
     Ok(layout)
 }
 
-/// Every table any shipped migration creates: the names a save must never hold unless its
-/// version says it should.
-pub(crate) fn migration_owned_tables() -> Result<std::collections::BTreeSet<String>, String> {
-    Ok(expected_layout(MIGRATIONS.len())?.into_keys().collect())
+/// Every table any shipped migration creates, those a later one removes included: the names a save
+/// must never hold unless its version says it should. Asked at every load, worked out once.
+pub(crate) fn migration_owned_tables() -> Result<&'static BTreeSet<String>, String> {
+    static OWNED: OnceLock<BTreeSet<String>> = OnceLock::new();
+    if let Some(owned) = OWNED.get() {
+        return Ok(owned);
+    }
+    let owned = tables_ever_created()?;
+    Ok(OWNED.get_or_init(|| owned))
+}
+
+/// Looks after each migration in turn, since the latest layout alone has forgotten a removed table.
+fn tables_ever_created() -> Result<BTreeSet<String>, String> {
+    let mut conn = rusqlite::Connection::open_in_memory().map_err(|e| e.to_string())?;
+    let migrations = Migrations::new(MIGRATIONS.iter().map(|(_, sql)| M::up(sql)).collect());
+    let mut created = BTreeSet::new();
+    for applied in 1..=MIGRATIONS.len() {
+        migrations
+            .to_version(&mut conn, applied)
+            .map_err(|e| e.to_string())?;
+        created.extend(table_names(&conn).map_err(|e| e.to_string())?);
+    }
+    Ok(created)
 }
 
 /// The first table or column on which `found` disagrees with `expected`, if any. A table no
@@ -287,7 +336,7 @@ pub(crate) fn migration_owned_tables() -> Result<std::collections::BTreeSet<Stri
 pub(crate) fn first_layout_difference(
     expected: &Layout,
     found: &Layout,
-    migration_owned: &std::collections::BTreeSet<String>,
+    migration_owned: &BTreeSet<String>,
 ) -> Option<String> {
     for (table, columns) in expected {
         let Some(found_columns) = found.get(table) else {
@@ -307,7 +356,46 @@ pub(crate) fn first_layout_difference(
 }
 
 pub fn all_migrations() -> Migrations<'static> {
-    Migrations::new(MIGRATIONS.iter().map(|(_, sql)| M::up(sql)).collect())
+    migrations_ending_with(finish_upgrade)
+}
+
+/// [`all_migrations`], undone when another connection has written to the save since this one read
+/// `data_version`: the copy kept of it would lack that write (#1704).
+pub(crate) fn all_migrations_unless_written_since(data_version: i64) -> Migrations<'static> {
+    migrations_ending_with(move |upgrade: &Transaction| {
+        if data_version_of(upgrade)? != data_version {
+            return Err(HookError::Hook(WRITTEN_SINCE_ITS_COPY.to_string()));
+        }
+        finish_upgrade(upgrade)
+    })
+}
+
+pub(crate) const WRITTEN_SINCE_ITS_COPY: &str = "written since its copy was made";
+
+/// SQLite's own count of the writes other connections have made, as this one sees them.
+pub(crate) fn data_version_of(conn: &rusqlite::Connection) -> rusqlite::Result<i64> {
+    conn.pragma_query_value(None, "data_version", |row| row.get(0))
+}
+
+fn migrations_ending_with(last_step: impl MigrationHook + 'static) -> Migrations<'static> {
+    let last = MIGRATIONS.len() - 1;
+    let mut migrations: Vec<M<'static>> = MIGRATIONS[..last]
+        .iter()
+        .map(|(_, sql)| M::up(sql))
+        .collect();
+    migrations.push(M::up_with_hook(MIGRATIONS[last].1, last_step));
+    Migrations::new(migrations)
+}
+
+/// The part of an upgrade that SQL alone cannot do. It runs in the migrations' own transaction, so
+/// a save is brought all the way to this build's format or not changed at all: a disk that fills
+/// here leaves the file as it was, as the player is told. After the last migration, since it reads
+/// through repositories that expect the latest tables.
+fn finish_upgrade(upgrade: &Transaction) -> HookResult {
+    // The version is written last, so this is still the one the save came with.
+    let came_from = upgrade.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    crate::game_database::mark_missing_weak_foot(upgrade, came_from)?;
+    crate::league_stats_upgrade::backfill_pending(upgrade)
 }
 
 #[cfg(test)]
@@ -507,13 +595,13 @@ mod tests {
         assert!(tables.contains(&"teams".to_string()), "missing teams");
         assert!(tables.contains(&"players".to_string()), "missing players");
         assert!(
-            tables.contains(&"player_match_stats".to_string()),
-            "missing player_match_stats"
+            tables.contains(&"match_stat_players".to_string()),
+            "missing match_stat_players"
         );
         assert!(tables.contains(&"staff".to_string()), "missing staff");
         assert!(
-            tables.contains(&"team_match_stats".to_string()),
-            "missing team_match_stats"
+            tables.contains(&"match_stat_teams".to_string()),
+            "missing match_stat_teams"
         );
         assert!(tables.contains(&"league".to_string()), "missing league");
         assert!(tables.contains(&"fixtures".to_string()), "missing fixtures");
@@ -768,6 +856,155 @@ mod tests {
         }
     }
 
+    /// Given a v071 save with a career row
+    /// When the save is migrated to v072 twice
+    /// Then the journal cursor is absent and the existing row is preserved.
+    #[test]
+    fn rollover_journal_len_v072_upgrades_a_v071_save_with_no_cursor_yet() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        Migrations::new(
+            MIGRATIONS
+                .iter()
+                .take(71)
+                .map(|(_, sql)| M::up(sql))
+                .collect(),
+        )
+        .to_latest(&mut conn)
+        .unwrap();
+        conn.execute(
+            "INSERT INTO game_meta (save_id, save_name, manager_id, start_date, game_date) VALUES ('save', 'Old career', 'manager', '2033-02-01', '2033-06-30')",
+            [],
+        )
+        .unwrap();
+        assert!(
+            conn.prepare("SELECT last_season_rollover_journal_len FROM game_meta")
+                .is_err()
+        );
+
+        for _ in 0..2 {
+            all_migrations().to_latest(&mut conn).unwrap();
+            let row: (String, Option<u32>) = conn
+                .query_row(
+                    "SELECT save_name, last_season_rollover_journal_len FROM game_meta",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .expect("v072 must add the column to a real v071 save");
+            assert_eq!(row, ("Old career".to_string(), None));
+        }
+    }
+
+    /// Given a v072 save with a player in it
+    /// When the save is migrated to v073 twice
+    /// Then no author's price is recorded for him, and the value he had is kept
+    #[test]
+    fn authored_value_v073_upgrades_a_v072_save_with_no_authored_price() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        Migrations::new(
+            MIGRATIONS
+                .iter()
+                .take(72)
+                .map(|(_, sql)| M::up(sql))
+                .collect(),
+        )
+        .to_latest(&mut conn)
+        .unwrap();
+        conn.execute(
+            "INSERT INTO players (id, match_name, full_name, date_of_birth, nationality, position, attributes, market_value) VALUES ('p', 'P', 'P', '2000-01-01', 'GB', 'Striker', '{}', 2500000)",
+            [],
+        )
+        .unwrap();
+        assert!(conn.prepare("SELECT authored_value FROM players").is_err());
+
+        for _ in 0..2 {
+            all_migrations().to_latest(&mut conn).unwrap();
+            let row: (i64, Option<String>) = conn
+                .query_row(
+                    "SELECT market_value, authored_value FROM players",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .expect("v073 must add the column to a real v072 save");
+            assert_eq!(row, (2_500_000, None));
+        }
+    }
+
+    /// Given a v074 save with a player in it
+    /// When the save is migrated to v075 twice
+    /// Then he is marked by the column alone, with no day he waits from
+    #[test]
+    fn player_leaving_v075_marks_everyone_in_a_v074_save() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        Migrations::new(
+            MIGRATIONS
+                .iter()
+                .take(74)
+                .map(|(_, sql)| M::up(sql))
+                .collect(),
+        )
+        .to_latest(&mut conn)
+        .unwrap();
+        conn.execute(
+            "INSERT INTO players (id, match_name, full_name, date_of_birth, nationality, position, attributes) VALUES ('p', 'P', 'P', '2000-01-01', 'GB', 'Striker', '{}')",
+            [],
+        )
+        .unwrap();
+        assert!(
+            conn.prepare("SELECT protected_from_leaving FROM players")
+                .is_err()
+        );
+
+        for _ in 0..2 {
+            all_migrations().to_latest(&mut conn).unwrap();
+            let row: (i64, Option<String>) = conn
+                .query_row(
+                    "SELECT protected_from_leaving, free_since FROM players",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .expect("v075 must add the columns to a real v074 save");
+            assert_eq!(row, (1, None));
+        }
+    }
+
+    /// Given a v073 save with a career row
+    /// When the save is migrated to v074 twice
+    /// Then its yearly record is empty, to be worked out on load, and the rest of the row is kept
+    #[test]
+    fn world_year_v074_upgrades_a_v073_save_with_an_empty_record() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        Migrations::new(
+            MIGRATIONS
+                .iter()
+                .take(73)
+                .map(|(_, sql)| M::up(sql))
+                .collect(),
+        )
+        .to_latest(&mut conn)
+        .unwrap();
+        conn.execute(
+            "INSERT INTO game_meta (save_id, save_name, manager_id, start_date, game_date) VALUES ('save', 'Old career', 'manager', '2033-02-01', '2033-06-30')",
+            [],
+        )
+        .unwrap();
+        assert!(
+            conn.prepare("SELECT world_year_json FROM game_meta")
+                .is_err()
+        );
+
+        for _ in 0..2 {
+            all_migrations().to_latest(&mut conn).unwrap();
+            let row: (String, String) = conn
+                .query_row(
+                    "SELECT save_name, world_year_json FROM game_meta",
+                    [],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .expect("v074 must add the column to a real v073 save");
+            assert_eq!(row, ("Old career".to_string(), "{}".to_string()));
+        }
+    }
+
     /// Given a real v060 save, written before the season rollover date was kept
     /// When it is migrated, twice
     /// Then its game_meta row reads "no rollover recorded" (NULL), so no scout report in it is
@@ -923,10 +1160,8 @@ mod tests {
     /// A real v050 row for the World Cup competitions the game itself generates, so the migration is
     /// checked against the generator and not against a hand-copied shape.
     fn generated_world_cup_rows() -> Vec<(String, String, String, String, i64)> {
-        use chrono::TimeZone;
-        let clock = ofm_core::clock::GameClock::new(
-            chrono::Utc.with_ymd_and_hms(2026, 6, 1, 12, 0, 0).unwrap(),
-        );
+        use domain::date::Day;
+        let clock = ofm_core::clock::GameClock::new(Day::from_ymd(2026, 6, 1).unwrap().noon());
         let manager = domain::manager::Manager::new(
             "mgr".into(),
             "A".into(),
@@ -935,13 +1170,12 @@ mod tests {
             "England".into(),
         );
         let mut game = ofm_core::game::Game::new(clock, manager, vec![], vec![], vec![], vec![]);
-        let windows = ofm_core::national_team::international_window_dates(
-            chrono::Utc.with_ymd_and_hms(2025, 8, 1, 0, 0, 0).unwrap(),
-        );
+        let windows =
+            ofm_core::national_team::international_window_dates(Day::from_ymd(2025, 8, 1).unwrap());
         ofm_core::world_cup::schedule_world_cup_qualifying(&mut game, 2026, &windows);
         ofm_core::world_cup::schedule_world_cup(
             &mut game,
-            chrono::Utc.with_ymd_and_hms(2026, 6, 10, 0, 0, 0).unwrap(),
+            Day::from_ymd(2026, 6, 10).unwrap().midnight(),
             &ofm_core::world_cup::FORMAT_48,
         );
         game.competitions
@@ -1197,6 +1431,11 @@ mod tests {
     ("v068_team_slot_positions.sql", 0x0c1fa04fa9056b87),
     ("v069_board_state.sql", 0x8264e88debde2f44),
     ("v070_competition_logo.sql", 0x0415cf215e125feb),
+    ("v071_compact_match_stats.sql", 0x4d933651025c1b14),
+    ("v072_rollover_journal_len.sql", 0xb151b056dacfe23d),
+    ("v073_player_authored_value.sql", 0x22a50489161e5e75),
+    ("v074_world_year.sql", 0x058a7e547e6c3052),
+    ("v075_player_leaving.sql", 0xa72ca4adeef6804e),
     ];
 
     /// Given the migrations already shipped

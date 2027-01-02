@@ -11,7 +11,7 @@ import ContextMenu, { type ContextMenuHandle, type ContextMenuItem } from "../Co
 import PlayerProfileName from "../PlayerProfileName";
 import PlayerPositionBadge from "../PlayerPositionBadge";
 import { TraitList } from "../TraitBadge";
-import { CountryFlag, PlayerAvatar } from "../ui";
+import { CountryFlag, PlayerAvatar, toneTextClass } from "../ui";
 import type { YouthProspect } from "./YouthProspects";
 
 export default function YouthProspectsTable({
@@ -112,13 +112,7 @@ export default function YouthProspectsTable({
               </td>
               <td className="py-2.5 px-4 text-center">
                 <span
-                  className={`text-xs font-heading font-bold tabular-nums ${
-                    player.condition >= 70
-                      ? "text-green-500"
-                      : player.condition >= 40
-                        ? "text-yellow-500"
-                        : "text-red-500"
-                  }`}
+                  className={`text-xs font-heading font-bold tabular-nums ${toneTextClass(player.condition_status)}`}
                 >
                   {player.condition}%
                 </span>
@@ -134,7 +128,7 @@ export default function YouthProspectsTable({
                   aria-label={t("common.playerActions", { name: player.match_name })}
                   aria-haspopup="menu"
                   aria-expanded={openMenuPlayerId === player.id}
-                  className="rounded-md p-1.5 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 transition-colors"
+                  className="rounded-md p-1.5 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary-400 transition-colors"
                 >
                   <MoreVertical className="h-4 w-4" />
                 </button>

@@ -312,8 +312,8 @@ fn a_split_season_tells_the_player_one_consistent_story() {
         "the message must describe the payment actually made"
     );
     assert_eq!(
-        game.manager.career_stats.trophies, 0,
-        "second place is not a trophy"
+        game.manager.career_stats.trophies, 1,
+        "the opening half he won is a trophy, and second place in the closing one is not"
     );
 }
 

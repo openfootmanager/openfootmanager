@@ -3,6 +3,8 @@ import type { BoardDemands } from "./BoardDemands";
 import type { BoardMood } from "./BoardMood";
 import type { BoardWarning } from "./BoardWarning";
 import type { FansMood } from "./FansMood";
+import type { SavedObjectives } from "./SavedObjectives";
+import type { WarningCause } from "./WarningCause";
 
 /**
  * The board's and the fans' view of a manager, as the Manager tab shows them.
@@ -13,6 +15,16 @@ export type ManagerStanding = { board: BoardMood, fans: FansMood,
  */
 warning: BoardWarning, 
 /**
+ * What the board blames now for its fall since it was last satisfied (#1512), by the rule its
+ * warning letters use. It moves with the fall, so it may no longer be what the letter named.
+ * Results when nothing has fallen.
+ */
+warning_cause: WarningCause, 
+/**
  * The board's demands of the season so far, as the board counts them (#1514).
  */
-demands: BoardDemands, };
+demands: BoardDemands, 
+/**
+ * What the season's saved objectives stand for, for a screen that shows them.
+ */
+objectives: SavedObjectives, };

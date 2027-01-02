@@ -10,9 +10,9 @@ import { createSeasonContext } from "../test-utils/factories";
 beforeEach(() => {
   useGameStore.setState({
     hasActiveGame: false,
-    managerName: null,
     gameState: null,
     isDirty: false,
+    showFiredModal: false,
   });
 });
 
@@ -60,30 +60,22 @@ describe("useGameStore", () => {
   it("starts with default values", () => {
     const state = useGameStore.getState();
     expect(state.hasActiveGame).toBe(false);
-    expect(state.managerName).toBeNull();
     expect(state.gameState).toBeNull();
     expect(state.isDirty).toBe(false);
   });
 
   describe("setGameActive", () => {
-    it("sets hasActiveGame and managerName", () => {
-      useGameStore.getState().setGameActive(true, "John Doe");
-      const state = useGameStore.getState();
-      expect(state.hasActiveGame).toBe(true);
-      expect(state.managerName).toBe("John Doe");
-    });
-
-    it("sets managerName to null when not provided", () => {
+    /** Given an inactive game, when a career opens, then the store marks it active. */
+    it("marks the game active", () => {
       useGameStore.getState().setGameActive(true);
-      expect(useGameStore.getState().managerName).toBeNull();
+      expect(useGameStore.getState().hasActiveGame).toBe(true);
     });
 
+    /** Given an active game, when it is deactivated, then the active flag clears. */
     it("can deactivate the game", () => {
-      useGameStore.getState().setGameActive(true, "Test");
+      useGameStore.getState().setGameActive(true);
       useGameStore.getState().setGameActive(false);
-      const state = useGameStore.getState();
-      expect(state.hasActiveGame).toBe(false);
-      expect(state.managerName).toBeNull();
+      expect(useGameStore.getState().hasActiveGame).toBe(false);
     });
   });
 
@@ -273,36 +265,22 @@ describe("useGameStore", () => {
     });
   });
 
-  describe("unread news badge", () => {
-    const article = (id: string, date: string, read: boolean) => ({
-      id,
-      headline: "H",
-      body: "B",
-      source: "S",
-      date,
-      category: "Editorial",
-      read,
-      team_ids: [],
-      player_ids: [],
-      match_score: null,
+  /** Given a cup before the league, when the game arrives, then the store keeps both without picking one. */
+  it("keeps the supplied competitions without building a second table for the session", () => {
+    const common = { participant_ids: ["team1"], fixtures: [], standings: [], season: 1 };
+    const game = makeGameState({
+      competitions: [
+        { ...common, id: "cup", name: "Cup", kind: "Cup" },
+        { ...common, id: "division", name: "Division", kind: "League" },
+      ],
     });
 
-    it("excludes future-dated articles from the unread count", () => {
-      const gs = makeGameState({
-        clock: { current_date: "2026-02-15T00:00:00+00:00", start_date: "2026-08-01" },
-        news: [
-          article("past", "2026-02-10", false),
-          article("today", "2026-02-15T08:00:00+00:00", false),
-          article("future", "2026-06-03", false),
-          article("read", "2026-02-01", true),
-        ],
-      });
-      useGameStore.getState().setGameState(gs);
+    useGameStore.getState().setGameState(game);
 
-      // Past + same-day unread count; the future-dated article (e.g. a World
-      // Cup kickoff) must not inflate the badge before it happens.
-      expect(useGameStore.getState().sessionState?.unread_news_count).toBe(2);
-    });
+    const { gameState, sessionState } = useGameStore.getState();
+    expect(gameState?.competitions).toEqual(game.competitions);
+    expect(sessionState?.manager.team_id).toBe("team1");
+    expect(sessionState).not.toHaveProperty("user_competition");
   });
 
   describe("setMessages", () => {
@@ -312,16 +290,14 @@ describe("useGameStore", () => {
         read,
       })) as unknown as GameStateData["messages"];
 
-    it("patches gameState.messages and re-derives the unread count", () => {
+    it("patches gameState.messages", () => {
       useGameStore
         .getState()
         .setGameState(makeGameState({ messages: makeMessages([false, false]) }));
-      expect(useGameStore.getState().sessionState?.unread_messages_count).toBe(2);
 
       useGameStore.getState().setMessages(makeMessages([true, false]));
 
-      expect(useGameStore.getState().gameState?.messages).toHaveLength(2);
-      expect(useGameStore.getState().sessionState?.unread_messages_count).toBe(1);
+      expect(useGameStore.getState().gameState?.messages).toEqual(makeMessages([true, false]));
     });
 
     it("is a no-op when there is no active game", () => {
@@ -332,13 +308,12 @@ describe("useGameStore", () => {
 
   describe("clearGame", () => {
     it("resets all fields to initial state", () => {
-      useGameStore.getState().setGameActive(true, "Test Manager");
+      useGameStore.getState().setGameActive(true);
       useGameStore.getState().setGameState(makeGameState());
       useGameStore.getState().clearGame();
 
       const state = useGameStore.getState();
       expect(state.hasActiveGame).toBe(false);
-      expect(state.managerName).toBeNull();
       expect(state.gameState).toBeNull();
       expect(state.isDirty).toBe(false);
     });
@@ -364,6 +339,52 @@ describe("useGameStore", () => {
       useGameStore.getState().setGameState(makeGameState());
       useGameStore.getState().clearGame();
       expect(useGameStore.getState().isDirty).toBe(false);
+    });
+  });
+
+  describe("the sacking letter", () => {
+    const career = (career_token: number, revision: number) =>
+      makeGameState({ career_token, revision });
+
+    /**
+     * Given a letter waiting for the sacked manager to be back at the dashboard
+     * When a later snapshot of his career arrives
+     * Then it still waits
+     */
+    it("waits through later snapshots of the same career", () => {
+      useGameStore.getState().setGameState(career(3, 1));
+      useGameStore.getState().announceSacking(career(3, 1));
+
+      useGameStore.getState().setGameState(career(3, 2));
+
+      expect(useGameStore.getState().showFiredModal).toBe(true);
+    });
+
+    /**
+     * Given a letter waiting for the sacked manager to be back at the dashboard
+     * When another career is installed over his
+     * Then it is gone: that career's manager was not sacked
+     */
+    it("does not follow into another career", () => {
+      useGameStore.getState().setGameState(career(3, 1));
+      useGameStore.getState().announceSacking(career(3, 1));
+
+      useGameStore.getState().setGameState(career(4, 0));
+
+      expect(useGameStore.getState().showFiredModal).toBe(false);
+    });
+
+    /**
+     * Given another career on screen, installed while the old one's answer was on its way
+     * When the old career's manager is announced as sacked
+     * Then no letter opens for the manager on screen
+     */
+    it("does not open for the manager of another career", () => {
+      useGameStore.getState().setGameState(career(4, 0));
+
+      useGameStore.getState().announceSacking(career(3, 2));
+
+      expect(useGameStore.getState().showFiredModal).toBe(false);
     });
   });
 

@@ -1,6 +1,7 @@
 import type React from "react";
 import type { MatchEvent, MatchSnapshot } from "./types";
 import type { FixtureData, GameStateData } from "../../store/gameStore";
+import { MATCH_ABANDONED } from "./abandonment";
 import {
   Circle,
   CircleOff,
@@ -16,6 +17,7 @@ import {
   CornerDownRight,
   Ruler,
   AlertTriangle,
+  Ban,
   Zap,
   CircleDot,
 } from "lucide-react";
@@ -94,9 +96,14 @@ export const EVENT_ICONS: Record<
     color: "text-gray-700 dark:text-gray-400",
     important: true,
   },
+  [MATCH_ABANDONED]: {
+    icon: <Ban className="w-4 h-4" />,
+    color: "text-danger",
+    important: true,
+  },
   ShotSaved: {
     icon: <Hand className="w-4 h-4" />,
-    color: "text-green-700 dark:text-green-400",
+    color: "text-positive",
     important: false,
   },
   ShotOffTarget: {
@@ -194,6 +201,13 @@ export function getPlayerName(snapshot: MatchSnapshot, playerId: string | null):
     }
   }
   return playerId;
+}
+
+/** Who a key event is about: its player, or what happened when it is the whole side's. */
+export function keyEventText(snapshot: MatchSnapshot, evt: MatchEvent, t: TranslateFn): string {
+  return evt.event_type === MATCH_ABANDONED
+    ? getEventTypeLabel(evt.event_type, t)
+    : getPlayerName(snapshot, evt.player_id);
 }
 
 export function phaseLabel(phase: string, t?: TranslateFn): string {

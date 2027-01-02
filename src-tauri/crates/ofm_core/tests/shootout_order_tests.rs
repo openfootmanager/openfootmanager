@@ -1,7 +1,7 @@
 //! What a manager sees and sets of the shootout orders in a live session: their own side's order,
 //! never the opponent's, which stays hidden until each kick is taken.
 
-use chrono::{TimeZone, Utc};
+use domain::date::Day;
 use domain::league::{Fixture, FixtureCompetition, FixtureStatus, League, StandingEntry};
 use domain::manager::Manager;
 use domain::player::{Player, PlayerAttributes, Position};
@@ -81,7 +81,7 @@ fn club(id: &str) -> Team {
 
 /// A fixture between alpha (home) and bravo (away), with the user managing `managed`.
 fn game_managing(managed: Option<&str>) -> Game {
-    let date = Utc.with_ymd_and_hms(2025, 6, 15, 12, 0, 0).unwrap();
+    let date = Day::from_ymd(2025, 6, 15).unwrap().noon();
     let mut manager = Manager::new(
         "mgr".to_string(),
         "Probe".to_string(),
@@ -137,7 +137,12 @@ fn session_at_the_shootout(managed: Option<&str>) -> LiveMatchSession {
         ) {
             session.match_state.test_set_score(0, 0);
         }
-        session.step();
+        if let Some(side) = session.user_side
+            && let Some(order) = session.match_state.order_a_stand_in(side)
+        {
+            session.apply_command(order).unwrap();
+        }
+        session.step().unwrap();
     }
     session
 }

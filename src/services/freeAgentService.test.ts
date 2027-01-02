@@ -32,7 +32,11 @@ describe("freeAgentService", () => {
   });
 
   it("asks the backend for the opening offer to a free agent", async () => {
-    const offer = { weekly_wage: 7000, contract_years: 4 };
+    const offer = {
+      weekly_wage: 6750,
+      contract_years: 4,
+      expected_wage: { from: 5500, to: 8000 },
+    };
     mockedInvoke.mockResolvedValueOnce(offer);
 
     await expect(getFreeAgentOpeningOffer("player-1")).resolves.toBe(offer);

@@ -20,7 +20,7 @@ const ALLOWED: &[(&str, &str, &str, &str)] = &[
     (
         "set_game",
         "src/application/career.rs",
-        "install_career",
+        "install_career_locked",
         "where a game becomes the active career, under the career lock",
     ),
     (
@@ -47,6 +47,7 @@ const STATE_ACCESS: &[&str] = &[
     "clear_game",
     "install_career",
     "install_career_for_screen",
+    "install_career_locked",
     "with_live_match",
     "set_live_match",
     "take_live_match",

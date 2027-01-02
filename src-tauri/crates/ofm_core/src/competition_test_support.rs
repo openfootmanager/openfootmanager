@@ -1,11 +1,11 @@
 use crate::{group_stage, schedule};
-use chrono::TimeZone;
+use domain::date::{Day, Moment};
 use domain::league::{
     CompetitionScope, CompetitionType, FixtureCompetition, FixtureStatus, League, MatchResult,
 };
 
-pub(crate) fn start() -> chrono::DateTime<chrono::Utc> {
-    chrono::Utc.with_ymd_and_hms(2033, 2, 1, 0, 0, 0).unwrap()
+fn start() -> Moment {
+    Day::from_ymd(2033, 2, 1).unwrap().midnight()
 }
 
 pub(crate) fn teams(n: usize) -> Vec<String> {
@@ -53,7 +53,7 @@ pub(crate) fn table(n: usize, legs: u8) -> League {
     c.fixtures = schedule::build_round_robin_fixtures_with(
         &c.id,
         &c.participant_ids,
-        start(),
+        start().day(),
         FixtureCompetition::League,
         legs,
         7,

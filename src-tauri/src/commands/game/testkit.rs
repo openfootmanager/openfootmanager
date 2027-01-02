@@ -10,6 +10,7 @@
 //! so it survives a submodule being nested further later on.
 
 use domain::{
+    date::{Day, Moment},
     league::{FixtureCompetition, League},
     news::{NewsArticle, NewsCategory},
     stats::{PlayerMatchStatsRecord, TeamMatchStatsRecord},
@@ -148,6 +149,72 @@ pub(crate) fn make_bootstrap_test_game() -> Game {
     Game::new(clock, manager, teams, players, staff, vec![])
 }
 
+/// A league of `team1` and `team2` that is over after two matches, `first_match` and a week later.
+pub(super) fn league_of_two_matches(first_match: Moment) -> League {
+    ofm_core::schedule::generate_league(
+        "Premier Division",
+        2032,
+        &["team1".to_string(), "team2".to_string()],
+        first_match,
+    )
+}
+
+/// [`make_bootstrap_test_game`] opening in mid-season, on 1 October 2032, with its league's two
+/// matches (7 and 14 August) still to play.
+pub(super) fn make_game_with_missed_matches() -> Game {
+    let mut game = make_bootstrap_test_game();
+    game.clock.current_date = at_noon(2032, 10, 1);
+    game.competitions = vec![league_of_two_matches(at_noon(2032, 8, 7))];
+    game.sync_legacy_league();
+    game
+}
+
+pub(super) fn at_noon(year: i32, month: u32, day: u32) -> Moment {
+    Day::from_ymd(year, month, day).unwrap().noon()
+}
+
+/// The statistics a save holds, read from its file rather than through the loaded career.
+pub(super) fn statistics_in_save(
+    saves_dir: &std::path::Path,
+    save_id: &str,
+) -> domain::stats::StatsState {
+    let database =
+        db::game_database::GameDatabase::open(&saves_dir.join(format!("{save_id}.db"))).unwrap();
+    db::repositories::stats_repo::load_stats_state(database.conn()).unwrap()
+}
+
+/// Every league match of `game` has a report, and `saved` has a row for each of its sides.
+pub(super) fn assert_every_match_was_played_and_saved(
+    game: &Game,
+    saved: &domain::stats::StatsState,
+) {
+    let matches: Vec<_> = game
+        .competitions
+        .iter()
+        .flat_map(|competition| &competition.fixtures)
+        .filter(|fixture| fixture.competition == FixtureCompetition::League)
+        .collect();
+    assert_eq!(matches.len(), 2);
+    for fixture in matches {
+        assert!(
+            fixture
+                .result
+                .as_ref()
+                .is_some_and(|result| result.report.is_some()),
+            "{} was not played",
+            fixture.date
+        );
+        let sides = saved
+            .team_matches()
+            .filter(|row| row.fixture_id == fixture.id)
+            .count();
+        assert_eq!(sides, 2, "the save's rows for {}", fixture.date);
+        assert!(saved
+            .player_matches()
+            .any(|row| row.fixture_id == fixture.id));
+    }
+}
+
 pub(super) fn temp_pkg_dir(tag: &str) -> std::path::PathBuf {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -159,8 +226,8 @@ pub(super) fn temp_pkg_dir(tag: &str) -> std::path::PathBuf {
 }
 
 pub(crate) fn sample_stats_state() -> domain::stats::StatsState {
-    domain::stats::StatsState {
-        player_matches: vec![PlayerMatchStatsRecord {
+    domain::stats::StatsState::from_records(
+        vec![PlayerMatchStatsRecord {
             fixture_id: "fixture-1".to_string(),
             season: 2031,
             matchday: 12,
@@ -187,7 +254,7 @@ pub(crate) fn sample_stats_state() -> domain::stats::StatsState {
             red_cards: 0,
             rating: 7.5,
         }],
-        team_matches: vec![TeamMatchStatsRecord {
+        vec![TeamMatchStatsRecord {
             fixture_id: "fixture-1".to_string(),
             season: 2031,
             matchday: 12,
@@ -210,7 +277,7 @@ pub(crate) fn sample_stats_state() -> domain::stats::StatsState {
             yellow_cards: 1,
             red_cards: 0,
         }],
-    }
+    )
 }
 
 pub(super) fn make_imported_baseline_world_without_staff() -> WorldData {
@@ -388,8 +455,8 @@ pub(super) fn make_historical_snapshot_world() -> WorldData {
         competition_definitions: None,
         national_teams: Vec::new(),
         regions: Vec::new(),
-        default_active_regions: Vec::new(),
-        default_active_competitions: Vec::new(),
+        default_followed_regions: Vec::new(),
+        default_followed_competitions: Vec::new(),
         league: Some(league),
         news: vec![NewsArticle::new(
             "news-1".to_string(),

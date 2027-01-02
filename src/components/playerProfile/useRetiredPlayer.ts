@@ -1,14 +1,19 @@
 import { useEffect, useState } from "react";
 
 import { fetchRetiredPlayer } from "../../services/retireesService";
-import type { PlayerData } from "../../store/types";
+import type { GamePlayerData } from "../../store/types";
 
 /**
  * A retired player who is no longer in the roster. Pass `null` when the player is
  * already in the roster, or when nobody is selected: nothing is fetched then.
+ *
+ * Read again when the game's date moves, since his age does; the last answer stays until then.
  */
-export function useRetiredPlayer(playerId: string | null): PlayerData | null {
-  const [loaded, setLoaded] = useState<PlayerData | null>(null);
+export function useRetiredPlayer(
+  playerId: string | null,
+  gameDate: string | null,
+): GamePlayerData | null {
+  const [loaded, setLoaded] = useState<GamePlayerData | null>(null);
 
   useEffect(() => {
     if (playerId === null) return;
@@ -17,13 +22,12 @@ export function useRetiredPlayer(playerId: string | null): PlayerData | null {
       .then((player) => {
         if (!cancelled) setLoaded(player);
       })
-      .catch(() => {
-        if (!cancelled) setLoaded(null);
-      });
+      // Someone else's answer is not shown under this id, and his own is still good.
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [playerId]);
+  }, [playerId, gameDate]);
 
   return playerId !== null && loaded?.id === playerId ? loaded : null;
 }

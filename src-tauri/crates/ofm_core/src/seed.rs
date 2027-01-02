@@ -189,7 +189,7 @@ impl Game {
     /// [`rng_for`](Self::rng_for) for today's date, which is what nearly every caller
     /// on the day path wants.
     pub fn rng_today(&self, tag: &str) -> ChaCha12Rng {
-        let today = self.clock.current_date.format("%Y-%m-%d").to_string();
+        let today = self.clock.today().to_iso();
         self.rng_for(tag, &today)
     }
 }

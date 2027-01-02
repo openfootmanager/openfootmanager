@@ -362,6 +362,42 @@ describe("TransfersTab", (): void => {
       expect(screen.getByLabelText("Offered Wage")).toBeInTheDocument();
     });
   });
+  /**
+   * Given a manager whose season is over by the new year
+   * When they open a loan offer from the player market
+   * Then the form opens on the end of the season, and 1 January is not among the lengths
+   */
+  it("offers no loan to 1 January to a manager whose season is over by then", async (): Promise<void> => {
+    const state = createGameState([
+      createPlayer({
+        id: "loan-target",
+        team_id: "team-2",
+        loan_listed: true,
+        transfer_offers: [],
+      }),
+    ]);
+    state.season_context = {
+      ...state.season_context,
+      season_loan_end: "2026-12-07",
+      season_over_by_new_year: true,
+    };
+    marketPlayers = state.players;
+    render(
+      <TransfersTab
+        gameState={state}
+        onSelectPlayer={vi.fn()}
+        onSelectTeam={vi.fn()}
+        onGameUpdate={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "LOAN" }));
+    fireEvent.click(await screen.findByRole("button", { name: /loan offer/i }));
+
+    expect(screen.getByLabelText(/loan length/i)).toHaveValue("end_of_season");
+    expect(screen.queryByRole("option", { name: /january/i })).not.toBeInTheDocument();
+  });
+
   it("submits a loan offer from the player market", async (): Promise<void> => {
     const initialState = createGameState([
       createPlayer({
@@ -439,6 +475,7 @@ describe("TransfersTab", (): void => {
       closes_on: null,
       days_until_opens: 12,
       days_remaining: null,
+      deals_register_on: "2027-01-01",
     };
 
     const updatedState = structuredClone(state);
@@ -489,7 +526,7 @@ describe("TransfersTab", (): void => {
       expect(mockedInvoke).toHaveBeenCalledWith("make_loan_offer", {
         careerToken: 0,
         playerId: "loan-target",
-        endDate: "2027-06-30",
+        endDate: "2027-06-01",
         wageContributionPct: 100,
         buyOptionFee: null,
       });
@@ -515,6 +552,7 @@ describe("TransfersTab", (): void => {
       closes_on: null,
       days_until_opens: 12,
       days_remaining: null,
+      deals_register_on: "2027-01-01",
     };
     const updatedState = structuredClone(state);
     updatedState.players[0].transfer_offers = [
@@ -626,6 +664,7 @@ describe("TransfersTab", (): void => {
       closes_on: "2026-08-31",
       days_until_opens: null,
       days_remaining: null,
+      deals_register_on: null,
     };
 
     marketPlayers = state.players;

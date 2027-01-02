@@ -102,6 +102,12 @@ pub struct MovementLedger {
 }
 
 impl MovementLedger {
+    /// Consume a copy for projection without copying each recorded agreement a second time.
+    /// Staged terms have no entry and are read from the player before this.
+    pub fn into_entries(self) -> Vec<PlayerMovementEntry> {
+        self.entries
+    }
+
     /// Rebuild a ledger from a save: its entries, plus the contract columns the save
     /// has always had. The columns matter only when the entries hold no contract
     /// (a save from before the ledger): then they describe a contract that still has
@@ -323,6 +329,32 @@ impl Player {
             .map(|entry| entry.date.as_str())
     }
 
+    /// The day (ISO date) he has been without a club since: that of his last release, or
+    /// `free_since` for one who was never released. `None` while he has a club or once he has
+    /// retired, and when nobody noted the day.
+    pub fn without_a_club_since(&self) -> Option<&str> {
+        if self.team_id.is_some() || self.retired {
+            return None;
+        }
+        self.movement_history
+            .iter()
+            .rev()
+            .find(|entry| entry.kind == PlayerMovementKind::Released)
+            .map(|entry| entry.date.as_str())
+            .or(self.free_since.as_deref())
+    }
+
+    /// Counts his time without a club from `today` when nothing says how long he has waited.
+    /// Returns whether it was noted.
+    pub fn note_without_a_club(&mut self, today: &str) -> bool {
+        let unknown =
+            self.team_id.is_none() && !self.retired && self.without_a_club_since().is_none();
+        if unknown {
+            self.free_since = Some(today.to_string());
+        }
+        unknown
+    }
+
     pub fn contract_start(&self) -> Option<&str> {
         self.movement_history.start()
     }
@@ -467,6 +499,36 @@ mod tests {
                 aerial: 50,
             },
         )
+    }
+
+    /// Given a player nobody ever released, noted as free on 1 July, and noted again in August
+    /// When he is asked how long he has been without a club, then after a club had him and let him go
+    /// Then it is since 1 July, not since August, and afterwards since the release
+    #[test]
+    fn the_wait_counts_from_the_last_release_or_else_from_the_day_noted() {
+        let mut agent = player();
+        assert_eq!(agent.without_a_club_since(), None);
+
+        assert!(agent.note_without_a_club("2026-07-01"));
+        assert!(!agent.note_without_a_club("2026-08-01"));
+        assert_eq!(agent.without_a_club_since(), Some("2026-07-01"));
+
+        agent.team_id = Some("club".into());
+        assert_eq!(agent.without_a_club_since(), None);
+        assert!(!agent.note_without_a_club("2026-09-01"));
+
+        agent
+            .record_movement(PlayerMovementEntry::new(
+                "2027-06-30",
+                PlayerMovementKind::Released,
+            ))
+            .unwrap();
+        agent.team_id = None;
+        assert_eq!(agent.without_a_club_since(), Some("2027-06-30"));
+        assert!(!agent.note_without_a_club("2027-07-01"));
+
+        agent.retired = true;
+        assert_eq!(agent.without_a_club_since(), None);
     }
 
     /// The ledger is only ever written flattened into a player, between his other fields.

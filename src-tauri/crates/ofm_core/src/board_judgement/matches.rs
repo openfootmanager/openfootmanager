@@ -2,54 +2,38 @@
 //! expected to take.
 //!
 //! The expectation is frozen at kick-off, from both clubs' Club OVR as they can line up that day
-//! and the match model of the way the match is settled (`board_expectations::outcomes`). It is
+//! and the model of a match the engine plays (`board_expectations::outcomes`). It is
 //! stored on the result together with the board stint each side's result counts for, so a result
 //! is judged for the manager who was in charge when it kicked off and never for his successor. A
 //! club that cannot field eleven, or has no manager in post, is judged for nobody; so is a result
 //! from before this rule.
 
-use crate::board_expectations::{match_expected_points, settlement_of};
+use crate::board_expectations::match_expected_points;
 use crate::club_rating::{Availability, club_ovr_among};
 use crate::game::Game;
 use domain::board::{PressureCause, Settlement};
 use domain::league::{ExpectedPoints, Fixture, League, MatchResult};
 use domain::manager::Manager;
 use domain::player::Player;
-use std::collections::HashMap;
 
 /// Satisfaction per league point taken above or below expectation: the reputation-era
 /// calibration's value (design §2), refitted with the rest of the board in the final calibration.
 const SATISFACTION_PER_POINT: f64 = 1.25;
 
-/// What each side of `fixture` in `league` is expected to take from it, as the two clubs can line
-/// up now, which is the moment it kicks off. `squads` are the home and the away club's players.
+/// What each side of `fixture` is expected to take from the match engine, as the two clubs can line
+/// up now, which is the moment it kicks off, from the home and the away club's players.
 /// `None` for a fixture that does not count for the league table, or when either club cannot
 /// field eleven.
 pub(crate) fn expected_for_fixture(
     game: &Game,
-    league: &League,
-    fixture: &Fixture,
-    squads: (&[&Player], &[&Player]),
-) -> Option<ExpectedPoints> {
-    expected_for_fixture_settled_by(game, fixture, squads, settlement_of(game, league))
-}
-
-/// [`expected_for_fixture`] under the match model of `settlement`, for a fixture settled some other
-/// way than its league's scope settles it: a fixture stranded in the past is settled by scoreline
-/// even in a league the match engine plays.
-fn expected_for_fixture_settled_by(
-    game: &Game,
     fixture: &Fixture,
     (home_squad, away_squad): (&[&Player], &[&Player]),
-    settlement: Settlement,
 ) -> Option<ExpectedPoints> {
     if !fixture.counts_for_league_standings() {
         return None;
     }
     let (home, away) = (fixture.home_team_id.as_str(), fixture.away_team_id.as_str());
-    let home_ovr = club_ovr_among(game, home, home_squad, Availability::Today)?;
-    let away_ovr = club_ovr_among(game, away, away_squad, Availability::Today)?;
-    let (home_points, away_points) = match_expected_points(home_ovr, away_ovr, settlement);
+    let (home_points, away_points) = points_between(game, (home, home_squad), (away, away_squad))?;
     Some(ExpectedPoints {
         home: home_points,
         away: away_points,
@@ -58,32 +42,38 @@ fn expected_for_fixture_settled_by(
     })
 }
 
-/// What each side of every league fixture in `fixtures` is expected to take at kick-off, keyed by
-/// the fixture's competition id and its own id. Frozen from the clubs as they can line up today
-/// (`squads`: every club's players, grouped once), under the model `settlement_for` says settles
-/// the fixture's competition. A fixture that does not count for the table, or a side that cannot
-/// field eleven, has none.
-pub(crate) fn kick_off_expectations<'a>(
+/// The points the home and the away club are each expected to take from a match between them, as
+/// they can line up now. `None` when either cannot field eleven.
+fn points_between(
     game: &Game,
-    fixtures: impl IntoIterator<Item = (&'a League, &'a Fixture)>,
-    squads: &HashMap<&str, Vec<&Player>>,
-    settlement_for: impl Fn(&League) -> Settlement,
-) -> HashMap<(String, String), ExpectedPoints> {
-    let squad = |club: &str| squads.get(club).map_or(&[][..], Vec::as_slice);
-    fixtures
-        .into_iter()
-        .filter_map(|(league, fixture)| {
-            let sides = (squad(&fixture.home_team_id), squad(&fixture.away_team_id));
-            let points =
-                expected_for_fixture_settled_by(game, fixture, sides, settlement_for(league))?;
-            Some(((league.id.clone(), fixture.id.clone()), points))
-        })
-        .collect()
+    (home, home_squad): (&str, &[&Player]),
+    (away, away_squad): (&str, &[&Player]),
+) -> Option<(f64, f64)> {
+    let home_ovr = club_ovr_among(game, home, home_squad, Availability::Today)?;
+    let away_ovr = club_ovr_among(game, away, away_squad, Availability::Today)?;
+    Some(match_expected_points(
+        home_ovr,
+        away_ovr,
+        Settlement::MatchEngine,
+    ))
 }
 
-/// The open board stint of the manager in post at `club_id`, if it had begun by `date`, the
-/// fixture's (`YYYY-MM-DD`, as a stint's dates are). A fixture from before the manager took charge,
-/// left unplayed in the past and settled late, is not theirs to answer for.
+/// How many more points the home club is expected to take than the away club from a match the
+/// engine played, for a match with no expectation frozen at kick-off: a cup tie or a friendly. No
+/// board judges those, but the players still know who the favourite was. Zero when either side
+/// cannot field eleven.
+pub(crate) fn expected_home_lead(
+    game: &Game,
+    home: (&str, &[&Player]),
+    away: (&str, &[&Player]),
+) -> f64 {
+    points_between(game, home, away)
+        .map_or(0.0, |(home_points, away_points)| home_points - away_points)
+}
+
+/// The open board stint of the manager in post at `club_id`, if it answers for a fixture dated
+/// `date` ([`crate::board_state::answers_for`]). A fixture from before the manager took charge, left
+/// unplayed in the past and settled late, is not theirs to answer for.
 fn stint_in_charge(game: &Game, club_id: &str, date: &str) -> Option<u64> {
     let manager_id = game
         .teams
@@ -99,7 +89,7 @@ fn stint_in_charge(game: &Game, club_id: &str, date: &str) -> Option<u64> {
             stint.ended_on.is_none()
                 && stint.manager_id == manager_id
                 && stint.club_id == club_id
-                && stint.started_on.as_str() <= date
+                && crate::board_state::answers_for(stint, date)
         })
         .map(|stint| stint.id)
 }
@@ -125,11 +115,6 @@ impl BoardSteps {
             crate::board_state::count_judged_league_match(game, stint);
             move_board(game, stint, change);
         }
-    }
-
-    /// Adds `other`'s steps after these.
-    pub(crate) fn extend(&mut self, other: Self) {
-        self.0.extend(other.0);
     }
 }
 
@@ -267,8 +252,8 @@ pub(super) fn moved(satisfaction: u8, change: i32) -> u8 {
 mod tests {
     use super::*;
     use crate::test_support::{club_in_442, game_with_user_at_user, natural_eleven};
-    use chrono::{TimeZone, Utc};
     use domain::board::{BoardPressure, Stint};
+    use domain::date::Day;
 
     /// The user in charge of "a" and an AI manager in charge of "b", each on an open stint, both
     /// boards at 50; one league of the two, its double round robin unplayed. `ratings` rates each
@@ -310,7 +295,7 @@ mod tests {
                 _ => team.manager_id.clone(),
             };
         }
-        let start = Utc.with_ymd_and_hms(2026, 9, 12, 12, 0, 0).unwrap();
+        let start = Day::from_ymd(2026, 9, 12).unwrap().noon();
         game.league = Some(crate::schedule::generate_league(
             "Test League",
             2026,
@@ -357,7 +342,7 @@ mod tests {
         let fixture = &league.fixtures[index];
         let squad = |club: &str| crate::match_day_eligibility::club_players(&game.players, club);
         let (home, away) = (squad(&fixture.home_team_id), squad(&fixture.away_team_id));
-        expected_for_fixture(game, league, fixture, (&home, &away))
+        expected_for_fixture(game, fixture, (&home, &away))
     }
 
     fn rival_satisfaction(game: &Game) -> u8 {

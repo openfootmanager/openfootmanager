@@ -45,6 +45,7 @@ const group = {
 const round = {
   id: "round-1",
   name: "Final",
+  stage: { kind: "final" },
   completed: false,
 } as unknown as NonNullable<LeagueData["knockout_rounds"]>[number];
 
@@ -81,6 +82,20 @@ describe("TournamentsOverview", () => {
     expect(screen.queryByText("common.gf")).toBeNull();
   });
 
+  /**
+   * Given a league whose leading scorers the backend has not answered with yet, and then none
+   * When the overview is shown
+   * Then it says nothing about scorers while it does not know, and "no goals" once it does
+   */
+  it("does not say nobody has scored before it knows", () => {
+    const { unmount } = renderOverview({ topScorers: null });
+    expect(screen.queryByText("tournaments.noGoals")).toBeNull();
+    unmount();
+
+    renderOverview({ topScorers: [] });
+    expect(screen.getByText("tournaments.noGoals")).toBeInTheDocument();
+  });
+
   it("shows a qualifying competition its groups instead of a table", () => {
     renderOverview({ groups: [group] });
 
@@ -93,6 +108,19 @@ describe("TournamentsOverview", () => {
 
     expect(screen.getByTestId("tournaments-round-summary-round-1")).toBeInTheDocument();
     expect(screen.getByText("tournaments.roundInProgress")).toBeInTheDocument();
+  });
+
+  /**
+   * Given a round whose stage the backend knows and one whose it does not
+   * When the overview lists them
+   * Then the first is translated and the second shown under its stored name
+   */
+  it("names each round by its stage, or as it is stored", () => {
+    const unknown = { ...round, id: "round-0", name: "Preliminary round", stage: null };
+    renderOverview({ isKnockout: true, knockoutRounds: [unknown, round] });
+
+    expect(screen.getByText("Preliminary round")).toBeInTheDocument();
+    expect(screen.getByText("tournaments.rounds.final")).toBeInTheDocument();
   });
 
   // A cup whose group stage is running has no rounds yet, so the groups are

@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import { useRatingTiers } from "../../hooks/useRatingTiers";
-import { formatVal } from "../../lib/helpers";
+import { formatMarketValue } from "../../lib/helpers";
 import { visibleRatingText } from "../../lib/playerKnowledge";
 import { naturalPositionOf } from "../../lib/positions";
 import { ratingTierClass } from "../../lib/ratingTier";
@@ -9,7 +9,8 @@ import type { PlayerSortKey, PlayerSummary, PlayersPageQuery } from "../../servi
 import ContextMenu, { type ContextMenuItem } from "../ContextMenu";
 import PlayerProfileName from "../PlayerProfileName";
 import PlayerPositionBadge from "../PlayerPositionBadge";
-import { Badge, Card, CardBody, CountryFlag, PlayerAvatar, SortHeaderButton } from "../ui";
+import { Badge, Card, CardBody, CountryFlag, PlayerAvatar } from "../ui";
+import PlayerSortHeader from "./PlayerSortHeader";
 import PlayersPagination from "./PlayersPagination";
 
 interface PlayersTableViewProps {
@@ -53,21 +54,21 @@ export default function PlayersTableView({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-line-strong bg-panel text-caption">
-                <SortHeader
+                <PlayerSortHeader
                   label={t("common.position")}
                   sortKey="position"
                   current={query.sort_key}
                   asc={query.sort_asc}
                   onClick={onSort}
                 />
-                <SortHeader
+                <PlayerSortHeader
                   label={t("common.name")}
                   sortKey="name"
                   current={query.sort_key}
                   asc={query.sort_asc}
                   onClick={onSort}
                 />
-                <SortHeader
+                <PlayerSortHeader
                   label={t("common.age")}
                   sortKey="age"
                   current={query.sort_key}
@@ -80,21 +81,21 @@ export default function PlayersTableView({
                 >
                   {t("common.nationality")}
                 </th>
-                <SortHeader
+                <PlayerSortHeader
                   label={t("common.team")}
                   sortKey="team"
                   current={query.sort_key}
                   asc={query.sort_asc}
                   onClick={onSort}
                 />
-                <SortHeader
+                <PlayerSortHeader
                   label={t("common.value")}
                   sortKey="value"
                   current={query.sort_key}
                   asc={query.sort_asc}
                   onClick={onSort}
                 />
-                <SortHeader
+                <PlayerSortHeader
                   label={t("common.ovr")}
                   sortKey="ovr"
                   current={query.sort_key}
@@ -150,7 +151,7 @@ export default function PlayersTableView({
                             e.stopPropagation();
                             onSelectTeam(summary.team_id!);
                           }}
-                          className="rounded-sm text-body text-fg-muted hover:text-fg hover:underline transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+                          className="rounded-sm text-body text-fg-muted hover:text-fg hover:underline transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
                         >
                           {summary.team_name ?? ""}
                         </button>
@@ -158,8 +159,8 @@ export default function PlayersTableView({
                         <span className="text-body text-fg-muted">{t("common.freeAgent")}</span>
                       )}
                     </td>
-                    <td className="py-2.5 px-4 text-body text-fg-muted font-medium">
-                      {formatVal(summary.market_value)}
+                    <td className="py-2.5 px-4 text-body text-fg-muted font-medium whitespace-nowrap">
+                      {formatMarketValue(summary.market_value, summary.market_value_to)}
                     </td>
                     <td className="py-2.5 px-4">
                       <span
@@ -210,40 +211,9 @@ export default function PlayersTableView({
           total={total}
           totalPages={totalPages}
           onPage={onPage}
+          failed={fetchError !== null}
         />
       </CardBody>
     </Card>
-  );
-}
-
-function SortHeader({
-  label,
-  sortKey,
-  current,
-  asc,
-  onClick,
-}: {
-  label: string;
-  sortKey: PlayerSortKey;
-  current: PlayerSortKey;
-  asc: boolean;
-  onClick: (k: PlayerSortKey) => void;
-}) {
-  const direction = current === sortKey ? (asc ? "asc" : "desc") : null;
-  return (
-    <th
-      scope="col"
-      aria-sort={direction ? (direction === "asc" ? "ascending" : "descending") : undefined}
-      className={`text-left text-caption ${
-        direction ? "font-semibold text-fg" : "font-medium text-fg-subtle"
-      }`}
-    >
-      <SortHeaderButton
-        header={label}
-        direction={direction}
-        onSort={() => onClick(sortKey)}
-        className="px-4 py-3"
-      />
-    </th>
   );
 }

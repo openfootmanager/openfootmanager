@@ -28,6 +28,8 @@ export function useTransfersTabController({
   const { loanLoading, openLoanOffer, closeLoanOffer } = loanOfferFlow;
   const loanCounterFlow = useLoanCounterFlow({
     loanRegistrationDate,
+    seasonLoanEnd: gameState.season_context.season_loan_end,
+    seasonOverByNewYear: gameState.season_context.season_over_by_new_year,
     onGameUpdate,
     transferWindowBlocksRegistration,
   });

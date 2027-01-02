@@ -34,7 +34,7 @@ export function ReportDialogHeader({
           id="report-bug-title"
           ref={headingRef}
           tabIndex={-1}
-          className="font-heading font-bold uppercase tracking-wider text-xl text-gray-900 dark:text-gray-100 focus:outline-none"
+          className="font-heading font-bold uppercase tracking-wider text-xl text-gray-900 dark:text-gray-100 focus:outline-hidden"
         >
           {t(`reportBug.${step}Title`)}
         </h2>
@@ -49,7 +49,7 @@ export function ReportDialogHeader({
         onClick={onClose}
         disabled={closeDisabled}
         aria-label={t("common.close")}
-        className="p-1 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-navy-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent dark:disabled:hover:bg-transparent focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-800"
+        className="p-1 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-navy-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent dark:disabled:hover:bg-transparent focus:outline-hidden focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-navy-800"
       >
         <X className="w-4 h-4" />
       </button>

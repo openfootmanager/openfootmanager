@@ -11,7 +11,6 @@ import { useClubLineup } from "../../hooks/useTacticsLineupProjection";
 
 import {
   buildAssignBestFitSlot,
-  buildDemoteFromStartingXi,
   buildPitchRows,
   buildPromoteToStartingXi,
   lineupReady,
@@ -23,6 +22,7 @@ import {
   buildTacticsRoster,
   countOutOfPositionPlayers,
   findTacticsPresetBySetup,
+  injuredStartersCover,
 } from "./TacticsTab.helpers";
 import { resolveEffectiveMatchRoles } from "./TacticsRoles.helpers";
 import { isMatchDayEligible } from "../../lib/playerSquad";
@@ -72,7 +72,6 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
   const activePlayStyle = team?.play_style || "Balanced";
   const savedStartingXiKey = (team?.starting_xi_ids || []).join(",");
   const playersById = useMemo(() => new Map(roster.map((player) => [player.id, player])), [roster]);
-  const available = roster.filter(isMatchDayEligible);
   const pitchRows = useMemo(
     () => buildPitchRows(formation, backendLineup.lineup),
     [formation, backendLineup.lineup],
@@ -142,6 +141,19 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
     persistStartingXI: writes.persistStartingXI,
   });
 
+  // Not while a save is out: the eleven shown is then the manager's own, on its way to being saved.
+  const injuredCover =
+    canGradeLineup && !pendingStartingXiIds
+      ? injuredStartersCover(team?.starting_xi_ids ?? [], startingXI, playersById)
+      : null;
+
+  /** Saves the eleven on the screen, so the saved one no longer names the injured; false if refused. */
+  async function handleKeepLineup(): Promise<boolean> {
+    const saved = await writes.persistStartingXI(startingXiIds);
+    if (saved) selection.clearLineupSelection();
+    return saved;
+  }
+
   async function handleAssignBestFit(playerId: string): Promise<void> {
     const nextXiIds = buildAssignBestFitSlot(
       startingXiIds,
@@ -183,21 +195,7 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
   }
 
   async function handleDemoteStarter(playerId: string): Promise<void> {
-    const nextXiIds = buildDemoteFromStartingXi(
-      startingXiIds,
-      available,
-      formation,
-      playerId,
-      positionTable,
-      familiarity,
-      backendLineup.lineup,
-    );
-
-    if (!nextXiIds || nextXiIds.join(",") === startingXiIds.join(",")) {
-      return;
-    }
-
-    if (await writes.persistStartingXI(nextXiIds)) selection.clearLineupSelection();
+    if (await writes.handleBenchStarter(playerId)) selection.clearLineupSelection();
   }
 
   return {
@@ -228,6 +226,8 @@ export function useTacticsLineup({ gameState, onGameUpdate, onWriteError }: UseT
     handleSlotPositionChange: writes.handleSlotPositionChange,
     handlePlayStyleChange: writes.handlePlayStyleChange,
     handleApplyTacticPreset: writes.handleApplyTacticPreset,
+    injuredCover,
+    handleKeepLineup,
     handleAssignBestFit,
     handlePromoteBenchPlayer,
     handleDemoteStarter,

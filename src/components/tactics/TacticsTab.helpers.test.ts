@@ -9,6 +9,7 @@ import {
   buildTacticsRoster,
   countOutOfPositionPlayers,
   effectivePlayerRoles,
+  injuredStartersCover,
 } from "./TacticsTab.helpers";
 
 const makePlayer = (
@@ -178,5 +179,58 @@ describe("effectivePlayerRoles", () => {
   it("falls back to the stored roles until the lineup has answered", () => {
     expect(effectivePlayerRoles(null, { st: "Poacher" })).toEqual({ st: "Poacher" });
     expect(effectivePlayerRoles(null, undefined)).toBeUndefined();
+  });
+});
+
+/**
+ * Given a saved eleven and the one the match fields
+ * When the two are compared
+ * Then every injured man left out is named with every man who came in, and nobody when saving the
+ *      eleven shown would change nothing.
+ */
+describe("injuredStartersCover", () => {
+  const injury = { name: "Sprain", days_remaining: 12 };
+  const fit = ["cb", "lb", "st", "sub1", "sub2"].map((id) => makePlayer(id, "Defender"));
+
+  function cover(injured: string[], saved: string[], fielded: string[]) {
+    const players = new Map(
+      fit.map((player) => [
+        player.id,
+        injured.includes(player.id) ? { ...player, injury } : player,
+      ]),
+    );
+    const result = injuredStartersCover(
+      saved,
+      fielded.flatMap((id) => players.get(id) ?? []),
+      players,
+    );
+    return (
+      result && {
+        injured: result.injured.map((player) => player.id),
+        replacements: result.replacements.map((player) => player.id),
+      }
+    );
+  }
+
+  it("names every injured starter and every replacement", () => {
+    expect(cover(["cb", "st"], ["cb", "lb", "st"], ["sub1", "lb", "sub2"])).toEqual({
+      injured: ["cb", "st"],
+      replacements: ["sub1", "sub2"],
+    });
+  });
+
+  it("names only the one left out when another injured starter still plays", () => {
+    expect(cover(["cb", "st"], ["cb", "lb", "st"], ["sub1", "lb", "st"])).toEqual({
+      injured: ["cb"],
+      replacements: ["sub1"],
+    });
+  });
+
+  it("is nothing when the man left out is not injured", () => {
+    expect(cover([], ["cb", "lb", "st"], ["sub1", "lb", "st"])).toBeNull();
+  });
+
+  it("is nothing when nobody came in for the injured starter", () => {
+    expect(cover(["cb"], ["cb", "lb", "st"], ["lb", "st"])).toBeNull();
   });
 });

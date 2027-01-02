@@ -1,12 +1,16 @@
 use crate::player_tier::{PlayerTier, player_tier};
+use domain::date::Day;
 use domain::player::{
     AttributeKey, Footedness, Player, PlayerAttributes, PlayerTrait, Position, WEAK_FOOT_MAX,
     WEAK_FOOT_MIN,
 };
 use rand::RngExt;
 
-pub(crate) const WONDERKID_MAX_AGE: u32 = 20;
-pub(crate) const WONDERKID_MIN_GROWTH_ROOM: u8 = 14;
+/// The wonderkid rule's three requirements (`qualifies_for_wonderkid`). The screens explain the
+/// badge from them.
+pub const WONDERKID_MAX_AGE: u32 = 20;
+pub const WONDERKID_POTENTIAL_TIER: PlayerTier = PlayerTier::S;
+pub const WONDERKID_MIN_GROWTH_ROOM: u8 = 14;
 
 pub fn formation_slots(formation: &str) -> Vec<Position> {
     formation_slot_rows(formation)
@@ -175,7 +179,7 @@ fn slots_with_overrides(slots: Vec<Position>, overrides: &[Position]) -> Vec<Pos
 ///
 /// Ages are reckoned on `on`: the game's date, or `domain::age::season_midpoint` when only a
 /// year is known.
-pub fn refresh_player_derived(player: &mut Player, on: chrono::NaiveDate) {
+pub fn refresh_player_derived(player: &mut Player, on: Day) {
     // 1. Compute position-weighted OVR
     let ovr = natural_rating_from(player, &player.attributes);
 
@@ -206,7 +210,7 @@ pub fn refresh_player_derived(player: &mut Player, on: chrono::NaiveDate) {
 /// Apply the wonderkid rule to a player's stored traits without touching anything else: add the tag
 /// when he qualifies and lacks it, take it off when he has it and no longer qualifies. `true` when a
 /// trait changed. Used on load, so a save written under an older rule is judged by the current one.
-pub fn reconcile_wonderkid_trait(player: &mut Player, on: chrono::NaiveDate) -> bool {
+pub fn reconcile_wonderkid_trait(player: &mut Player, on: Day) -> bool {
     let age = domain::age::playing_age(on, &player.date_of_birth);
     let qualifies = qualifies_for_wonderkid(age, player.potential, player.ovr);
     let tagged = player.traits.contains(&PlayerTrait::Wonderkid);
@@ -219,13 +223,13 @@ pub fn reconcile_wonderkid_trait(player: &mut Player, on: chrono::NaiveDate) -> 
 }
 
 /// Returns `true` when a player qualifies as a wonderkid: they are at or below
-/// `WONDERKID_MAX_AGE`, have an S-tier ceiling (the game's one definition of elite, see
-/// `player_tier`), and their remaining growth (`potential - ovr`) meets
+/// `WONDERKID_MAX_AGE`, have a ceiling in `WONDERKID_POTENTIAL_TIER` (the game's one definition of
+/// elite, see `player_tier`), and their remaining growth (`potential - ovr`) meets
 /// `WONDERKID_MIN_GROWTH_ROOM`. The gate is read from the tier so it moves with the scale, and is
 /// applied alike to a player generated now and to one loaded from an older save.
 pub fn qualifies_for_wonderkid(age: u32, potential: u8, ovr: u8) -> bool {
     age <= WONDERKID_MAX_AGE
-        && player_tier(potential) == PlayerTier::S
+        && player_tier(potential) == WONDERKID_POTENTIAL_TIER
         && potential.saturating_sub(ovr) >= WONDERKID_MIN_GROWTH_ROOM
 }
 
@@ -336,7 +340,7 @@ pub fn parse_formation(formation: &str) -> Option<Vec<usize>> {
         .map(|part| part.parse::<usize>().ok())
         .collect::<Option<_>>()?;
     let well_formed = matches!(parts.len(), 3 | 4)
-        && parts.iter().all(|&line| line > 0)
+        && parts.iter().all(|line| (1..=10).contains(line))
         && parts.iter().sum::<usize>() == 10;
     well_formed.then_some(parts)
 }
@@ -1959,6 +1963,21 @@ mod tests {
         );
         // 1 forward
         assert_eq!(slots[10], Position::Striker);
+    }
+
+    /// Given a leap day birth, when the player turns 21 on 1 March, then his youth tag expires.
+    #[test]
+    fn a_leap_day_wonderkid_keeps_his_tag_through_february() {
+        let mut player = make_player(Position::Striker);
+        player.date_of_birth = "2004-2-29".to_string();
+        player.potential = 95;
+        refresh_player_derived(&mut player, Day::from_ymd(2025, 2, 28).unwrap());
+        assert!(player.traits.contains(&PlayerTrait::Wonderkid));
+        assert!(reconcile_wonderkid_trait(
+            &mut player,
+            Day::from_ymd(2025, 3, 1).unwrap()
+        ));
+        assert!(!player.traits.contains(&PlayerTrait::Wonderkid));
     }
 
     /// Given a high-potential player born in December of the year he turns 21, when his derived

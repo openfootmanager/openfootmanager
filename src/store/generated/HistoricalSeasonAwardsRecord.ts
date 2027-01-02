@@ -4,7 +4,8 @@ import type { HistoricalPlayerAwardWinner } from "./HistoricalPlayerAwardWinner"
 
 export type HistoricalSeasonAwardsRecord = { season: number, 
 /**
- * The league whose awards these are. `None` for a season generated before the career, whose
- * awards are across the whole world, and for a record from before the league was kept.
+ * The league whose awards these are. `None` for awards across the whole world: those a save
+ * from before the past was played was given, an author's, and a record from before the league
+ * was kept.
  */
 competition_id: string | null, golden_boot: HistoricalPlayerAwardWinner | null, assist_king: HistoricalPlayerAwardWinner | null, player_of_year: HistoricalPlayerAwardWinner | null, clean_sheet_king: HistoricalPlayerAwardWinner | null, most_appearances: HistoricalPlayerAwardWinner | null, young_player: HistoricalPlayerAwardWinner | null, manager_of_season: HistoricalManagerAwardWinner | null, };

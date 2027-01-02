@@ -1,10 +1,15 @@
+mod append;
+
 use clap::{Parser, Subcommand, ValueEnum};
 use colored::Colorize;
 use comfy_table::{presets::UTF8_FULL, Table};
+use ofm_core::generator::scaffold::{
+    current_package_year, NEW_PACKAGE_LICENSE, NEW_PACKAGE_MIN_VERSION, PACKAGE_TYPES,
+};
 use ofm_core::generator::{
-    entity_template, export_directory_to_ofm, is_valid_package_id, load_world_package,
-    load_world_package_from_ofm, new_package_meta, package_warnings,
-    read_package_manifest_from_ofm, scaffold_package, slugify, stack_check, stack_checked_warnings,
+    entity_template, export_directory_to_ofm, footedness_names, is_valid_package_id,
+    kit_pattern_names, load_world_package, load_world_package_from_ofm, new_package_meta,
+    play_style_names, read_package_manifest_from_ofm, scaffold_package, slugify, stack_check,
     EntityKind as CoreEntityKind,
 };
 use serde_json::{json, Value};
@@ -23,9 +28,14 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Scaffold a new package project directory
+    #[command(about = format!(
+        "Scaffold a package with license {NEW_PACKAGE_LICENSE}, minimum game version {NEW_PACKAGE_MIN_VERSION} and the current year as its base year"
+    ))]
     New {
         name: String,
+        /// Package id to use instead of deriving one from the display name
+        #[arg(long)]
+        id: Option<String>,
         /// Output directory (default: ./<name>)
         #[arg(long)]
         dir: Option<PathBuf>,
@@ -33,7 +43,7 @@ enum Commands {
         author: String,
         #[arg(long, default_value = "1.0.0")]
         version: String,
-        #[arg(long, default_value = "database", value_parser = ["database", "patch", "assets"])]
+        #[arg(long, default_value = "database", value_parser = PACKAGE_TYPES)]
         r#type: String,
     },
     /// Print an annotated schema template for an entity type
@@ -64,7 +74,8 @@ enum Commands {
     /// Pack a package directory into a .ofm archive
     Pack {
         dir: PathBuf,
-        /// Output path (default: <id>.ofm in current directory)
+        /// Output path outside the package. Defaults to <id>.ofm in the current
+        /// directory, or beside the package when run from within it.
         #[arg(long)]
         output: Option<PathBuf>,
     },
@@ -106,11 +117,20 @@ fn main() {
     let exit_code = match cli.command {
         Commands::New {
             name,
+            id,
             dir,
             author,
             version,
             r#type,
-        } => cmd_new(&name, dir.as_deref(), &author, &version, &r#type),
+        } => cmd_new(
+            &name,
+            dir.as_deref(),
+            &author,
+            &version,
+            &r#type,
+            id.as_deref(),
+            current_package_year(),
+        ),
         Commands::Schema { entity } => cmd_schema(&entity),
         Commands::Add {
             entity,
@@ -154,14 +174,14 @@ const SCHEMA_WORLD: &str = r##"// World manifest — save as package.json at the
   "description": "",           // optional: short description
   "version": "1.0.0",          // required: semver string
   "author": "Your Name",       // optional: author or username
-  "license": "CC-BY-4.0",      // required: SPDX identifier
-  "packageType": "database",   // optional: "database" | "patch" | "assets"
+  "license": "@license@",      // required: SPDX identifier
+  "packageType": "database",   // optional: @packageTypes@
                                //   (omitting it means "database"; "" is rejected)
-  "gameMinVersion": "",        // optional: minimum game version, e.g. "0.3.0"
-  "formatVersion": 1,          // optional: defaults to 1, the only version
-  "baseYear": null,             // optional: integer season year, e.g. 2024
-  "defaultActiveRegions": [],  // optional: region IDs enabled by default
-  "defaultActiveCompetitions": [], // optional: competition IDs enabled by default
+  "gameMinVersion": "@minimum@", // optional: empty means no minimum
+  "formatVersion": @format@,   // current format. Omit for 0. Newer formats fail validation.
+  "baseYear": @year@,           // optional: new projects use the current year
+  "defaultFollowedRegions": [], // optional: region IDs the package suggests following
+  "defaultFollowedCompetitions": [], // optional: competition IDs the package suggests following
   "logo": null,                // optional: relative path to a package logo image asset
   "fallbackLeague": null       // optional: overrides for the auto-generated league
                                // when a database package has teams but no
@@ -182,12 +202,11 @@ const SCHEMA_TEAM: &str = r##"// Team entity — place inside teams/*.json in th
     "primary": "#cc0000",     // required: hex color
     "secondary": "#ffffff"    // required: hex color
   },
-  "playStyle": "Balanced",    // optional: "Balanced" | "Attacking" | "Defensive"
-                              //   | "Possession" | "Counter" | "HighPress"
+  "playStyle": "Balanced",    // optional: @playStyles@
   "stadiumName": "My Arena",  // optional
   "reputationRange": [300, 900],      // optional: [min, max] 0-1000
   "financeRange": [500000, 10000000], // optional: [min, max] budget in euros
-  "kitPattern": "Solid",      // optional: "Solid" | "Stripes" | "Hoops" | "HalfAndHalf" | "Diagonal"
+  "kitPattern": "Solid",      // optional: @kitPatterns@
   "foundedYear": 1900,        // optional: year founded (randomly generated if omitted)
   "logo": null                // optional: relative path to logo image asset
 }"##;
@@ -199,13 +218,14 @@ const SCHEMA_PLAYER: &str = r##"// Player entity — place inside players/*.json
   "name": "First Last",       // required: full display name
   "firstName": "First",       // required
   "lastName": "Last",         // required
-  "club": "club-id",          // required: team ID matching your teams/*.json
+  "club": "club-id",          // team ID in this package or a patch's base
   "nationality": "ENG",       // required: country ID
   "position": "CentralMidfielder", // required: Goalkeeper | Defender | Midfielder | Forward |
                               //   RightBack | CenterBack | LeftBack | RightWingBack | LeftWingBack |
                               //   DefensiveMidfielder | CentralMidfielder | AttackingMidfielder |
                               //   RightMidfielder | LeftMidfielder | RightWinger | LeftWinger | Striker
-  "footedness": "Right",      // optional: Right | Left | Both (defaults to Right)
+  "footedness": "Right",      // optional: @feet@ (if omitted, the game picks one
+                              // for a general position and uses "Right" for any other)
   "dateOfBirth": "1995-01-01",// optional: ISO date (YYYY-MM-DD)
   "age": null,                // optional: integer (used if dateOfBirth absent)
   "youth": false,             // optional: true places the player in the club's youth/academy squad
@@ -230,7 +250,9 @@ const SCHEMA_PLAYER: &str = r##"// Player entity — place inside players/*.json
   "contractLength": null,     // optional: whole years, 1-5. Counted from contractStart if given,
                               //   otherwise from the year the career opens, so it works in any era
   "wage": null,               // optional: weekly wage (omit and it is sized from the value)
-  "value": null,              // optional: market value, 0-9007199254740991 (omit and it is sized from ability and age)
+  "value": null,              // optional: market value, 0-9007199254740991 (omit and it is sized from ability and age).
+                              //   The price a career opens with: it then moves in proportion as
+                              //   the player's rating and age change
   "weakFoot": null,           // optional: 1-5. Only kept for a specific position, not for
                               //   Goalkeeper/Defender/Midfielder/Forward, which are re-inferred
   "alternatePositions": [],   // optional: other positions the player covers (same restriction)
@@ -239,8 +261,8 @@ const SCHEMA_PLAYER: &str = r##"// Player entity — place inside players/*.json
   "careerHistory": []         // optional: earlier clubs, each
                               //   { "season": 2019, "teamName": "Juventus", "teamId": null,
                               //     "appearances": 30, "goals": 10, "assists": 5 }
-                              //   teamName is free text; teamId, if given, must be a team
-                              //   defined in this package
+                              //   teamName is free text. teamId must match a club
+                              //   in this package or a patch's base if supplied.
 }"##;
 
 const SCHEMA_STAFF: &str = r##"// Staff entity — place inside staff/*.json in the "items" array.
@@ -291,8 +313,9 @@ const SCHEMA_COMPETITION: &str = r##"// Competition entity — place inside comp
   "scope": "Domestic",         // required: "Domestic" | "Regional" | "Continental" | "International"
   "countryId": "ENG",          // optional: country ID (Domestic/Regional competitions)
   "regionId": null,            // optional: region ID (Regional/Continental competitions)
-  "requiredRegionIds": [],     // optional: only create this competition when these regions are active
-  "priority": 1,               // optional: scheduling priority (higher = scheduled first)
+  "requiredRegionIds": [],     // optional: regions to follow for this competition to be followed;
+                               //   it is played either way
+  "priority": 1,               // optional: within a country, a lower number means a higher division
   "format": {
     "kind": "LeagueTable",     // required: "LeagueTable" | "Knockout" | "GroupAndKnockout"
     "legs": 2                  // optional: round-robin legs for LeagueTable/groups (default 2)
@@ -338,10 +361,10 @@ const SCHEMA_NAMES: &str = r##"// Names entity — place inside names/*.json in 
 // Each entry is a NamesDefinition providing locale-specific name pools.
 // This is an annotated reference. Use 'ofm-cli add names' to scaffold a real file.
 {
-  "version": 1,                 // required: always 1
+  "version": 1,                 // optional. Defaults to 0. Separate from the package format.
   "description": "Name pools",  // optional
   "pools": {
-    // One entry per country ID. The engine merges all pools from all packages.
+    // One entry per country ID. A later package replaces the whole pool for that country.
     "ENG": {
       "first_names": ["James", "Oliver", "Harry"],
       "last_names":  ["Smith", "Jones", "Williams"]
@@ -357,7 +380,15 @@ const SCHEMA_NAMES: &str = r##"// Names entity — place inside names/*.json in 
 // Commands
 // ---------------------------------------------------------------------------
 
-fn cmd_new(name: &str, dir: Option<&Path>, author: &str, version: &str, pkg_type: &str) -> i32 {
+fn cmd_new(
+    name: &str,
+    dir: Option<&Path>,
+    author: &str,
+    version: &str,
+    pkg_type: &str,
+    id: Option<&str>,
+    year: i32,
+) -> i32 {
     let pkg_dir = dir
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(name));
@@ -374,7 +405,22 @@ fn cmd_new(name: &str, dir: Option<&Path>, author: &str, version: &str, pkg_type
         return 1;
     }
 
-    let meta = new_package_meta(name, author, version, pkg_type);
+    if name.trim().is_empty() {
+        eprintln!("{} Supply a package display name.", "error:".red().bold());
+        return 1;
+    }
+    let mut meta = new_package_meta(name, author, version, pkg_type, year);
+    if let Some(id) = id {
+        meta.id = id.trim().to_string();
+    }
+    if !is_valid_package_id(&meta.id) {
+        eprintln!(
+            "{} Invalid package id {:?}. Use a name with Latin letters (A-Z) or digits, or supply a valid id with --id.",
+            "error:".red().bold(),
+            meta.id
+        );
+        return 1;
+    }
     if let Err(e) = scaffold_package(&pkg_dir, &meta) {
         eprintln!("{} Failed to create package: {}", "error:".red().bold(), e);
         // Scaffolding writes a directory at a time, so a failure part-way leaves
@@ -399,7 +445,7 @@ fn cmd_new(name: &str, dir: Option<&Path>, author: &str, version: &str, pkg_type
     0
 }
 
-fn entity_schema_text(entity: &EntityKind) -> &'static str {
+fn entity_schema_text(entity: &EntityKind, year: i32) -> String {
     match entity {
         EntityKind::World => SCHEMA_WORLD,
         EntityKind::Team => SCHEMA_TEAM,
@@ -410,10 +456,26 @@ fn entity_schema_text(entity: &EntityKind) -> &'static str {
         EntityKind::Competition => SCHEMA_COMPETITION,
         EntityKind::Names => SCHEMA_NAMES,
     }
+    .replace("@license@", NEW_PACKAGE_LICENSE)
+    .replace("@minimum@", NEW_PACKAGE_MIN_VERSION)
+    .replace(
+        "@format@",
+        &ofm_core::generator::package::SUPPORTED_PACKAGE_FORMAT_VERSION.to_string(),
+    )
+    .replace("@year@", &year.to_string())
+    .replace("@packageTypes@", &quoted_choices(&PACKAGE_TYPES))
+    .replace("@playStyles@", &quoted_choices(&play_style_names()))
+    .replace("@kitPatterns@", &quoted_choices(&kit_pattern_names()))
+    .replace("@feet@", &quoted_choices(&footedness_names()))
+}
+
+fn quoted_choices(values: &[&str]) -> String {
+    let quoted: Vec<String> = values.iter().map(|value| format!("\"{value}\"")).collect();
+    quoted.join(" | ")
 }
 
 fn cmd_schema(entity: &EntityKind) -> i32 {
-    println!("{}", entity_schema_text(entity));
+    println!("{}", entity_schema_text(entity, current_package_year()));
     0
 }
 
@@ -424,177 +486,77 @@ fn cmd_add(
     append_to: Option<&str>,
     format: &str,
 ) -> i32 {
-    if matches!(entity, EntityKind::World) {
+    let kind = CoreEntityKind::from(entity);
+    let Some(sub) = kind.dir() else {
         eprintln!(
             "{} Use 'ofm-cli new' to create a world manifest, not 'add'.",
             "error:".red().bold()
         );
         return 1;
+    };
+    let pkg_dir = dir.unwrap_or_else(|| Path::new("."));
+    if let Some(filename) = append_to {
+        return append::append_to_file(pkg_dir, sub, filename, kind, name);
     }
-
-    let pkg_dir = dir.map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    let kind = CoreEntityKind::from(entity);
-    // `World` is rejected above, so every kind reaching here has a directory.
-    let sub = kind
-        .dir()
-        .expect("non-world entities live in a subdirectory");
     let schema = kind.schema_name();
     let template = entity_template(kind, name);
-
-    if let Some(target_file) = append_to {
-        // --append-to names a file inside the entity subdirectory; reject path
-        // separators / traversal so it can't escape into the wider filesystem.
-        if target_file.is_empty()
-            || target_file.contains('/')
-            || target_file.contains('\\')
-            || target_file.contains("..")
-        {
-            eprintln!(
-                "{} --append-to must be a plain filename inside {}/",
-                "error:".red().bold(),
-                sub
-            );
-            return 1;
-        }
-        let target = pkg_dir.join(sub).join(target_file);
-        if !target.exists() {
-            eprintln!(
-                "{} File not found: {}",
-                "error:".red().bold(),
-                target.display()
-            );
-            return 1;
-        }
-        let raw = match std::fs::read_to_string(&target) {
-            Ok(s) => s,
-            Err(e) => {
-                eprintln!(
-                    "{} Failed to read {}: {}",
-                    "error:".red().bold(),
-                    target.display(),
-                    e
-                );
-                return 1;
-            }
-        };
-        let ext = target
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or("json");
-        let mut value: Value = if ext == "yaml" || ext == "yml" {
-            match serde_yaml::from_str(&raw) {
-                Ok(v) => v,
-                Err(e) => {
-                    eprintln!("{} Failed to parse YAML: {}", "error:".red().bold(), e);
-                    return 1;
-                }
-            }
-        } else {
-            match serde_json::from_str(&raw) {
-                Ok(v) => v,
-                Err(e) => {
-                    eprintln!("{} Failed to parse JSON: {}", "error:".red().bold(), e);
-                    return 1;
-                }
-            }
-        };
-
-        if value.get("items").is_none() {
-            value["items"] = json!([]);
-        }
-        match value["items"].as_array_mut() {
-            Some(arr) => arr.push(template),
-            None => {
-                eprintln!(
-                    "{} 'items' is not an array in {}",
-                    "error:".red().bold(),
-                    target.display()
-                );
-                return 1;
-            }
-        }
-
-        let result = if ext == "yaml" || ext == "yml" {
-            serde_yaml::to_string(&value)
-                .map_err(|e| e.to_string())
-                .and_then(|s| std::fs::write(&target, s).map_err(|e| e.to_string()))
-        } else {
-            write_json(&target, &value)
-        };
-        if let Err(e) = result {
-            eprintln!(
-                "{} Failed to write {}: {}",
-                "error:".red().bold(),
-                target.display(),
-                e
-            );
-            return 1;
-        }
-        println!(
-            "{} Appended {} to {}",
-            "✓".green().bold(),
-            schema,
-            target.display()
-        );
+    let slug = name
+        .map(slugify)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| format!("new-{}", schema));
+    let filename = if format == "yaml" {
+        format!("{}.yaml", slug)
     } else {
-        let slug = name
-            .map(slugify)
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| format!("new-{}", schema));
-        let filename = if format == "yaml" {
-            format!("{}.yaml", slug)
-        } else {
-            format!("{}.json", slug)
-        };
-        let entity_subdir = pkg_dir.join(sub);
-        let target = entity_subdir.join(&filename);
+        format!("{}.json", slug)
+    };
+    let entity_subdir = pkg_dir.join(sub);
+    let target = entity_subdir.join(&filename);
 
-        if target.exists() {
+    if target.exists() {
+        eprintln!(
+            "{} File already exists: {}\n  Use {} to append to it instead.",
+            "error:".red().bold(),
+            target.display(),
+            format!("--append-to {}", filename).cyan()
+        );
+        return 1;
+    }
+
+    if !entity_subdir.exists() {
+        if let Err(e) = std::fs::create_dir_all(&entity_subdir) {
             eprintln!(
-                "{} File already exists: {}\n  Use {} to append to it instead.",
+                "{} Failed to create directory: {}",
                 "error:".red().bold(),
-                target.display(),
-                format!("--append-to {}", filename).cyan()
-            );
-            return 1;
-        }
-
-        if !entity_subdir.exists() {
-            if let Err(e) = std::fs::create_dir_all(&entity_subdir) {
-                eprintln!(
-                    "{} Failed to create directory: {}",
-                    "error:".red().bold(),
-                    e
-                );
-                return 1;
-            }
-        }
-
-        let container = json!({ "schema": schema, "items": [template] });
-
-        let result = if format == "yaml" {
-            serde_yaml::to_string(&container)
-                .map_err(|e| e.to_string())
-                .and_then(|s| std::fs::write(&target, s).map_err(|e| e.to_string()))
-        } else {
-            write_json(&target, &container)
-        };
-        if let Err(e) = result {
-            eprintln!(
-                "{} Failed to write {}: {}",
-                "error:".red().bold(),
-                target.display(),
                 e
             );
             return 1;
         }
-        println!(
-            "{} Created {} at {}",
-            "✓".green().bold(),
-            schema,
-            target.display()
-        );
     }
+
+    let container = json!({ "schema": schema, "items": [template] });
+
+    let result = if format == "yaml" {
+        serde_yaml::to_string(&container)
+            .map_err(|e| e.to_string())
+            .and_then(|s| std::fs::write(&target, s).map_err(|e| e.to_string()))
+    } else {
+        write_json(&target, &container)
+    };
+    if let Err(e) = result {
+        eprintln!(
+            "{} Failed to write {}: {}",
+            "error:".red().bold(),
+            target.display(),
+            e
+        );
+        return 1;
+    }
+    println!(
+        "{} Created {} at {}",
+        "✓".green().bold(),
+        schema,
+        target.display()
+    );
     0
 }
 
@@ -629,16 +591,13 @@ fn cmd_validate(path: &Path, bases: &[PathBuf]) -> i32 {
     let ofm_core::generator::StackCheck {
         package: pkg,
         errors,
+        mut warnings,
         merged,
     } = stack_check(path, bases);
-
-    // Once the merge ran the references were checked, so "not checked here" would be false. When it
-    // did not (no base, or one that could not be read), they were not.
-    let warnings = if merged {
-        stack_checked_warnings(&pkg)
-    } else {
-        package_warnings(&pkg)
-    };
+    // A merged stack has a separate asset folder for each package.
+    if !merged && path.is_dir() {
+        warnings.extend(ofm_core::generator::orphaned_asset_warnings(&pkg, path));
+    }
     let code = if errors.is_empty() {
         println!(
             "{} Valid — {} teams, {} players, {} competitions, {} countries, {} confederations",
@@ -657,13 +616,17 @@ fn cmd_validate(path: &Path, bases: &[PathBuf]) -> i32 {
         }
         1
     };
+    print_warnings(&warnings);
+    code
+}
+
+fn print_warnings(warnings: &[ofm_core::generator::PackageError]) {
     if !warnings.is_empty() {
         println!("{} {} warning(s):", "!".yellow().bold(), warnings.len());
-        for warning in &warnings {
+        for warning in warnings {
             println!("  {} {}", warning.file.yellow(), issue_text(warning));
         }
     }
-    code
 }
 
 /// A package issue as the CLI prints it: its translation key and, in parentheses, its parameters.
@@ -673,10 +636,25 @@ fn issue_text(issue: &ofm_core::generator::PackageError) -> String {
         .iter()
         .map(|(k, v)| format!("{}={}", k, v))
         .collect();
-    if params.is_empty() {
+    let mut text = if params.is_empty() {
         issue.code.clone()
     } else {
         format!("{} ({})", issue.code, params.join(", "))
+    };
+    text.push_str(issue_hint(&issue.code));
+    text
+}
+
+fn issue_hint(code: &str) -> &'static str {
+    match code {
+        "be.warning.package.fieldOutsideItems" => {
+            " — If the field belongs to an entry, move it into that entry in items."
+        }
+        "be.error.package.outputInsideSource" => {
+            " — An archive inside the package directory would include itself. \
+             Use --output to choose a path outside the package directory, on another drive if needed."
+        }
+        _ => "",
     }
 }
 
@@ -686,8 +664,7 @@ fn issue_text(issue: &ofm_core::generator::PackageError) -> String {
 /// **empty** id has to fall back too, not just an absent manifest: a
 /// present-but-blank `id` produced `format!("{}.ofm", "")` — a file literally
 /// named `.ofm`, hidden by default on Linux and macOS, so `pack` looked like it
-/// had silently produced nothing. Mirrors the frontend's guard in
-/// `src/pages/WorldEditor.tsx` (`${meta.id || "package"}.ofm`).
+/// had silently produced nothing.
 ///
 /// Belt and braces: `validate_manifest` now rejects a blank id, so `cmd_pack`
 /// refuses before reaching here. This stays because a package with *no*
@@ -697,11 +674,39 @@ fn issue_text(issue: &ofm_core::generator::PackageError) -> String {
 /// The same goes for any id the installer would refuse, not only a blank one:
 /// `"."` passed the old check and named the archive `..ofm` (#470).
 fn default_pack_path(meta_id: Option<&str>, dir: &Path) -> PathBuf {
-    let id = meta_id.map(str::trim).filter(|id| is_valid_package_id(id));
-    let name = id
-        .or_else(|| dir.file_name().and_then(|n| n.to_str()))
-        .unwrap_or("package");
-    PathBuf::from(format!("{name}.ofm"))
+    let filename = |source: &Path| {
+        let fallback = source
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("package");
+        ofm_core::generator::scaffold::default_archive_name(meta_id.map(str::trim), fallback)
+    };
+    // Resolve both sides so dot, parent references and symlinks agree with the exporter.
+    match (dir.canonicalize(), Path::new(".").canonicalize()) {
+        (Ok(source), Ok(cwd)) if cwd.starts_with(&source) => {
+            // Prefer the caller's ordinary working path. A junction may put the
+            // corresponding ancestor somewhere else, so verify it before writing.
+            let depth = cwd.components().count() - source.components().count();
+            let ordinary = std::env::current_dir()
+                .ok()
+                .and_then(|path| path.ancestors().nth(depth).map(Path::to_path_buf))
+                .filter(|path| {
+                    !path.is_symlink() && path.canonicalize().is_ok_and(|p| p == source)
+                });
+            ordinary
+                .as_deref()
+                .unwrap_or(&source)
+                .with_file_name(filename(&source))
+        }
+        _ => PathBuf::from(filename(dir)),
+    }
+}
+
+fn windows_archive_path(path: &str) -> String {
+    if let Some(share) = path.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{share}");
+    }
+    path.strip_prefix(r"\\?\").unwrap_or(path).to_owned()
 }
 
 fn cmd_pack(dir: &Path, output: Option<&Path>) -> i32 {
@@ -740,24 +745,39 @@ fn cmd_pack(dir: &Path, output: Option<&Path>) -> i32 {
         return 1;
     }
 
+    // Warnings do not stop the pack, but the author hears them here, where shipping is decided:
+    // chiefly files under `assets/` that nothing references and pack would ship anyway (#1281).
+    let mut warnings = ofm_core::generator::package_warnings(&pkg);
+    warnings.extend(ofm_core::generator::orphaned_asset_warnings(&pkg, dir));
+    print_warnings(&warnings);
+
     let out_path = output
         .map(PathBuf::from)
         .unwrap_or_else(|| default_pack_path(pkg.meta.as_ref().map(|m| m.id.as_str()), dir));
 
-    println!("Packing → {}...", out_path.display());
+    let mut display = out_path.display().to_string();
+    if cfg!(windows) {
+        display = windows_archive_path(&display);
+    }
+    println!("Packing → {display}...");
     match export_directory_to_ofm(dir, &out_path) {
         Ok(()) => {
             let size = std::fs::metadata(&out_path).map(|m| m.len()).unwrap_or(0);
             println!(
                 "{} Packed {} ({} KB)",
                 "✓".green().bold(),
-                out_path.display(),
+                display,
                 size / 1024
             );
             0
         }
         Err(e) => {
-            eprintln!("{} Pack failed: {}", "error:".red().bold(), e);
+            eprintln!(
+                "{} Pack failed: {}{}",
+                "error:".red().bold(),
+                e,
+                issue_hint(&e)
+            );
             1
         }
     }
@@ -830,6 +850,7 @@ fn cmd_info(file: &Path) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ofm_core::generator::package_warnings;
     use ofm_core::generator::schema_field_paths;
     use std::collections::BTreeSet;
 
@@ -848,7 +869,7 @@ mod tests {
             r#"{"schema":"world"}"#,
         )
         .expect("manifest written");
-        let out = dir.join("out.ofm");
+        let out = dir.with_extension("ofm");
 
         let code = cmd_pack(&dir, Some(&out));
 
@@ -873,13 +894,47 @@ mod tests {
             r##"{"schema":"team","items":[{"id":"a","name":"A","city":"C","country":"ENG","colors":{"primary":"#000000","secondary":"#ffffff"}}]}"##,
         )
         .expect("teams written");
-        let out = dir.join("named.ofm");
+        let out = dir.with_extension("ofm");
 
         let code = cmd_pack(&dir, Some(&out));
 
         assert_eq!(code, 0, "a manifest-less package still packs");
         assert!(out.exists(), "the archive should exist");
+        std::fs::remove_file(out).unwrap();
 
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Given a package with a file under `assets/` that nothing references
+    /// When it is validated and packed
+    /// Then both succeed and the archive still ships the file: unused assets are a warning,
+    ///      never a refusal (#1281)
+    #[test]
+    fn pack_succeeds_and_ships_an_asset_nothing_uses() {
+        let dir = scratch_dir("pack-unused-asset");
+        std::fs::create_dir_all(dir.join("assets/images")).expect("temp dir");
+        std::fs::write(
+            dir.join("teams.json"),
+            r##"{"schema":"team","items":[{"id":"a","name":"A","city":"C","country":"ENG","colors":{"primary":"#000000","secondary":"#ffffff"}}]}"##,
+        )
+        .expect("teams written");
+        std::fs::write(dir.join("assets/images/fc-a.png"), b"unused logo").expect("asset written");
+        let out = dir.with_extension("ofm");
+
+        assert_eq!(
+            cmd_validate(&dir, &[]),
+            0,
+            "validate passes with the warning"
+        );
+        assert_eq!(cmd_pack(&dir, Some(&out)), 0, "pack still succeeds");
+        let archive = std::fs::read(&out).expect("archive written");
+        let text = String::from_utf8_lossy(&archive);
+        assert!(
+            text.contains("assets/images/fc-a.png"),
+            "the archive ships the unused asset it warned about"
+        );
+
+        std::fs::remove_file(out).unwrap();
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -924,7 +979,7 @@ mod tests {
             ),
         ] {
             let dir = group_cup_package(&format!("invalid-group-{entrants}"), entrants, format);
-            let out = dir.join("invalid.ofm");
+            let out = dir.with_extension("ofm");
             let code = cmd_pack(&dir, Some(&out));
             let (_, errors) = load_world_package(&dir);
             assert_eq!(code, 1, "pack must reject an impossible resolved field");
@@ -1114,7 +1169,7 @@ mod tests {
                 "kind":"GroupAndKnockout", "groupSize":3, "qualifiersPerGroup":2, "bestThirdQualifiers":1
             }),
         );
-        let out = dir.join("balanced.ofm");
+        let out = dir.with_extension("ofm");
         assert_eq!(cmd_pack(&dir, Some(&out)), 0);
         assert!(out.exists());
         let (package, errors) = load_world_package_from_ofm(&out);
@@ -1123,6 +1178,7 @@ mod tests {
             "the packed archive must validate: {errors:?}"
         );
         assert_eq!(package.teams.len(), 7);
+        std::fs::remove_file(out).unwrap();
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -1136,10 +1192,38 @@ mod tests {
                 "kind":"GroupAndKnockout", "groupSize":2
             }),
         );
-        let out = dir.join("skipped.ofm");
+        let out = dir.with_extension("ofm");
         assert_eq!(cmd_pack(&dir, Some(&out)), 0);
         assert!(out.exists());
+        std::fs::remove_file(out).unwrap();
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Given a verbatim drive path, when displayed, then the author sees a normal drive letter.
+    #[test]
+    fn archive_output_uses_an_ordinary_windows_drive_path() {
+        assert_eq!(
+            windows_archive_path(r"\\?\C:\packs\cup.ofm"),
+            r"C:\packs\cup.ofm"
+        );
+    }
+
+    /// Given a verbatim share path, when displayed, then the network prefix is preserved.
+    #[test]
+    fn archive_output_preserves_unc_shares() {
+        assert_eq!(
+            windows_archive_path(r"\\?\UNC\host\packs\cup.ofm"),
+            r"\\host\packs\cup.ofm"
+        );
+    }
+
+    /// Given a package at a drive root, when the implicit output is inside it,
+    /// then the hint offers another drive instead of repeating the same command.
+    #[test]
+    fn the_output_hint_works_even_without_an_explicit_output() {
+        let hint = issue_hint("be.error.package.outputInsideSource");
+        assert!(hint.contains("another drive"));
+        assert!(!hint.contains("Omit --output"));
     }
 
     #[test]
@@ -1200,10 +1284,112 @@ mod tests {
     ];
 
     /// A package directory under the OS temp dir, named after the calling test.
-    fn scratch_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ofm-cli-{name}"));
+    pub(super) fn scratch_dir(name: &str) -> PathBuf {
+        // Per-process and per-call: two test binaries running this suite at once must not
+        // delete each other's fixtures.
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let dir =
+            std::env::temp_dir().join(format!("ofm-cli-{name}-{}-{nanos}", std::process::id()));
         std::fs::remove_dir_all(&dir).ok();
         dir
+    }
+
+    /// Given a fixed year, when new writes a project, then its manifest
+    /// matches the shared defaults and the author's overrides.
+    #[test]
+    fn new_writes_the_shared_package_defaults() {
+        let dir = scratch_dir("new-defaults");
+        let expected = new_package_meta("League", "Sam", "1.2.3", "patch", 2037);
+        assert_eq!(
+            cmd_new("League", Some(&dir), "Sam", "1.2.3", "patch", None, 2037),
+            0
+        );
+        let saved = load_world_package(&dir).0.meta.unwrap();
+        std::fs::remove_dir_all(dir).unwrap();
+        assert_eq!(saved, expected);
+    }
+
+    /// Given a creation year, when reading new's help and the annotated
+    /// manifest, then both describe the defaults used for that year.
+    #[test]
+    fn new_help_and_world_reference_match_the_scaffold() {
+        use clap::CommandFactory;
+        let meta = new_package_meta("League", "", "1.0.0", "database", 2039);
+        let text = entity_schema_text(&EntityKind::World, 2039);
+        let example: Value = serde_json::from_str(&template_without_comments(&text)).unwrap();
+        assert_eq!(example["license"], meta.license);
+        assert_eq!(example["gameMinVersion"], meta.game_min_version);
+        assert_eq!(example["formatVersion"], meta.format_version);
+        assert_eq!(example["baseYear"], 2039);
+        let mut command = Cli::command();
+        let help = command
+            .find_subcommand_mut("new")
+            .unwrap()
+            .render_help()
+            .to_string();
+        assert!(help.contains(&meta.license));
+        assert!(help.contains(&meta.game_min_version));
+        assert!(help
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .contains("current year"));
+    }
+
+    /// Given a name with no slug, when new receives an explicit id, then it
+    /// checks that id and keeps the original display name in the manifest.
+    #[test]
+    fn new_accepts_a_valid_id_for_a_non_latin_name() {
+        let dir = scratch_dir("new-explicit-id");
+        let create =
+            |id: &str| cmd_new("東京", Some(&dir), "", "1.0.0", "database", Some(id), 2037);
+        assert_eq!(create("CON"), 1);
+        assert!(!dir.exists());
+        let parsed = Cli::try_parse_from(["ofm-cli", "new", "東京", "--id", " tokyo "]).unwrap();
+        let Commands::New { id: Some(id), .. } = parsed.command else {
+            panic!("new must accept --id");
+        };
+        assert_eq!(create(&id), 0);
+        let meta = load_world_package(&dir).0.meta.unwrap();
+        assert_eq!(meta.id, "tokyo");
+        assert_eq!(meta.name, "東京");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Given a valid explicit id, when the display name is blank, then
+    /// new refuses to write a manifest that would fail validation.
+    #[test]
+    fn an_explicit_id_still_requires_a_display_name() {
+        let dir = scratch_dir("blank-display-name");
+        assert_eq!(
+            cmd_new(
+                "  ",
+                Some(&dir),
+                "",
+                "1.0.0",
+                "database",
+                Some("league"),
+                2037
+            ),
+            1
+        );
+        assert!(!dir.exists());
+    }
+
+    /// Given a reserved, empty or overlong id, when new runs, then no project is written.
+    #[test]
+    fn new_refuses_an_uninstallable_package_id() {
+        let dir = scratch_dir("invalid-new-id");
+        for name in ["assets", "CON", "東京", &"x".repeat(252)] {
+            assert_eq!(
+                cmd_new(name, Some(&dir), "", "1.0.0", "database", None, 2037),
+                1
+            );
+            assert!(!dir.exists());
+        }
     }
 
     #[test]
@@ -1216,7 +1402,15 @@ mod tests {
         // to nothing, and a `club-id` naming a team that cannot exist yet.
         let dir = scratch_dir("scaffold-validates");
         assert_eq!(
-            cmd_new("demo", Some(&dir), "Author", "1.0.0", "database"),
+            cmd_new(
+                "demo",
+                Some(&dir),
+                "Author",
+                "1.0.0",
+                "database",
+                None,
+                2037
+            ),
             0
         );
 
@@ -1346,11 +1540,27 @@ mod tests {
         );
     }
 
+    /// Given a modder setting the order of domestic divisions
+    /// When they read the priority field in the competition schema
+    /// Then the help puts the division with the lower number first
+    #[test]
+    fn the_competition_schema_says_a_lower_number_means_a_higher_division() {
+        let schema = entity_schema_text(&EntityKind::Competition, 2037);
+        let priority = schema
+            .lines()
+            .find(|line| line.trim_start().starts_with(r#""priority":"#))
+            .expect("the competition schema must document priority");
+        assert!(
+            priority.contains("a lower number means a higher division"),
+            "{priority}"
+        );
+    }
+
     #[test]
     fn every_entity_has_a_nonempty_annotated_schema() {
         for entity in ALL_ENTITIES {
             assert!(
-                !entity_schema_text(entity).trim().is_empty(),
+                !entity_schema_text(entity, 2037).trim().is_empty(),
                 "{:?} is missing an annotated schema",
                 entity
             );
@@ -1486,6 +1696,111 @@ mod tests {
         section[..end].to_string()
     }
 
+    fn documented_version_default(kind: CoreEntityKind, field: &str) -> u32 {
+        let section = reference_section(kind);
+        let prefix = format!("| `{field}` |");
+        let row = section
+            .lines()
+            .find(|line| line.starts_with(&prefix))
+            .unwrap();
+        let default = row.split('|').nth(4).unwrap();
+        let version = code_spans(default).next().unwrap();
+        version.parse().unwrap()
+    }
+
+    /// Given a manifest without formatVersion, when it loads, then the world table gives its default.
+    #[test]
+    fn the_world_table_gives_the_default_package_format() {
+        let world: ofm_core::generator::WorldMetaDef = serde_json::from_str("{}").unwrap();
+        assert_eq!(
+            documented_version_default(CoreEntityKind::World, "formatVersion"),
+            world.format_version
+        );
+    }
+
+    /// Given name pools without a version, when they load, then the names table gives their default.
+    #[test]
+    fn the_names_table_gives_the_default_pool_version() {
+        let names: ofm_core::generator::NamesDefinition =
+            serde_json::from_value(json!({"pools": {}})).unwrap();
+        assert_eq!(
+            documented_version_default(CoreEntityKind::Names, "version"),
+            names.version
+        );
+    }
+
+    /// Each text field that takes a fixed list of values, with the list the game reads it by.
+    fn listed_fields() -> [(EntityKind, &'static str, Vec<&'static str>); 4] {
+        [
+            (EntityKind::World, "packageType", PACKAGE_TYPES.to_vec()),
+            (EntityKind::Team, "playStyle", play_style_names()),
+            (EntityKind::Team, "kitPattern", kit_pattern_names()),
+            (EntityKind::Player, "footedness", footedness_names()),
+        ]
+    }
+
+    /// Given each text field that takes a fixed list of values
+    /// When `ofm-cli schema <entity>` prints the field
+    /// Then its comment offers exactly the values the game accepts.
+    #[test]
+    fn the_annotated_schema_offers_exactly_the_values_the_game_accepts() {
+        for (entity, field, accepted) in listed_fields() {
+            let text = entity_schema_text(&entity, 2037);
+            let key = format!("\"{field}\":");
+            let line = text
+                .lines()
+                .find(|line| line.trim_start().starts_with(&key))
+                .unwrap();
+            let (_, comment) = line.split_once("// optional: ").unwrap();
+            let offered: Vec<&str> = comment
+                .split(" (")
+                .next()
+                .unwrap_or_default()
+                .split(" | ")
+                .map(|value| value.trim_matches('"'))
+                .collect();
+
+            assert_eq!(offered, accepted, "{field}");
+        }
+    }
+
+    /// Given each text field that takes a fixed list of values
+    /// When an author looks it up in its table of SCHEMA_REFERENCE.md
+    /// Then the sentence "One of: ..." lists exactly the values the game accepts.
+    #[test]
+    fn the_schema_reference_lists_exactly_the_values_the_game_accepts() {
+        for (entity, field, accepted) in listed_fields() {
+            let section = reference_section(CoreEntityKind::from(&entity));
+            let prefix = format!("| `{field}` |");
+            let row = section
+                .lines()
+                .find(|line| line.starts_with(&prefix))
+                .unwrap();
+            let (_, after) = row
+                .split_once("One of: ")
+                .unwrap_or_else(|| panic!("{field} has no list of values"));
+            let sentence = after.split('.').next().unwrap_or_default();
+            let documented: Vec<&str> = code_spans(sentence)
+                .map(|value| value.trim_matches('"'))
+                .collect();
+
+            assert_eq!(documented, accepted, "{field}");
+        }
+    }
+
+    /// Given the world example, when an author copies it, then it uses the current package format.
+    #[test]
+    fn the_world_example_uses_the_current_package_format() {
+        let section = reference_section(CoreEntityKind::World);
+        let (_, block) = section.split_once("```json").unwrap();
+        let (example, _) = block.split_once("```").unwrap();
+        let world: ofm_core::generator::WorldMetaDef = serde_json::from_str(example).unwrap();
+        assert_eq!(
+            world.format_version,
+            ofm_core::generator::package::SUPPORTED_PACKAGE_FORMAT_VERSION
+        );
+    }
+
     /// Given every field a package file may carry, nested ones included
     /// When `ofm-cli schema <entity>` prints its annotated block
     /// Then the block names each: it is written by hand because it says what a definition cannot
@@ -1497,7 +1812,7 @@ mod tests {
             .flat_map(|entity| {
                 undocumented(
                     CoreEntityKind::from(entity),
-                    &fields_in_annotated_schema(entity_schema_text(entity)),
+                    &fields_in_annotated_schema(&entity_schema_text(entity, 2037)),
                 )
             })
             .collect();
@@ -1543,7 +1858,7 @@ mod tests {
                 "competition: berths.rule.kind",
             ),
         ] {
-            let text = entity_schema_text(&entity);
+            let text = entity_schema_text(&entity, 2037);
             assert_eq!(text.matches(shown).count(), 1, "{shown}");
 
             let fields = fields_in_annotated_schema(&text.replace(shown, ""));
@@ -1613,7 +1928,15 @@ mod tests {
     fn validate_warns_about_a_country_with_no_region_and_still_succeeds() {
         let dir = scratch_dir("validate-warns");
         assert_eq!(
-            cmd_new("demo", Some(&dir), "Author", "1.0.0", "database"),
+            cmd_new(
+                "demo",
+                Some(&dir),
+                "Author",
+                "1.0.0",
+                "database",
+                None,
+                2037
+            ),
             0
         );
         std::fs::create_dir_all(dir.join("countries")).unwrap();
@@ -1646,7 +1969,15 @@ mod tests {
     fn validate_is_silent_for_a_package_with_known_countries() {
         let dir = scratch_dir("validate-silent");
         assert_eq!(
-            cmd_new("demo", Some(&dir), "Author", "1.0.0", "database"),
+            cmd_new(
+                "demo",
+                Some(&dir),
+                "Author",
+                "1.0.0",
+                "database",
+                None,
+                2037
+            ),
             0
         );
         std::fs::create_dir_all(dir.join("countries")).unwrap();
@@ -1702,7 +2033,7 @@ mod tests {
         // An exhaustive `match`: a new `EntityKind` does not compile until it says how its
         // reference is checked, and `value_variants` visits every one.
         fn parses(entity: &EntityKind) -> Result<(), String> {
-            let json = template_without_comments(entity_schema_text(entity));
+            let json = template_without_comments(&entity_schema_text(entity, 2037));
             match entity {
                 EntityKind::World => serde_json::from_str::<WorldMetaDef>(&json).map(|_| ()),
                 EntityKind::Team => serde_json::from_str::<TeamDef>(&json).map(|_| ()),
@@ -1751,7 +2082,7 @@ mod tests {
             serde_json::from_str(&comment[open..=close]).expect("the example is JSON");
 
         let mut manifest: serde_json::Value = serde_json::from_str(&template_without_comments(
-            entity_schema_text(&EntityKind::World),
+            &entity_schema_text(&EntityKind::World, 2037),
         ))
         .unwrap();
         manifest["fallbackLeague"] = example;
@@ -1784,7 +2115,7 @@ mod tests {
         assert!(!example.is_empty(), "the reference shows a berth example");
 
         let mut competition: serde_json::Value = serde_json::from_str(&template_without_comments(
-            entity_schema_text(&EntityKind::Competition),
+            &entity_schema_text(&EntityKind::Competition, 2037),
         ))
         .unwrap();
         competition["berths"] = serde_json::Value::Array(example);
@@ -1806,7 +2137,7 @@ mod tests {
         use ofm_core::generator::CompetitionDefinition;
         let reference = include_str!("../../../../docs/modding/SCHEMA_REFERENCE.md");
         let template: serde_json::Value = serde_json::from_str(&template_without_comments(
-            entity_schema_text(&EntityKind::Competition),
+            &entity_schema_text(&EntityKind::Competition, 2037),
         ))
         .unwrap();
 

@@ -38,6 +38,7 @@ interface DashboardOverlaysProps {
   isDigestAborting?: boolean;
   onDigestContinueAfterBlocker?: () => void;
   onDigestResume?: () => void;
+  onDigestSkipOn?: () => void;
   onDismissDigest?: () => void;
   onDigestStop?: () => void;
 }
@@ -69,6 +70,7 @@ export default function DashboardOverlays({
   isDigestAborting,
   onDigestContinueAfterBlocker,
   onDigestResume,
+  onDigestSkipOn,
   onDismissDigest,
   onDigestStop,
 }: DashboardOverlaysProps) {
@@ -89,6 +91,7 @@ export default function DashboardOverlays({
           onNavigate={handleNavigate}
           onContinueAfterBlocker={onDigestContinueAfterBlocker}
           onResume={onDigestResume}
+          onSkipOn={onDigestSkipOn}
         />
       ) : null}
 

@@ -249,6 +249,47 @@
       }
     },
     {
+      "name": "the day v0.2.0's season schedule letter saved in English words is read as a date",
+      "kind": "message",
+      "input": {
+        "id": "season_1",
+        "subject_key": "be.msg.schedule.subject",
+        "body_key": "be.msg.schedule.body1",
+        "sender_key": "be.sender.leagueOffice",
+        "sender_role_key": "be.role.competitionSecretary",
+        "i18n_params": {
+          "league": "Premier Division",
+          "start": "July 31, 2026"
+        },
+        "actions": [
+          {
+            "id": "view_schedule",
+            "label": "",
+            "label_key": "be.msg.schedule.actionView",
+            "action_type": {
+              "NavigateTo": {
+                "route": "/dashboard?tab=Schedule"
+              }
+            },
+            "resolved": false
+          }
+        ]
+      },
+      "expected": {
+        "subject": "Season Schedule Released",
+        "body": "Fixture list confirmed! The Premier Division season begins on 31 July 2026.\n\nStudy the opening fixtures carefully — a strong start can set the tone for the whole campaign. Make sure your key players are match-fit.",
+        "sender": "League Office",
+        "sender_role": "Competition Secretary",
+        "actions": [
+          {
+            "id": "view_schedule",
+            "label": "View Fixtures",
+            "options": []
+          }
+        ]
+      }
+    },
+    {
       "name": "a param that is itself a key is resolved to its text",
       "kind": "message",
       "input": {
@@ -265,7 +306,30 @@
       },
       "expected": {
         "subject": "Dressing Room Report — Mood: Excellent",
-        "body": "Here is your weekly dressing room report:\n\n• Overall mood: Excellent (avg morale: 71)\n• Players in high spirits (80+): {{highCount}}\n• Players with low morale (<40): {{lowCount}}\n• Total squad: {{total}}",
+        "body": "Here is your weekly dressing room report:\n\n• Overall mood: Excellent (avg morale: 71)\n• Players in high spirits: {{highCount}}\n• Players with low morale: {{lowCount}}\n• Total squad: {{total}}",
+        "sender": "",
+        "sender_role": "",
+        "actions": []
+      }
+    },
+    {
+      "name": "a new weekly report reads its stored morale level",
+      "kind": "message",
+      "input": {
+        "id": "mood_report_2",
+        "subject_key": "be.msg.moodReport.subject",
+        "body_key": "be.msg.moodReport.body",
+        "i18n_params": {
+          "mood": "tactics.moraleLevels.good",
+          "avgMorale": "71",
+          "highCount": "1",
+          "lowCount": "3",
+          "total": "12"
+        }
+      },
+      "expected": {
+        "subject": "Dressing Room Report — Mood: Good",
+        "body": "Here is your weekly dressing room report:\n\n• Overall mood: Good (avg morale: 71)\n• Players in high spirits: 1\n• Players with low morale: 3\n• Total squad: 12",
         "sender": "",
         "sender_role": "",
         "actions": []

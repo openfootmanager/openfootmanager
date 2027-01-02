@@ -18,7 +18,8 @@ interface TournamentsOverviewProps {
   knockoutRounds: KnockoutRound[];
   isKnockout: boolean;
   isPreseason: boolean;
-  topScorers: TopScorerEntry[];
+  /** Null until the backend says who they are: an empty list says nobody has scored. */
+  topScorers: TopScorerEntry[] | null;
   teams: TournamentsTeamLookup;
   onSelectPlayer?: (id: string) => void;
 }
@@ -59,7 +60,7 @@ export default function TournamentsOverview({
           data-testid={`tournaments-round-summary-${round.id}`}
         >
           <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">
-            {localizedRoundName(t, round.name)}
+            {localizedRoundName(t, round)}
           </span>
           <Badge variant={round.completed ? "accent" : "neutral"} size="sm">
             {round.completed ? t("tournaments.roundComplete") : t("tournaments.roundInProgress")}
@@ -100,11 +101,13 @@ export default function TournamentsOverview({
         <CardBody className="p-0">{summary}</CardBody>
       </Card>
 
-      <TournamentsTopScorers
-        topScorers={topScorers}
-        onSelectTeam={teams.onSelectTeam}
-        onSelectPlayer={onSelectPlayer}
-      />
+      {topScorers && (
+        <TournamentsTopScorers
+          topScorers={topScorers}
+          onSelectTeam={teams.onSelectTeam}
+          onSelectPlayer={onSelectPlayer}
+        />
+      )}
     </div>
   );
 }

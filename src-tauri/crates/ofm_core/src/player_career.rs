@@ -7,7 +7,7 @@
 //! - **The statistics season is the world's.** Every player's stats are recorded and reset at one
 //!   rollover, the rollover division's, so that division's calendar is everyone's statistics season
 //!   (`statistics_season`). The season in progress began on the day the stats were last reset
-//!   (`Game::last_season_rollover_on`), which is not always the calendar's start; an earlier season
+//!   (`end_of_season::last_rollover_on`), which is not always the calendar's start; an earlier season
 //!   began on the day its rows recorded, and on the calendar's start month and day for rows from
 //!   before that was kept.
 //! - **A career row is one club stint**, and a stint with no appearance has no row, so the nth row of
@@ -17,10 +17,12 @@
 //! - **The season in progress is split by club** (`SeasonStints`), so a player who changed club this
 //!   season has a row for each club, not one total on whichever holds him.
 
+mod earlier_seasons;
+
 use std::collections::HashMap;
 
-use chrono::{Datelike, NaiveDate};
 use domain::career_stints::SeasonStints;
+use domain::date::Day;
 use domain::player::{
     ActiveLoan, CareerEntry, Player, PlayerMovementEntry, PlayerMovementKind, PlayerSeasonStats,
 };
@@ -94,6 +96,9 @@ pub struct PlayerCareer {
     /// Newest first by the last season at the club, the latest stint first among clubs that tie.
     pub by_club: Vec<CareerClubTotals>,
     pub totals: CareerTotals,
+    /// Whether he was playing before the first season the world has on record. His rows then start in
+    /// the middle of his career, and the screen says so.
+    pub earlier_seasons_unrecorded: bool,
 }
 
 /// The world's statistics season, which rolls over with the user's division: the calendar every
@@ -104,31 +109,34 @@ struct StatisticsSeason {
     current: u32,
     /// The day its stats were reset, when the game knows it: the real boundary, which can differ
     /// from the calendar's start (a rollover is on the day the season ended).
-    current_began_on: Option<NaiveDate>,
+    current_began_on: Option<Day>,
     start_month: u8,
     start_day: u8,
 }
 
 impl StatisticsSeason {
     /// The calendar's start of `season`: the generator's own season-start rule
-    /// (`generator::competition_def::date_utc`), which takes a day the month lacks (31 February)
+    /// (`generator::competition_def::clamped_season_day`), which takes a day the month lacks (31 February)
     /// as the month's last and clamps an out-of-range month or day.
-    fn calendar_start(&self, season: u32) -> NaiveDate {
+    fn calendar_start(&self, season: u32) -> Day {
         let year = i32::try_from(season)
             .unwrap_or(i32::MAX)
-            .min(NaiveDate::MAX.year());
-        crate::generator::competition_def::date_utc(year, self.start_month, self.start_day)
-            .date_naive()
+            .min(Day::MAX.year());
+        crate::generator::competition_def::clamped_season_day(
+            year,
+            self.start_month,
+            self.start_day,
+        )
     }
 
     /// The first day `season`'s stats counted: the real reset day for the season in progress,
     /// the calendar's start for any other. The game keeps only the latest reset day
-    /// (`last_season_rollover_on`, overwritten at every rollover): a past season's own day is on
+    /// (`end_of_season::last_rollover_on`, overwritten at every rollover): a past season's own day is on
     /// its career rows (`CareerEntry::season_began_on`, which `place_rows` reads first), and only a
     /// row from before it was kept falls back here, to the calendar's start. That can sort a stint
     /// that began between the real reset and the calendar's start after a move that preceded it
     /// (order only; the figures are right), and cannot be recovered for such a row.
-    fn began_on(&self, season: u32) -> NaiveDate {
+    fn began_on(&self, season: u32) -> Day {
         match self.current_began_on {
             Some(day) if season == self.current => day,
             Some(_) | None => self.calendar_start(season),
@@ -137,7 +145,7 @@ impl StatisticsSeason {
 
     /// The days `season`'s stats cover: from the day they began up to, not including, the day the
     /// next season's began. The season in progress has no end.
-    fn window(&self, season: u32) -> (NaiveDate, Option<NaiveDate>) {
+    fn window(&self, season: u32) -> (Day, Option<Day>) {
         let end = (season < self.current).then(|| self.began_on(season + 1));
         (self.began_on(season), end)
     }
@@ -150,8 +158,8 @@ struct StintRow {
     in_progress: bool,
 }
 
-fn parse_day(text: &str) -> Option<NaiveDate> {
-    NaiveDate::parse_from_str(text.get(..10)?, "%Y-%m-%d").ok()
+fn parse_day(text: &str) -> Option<Day> {
+    Day::parse_lenient(text.get(..10)?)
 }
 
 /// The names a stint at no club has been stored under: nothing (newer saves), or the English
@@ -173,23 +181,23 @@ fn stored_club_name(entry: &CareerEntry) -> String {
 /// A spell at one club, from the day he arrived to the day he left (`None` while he is there).
 struct Visit {
     club_id: String,
-    from: NaiveDate,
-    until: Option<NaiveDate>,
+    from: Day,
+    until: Option<Day>,
     on_loan: bool,
 }
 
 impl Visit {
     /// Whether `day` is in the visit: from the day he arrived up to, not including, the day he left.
-    fn contains(&self, day: NaiveDate) -> bool {
+    fn contains(&self, day: Day) -> bool {
         self.from <= day && self.until.is_none_or(|until| day < until)
     }
 
-    fn overlaps(&self, start: NaiveDate, end: Option<NaiveDate>) -> bool {
+    fn overlaps(&self, start: Day, end: Option<Day>) -> bool {
         end.is_none_or(|end| self.from < end) && self.until.is_none_or(|until| until > start)
     }
 }
 
-fn close_open(visits: &mut [Visit], club: Option<&str>, day: NaiveDate) {
+fn close_open(visits: &mut [Visit], club: Option<&str>, day: Day) {
     let Some(club) = club else { return };
     if let Some(open) = visits
         .iter_mut()
@@ -200,7 +208,7 @@ fn close_open(visits: &mut [Visit], club: Option<&str>, day: NaiveDate) {
     }
 }
 
-fn open_visit(visits: &mut Vec<Visit>, club: Option<&str>, day: NaiveDate, on_loan: bool) {
+fn open_visit(visits: &mut Vec<Visit>, club: Option<&str>, day: Day, on_loan: bool) {
     if let Some(club) = club {
         visits.push(Visit {
             club_id: club.to_string(),
@@ -212,7 +220,7 @@ fn open_visit(visits: &mut Vec<Visit>, club: Option<&str>, day: NaiveDate, on_lo
 }
 
 /// The opening contract starts his first spell at its club, unless he is already there.
-fn open_first_visit(visits: &mut Vec<Visit>, club: Option<&str>, day: NaiveDate) {
+fn open_first_visit(visits: &mut Vec<Visit>, club: Option<&str>, day: Day) {
     let already_there = club.is_some_and(|club| {
         visits
             .iter()
@@ -239,7 +247,7 @@ fn visits_from(movements: &[PlayerMovementEntry], active_loan: Option<&ActiveLoa
             // A migrated save's opening contract has no date, but his first spell at that club is
             // real and began before anything the ledger dates: seed it from the beginning of time.
             if entry.kind == PlayerMovementKind::InitialContract {
-                open_first_visit(&mut visits, to, NaiveDate::MIN);
+                open_first_visit(&mut visits, to, Day::MIN);
             }
             continue;
         };
@@ -276,7 +284,7 @@ fn visits_from(movements: &[PlayerMovementEntry], active_loan: Option<&ActiveLoa
 
 /// Where a season row falls in time, and whether it was a loan.
 struct Placing {
-    when: NaiveDate,
+    when: Day,
     on_loan: bool,
 }
 
@@ -324,7 +332,7 @@ fn visit_named_by_days(row: &StintRow, visits: &[&Visit]) -> Option<usize> {
 ///
 /// A season began on the day its rows recorded when they did, else on the calendar's start.
 fn place_rows(rows: &[StintRow], visits: &[Visit], seasons: &StatisticsSeason) -> Vec<Placing> {
-    let recorded: HashMap<u32, NaiveDate> = rows
+    let recorded: HashMap<u32, Day> = rows
         .iter()
         .filter_map(|row| {
             let day = parse_day(row.entry.season_began_on.as_deref()?)?;
@@ -380,7 +388,7 @@ fn move_line(
     entry: &PlayerMovementEntry,
     position: usize,
     club_name: &dyn Fn(&str) -> Option<String>,
-) -> Option<(NaiveDate, CareerMoveLine)> {
+) -> Option<(Day, CareerMoveLine)> {
     let is_a_line = matches!(
         entry.kind,
         PlayerMovementKind::InitialContract
@@ -404,7 +412,7 @@ fn move_line(
         day,
         CareerMoveLine {
             key: format!("{}-{}", entry.date, position),
-            date: day.format("%Y-%m-%d").to_string(),
+            date: day.to_iso(),
             movement: entry.kind.clone(),
             from_club_name: name_of(
                 entry.from_team_name.as_deref(),
@@ -470,10 +478,11 @@ fn build_career(
     seasons: &StatisticsSeason,
     club_name: &dyn Fn(&str) -> Option<String>,
     active_loan: Option<&ActiveLoan>,
+    earlier_seasons_unrecorded: bool,
 ) -> PlayerCareer {
     let visits = visits_from(movements, active_loan);
     let placings = place_rows(rows, &visits, seasons);
-    let mut chronology: Vec<(NaiveDate, u8, usize, CareerLine)> = Vec::new();
+    let mut chronology: Vec<(Day, u8, usize, CareerLine)> = Vec::new();
     for (position, (row, placing)) in rows.iter().zip(placings).enumerate() {
         let entry = &row.entry;
         chronology.push((
@@ -521,6 +530,7 @@ fn build_career(
         by_season,
         by_club,
         totals,
+        earlier_seasons_unrecorded,
     }
 }
 
@@ -563,7 +573,7 @@ fn in_progress_rows(
 /// The world's statistics season: the rollover division's calendar, and the day the stats were
 /// last reset. Without a division (a world with no league) the calendar is the default's.
 fn statistics_season(game: &Game) -> StatisticsSeason {
-    let began = game.last_season_rollover_on.as_deref().and_then(parse_day);
+    let began = crate::end_of_season::last_rollover_on(game).and_then(parse_day);
     match crate::end_of_season::rollover_division(game) {
         Some(league) => StatisticsSeason {
             current: league.season,
@@ -572,7 +582,7 @@ fn statistics_season(game: &Game) -> StatisticsSeason {
             start_day: league.season_start_day,
         },
         None => StatisticsSeason {
-            current: u32::try_from(game.clock.current_date.year()).unwrap_or_default(),
+            current: u32::try_from(game.clock.today().year()).unwrap_or_default(),
             current_began_on: began,
             start_month: 8,
             start_day: 1,
@@ -616,13 +626,13 @@ pub fn player_career(game: &Game, player: &Player) -> PlayerCareer {
         &seasons,
         &name_of,
         player.active_loan.as_ref(),
+        earlier_seasons::are_unrecorded(game, player),
     )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
     use domain::career_stints::{ClosedStint, StintTally};
     use domain::league::League;
     use domain::manager::Manager;
@@ -631,8 +641,23 @@ mod tests {
     use crate::clock::GameClock;
     use crate::test_support::uniform_attributes;
 
-    fn day(text: &str) -> NaiveDate {
-        NaiveDate::parse_from_str(text, "%Y-%m-%d").unwrap()
+    fn day(text: &str) -> Day {
+        Day::parse_lenient(text).unwrap()
+    }
+
+    /// Given a timestamp on a move, when placing it, then its written day wins over UTC.
+    #[test]
+    fn a_move_keeps_the_day_before_the_time_and_offset() {
+        assert_eq!(
+            parse_day("2024-02-29T23:30:00-02:00"),
+            Some(day("2024-02-29"))
+        );
+    }
+
+    /// Given a short date, when placing a move, then no ten-byte prefix means no day.
+    #[test]
+    fn a_short_move_date_cannot_place_a_move() {
+        assert_eq!(parse_day("2026-7-1"), None);
     }
 
     /// 2026 is the season in progress; the calendar starts on 1 of `month`.
@@ -699,7 +724,7 @@ mod tests {
         movements: &[PlayerMovementEntry],
         seasons: &StatisticsSeason,
     ) -> PlayerCareer {
-        build_career(rows, movements, seasons, &|_| None, None)
+        build_career(rows, movements, seasons, &|_| None, None, false)
     }
 
     /// The list read compactly: a season row as "2025 north 33" (" now" when in progress), a move
@@ -1488,7 +1513,8 @@ mod tests {
             PlayerCareer {
                 by_season: vec![],
                 by_club: vec![],
-                totals: CareerTotals::default()
+                totals: CareerTotals::default(),
+                earlier_seasons_unrecorded: false,
             }
         );
     }
@@ -1508,6 +1534,7 @@ mod tests {
             &calendar(8),
             &|id| (id == "north").then(|| "North FC".to_string()),
             None,
+            false,
         );
 
         let line = career.by_season.iter().find_map(|line| match line {
@@ -1551,7 +1578,7 @@ mod tests {
             "1980-01-01".to_string(),
             "GB".to_string(),
         );
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2026, 9, 15, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2026, 9, 15).unwrap().noon());
         Game::new(clock, manager, vec![], vec![], vec![], vec![])
     }
 
@@ -1690,7 +1717,14 @@ mod tests {
             development_reported_appearances: 0,
         };
 
-        let career = build_career(&rows, &movements, &calendar(8), &|_| None, Some(&loan));
+        let career = build_career(
+            &rows,
+            &movements,
+            &calendar(8),
+            &|_| None,
+            Some(&loan),
+            false,
+        );
 
         assert!(season_row(&career, 2026, "borrower").on_loan);
         assert!(!season_row(&career, 2026, "parent").on_loan);

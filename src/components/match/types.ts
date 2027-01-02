@@ -1,6 +1,7 @@
 // Shared types for match simulation components — mirrors Rust engine types
 
 import type { TFunction } from "i18next";
+import type { KnockoutStage } from "../../store/generated/KnockoutStage";
 
 // The live match's wire types live in the store, so services can use them; re-exported here
 // for the match screens.
@@ -13,6 +14,8 @@ export type {
   MatchEvent,
   EnginePlayerData,
   EngineTeamData,
+  IncidentKind,
+  MatchIncident,
   MatchSnapshot,
   MinuteResult,
   ShootoutOrder,
@@ -39,6 +42,7 @@ export interface CupRoundSummary {
   competition_id: string;
   competition_name: string;
   round_name: string | null;
+  round_stage: KnockoutStage | null;
   is_complete: boolean;
   pending_fixture_count: number;
   results: CupTieResult[];
@@ -185,14 +189,7 @@ export const FORMATIONS = [
   "4-1-4-1",
 ];
 
-export const PLAY_STYLES = [
-  "Balanced",
-  "Attacking",
-  "Defensive",
-  "Possession",
-  "Counter",
-  "HighPress",
-] as const;
+export { PLAY_STYLES } from "../../store/generated/PackageRules";
 
 /** One swap the manager has lined up: the player coming off and the bench player replacing them. */
 export interface SubstitutionSwap {

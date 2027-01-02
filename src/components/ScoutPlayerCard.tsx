@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { resolveBackendText } from "../utils/backendI18n";
 import { User, Calendar, Shield, Eye, EyeOff, TrendingUp, BarChart3 } from "lucide-react";
-import { ProgressBar, CountryFlag } from "./ui";
+import { MoraleValue, ProgressBar, CountryFlag } from "./ui";
 import { countryName } from "../lib/countries";
 import type { ScoutReportData } from "../store/gameStore";
 
@@ -16,14 +16,14 @@ interface AttrRow {
 }
 
 function confidenceColor(key: string): string {
-  if (key.endsWith(".high")) return "text-success-500";
+  if (key.endsWith(".high")) return "text-tone-good";
   if (key.endsWith(".moderate")) return "text-accent-500";
   return "text-red-500";
 }
 
 function ratingColor(key: string): string {
-  if (key.endsWith(".excellent")) return "text-success-500";
-  if (key.endsWith(".veryGood")) return "text-primary-500";
+  if (key.endsWith(".excellent")) return "text-tone-top";
+  if (key.endsWith(".veryGood")) return "text-tone-good";
   if (key.endsWith(".good")) return "text-accent-500";
   if (key.endsWith(".average")) return "text-yellow-500";
   return "text-red-500";
@@ -86,7 +86,7 @@ export default function ScoutPlayerCard({ report, onPlayerClick }: ScoutPlayerCa
 
       <div className="p-4 space-y-4">
         {/* Basic info row */}
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+        <div className="@container/morale flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
           {report.team_name && (
             <span className="flex items-center gap-1">
               <Shield className="w-3 h-3 text-primary-500" /> {report.team_name}
@@ -102,7 +102,8 @@ export default function ScoutPlayerCard({ report, onPlayerClick }: ScoutPlayerCa
           )}
           {report.morale !== null && (
             <span className="flex items-center gap-1">
-              {t("scouting.morale")}: {report.morale}/100
+              {t("scouting.morale")}:{" "}
+              <MoraleValue value={report.morale} suffix="/100" showWord hasVisibleLabel />
             </span>
           )}
         </div>

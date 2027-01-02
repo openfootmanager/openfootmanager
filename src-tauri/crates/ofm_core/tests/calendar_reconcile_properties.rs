@@ -3,7 +3,7 @@
 //! Every world is a pure function of a seed and a few size parameters, so a failure reproduces
 //! from the printed seed and proptest shrinks it towards the smallest world that still fails.
 
-use chrono::{Days, NaiveDate, TimeZone, Utc};
+use domain::date::Day;
 use domain::league::{
     CompetitionScope, CompetitionType, Fixture, FixtureCompetition, FixtureStatus,
     KnockoutRoundState, League, MatchResult,
@@ -47,12 +47,12 @@ fn shapes() -> impl Strategy<Value = Shape> {
         })
 }
 
-fn date(year: i32, month: u32, day: u32) -> NaiveDate {
-    NaiveDate::from_ymd_opt(year, month, day).unwrap()
+fn date(year: i32, month: u32, day: u32) -> Day {
+    Day::from_ymd(year, month, day).unwrap()
 }
 
-fn text(date: NaiveDate) -> String {
-    date.format("%Y-%m-%d").to_string()
+fn text(date: Day) -> String {
+    date.to_iso()
 }
 
 /// Lets club-0 win every tie it plays, so one club can win through to every final.
@@ -93,8 +93,8 @@ fn subset(rng: &mut impl Rng, clubs: &[String], size: usize) -> Vec<String> {
 
 struct World {
     competitions: Vec<League>,
-    blackout: BTreeSet<NaiveDate>,
-    today: NaiveDate,
+    blackout: BTreeSet<Day>,
+    today: Day,
 }
 
 fn world(shape: &Shape) -> World {
@@ -104,33 +104,23 @@ fn world(shape: &Shape) -> World {
     for index in 0..shape.leagues {
         let size = rng.random_range(4..=shape.clubs.min(40)).max(2);
         let members = subset(&mut rng, &clubs, size);
-        let start = Utc
-            .with_ymd_and_hms(2033, 8, rng.random_range(1..=20), 0, 0, 0)
-            .unwrap();
-        let mut league = generate_league(&format!("League {index}"), 2033, &members, start);
+        let start = date(2033, 8, rng.random_range(1..=20));
+        let mut league =
+            generate_league(&format!("League {index}"), 2033, &members, start.midnight());
         league.priority = index as u32;
         competitions.push(league);
     }
-    let mut continental_entry: Option<(Vec<String>, chrono::DateTime<Utc>)> = None;
+    let mut continental_entry: Option<(Vec<String>, Day)> = None;
     for index in 0..shape.cups {
         let size = rng.random_range(4..=shape.clubs.min(32)).max(4);
         let members = subset(&mut rng, &clubs, size);
-        let start = Utc
-            .with_ymd_and_hms(
-                2033,
-                rng.random_range(8..=11),
-                rng.random_range(1..=28),
-                0,
-                0,
-                0,
-            )
-            .unwrap();
+        let start = date(2033, rng.random_range(8..=11), rng.random_range(1..=28));
         // The second cup shares the continental cup's clubs and starts within days of it, so
         // that a domestic tie and a continental tie of one club regularly land in one rest window.
         let (members, start) = match (index, &continental_entry) {
             (1, Some((first_members, first_start))) => (
                 first_members.clone(),
-                *first_start + Days::new(rng.random_range(0..=3)),
+                first_start.add_days(rng.random_range(0..=3u64) as i64),
             ),
             _ => (members, start),
         };
@@ -141,7 +131,7 @@ fn world(shape: &Shape) -> World {
             &format!("Cup {index}"),
             2033,
             &members,
-            start,
+            start.midnight(),
             CompetitionType::Cup,
             CompetitionScope::Domestic,
         );
@@ -158,12 +148,12 @@ fn world(shape: &Shape) -> World {
     }
     let mut blackout = BTreeSet::new();
     for _ in 0..shape.windows {
-        let first = date(2033, 8, 1) + Days::new(rng.random_range(0..200));
+        let first = date(2033, 8, 1).add_days(rng.random_range(0..200u64) as i64);
         for offset in 0..rng.random_range(2..=4u64) {
-            blackout.insert(first + Days::new(offset));
+            blackout.insert(first.add_days(offset as i64));
         }
     }
-    let today = date(2033, 8, 1) + Days::new(rng.random_range(0..120));
+    let today = date(2033, 8, 1).add_days(rng.random_range(0..120u64) as i64);
     competitions.push(friendlies(&mut rng, &clubs));
     competitions.push(national_team_matches(&blackout));
     let played = text(today);
@@ -190,7 +180,7 @@ fn friendlies(rng: &mut impl Rng, clubs: &[String]) -> League {
             id: format!("friendly-{index}"),
             competition_id: league.id.clone(),
             matchday: 1,
-            date: text(date(2033, 8, 1) + Days::new(rng.random_range(0..200))),
+            date: text(date(2033, 8, 1).add_days(rng.random_range(0..200u64) as i64)),
             home_team_id: pair[0].clone(),
             away_team_id: pair[1].clone(),
             competition: FixtureCompetition::Friendly,
@@ -202,7 +192,7 @@ fn friendlies(rng: &mut impl Rng, clubs: &[String]) -> League {
 
 /// National-team matches played inside the international windows: no club is involved, and they
 /// must never be moved or counted as a club's match.
-fn national_team_matches(blackout: &BTreeSet<NaiveDate>) -> League {
+fn national_team_matches(blackout: &BTreeSet<Day>) -> League {
     let mut league = League::new("Nations".into(), "Nations".into(), 2033, &[]);
     league.priority = 0;
     for (index, day) in blackout.iter().enumerate() {
@@ -220,8 +210,8 @@ fn national_team_matches(blackout: &BTreeSet<NaiveDate>) -> League {
     league
 }
 
-fn parsed(fixture: &Fixture) -> NaiveDate {
-    NaiveDate::parse_from_str(&fixture.date, "%Y-%m-%d").unwrap_or_else(|_| {
+fn parsed(fixture: &Fixture) -> Day {
+    Day::parse_lenient(&fixture.date).unwrap_or_else(|| {
         panic!(
             "fixture {} has an invalid date {:?}",
             fixture.id, fixture.date
@@ -230,7 +220,7 @@ fn parsed(fixture: &Fixture) -> NaiveDate {
 }
 
 /// Fixtures that could not have moved: played, live, or dated today or earlier.
-fn immovable_ids(competitions: &[League], today: NaiveDate) -> BTreeSet<(String, String)> {
+fn immovable_ids(competitions: &[League], today: Day) -> BTreeSet<(String, String)> {
     competitions
         .iter()
         .flat_map(|c| c.fixtures.iter().map(move |f| (c, f)))
@@ -251,9 +241,9 @@ fn dates_by_key(competitions: &[League]) -> BTreeMap<(String, String), String> {
 }
 
 /// Pairs of one club's fixtures closer than the rest window where at least one could move.
-fn clashes_involving_movable(competitions: &[League], today: NaiveDate) -> Vec<String> {
+fn clashes_involving_movable(competitions: &[League], today: Day) -> Vec<String> {
     let immovable = immovable_ids(competitions, today);
-    let mut by_club: BTreeMap<&str, Vec<(NaiveDate, bool, &str)>> = BTreeMap::new();
+    let mut by_club: BTreeMap<&str, Vec<(Day, bool, &str)>> = BTreeMap::new();
     for competition in competitions {
         for fixture in &competition.fixtures {
             if fixture.competition == FixtureCompetition::InternationalNation {
@@ -284,7 +274,7 @@ fn clashes_involving_movable(competitions: &[League], today: NaiveDate) -> Vec<S
 
 /// Whether some club has a continental and a domestic cup match closer than the rest window.
 fn shares_a_rest_window(competitions: &[League]) -> bool {
-    let mut by_club: BTreeMap<&str, Vec<(NaiveDate, bool)>> = BTreeMap::new();
+    let mut by_club: BTreeMap<&str, Vec<(Day, bool)>> = BTreeMap::new();
     for fixture in competitions.iter().flat_map(|c| &c.fixtures) {
         let continental = match fixture.competition {
             FixtureCompetition::ContinentalClub => true,
@@ -349,11 +339,11 @@ proptest! {
 
         // 5. knockout rounds follow every round that feeds them
         for cup in &competitions {
-            let round_dates: Vec<Option<(NaiveDate, NaiveDate)>> = cup
+            let round_dates: Vec<Option<(Day, Day)>> = cup
                 .knockout_rounds
                 .iter()
                 .map(|round| {
-                    let dates: Vec<NaiveDate> = cup
+                    let dates: Vec<Day> = cup
                         .fixtures
                         .iter()
                         .filter(|f| round.fixture_ids.contains(&f.id))
@@ -407,7 +397,7 @@ fn cup_with_shuffled_rounds(seed: u64, rounds: usize) -> League {
                 id,
                 competition_id: cup.id.clone(),
                 matchday: 1,
-                date: text(date(2033, 9, 1) + Days::new(rng.random_range(0..30))),
+                date: text(date(2033, 9, 1).add_days(rng.random_range(0..30u64) as i64)),
                 home_team_id: format!("r{round}-t{tie}-home"),
                 away_team_id: format!("r{round}-t{tie}-away"),
                 competition: FixtureCompetition::Cup,
@@ -430,7 +420,7 @@ proptest! {
         reconcile(&mut world, &BTreeSet::new(), date(2033, 8, 1), true).unwrap();
         let cup = &world[0];
         let span = |round: &KnockoutRoundState| {
-            let dates: Vec<NaiveDate> = cup
+            let dates: Vec<Day> = cup
                 .fixtures
                 .iter()
                 .filter(|f| round.fixture_ids.contains(&f.id))

@@ -4,31 +4,24 @@
 //!
 //! `cargo test --release -p season-harness --test match_injuries -- --ignored --nocapture`
 //!
-//! The world is played with every competition active, so every club fixture goes through the
+//! The world is played with every competition followed, so every club fixture goes through the
 //! engine and the production post-match path, which is where the injuries are applied.
 
-use domain::league::League;
 use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::game::Game;
 use ofm_core::squad_floor::squad_shortfall;
 use season_harness::driver::{RunOptions, SeasonObserver, run_seasons};
+use season_harness::played::PlayedMatches;
 use season_harness::worlds::{Scope, WorldSpec};
 
 const SEEDS: &[u64] = &[1, 2, 3];
 const SEASONS: u32 = 3;
 
-fn engine_played_fixtures(game: &Game) -> impl Iterator<Item = &domain::league::MatchResult> {
-    game.competitions
-        .iter()
-        .flat_map(|competition: &League| &competition.fixtures)
-        .filter_map(|fixture| fixture.result.as_ref())
-        .filter(|result| result.report.is_some())
-}
-
 /// Counts the engine's injury events in the matches that were played, and notes any club (bar the
 /// player's own, which the harness makes no signings for) that is ever short of the squad floor.
 #[derive(Default)]
 struct InjuryWatch {
+    played: PlayedMatches,
     matches: u64,
     injury_events: u64,
     injured_at_season_end: Vec<(String, String, u32)>,
@@ -59,19 +52,16 @@ impl SeasonObserver for InjuryWatch {
     }
 
     fn on_before_rollover(&mut self, game: &Game, season: u32) {
-        for result in engine_played_fixtures(game) {
+        for fixture in self.played.since_last(game) {
+            let Some(report) = fixture.result.as_ref().and_then(|r| r.report.as_ref()) else {
+                continue;
+            };
             self.matches += 1;
-            self.injury_events += result
-                .report
-                .as_ref()
-                .map(|report| {
-                    report
-                        .events
-                        .iter()
-                        .filter(|event| event.event_type == "Injury")
-                        .count() as u64
-                })
-                .unwrap_or(0);
+            self.injury_events += report
+                .events
+                .iter()
+                .filter(|event| event.event_type == "Injury")
+                .count() as u64;
         }
         self.injured_at_season_end
             .extend(game.players.iter().filter_map(|player| {
@@ -100,7 +90,7 @@ fn play(seed: u64) -> InjuryWatch {
     watch
 }
 
-/// Given a gate world with every competition active, played for several seasons over several
+/// Given a gate world with every competition followed, played for several seasons over several
 ///       seeds with match injuries applied,
 /// When the engine-played matches are counted,
 /// Then the engine's injury events per match are reported, and no AI club is ever short of the

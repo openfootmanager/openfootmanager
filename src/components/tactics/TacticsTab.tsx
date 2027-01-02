@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { setPlayerRole } from "../../services/squadService";
 import { resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 
+import InjuredStartersNotice from "./InjuredStartersNotice";
 import TacticsLineupSection from "./TacticsLineupSection";
 import { effectivePlayerRoles, setupKey } from "./TacticsTab.helpers";
 import TacticsSetPieces from "./TacticsSetPieces";
@@ -177,6 +178,8 @@ export default function TacticsTab({
           {t("common.lineupLoading")}
         </p>
       )}
+
+      <InjuredStartersNotice state={lineupState} />
 
       <TacticsWorkbench
         tacticsPhase={team?.tactics_phase}

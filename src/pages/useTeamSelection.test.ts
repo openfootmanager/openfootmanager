@@ -6,7 +6,10 @@ import type { GameStateData, LeagueData } from "../store/gameStore";
 import { createPlayer, createTeam } from "../test-utils/factories";
 import { useTeamSelection } from "./useTeamSelection";
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", async () => {
+  const { FakeChannel } = await import("../test-utils/tauriChannel");
+  return { invoke: vi.fn(), Channel: FakeChannel };
+});
 vi.mock("../services/portraitService", () => ({
   prewarmManagerSquadPortraits: vi.fn(),
 }));
@@ -48,6 +51,7 @@ function buildGameState(): GameStateData {
         scope: "Domestic",
         kind: "League",
         region_id: "europe",
+        needed_region_ids: ["europe"],
         country_id: "GB",
         participant_ids: ["team-1"],
         priority: 1,
@@ -56,7 +60,7 @@ function buildGameState(): GameStateData {
         id: "intl",
         scope: "Continental",
         kind: "Cup",
-        required_region_ids: ["south_america"],
+        needed_region_ids: ["south_america"],
         participant_ids: ["team-1"],
         priority: 2,
       }),
@@ -64,7 +68,7 @@ function buildGameState(): GameStateData {
         id: "asia_cup",
         scope: "Continental",
         kind: "Cup",
-        required_region_ids: ["asia"],
+        needed_region_ids: ["asia"],
         participant_ids: ["team-9"],
         priority: 3,
       }),
@@ -150,11 +154,11 @@ describe("useTeamSelection simulation scope", () => {
     const { result } = await renderController({ pick: false });
 
     expect(result.current.selectedHomeRegionId).toBe("europe");
-    expect(result.current.activeRegionIds).toEqual(["asia", "europe", "south_america"]);
+    expect(result.current.followedRegionIds).toEqual(["asia", "europe", "south_america"]);
     expect(result.current.enabledCompetitionIds).toEqual(["epl", "intl", "asia_cup"]);
 
     act(() => result.current.setSelectedTeamId("team-1"));
-    expect(result.current.activeRegionIds).toEqual(["asia", "europe", "south_america"]);
+    expect(result.current.followedRegionIds).toEqual(["asia", "europe", "south_america"]);
     expect(result.current.enabledCompetitionIds).toEqual(["epl", "intl", "asia_cup"]);
   });
 
@@ -169,11 +173,11 @@ describe("useTeamSelection simulation scope", () => {
     const { result } = await renderController();
 
     act(() => result.current.applyScope({ ...result.current.scopeDraft, regions: {} }));
-    expect(result.current.activeRegionIds).toEqual(["europe", "south_america"]);
+    expect(result.current.followedRegionIds).toEqual(["europe", "south_america"]);
     expect(result.current.enabledCompetitionIds).toEqual(["epl", "intl"]);
 
     act(() => result.current.applyScope({ ...result.current.scopeDraft, regions: { asia: true } }));
-    expect(result.current.activeRegionIds).toEqual(["asia", "europe", "south_america"]);
+    expect(result.current.followedRegionIds).toEqual(["asia", "europe", "south_america"]);
     expect(result.current.enabledCompetitionIds).toEqual(["epl", "intl", "asia_cup"]);
 
     act(() =>
@@ -201,8 +205,9 @@ describe("useTeamSelection simulation scope", () => {
 
     expect(invoke).toHaveBeenCalledWith("select_team", {
       teamId: "team-1",
-      activeRegionIds: ["asia", "europe", "south_america"],
-      activeCompetitionIds: ["epl", "intl", "asia_cup"],
+      followedRegionIds: ["asia", "europe", "south_america"],
+      followedCompetitionIds: ["epl", "intl", "asia_cup"],
+      onProgress: expect.anything(),
     });
   });
 
@@ -222,8 +227,9 @@ describe("useTeamSelection simulation scope", () => {
 
     expect(invoke).toHaveBeenCalledWith("select_team", {
       teamId: "team-1",
-      activeRegionIds: ["europe", "south_america"],
-      activeCompetitionIds: ["epl", "intl"],
+      followedRegionIds: ["europe", "south_america"],
+      followedCompetitionIds: ["epl", "intl"],
+      onProgress: expect.anything(),
     });
   });
 });
@@ -246,6 +252,7 @@ function buildTwoLeagueGameState(): GameStateData {
         scope: "Domestic",
         kind: "League",
         region_id: "europe",
+        needed_region_ids: ["europe"],
         country_id: "GB",
         participant_ids: ["top-a", "top-b"],
         priority: 1,
@@ -256,6 +263,7 @@ function buildTwoLeagueGameState(): GameStateData {
         scope: "Domestic",
         kind: "League",
         region_id: "europe",
+        needed_region_ids: ["europe"],
         country_id: "GB",
         participant_ids: ["low-c"],
         priority: 2,
@@ -286,6 +294,7 @@ function buildTwoRegionGameState(): GameStateData {
         scope: "Domestic",
         kind: "League",
         region_id: "europe",
+        needed_region_ids: ["europe"],
         country_id: "GB",
         participant_ids: ["gb-a"],
         priority: 1,
@@ -295,6 +304,7 @@ function buildTwoRegionGameState(): GameStateData {
         scope: "Domestic",
         kind: "League",
         region_id: "south_america",
+        needed_region_ids: ["south_america"],
         country_id: "BR",
         participant_ids: ["br-a"],
         priority: 1,
@@ -339,11 +349,11 @@ describe("useTeamSelection countries", () => {
     const gameState = buildTwoRegionGameState();
     const externals = { setGameState: vi.fn(), setGameActive: vi.fn(), navigate: vi.fn() };
     const { result } = renderHook(() => useTeamSelection({ gameState, ...externals }));
-    expect(result.current.activeRegionIds).toEqual(["europe", "south_america"]);
+    expect(result.current.followedRegionIds).toEqual(["europe", "south_america"]);
 
     act(() => result.current.handleSelectCountry("BR"));
 
-    expect(result.current.activeRegionIds).toEqual(["europe", "south_america"]);
+    expect(result.current.followedRegionIds).toEqual(["europe", "south_america"]);
     expect(result.current.enabledCompetitionIds).toEqual(["gb1", "br1"]);
   });
 
@@ -359,11 +369,11 @@ describe("useTeamSelection countries", () => {
     const externals = { setGameState: vi.fn(), setGameActive: vi.fn(), navigate: vi.fn() };
     const { result } = renderHook(() => useTeamSelection({ gameState, ...externals }));
     act(() => result.current.applyScope({ ...result.current.scopeDraft, regions: {} }));
-    expect(result.current.activeRegionIds).toEqual(["europe"]);
+    expect(result.current.followedRegionIds).toEqual(["europe"]);
 
     act(() => result.current.handleSelectCountry("BR"));
 
-    expect(result.current.activeRegionIds).toEqual(["south_america"]);
+    expect(result.current.followedRegionIds).toEqual(["south_america"]);
     expect(result.current.enabledCompetitionIds).toEqual(["br1"]);
   });
 
@@ -385,7 +395,207 @@ describe("useTeamSelection countries", () => {
     act(() => result.current.handleSelectCountry("BR"));
     act(() => result.current.handleSelectCountry("GB"));
 
-    expect(result.current.activeRegionIds).toEqual(["europe", "south_america"]);
+    expect(result.current.followedRegionIds).toEqual(["europe", "south_america"]);
+  });
+});
+
+/**
+ * An English league with a Welsh club in it, and one more Welsh club: in a Welsh league when there is
+ * one, else in no league.
+ */
+function buildCrossBorderGameState({ welshLeague }: { welshLeague: boolean }): GameStateData {
+  const english = {
+    scope: "Domestic",
+    kind: "League",
+    region_id: "europe",
+    needed_region_ids: ["europe"],
+    country_id: "ENG",
+    participant_ids: ["london", "cardiff"],
+  };
+  return {
+    teams: [
+      createTeam({ id: "london", country: "ENG", reputation: 800 }),
+      createTeam({ id: "cardiff", country: "WAL", reputation: 700 }),
+      createTeam({ id: "bangor", country: "WAL", reputation: 300 }),
+    ],
+    players: [],
+    competitions: [
+      league({ ...english, id: "eng-1", priority: 1 }),
+      // The second half of a split season lists the same clubs again.
+      league({ ...english, id: "eng-1-closing", priority: 2 }),
+      ...(welshLeague
+        ? [
+            league({
+              ...english,
+              id: "wal-1",
+              country_id: "WAL",
+              participant_ids: ["bangor"],
+              priority: 3,
+            }),
+          ]
+        : []),
+    ],
+    league: null,
+    manager: { first_name: "Sam", last_name: "Boss" },
+  } as unknown as GameStateData;
+}
+
+function renderCrossBorder(world: { welshLeague: boolean }) {
+  const gameState = buildCrossBorderGameState(world);
+  const externals = { setGameState: vi.fn(), setGameActive: vi.fn(), navigate: vi.fn() };
+  return renderHook(() => useTeamSelection({ gameState, ...externals }));
+}
+
+const listedClubs = (groups: { id: string; teams: { id: string }[] }[]) =>
+  groups.map((group) => [group.id, group.teams.map((team) => team.id)]);
+
+describe("useTeamSelection clubs in another country's league", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockBackend([clubFacts("cardiff", ["eng-1"])]);
+  });
+
+  /**
+   * Given a Welsh club in the English league, in a world with no Welsh league, and the English
+   *       league played in two halves that list the same clubs
+   * When England is picked, then the Welsh club, and the career is started
+   * Then England is the only country to pick, its league lists both clubs once each, and the Welsh
+   *      club is the one the career starts with. The Welsh club in no league is not offered.
+   */
+  it("offers the club with the league it plays in, once, and starts the career with it", async () => {
+    const { result } = renderCrossBorder({ welshLeague: false });
+
+    expect(result.current.allCountryCodes).toEqual(["ENG"]);
+    expect(listedClubs(result.current.leagueGroups)).toEqual([["eng-1", ["london", "cardiff"]]]);
+
+    act(() => result.current.setSelectedTeamId("cardiff"));
+    expect(result.current.selectedTeam?.country).toBe("WAL");
+    await act(async () => {
+      await result.current.handleConfirm();
+    });
+
+    expect(invoke).toHaveBeenCalledWith("select_team", {
+      teamId: "cardiff",
+      followedRegionIds: ["europe"],
+      followedCompetitionIds: ["eng-1", "eng-1-closing"],
+      onProgress: expect.anything(),
+    });
+  });
+
+  /**
+   * Given the same Welsh club in the English league, in a world that has a Welsh league too
+   * When England is picked, and then Wales
+   * Then the club is under England alone: Wales lists the club of its own league and no other.
+   */
+  it("does not list the club under its own country as well", () => {
+    const { result } = renderCrossBorder({ welshLeague: true });
+
+    expect(result.current.allCountryCodes).toEqual(["ENG", "WAL"]);
+    act(() => result.current.handleSelectCountry("ENG"));
+    expect(listedClubs(result.current.leagueGroups)).toEqual([["eng-1", ["london", "cardiff"]]]);
+
+    act(() => result.current.handleSelectCountry("WAL"));
+    expect(listedClubs(result.current.leagueGroups)).toEqual([["wal-1", ["bangor"]]]);
+  });
+});
+
+describe("useTeamSelection clubs a region or a followed league does not cover", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  /**
+   * Given an exported world that follows only Spain, and a chosen club from the English league
+   * When the settings are applied with Spain's league off, and the career is started
+   * Then the club's own league is among the choices and is the one simulated: the career follows it
+   *      whether the world did or not.
+   */
+  it("follows the chosen club's league where the world did not", async () => {
+    mockBackend([clubFacts("london", ["eng-1"])]);
+    const gameState = {
+      ...buildCrossBorderGameState({ welshLeague: false }),
+      followed_competition_ids: ["esp-1"],
+    } as GameStateData;
+    gameState.teams = [...gameState.teams, createTeam({ id: "madrid", country: "ESP" })];
+    gameState.competitions = [
+      ...(gameState.competitions ?? []),
+      league({
+        id: "esp-1",
+        scope: "Domestic",
+        kind: "League",
+        region_id: "europe",
+        needed_region_ids: ["europe"],
+        country_id: "ESP",
+        participant_ids: ["madrid"],
+        priority: 4,
+      }),
+    ];
+    const externals = { setGameState: vi.fn(), setGameActive: vi.fn(), navigate: vi.fn() };
+    const { result } = renderHook(() => useTeamSelection({ gameState, ...externals }));
+    await waitFor(() => expect(result.current.getClubFacts("london")).toBeDefined());
+    expect(result.current.worldCompetitions.map((league) => league.id)).toEqual([
+      "eng-1",
+      "eng-1-closing",
+      "esp-1",
+    ]);
+    expect(result.current.enabledCompetitionIds).toEqual(["esp-1"]);
+
+    act(() => result.current.handleSelectCountry("ENG"));
+    act(() => result.current.setSelectedTeamId("london"));
+    expect(result.current.enabledCompetitionIds).toEqual(["eng-1", "esp-1"]);
+    act(() =>
+      result.current.applyScope({
+        ...result.current.scopeDraft,
+        competitions: { "esp-1": false },
+      }),
+    );
+    await act(async () => {
+      await result.current.handleConfirm();
+    });
+
+    expect(invoke).toHaveBeenCalledWith("select_team", {
+      teamId: "london",
+      followedRegionIds: ["europe"],
+      followedCompetitionIds: ["eng-1"],
+      onProgress: expect.anything(),
+    });
+  });
+
+  /**
+   * Given two Icelandic clubs, one in a European league of no country and one in no league, in a
+   *       world where no competition names Iceland
+   * When Iceland is picked
+   * Then only the club in the league is offered: nothing says which region the other is in.
+   */
+  it("does not offer a club no region covers beside one its league places", () => {
+    mockBackend([]);
+    const gameState = {
+      teams: [
+        createTeam({ id: "placed", country: "IS" }),
+        createTeam({ id: "unplaced", country: "IS" }),
+      ],
+      players: [],
+      competitions: [
+        league({
+          id: "nordic",
+          scope: "Domestic",
+          kind: "League",
+          region_id: "europe",
+          needed_region_ids: ["europe"],
+          participant_ids: ["placed"],
+          priority: 1,
+        }),
+      ],
+      league: null,
+      manager: { first_name: "Sam", last_name: "Boss" },
+    } as unknown as GameStateData;
+    const externals = { setGameState: vi.fn(), setGameActive: vi.fn(), navigate: vi.fn() };
+    const { result } = renderHook(() => useTeamSelection({ gameState, ...externals }));
+
+    act(() => result.current.handleSelectCountry("IS"));
+
+    expect(listedClubs(result.current.leagueGroups)).toEqual([["nordic", ["placed"]]]);
+    expect(result.current.choosableTeams.map((team) => team.id)).toEqual(["placed"]);
   });
 });
 
@@ -482,8 +692,9 @@ describe("useTeamSelection: Manage does not wait for the club's facts", () => {
 
     expect(invoke).toHaveBeenCalledWith("select_team", {
       teamId: "team-1",
-      activeRegionIds: ["asia", "europe", "south_america"],
-      activeCompetitionIds: ["epl", "intl", "asia_cup"],
+      followedRegionIds: ["asia", "europe", "south_america"],
+      followedCompetitionIds: ["epl", "intl", "asia_cup"],
+      onProgress: expect.anything(),
     });
   });
 });

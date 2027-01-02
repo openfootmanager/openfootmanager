@@ -73,7 +73,9 @@ disabled states.
   may take that surface's offset (`ring-offset-sunken`).
 
 ### Keyboard and focus
-- `focus:outline-none` with **nothing visible put back**. Removing focus visibility is a bug, not a
+- `outline-none` anywhere: Windows contrast themes drop the ring, so `focus:outline-hidden` is used,
+  which keeps an outline there (`designSystem.test.ts` checks it).
+- `focus:outline-hidden` with **nothing visible put back**. Removing focus visibility is a bug, not a
   style choice. A `focus:ring-*` **or** a `focus-visible:ring-*` counts as a replacement — the
   `focus-visible:` variant is preferred for elements that are also mouse-clickable, and flagging it
   is a false positive. A colour or border change alone (`focus:border-blue-500`) is *not* enough:

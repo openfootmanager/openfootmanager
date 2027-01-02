@@ -1,9 +1,10 @@
 //! The match-day path for every national tournament, independent of scope and region.
 
 use crate::{game::Game, national_team, world_cup};
-use domain::league::{CompetitionFormat, CompetitionType, FixtureStatus, League, MatchResult};
+use domain::date::Day;
+use domain::league::{CompetitionFormat, CompetitionType, FixtureStatus, League};
 
-/// Play national tournaments due today, including those outside the user's active simulation scope.
+/// Play national tournaments due today, including those the user does not follow.
 pub fn process_fixtures_due(game: &mut Game, today: &str) -> usize {
     process_selected_fixtures_due(
         game,
@@ -20,7 +21,7 @@ pub(crate) fn process_selected_fixtures_due(
     selected: impl Fn(&League) -> bool,
     publication_history: Option<&std::collections::BTreeSet<(String, String)>>,
 ) -> usize {
-    let Ok(day) = chrono::NaiveDate::parse_from_str(today, "%Y-%m-%d") else {
+    let Some(day) = Day::parse_lenient(today) else {
         return 0;
     };
     let indices: Vec<_> = game
@@ -50,6 +51,7 @@ pub(crate) fn process_selected_fixtures_due(
         }
     };
     national_team::settle_drawn_tournaments(game, day, published);
+    let squads = national_team::NationalSquads::new(&game.players, &game.national_teams);
     let mut simulated = 0;
     let mut played_world_cup = false;
     for competition_index in indices {
@@ -69,7 +71,7 @@ pub(crate) fn process_selected_fixtures_due(
             if !due_today(fixture) {
                 continue;
             }
-            if play_fixture(game, competition_index, fixture_index, today) {
+            if play_fixture(game, competition_index, fixture_index, today, &squads) {
                 national_team::settle_drawn_tournaments(game, day, published);
             }
             simulated += 1;
@@ -96,6 +98,7 @@ fn play_fixture(
     competition_index: usize,
     fixture_index: usize,
     today: &str,
+    squads: &national_team::NationalSquads,
 ) -> bool {
     let competition = &game.competitions[competition_index];
     let before = competition.fixtures.len();
@@ -109,7 +112,13 @@ fn play_fixture(
         format!("national-tournament/{}/{}", competition.id, fixture.id)
     };
     let mut rng = game.rng_for(&tag, today);
-    let result = play_result(game, &home, &away, is_knockout, &mut rng);
+    let result = national_team::play_squads(
+        &mut game.players,
+        squads.get(&home),
+        squads.get(&away),
+        is_knockout,
+        &mut rng,
+    );
     let (home_goals, away_goals, shootout) = (
         result.home_goals,
         result.away_goals,
@@ -144,36 +153,4 @@ fn play_fixture(
         shootout,
     );
     drawn
-}
-
-fn play_result(
-    game: &mut Game,
-    home: &str,
-    away: &str,
-    is_knockout: bool,
-    rng: &mut impl rand::Rng,
-) -> MatchResult {
-    if is_knockout {
-        let (home_goals, away_goals, home_scorers, away_scorers, home_penalties, away_penalties) =
-            national_team::play_national_knockout_match(game, home, away, rng);
-        MatchResult {
-            home_goals,
-            away_goals,
-            home_scorers,
-            away_scorers,
-            home_penalties,
-            away_penalties,
-            ..Default::default()
-        }
-    } else {
-        let (home_goals, away_goals, home_scorers, away_scorers) =
-            national_team::play_national_match(game, home, away, rng);
-        MatchResult {
-            home_goals,
-            away_goals,
-            home_scorers,
-            away_scorers,
-            ..Default::default()
-        }
-    }
 }

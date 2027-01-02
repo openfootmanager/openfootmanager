@@ -162,9 +162,14 @@ export function useTransferMarket({ gameState, userTeamId, t, myTeam }: Input) {
     marketQuery.positions.length > 0 ||
     marketQuery.in_budget ||
     marketQuery.status !== VIEW_LISTS[view].status ||
-    [marketQuery.age_min, marketQuery.age_max, marketQuery.ovr_min, marketQuery.ovr_max].some(
-      (bound) => bound !== null,
-    );
+    [
+      marketQuery.age_min,
+      marketQuery.age_max,
+      marketQuery.ovr_min,
+      marketQuery.ovr_max,
+      marketQuery.value_min,
+      marketQuery.value_max,
+    ].some((bound) => bound !== null);
 
   const weeklyWageBudget = myTeam?.wage_budget ?? 0;
   return {
@@ -173,9 +178,10 @@ export function useTransferMarket({ gameState, userTeamId, t, myTeam }: Input) {
     marketQuery,
     patchMarketQuery,
     marketError,
+    refetchMarket,
     marketTotal,
     marketFiltered,
-    marketLoaded: marketSlice !== null,
+    marketLoaded: marketSlice !== null && marketError === null,
     marketStatusCounts: marketSlice?.status_counts,
     ovrSortDir,
     setMarketPage,

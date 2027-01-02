@@ -1,5 +1,10 @@
+use crate::end_of_season::clubs_table_on_show;
 use crate::game::Game;
+use crate::slices::final_table::leagues_with_a_final_table;
+use crate::slices::player_names::{PlayerNameEntry, scorer_names};
+use crate::slices::top_scorers::{Edition, TopScorer, top_scorers};
 use domain::league::CompetitionState;
+use domain::stats::StatsState;
 use domain::world_history::WorldCupChampionRecord;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -7,17 +12,9 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Debug, Clone, Deserialize)]
 pub struct CompetitionsQuery {}
 
-/// Minimal player name info needed to display top-scorer rows.
-#[derive(Debug, Serialize)]
-pub struct PlayerNameEntry {
-    pub match_name: String,
-    pub full_name: String,
-    pub team_id: Option<String>,
-    pub team_name: Option<String>,
-}
-
 #[derive(Debug, Serialize)]
 pub struct CompetitionsView {
+    #[serde(serialize_with = "crate::wire::competitions_for_reader")]
     pub competitions: Vec<CompetitionState>,
     /// Club team names keyed by ID (only teams appearing in competitions).
     pub team_names: BTreeMap<String, String>,
@@ -29,12 +26,24 @@ pub struct CompetitionsView {
     pub national_team_name_keys: BTreeMap<String, String>,
     /// Name info for every player who has scored in a competition fixture.
     pub player_names: BTreeMap<String, PlayerNameEntry>,
+    /// Each competition's leading scorers, the best first, by competition ID.
+    pub top_scorers: BTreeMap<String, Vec<TopScorer>>,
     pub world_cup_champions: Vec<WorldCupChampionRecord>,
     pub manager_team_id: Option<String>,
-    pub active_competition_ids: Vec<String>,
+    /// The competition the screens open on for the manager's club: its own, or the league it
+    /// finished in while that league shows its final table.
+    pub user_competition_id: Option<String>,
+    pub followed_competition_ids: Vec<String>,
+    /// The leagues that show last season's final table today: `get_final_table` has each.
+    pub final_table_competition_ids: Vec<String>,
 }
 
-pub fn query_competitions(game: &Game, _query: &CompetitionsQuery) -> CompetitionsView {
+/// `history` separates scorers who are level (`top_scorers`): every match the career has played.
+pub fn query_competitions(
+    game: &Game,
+    history: &StatsState,
+    _query: &CompetitionsQuery,
+) -> CompetitionsView {
     let competitions = game.competitions.clone();
 
     // Build club team lookup from all competitions' participants and fixtures.
@@ -73,56 +82,25 @@ pub fn query_competitions(game: &Game, _query: &CompetitionsQuery) -> Competitio
         .filter_map(|nt| nt.name_key.as_ref().map(|key| (nt.id.clone(), key.clone())))
         .collect();
 
-    // Collect scorer IDs across all competition fixtures.
-    let scorer_ids: BTreeSet<&str> = competitions
+    let player_names = scorer_names(
+        game,
+        game.competitions.iter().flat_map(|c| c.fixtures.iter()),
+    );
+
+    let editions: Vec<Edition> = game
+        .competitions
         .iter()
-        .flat_map(|c| c.fixtures.iter())
-        .filter_map(|f| f.result.as_ref())
-        .flat_map(|r| {
-            r.home_scorers
-                .iter()
-                .chain(r.away_scorers.iter())
-                .map(|s| s.player_id.as_str())
+        .map(|competition| Edition {
+            season: competition.season,
+            fixtures: &competition.fixtures,
         })
         .collect();
-
-    let on_roster = game
-        .players
+    let top_scorers = game
+        .competitions
         .iter()
-        .filter(|p| scorer_ids.contains(p.id.as_str()))
-        .map(|p| {
-            let team_name = p
-                .team_id
-                .as_deref()
-                .and_then(|tid| team_map.get(tid))
-                .map(|n| n.to_string());
-            (
-                p.id.clone(),
-                PlayerNameEntry {
-                    match_name: p.match_name.clone(),
-                    full_name: p.full_name.clone(),
-                    team_id: p.team_id.clone(),
-                    team_name,
-                },
-            )
-        });
-    // A scorer who has since retired into the archive still scored that goal.
-    let retired = game
-        .retired_players
-        .iter()
-        .filter(|p| scorer_ids.contains(p.id.as_str()))
-        .map(|p| {
-            (
-                p.id.clone(),
-                PlayerNameEntry {
-                    match_name: p.match_name.clone(),
-                    full_name: p.full_name.clone(),
-                    team_id: None,
-                    team_name: None,
-                },
-            )
-        });
-    let player_names: BTreeMap<String, PlayerNameEntry> = retired.chain(on_roster).collect();
+        .map(|competition| competition.id.clone())
+        .zip(top_scorers(&editions, &player_names, history))
+        .collect();
 
     CompetitionsView {
         competitions,
@@ -130,16 +108,28 @@ pub fn query_competitions(game: &Game, _query: &CompetitionsQuery) -> Competitio
         national_team_names,
         national_team_name_keys,
         player_names,
+        top_scorers,
         world_cup_champions: game.world_history.world_cup_champions.clone(),
         manager_team_id: game.manager.team_id.clone(),
-        active_competition_ids: game.active_competition_ids.clone(),
+        user_competition_id: game.manager.team_id.as_deref().and_then(|club| {
+            let own = game.user_competition_index();
+            clubs_table_on_show(
+                club,
+                own.map(|index| &game.competitions[index]),
+                &game.competitions,
+                &game.edition_archive,
+            )
+            .map(|league| league.id.clone())
+        }),
+        followed_competition_ids: game.followed_competition_ids.clone(),
+        final_table_competition_ids: leagues_with_a_final_table(game),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::league::{Fixture, FixtureStatus, GoalEvent, League, MatchResult};
     use domain::manager::Manager;
     use domain::player::{Player, PlayerAttributes, Position};
@@ -181,6 +171,18 @@ mod tests {
         )
     }
 
+    fn game_with_players(players: Vec<Player>) -> Game {
+        let manager = Manager::new(
+            "mgr".into(),
+            "Alex".into(),
+            "Manager".into(),
+            "1980-01-01".into(),
+            "England".into(),
+        );
+        let clock = GameClock::new(Day::from_ymd(2040, 6, 1).unwrap().noon());
+        Game::new(clock, manager, vec![], players, vec![], vec![])
+    }
+
     fn game_where_both_scored(active: Player, retired: Player) -> Game {
         let scored = |player: &Player| GoalEvent {
             player_id: player.id.clone(),
@@ -205,19 +207,73 @@ mod tests {
             fixtures: vec![fixture],
             ..Default::default()
         };
-        let manager = Manager::new(
-            "mgr".into(),
-            "Alex".into(),
-            "Manager".into(),
-            "1980-01-01".into(),
-            "England".into(),
-        );
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2040, 6, 1, 12, 0, 0).unwrap());
-        let mut game = Game::new(clock, manager, vec![], vec![active], vec![], vec![]);
+        let mut game = game_with_players(vec![active]);
         game.competitions = vec![league];
         game.retired_players
             .push(RetiredPlayer::from_player(&retired, "2039-06-30", 2039));
         game
+    }
+
+    fn game_with_cup_first() -> Game {
+        let mut game = game_with_players(vec![]);
+        game.manager.team_id = Some("home".into());
+        game.competitions = vec![
+            League {
+                id: "cup".into(),
+                kind: domain::league::CompetitionType::Cup,
+                participant_ids: vec!["home".into()],
+                ..Default::default()
+            },
+            League {
+                id: "league".into(),
+                participant_ids: vec!["home".into()],
+                ..Default::default()
+            },
+        ];
+        game
+    }
+
+    /// Given a cup listed first, when Tournaments loads, then it receives the club's league id.
+    #[test]
+    fn tournaments_gets_the_league_id_even_when_a_cup_comes_first() {
+        let game = game_with_cup_first();
+
+        let view = query_competitions(&game, &StatsState::default(), &CompetitionsQuery {});
+
+        assert_eq!(
+            serde_json::to_value(view).unwrap()["user_competition_id"],
+            "league"
+        );
+    }
+
+    /// Given a club playing only in a cup, when Tournaments loads, then it receives the cup id.
+    #[test]
+    fn tournaments_gets_the_cup_id_for_a_club_without_a_league() {
+        let mut game = game_with_cup_first();
+        game.competitions.truncate(1);
+
+        let view = query_competitions(&game, &StatsState::default(), &CompetitionsQuery {});
+
+        assert_eq!(
+            serde_json::to_value(view).unwrap()["user_competition_id"],
+            "cup"
+        );
+    }
+
+    /// Given a manager without a club, when Tournaments loads, then it receives an explicit null.
+    #[test]
+    fn tournaments_gets_no_competition_id_between_jobs() {
+        let mut game = game_with_cup_first();
+        game.manager.team_id = None;
+
+        let view = query_competitions(&game, &StatsState::default(), &CompetitionsQuery {});
+
+        assert_eq!(
+            serde_json::to_value(view)
+                .unwrap()
+                .get("user_competition_id"),
+            Some(&serde_json::Value::Null)
+        );
     }
 
     /// Given an old result whose scorer has since retired into the archive, when the competitions
@@ -227,7 +283,7 @@ mod tests {
         let game =
             game_where_both_scored(scorer("p-active", "Ann Active"), scorer("p-old", "Ada Old"));
 
-        let view = query_competitions(&game, &CompetitionsQuery {});
+        let view = query_competitions(&game, &StatsState::default(), &CompetitionsQuery {});
 
         assert_eq!(view.player_names["p-active"].full_name, "Ann Active");
         let retired = &view.player_names["p-old"];

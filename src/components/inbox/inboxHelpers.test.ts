@@ -1,12 +1,16 @@
+import { MessageCircle } from "lucide-react";
 import { describe, expect, it } from "vitest";
 
 import type { MessageData } from "../../store/gameStore";
 import type { MessageAction } from "../../store/gameStore";
 import {
+  getCategoryColor,
+  getCategoryIcon,
   getActionButtonClassName,
   getFilteredMessages,
   getNavigationTarget,
   isPlayerEventMessage,
+  openJobOfferClubId,
   sortInboxMessages,
   toggleVisibleSelection,
   UNREAD_FILTER,
@@ -35,6 +39,12 @@ function createMessage(overrides: Partial<MessageData> = {}): MessageData {
 }
 
 describe("inboxHelpers", () => {
+  /** Given reports and crises share a category, when shown, then its glyph has no mood. */
+  it("uses a neutral speech bubble for morale", () => {
+    expect(getCategoryIcon("PlayerMorale")).toMatchObject({ type: MessageCircle });
+    expect(getCategoryColor("PlayerMorale")).toBe("text-fg-muted");
+  });
+
   it("filters unread and category-specific message sets", () => {
     const messages = [
       createMessage({ id: "m1", read: false, category: "System" }),
@@ -147,4 +157,29 @@ describe("getActionButtonClassName", () => {
       );
     },
   );
+});
+
+describe("openJobOfferClubId", () => {
+  const context = { team_id: "team-2", player_id: null, fixture_id: null, match_result: null };
+  const respond = (resolved: boolean): MessageAction => ({
+    id: "respond",
+    label: "Respond",
+    action_type: "Acknowledge",
+    resolved,
+  });
+
+  /**
+   * Given a job offer still to be answered, the same one answered, one with no choice left on it,
+   *       and an open message of another kind about the same club
+   * When the club offering a job is asked for
+   * Then only the first names it
+   */
+  it("names the club of an offer still to be answered, and of nothing else", () => {
+    const offer = createMessage({ id: "job_offer_team-2_2025-01-01", context });
+
+    expect(openJobOfferClubId({ ...offer, actions: [respond(false)] })).toBe("team-2");
+    expect(openJobOfferClubId({ ...offer, actions: [respond(true)] })).toBeNull();
+    expect(openJobOfferClubId({ ...offer, actions: [] })).toBeNull();
+    expect(openJobOfferClubId({ ...offer, id: "m1", actions: [respond(false)] })).toBeNull();
+  });
 });

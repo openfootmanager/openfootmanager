@@ -39,6 +39,7 @@ function summary(overrides: Partial<CupRoundSummary> = {}): CupRoundSummary {
     competition_id: "cup",
     competition_name: "National Cup",
     round_name: "Semifinal",
+    round_stage: { kind: "semifinal" },
     is_complete: true,
     pending_fixture_count: 0,
     results: [tie()],
@@ -80,12 +81,20 @@ describe("CupRoundSection", () => {
     expect(screen.queryByText("match.cupTiesPending")).not.toBeInTheDocument();
   });
 
-  /** Given a stored English round name, when rendered, then the heading uses the translated round. */
+  /** Given a round with a stage, when rendered, then the heading uses the translated round. */
   it("translates the round name", () => {
     render(<CupRoundSection summary={summary()} />);
     expect(
       screen.getByRole("heading", { name: /tournaments\.rounds\.semifinal/ }),
     ).toBeInTheDocument();
+  });
+
+  /** Given a round without a stage, when rendered, then the heading shows its stored name. */
+  it("shows a round name it does not know as it is", () => {
+    render(
+      <CupRoundSection summary={summary({ round_name: "Preliminary round", round_stage: null })} />,
+    );
+    expect(screen.getByRole("heading", { name: /· Preliminary round$/ })).toBeInTheDocument();
   });
 
   /** Given a tie settled on penalties, when rendered, then the shootout score is shown. */

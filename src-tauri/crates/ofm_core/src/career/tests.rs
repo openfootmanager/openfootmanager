@@ -7,9 +7,10 @@
 //! in charge. Each scenario below is one route through that, written
 //! Given / When / Then, and is named after what it guarantees.
 
+use domain::player::Position;
 use domain::stats::StatsState;
 
-use super::{CareerScope, begin_career, date_opening_contracts};
+use super::{CareerScope, begin_career, date_opening_contracts, resume_career};
 use crate::clock::GameClock;
 use crate::game::Game;
 use crate::world::test_fixtures::{nation_team, player_at, unemployed_manager};
@@ -45,7 +46,7 @@ fn begin(game: &mut Game, club: &str) -> Result<StatsState, String> {
 /// starts falls after the day the career opens on. (Foundations also mint
 /// national-team fillers, who belong to no club and rightly have neither.)
 fn assert_contracts_started_by_the_opening_date(game: &Game) {
-    let opening = game.clock.current_date.date_naive().to_string();
+    let opening = game.clock.today().to_iso();
     for player in game
         .players
         .iter()
@@ -93,6 +94,31 @@ fn an_english_career_opens_on_the_clock_it_was_given() {
     assert_contracts_started_by_the_opening_date(&game);
 }
 
+/// Given a world with an English and a Brazilian club,
+/// When a career begins at either,
+/// Then the world's yearly work follows that club's country, and no season has ended yet.
+#[test]
+fn the_worlds_year_follows_the_country_a_career_begins_in() {
+    for club in ["eng-a", "br-a"] {
+        let mut game = world_awaiting_a_manager();
+
+        begin(&mut game, club).expect("the career begins");
+
+        let country = crate::end_of_season::club_league_table(&game, club)
+            .and_then(|league| league.country_id.clone());
+        assert!(country.is_some());
+        assert_eq!(
+            game.world_year,
+            crate::end_of_season::WorldYear {
+                decided_by: country,
+                counts_from: Some(game.clock.today().to_iso()),
+                known: true,
+                ..Default::default()
+            }
+        );
+    }
+}
+
 /// Given a Brazilian club, whose season began before the game's clock,
 /// When the career begins,
 /// Then the clock is set back to the day that club's season opens, and the
@@ -103,12 +129,43 @@ fn a_brazilian_career_opens_on_the_start_of_its_clubs_season() {
 
     begin(&mut game, "br-a").expect("the career begins");
 
-    assert_eq!(
-        game.clock.current_date.date_naive().to_string(),
-        "2031-12-15"
-    );
+    assert_eq!(game.clock.today().to_iso(), "2031-12-15");
     assert_eq!(game.clock.start_date, game.clock.current_date);
     assert_contracts_started_by_the_opening_date(&game);
+}
+
+/// Given a world with a free agent nobody ever released, in which nations short of players are
+/// given free agents of their own
+/// When a career begins in England, or in Brazil, whose season opens half a year earlier
+/// Then every free agent has been without a club since the day the career opens
+#[test]
+fn every_free_agent_waits_from_the_day_the_career_opens() {
+    for club in ["eng-a", "br-a"] {
+        let mut game = world_awaiting_a_manager();
+        let mut agent = player_at("free", "eng-a", "2033-06-30");
+        agent.stage_contract_end(None);
+        agent.team_id = None;
+        // The last anyone would sign: a match already missed can top a thin club up.
+        agent.ovr = 1;
+        game.players.push(agent);
+
+        begin(&mut game, club).expect("the career begins");
+
+        let opened = game.clock.today().to_iso();
+        let free: Vec<_> = game
+            .players
+            .iter()
+            .filter(|player| player.team_id.is_none())
+            .collect();
+        assert!(free.iter().any(|player| player.id == "free"));
+        for player in free {
+            assert_eq!(
+                player.without_a_club_since(),
+                Some(opened.as_str()),
+                "{club}"
+            );
+        }
+    }
 }
 
 /// Given a club whose season began before the clock, and a career that opens
@@ -145,9 +202,9 @@ fn opening_a_brazilian_career_dates_no_contract_after_the_opening_date() {
 
     date_opening_contracts(&mut game, Some("br-a"));
 
-    let opening = game.clock.current_date.date_naive();
+    let opening = game.clock.today();
     assert_eq!(
-        opening.to_string(),
+        opening.to_iso(),
         "2031-12-15",
         "the clock should have been aligned to the Brazilian club's season"
     );
@@ -215,18 +272,18 @@ fn the_player_takes_charge_of_the_chosen_club_and_of_no_other() {
 
 /// Given clubs in two countries,
 /// When the player chooses an English one and asks for nothing in particular,
-/// Then England is simulated in full and Brazil's own domestic competitions are not.
+/// Then England is followed and Brazil's own domestic competitions are not.
 ///
 /// Brazil's *region* is on all the same: the continental cup both countries
 /// qualify for requires it, and `resolve_simulation_scope` switches on whatever a
-/// competition in scope requires. What stays dormant is what only Brazil plays in.
+/// competition in scope requires. What stays out is what only Brazil plays in.
 #[test]
 fn the_simulation_scope_follows_the_chosen_club() {
     let mut game = world_awaiting_a_manager();
 
     begin(&mut game, "eng-a").expect("the career begins");
 
-    assert!(game.active_region_ids.contains(&infer_region_id("ENG")));
+    assert!(game.followed_region_ids.contains(&infer_region_id("ENG")));
     let brazilian = competitions_only_of(&game, "br-");
     assert!(
         !brazilian.is_empty(),
@@ -234,16 +291,16 @@ fn the_simulation_scope_follows_the_chosen_club() {
     );
     for id in brazilian {
         assert!(
-            !game.active_competition_ids.contains(&id),
-            "{id} should not be simulated in full"
+            !game.followed_competition_ids.contains(&id),
+            "{id} should not be followed"
         );
     }
     let english = competitions_only_of(&game, "eng-");
     assert!(!english.is_empty(), "the world has English competitions");
     for id in english {
         assert!(
-            game.active_competition_ids.contains(&id),
-            "{id} should be simulated in full"
+            game.followed_competition_ids.contains(&id),
+            "{id} should be followed"
         );
     }
 }
@@ -263,7 +320,7 @@ fn a_region_the_player_asked_for_is_kept_alongside_the_clubs_own() {
     let mut without = world_awaiting_a_manager();
     begin(&mut without, "eng-a").expect("the career begins");
     assert!(
-        !without.active_region_ids.contains(&asked_for),
+        !without.followed_region_ids.contains(&asked_for),
         "{asked_for} is on anyway, so this scenario would prove nothing"
     );
 
@@ -274,8 +331,8 @@ fn a_region_the_player_asked_for_is_kept_alongside_the_clubs_own() {
     };
     begin_career(&mut game, "eng-a", scope, StatsState::default()).expect("the career begins");
 
-    assert!(game.active_region_ids.contains(&asked_for));
-    assert!(game.active_region_ids.contains(&infer_region_id("ENG")));
+    assert!(game.followed_region_ids.contains(&asked_for));
+    assert!(game.followed_region_ids.contains(&infer_region_id("ENG")));
 }
 
 // ── Scenario: the players ───────────────────────────────────────────────────
@@ -296,11 +353,10 @@ fn every_position_is_granular_as_soon_as_the_career_starts() {
 
     begin(&mut game, "eng-a").expect("the career begins");
 
-    for player in game
-        .players
-        .iter()
-        .filter(|player| player.team_id.is_some())
-    {
+    // A keeper's own position is the generic one. A club this small signs some for its missed days.
+    for player in game.players.iter().filter(|player| {
+        player.team_id.is_some() && player.position.to_group_position() != Position::Goalkeeper
+    }) {
         assert!(
             !player.natural_position.is_legacy_bucket(),
             "{} still has a generic position",
@@ -404,7 +460,7 @@ fn a_brazilian_career_starts_no_board_stint_after_its_opening_day() {
 
     date_opening_contracts(&mut game, Some("br-a"));
 
-    let opening = game.clock.current_date.date_naive().to_string();
+    let opening = game.clock.today().to_iso();
     assert_eq!(opening, "2031-12-15");
     let stint = game
         .board
@@ -415,8 +471,8 @@ fn a_brazilian_career_starts_no_board_stint_after_its_opening_day() {
     assert!(stint.started_on <= opening, "starts {}", stint.started_on);
 }
 
-/// Given the board's forecasts issued on the provisional date, 1 July 2032, when Brazil's
-///       2031 edition was already under way (so forecast partial)
+/// Given the board's forecasts issued on the provisional date, 1 July 2032, months after Brazil's
+///       edition was due to begin
 /// When a Brazilian career opens and sets the clock back to 15 December 2031, regenerating
 ///      that edition unplayed under the same id and season
 /// Then the edition's forecasts are issued again on the opening day, for a season not started
@@ -445,8 +501,8 @@ fn a_brazilian_career_reissues_the_forecasts_of_its_rewound_season() {
     );
 }
 
-/// Given a fresh world built on 1 July 2032 whose twenty-club Brazilian league is caught up to
-///       half way: its 2032 edition is still being played
+/// Given a fresh world built on 1 July 2032 whose twenty-club Brazilian league began months before
+///       and goes on for months after
 /// When the player looks at a Brazilian club, then opens a career there (the clock set back to
 ///      15 December 2031 and the edition rebuilt unplayed)
 /// Then the club showed what its board asks before the career opened, and the board then asks the
@@ -474,9 +530,11 @@ fn a_brazilian_club_shows_its_board_mandate_before_and_after_the_career_opens() 
         .iter()
         .find(|league| league.id == "br-d1")
         .expect("Brazil's top flight");
+    let on_or_after_the_opening =
+        |fixture: &domain::league::Fixture| fixture.date.as_str() >= "2032-07-01";
     assert!(
-        crate::end_of_season::season_has_started(league)
-            && !crate::end_of_season::is_league_complete(league),
+        league.fixtures.iter().any(on_or_after_the_opening)
+            && !league.fixtures.iter().all(on_or_after_the_opening),
         "the edition is under way on the world's opening day"
     );
     // Staged, so a failure names the step that lost the mandate.
@@ -519,4 +577,197 @@ fn a_brazilian_club_shows_its_board_mandate_before_and_after_the_career_opens() 
         .find(|objective| objective.objective_type == crate::game::ObjectiveType::LeaguePosition)
         .map(|objective| objective.target);
     assert_eq!(place, preview.target_position);
+}
+
+// ── Scenario: values on the opening day ─────────────────────────────────────
+
+/// A world that opens on 1 July 2032, whose first player is rated 60 and stored at 3,840,000: what
+/// the formula gives someone rated 80.
+fn world_with_a_stale_value() -> Game {
+    let mut game = world_awaiting_a_manager();
+    game.players[0].ovr = 60;
+    game.players[0].market_value = 3_840_000;
+    game
+}
+
+/// Given a world that opens on 1 July, with a player whose value is not what he is worth that day
+/// When a career begins in it
+/// Then he is valued at what he is worth: nobody can bid the old price before the first Continue
+#[test]
+fn a_career_that_begins_on_an_update_day_begins_with_new_values() {
+    let mut game = world_with_a_stale_value();
+    let id = game.players[0].id.clone();
+
+    begin(&mut game, "eng-a").expect("the career begins");
+
+    let player = game.players.iter().find(|player| player.id == id).unwrap();
+    let worth = crate::contracts::worth_on(player, game.clock.today());
+    assert_ne!(worth, 3_840_000);
+    assert_eq!(player.market_value, worth);
+}
+
+/// Given an exported world of 1 July, with a player whose value is not what he is worth that day
+/// When the career goes on in it
+/// Then he is valued at what he is worth
+#[test]
+fn a_career_that_goes_on_on_an_update_day_does_so_with_new_values() {
+    let mut game = world_with_a_stale_value();
+    game.manager.hire(game.teams[0].id.clone());
+    game.teams[0].manager_id = Some(game.manager.id.clone());
+    let id = game.players[0].id.clone();
+
+    resume_career(&mut game, StatsState::default());
+
+    let player = game.players.iter().find(|player| player.id == id).unwrap();
+    let worth = crate::contracts::worth_on(player, game.clock.today());
+    assert_ne!(worth, 3_840_000);
+    assert_eq!(player.market_value, worth);
+}
+
+/// The world of 1 July, its first player left without a rating or a value, as a world file may.
+fn world_with_an_unrated_player() -> Game {
+    let mut game = world_awaiting_a_manager();
+    game.players[0].ovr = 0;
+    game.players[0].market_value = 0;
+    game
+}
+
+/// Given a world file of 1 July that gives a player neither a rating nor a value
+/// When a career begins in it
+/// Then he is rated, and valued at what he is worth: nobody can have him for nothing
+#[test]
+fn a_player_without_a_rating_is_valued_as_a_career_begins() {
+    let mut game = world_with_an_unrated_player();
+    let id = game.players[0].id.clone();
+
+    begin(&mut game, "eng-a").expect("the career begins");
+
+    let player = game.players.iter().find(|player| player.id == id).unwrap();
+    assert!(player.market_value > 0);
+    let worth = crate::contracts::worth_on(player, game.clock.today());
+    assert_eq!(player.market_value, worth);
+}
+
+/// Given an exported world of 1 July that gives a player neither a rating nor a value
+/// When the career goes on in it
+/// Then he is rated, and valued at what he is worth
+#[test]
+fn a_player_without_a_rating_is_valued_as_a_career_goes_on() {
+    let mut game = world_with_an_unrated_player();
+    game.manager.hire(game.teams[0].id.clone());
+    game.teams[0].manager_id = Some(game.manager.id.clone());
+    let id = game.players[0].id.clone();
+
+    resume_career(&mut game, StatsState::default());
+
+    let player = game.players.iter().find(|player| player.id == id).unwrap();
+    assert!(player.market_value > 0);
+    let worth = crate::contracts::worth_on(player, game.clock.today());
+    assert_eq!(player.market_value, worth);
+}
+
+// ── Scenario: an author's prices ────────────────────────────────────────────
+
+/// Given a player an author priced, 24 on the day the world was built and still 23 on the day the
+///       Brazilian season opens
+/// When a Brazilian career begins
+/// Then his price is noted against what he is worth at 23, with the rating he opens the career on
+#[test]
+fn an_authors_price_is_measured_from_the_day_the_career_opens() {
+    let mut game = world_awaiting_a_manager();
+    let id = game.players[0].id.clone();
+    game.players[0].date_of_birth = "2008-03-01".to_string();
+    game.players[0].ovr = 60;
+    game.players[0].market_value = 9_000_000;
+    game.players[0].authored_value = Some(domain::player::AuthoredValue {
+        value: 9_000_000,
+        worth_at_start: 0,
+    });
+
+    begin(&mut game, "br-a").expect("the career begins");
+
+    let player = game.players.iter().find(|player| player.id == id).unwrap();
+    let worth = crate::contracts::player_worth(u32::from(player.ovr), 23);
+    assert!(worth > 0);
+    assert_eq!(
+        player.authored_value,
+        Some(domain::player::AuthoredValue {
+            value: 9_000_000,
+            worth_at_start: worth,
+        })
+    );
+}
+
+/// Given an exported world whose manager has a club, and a player an author priced, 23 that day
+/// When the career goes on in it
+/// Then his price is noted against what he is worth at 23
+#[test]
+fn an_authors_price_is_noted_when_an_exported_career_goes_on() {
+    let mut game = world_awaiting_a_manager();
+    game.manager.hire(game.teams[0].id.clone());
+    game.teams[0].manager_id = Some(game.manager.id.clone());
+    let id = game.players[0].id.clone();
+    let born = game.clock.today().year() - 23;
+    game.players[0].date_of_birth = format!("{born}-01-01");
+    game.players[0].ovr = 60;
+    game.players[0].market_value = 9_000_000;
+
+    resume_career(&mut game, StatsState::default());
+
+    let player = game.players.iter().find(|player| player.id == id).unwrap();
+    assert_eq!(
+        player.authored_value,
+        Some(domain::player::AuthoredValue {
+            value: 9_000_000,
+            worth_at_start: crate::contracts::player_worth(u32::from(player.ovr), 23),
+        })
+    );
+}
+
+/// Given a world exported from a career in Brazil, which does not say when its yearly work ran
+/// When the career goes on in it
+/// Then the yearly work follows Brazil, and no season has ended yet
+#[test]
+fn the_worlds_year_follows_the_country_an_exported_career_goes_on_in() {
+    let mut game = world_awaiting_a_manager();
+    begin(&mut game, "br-a").expect("the career begins");
+    let opened = std::mem::take(&mut game.world_year);
+    assert_eq!(opened.decided_by.as_deref(), Some("BR"));
+
+    resume_career(&mut game, StatsState::default());
+
+    assert_eq!(game.world_year, opened);
+}
+
+/// Given an exported world with a fast defender an author priced, stored without a rating or an
+///       exact position
+/// When the career goes on in it
+/// Then he is a full-back, and his price is measured from what a full-back of his is worth: the
+///      first reload, which would settle both, must not move it
+#[test]
+fn an_authors_price_is_measured_from_the_position_a_defender_really_plays() {
+    let mut game = world_awaiting_a_manager();
+    game.manager.hire(game.teams[0].id.clone());
+    game.teams[0].manager_id = Some(game.manager.id.clone());
+    let defender = &mut game.players[0];
+    defender.position = Position::Defender;
+    defender.natural_position = Position::Defender;
+    defender.attributes.pace = 90;
+    defender.attributes.stamina = 90;
+    defender.ovr = 0;
+    defender.market_value = 9_000_000;
+    let id = defender.id.clone();
+
+    resume_career(&mut game, StatsState::default());
+
+    let today = game.clock.today();
+    let player = game.players.iter_mut().find(|p| p.id == id).unwrap();
+    assert!(!player.natural_position.is_legacy_bucket());
+    crate::player_rating::refresh_player_derived(player, today);
+    assert_eq!(
+        player
+            .authored_value
+            .map(|authored| authored.worth_at_start),
+        Some(crate::contracts::worth_on(player, today))
+    );
 }

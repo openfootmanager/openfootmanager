@@ -70,10 +70,9 @@ pub(crate) fn credit_league_season(manager: &mut Manager, season: &LeagueSeason)
 
 /// Credits every club's manager, other than the user's, with his club's season in each division
 /// (`is_ladder_table`) edition archived from `game.edition_archive[first_new..]`. An edition is
-/// archived once, at the first rollover after it finished, so no season is credited twice and none
-/// is credited half-played. The manager in charge at the rollover takes the club's whole season,
+/// archived once when its country closes. The manager then in charge takes the whole season,
 /// as the user's manager does: a record does not split a season by the matches each manager took.
-/// The user's manager is credited from his own division at his season's end
+/// The user's manager is credited from his club's closing tables at his season's end
 /// (`process_end_of_season`), so he is left out here.
 pub(crate) fn credit_managers_of_newly_archived_leagues(game: &mut Game, first_new: usize) {
     // Borrowed field by field, so the archive is read while the managers are written.
@@ -139,7 +138,7 @@ fn team_name<'a>(teams: &'a [Team], team_id: &str) -> &'a str {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
+    use domain::date::Day;
     use domain::edition_archive::CompletedEdition;
     use domain::league::{CompetitionFormat, StandingEntry};
 
@@ -187,7 +186,7 @@ mod tests {
     /// The user manages "mine"; "rival" and "third" play with him in "division-one", and their
     /// managers are "rival-boss" and "third-boss". "cup" is a knockout competition.
     fn world() -> Game {
-        let clock = GameClock::new(Utc.with_ymd_and_hms(2027, 5, 30, 12, 0, 0).unwrap());
+        let clock = GameClock::new(Day::from_ymd(2027, 5, 30).unwrap().noon());
         let clubs = ["mine", "rival", "third"];
         let teams: Vec<Team> = clubs
             .iter()

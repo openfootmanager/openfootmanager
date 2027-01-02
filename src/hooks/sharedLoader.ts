@@ -4,11 +4,9 @@ const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 15_000];
 export interface SharedLoader<T> {
   /**
    * Starts showing `key`'s value to `show` (at once if it is cached) and asks the backend for it if
-   * nobody has. `failed`, if given, is told each time an attempt for `key` fails (the loader then
-   * asks again on its own), so a screen can say it is not waiting but cannot check. Returns the
-   * unsubscribe.
+   * nobody has. Returns the unsubscribe.
    */
-  subscribe: (key: string, show: (value: T) => void, failed?: () => void) => () => void;
+  subscribe: (key: string, show: (value: T) => void) => () => void;
   /** The cached value for `key`, or undefined before it arrives. */
   cached: (key: string) => T | undefined;
   /** Forgets everything, so a test can start from the first request again. */
@@ -29,7 +27,7 @@ export function createSharedLoader<T>(
 ): SharedLoader<T> {
   const pending = new Map<string, Promise<T>>();
   const resolved = new Map<string, T>();
-  const mounted = new Set<{ key: string; show: (value: T) => void; failed?: () => void }>();
+  const mounted = new Set<{ key: string; show: (value: T) => void }>();
   let failures = 0;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -82,7 +80,6 @@ export function createSharedLoader<T>(
       })
       .catch((error: unknown) => {
         pending.delete(key);
-        for (const mount of mounted) if (mount.key === key) mount.failed?.();
         // A failure for a key no screen mounts any more (the squad moved on) is nobody's wait: it
         // must not raise the delay of the current key's first retry, nor arm the shared timer.
         if (!mountedKeys().has(key)) throw error;
@@ -95,8 +92,8 @@ export function createSharedLoader<T>(
   }
 
   return {
-    subscribe(key, show, failed) {
-      const mount = { key, show, failed };
+    subscribe(key, show) {
+      const mount = { key, show };
       mounted.add(mount);
       // The value can land between a mount's render and its effect; nothing would tell it then.
       if (resolved.has(key)) show(resolved.get(key) as T);

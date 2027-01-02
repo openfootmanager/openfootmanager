@@ -4,8 +4,8 @@
 //! senior players sit in the S and A tiers by current rating and by ceiling, so a change to how
 //! players are generated, trained or retired can be read as a before and after.
 
-use chrono::NaiveDate;
 use domain::age::age_on_or_unknown;
+use domain::date::Day;
 use domain::player::Player;
 use ofm_core::end_of_season::EndOfSeasonSummary;
 use ofm_core::game::Game;
@@ -18,15 +18,21 @@ use crate::driver::SeasonObserver;
 /// rating says little about the player he will be.
 pub const SENIOR_MIN_AGE: i32 = 21;
 
-/// The world's players on one day. Shares are fractions of senior players, except
-/// `youth_share` and `wonderkid_share`, which are fractions of all players.
+/// The world's players on one day. Shares are fractions of senior players, except the
+/// `club_senior_` shares, which are fractions of the senior players with a club, and `youth_share`
+/// and `wonderkid_share`, which are fractions of all players.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DistributionReport {
     pub players: usize,
+    /// Of the players, those without a club.
+    pub free_agents: usize,
     pub seniors: usize,
     pub mean_senior_ovr: f64,
     pub senior_ovr_s_share: f64,
     pub senior_ovr_a_share: f64,
+    /// Free agents left out: what the clubs field, however many players wait without one.
+    pub club_senior_ovr_s_share: f64,
+    pub club_senior_ovr_a_share: f64,
     pub senior_ceiling_s_share: f64,
     pub senior_ceiling_a_share: f64,
     pub youth_share: f64,
@@ -38,14 +44,15 @@ pub struct DistributionReport {
 /// `SENIOR_MIN_AGE` or more on that day: the mean rating and the S and A shares are taken over
 /// them, while `youth_share` and `wonderkid_share` are shares of every player in the world.
 pub fn distribution_report(game: &Game) -> DistributionReport {
-    distribution_of(&game.players, game.clock.current_date.date_naive())
+    distribution_of(&game.players, game.clock.today())
 }
 
-fn distribution_of(players: &[Player], on: NaiveDate) -> DistributionReport {
+fn distribution_of(players: &[Player], on: Day) -> DistributionReport {
     let players: Vec<&Player> = players.iter().filter(|player| !player.retired).collect();
     let mut seniors = 0usize;
     let mut ovr_sum = 0u64;
     let (mut ovr_s, mut ovr_a, mut ceiling_s, mut ceiling_a) = (0usize, 0usize, 0usize, 0usize);
+    let (mut club_seniors, mut club_ovr_s, mut club_ovr_a) = (0usize, 0usize, 0usize);
     let mut wonderkids = 0usize;
     for player in &players {
         let age = age_on_or_unknown(on, &player.date_of_birth);
@@ -57,9 +64,17 @@ fn distribution_of(players: &[Player], on: NaiveDate) -> DistributionReport {
         }
         seniors += 1;
         ovr_sum += u64::from(player.ovr);
+        let at_a_club = usize::from(player.team_id.is_some());
+        club_seniors += at_a_club;
         match player_tier(player.ovr) {
-            PlayerTier::S => ovr_s += 1,
-            PlayerTier::A => ovr_a += 1,
+            PlayerTier::S => {
+                ovr_s += 1;
+                club_ovr_s += at_a_club;
+            }
+            PlayerTier::A => {
+                ovr_a += 1;
+                club_ovr_a += at_a_club;
+            }
             PlayerTier::B | PlayerTier::Rest => {}
         }
         match player_tier(player.potential) {
@@ -77,6 +92,10 @@ fn distribution_of(players: &[Player], on: NaiveDate) -> DistributionReport {
     };
     DistributionReport {
         players: players.len(),
+        free_agents: players
+            .iter()
+            .filter(|player| player.team_id.is_none())
+            .count(),
         seniors,
         mean_senior_ovr: if seniors == 0 {
             0.0
@@ -85,6 +104,8 @@ fn distribution_of(players: &[Player], on: NaiveDate) -> DistributionReport {
         },
         senior_ovr_s_share: share(ovr_s, seniors),
         senior_ovr_a_share: share(ovr_a, seniors),
+        club_senior_ovr_s_share: share(club_ovr_s, club_seniors),
+        club_senior_ovr_a_share: share(club_ovr_a, club_seniors),
         senior_ceiling_s_share: share(ceiling_s, seniors),
         senior_ceiling_a_share: share(ceiling_a, seniors),
         youth_share: share(players.len() - seniors, players.len()),
@@ -109,8 +130,8 @@ mod tests {
     use super::*;
     use domain::player::{Player, PlayerAttributes, Position};
 
-    fn on() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 7, 1).unwrap()
+    fn on() -> Day {
+        Day::from_ymd(2026, 7, 1).unwrap()
     }
 
     fn attributes() -> PlayerAttributes {
@@ -169,6 +190,67 @@ mod tests {
         assert_eq!(report.seniors, 4);
         assert_eq!(report.senior_ovr_s_share, 0.25);
         assert_eq!(report.senior_ovr_a_share, 0.5);
+    }
+
+    /// Given a senior rated S and one rated 60 at a club, seniors rated S, A and 60 without one, and
+    ///       a youth rated A at a club,
+    /// When the world is reported,
+    /// Then half the club's seniors are S and none are A, while of all seniors two in five are S and
+    ///      one in five is A.
+    #[test]
+    fn the_club_shares_leave_out_free_agents_and_youths() {
+        let at_a_club = |mut player: Player| {
+            player.team_id = Some("club".to_string());
+            player
+        };
+        let players = [
+            at_a_club(player("1995-01-01", 83, 83)),
+            at_a_club(player("1995-01-01", 60, 60)),
+            player("1995-01-01", 84, 84),
+            player("1995-01-01", 78, 78),
+            player("1995-01-01", 60, 60),
+            at_a_club(player("2007-01-01", 78, 78)),
+        ];
+
+        let report = distribution_of(&players, on());
+
+        assert_eq!(report.club_senior_ovr_s_share, 0.5);
+        assert_eq!(report.club_senior_ovr_a_share, 0.0);
+        assert_eq!(report.senior_ovr_s_share, 0.4);
+        assert_eq!(report.senior_ovr_a_share, 0.2);
+    }
+
+    /// Given a senior and a youth without a club, a senior with one, and a retired player,
+    /// When the world is reported,
+    /// Then two are free agents: whatever his age, a player counts until he retires.
+    #[test]
+    fn free_agents_are_the_players_without_a_club() {
+        let mut at_a_club = player("1995-01-01", 78, 78);
+        at_a_club.team_id = Some("club".to_string());
+        let mut retired = player("1990-01-01", 70, 70);
+        retired.retired = true;
+        let players = [
+            player("1995-01-01", 60, 60),
+            player("2008-01-01", 50, 60),
+            at_a_club,
+            retired,
+        ];
+
+        assert_eq!(distribution_of(&players, on()).free_agents, 2);
+    }
+
+    /// Given a senior rated A at a club and one rated A without one,
+    /// When the world is reported,
+    /// Then every senior at a club is A.
+    #[test]
+    fn the_club_a_share_counts_the_clubs_own() {
+        let mut at_a_club = player("1995-01-01", 78, 78);
+        at_a_club.team_id = Some("club".to_string());
+
+        let report = distribution_of(&[at_a_club, player("1995-01-01", 77, 77)], on());
+
+        assert_eq!(report.club_senior_ovr_a_share, 1.0);
+        assert_eq!(report.club_senior_ovr_s_share, 0.0);
     }
 
     /// Given a senior with a 60 rating and an S ceiling, and a senior with an A rating and an A ceiling,
@@ -256,6 +338,7 @@ mod tests {
 
         assert_eq!(report.seniors, 0);
         assert_eq!(report.mean_senior_ovr, 0.0);
+        assert_eq!(report.club_senior_ovr_s_share, 0.0);
         assert_eq!(report.youth_share, 0.0);
     }
 

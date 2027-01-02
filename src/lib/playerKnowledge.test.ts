@@ -46,6 +46,13 @@ describe("visibleRatingText", () => {
 });
 
 describe("knowledgeRevision", () => {
+  /** Given a hidden wage, when it becomes a known zero, then the profile must refresh its answer. */
+  it("distinguishes a hidden wage from an exact zero", () => {
+    expect(knowledgeRevision({ date: "2031-07-01", wage: null })).not.toBe(
+      knowledgeRevision({ date: "2031-07-01", wage: 0 }),
+    );
+  });
+
   const inputs = {
     careerToken: 1,
     date: "2026-09-15",
@@ -238,6 +245,13 @@ describe("traitsForLists", () => {
 });
 
 describe("asKnownPlayer", () => {
+  /** Given a rival with visible attributes, when building a squad fallback, then he is not a full squad row. */
+  it("keeps a hidden wage out of the full squad fallback", () => {
+    const rival = { ...createPlayer({ team_id: "other" }), wage: null };
+    expect(asKnownPlayer(rival)).toBeNull();
+    expect(asKnownPlayer(createPlayer({ wage: 0 }))?.wage).toBe(0);
+  });
+
   // Given a game-state player the club knows (its own, so his rating and attributes came through)
   // When the squad fallback reads him
   // Then he is the full player, rating and attributes as sent

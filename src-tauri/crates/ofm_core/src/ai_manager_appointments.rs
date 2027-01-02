@@ -6,7 +6,7 @@
 //! unemployed manager whose reputation best matches its own, and the stand-in goes back to
 //! being only an assistant (their manager record moves to the archive).
 
-use chrono::NaiveDate;
+use domain::date::Day;
 use domain::manager::{Manager, ManagerCareerEntry};
 
 use crate::game::Game;
@@ -26,10 +26,10 @@ const SETTLE_AFTER_DAYS: i64 = 90;
 /// better fit than the worst candidate and not so tight that most clubs never find anyone.
 const MAX_REPUTATION_GAP: u32 = 150;
 
-fn days_covered(stand_in: &Manager, today: NaiveDate) -> Option<i64> {
+fn days_covered(stand_in: &Manager, today: Day) -> Option<i64> {
     let started = crate::ai_hiring::took_charge_on(stand_in)?;
-    let started = NaiveDate::parse_from_str(started, "%Y-%m-%d").ok()?;
-    Some((today - started).num_days())
+    let started = Day::parse_lenient(started)?;
+    Some(today.days_since(started))
 }
 
 /// The unemployed manager a club of `club_reputation` would appoint after `days` of cover:
@@ -52,7 +52,7 @@ fn best_candidate<'a>(
 /// Replaces each AI club's long-serving stand-in with a permanent manager from the unemployed
 /// market. Returns how many clubs appointed someone.
 pub fn appoint_permanent_managers(game: &mut Game) -> usize {
-    let today = game.clock.current_date.date_naive();
+    let today = game.clock.today();
     let user_id = if game.manager_id.is_empty() {
         game.manager.id.clone()
     } else {
@@ -88,7 +88,7 @@ pub fn appoint_permanent_managers(game: &mut Game) -> usize {
 /// Hands `team_id` to `chosen` and returns the stand-in to being only an assistant: their
 /// manager record is closed and archived.
 fn appoint(game: &mut Game, team_id: &str, stand_in_id: &str, chosen_id: &str) {
-    let today = game.clock.current_date.format("%Y-%m-%d").to_string();
+    let today = game.clock.today().to_iso();
     let team_name = game
         .teams
         .iter()
@@ -114,7 +114,7 @@ fn appoint(game: &mut Game, team_id: &str, stand_in_id: &str, chosen_id: &str) {
     ));
     let article = crate::news::managerial_appointment_article(
         &chosen.id,
-        &chosen.full_name(),
+        &chosen.display_name,
         team_id,
         &team_name,
         &today,
@@ -133,14 +133,9 @@ fn appoint(game: &mut Game, team_id: &str, stand_in_id: &str, chosen_id: &str) {
 mod tests {
     use super::*;
     use crate::clock::GameClock;
-    use chrono::{TimeZone, Utc};
 
     fn game_on(day: &str) -> Game {
-        let parts: Vec<u32> = day.split('-').map(|p| p.parse().unwrap()).collect();
-        let clock = GameClock::new(
-            Utc.with_ymd_and_hms(parts[0] as i32, parts[1], parts[2], 12, 0, 0)
-                .unwrap(),
-        );
+        let clock = GameClock::new(Day::parse_lenient(day).unwrap().noon());
         let user = Manager::new(
             "user".into(),
             "Una".into(),
@@ -289,6 +284,26 @@ mod tests {
         );
     }
 
+    /// Given an unemployed manager named Free Agent and known as The Gaffer
+    /// When a club appoints him
+    /// Then the news calls him The Gaffer
+    #[test]
+    fn the_news_of_an_appointment_names_the_manager_as_he_is_known() {
+        let mut game = game_on("2031-08-01");
+        add_club_covered_since(&mut game, "c1", 600, "2031-07-01");
+        add_unemployed(&mut game, "Agent", 620);
+        game.managers
+            .iter_mut()
+            .find(|manager| manager.id == "Agent")
+            .unwrap()
+            .set_known_as(Some("The Gaffer".into()));
+
+        appoint_permanent_managers(&mut game);
+
+        assert_eq!(game.news.len(), 1);
+        assert_eq!(game.news[0].i18n_params["manager"], "The Gaffer");
+    }
+
     /// Given a stand-in that has covered for under a month
     /// When appointments are processed
     /// Then the stand-in stays.
@@ -330,7 +345,7 @@ mod tests {
         add_unemployed(&mut game, "journeyman", 300);
         assert_eq!(appoint_permanent_managers(&mut game), 0);
 
-        game.clock = GameClock::new(Utc.with_ymd_and_hms(2031, 10, 10, 12, 0, 0).unwrap());
+        game.clock = GameClock::new(Day::from_ymd(2031, 10, 10).unwrap().noon());
         assert_eq!(appoint_permanent_managers(&mut game), 1);
         assert_eq!(manager_of(&game, "c1"), "journeyman");
     }

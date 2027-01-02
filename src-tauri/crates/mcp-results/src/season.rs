@@ -130,6 +130,61 @@ impl fmt::Display for SeasonAwards {
     }
 }
 
+/// What a club's board would ask of you if you took the club today: exactly the target you would
+/// then be given. Meeting the place or the points is enough.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BoardPreview {
+    pub competition: String,
+    pub season: u32,
+    /// `full_edition`, or `matches_left` for a club whose league season is under way (points only).
+    pub scope: String,
+    /// The highest place that meets the target; `None` when only points do.
+    pub position_target: Option<u32>,
+    /// The league points that meet the target, whatever the table says.
+    pub points_floor: u32,
+    /// The league matches the target covers.
+    pub games: u32,
+    /// The league wins the board hopes for; it never judges you on them.
+    pub expected_wins: u32,
+    /// The share of the wage budget wages must stay within, in percent: asked apart from the target.
+    pub wage_budget_percent: Option<u32>,
+    /// The club's Club OVR rank in the edition, 1 the strongest; `None` when you do not know its
+    /// squad, or the board made no forecast.
+    pub ovr_rank: Option<u32>,
+}
+
+impl fmt::Display for BoardPreview {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some(place) = self.position_target {
+            write!(f, "place {place} or better, or ")?;
+        }
+        let left = if self.scope == "matches_left" {
+            " left"
+        } else {
+            ""
+        };
+        write!(
+            f,
+            "{} points from the {} matches{left} ({} {})",
+            self.points_floor, self.games, self.competition, self.season
+        )?;
+        if let Some(percent) = self.wage_budget_percent {
+            write!(f, "; wages at or below {percent}% of the wage budget")?;
+        }
+        if self.expected_wins > 0 {
+            write!(
+                f,
+                "; hoped for, not judged: {} league wins",
+                self.expected_wins
+            )?;
+        }
+        if let Some(rank) = self.ovr_rank {
+            write!(f, "; Club OVR rank {rank}")?;
+        }
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JobOpening {
     pub team_id: String,
@@ -137,6 +192,9 @@ pub struct JobOpening {
     pub city: String,
     pub reputation: u32,
     pub last_league_position: Option<u32>,
+    /// What the board would ask of you; `None` when it would set no target.
+    #[serde(default)]
+    pub board_preview: Option<BoardPreview>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -171,6 +229,15 @@ impl fmt::Display for AvailableJobs {
                 job.reputation,
                 position
             )?;
+        }
+        for job in &self.jobs {
+            if let Some(preview) = &job.board_preview {
+                write!(
+                    f,
+                    "\nThe board of {} would ask: {preview}.\n",
+                    job.team_name
+                )?;
+            }
         }
         Ok(())
     }
@@ -234,11 +301,11 @@ pub struct BoardMandate {
     pub played: u32,
     pub remaining: u32,
     /// The league matches you were judged on, the points they brought and were expected to bring
-    /// at kick-off, and the line those points must reach for the board to count you on course.
+    /// at kick-off, and the fewest points at which the board counts you on course.
     pub judged: u32,
     pub earned: u32,
     pub expected_points: f64,
-    pub course_line: f64,
+    pub on_course_from: u32,
     pub on_course: bool,
     /// Your club's Club OVR rank in the edition, 1 the strongest, when the board forecast it.
     pub ovr_rank: Option<u32>,
@@ -275,7 +342,7 @@ impl fmt::Display for BoardExpectation {
              | Target | {target} over {} matches (asks for {:.1}) |\n\
              | Place | {place} |\n\
              | Points | {} from {} played, {} left |\n\
-             | Course | {} from {} judged, line {:.1} (expected {:.1}): {} |\n\
+             | Course | {} from {} judged, needs {} (expected {:.1}): {} |\n\
              | Club OVR Rank | {} |\n\
              | Since Last Satisfied | results {:+}, finance {:+}, review {:+} |\n\
              | Board Blames | {} |",
@@ -290,9 +357,12 @@ impl fmt::Display for BoardExpectation {
             m.remaining,
             m.earned,
             m.judged,
-            m.course_line,
+            m.on_course_from,
             m.expected_points,
-            if m.on_course {
+            // No match judged yet is no verdict: "on course" from nothing would be vacuous.
+            if m.judged == 0 {
+                "not judged"
+            } else if m.on_course {
                 "on course"
             } else {
                 "off course"

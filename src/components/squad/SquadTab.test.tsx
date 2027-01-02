@@ -25,6 +25,8 @@ vi.mock("../../hooks/useContractWarningStages", async () => {
   return contractRiskLevelsModule();
 });
 
+vi.mock("../../hooks/useMoraleBands", () => ({ useMoraleBands: () => [] }));
+
 vi.mock("../../hooks/useRatingTiers", async () => {
   const { ratingTiersModule } = await import("./SquadTab.testMocks");
   return ratingTiersModule();
@@ -132,7 +134,11 @@ describe("SquadTab", () => {
       "ascending",
     );
     fireEvent.click(screen.getByRole("button", { name: "common.ovr" }));
-    expect(onSortStateChange).toHaveBeenCalledWith({ sortKey: "ovr", sortDir: "desc" });
+    expect(onSortStateChange).toHaveBeenCalledWith({
+      sortKey: "ovr",
+      sortDir: "desc",
+      before: [{ sortKey: "pos", sortDir: "asc" }],
+    });
   });
 
   /**

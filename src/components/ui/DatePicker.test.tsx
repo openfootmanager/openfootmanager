@@ -184,3 +184,19 @@ describe("DatePicker", () => {
     });
   });
 });
+
+/** Given an ISO date with a padded month, when opened, then only its tick is announced. */
+it("announces the current padded month", () => {
+  render(<DatePicker value="2026-02-05" onChange={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "February" }));
+  expect(screen.getByRole("button", { name: "February", pressed: true })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "March", pressed: false })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "date.noMonth", pressed: false })).toBeInTheDocument();
+});
+
+/** Given a blank date, when opened, then the no-month entry is the choice. */
+it("announces the empty month choice", () => {
+  render(<DatePicker value="" onChange={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "date.month" }));
+  expect(screen.getByRole("button", { name: "date.noMonth", pressed: true })).toBeInTheDocument();
+});

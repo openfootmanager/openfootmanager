@@ -11,6 +11,7 @@ interface BackendTeamFinanceSnapshotData {
   available_transfer_budget: number;
   annual_wage_bill: number;
   weekly_wage_spend: number;
+  weekly_player_wages: number | null;
   weekly_wage_budget: number;
   weekly_recurring_income: number;
   weekly_sponsor_income: number;
@@ -72,6 +73,7 @@ interface BackendFinanceActionPreviewsData {
   facility_upgrades?: BackendFacilityUpgradePreviewData[];
   board_support?: BackendBoardSupportPreviewData | null;
   sponsor_pitch?: BackendSponsorPitchPreviewData | null;
+  sponsor_pitch_refusal?: string | null;
   marketing_campaign?: BackendMarketingCampaignPreviewData | null;
   raise_wage?: BackendEnvelopeReallocationPreviewData;
   raise_transfer?: BackendEnvelopeReallocationPreviewData;
@@ -87,6 +89,7 @@ export interface TeamFinanceSnapshotData {
   availableTransferBudget: number;
   annualWageBill: number;
   weeklyWageSpend: number;
+  weeklyPlayerWages?: number | null;
   weeklyWageBudget: number;
   weeklyRecurringIncome: number;
   weeklySponsorIncome: number;
@@ -152,6 +155,8 @@ export interface FinanceRecoveryPreviewsData {
   facilityUpgrades: FacilityUpgradePreviewData[];
   boardSupport: BoardSupportPreviewData | null;
   sponsorPitch: SponsorPitchPreviewData | null;
+  /** The backend error key a pitch would be refused with; null when it may go ahead. */
+  sponsorPitchRefusal: string | null;
   marketingCampaign: MarketingCampaignPreviewData | null;
   raiseWage: EnvelopeReallocationPreviewData | null;
   raiseTransfer: EnvelopeReallocationPreviewData | null;
@@ -168,6 +173,7 @@ function mapSnapshot(snapshot: BackendTeamFinanceSnapshotData): TeamFinanceSnaps
     availableTransferBudget: snapshot.available_transfer_budget,
     annualWageBill: snapshot.annual_wage_bill,
     weeklyWageSpend: snapshot.weekly_wage_spend,
+    weeklyPlayerWages: snapshot.weekly_player_wages,
     weeklyWageBudget: snapshot.weekly_wage_budget,
     weeklyRecurringIncome: snapshot.weekly_recurring_income,
     weeklySponsorIncome: snapshot.weekly_sponsor_income,
@@ -226,6 +232,7 @@ function mapPreviews(
           durationWeeks: previews.sponsor_pitch.duration_weeks,
         }
       : null,
+    sponsorPitchRefusal: previews?.sponsor_pitch_refusal ?? null,
     marketingCampaign: previews?.marketing_campaign
       ? {
           grossRevenue: previews.marketing_campaign.gross_revenue,

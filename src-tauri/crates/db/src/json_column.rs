@@ -102,6 +102,10 @@ pub fn read_member<T: DeserializeOwned + Default>(
 /// Keeps a cell's text as it was, and logs it. For a cell that parsed but lost a part to a default
 /// (one bad element of a map), so the whole cell can be recovered. Never fails the load: a copy
 /// that cannot be written is logged as an error instead.
+///
+/// When that failure makes SQLite undo the caller's whole transaction, the connection stops
+/// writing: the next cell would otherwise be kept in the file the transaction was to leave as it
+/// was. Such a connection is to be closed.
 pub fn quarantine(conn: &Connection, cell: Cell<'_>, raw: &str, error: &str) {
     log::warn!(
         "[json_column] {}.{} of row {} did not read ({error}); its text is kept in unreadable_records",
@@ -109,6 +113,7 @@ pub fn quarantine(conn: &Connection, cell: Cell<'_>, raw: &str, error: &str) {
         cell.column,
         cell.row_id
     );
+    let in_transaction = !conn.is_autocommit();
     let stored = conn.execute(
         "INSERT OR IGNORE INTO unreadable_records (table_name, row_id, column_name, raw, error)
          VALUES (?1, ?2, ?3, ?4, ?5)",
@@ -121,6 +126,12 @@ pub fn quarantine(conn: &Connection, cell: Cell<'_>, raw: &str, error: &str) {
             cell.column,
             cell.row_id
         );
+        if in_transaction
+            && conn.is_autocommit()
+            && let Err(e) = conn.pragma_update(None, "query_only", true)
+        {
+            log::error!("[json_column] could not stop writing after an undone transaction: {e}");
+        }
     }
 }
 

@@ -20,7 +20,7 @@ export default function CupRoundSection({ summary, competitions }: CupRoundSecti
     summary.competition_id,
   );
   const heading = summary.round_name
-    ? `${name} · ${localizedRoundName(t, summary.round_name)}`
+    ? `${name} · ${localizedRoundName(t, { name: summary.round_name, stage: summary.round_stage })}`
     : name;
 
   return (
@@ -46,7 +46,7 @@ export default function CupRoundSection({ summary, competitions }: CupRoundSecti
               </span>
             )}
             {tie.advancing_team_name && (
-              <span className="ml-2 text-xs font-heading font-bold uppercase tracking-wider text-primary-700 dark:text-primary-400">
+              <span className="ml-2 text-xs font-heading font-bold uppercase tracking-wider text-positive">
                 {t("match.cupAdvances", { team: tie.advancing_team_name })}
               </span>
             )}

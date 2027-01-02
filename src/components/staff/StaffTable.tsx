@@ -2,7 +2,7 @@ import { MoreVertical } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { calcAge, formatWeeklyWage } from "../../lib/helpers";
+import { formatWeeklyWage, shownAge } from "../../lib/helpers";
 import { visibleRatingText } from "../../lib/playerKnowledge";
 import {
   nextSort,
@@ -15,6 +15,7 @@ import type { StaffRow } from "../../services/staffService";
 import { resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import ContextMenu, { type ContextMenuHandle, type ContextMenuItem } from "../ContextMenu";
 import { CountryFlag, DataTable, type DataTableColumn, RatingChip } from "../ui";
+import { INSET_FOCUS_RING } from "../ui/focusRing";
 
 type StaffSortKey =
   | "name"
@@ -55,7 +56,7 @@ function sortValueOf(
     case "role":
       return roleName(row.role);
     case "age":
-      return calcAge(row.date_of_birth);
+      return shownAge(row);
     case "rating":
       return row.rating ?? null;
     case "wage":
@@ -84,7 +85,7 @@ function StaffRowMenu({ row, items }: { row: StaffRow; items: ContextMenuItem[] 
         aria-label={t("staff.staffActions", { name: row.display_name })}
         aria-haspopup="menu"
         aria-expanded={menuOpen}
-        className="rounded-md p-1.5 text-fg-subtle transition-colors hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+        className={`rounded-md p-1.5 text-fg-subtle transition-colors hover:text-fg ${INSET_FOCUS_RING}`}
       >
         <MoreVertical aria-hidden="true" className="h-4 w-4" />
       </button>
@@ -139,7 +140,7 @@ export default function StaffTable({ label, rows, menuItemsFor }: StaffTableProp
       header: t("common.age"),
       numeric: true,
       sortable: true,
-      cell: (row) => calcAge(row.date_of_birth),
+      cell: (row) => shownAge(row),
     },
     {
       key: "rating",

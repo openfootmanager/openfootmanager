@@ -290,6 +290,8 @@ export const translateFinanceTestKey = (key: string, params?: Record<string, str
   if (key === "finances.sponsorPitchActiveSponsor")
     return "An active sponsorship is already in place.";
   if (key === "finances.sponsorPitchPendingOffer") return "Review the pending offer first.";
+  if (key === "be.error.finance.sponsorPitchAlreadyAttemptedToday")
+    return "Sponsors were already pitched today.";
   if (key === "finances.sponsorPitchSummary")
     return `${params?.sponsor} will pay ${params?.amount} for ${params?.weeks} weeks`;
   if (key === "finances.boardSupportSummary")

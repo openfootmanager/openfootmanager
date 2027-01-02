@@ -61,7 +61,7 @@ export default function TeamProfileHistoryCard({ history, t }: TeamProfileHistor
                 <td className="py-3 px-5 font-semibold text-sm text-gray-800 dark:text-gray-200">
                   {record.season}/{record.season + 1}
                 </td>
-                <td className="py-3 px-5 text-center font-heading font-bold text-sm text-primary-500">
+                <td className="py-3 px-5 text-center font-heading font-bold text-sm text-fg">
                   #{record.league_position}
                 </td>
                 <td className="py-3 px-5 text-center text-sm text-gray-600 dark:text-gray-400 tabular-nums">

@@ -1,7 +1,8 @@
+import { useConditionBands } from "../../hooks/useConditionBands";
 import { useRatingTiers } from "../../hooks/useRatingTiers";
 import { ratingTierClass } from "../../lib/ratingTier";
 import { countryName } from "../../lib/countries";
-import { calcAge, formatVal } from "../../lib/helpers";
+import { formatMarketValue, shownAge } from "../../lib/helpers";
 import { knowsPlayerRating, visibleRatingText } from "../../lib/playerKnowledge";
 import type { PlayerKnowledge } from "../../services/scoutingService";
 import type { GamePlayerData } from "../../store/gameStore";
@@ -32,6 +33,7 @@ export default function TeamProfileRosterCard({
   onSelectPlayer,
 }: TeamProfileRosterCardProps) {
   const tierOf = useRatingTiers();
+  const conditionOf = useConditionBands();
   return (
     <Card className="lg:col-span-3">
       <CardHeader>
@@ -71,7 +73,8 @@ export default function TeamProfileRosterCard({
               {roster.map((player) => {
                 // The rating as the club may see it: its own player's, or a division rival's.
                 const ovr = knowsPlayerRating(knowledgeOf(player.id)) ? (player.ovr ?? null) : null;
-                const age = calcAge(player.date_of_birth);
+                const age = shownAge(player);
+                const conditionTone = conditionOf(player.condition)?.tone;
                 const contextItems = onSelectPlayer
                   ? [buildViewProfileMenuItem(t, () => onSelectPlayer(player.id))]
                   : [];
@@ -112,14 +115,15 @@ export default function TeamProfileRosterCard({
                         <span>{countryName(player.nationality, locale)}</span>
                       </div>
                     </td>
-                    <td className="py-3 px-5 text-sm text-gray-600 dark:text-gray-400">
-                      {formatVal(player.market_value)}
+                    <td className="py-3 px-5 text-sm text-gray-600 dark:text-gray-400 whitespace-nowrap">
+                      {formatMarketValue(player.market_value, player.market_value_to)}
                     </td>
                     {isOwnTeam && (
                       <td className="py-3 px-5">
                         <ProgressBar
                           value={player.condition}
-                          variant="auto"
+                          tone={conditionTone}
+                          variant={conditionTone ? undefined : "muted"}
                           size="sm"
                           showLabel
                           className="max-w-[100px]"

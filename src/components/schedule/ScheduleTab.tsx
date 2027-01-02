@@ -1,19 +1,21 @@
+import { choiceContrast } from "../ui/contrast";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Calendar as CalendarIcon, Globe, TableProperties, Trophy } from "lucide-react";
 
 import {
-  getActiveCompetitions,
   getNationalTeamFixtures,
   getNationalTeamName,
-  getPromotionRelegationZones,
   getTeamName,
   formatMatchDate,
   getFixtureDisplayLabel,
   getUserCalledUpPlayers,
   nationalTeamDisplayName,
 } from "../../lib/helpers";
+import { clubCompetitionFromGame } from "../../lib/fixtures";
 import { competitionDisplayName } from "../../lib/competitionName";
+import { useCompetitionChoices } from "../../hooks/useCompetitionChoices";
+import { useFinalTable } from "../../hooks/useFinalTable";
 import type { GameStateData, LeagueData } from "../../store/gameStore";
 import {
   fetchSchedule,
@@ -22,9 +24,13 @@ import {
 } from "../../services/scheduleService";
 import { getErrorMessage, resolveTranslatedErrorMessage } from "../../utils/errorMessage";
 import ContextMenu, { type ContextMenuItem } from "../ContextMenu";
-import { Badge, Card, CardBody, Select } from "../ui";
+import { Badge, Card, CardBody, Select, StandingsLegend, StandingsPosition } from "../ui";
 import ScheduleCalendarGrid from "./ScheduleCalendarGrid";
-import MovedFromNote from "./MovedFromNote";
+import FixtureRow from "../match/FixtureRow";
+import MatchReportWindow from "../match/MatchReportWindow";
+import FinalTableNote from "../tournaments/FinalTableNote";
+import FinalTablePending from "../tournaments/FinalTablePending";
+import PreseasonCard from "../tournaments/PreseasonCard";
 
 interface ScheduleTabProps {
   gameState: GameStateData;
@@ -33,78 +39,20 @@ interface ScheduleTabProps {
 
 const PAST_PAGE_SIZE = 4;
 
-function sortStandings(competition: LeagueData | null): LeagueData["standings"] {
-  if (!competition) return [];
-  return [...competition.standings].sort(
-    (a, b) =>
-      b.points - a.points ||
-      b.goals_for - b.goals_against - (a.goals_for - a.goals_against) ||
-      b.goals_for - a.goals_for,
-  );
-}
-
 type View = "calendar" | "fixtures" | "standings" | "international";
 
-export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProps) {
-  const { t } = useTranslation();
-  const [view, setView] = useState<View>("calendar");
-  const [selectedCompetitionId, setSelectedCompetitionId] = useState<string | null>(null);
-  const [slice, setSlice] = useState<ScheduleSlice | null>(null);
+function useSchedule(competitionId: string | undefined, careerToken: number, date: string) {
+  const { i18n } = useTranslation();
+  const [read, setRead] = useState<{ token: number; slice: ScheduleSlice } | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
-  const [visiblePastCount, setVisiblePastCount] = useState(PAST_PAGE_SIZE);
-  const groupRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
-  const userTeamId = gameState.manager.team_id;
-  const activeCompetitions = getActiveCompetitions(gameState);
-  const userCompetitions = activeCompetitions.filter((c) =>
-    c.participant_ids?.includes(userTeamId ?? ""),
-  );
-  const nationalFixtures = getNationalTeamFixtures(gameState);
-  const hasInternational = nationalFixtures.length > 0;
-  const calledUpPlayers = getUserCalledUpPlayers(gameState);
-  const seasonContext = gameState.season_context;
-  const isPreseason = seasonContext.phase === "Preseason";
-
-  // Resolve which competition to show.
-  const selectedCompetition =
-    activeCompetitions.find((c) => c.id === selectedCompetitionId) ??
-    userCompetitions.find((c) => c.standings.length > 0) ??
-    activeCompetitions.find((c) => c.standings.length > 0) ??
-    userCompetitions[0] ??
-    activeCompetitions[0] ??
-    null;
-  const sliceCompetition = activeCompetitions.find((c) => c.id === slice?.competition_id);
-  const sliceCompetitionName = sliceCompetition
-    ? competitionDisplayName(sliceCompetition, t)
-    : (slice?.competition_name ?? "");
-
-  // Initialise the competition selection.
   useEffect(() => {
-    if (activeCompetitions.length === 0) {
-      if (selectedCompetitionId !== null) setSelectedCompetitionId(null);
-      return;
-    }
-    const hasSelection = activeCompetitions.some((c) => c.id === selectedCompetitionId);
-    if (hasSelection) return;
-    const preferred =
-      userCompetitions.find((c) => c.standings.length > 0)?.id ??
-      activeCompetitions.find((c) => c.standings.length > 0)?.id ??
-      userCompetitions[0]?.id ??
-      activeCompetitions[0].id;
-    setSelectedCompetitionId(preferred);
-  }, [activeCompetitions, selectedCompetitionId, userCompetitions]);
-
-  // Fetch schedule slice whenever the competition changes.
-  useEffect(() => {
-    if (!selectedCompetition) {
-      setSlice(null);
-      return;
-    }
+    if (!competitionId) return;
     let cancelled = false;
-    fetchSchedule({ competition_id: selectedCompetition.id })
+    fetchSchedule({ competition_id: competitionId })
       .then((result) => {
         if (cancelled) return;
-        setSlice(result);
+        setRead({ token: careerToken, slice: result });
         setFetchError(null);
       })
       .catch((err) => {
@@ -114,7 +62,67 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
     return () => {
       cancelled = true;
     };
-  }, [selectedCompetition?.id, t]);
+  }, [competitionId, careerToken, date, i18n.language]);
+
+  const slice =
+    read?.token === careerToken && read.slice?.competition_id === competitionId ? read.slice : null;
+  return { slice, fetchError };
+}
+
+export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProps) {
+  const { t } = useTranslation();
+  const [view, setView] = useState<View>("calendar");
+  const [selectedCompetitionId, setSelectedCompetitionId] = useState<string | null>(null);
+  const [visiblePastCount, setVisiblePastCount] = useState(PAST_PAGE_SIZE);
+  const groupRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+
+  const userTeamId = gameState.manager.team_id;
+  const {
+    competitionsView,
+    shownCompetitions: competitionsOnShow,
+    selectableCompetitions: choices,
+  } = useCompetitionChoices(gameState);
+  const userCompetitions = competitionsOnShow.filter((c) =>
+    c.participant_ids?.includes(userTeamId ?? ""),
+  );
+  const nationalFixtures = getNationalTeamFixtures(gameState);
+  const hasInternational = nationalFixtures.length > 0;
+  const calledUpPlayers = getUserCalledUpPlayers(gameState);
+  const seasonContext = gameState.season_context;
+  const isPreseason = seasonContext.phase === "Preseason";
+
+  // The league the club plays in next. Between two seasons Tournaments opens on the one it finished
+  // in, for its final table. Here the calendar comes first, and the club has no more matches there.
+  const clubCompetition = clubCompetitionFromGame(gameState, competitionsOnShow);
+  const selectedCompetition =
+    choices.find((c) => c.id === selectedCompetitionId) ??
+    clubCompetition ??
+    userCompetitions.find((c) => c.standings.length > 0) ??
+    competitionsOnShow.find((c) => c.standings.length > 0) ??
+    userCompetitions[0] ??
+    choices[0] ??
+    null;
+  const careerToken = gameState.career_token ?? 0;
+  const { slice, fetchError } = useSchedule(
+    selectedCompetition?.id,
+    careerToken,
+    gameState.clock.current_date,
+  );
+  const { finalTable, pending } = useFinalTable(
+    gameState,
+    selectedCompetition,
+    competitionsView?.final_table_competition_ids,
+  );
+  const sliceCompetition = choices.find((c) => c.id === slice?.competition_id);
+  const sliceCompetitionName = sliceCompetition
+    ? competitionDisplayName(sliceCompetition, t)
+    : (slice?.competition_name ?? "");
+
+  useEffect(() => {
+    if (selectedCompetitionId !== null && selectedCompetitionId !== selectedCompetition?.id) {
+      setSelectedCompetitionId(null);
+    }
+  }, [selectedCompetitionId, selectedCompetition?.id]);
 
   // Reset past-group paging when competition changes.
   useEffect(() => {
@@ -141,20 +149,20 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
     onClick: () => onSelectTeam(teamId),
   });
 
-  if (activeCompetitions.length === 0) {
+  if (choices.length === 0) {
     return (
       <p className="py-8 text-center text-gray-500 dark:text-gray-400">{t("schedule.noLeague")}</p>
     );
   }
 
-  const competitionSwitcher = activeCompetitions.length > 1 && (
+  const competitionSwitcher = choices.length > 1 && (
     <Select
       value={selectedCompetition?.id ?? ""}
       onChange={(e) => setSelectedCompetitionId(e.target.value)}
       wrapperClassName="ml-auto"
       aria-label={t("common.competition")}
     >
-      {activeCompetitions.map((c) => (
+      {choices.map((c) => (
         <option key={c.id} value={c.id}>
           {competitionDisplayName(c, t)}
         </option>
@@ -165,25 +173,10 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
   return (
     <div>
       {isPreseason && (
-        <Card accent="accent" className="mb-5">
-          <CardBody>
-            <div className="flex flex-col gap-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="accent" size="sm">
-                  {t(`season.phases.${seasonContext.phase}`)}
-                </Badge>
-                <span className="text-sm font-heading font-bold text-gray-800 dark:text-gray-100">
-                  {seasonContext.season_start
-                    ? t("season.startsOn", { date: formatMatchDate(seasonContext.season_start) })
-                    : t("season.noOpener")}
-                </span>
-              </div>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                {t("season.standingsLocked")}
-              </p>
-            </div>
-          </CardBody>
-        </Card>
+        <PreseasonCard
+          seasonContext={seasonContext}
+          hint={finalTable || pending ? null : t("season.standingsLocked")}
+        />
       )}
 
       <div className="mb-5 flex flex-wrap gap-2">
@@ -214,32 +207,37 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
         </p>
       )}
 
-      {view === "calendar" && (
-        <CalendarView
-          slice={slice}
-          competitionName={sliceCompetitionName}
-          userTeamId={userTeamId ?? null}
-          groupRefs={groupRefs}
-          visiblePastCount={visiblePastCount}
-          onShowMorePast={() => setVisiblePastCount((n) => n + PAST_PAGE_SIZE)}
-          onScrollToDate={scrollToDate}
-          onSelectTeam={onSelectTeam}
-          buildTeamMenuItem={buildTeamMenuItem}
-          t={t}
-        />
-      )}
+      <MatchReportWindow
+        careerToken={careerToken}
+        competitionId={slice?.competition_id ?? ""}
+        teams={gameState.teams}
+        players={gameState.players}
+      >
+        {view === "calendar" && (
+          <CalendarView
+            slice={slice}
+            competitionName={sliceCompetitionName}
+            userTeamId={userTeamId ?? null}
+            groupRefs={groupRefs}
+            visiblePastCount={visiblePastCount}
+            onShowMorePast={() => setVisiblePastCount((n) => n + PAST_PAGE_SIZE)}
+            onScrollToDate={scrollToDate}
+            onSelectTeam={onSelectTeam}
+            t={t}
+          />
+        )}
 
-      {view === "fixtures" && (
-        <FixturesListView
-          slice={slice}
-          competitionName={sliceCompetitionName}
-          userTeamId={userTeamId ?? null}
-          groupRefs={groupRefs}
-          onSelectTeam={onSelectTeam}
-          buildTeamMenuItem={buildTeamMenuItem}
-          t={t}
-        />
-      )}
+        {view === "fixtures" && (
+          <FixturesListView
+            slice={slice}
+            competitionName={sliceCompetitionName}
+            userTeamId={userTeamId ?? null}
+            groupRefs={groupRefs}
+            onSelectTeam={onSelectTeam}
+            t={t}
+          />
+        )}
+      </MatchReportWindow>
 
       {view === "international" && (
         <InternationalView
@@ -250,11 +248,15 @@ export default function ScheduleTab({ gameState, onSelectTeam }: ScheduleTabProp
         />
       )}
 
-      {view === "standings" && (
+      {view === "standings" && finalTable && (
+        <FinalTableNote newSeasonStartsOn={finalTable.newSeasonStartsOn} />
+      )}
+      {view === "standings" && pending && <FinalTablePending answer={pending} />}
+      {view === "standings" && !pending && (
         <StandingsView
-          competition={selectedCompetition}
+          competition={finalTable?.league ?? selectedCompetition}
           userTeamId={userTeamId ?? null}
-          isPreseason={isPreseason}
+          isPreseason={isPreseason && !finalTable}
           seasonContext={seasonContext}
           onSelectTeam={onSelectTeam}
           buildTeamMenuItem={buildTeamMenuItem}
@@ -280,10 +282,11 @@ function ViewButton({
   return (
     <button
       type="button"
+      aria-pressed={active}
       onClick={onClick}
-      className={`rounded-lg px-4 py-2 font-heading text-sm font-bold uppercase tracking-wider transition-all ${
+      className={`${choiceContrast(active)} rounded-lg px-4 py-2 font-heading text-sm font-bold uppercase tracking-wider transition-all ${
         active
-          ? "bg-primary-500 text-white shadow-md shadow-primary-500/20"
+          ? "bg-selected-fill text-on-brand shadow-md shadow-primary-500/20"
           : "border border-gray-200 bg-white text-gray-500 hover:text-gray-700 dark:border-navy-600 dark:bg-navy-800 dark:text-gray-400 dark:hover:text-gray-200"
       }`}
     >
@@ -301,7 +304,6 @@ function CalendarView({
   onShowMorePast,
   onScrollToDate,
   onSelectTeam,
-  buildTeamMenuItem,
   t,
 }: {
   slice: ScheduleSlice | null;
@@ -312,7 +314,6 @@ function CalendarView({
   onShowMorePast: () => void;
   onScrollToDate: (date: string) => void;
   onSelectTeam: (id: string) => void;
-  buildTeamMenuItem: (label: string, teamId: string) => ContextMenuItem;
   t: ReturnType<typeof useTranslation>["t"];
 }) {
   if (!slice) return <LoadingPlaceholder />;
@@ -341,7 +342,6 @@ function CalendarView({
               groupRefs={groupRefs}
               competitionName={competitionName}
               onSelectTeam={onSelectTeam}
-              buildTeamMenuItem={buildTeamMenuItem}
               t={t}
             />
           ))}
@@ -370,9 +370,8 @@ function CalendarView({
                 userTeamId={userTeamId}
                 groupRefs={groupRefs}
                 competitionName={competitionName}
-                dimmed
+                isPast
                 onSelectTeam={onSelectTeam}
-                buildTeamMenuItem={buildTeamMenuItem}
                 t={t}
               />
             ))}
@@ -398,7 +397,6 @@ function FixturesListView({
   userTeamId,
   groupRefs,
   onSelectTeam,
-  buildTeamMenuItem,
   t,
 }: {
   slice: ScheduleSlice | null;
@@ -406,7 +404,6 @@ function FixturesListView({
   userTeamId: string | null;
   groupRefs: React.MutableRefObject<Map<string, HTMLDivElement>>;
   onSelectTeam: (id: string) => void;
-  buildTeamMenuItem: (label: string, teamId: string) => ContextMenuItem;
   t: ReturnType<typeof useTranslation>["t"];
 }) {
   if (!slice) return <LoadingPlaceholder />;
@@ -429,7 +426,6 @@ function FixturesListView({
           groupRefs={groupRefs}
           competitionName={competitionName}
           onSelectTeam={onSelectTeam}
-          buildTeamMenuItem={buildTeamMenuItem}
           t={t}
         />
       ))}
@@ -459,18 +455,16 @@ function MatchdayGroupCard({
   userTeamId,
   groupRefs,
   competitionName,
-  dimmed = false,
+  isPast = false,
   onSelectTeam,
-  buildTeamMenuItem,
   t,
 }: {
   group: MatchdayGroup;
   userTeamId: string | null;
   groupRefs: React.MutableRefObject<Map<string, HTMLDivElement>>;
   competitionName: string;
-  dimmed?: boolean;
+  isPast?: boolean;
   onSelectTeam: (id: string) => void;
-  buildTeamMenuItem: (label: string, teamId: string) => ContextMenuItem;
   t: ReturnType<typeof useTranslation>["t"];
 }) {
   const setRef = (el: HTMLDivElement | null) => {
@@ -483,7 +477,7 @@ function MatchdayGroupCard({
 
   return (
     <div ref={setRef} data-group-key={group.key}>
-      <Card className={dimmed ? "opacity-70" : undefined}>
+      <Card>
         <div className="rounded-t-xl border-b border-gray-100 bg-gray-50 px-5 py-3 dark:border-navy-600 dark:bg-navy-800">
           <div className="flex items-center gap-2">
             {group.is_next_user_match && (
@@ -496,72 +490,23 @@ function MatchdayGroupCard({
             </h4>
           </div>
         </div>
-        <CardBody className="p-0">
+        <CardBody className={isPast ? "rounded-b-xl bg-sunken p-0" : "p-0"}>
           <div className="divide-y divide-gray-100 dark:divide-navy-600">
-            {group.fixtures.map((fixture) => {
-              const isUserMatch =
-                fixture.home_team_id === userTeamId || fixture.away_team_id === userTeamId;
-              const completed = fixture.status === "Completed";
-              const contextItems = [
-                buildTeamMenuItem(
-                  `${t("common.viewTeam")}: ${fixture.home_team_name}`,
-                  fixture.home_team_id,
-                ),
-                buildTeamMenuItem(
-                  `${t("common.viewTeam")}: ${fixture.away_team_name}`,
-                  fixture.away_team_id,
-                ),
-              ];
-
-              return (
-                <ContextMenu items={contextItems} key={fixture.id}>
-                  <div
-                    className={`flex items-center px-5 py-3 transition-colors ${
-                      isUserMatch ? "bg-primary-50/50 dark:bg-primary-500/5" : ""
-                    }`}
-                    data-testid={`schedule-fixture-${fixture.id}`}
-                  >
-                    <span
-                      onClick={() => onSelectTeam(fixture.home_team_id)}
-                      className={`flex-1 cursor-pointer text-right text-sm font-semibold hover:underline ${
-                        fixture.home_team_id === userTeamId
-                          ? "text-primary-600 dark:text-primary-400"
-                          : "text-gray-800 dark:text-gray-200"
-                      }`}
-                    >
-                      {fixture.home_team_name}
-                    </span>
-                    <div className="mx-3 w-24 text-center">
-                      {completed && fixture.result ? (
-                        <span className="font-heading text-lg font-bold text-gray-800 dark:text-gray-100">
-                          {fixture.result.home_goals} - {fixture.result.away_goals}
-                        </span>
-                      ) : (
-                        <Badge variant="neutral" size="sm">
-                          vs
-                        </Badge>
-                      )}
-                      {fixture.rescheduled_from && (
-                        <MovedFromNote
-                          originalDate={fixture.rescheduled_from}
-                          testId={`moved-from-${fixture.id}`}
-                        />
-                      )}
-                    </div>
-                    <span
-                      onClick={() => onSelectTeam(fixture.away_team_id)}
-                      className={`flex-1 cursor-pointer text-left text-sm font-semibold hover:underline ${
-                        fixture.away_team_id === userTeamId
-                          ? "text-primary-600 dark:text-primary-400"
-                          : "text-gray-800 dark:text-gray-200"
-                      }`}
-                    >
-                      {fixture.away_team_name}
-                    </span>
-                  </div>
-                </ContextMenu>
-              );
-            })}
+            {group.fixtures.map((fixture) => (
+              <FixtureRow
+                key={fixture.id}
+                fixtureId={fixture.id}
+                homeId={fixture.home_team_id}
+                awayId={fixture.away_team_id}
+                homeName={fixture.home_team_name}
+                awayName={fixture.away_team_name}
+                result={fixture.status === "Completed" ? fixture.result : null}
+                userTeamId={userTeamId}
+                onSelectTeam={onSelectTeam}
+                movedFrom={fixture.rescheduled_from}
+                testId={`schedule-fixture-${fixture.id}`}
+              />
+            ))}
           </div>
         </CardBody>
       </Card>
@@ -686,10 +631,8 @@ function StandingsView({
   gameState: GameStateData;
   t: ReturnType<typeof useTranslation>["t"];
 }) {
-  const standings = sortStandings(competition);
-  const zones = competition
-    ? getPromotionRelegationZones(getActiveCompetitions(gameState), competition)
-    : { promotionSlots: 0, relegationSlots: 0 };
+  const standings = competition?.standings ?? [];
+  const zones = competition?.zones;
 
   if (isPreseason) {
     return (
@@ -732,7 +675,7 @@ function StandingsView({
             <thead>
               <tr className="border-b border-gray-200 bg-gray-50 text-xs dark:border-navy-600 dark:bg-navy-800">
                 {[
-                  "#",
+                  t("common.rank"),
                   t("common.team"),
                   t("common.played"),
                   t("common.won"),
@@ -745,6 +688,8 @@ function StandingsView({
                 ].map((header, idx) => (
                   <th
                     key={idx}
+                    scope="col"
+                    aria-label={idx === 0 ? t("endOfSeason.position") : undefined}
                     className={`px-4 py-3 font-heading font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 ${idx === 0 ? "w-8" : ""} ${idx >= 2 ? "text-center" : ""}`}
                   >
                     {header}
@@ -756,9 +701,6 @@ function StandingsView({
               {standings.map((entry, index) => {
                 const isUser = entry.team_id === userTeamId;
                 const gd = entry.goals_for - entry.goals_against;
-                const inPromotionZone = index < zones.promotionSlots;
-                const inRelegationZone =
-                  zones.relegationSlots > 0 && index >= standings.length - zones.relegationSlots;
                 const contextItems = [buildTeamMenuItem(t("common.viewTeam"), entry.team_id)];
 
                 return (
@@ -771,33 +713,20 @@ function StandingsView({
                       }`}
                       data-testid={`schedule-standings-row-${entry.team_id}`}
                     >
-                      <td
-                        className={`px-4 py-3 font-heading text-sm font-bold ${
-                          inPromotionZone
-                            ? "border-l-2 border-primary-500 text-primary-500"
-                            : inRelegationZone
-                              ? "border-l-2 border-red-500 text-red-500"
-                              : "text-gray-400 dark:text-gray-500"
-                        }`}
-                        data-testid={
-                          inPromotionZone
-                            ? `standings-promotion-${entry.team_id}`
-                            : inRelegationZone
-                              ? `standings-relegation-${entry.team_id}`
-                              : undefined
-                        }
-                      >
-                        {index + 1}
-                      </td>
+                      <StandingsPosition
+                        place={index + 1}
+                        zones={zones}
+                        teamId={entry.team_id}
+                        testIdPrefix="standings"
+                        className="px-4 py-3"
+                      />
                       <td
                         onClick={() => onSelectTeam(entry.team_id)}
                         className={`cursor-pointer px-4 py-3 text-sm font-semibold hover:underline ${
-                          isUser
-                            ? "text-primary-600 dark:text-primary-400"
-                            : "text-gray-800 dark:text-gray-200"
+                          isUser ? "text-selected" : "text-gray-800 dark:text-gray-200"
                         }`}
                       >
-                        {getTeamName(gameState.teams, entry.team_id)}
+                        {getTeamName(gameState.teams, entry.team_id, t)}
                       </td>
                       {[
                         entry.played,
@@ -817,7 +746,7 @@ function StandingsView({
                       <td
                         className={`px-4 py-3 text-center text-sm font-semibold tabular-nums ${
                           gd > 0
-                            ? "text-primary-500"
+                            ? "text-positive"
                             : gd < 0
                               ? "text-red-500"
                               : "text-gray-500 dark:text-gray-400"
@@ -834,22 +763,7 @@ function StandingsView({
               })}
             </tbody>
           </table>
-          {(zones.promotionSlots > 0 || zones.relegationSlots > 0) && (
-            <div className="flex gap-5 border-t border-gray-100 px-4 py-2.5 text-xs text-gray-500 dark:border-navy-600 dark:text-gray-400">
-              {zones.promotionSlots > 0 && (
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-primary-500" />
-                  {t("schedule.promotionZone")}
-                </span>
-              )}
-              {zones.relegationSlots > 0 && (
-                <span className="flex items-center gap-1.5">
-                  <span className="h-2 w-2 rounded-full bg-red-500" />
-                  {t("schedule.relegationZone")}
-                </span>
-              )}
-            </div>
-          )}
+          <StandingsLegend zones={zones} />
         </div>
       )}
     </Card>

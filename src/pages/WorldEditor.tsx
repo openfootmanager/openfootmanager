@@ -13,7 +13,6 @@ import {
   emptyPlayer,
   emptyStaff,
   emptyTeam,
-  normalizePlayStyle,
 } from "../components/menu/PackageEditor/helpers";
 import { useUndoRedo } from "../hooks/useUndoRedo";
 import { useEntityEditor } from "../hooks/useEntityEditor";
@@ -36,7 +35,14 @@ import type { SamplePackage } from "../components/menu/PackageEditor/sampleData"
 import { WorldEditorLayout } from "../components/worldEditor/WorldEditorLayout";
 import { WorldEditorTopBar, type SaveState } from "../components/worldEditor/WorldEditorTopBar";
 import { findingsToShow } from "../components/worldEditor/validationOutcome";
-import { savePackageProject, validatePackageProject } from "../services/packageEditorService";
+import {
+  type NewWorldInput,
+  createWorldProject,
+  defaultArchiveName,
+  exportPackageCsv,
+  savePackageProject,
+  validatePackageProject,
+} from "../services/packageEditorService";
 import {
   readRecentProjects,
   rememberRecentProject,
@@ -116,6 +122,10 @@ export default function WorldEditor() {
   // Recent projects
   const [recentProjects, setRecentProjects] = useState<RecentProject[]>(() => readRecentProjects());
 
+  const competitionField = useMemo(
+    () => ({ packageType: meta.packageType, teams, countries, confederations, competitions }),
+    [meta.packageType, teams, countries, confederations, competitions],
+  );
   // The sidebar badge. Every keystroke anywhere in the editor re-renders this
   // page, and counting the youth players is a pass over the whole squad list.
   const youthCount = useMemo(() => players.filter((p) => p.youth).length, [players]);
@@ -220,19 +230,12 @@ export default function WorldEditor() {
   }
 
   function loadProjectState(data: PackageProjectData) {
-    // Coerce play styles the engine no longer knows (packages authored when
-    // the editor still offered "Pressing"), so the value the user sees is the
-    // value that gets saved.
-    const loadedTeams = data.teams.map((team) => ({
-      ...team,
-      playStyle: normalizePlayStyle(team.playStyle),
-    }));
     const loadedStaff = data.staff ?? [];
     const loadedNames = data.names ?? emptyNamesDefinition();
     setMeta(data.meta);
     setConfederations(data.confederations);
     setCountries(data.countries);
-    setTeams(loadedTeams);
+    setTeams(data.teams);
     setPlayers(data.players);
     setStaff(loadedStaff);
     setNames(loadedNames);
@@ -245,7 +248,7 @@ export default function WorldEditor() {
       meta: data.meta,
       confederations: data.confederations,
       countries: data.countries,
-      teams: loadedTeams,
+      teams: data.teams,
       players: data.players,
       staff: loadedStaff,
       names: loadedNames,
@@ -320,15 +323,14 @@ export default function WorldEditor() {
   // Top-level project handlers
   // ---------------------------------------------------------------------------
 
-  async function handleNewPackage(newMeta: WorldMetaDef, sample: SamplePackage | null) {
+  async function handleNewPackage(newMeta: NewWorldInput, sample: SamplePackage | null) {
     setIsBusy(true);
     try {
-      const dir = await invoke<string>("create_world_project", { slug: newMeta.id, meta: newMeta });
+      const dir = await createWorldProject(newMeta);
       if (sample) {
         await savePackageProject({
           dir,
           collections: {
-            meta: newMeta,
             confederations: sample.confederations,
             countries: sample.countries,
             teams: sample.teams,
@@ -417,6 +419,12 @@ export default function WorldEditor() {
     setIsBusy(true);
     try {
       await persist();
+    } catch {
+      // persist already showed the save error.
+      setIsBusy(false);
+      return;
+    }
+    try {
       const data = await validatePackageProject(projectDir);
       const validation = {
         errors: data.issues.length,
@@ -428,8 +436,8 @@ export default function WorldEditor() {
       setWarnings(data.warnings ?? []);
       // An explicit Validate shows what it found, warnings included.
       if (findingsToShow(data)) setFormPanel("issues");
-    } catch {
-      // persist already handled the error
+    } catch (err) {
+      flashError(resolveBackendError(err));
     } finally {
       setIsBusy(false);
     }
@@ -440,20 +448,22 @@ export default function WorldEditor() {
    * Exports the in-memory list rather than what's on disk, so what the editor
    * currently shows is what lands in the file even with auto-save off.
    */
-  async function exportCsv(command: string, payload: Record<string, unknown>, defaultName: string) {
+  async function exportCsv(collection: "teams" | "players") {
     let outPath: string | null;
     try {
+      const archive = await defaultArchiveName(meta.id);
       outPath = await save({
         filters: [{ name: "CSV", extensions: ["csv"] }],
-        defaultPath: defaultName,
+        defaultPath: archive.replace(/\.ofm$/, `-${collection}.csv`),
       });
-    } catch {
+    } catch (err) {
+      flashError(resolveBackendError(err));
       return;
     }
     if (typeof outPath !== "string") return;
     setIsBusy(true);
     try {
-      await invoke(command, { ...payload, output: outPath });
+      await exportPackageCsv(collection === "teams" ? { teams } : { players }, outPath);
       flashSuccess(t("worldEditor.exportCsvSuccess"));
     } catch (err) {
       flashError(resolveBackendError(err));
@@ -462,20 +472,18 @@ export default function WorldEditor() {
     }
   }
 
-  const handleExportTeamsCsv = () =>
-    void exportCsv("export_teams_csv", { teams }, `${meta.id || "package"}-teams.csv`);
-  const handleExportPlayersCsv = () =>
-    void exportCsv("export_players_csv", { players }, `${meta.id || "package"}-players.csv`);
+  const handleExportTeamsCsv = () => void exportCsv("teams");
+  const handleExportPlayersCsv = () => void exportCsv("players");
 
   async function handleBuild() {
-    const defaultName = `${meta.id || "package"}.ofm`;
     let outPath: string | null;
     try {
       outPath = await save({
         filters: [{ name: "OFM Package", extensions: ["ofm"] }],
-        defaultPath: defaultName,
+        defaultPath: await defaultArchiveName(meta.id),
       });
-    } catch {
+    } catch (err) {
+      flashError(resolveBackendError(err));
       return;
     }
     if (typeof outPath !== "string") return;
@@ -485,6 +493,18 @@ export default function WorldEditor() {
     } catch {
       setIsBusy(false);
       return;
+    }
+    // Refresh the diagnostics from what was just persisted, so warnings created since the
+    // project opened (a re-picked asset's old file, a deleted entity's picture) are visible
+    // before the build ships them. A refresh failure must not block the build, whose own
+    // validation still runs in `build_ofm`.
+    try {
+      const data = await validatePackageProject(projectDir);
+      setIssues(data.issues);
+      setWarnings(data.warnings ?? []);
+      if (findingsToShow(data)) setFormPanel("issues");
+    } catch {
+      // Diagnostics only; the build below reports its own errors.
     }
     try {
       await invoke("build_ofm", { dir: projectDir, output: outPath });
@@ -716,8 +736,10 @@ export default function WorldEditor() {
           />
         }
         listPanel={listPanel}
+        wideList={selectedSection === "players" || selectedSection === "youth"}
         formPanel={
           <WorldEditorFormPanel
+            competitionField={competitionField}
             formPanel={formPanel}
             isBusy={isBusy}
             projectDir={projectDir}
@@ -770,11 +792,11 @@ export default function WorldEditor() {
           {errorMsg && (
             <div className="flex items-center gap-2 rounded-xl border border-red-300 dark:border-red-500/40 bg-red-50 dark:bg-red-500/10 px-4 py-3 shadow-lg text-sm text-red-700 dark:text-red-300">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
-              <span>{errorMsg}</span>
+              <span role="alert">{errorMsg}</span>
             </div>
           )}
           {successMsg && (
-            <div className="flex items-center gap-2 rounded-xl border border-green-300 dark:border-green-500/40 bg-green-50 dark:bg-green-500/10 px-4 py-3 shadow-lg text-sm text-green-700 dark:text-green-300">
+            <div className="flex items-center gap-2 rounded-xl border border-green-300 dark:border-green-500/40 bg-positive-tint px-4 py-3 shadow-lg text-sm text-positive">
               <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
               <span>{successMsg}</span>
             </div>

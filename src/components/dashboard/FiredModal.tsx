@@ -51,7 +51,7 @@ export function FiredLetter({
         <button
           type="button"
           onClick={onContinue}
-          className="w-full rounded-xl bg-gray-700 dark:bg-navy-700 px-6 py-3 font-heading font-bold text-sm uppercase tracking-wider text-white transition-all hover:bg-gray-800 dark:hover:bg-navy-600 shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+          className="w-full rounded-xl bg-gray-700 dark:bg-navy-700 px-6 py-3 font-heading font-bold text-sm uppercase tracking-wider text-white transition-all hover:bg-gray-800 dark:hover:bg-navy-600 shadow-lg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-page"
         >
           {t("dashboard.continue")}
         </button>
@@ -61,7 +61,7 @@ export function FiredLetter({
 }
 
 export default function FiredModal(): JSX.Element | null {
-  const { showFiredModal, setShowFiredModal, gameState } = useGameStore();
+  const { showFiredModal, dismissSackingLetter, gameState } = useGameStore();
 
   if (!showFiredModal || !gameState) return null;
 
@@ -71,5 +71,5 @@ export default function FiredModal(): JSX.Element | null {
     : null;
   const teamName = lastEntry?.team_name || "";
 
-  return <FiredLetter teamName={teamName} onContinue={() => setShowFiredModal(false)} />;
+  return <FiredLetter teamName={teamName} onContinue={dismissSackingLetter} />;
 }

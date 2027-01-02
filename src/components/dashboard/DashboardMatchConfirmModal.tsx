@@ -52,9 +52,9 @@ export default function DashboardMatchConfirmModal({
             {getFixtureDisplayLabel(t, todayMatchFixture, competitionName)}
           </p>
           <p className="text-lg font-heading font-bold text-gray-900 dark:text-white">
-            {getTeamName(teams, todayMatchFixture.home_team_id)}{" "}
+            {getTeamName(teams, todayMatchFixture.home_team_id, t)}{" "}
             <span className="mx-2 text-gray-400">{t("common.vs")}</span>{" "}
-            {getTeamName(teams, todayMatchFixture.away_team_id)}
+            {getTeamName(teams, todayMatchFixture.away_team_id, t)}
           </p>
         </div>
       )}
@@ -76,7 +76,7 @@ export default function DashboardMatchConfirmModal({
         <button
           type="button"
           onClick={onConfirm}
-          className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-primary-700 px-4 py-2.5 font-heading text-body font-bold uppercase tracking-label text-on-brand transition-colors hover:bg-primary-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
+          className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-primary-700 px-4 py-2.5 font-heading text-body font-bold uppercase tracking-label text-on-brand transition-colors hover:bg-primary-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-panel"
         >
           {modeMeta.icon}
           {t("common.confirm")}

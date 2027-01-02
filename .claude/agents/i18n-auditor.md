@@ -34,7 +34,7 @@ are **English on purpose**, and flagging them is a false positive:
 | Code comments, `log::` lines, panic messages | Nobody ships these to a player |
 
 The boundary inside the MCP server: its own private errors (for example the press-conference `Err`
-values in `mcp_server/tools_impl/live_match.rs`) are rendered for the agent by `tools.rs::err_result`
+values in `mcp_server/tools_impl/live_match.rs`) are rendered for the agent by `tools::err_result`
 and never reach the UI, so they are not a finding either way. An MCP function that propagates an
 error from a shared `application::` service which also backs a Tauri command (for example
 `application::live_match::*`) must keep the `be.error.*` key, because the UI shows that error on the

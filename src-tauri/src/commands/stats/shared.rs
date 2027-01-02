@@ -1,4 +1,5 @@
 use domain::league::FixtureCompetition;
+use domain::stats::MatchFacts;
 use ofm_core::state::StateManager;
 
 pub(super) fn competition_label(competition: &FixtureCompetition) -> String {
@@ -105,6 +106,20 @@ pub(super) fn percentile_rank(
         })
         .count();
     Some(((as_good_or_worse as f32 / values.len() as f32) * 100.0).round() as u32)
+}
+
+// Resolve opponents only after releasing the stats lock. Their names need the game lock.
+pub(super) fn latest_matches<'a, T>(
+    rows: impl Iterator<Item = T>,
+    limit: Option<usize>,
+    facts: impl Fn(&T) -> MatchFacts<&'a str>,
+) -> impl Iterator<Item = T> {
+    let mut history: Vec<_> = rows.collect();
+    history.sort_by_key(|row| {
+        let played = facts(row);
+        std::cmp::Reverse((played.date, played.matchday, played.fixture_id))
+    });
+    history.into_iter().take(limit.unwrap_or(5))
 }
 
 pub(super) fn opponent_name(state: &StateManager, opponent_team_id: &str) -> String {

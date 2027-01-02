@@ -5,10 +5,11 @@
 //! the validated shape everything after this point may rely on, and
 //! `normalize_startup_options` is the only bridge between them.
 
-use chrono::{Datelike, Duration, Utc};
+use std::time::SystemTime;
 
-use ofm_core::career::StartPhase;
-use ofm_core::world::{start_date_for_year, MIN_START_YEAR};
+use domain::date::{Day, Moment};
+use ofm_core::career::{StartPhase, MID_SEASON_DAYS};
+use ofm_core::world::{start_date_for_year, MAX_START_YEAR, MIN_START_YEAR};
 
 /// A manager must be at least this old on the day the career opens.
 const MANAGER_MINIMUM_AGE: i32 = 30;
@@ -29,11 +30,15 @@ pub struct RawStartupOptions {
 
 impl RawStartupOptions {
     #[cfg(feature = "mcp")]
-    pub(super) fn new(start_year: Option<i32>, start_phase: Option<String>) -> Self {
+    pub(super) fn new(
+        start_year: Option<i32>,
+        start_phase: Option<String>,
+        history_depth_years: Option<u32>,
+    ) -> Self {
         Self {
             start_year,
             start_phase,
-            history_depth_years: None,
+            history_depth_years,
         }
     }
 }
@@ -46,7 +51,10 @@ pub(super) struct StartupOptions {
 }
 
 fn default_start_year() -> i32 {
-    chrono::Utc::now().year().max(MIN_START_YEAR)
+    Moment::from(SystemTime::now())
+        .day()
+        .year()
+        .max(MIN_START_YEAR)
 }
 
 fn default_history_depth_years() -> u32 {
@@ -56,17 +64,16 @@ fn default_history_depth_years() -> u32 {
 pub(super) fn current_date_for_phase(
     start_year: i32,
     start_phase: StartPhase,
-) -> Result<chrono::DateTime<Utc>, String> {
+) -> Result<Moment, String> {
     let start_date = start_date_for_year(start_year)?;
     Ok(match start_phase {
         StartPhase::SeasonStart => start_date,
-        StartPhase::MidSeason => start_date + Duration::days(120),
+        StartPhase::MidSeason => start_date.add_days(MID_SEASON_DAYS),
     })
 }
 
-/// The longest first or last name a manager may have, in characters, as the create-manager form
-/// allows.
-const MANAGER_NAME_MAX_LENGTH: usize = 30;
+/// The longest first or last name a manager may have, in characters.
+pub const MANAGER_NAME_MAX_LENGTH: usize = 30;
 
 /// Who a new career's manager is, as it is stored: trimmed and checked.
 #[derive(Debug, PartialEq, Eq)]
@@ -104,10 +111,7 @@ pub(crate) fn manager_identity(
 
 /// The translation key of what is wrong with a manager's date of birth on the day a career opens,
 /// or `None` when it will do. The one rule: `start_new_game` and the create-manager form both ask it.
-pub(super) fn manager_age_error(
-    birth_date: chrono::NaiveDate,
-    opening: chrono::NaiveDate,
-) -> Option<&'static str> {
+pub(super) fn manager_age_error(birth_date: Day, opening: Day) -> Option<&'static str> {
     let age = domain::age::age_between(birth_date, opening);
     if age < MANAGER_MINIMUM_AGE {
         Some("be.error.createManager.minAge")
@@ -122,10 +126,10 @@ pub(super) fn manager_age_error(
 /// `start_new_game` builds, which a historical snapshot sets itself. This is the last word; the
 /// form can only check the generated-world date (`manager_dob_error`).
 pub(super) fn check_manager_age(
-    birth_date: chrono::NaiveDate,
+    birth_date: Day,
     clock: &ofm_core::clock::GameClock,
 ) -> Result<(), String> {
-    match manager_age_error(birth_date, clock.current_date.date_naive()) {
+    match manager_age_error(birth_date, clock.today()) {
         Some(key) => Err(key.to_string()),
         None => Ok(()),
     }
@@ -143,11 +147,19 @@ pub(super) fn manager_dob_error(
 ) -> Result<Option<String>, String> {
     let start_phase = StartPhase::parse(start_phase)
         .ok_or_else(|| "be.error.createManager.invalidStartPhase".to_string())?;
-    let opening = current_date_for_phase(start_year, start_phase)?.date_naive();
-    let Ok(birth_date) = chrono::NaiveDate::parse_from_str(dob, "%Y-%m-%d") else {
+    let opening = current_date_for_phase(start_year, start_phase)?.day();
+    let Some(birth_date) = Day::parse_lenient(dob) else {
         return Ok(Some("be.error.createManager.invalidDobFormat".to_string()));
     };
     Ok(manager_age_error(birth_date, opening).map(str::to_string))
+}
+
+/// Asked of the year the player types and of the one a historical world brings with it.
+pub(super) fn refuse_an_opening_too_late(year: i32) -> Result<(), String> {
+    if year > MAX_START_YEAR {
+        return Err("be.error.createManager.invalidStartYear".to_string());
+    }
+    Ok(())
 }
 
 pub(super) fn normalize_startup_options(
@@ -158,6 +170,7 @@ pub(super) fn normalize_startup_options(
     if start_year < MIN_START_YEAR {
         return Err("be.error.createManager.startYearMin".to_string());
     }
+    refuse_an_opening_too_late(start_year)?;
 
     let start_phase = match raw.start_phase.as_deref() {
         None | Some("") => StartPhase::SeasonStart,
@@ -365,14 +378,13 @@ mod tests {
 
     #[test]
     fn normalize_startup_options_defaults_to_current_year_and_season_start() {
-        use chrono::Datelike;
-
+        let this_year = || Moment::from(SystemTime::now()).day().year();
         // Bracket the call rather than reading the clock a second time
-        // afterwards: `default_start_year` has its own `Utc::now()`, so a run
+        // afterwards: `default_start_year` reads it itself, so a run
         // that straddles a UTC new year would otherwise fail with no defect.
-        let before = chrono::Utc::now().year();
+        let before = this_year();
         let options = normalize_startup_options(None).unwrap();
-        let after = chrono::Utc::now().year();
+        let after = this_year();
 
         // Defaulting still means "today", not the floor — a fresh career should
         // open in the current year even though historical years are now legal.
@@ -399,6 +411,26 @@ mod tests {
         assert_eq!(result.unwrap_err(), "be.error.createManager.startYearMin");
     }
 
+    /// Given a start year, when the options are read, then the last one that leaves a career room
+    /// before the calendar ends is taken, and the next is refused.
+    #[test]
+    fn a_start_year_too_near_the_end_of_the_calendar_is_refused() {
+        let opens_in = |year: i32| {
+            normalize_startup_options(Some(RawStartupOptions {
+                start_year: Some(year),
+                start_phase: Some("seasonStart".to_string()),
+                history_depth_years: None,
+            }))
+            .map(|options| options.start_year)
+        };
+
+        assert_eq!(opens_in(2999), Ok(2999));
+        assert_eq!(
+            opens_in(3000),
+            Err("be.error.createManager.invalidStartYear".to_string())
+        );
+    }
+
     #[test]
     fn normalize_startup_options_accepts_historical_start_years() {
         // A 1962 career is the motivating case: historical world packages need a
@@ -415,9 +447,9 @@ mod tests {
 
     #[test]
     fn start_date_for_historical_world_cup_year_opens_in_june() {
-        use chrono::Datelike;
-
-        let start = start_date_for_year(1962).expect("1962 is a valid start year");
+        let start = start_date_for_year(1962)
+            .expect("1962 is a valid start year")
+            .day();
 
         assert_eq!(start.year(), 1962);
         assert_eq!(start.month(), 6);
@@ -467,7 +499,7 @@ mod tests {
     fn start_date_for_year_uses_selected_july_first() {
         let start_date = start_date_for_year(2032).unwrap();
 
-        assert_eq!(start_date.to_rfc3339(), "2032-07-01T00:00:00+00:00");
+        assert_eq!(start_date.to_rfc3339_offset(), "2032-07-01T00:00:00+00:00");
     }
 
     #[test]
@@ -484,15 +516,18 @@ mod tests {
     fn current_date_for_midseason_phase_is_after_start_date() {
         let current_date = current_date_for_phase(2032, StartPhase::MidSeason).unwrap();
 
-        assert_eq!(current_date.to_rfc3339(), "2032-10-29T00:00:00+00:00");
+        assert_eq!(
+            current_date.to_rfc3339_offset(),
+            "2032-10-29T00:00:00+00:00"
+        );
     }
 
     #[test]
     fn age_on_date_uses_selected_start_year() {
-        let birth_date = chrono::NaiveDate::from_ymd_opt(2008, 1, 1).unwrap();
+        let birth_date = Day::from_ymd(2008, 1, 1).unwrap();
         let reference_date = current_date_for_phase(2038, StartPhase::SeasonStart)
             .unwrap()
-            .date_naive();
+            .day();
 
         assert_eq!(
             i64::from(domain::age::age_between(birth_date, reference_date)),
@@ -582,13 +617,13 @@ mod tests {
 
     #[test]
     fn age_on_date_changes_between_season_start_and_midseason() {
-        let birth_date = chrono::NaiveDate::from_ymd_opt(2008, 8, 1).unwrap();
+        let birth_date = Day::from_ymd(2008, 8, 1).unwrap();
         let season_start = current_date_for_phase(2038, StartPhase::SeasonStart)
             .unwrap()
-            .date_naive();
+            .day();
         let midseason = current_date_for_phase(2038, StartPhase::MidSeason)
             .unwrap()
-            .date_naive();
+            .day();
 
         assert_eq!(
             i64::from(domain::age::age_between(birth_date, season_start)),
@@ -605,16 +640,15 @@ mod tests {
         let startup_options = StartupOptions {
             start_year: 2032,
             start_phase: StartPhase::MidSeason,
-            history_depth_years: DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
+            history_depth_years: 0,
         };
         let world = make_historical_snapshot_world();
         let reference_date = game_clock_for_world(&startup_options, &world.metadata)
             .unwrap()
-            .current_date
-            .date_naive();
-        let birth_date = chrono::NaiveDate::from_ymd_opt(2001, 12, 15).unwrap();
+            .today();
+        let birth_date = Day::from_ymd(2001, 12, 15).unwrap();
 
-        assert_eq!(reference_date.to_string(), "2031-11-20");
+        assert_eq!(reference_date.to_iso(), "2031-11-20");
         assert_eq!(
             i64::from(domain::age::age_between(birth_date, reference_date)),
             29
@@ -633,12 +667,12 @@ mod tests {
         let startup_options = StartupOptions {
             start_year: 2032,
             start_phase: StartPhase::MidSeason,
-            history_depth_years: DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
+            history_depth_years: 0,
         };
         let world = make_historical_snapshot_world();
         let clock = game_clock_for_world(&startup_options, &world.metadata).unwrap();
-        let too_young = chrono::NaiveDate::from_ymd_opt(2001, 12, 15).unwrap();
-        let just_old_enough = chrono::NaiveDate::from_ymd_opt(2001, 11, 20).unwrap();
+        let too_young = Day::from_ymd(2001, 12, 15).unwrap();
+        let just_old_enough = Day::from_ymd(2001, 11, 20).unwrap();
 
         assert_eq!(
             check_manager_age(too_young, &clock),
@@ -696,7 +730,7 @@ mod tests {
         refresh_game_context(&mut game);
 
         assert_eq!(
-            game.clock.start_date.to_rfc3339(),
+            game.clock.start_date.to_rfc3339_offset(),
             "2032-07-01T00:00:00+00:00"
         );
         assert_eq!(game.league.as_ref().map(|league| league.season), Some(2032));
@@ -707,231 +741,85 @@ mod tests {
         assert_eq!(game.season_context.days_until_season_start, Some(30));
     }
 
+    fn random_career(year: i32) -> Game {
+        use crate::commands::game::{start_new_game_internal, StartEnvironment};
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(
+            dir.path().join("default_nations.json"),
+            r##"{
+            "clubsPerDivision":4,"colorPalette":[{"primary":"#ff0000","secondary":"#ffffff"}],
+            "genericCities":["Testville"],"nations":[{"code":"ENG","style":"Generic",
+            "tiers":1,"strength":3,"cities":["Alpha","Beta","Gamma","Delta"]}]}"##,
+        )
+        .unwrap();
+        let environment = StartEnvironment {
+            packages_dir: Err("no packages".into()),
+            asset_root: None,
+            sources: ofm_core::generator::DefinitionSources::searching([dir.path().to_path_buf()]),
+        };
+        let mut request = request_for_world(
+            &format!("{}-01-01", year - 45),
+            std::path::Path::new("random"),
+        );
+        request.startup_options = Some(RawStartupOptions {
+            start_year: Some(year),
+            history_depth_years: Some(0),
+            ..Default::default()
+        });
+        let state = ofm_core::state::StateManager::new();
+        start_new_game_internal(&state, request, &environment, |_| {}).unwrap();
+        state.get_game(Clone::clone).unwrap()
+    }
+
+    /// Given a random career in 1962, when it opens, then the squads and staff belong to that era.
     #[test]
-    fn generating_past_history_populates_default_twelve_prior_seasons() {
-        let clock = GameClock::new(start_date_for_year(2032).unwrap());
-        let manager = domain::manager::Manager::new(
-            "mgr-user".to_string(),
-            "Alex".to_string(),
-            "Manager".to_string(),
-            "1980-01-01".to_string(),
-            "England".to_string(),
-        );
-        let teams = vec![
-            domain::team::Team::new(
-                "team1".to_string(),
-                "Alpha FC".to_string(),
-                "AFC".to_string(),
-                "England".to_string(),
-                "London".to_string(),
-                "Alpha Park".to_string(),
-                20_000,
-            ),
-            domain::team::Team::new(
-                "team2".to_string(),
-                "Beta FC".to_string(),
-                "BFC".to_string(),
-                "England".to_string(),
-                "Manchester".to_string(),
-                "Beta Park".to_string(),
-                22_000,
-            ),
-        ];
-        let staff = vec![
-            {
-                let mut staff = domain::staff::Staff::new(
-                    "staff1".to_string(),
-                    "Pat".to_string(),
-                    "Coach".to_string(),
-                    "1978-01-01".to_string(),
-                    domain::staff::StaffRole::AssistantManager,
-                    domain::staff::StaffAttributes {
-                        coaching: 70,
-                        judging_ability: 65,
-                        judging_potential: 64,
-                        physiotherapy: 40,
-                    },
-                );
-                staff.nationality = "England".to_string();
-                staff.team_id = Some("team1".to_string());
-                staff
-            },
-            {
-                let mut staff = domain::staff::Staff::new(
-                    "staff2".to_string(),
-                    "Lee".to_string(),
-                    "Coach".to_string(),
-                    "1979-01-01".to_string(),
-                    domain::staff::StaffRole::AssistantManager,
-                    domain::staff::StaffAttributes {
-                        coaching: 72,
-                        judging_ability: 66,
-                        judging_potential: 65,
-                        physiotherapy: 39,
-                    },
-                );
-                staff.nationality = "England".to_string();
-                staff.team_id = Some("team2".to_string());
-                staff
-            },
-        ];
-        let players = vec![
-            {
-                let mut player = domain::player::Player::new(
-                    "player1".to_string(),
-                    "A. Keeper".to_string(),
-                    "Alex Keeper".to_string(),
-                    "1994-01-01".to_string(),
-                    "England".to_string(),
-                    domain::player::Position::Goalkeeper,
-                    domain::player::PlayerAttributes {
-                        pace: 48,
-                        stamina: 62,
-                        strength: 64,
-                        agility: 66,
-                        passing: 50,
-                        shooting: 20,
-                        tackling: 18,
-                        dribbling: 32,
-                        defending: 24,
-                        positioning: 68,
-                        vision: 48,
-                        decisions: 63,
-                        composure: 61,
-                        aggression: 38,
-                        teamwork: 64,
-                        leadership: 58,
-                        handling: 76,
-                        reflexes: 77,
-                        aerial: 72,
-                    },
-                );
-                player.team_id = Some("team1".to_string());
-                player.ovr = 68;
-                player.potential = 73;
-                player
-            },
-            {
-                let mut player = domain::player::Player::new(
-                    "player2".to_string(),
-                    "A. Striker".to_string(),
-                    "Alex Striker".to_string(),
-                    "1996-01-01".to_string(),
-                    "England".to_string(),
-                    domain::player::Position::Striker,
-                    domain::player::PlayerAttributes {
-                        pace: 72,
-                        stamina: 68,
-                        strength: 70,
-                        agility: 71,
-                        passing: 60,
-                        shooting: 79,
-                        tackling: 34,
-                        dribbling: 73,
-                        defending: 28,
-                        positioning: 74,
-                        vision: 62,
-                        decisions: 68,
-                        composure: 69,
-                        aggression: 52,
-                        teamwork: 64,
-                        leadership: 47,
-                        handling: 18,
-                        reflexes: 18,
-                        aerial: 61,
-                    },
-                );
-                player.team_id = Some("team1".to_string());
-                player.ovr = 74;
-                player.potential = 80;
-                player
-            },
-            {
-                let mut player = domain::player::Player::new(
-                    "player3".to_string(),
-                    "B. Keeper".to_string(),
-                    "Ben Keeper".to_string(),
-                    "1993-01-01".to_string(),
-                    "England".to_string(),
-                    domain::player::Position::Goalkeeper,
-                    domain::player::PlayerAttributes {
-                        pace: 47,
-                        stamina: 61,
-                        strength: 63,
-                        agility: 65,
-                        passing: 49,
-                        shooting: 19,
-                        tackling: 18,
-                        dribbling: 30,
-                        defending: 23,
-                        positioning: 67,
-                        vision: 47,
-                        decisions: 62,
-                        composure: 60,
-                        aggression: 39,
-                        teamwork: 63,
-                        leadership: 57,
-                        handling: 75,
-                        reflexes: 76,
-                        aerial: 71,
-                    },
-                );
-                player.team_id = Some("team2".to_string());
-                player.ovr = 67;
-                player.potential = 72;
-                player
-            },
-            {
-                let mut player = domain::player::Player::new(
-                    "player4".to_string(),
-                    "B. Striker".to_string(),
-                    "Ben Striker".to_string(),
-                    "1995-01-01".to_string(),
-                    "England".to_string(),
-                    domain::player::Position::Striker,
-                    domain::player::PlayerAttributes {
-                        pace: 71,
-                        stamina: 67,
-                        strength: 69,
-                        agility: 70,
-                        passing: 59,
-                        shooting: 78,
-                        tackling: 33,
-                        dribbling: 72,
-                        defending: 27,
-                        positioning: 73,
-                        vision: 61,
-                        decisions: 67,
-                        composure: 68,
-                        aggression: 51,
-                        teamwork: 63,
-                        leadership: 46,
-                        handling: 18,
-                        reflexes: 18,
-                        aerial: 60,
-                    },
-                );
-                player.team_id = Some("team2".to_string());
-                player.ovr = 73;
-                player.potential = 79;
-                player
-            },
-        ];
-        let mut game = Game::new(clock, manager, teams, players, staff, vec![]);
-
-        ofm_core::history_generation::generate_past_world_history(
-            &mut game,
-            2032,
-            DEFAULT_GENERATED_HISTORY_DEPTH_YEARS,
-        );
-
-        assert!(game.teams.iter().all(|team| team.history.len() == 12));
-        assert_eq!(game.world_history.season_awards.len(), 12);
-        assert!(game.players.iter().any(|player| player.career.len() == 12));
+    fn a_random_career_in_1962_opens_with_players_and_staff_of_playing_and_working_age() {
+        let game = random_career(1962);
+        let age = |dob: &str| domain::age::age_on(domain::age::season_midpoint(1962), dob).unwrap();
+        assert_eq!(game.teams.len(), 4);
+        assert!(!game.players.is_empty());
+        assert!(game
+            .players
+            .iter()
+            .all(|p| (16..=35).contains(&age(&p.date_of_birth))));
+        assert!(!game.staff.is_empty());
+        assert!(game
+            .staff
+            .iter()
+            .all(|s| (27..=59).contains(&age(&s.date_of_birth))));
+        assert!(!game.managers.is_empty());
         assert!(game
             .managers
             .iter()
-            .any(|manager| !manager.career_history.is_empty()));
+            .all(|m| (29..=64).contains(&age(&m.date_of_birth))));
+    }
+
+    /// Given a career in 2040, when it opens, then the academy is young and contracts still run.
+    #[test]
+    fn a_future_career_starts_with_young_academies_and_current_contracts() {
+        let game = random_career(2040);
+        let mut youth = game
+            .players
+            .iter()
+            .filter(|p| p.squad_role == domain::player::SquadRole::Youth)
+            .peekable();
+        assert!(youth.peek().is_some());
+        assert!(youth.all(|p| domain::age::age_on(
+            domain::age::season_midpoint(2040),
+            &p.date_of_birth
+        )
+        .is_some_and(|age| (16..=21).contains(&age))));
+        assert!(game
+            .players
+            .iter()
+            .all(|p| (2005..=2023).contains(&p.date_of_birth[..4].parse::<i32>().unwrap())));
+        let mut ends = game
+            .players
+            .iter()
+            .filter_map(|p| p.contract_end())
+            .peekable();
+        assert!(ends.peek().is_some());
+        assert!(ends.all(|end| end > "2040-12-31"));
     }
 
     /// A new-game request for a world read from `world_file`, as the screens would send it: a 2032
@@ -992,6 +880,7 @@ mod tests {
             &state,
             request_for_world("2001-12-15", &world_file),
             &environment,
+            |_| {},
         );
         std::fs::remove_dir_all(&dir).ok();
 
@@ -1014,6 +903,7 @@ mod tests {
             &state,
             request_for_world("2001-11-20", &world_file),
             &environment,
+            |_| {},
         );
         std::fs::remove_dir_all(&dir).ok();
 
@@ -1032,7 +922,8 @@ mod tests {
         let mut request = request_for_world("2001-11-20", &world_file);
         request.package_ids = Some(vec![]);
 
-        let started = crate::commands::game::start_new_game_internal(&state, request, &environment);
+        let started =
+            crate::commands::game::start_new_game_internal(&state, request, &environment, |_| {});
         std::fs::remove_dir_all(&dir).ok();
 
         assert!(started.is_ok(), "{:?}", started.err());

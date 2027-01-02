@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { CheckCircle2, Info, XCircle, Globe, ImagePlus, X } from "lucide-react";
 import { InlineHelp, LabeledInput, LabeledSelect, labelClass, inputClass } from "./primitives";
 import { useAssetPicker } from "./useAssetPicker";
-import { COMPETITION_SCOPES, PACKAGE_TYPES, mergeFallbackLeague } from "./helpers";
+import { COMPETITION_SCOPES, PACKAGE_TYPES, labelOrWritten, mergeFallbackLeague } from "./helpers";
 import type { CompetitionScope, FallbackLeagueConfig, WorldMetaDef } from "./types";
 
 // Sentinel for "leave it to the engine" in the optional fallback-league selects.
@@ -338,8 +338,8 @@ export function MetadataForm({
                 className="w-9 h-9 rounded-lg object-contain border border-gray-200 dark:border-navy-600 bg-white dark:bg-navy-700 flex-shrink-0"
               />
             ) : (
-              <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-primary-400 to-primary-600 flex items-center justify-center flex-shrink-0">
-                <Globe className="w-5 h-5 text-white" />
+              <div className="w-9 h-9 rounded-lg bg-primary-700 flex items-center justify-center flex-shrink-0">
+                <Globe className="w-5 h-5 text-on-brand" />
               </div>
             )}
             <div className="flex-1 min-w-0">
@@ -349,7 +349,7 @@ export function MetadataForm({
                 </p>
                 {meta.packageType && meta.packageType !== "database" && (
                   <span className="text-[9px] font-heading uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 flex-shrink-0">
-                    {packageTypeLabels[meta.packageType] ?? meta.packageType}
+                    {labelOrWritten(packageTypeLabels, meta.packageType)}
                   </span>
                 )}
               </div>
@@ -401,7 +401,7 @@ export function MetadataForm({
 
             {licenseDetails.permissions.length > 0 && (
               <div className="flex flex-col gap-1">
-                <p className="text-[10px] font-heading font-bold uppercase tracking-[0.12em] text-green-600 dark:text-green-400">
+                <p className="text-[10px] font-heading font-bold uppercase tracking-[0.12em] text-fg-muted">
                   {t("worldEditor.licensePermissions")}
                 </p>
                 {licenseDetails.permissions.map((p) => (
