@@ -384,6 +384,28 @@ pub enum Footedness {
     Both,
 }
 
+impl Footedness {
+    /// Every foot. `footedness_all_lists_every_variant_once` fails until a new one is added.
+    pub const ALL: [Footedness; 3] = [Footedness::Left, Footedness::Right, Footedness::Both];
+
+    /// How the foot is written in a save, a package and the screens.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Footedness::Left => "Left",
+            Footedness::Right => "Right",
+            Footedness::Both => "Both",
+        }
+    }
+}
+
+impl std::str::FromStr for Footedness {
+    type Err = ();
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let mut feet = Self::ALL.into_iter();
+        feet.find(|foot| foot.name() == s).ok_or(())
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default, TS)]
 pub enum SquadRole {
     #[default]
@@ -1237,6 +1259,38 @@ mod tests {
         numbers.sort_unstable();
 
         assert_eq!(numbers, (0..VARIANTS).collect::<Vec<_>>());
+    }
+
+    /// Given the list of every foot and an exhaustive numbering of the enum's variants
+    /// When the list is checked against it
+    /// Then it has one entry per number, in order.
+    #[test]
+    fn footedness_all_lists_every_variant_once() {
+        fn number(foot: &Footedness) -> usize {
+            match foot {
+                Footedness::Left => 0,
+                Footedness::Right => 1,
+                Footedness::Both => 2,
+            }
+        }
+
+        let numbers: Vec<usize> = Footedness::ALL.iter().map(number).collect();
+
+        assert_eq!(numbers, vec![0, 1, 2]);
+    }
+
+    /// Given every foot
+    /// When its name is compared with how it is serialized, and read back
+    /// Then the two spellings are one, the name gives the same foot, and no other spelling does.
+    #[test]
+    fn a_foot_name_is_its_serialized_spelling_and_reads_back() {
+        for foot in Footedness::ALL {
+            assert_eq!(serde_json::to_value(foot).unwrap(), foot.name());
+            assert_eq!(foot.name().parse::<Footedness>(), Ok(foot));
+        }
+        for text in ["left", "Right ", "Ambidextrous", ""] {
+            assert_eq!(text.parse::<Footedness>(), Err(()), "{text:?}");
+        }
     }
 
     fn sample_attributes() -> PlayerAttributes {

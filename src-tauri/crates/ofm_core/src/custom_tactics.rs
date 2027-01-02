@@ -30,9 +30,8 @@ pub fn formation_lines(formation: &str) -> Result<Vec<usize>, String> {
 
 /// Only the domain spelling is a style. Each screen adapts its wire format before this point.
 pub fn parse_play_style(name: &str) -> Result<PlayStyle, String> {
-    use serde::de::{Deserialize, IntoDeserializer, value::Error};
-    PlayStyle::deserialize(name.into_deserializer())
-        .map_err(|_: Error| INVALID_PLAY_STYLE_ERROR.to_string())
+    name.parse::<PlayStyle>()
+        .map_err(|()| INVALID_PLAY_STYLE_ERROR.to_string())
 }
 
 /// The longest name kept; longer ones are a mistake rather than a name.

@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { CheckCircle2, Info, XCircle, Globe, ImagePlus, X } from "lucide-react";
 import { InlineHelp, LabeledInput, LabeledSelect, labelClass, inputClass } from "./primitives";
 import { useAssetPicker } from "./useAssetPicker";
-import { COMPETITION_SCOPES, PACKAGE_TYPES, mergeFallbackLeague } from "./helpers";
+import { COMPETITION_SCOPES, PACKAGE_TYPES, labelOrWritten, mergeFallbackLeague } from "./helpers";
 import type { CompetitionScope, FallbackLeagueConfig, WorldMetaDef } from "./types";
 
 // Sentinel for "leave it to the engine" in the optional fallback-league selects.
@@ -349,7 +349,7 @@ export function MetadataForm({
                 </p>
                 {meta.packageType && meta.packageType !== "database" && (
                   <span className="text-[9px] font-heading uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-400 flex-shrink-0">
-                    {packageTypeLabels[meta.packageType] ?? meta.packageType}
+                    {labelOrWritten(packageTypeLabels, meta.packageType)}
                   </span>
                 )}
               </div>

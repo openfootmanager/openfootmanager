@@ -4321,7 +4321,10 @@
         "assetScanIncomplete": "Tidak semua berkas di {{asset}} dapat didaftarkan, jadi mungkin tidak semua aset yang tidak terpakai dilaporkan.",
         "fieldOutsideItems": "Game mengabaikan kolom \"{{field}}\" di luar \"items\". Jika kolom ini milik suatu entri, pindahkan ke dalam entri tersebut.",
         "unknownField": "Game tidak mengenal kolom \"{{field}}\", sehingga kolom itu diabaikan. Perbaiki namanya atau hapus kolom itu. Jumlah entri yang terpengaruh: {{entities}}.",
-        "unknownFieldSuggestion": "Game tidak mengenal kolom \"{{field}}\", sehingga kolom itu diabaikan. Apakah maksud Anda \"{{suggestion}}\"? Jumlah entri yang terpengaruh: {{entities}}."
+        "unknownFieldSuggestion": "Game tidak mengenal kolom \"{{field}}\", sehingga kolom itu diabaikan. Apakah maksud Anda \"{{suggestion}}\"? Jumlah entri yang terpengaruh: {{entities}}.",
+        "unknownPackageType": "Game tidak mengenal jenis paket \"{{value}}\", sehingga paket ini mungkin tidak diperlakukan seperti yang Anda maksud. Nilai yang diterima: {{accepted}}.",
+        "unknownValue": "Game tidak mengenal nilai \"{{value}}\" pada \"{{field}}\" untuk \"{{id}}\", sehingga \"{{used}}\" yang dipakai. Nilai yang diterima: {{accepted}}.",
+        "unknownValueGroup": "Game tidak mengenal nilai \"{{value}}\" pada \"{{field}}\", sehingga \"{{used}}\" yang dipakai. Nilai yang diterima: {{accepted}}. Jumlah entri yang terpengaruh: {{entities}}."
       }
     }
   },

@@ -166,6 +166,8 @@ own name, so using its target alone leaves the link unused.
 
 The game ignores unrecognized fields. They produce warnings and the package still loads, validates and packs. Each warning names the file, the field, how many entries carry it and, for a likely typo, the suggested spelling. A dot separates nested fields. A literal dot in a key appears as `\.`.
 
+The `unknownValue` warning names a club's `playStyle` or `kitPattern`, or a player's `footedness`, whose text is not one the game accepts. The spelling must match exactly, so `"balanced"` and `""` are reported too. The warning gives the value written, the one the game uses instead and every accepted value. A field left out gets no warning. When more than ten entries of a file carry the same value, `unknownValueGroup` gives their number instead of naming each. A `packageType` outside `database`, `patch` and `assets` gets `unknownPackageType`. None of these stops the package from loading or packing.
+
 In a bulk file, `fieldOutsideItems` reports an ignored key beside `items` separately, without counting it as an entry. Move a misplaced field into the entry it belongs to. A names file can still supply top-level `pools` alongside `items`.
 
 ```bash

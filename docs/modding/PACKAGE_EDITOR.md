@@ -289,6 +289,10 @@ on the project folder. The sidebar shows counts and the issues panel lists
 errors and warnings. Opening a project also checks for
 [unused files under `assets/`](CLI_REFERENCE.md#ofm-cli-validate-path).
 
+If a file holds a play style, kit pattern, preferred foot or package type the game
+does not know, a warning lists the accepted values. The form shows the text as it
+is written and saving keeps it until you choose another value.
+
 **Build .ofm**
 Choose a path outside the project folder. The dialog suggests a filename based on
 the package ID. After you choose a path, the editor saves the project and validates it.
